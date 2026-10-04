@@ -1,0 +1,11 @@
+node_modules
+.output
+.nitro
+.tanstack
+dist
+.data
+
+# Secrets — never commit real API keys
+.env
+.env.*
+!.env.example
