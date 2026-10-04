@@ -1,10 +1,16 @@
 import { useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { collections, emptyDoc } from '@/collections'
+import {
+  blockTypeMap,
+  blockTypes,
+  collections,
+  emptyBlock,
+  emptyDoc,
+} from '@/collections'
 import { listDocs, proposeEdit, saveDoc } from '@/server/api'
 import { aiImage, uploadImage } from '@/server/images'
 import { MediaImg } from '@/lib/media-img'
-import type { Collection, Doc, Field } from '@/collections'
+import type { Block, Collection, Doc, Field, JsonValue } from '@/collections'
 
 export const Route = createFileRoute('/edit/$collection/$id')({
   loader: async ({ params }) => {
@@ -35,7 +41,7 @@ function Editor() {
     return <p className="text-red-600">Unknown collection: {collectionName}</p>
   }
 
-  const set = (name: string, value: string | number | boolean) => {
+  const set = (name: string, value: JsonValue) => {
     setDoc((d) => ({ ...d, [name]: value }))
     setSaved(false)
   }
@@ -80,13 +86,24 @@ function Editor() {
             </Link>{' '}
             / {id}
           </h2>
-          <button
-            onClick={onSave}
-            disabled={busy}
-            className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-          >
-            {saved ? 'Saved ✓' : 'Save'}
-          </button>
+          <div className="flex items-center gap-2">
+            {collectionName === 'page' && (
+              <Link
+                to="/p/$id"
+                params={{ id }}
+                className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
+              >
+                View page ↗
+              </Link>
+            )}
+            <button
+              onClick={onSave}
+              disabled={busy}
+              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {saved ? 'Saved ✓' : 'Save'}
+            </button>
+          </div>
         </div>
 
         {collection.fields.map((field) => (
@@ -145,11 +162,25 @@ function FieldInput({
   onChange,
 }: {
   field: Field
-  value: Doc[string]
+  value: JsonValue
   changed: boolean
-  onChange: (v: string | number | boolean) => void
+  onChange: (v: JsonValue) => void
 }) {
   const ring = changed ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-neutral-300'
+
+  if (field.type === 'blocks') {
+    return (
+      <div className="block">
+        <span className="mb-1 block text-sm font-medium text-neutral-700">
+          {field.label}
+        </span>
+        <BlockEditor
+          value={Array.isArray(value) ? (value as Array<Block>) : []}
+          onChange={onChange}
+        />
+      </div>
+    )
+  }
 
   if (field.type === 'image') {
     return (
@@ -197,6 +228,136 @@ function FieldInput({
         />
       )}
     </label>
+  )
+}
+
+function BlockEditor({
+  value,
+  onChange,
+}: {
+  value: Array<Block>
+  onChange: (v: Array<Block>) => void
+}) {
+  const [adding, setAdding] = useState(false)
+  const update = (i: number, block: Block) =>
+    onChange(value.map((b, idx) => (idx === i ? block : b)))
+  const remove = (i: number) => onChange(value.filter((_, idx) => idx !== i))
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir
+    if (j < 0 || j >= value.length) return
+    const next = [...value]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    onChange(next)
+  }
+  const add = (type: string) => {
+    onChange([...value, emptyBlock(type)])
+    setAdding(false)
+  }
+  return (
+    <div className="space-y-3">
+      {value.length === 0 && (
+        <p className="rounded-md border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-400">
+          No blocks yet. Add one below.
+        </p>
+      )}
+      {value.map((block, i) => (
+        <BlockCard
+          key={i}
+          block={block}
+          index={i}
+          count={value.length}
+          onChange={(b) => update(i, b)}
+          onRemove={() => remove(i)}
+          onMove={(d) => move(i, d)}
+        />
+      ))}
+      <div>
+        <button
+          type="button"
+          onClick={() => setAdding((a) => !a)}
+          className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+        >
+          + Add block
+        </button>
+        {adding && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {blockTypes.map((bt) => (
+              <button
+                key={bt.type}
+                type="button"
+                onClick={() => add(bt.type)}
+                className="rounded-md bg-neutral-100 px-2.5 py-1 text-xs hover:bg-neutral-200"
+              >
+                {bt.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function BlockCard({
+  block,
+  index,
+  count,
+  onChange,
+  onRemove,
+  onMove,
+}: {
+  block: Block
+  index: number
+  count: number
+  onChange: (b: Block) => void
+  onRemove: () => void
+  onMove: (dir: -1 | 1) => void
+}) {
+  const bt = blockTypeMap[block._type]
+  return (
+    <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="rounded bg-neutral-200 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-neutral-600">
+          {bt?.label ?? block._type}
+        </span>
+        <div className="flex gap-1 text-neutral-400">
+          <button
+            type="button"
+            onClick={() => onMove(-1)}
+            disabled={index === 0}
+            className="px-1 disabled:opacity-30"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(1)}
+            disabled={index === count - 1}
+            className="px-1 disabled:opacity-30"
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="px-1 hover:text-red-600"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+      <div className="space-y-3">
+        {bt?.fields.map((f) => (
+          <FieldInput
+            key={f.name}
+            field={f}
+            value={block[f.name]}
+            changed={false}
+            onChange={(v) => onChange({ ...block, [f.name]: v })}
+          />
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -372,8 +533,10 @@ function Diff({
   onReject: () => void
 }) {
   const changes = collection.fields.filter(
-    (f) => proposed[f.name] !== current[f.name],
+    (f) => JSON.stringify(proposed[f.name]) !== JSON.stringify(current[f.name]),
   )
+  const scalar = (v: unknown) =>
+    v === '' || v == null ? '∅' : typeof v === 'object' ? '(updated)' : String(v)
   return (
     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
       <h3 className="mb-2 text-sm font-semibold text-indigo-900">
@@ -388,10 +551,16 @@ function Diff({
           {changes.map((f) => (
             <li key={f.name}>
               <div className="font-medium text-indigo-900">{f.label}</div>
-              <div className="text-red-700 line-through">
-                {String(current[f.name] || '∅')}
-              </div>
-              <div className="text-green-700">{String(proposed[f.name] || '∅')}</div>
+              {f.type === 'blocks' || f.type === 'image' ? (
+                <div className="text-green-700">(updated)</div>
+              ) : (
+                <>
+                  <div className="text-red-700 line-through">
+                    {scalar(current[f.name])}
+                  </div>
+                  <div className="text-green-700">{scalar(proposed[f.name])}</div>
+                </>
+              )}
             </li>
           ))}
         </ul>

@@ -14,6 +14,7 @@ import { Route as AgentRouteImport } from './routes/agent'
 import { Route as ReviewRouteImport } from './routes/review'
 import { Route as ApiCmsRouteImport } from './routes/api.cms'
 import { Route as ApiMcpRouteImport } from './routes/api.mcp'
+import { Route as PIdRouteImport } from './routes/p.$id'
 import { Route as ApiMediaNameRouteImport } from './routes/api.media.$name'
 import { Route as EditCollectionIdRouteImport } from './routes/edit.$collection.$id'
 
@@ -42,6 +43,11 @@ const ApiMcpRoute = ApiMcpRouteImport.update({
   path: '/api/mcp',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PIdRoute = PIdRouteImport.update({
+  id: '/p/$id',
+  path: '/p/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMediaNameRoute = ApiMediaNameRouteImport.update({
   id: '/api/media/$name',
   path: '/api/media/$name',
@@ -59,6 +65,7 @@ export interface FileRoutesByFullPath {
   '/review': typeof ReviewRoute
   '/api/cms': typeof ApiCmsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/p/$id': typeof PIdRoute
   '/api/media/$name': typeof ApiMediaNameRoute
   '/edit/$collection/$id': typeof EditCollectionIdRoute
 }
@@ -68,6 +75,7 @@ export interface FileRoutesByTo {
   '/review': typeof ReviewRoute
   '/api/cms': typeof ApiCmsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/p/$id': typeof PIdRoute
   '/api/media/$name': typeof ApiMediaNameRoute
   '/edit/$collection/$id': typeof EditCollectionIdRoute
 }
@@ -78,6 +86,7 @@ export interface FileRoutesById {
   '/review': typeof ReviewRoute
   '/api/cms': typeof ApiCmsRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/p/$id': typeof PIdRoute
   '/api/media/$name': typeof ApiMediaNameRoute
   '/edit/$collection/$id': typeof EditCollectionIdRoute
 }
@@ -89,6 +98,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/api/cms'
     | '/api/mcp'
+    | '/p/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -98,6 +108,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/api/cms'
     | '/api/mcp'
+    | '/p/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
   id:
@@ -107,6 +118,7 @@ export interface FileRouteTypes {
     | '/review'
     | '/api/cms'
     | '/api/mcp'
+    | '/p/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
   fileRoutesById: FileRoutesById
@@ -117,6 +129,7 @@ export interface RootRouteChildren {
   ReviewRoute: typeof ReviewRoute
   ApiCmsRoute: typeof ApiCmsRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  PIdRoute: typeof PIdRoute
   ApiMediaNameRoute: typeof ApiMediaNameRoute
   EditCollectionIdRoute: typeof EditCollectionIdRoute
 }
@@ -158,6 +171,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMcpRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p/$id': {
+      id: '/p/$id'
+      path: '/p/$id'
+      fullPath: '/p/$id'
+      preLoaderRoute: typeof PIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/$name': {
       id: '/api/media/$name'
       path: '/api/media/$name'
@@ -181,6 +201,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewRoute: ReviewRoute,
   ApiCmsRoute: ApiCmsRoute,
   ApiMcpRoute: ApiMcpRoute,
+  PIdRoute: PIdRoute,
   ApiMediaNameRoute: ApiMediaNameRoute,
   EditCollectionIdRoute: EditCollectionIdRoute,
 }

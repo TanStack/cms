@@ -63,13 +63,32 @@ function seed(): Store {
         home: {
           title: 'Welcome',
           slug: '/',
-          body: 'This is the home page. Edit me — or ask the agent to.',
+          hero: '',
+          blocks: [
+            {
+              _type: 'hero',
+              heading: 'Welcome',
+              subheading: 'Edit this page — or ask the agent to.',
+              image: '',
+            },
+            {
+              _type: 'richText',
+              markdown:
+                'This is the home page. Content is built from **blocks** you can reorder, edit, and let an agent rewrite in place.',
+            },
+          ],
           published: true,
         },
         about: {
           title: 'About us',
           slug: '/about',
-          body: 'A short, boring about page waiting for a rewrite.',
+          hero: '',
+          blocks: [
+            {
+              _type: 'richText',
+              markdown: 'A short, boring about page waiting for a rewrite.',
+            },
+          ],
           published: false,
         },
       },
@@ -91,16 +110,36 @@ function seed(): Store {
 function load(): Store {
   try {
     const parsed = JSON.parse(readFileSync(DATA_FILE, 'utf8')) as Partial<Store>
-    return {
+    return migrate({
       documents: parsed.documents ?? seed().documents,
       pending: parsed.pending ?? {},
       audit: parsed.audit ?? [],
-    }
+    })
   } catch {
     const initial = seed()
     persist(initial)
     return initial
   }
+}
+
+/**
+ * Bring old docs forward to the current schema. Pages used to store a plain
+ * `body` string; now the body is a `blocks` array. Convert body -> one
+ * richText block so existing content isn't lost when the model changes.
+ */
+function migrate(store: Store): Store {
+  for (const doc of Object.values(store.documents.page ?? {})) {
+    if (!Array.isArray((doc as Doc).blocks)) {
+      const body = (doc as Doc).body
+      ;(doc as Doc).blocks =
+        typeof body === 'string' && body
+          ? [{ _type: 'richText', markdown: body }]
+          : []
+    }
+    delete (doc as Doc).body
+    if (typeof (doc as Doc).hero !== 'string') (doc as Doc).hero = ''
+  }
+  return store
 }
 
 function persist(store: Store) {

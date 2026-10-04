@@ -15,6 +15,20 @@ TypeScript field descriptors. The Zod schema, the admin forms, the agent's
 structured output, and the agent/MCP tool schemas are all derived from that one
 definition. Add a field once; it appears everywhere.
 
+**Block-based content + a renderer.** A page's body is a `blocks` field — an
+ordered list of typed blocks (hero, rich text, image, CTA). A block type is just
+a named field-group, so the same schema-as-code machinery renders the admin
+*block editor* (add/reorder/edit, with per-block AI images) and the *public
+renderer* at `/p/:id` (one component per block type). This is the actual CMS
+content model, not a flat text blob.
+
+**On-page agent (the #1 banner demo).** On a rendered page, type a sentence —
+the page changes live, changed blocks ring in indigo, you approve to publish.
+Driven by structured output over the blocks. (Anthropic's structured output
+rejects `oneOf`, so the model fills a union-free flat block schema that's
+normalized back into typed blocks server-side — the concept's "blocks are the
+hard part," handled.)
+
 **Two AI authoring surfaces.**
 - *Inline editor agent* (`/edit/:collection/:id`) — a human editing one document:
   type an instruction, see a field-by-field diff, approve, save. Immediate.
@@ -45,8 +59,10 @@ image results are proposed and approved before they're applied.
 
 ```
 src/
-  collections.ts        schema-as-code: fields → Zod + forms + tool schemas
+  collections.ts        schema-as-code: fields + block types → Zod/forms/renderer/tools
   cms-schemas.ts        the CMS operation registry (client-safe, shared)
+  components/
+    blocks-view.tsx     the public renderer: one component per block type
   server/
     store.ts            JSON store: documents + pending queue + audit trail
     cms-ops.ts          runOp(name, input, actor) — one path all agents use
@@ -57,7 +73,8 @@ src/
     media.ts            image storage + serving
   routes/
     index.tsx           content list (with hero thumbnails)
-    edit.$collection.$id.tsx   inline editor + image field
+    edit.$collection.$id.tsx   inline editor + block editor + image field
+    p.$id.tsx           public rendered page + on-page editing agent
     agent.tsx           conversational content agent
     review.tsx          review queue + audit trail
     api.cms.ts          JSON-RPC over the ops (used by WebMCP handlers)

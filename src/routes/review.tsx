@@ -133,21 +133,33 @@ function PendingDiff({ pending }: { pending: Pending }) {
   const collection = collections[pending.collection]
   const fields = collection?.fields ?? []
   const changed = fields.filter(
-    (f) => String(pending.before?.[f.name] ?? '') !== String(pending.after[f.name] ?? ''),
+    (f) =>
+      JSON.stringify(pending.before?.[f.name]) !==
+      JSON.stringify(pending.after[f.name]),
   )
+  const scalar = (v: unknown) =>
+    v === '' || v == null ? '∅' : typeof v === 'object' ? '(updated)' : String(v)
   return (
     <ul className="space-y-2 text-xs">
       {changed.map((f) => (
         <li key={f.name}>
           <div className="font-medium text-neutral-700">{f.label}</div>
-          {pending.before && (
-            <div className="text-red-700 line-through">
-              {String(pending.before[f.name] || '∅')}
+          {f.type === 'blocks' || f.type === 'image' ? (
+            <div className="text-green-700">
+              {f.type === 'blocks'
+                ? `${Array.isArray(pending.after[f.name]) ? (pending.after[f.name] as Array<unknown>).length : 0} block(s)`
+                : '(image updated)'}
             </div>
+          ) : (
+            <>
+              {pending.before && (
+                <div className="text-red-700 line-through">
+                  {scalar(pending.before[f.name])}
+                </div>
+              )}
+              <div className="text-green-700">{scalar(pending.after[f.name])}</div>
+            </>
           )}
-          <div className="text-green-700">
-            {String(pending.after[f.name] || '∅')}
-          </div>
         </li>
       ))}
     </ul>
