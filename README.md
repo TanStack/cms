@@ -1,106 +1,122 @@
-# TanStack CMS — POC
+# TanStack CMS — POC (monorepo)
 
 A proof-of-concept of the [TanStack CMS concept](./CONCEPT.md): an **agent-native
 CMS** built on TanStack Start. Three kinds of user — developers, editors, and AI
 agents — operate on the same schema-driven content, and every agent write flows
 through one human-approval review queue.
 
+The CMS is extracted into a reusable package, **`@tanstack-cms/core`**, that ships
+the engine, the admin UI, *and* the routes. An app consumes it by supplying only
+its content model. This is the groundwork for the concept's migration story
+(Payload / EmDash / WordPress → TanStack CMS): each migrated site is just another
+thin consumer of the same core.
+
 Built with `@tanstack/ai` (Anthropic for text, Google Gemini "Nano Banana" for
 images), `@tanstack/ai-mcp` (MCP server), and `@mcp-b/transports` (in-page WebMCP).
 
-## What works
-
-**Schema-as-code.** Collections are defined once in `src/collections.ts` as
-TypeScript field descriptors. The Zod schema, the admin forms, the agent's
-structured output, and the agent/MCP tool schemas are all derived from that one
-definition. Add a field once; it appears everywhere.
-
-**Block-based content + a renderer.** A page's body is a `blocks` field — an
-ordered list of typed blocks (hero, rich text, image, CTA). A block type is just
-a named field-group, so the same schema-as-code machinery renders the admin
-*block editor* (add/reorder/edit, with per-block AI images) and the *public
-renderer* at `/p/:id` (one component per block type). This is the actual CMS
-content model, not a flat text blob.
-
-**On-page agent (the #1 banner demo).** On a rendered page, type a sentence —
-the page changes live, changed blocks ring in indigo, you approve to publish.
-Driven by structured output over the blocks. (Anthropic's structured output
-rejects `oneOf`, so the model fills a union-free flat block schema that's
-normalized back into typed blocks server-side — the concept's "blocks are the
-hard part," handled.)
-
-**Two AI authoring surfaces.**
-- *Inline editor agent* (`/edit/:collection/:id`) — a human editing one document:
-  type an instruction, see a field-by-field diff, approve, save. Immediate.
-- *Content agent* (`/agent`) — a conversational, tool-calling agent that can
-  **create and edit across collections**. It reads existing content, writes real
-  copy, and stages every change for review.
-
-**Governance / review queue (`/review`).** Every write proposed by *any* agent —
-the content agent, an external MCP client, or an in-page WebMCP (browser) agent —
-lands in one queue, attributed to its source, with a diff and approve/reject.
-Nothing publishes until a human approves. Approvals/rejections are recorded in an
-audit trail. This is the concept's "governance is the buying bottleneck" thesis.
-
-**Agents as first-class citizens (MCP + WebMCP).** The CMS operations
-(`list_collections`, `list_documents`, `read_document`, `create_document`,
-`update_document`) are defined once (`src/cms-schemas.ts`) and exposed three ways:
-- the in-app content agent (as `@tanstack/ai` tools),
-- an **HTTP MCP server** at `/api/mcp` (for Claude Desktop / external agents),
-- an **in-page WebMCP** server (MCP-B over postMessage) so a browser agent like
-  Claude in Chrome can drive the CMS — see the live "WebMCP · N tools" badge.
-
-**AI images (Nano Banana via TanStack AI).** Image fields support upload, AI
-text-to-image generation, and **in-place image editing** (image-to-image: "change
-the lighting to purple neon" edits the existing image, keeping composition). AI
-image results are proposed and approved before they're applied.
-
-## Architecture (where to look)
+## Layout
 
 ```
-src/
-  collections.ts        schema-as-code: fields + block types → Zod/forms/renderer/tools
-  cms-schemas.ts        the CMS operation registry (client-safe, shared)
-  components/
-    blocks-view.tsx     the public renderer: one component per block type
-  server/
-    store.ts            JSON store: documents + pending queue + audit trail
-    cms-ops.ts          runOp(name, input, actor) — one path all agents use
-    cms-tools.ts        ops wrapped as @tanstack/ai tools (for chat + MCP)
-    api.ts              server fns: inline editor, review queue, content agent
-    mcp.ts              HTTP MCP server (createMCPServer)
-    images.ts           upload + Gemini generate/edit server fns
-    media.ts            image storage + serving
-  routes/
-    index.tsx           content list (with hero thumbnails)
-    edit.$collection.$id.tsx   inline editor + block editor + image field
-    p.$id.tsx           public rendered page + on-page editing agent
-    agent.tsx           conversational content agent
-    review.tsx          review queue + audit trail
-    api.cms.ts          JSON-RPC over the ops (used by WebMCP handlers)
-    api.mcp.ts          mounts the HTTP MCP server
-    api.media.$name.ts  serves uploaded/generated images
-  lib/
-    webmcp.tsx          registers the CMS tools in-page over WebMCP
-    media-img.tsx       robust image rendering (blob-fetch)
+packages/
+  core/              @tanstack-cms/core — the CMS engine + admin UI + routes
+    src/
+      config.ts        defineCms()/getCmsConfig(): the seam an app injects its model through
+      schema.ts        schema-as-code: field/block system → Zod/forms/renderer/tools
+      ops.ts           the CMS operation registry (client-safe, shared)
+      server/          store, cms-ops (runOp), cms-tools, api (server fns), mcp, images, media
+      components/      blocks-view (public renderer)
+      lib/             webmcp, media-img
+      routes/          the CMS route set (admin, agent, review, public, api) — createFileRoute
+      index.ts         client-safe barrel · server.ts  server-only barrel
+examples/
+  blog/              a thin consumer app (the original POC's content model)
+    src/cms.config.ts  defineCms({ collections, blockTypes, seed }) — the ONLY app-specific CMS code
+    src/router.tsx     imports ./cms.config (registers the model), builds the router
+    vite.config.ts     points the router generator at the core package's routes dir
+  payload-*/ emdash-*/ wordpress-*/   before/after migration pairs (placeholders — see examples/README.md)
 ```
+
+## Routes defined in another package
+
+The thing this restructure set out to prove: **a TanStack Start app can serve
+routes that physically live in a separate package.** It works, via the router
+generator's `routesDirectory` — the example points it at the core package instead
+of its own `src/routes`:
+
+```ts
+// examples/blog/vite.config.ts
+tanstackStart({
+  router: {
+    routesDirectory: fileURLToPath(
+      new URL('./node_modules/@tanstack-cms/core/src/routes', import.meta.url),
+    ),
+    generatedRouteTree: fileURLToPath(
+      new URL('./src/routeTree.gen.ts', import.meta.url),
+    ),
+  },
+})
+```
+
+The generator scans the package's `routes/` dir and writes the app's
+`routeTree.gen.ts` with imports resolving into `@tanstack-cms/core`. All routes —
+pages (`/`, `/edit/...`, `/p/...`), the agent/review UIs, and the server routes
+(`/api/cms`, `/api/mcp`, `/api/media/...`) — are served straight from the package.
+No code-based route composition or `virtualRouteConfig` was needed; the plain
+`routesDirectory` override was enough.
+
+The route files are type-checked in the **consuming** app (where the route-tree
+augmentation exists), so `@tanstack-cms/core`'s own `tsc` excludes `src/routes`.
+
+## How an app consumes the core
+
+One file. `examples/blog/src/cms.config.ts` defines the collections and block
+palette and calls `defineCms`:
+
+```ts
+import { defineCms } from '@tanstack-cms/core'
+export const cms = defineCms({ collections, blockTypes, seed })
+```
+
+`router.tsx` imports it for its side effect so the model is registered before any
+loader or server function runs. Core modules read it lazily through
+`getCmsConfig()` — so the same store, server functions, admin UI, and routes serve
+any content model, and the data/media live under the *app's* `.data/` dir.
+
+## What works (unchanged from the POC)
+
+- **Schema-as-code** — one field/block definition drives the Zod schema, admin
+  forms, block editor, public renderer, and agent/MCP tool schemas.
+- **Block-based content + renderer** at `/p/:id`.
+- **On-page agent** — type a sentence on a rendered page, blocks change live, approve.
+- **Two authoring surfaces** — inline editor (`/edit/:collection/:id`) and the
+  conversational content agent (`/agent`).
+- **Governance / review queue** (`/review`) — every agent write (content agent,
+  external MCP, in-page WebMCP) lands in one queue with a diff + audit trail.
+- **Agents as first-class citizens** — the CMS ops are exposed as in-app tools, an
+  HTTP MCP server (`/api/mcp`), and in-page WebMCP.
+- **AI images** — upload, text-to-image, and in-place image editing (Nano Banana).
 
 ## Run
 
 ```bash
-# .env.local (git-ignored) — the agents need real keys:
+# examples/blog/.env.local (git-ignored) — the agents need real keys:
 #   ANTHROPIC_API_KEY=...   (text agents)
 #   GEMINI_API_KEY=...      (image generation/editing)
 pnpm install
-pnpm dev                    # http://localhost:3003
+pnpm dev                    # → examples/blog on http://localhost:3003
+pnpm test:types             # tsc --noEmit across the workspace
 ```
 
-Content persists to `.data/cms.json`; images to `.data/uploads/` (both
-git-ignored, seeded on first run).
+`pnpm dev` / `build` / `start` proxy to the `blog` example. Content persists to
+`examples/blog/.data/cms.json`, images to `examples/blog/.data/uploads/` (both
+git-ignored, seeded on first run from `cms.config.ts`).
 
 ## Deliberately out of scope (this POC)
 
-SQLite/libsql (uses a JSON file — swap `server/store.ts`), the Payload migration
-skill, i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP
-servers, metered billing. The `navigator.modelContext` native WebMCP API is
+SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`), the
+Payload/EmDash/WordPress migration skills and their `*-before`/`*-after` example
+apps (placeholders for now — see [`examples/README.md`](./examples/README.md)),
+i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP servers,
+metered billing. The on-page/block editing still assumes a `page` collection with
+a `blocks` field as a convention. The `navigator.modelContext` native WebMCP API is
 Chrome-flag-only in 2026, so this uses the installable MCP-B transport instead.

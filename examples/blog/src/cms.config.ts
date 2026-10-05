@@ -1,0 +1,123 @@
+/**
+ * This app's content model. Everything app-specific about the CMS lives here;
+ * the engine, admin UI, and routes all come from `@tanstack-cms/core`.
+ *
+ * `defineCms` registers this config in the core registry. Importing this module
+ * (from `router.tsx`) runs `defineCms` before any route loader or server
+ * function reads the config, so the engine always sees the blog's collections
+ * and block palette.
+ */
+import { defineCms } from '@tanstack-cms/core'
+import type { BlockType, Collection, SeedStore } from '@tanstack-cms/core'
+
+/** The block palette for `blocks` fields. Each block is a named field group. */
+const blockTypes: Array<BlockType> = [
+  {
+    type: 'hero',
+    label: 'Hero',
+    fields: [
+      { name: 'heading', label: 'Heading', type: 'text' },
+      { name: 'subheading', label: 'Subheading', type: 'text' },
+      { name: 'image', label: 'Background image', type: 'image' },
+    ],
+  },
+  {
+    type: 'richText',
+    label: 'Rich text',
+    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
+  },
+  {
+    type: 'image',
+    label: 'Image',
+    fields: [
+      { name: 'image', label: 'Image', type: 'image' },
+      { name: 'caption', label: 'Caption', type: 'text' },
+    ],
+  },
+  {
+    type: 'cta',
+    label: 'Call to action',
+    fields: [
+      { name: 'heading', label: 'Heading', type: 'text' },
+      { name: 'label', label: 'Button label', type: 'text' },
+      { name: 'href', label: 'Button link', type: 'text' },
+    ],
+  },
+]
+
+const collections: Record<string, Collection> = {
+  page: {
+    name: 'page',
+    label: 'Pages',
+    titleField: 'title',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'text' },
+      { name: 'hero', label: 'Featured image', type: 'image' },
+      { name: 'blocks', label: 'Content', type: 'blocks' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+  },
+  post: {
+    name: 'post',
+    label: 'Blog posts',
+    titleField: 'title',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'author', label: 'Author', type: 'text' },
+      { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
+      { name: 'body', label: 'Body', type: 'textarea' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+  },
+}
+
+/** Content written on first run when `.data/cms.json` does not yet exist. */
+const seed: SeedStore = {
+  documents: {
+    page: {
+      home: {
+        title: 'Welcome',
+        slug: '/',
+        hero: '',
+        blocks: [
+          {
+            _type: 'hero',
+            heading: 'Welcome',
+            subheading: 'Edit this page — or ask the agent to.',
+            image: '',
+          },
+          {
+            _type: 'richText',
+            markdown:
+              'This is the home page. Content is built from **blocks** you can reorder, edit, and let an agent rewrite in place.',
+          },
+        ],
+        published: true,
+      },
+      about: {
+        title: 'About us',
+        slug: '/about',
+        hero: '',
+        blocks: [
+          {
+            _type: 'richText',
+            markdown: 'A short, boring about page waiting for a rewrite.',
+          },
+        ],
+        published: false,
+      },
+    },
+    post: {
+      'hello-world': {
+        title: 'Hello world',
+        author: 'Jane',
+        excerpt: 'Our first post.',
+        body: 'There is not much here yet.',
+        published: true,
+      },
+    },
+  },
+}
+
+export const cms = defineCms({ collections, blockTypes, seed })

@@ -3,37 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3003",
-    "build": "vite build",
-    "serve": "vite preview",
-    "start": "node .output/server/index.mjs",
-    "test:types": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@mcp-b/transports": "^5.1.0",
-    "@modelcontextprotocol/sdk": "^1.32.0",
-    "@tailwindcss/vite": "^4.1.18",
-    "@tanstack/ai": "^0.64.0",
-    "@tanstack/ai-anthropic": "^0.19.4",
-    "@tanstack/ai-gemini": "^0.34.2",
-    "@tanstack/ai-mcp": "^0.7.0",
-    "@tanstack/react-router": "^1.158.4",
-    "@tanstack/react-start": "^1.159.0",
-    "@tanstack/router-plugin": "^1.158.4",
-    "nitro": "3.0.260610-beta",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
-    "tailwindcss": "^4.1.18",
-    "zod": "^4.2.0"
+    "dev": "pnpm --filter blog dev",
+    "build": "pnpm --filter blog build",
+    "serve": "pnpm --filter blog serve",
+    "start": "pnpm --filter blog start",
+    "test:types": "pnpm -r test:types"
   },
   "devDependencies": {
-    "@types/node": "^24.10.1",
-    "@types/react": "^19.2.7",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.2.0",
-    "typescript": "5.9.3",
-    "vite": "^8.2.1"
+    "typescript": "5.9.3"
   }
 }
