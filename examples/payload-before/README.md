@@ -1,14 +1,31 @@
-# payload-before (placeholder)
+# payload-before
 
-The **source** side of the Payload → TanStack CMS migration example.
+The **source** side of the Payload → TanStack CMS migration example: a small,
+runnable [Payload v3](https://payloadcms.com) CMS on SQLite (libsql). This is the
+real repo the migration reads from — its collections, fields, blocks, and uploads
+are what get mapped to the `-after` app.
 
-Goes here: a small, self-contained [Payload CMS](https://payloadcms.com) app — a
-couple of collections (e.g. `pages`, `posts`) defined as Payload TypeScript config,
-with a few seeded documents and (ideally) a Lexical rich-text field, since
-Lexical → blocks is the known-hard conversion surface.
+## Content model
 
-This app is the real repo the migration skill reads from. Its collections, fields,
-hooks, and access-control functions are what get mapped to the `-after` app's
-`cms.config.ts` + core server functions (see [`../../CONCEPT.md`](../../CONCEPT.md) §6).
+| Collection | Shape | Migration target |
+|---|---|---|
+| `pages` | `title`, `slug`, `hero` (upload), `layout` (blocks: hero / richText / image / cta), `published` | TanStack CMS `page` collection + block palette |
+| `posts` | `title`, `author`, `excerpt`, `body` (Lexical rich text), `published` | TanStack CMS `post` collection |
+| `media` | upload + `alt` | core image fields + media pipeline |
+| `users` | auth | out of scope in the POC (gap report) |
 
-> Not built yet.
+The `richText` block's Lexical `content` and the post `body` are the **hard
+migration surface** (Lexical → the core's markdown block), on purpose.
+
+## Run
+
+```bash
+cp .env.example .env
+pnpm install                 # from the repo root (workspace) or here
+pnpm generate:importmap
+pnpm generate:types
+pnpm seed                    # creates admin@example.com / admin + seed content
+pnpm dev                     # http://localhost:3010/admin
+```
+
+SQLite file: `payload.db` (git-ignored). Uploaded media: `media/` (git-ignored).

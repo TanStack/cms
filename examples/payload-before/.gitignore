@@ -1,0 +1,13 @@
+node_modules
+.next
+.env
+*.db
+*.db-shm
+*.db-wal
+/media
+src/payload-types.ts
+# Next.js generated
+next-env.d.ts
+AGENTS.md
+CLAUDE.md
+dev.log
