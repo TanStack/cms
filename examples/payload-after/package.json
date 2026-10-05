@@ -1,34 +1,33 @@
 {
-  "name": "payload-before",
-  "version": "1.0.0",
-  "description": "Source app for the Payload → TanStack CMS migration example. A small, runnable Payload v3 CMS on SQLite.",
+  "name": "payload-after",
   "private": true,
   "type": "module",
+  "description": "Result of the Payload → TanStack CMS migration. A thin @tanstack-cms/core consumer.",
   "scripts": {
-    "dev": "next dev --port 3010",
-    "build": "next build",
-    "start": "next start --port 3010",
-    "generate:types": "payload generate:types",
-    "generate:importmap": "payload generate:importmap",
-    "migrate": "payload migrate",
-    "payload": "payload"
+    "dev": "vite dev --port 3011",
+    "build": "vite build",
+    "serve": "vite preview",
+    "start": "node .output/server/index.mjs",
+    "test:types": "tsc --noEmit",
+    "migrate:data": "node scripts/migrate-from-payload.mjs"
   },
   "dependencies": {
-    "@payloadcms/db-sqlite": "3.90.2",
-    "@payloadcms/next": "3.90.2",
-    "@payloadcms/richtext-lexical": "3.90.2",
-    "cross-env": "^7.0.3",
-    "graphql": "^16.8.1",
-    "next": "16.3.8",
-    "payload": "3.90.2",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "sharp": "0.34.2"
+    "@tanstack-cms/core": "workspace:*",
+    "@tanstack/react-router": "^1.158.4",
+    "@tanstack/react-start": "^1.159.0",
+    "nitro": "3.0.260610-beta",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/router-plugin": "^1.158.4",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "typescript": "5.9.3"
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.1.18",
+    "typescript": "5.9.3",
+    "vite": "^8.2.1"
   }
 }

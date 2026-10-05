@@ -15,9 +15,16 @@ the conversion can be demonstrated and verified end to end.
 | Pair | `-before` (source) | `-after` (TanStack CMS) | Status |
 |---|---|---|---|
 | `blog` | — | thin consumer of core | ✅ working |
-| `payload-*` | a small Payload CMS app | migrated to `@tanstack-cms/core` | 📋 placeholder |
+| `payload-*` | Payload v3 + SQLite (`:3010`) | migrated to `@tanstack-cms/core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md) |
 | `emdash-*` | a small EmDash (Astro) app | migrated to `@tanstack-cms/core` | 📋 placeholder |
 | `wordpress-*` | a small WordPress site/export | migrated to `@tanstack-cms/core` | 📋 placeholder |
+
+The Payload pair is the worked example: `payload-before` is a real, runnable
+Payload CMS; `payload-after` is that same content and schema ported to a thin core
+consumer. The port is captured as the git diff between the "copy" commit and the
+"migrate" commit, and documented in
+[`payload-after/MIGRATION.md`](./payload-after/MIGRATION.md) (conversion map +
+Lexical→markdown + gap report).
 
 Each `*-after` app follows the `blog` shape: a `cms.config.ts` with the
 collections mapped from the source CMS, and `routesDirectory` pointed at the core

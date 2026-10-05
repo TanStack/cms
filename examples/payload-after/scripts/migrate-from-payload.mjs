@@ -1,0 +1,175 @@
+/**
+ * Data migration: Payload → TanStack CMS.
+ *
+ * Reads content from a running payload-before instance over its REST API and
+ * writes it as a TanStack CMS seed (`src/seed-data.ts`) in the core store shape.
+ * This is the data half of the migration "skill"; the schema half is the
+ * hand-mapped `src/cms.config.ts`. See MIGRATION.md for the full conversion map.
+ *
+ * Usage (with payload-before running on :3010):
+ *   node scripts/migrate-from-payload.mjs [http://localhost:3010]
+ */
+import { writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+const SRC = process.argv[2] || 'http://localhost:3010'
+const here = dirname(fileURLToPath(import.meta.url))
+
+// --- Lexical → Markdown ----------------------------------------------------
+// The known-hard surface. Payload stores rich text as a Lexical editor state
+// (root → block nodes → inline nodes); the core's richText block stores a
+// markdown string. We walk the tree and emit markdown, covering the node and
+// format types this content model uses. Anything unrecognized degrades to its
+// text content (noted in the gap report) rather than being dropped.
+
+const FORMAT = { bold: 1, italic: 2, strikethrough: 4, code: 16 }
+
+function inline(nodes = []) {
+  return nodes
+    .map((n) => {
+      if (n.type === 'linebreak') return '\n'
+      if (n.type === 'link') {
+        const url = n.fields?.url ?? n.url ?? '#'
+        return `[${inline(n.children)}](${url})`
+      }
+      if (n.type === 'text') {
+        let t = n.text ?? ''
+        const f = n.format ?? 0
+        if (f & FORMAT.code) t = `\`${t}\``
+        if (f & FORMAT.bold) t = `**${t}**`
+        if (f & FORMAT.italic) t = `*${t}*`
+        if (f & FORMAT.strikethrough) t = `~~${t}~~`
+        return t
+      }
+      // Unknown inline node: fall back to its text children.
+      return inline(n.children)
+    })
+    .join('')
+}
+
+function block(node, out) {
+  switch (node.type) {
+    case 'heading': {
+      const level = Number(String(node.tag).replace('h', '')) || 1
+      out.push(`${'#'.repeat(level)} ${inline(node.children)}`)
+      break
+    }
+    case 'quote':
+      out.push(`> ${inline(node.children)}`)
+      break
+    case 'list': {
+      const ordered = node.listType === 'number'
+      node.children?.forEach((li, i) => {
+        out.push(`${ordered ? `${i + 1}.` : '-'} ${inline(li.children)}`)
+      })
+      break
+    }
+    case 'paragraph':
+    default:
+      out.push(inline(node.children))
+  }
+}
+
+function lexicalToMarkdown(state) {
+  if (!state?.root?.children) return ''
+  const out = []
+  for (const node of state.root.children) block(node, out)
+  return out.join('\n\n').trim()
+}
+
+// --- Block & field mapping -------------------------------------------------
+// Payload layout block (discriminated by `blockType`) → core block (`_type`).
+// Upload relations (hero, image) resolve to a media URL string, or '' when
+// absent — a human re-attaches images in the editor (noted in the gap report).
+
+const mediaUrl = (v) => (v && typeof v === 'object' ? (v.url ?? '') : '')
+
+function convertBlock(b) {
+  switch (b.blockType) {
+    case 'hero':
+      return {
+        _type: 'hero',
+        heading: b.heading ?? '',
+        subheading: b.subheading ?? '',
+        image: mediaUrl(b.image),
+      }
+    case 'richText':
+      return { _type: 'richText', markdown: lexicalToMarkdown(b.content) }
+    case 'image':
+      return { _type: 'image', image: mediaUrl(b.image), caption: b.caption ?? '' }
+    case 'cta':
+      return {
+        _type: 'cta',
+        heading: b.heading ?? '',
+        label: b.label ?? '',
+        href: b.href ?? '',
+      }
+    default:
+      return null
+  }
+}
+
+const slugify = (s) =>
+  String(s)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '')
+
+// Page id: slug without leading slash; the root page becomes "home".
+const pageId = (slug) => {
+  const id = String(slug).replace(/^\//, '')
+  return id === '' ? 'home' : id
+}
+
+async function fetchAll(collection) {
+  const res = await fetch(`${SRC}/api/${collection}?depth=1&limit=100`)
+  if (!res.ok) throw new Error(`GET /api/${collection} → ${res.status}`)
+  return (await res.json()).docs ?? []
+}
+
+async function main() {
+  const [pages, posts] = await Promise.all([fetchAll('pages'), fetchAll('posts')])
+
+  const documents = { page: {}, post: {} }
+
+  for (const p of pages) {
+    documents.page[pageId(p.slug)] = {
+      title: p.title ?? '',
+      slug: p.slug ?? '',
+      hero: mediaUrl(p.hero),
+      blocks: (p.layout ?? []).map(convertBlock).filter(Boolean),
+      published: Boolean(p.published),
+    }
+  }
+
+  for (const p of posts) {
+    documents.post[slugify(p.title)] = {
+      title: p.title ?? '',
+      author: p.author ?? '',
+      excerpt: p.excerpt ?? '',
+      body: lexicalToMarkdown(p.body),
+      published: Boolean(p.published),
+    }
+  }
+
+  const banner =
+    '// GENERATED by scripts/migrate-from-payload.mjs — the data half of the\n' +
+    '// Payload → TanStack CMS migration. Edit the source Payload app and re-run,\n' +
+    '// or edit here and treat this as the source of truth. See MIGRATION.md.\n'
+  const body =
+    `import type { SeedStore } from '@tanstack-cms/core'\n\n` +
+    `export const seedDocuments: SeedStore['documents'] =\n` +
+    `${JSON.stringify(documents, null, 2)}\n`
+
+  writeFileSync(join(here, '..', 'src', 'seed-data.ts'), banner + '\n' + body)
+
+  const nPages = Object.keys(documents.page).length
+  const nPosts = Object.keys(documents.post).length
+  console.log(`Migrated ${nPages} pages, ${nPosts} posts → src/seed-data.ts`)
+}
+
+main().catch((e) => {
+  console.error('Migration failed:', e)
+  process.exit(1)
+})
