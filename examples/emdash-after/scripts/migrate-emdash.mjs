@@ -1,0 +1,140 @@
+/**
+ * Data migration: EmDash → TanStack CMS.
+ *
+ * Copy this file (with portable-text-to-markdown.mjs) into the target app's
+ * scripts/, then run it against the EmDash source's seed file. EmDash's content
+ * REST API requires auth, but its `seed/seed.json` is the canonical, auth-free,
+ * reproducible export of the whole site (collections, fields, and content), so
+ * the migration reads that file directly — no running EmDash server needed:
+ *
+ *   node scripts/migrate-emdash.mjs ../emdash-before/seed/seed.json
+ *
+ * It converts each entry's fields (Portable Text → Markdown, media refs → URLs)
+ * and writes the TanStack CMS core store shape to OUT (src/seed-data.ts) as a
+ * committed seed. Rich text has no HTML/Markdown; it's Portable Text JSON, so the
+ * converter is the heart of this migration (see portable-text-to-markdown.mjs).
+ *
+ * This is the data half. The schema half is the hand-written src/cms.config.ts
+ * (see SKILL.md's field/collection mapping tables).
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import {
+  portableTextToMarkdown,
+  KNOWN_BLOCK_TYPES,
+} from './portable-text-to-markdown.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const SRC =
+  process.argv[2] || join(here, '..', '..', 'emdash-before', 'seed', 'seed.json')
+const OUT = join(here, '..', 'src', 'seed-data.ts')
+
+// ===========================================================================
+// CONFIG — EDIT THIS to match the source EmDash collections.
+//
+// `kind` tells the mapper how to convert each field:
+//   'scalar'    copy as-is (string, text, number, boolean, datetime, slug, url)
+//   'image'     media ref ($media.url / asset.url) → URL string
+//   'markdown'  Portable Text → markdown string (flat field)
+//   'blocks'    Portable Text → core blocks: one richText block (markdown)
+//
+// EmDash entries are `{ id, slug, status, data: { ...fields }, taxonomies }`.
+// `from` reads data[from]; `name` is the target core field name. The core `page`
+// collection must own a `blocks` field (and be named `page`) for the public
+// renderer /p/:id + on-page agent to work.
+// ===========================================================================
+const CONFIG = [
+  {
+    source: 'pages',
+    target: 'page',
+    fields: [
+      { name: 'title', kind: 'scalar' },
+      { from: '__slug', name: 'slug', kind: 'scalar' },
+      { from: 'content', name: 'blocks', kind: 'blocks' },
+      { from: '__status', name: 'published', kind: 'status' },
+    ],
+  },
+  {
+    source: 'posts',
+    target: 'post',
+    fields: [
+      { name: 'title', kind: 'scalar' },
+      { from: '__slug', name: 'slug', kind: 'scalar' },
+      { from: 'featured_image', name: 'hero', kind: 'image' }, // → shows in list view
+      { name: 'excerpt', kind: 'scalar' },
+      { from: 'content', name: 'body', kind: 'markdown' },
+      { from: '__status', name: 'published', kind: 'status' },
+    ],
+  },
+]
+// ===========================================================================
+
+const imageUrl = (v) =>
+  v && typeof v === 'object' ? (v.$media?.url ?? v.asset?.url ?? v.url ?? '') : ''
+
+function convertField(entry, field) {
+  // synthetic fields pull from the entry envelope, not entry.data
+  if (field.from === '__slug') return entry.slug ?? entry.id ?? ''
+  if (field.kind === 'status') return entry.status === 'published'
+
+  const raw = entry.data?.[field.from ?? field.name]
+  switch (field.kind) {
+    case 'image':
+      return imageUrl(raw)
+    case 'markdown':
+      return portableTextToMarkdown(raw)
+    case 'blocks':
+      return [{ _type: 'richText', markdown: portableTextToMarkdown(raw) }]
+    case 'scalar':
+    default:
+      return raw ?? ''
+  }
+}
+
+function main() {
+  const seed = JSON.parse(readFileSync(SRC, 'utf8'))
+  const documents = {}
+  const unknownBlockTypes = new Set()
+
+  for (const spec of CONFIG) {
+    documents[spec.target] = {}
+    const entries = seed.content?.[spec.source] ?? []
+    for (const entry of entries) {
+      // record any Portable Text block types the converter doesn't handle
+      for (const f of spec.fields) {
+        if (f.kind === 'markdown' || f.kind === 'blocks') {
+          for (const b of entry.data?.[f.from ?? f.name] ?? []) {
+            if (!KNOWN_BLOCK_TYPES.includes(b?._type))
+              unknownBlockTypes.add(b?._type)
+          }
+        }
+      }
+      const id = entry.slug ?? entry.id
+      const row = {}
+      for (const f of spec.fields) row[f.name] = convertField(entry, f)
+      documents[spec.target][id] = row
+    }
+    console.log(
+      `  ${spec.source} → ${spec.target}: ${Object.keys(documents[spec.target]).length} docs`,
+    )
+  }
+
+  if (unknownBlockTypes.size) {
+    console.log(
+      `  unhandled Portable Text block types (gap report): ${[...unknownBlockTypes].join(', ')}`,
+    )
+  }
+
+  const banner =
+    '// GENERATED by scripts/migrate-emdash.mjs (emdash-to-tanstack-cms skill).\n' +
+    '// Re-run against the EmDash seed.json, or treat this as the source of truth.\n'
+  const body =
+    `import type { SeedStore } from '@tanstack-cms/core'\n\n` +
+    `export const seedDocuments: SeedStore['documents'] =\n` +
+    `${JSON.stringify(documents, null, 2)}\n`
+  writeFileSync(OUT, banner + '\n' + body)
+  console.log(`Wrote ${OUT}`)
+}
+
+main()

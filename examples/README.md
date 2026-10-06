@@ -17,10 +17,11 @@ the conversion can be demonstrated and verified end to end.
 | `blog` | — | thin consumer of core | ✅ working |
 | `payload-*` | Payload v3 + SQLite (`:3010`) | migrated to `@tanstack-cms/core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md) |
 | `astro-starlight-*` | a small Astro Starlight docs site (`:3012`) | migrated to `@tanstack-cms/core` (`:3013`) | ✅ built — see [astro-starlight-after/MIGRATION.md](./astro-starlight-after/MIGRATION.md) |
-| `emdash-*` | a small EmDash (Astro) app | migrated to `@tanstack-cms/core` | 📋 placeholder |
+| `emdash-*` | a real EmDash blog — Astro + SQLite (`:3014`) | migrated to `@tanstack-cms/core` (`:3015`) | ✅ built — see [emdash-after/MIGRATION.md](./emdash-after/MIGRATION.md) |
 | `wordpress-*` | a small WordPress site/export | migrated to `@tanstack-cms/core` | 📋 placeholder |
 
-Two pairs are built, each with its own Claude Code migration skill:
+Three pairs are built, each with its own Claude Code migration skill. They span
+the spectrum of source formats:
 
 - **Payload** (`payload-before` → `payload-after`) — the hard case. `payload-before`
   is a real, runnable Payload v3 + SQLite CMS; the port converts **Lexical**
@@ -31,12 +32,19 @@ Two pairs are built, each with its own Claude Code migration skill:
   bodies are already Markdown **files on disk**, the migrator needs no server and no
   rich-text conversion — the gap is MDX components + the sidebar/nav tree. Skill:
   [`.claude/skills/astro-starlight-to-tanstack-cms`](../.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md).
+- **EmDash** (`emdash-before` → `emdash-after`) — both at once. `emdash-before` is a
+  real EmDash blog (Cloudflare's Astro-native CMS) scaffolded by `npm create emdash`;
+  rich text is **Portable Text** (structured JSON, like Payload's Lexical → needs a
+  converter), but the source is read **off disk** from EmDash's `seed/seed.json`
+  (its REST API needs auth, like Starlight's file-based read). Skill:
+  [`.claude/skills/emdash-to-tanstack-cms`](../.claude/skills/emdash-to-tanstack-cms/SKILL.md).
 
 Each `*-after` app follows the `blog` shape: a `cms.config.ts` with the
 collections mapped from the source CMS, and `routesDirectory` pointed at the core
 package. The `*-before` apps hold the original source so the migration skill has a
 real repo to convert and the diff is visible side by side. Each `*-after` carries a
-`MIGRATION.md` with its conversion map and gap report.
+`MIGRATION.md` with its conversion map and gap report. (`emdash-before` is a
+standalone npm project outside the pnpm workspace — see its README.)
 
-The `emdash-*` and `wordpress-*` pairs are **not built yet** — those directories
-are placeholders describing what goes in each.
+The `wordpress-*` pair is **not built yet** — that directory is a placeholder
+describing what goes in it.

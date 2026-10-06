@@ -1,6 +1,11 @@
 packages:
   - packages/*
   - examples/*
+  # emdash-before is a real EmDash site scaffolded by `npm create emdash` (its own
+  # npm lockfile + a large, self-contained dependency tree). It's the external
+  # source we migrate *from*, run standalone with npm — not a monorepo member. The
+  # migration reads its seed/seed.json off disk, so it needs no workspace install.
+  - '!examples/emdash-before'
 
 allowBuilds:
   '@google/genai': true

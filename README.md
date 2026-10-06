@@ -33,8 +33,8 @@ examples/
     src/cms.config.ts  defineCms({ collections, blockTypes, seed }) — the ONLY app-specific CMS code
     src/router.tsx     imports ./cms.config (registers the model), builds the router
     vite.config.ts     points the router generator at the core package's routes dir
-  payload-*/ astro-starlight-*/      before/after migration pairs, each with a MIGRATION.md
-  emdash-*/ wordpress-*/             planned migration pairs (placeholders — see examples/README.md)
+  payload-*/ astro-starlight-*/ emdash-*/   before/after migration pairs, each with a MIGRATION.md
+  wordpress-*/                       planned migration pair (placeholder — see examples/README.md)
 ```
 
 ## Routes defined in another package
@@ -128,15 +128,21 @@ migrate content, verify parity, and emit a gap report:
   the migrator reads the filesystem (no server, no rich-text conversion) and carries
   bodies over 1:1; the gap is MDX components + the sidebar/nav tree. Worked output:
   `examples/astro-starlight-before` → `examples/astro-starlight-after`.
+- **[`emdash-to-tanstack-cms`](./.claude/skills/emdash-to-tanstack-cms/SKILL.md)**
+  — both at once. EmDash (Cloudflare's Astro-native CMS) stores rich text as
+  **Portable Text** (structured JSON → needs a converter, like Payload) but exposes
+  it through an auth-free `seed/seed.json` the migrator reads off disk (like
+  Starlight). Worked output: `examples/emdash-before` (a real `npm create emdash`
+  blog) → `examples/emdash-after`.
 
-EmDash and WordPress skills are future work (their example dirs are placeholders —
-see [`examples/README.md`](./examples/README.md)).
+The WordPress skill is future work (its example dir is a placeholder — see
+[`examples/README.md`](./examples/README.md)).
 
 ## Deliberately out of scope (this POC)
 
 SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`), the
-EmDash/WordPress migration skills and their `*-before`/`*-after` example apps
-(placeholders for now — see [`examples/README.md`](./examples/README.md)),
+WordPress migration skill and its `*-before`/`*-after` example apps (placeholder
+for now — see [`examples/README.md`](./examples/README.md)),
 i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP servers,
 metered billing. The on-page/block editing still assumes a `page` collection with
 a `blocks` field as a convention. The `navigator.modelContext` native WebMCP API is

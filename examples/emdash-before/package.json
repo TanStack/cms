@@ -1,0 +1,29 @@
+{
+  "name": "emdash-before",
+  "version": "0.0.3",
+  "private": true,
+  "type": "module",
+  "description": "Source side of the EmDash → TanStack CMS migration example. A real EmDash (Astro + SQLite) blog, scaffolded with `npm create emdash`.",
+  "emdash": {
+    "label": "Blog",
+    "seed": "seed/seed.json"
+  },
+  "scripts": {
+    "dev": "astro dev --port 3014",
+    "build": "astro build",
+    "preview": "astro preview --port 3014",
+    "start": "node ./dist/server/entry.mjs",
+    "typecheck": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.5",
+    "@astrojs/react": "^6.0.5",
+    "astro": "^7.3.2",
+    "emdash": "^1.0.1",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10"
+  }
+}
