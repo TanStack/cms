@@ -111,11 +111,23 @@ pnpm test:types             # tsc --noEmit across the workspace
 `examples/blog/.data/cms.json`, images to `examples/blog/.data/uploads/` (both
 git-ignored, seeded on first run from `cms.config.ts`).
 
+## Migration skill
+
+The Payload → TanStack CMS migration is packaged as a Claude Code skill at
+[`.claude/skills/payload-to-tanstack-cms`](./.claude/skills/payload-to-tanstack-cms/SKILL.md).
+It drives the whole port — discover the Payload config, scaffold a thin core
+consumer, map collections/fields/blocks, migrate content (a reusable
+Lexical→markdown converter), verify parity, and emit a gap report. The
+`examples/payload-before` → `examples/payload-after` pair is the worked output;
+the skill's generic data migrator reproduces that app's seed byte-for-byte.
+EmDash and WordPress skills are future work (their example dirs are placeholders —
+see [`examples/README.md`](./examples/README.md)).
+
 ## Deliberately out of scope (this POC)
 
 SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`), the
-Payload/EmDash/WordPress migration skills and their `*-before`/`*-after` example
-apps (placeholders for now — see [`examples/README.md`](./examples/README.md)),
+EmDash/WordPress migration skills and their `*-before`/`*-after` example apps
+(placeholders for now — see [`examples/README.md`](./examples/README.md)),
 i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP servers,
 metered billing. The on-page/block editing still assumes a `page` collection with
 a `blocks` field as a convention. The `navigator.modelContext` native WebMCP API is
