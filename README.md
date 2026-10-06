@@ -120,14 +120,16 @@ consumer, map collections/fields/blocks, migrate content (a reusable
 Lexical→markdown converter), verify parity, and emit a gap report. The
 `examples/payload-before` → `examples/payload-after` pair is the worked output;
 the skill's generic data migrator reproduces that app's seed byte-for-byte.
-EmDash and WordPress skills are future work (their example dirs are placeholders —
-see [`examples/README.md`](./examples/README.md)).
+EmDash, Astro Starlight, and WordPress skills are future work (their example dirs
+are placeholders — see [`examples/README.md`](./examples/README.md)). Starlight is
+the easy inverse of Payload: its bodies are already Markdown, so there's no
+Lexical conversion — mostly frontmatter → fields.
 
 ## Deliberately out of scope (this POC)
 
 SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`), the
-EmDash/WordPress migration skills and their `*-before`/`*-after` example apps
-(placeholders for now — see [`examples/README.md`](./examples/README.md)),
+EmDash/Astro-Starlight/WordPress migration skills and their `*-before`/`*-after`
+example apps (placeholders for now — see [`examples/README.md`](./examples/README.md)),
 i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP servers,
 metered billing. The on-page/block editing still assumes a `page` collection with
 a `blocks` field as a convention. The `navigator.modelContext` native WebMCP API is

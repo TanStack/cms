@@ -17,6 +17,7 @@ the conversion can be demonstrated and verified end to end.
 | `blog` | — | thin consumer of core | ✅ working |
 | `payload-*` | Payload v3 + SQLite (`:3010`) | migrated to `@tanstack-cms/core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md) |
 | `emdash-*` | a small EmDash (Astro) app | migrated to `@tanstack-cms/core` | 📋 placeholder |
+| `astro-starlight-*` | a small Astro Starlight docs site | migrated to `@tanstack-cms/core` | 📋 placeholder |
 | `wordpress-*` | a small WordPress site/export | migrated to `@tanstack-cms/core` | 📋 placeholder |
 
 The Payload pair is the worked example: `payload-before` is a real, runnable
