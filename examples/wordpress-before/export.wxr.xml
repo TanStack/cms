@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  This is a WordPress eXtended RSS (WXR) export file — the format produced by
+  wp-admin → Tools → Export → "All content". It is the canonical, portable
+  representation of a WordPress site's content and the standard input for every
+  WordPress migration tool. This one is a small, representative hand-authored
+  export (a backyard-garden blog) covering the surfaces a migration must handle:
+  Gutenberg block markup, a classic-editor HTML post, a draft, featured images
+  wired via _thumbnail_id → attachment, authors, categories, and tags.
+-->
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>The Garden Path</title>
+  <link>https://gardenpath.example</link>
+  <description>Notes from a small backyard garden</description>
+  <pubDate>Mon, 05 Oct 2026 12:00:00 +0000</pubDate>
+  <language>en-US</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://gardenpath.example</wp:base_site_url>
+  <wp:base_blog_url>https://gardenpath.example</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[rowan]]></wp:author_login>
+    <wp:author_email><![CDATA[rowan@gardenpath.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Rowan Fields]]></wp:author_display_name>
+  </wp:author>
+  <wp:author>
+    <wp:author_id>2</wp:author_id>
+    <wp:author_login><![CDATA[mina]]></wp:author_login>
+    <wp:author_email><![CDATA[mina@gardenpath.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Mina Alvarez]]></wp:author_display_name>
+  </wp:author>
+
+  <wp:category>
+    <wp:term_id>2</wp:term_id>
+    <wp:category_nicename>growing</wp:category_nicename>
+    <wp:cat_name><![CDATA[Growing]]></wp:cat_name>
+  </wp:category>
+  <wp:category>
+    <wp:term_id>3</wp:term_id>
+    <wp:category_nicename>soil</wp:category_nicename>
+    <wp:cat_name><![CDATA[Soil]]></wp:cat_name>
+  </wp:category>
+  <wp:tag><wp:term_id>5</wp:term_id><wp:tag_slug>beginner</wp:tag_slug><wp:tag_name><![CDATA[Beginner]]></wp:tag_name></wp:tag>
+  <wp:tag><wp:term_id>6</wp:term_id><wp:tag_slug>tomatoes</wp:tag_slug><wp:tag_name><![CDATA[Tomatoes]]></wp:tag_name></wp:tag>
+
+  <!-- ===== Attachments (used as featured images via _thumbnail_id) ===== -->
+  <item>
+    <title>garden journal cover</title>
+    <link>https://gardenpath.example/garden-journal-cover</link>
+    <dc:creator><![CDATA[rowan]]></dc:creator>
+    <wp:post_id>101</wp:post_id>
+    <wp:post_name>garden-journal-cover</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=1200&amp;h=800&amp;fit=crop</wp:attachment_url>
+  </item>
+  <item>
+    <title>ripe tomatoes</title>
+    <link>https://gardenpath.example/ripe-tomatoes</link>
+    <dc:creator><![CDATA[mina]]></dc:creator>
+    <wp:post_id>102</wp:post_id>
+    <wp:post_name>ripe-tomatoes</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://images.unsplash.com/photo-1592841200221-a6898f307baa?w=1200&amp;h=800&amp;fit=crop</wp:attachment_url>
+  </item>
+
+  <!-- ===== Page (Gutenberg) ===== -->
+  <item>
+    <title>About The Garden Path</title>
+    <link>https://gardenpath.example/about</link>
+    <dc:creator><![CDATA[rowan]]></dc:creator>
+    <wp:post_id>2</wp:post_id>
+    <wp:post_name>about</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <content:encoded><![CDATA[
+<!-- wp:paragraph -->
+<p>The Garden Path is a small blog about growing food in a small space. No expert advice here &#8212; just notes, mistakes, and the occasional harvest.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>It is written by two neighbours who share a fence and a compost bin.</p>
+<!-- /wp:paragraph -->
+]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+  </item>
+
+  <!-- ===== Post 1: Gutenberg, featured image, heading/list/quote ===== -->
+  <item>
+    <title>Starting a Garden Journal</title>
+    <link>https://gardenpath.example/starting-a-garden-journal</link>
+    <dc:creator><![CDATA[rowan]]></dc:creator>
+    <wp:post_id>11</wp:post_id>
+    <wp:post_name>starting-a-garden-journal</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="growing"><![CDATA[Growing]]></category>
+    <category domain="post_tag" nicename="beginner"><![CDATA[Beginner]]></category>
+    <excerpt:encoded><![CDATA[Why I started writing things down, and what goes in the journal.]]></excerpt:encoded>
+    <content:encoded><![CDATA[
+<!-- wp:paragraph -->
+<p>I kept forgetting what I planted and when. A <strong>garden journal</strong> fixed that. It is the single most useful thing I have done as a <em>beginner</em> gardener.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading -->
+<h2>What goes in it</h2>
+<!-- /wp:heading -->
+
+<!-- wp:list -->
+<ul><li>Planting dates and varieties</li><li>What the weather did</li><li>What worked and what rotted</li></ul>
+<!-- /wp:list -->
+
+<!-- wp:quote -->
+<blockquote><p>The best time to start a journal was last spring. The second best time is today.</p></blockquote>
+<!-- /wp:quote -->
+
+<!-- wp:paragraph -->
+<p>Read more about soil over in <a href="https://gardenpath.example/composting-basics">Composting Basics</a>.</p>
+<!-- /wp:paragraph -->
+]]></content:encoded>
+    <wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>101</wp:meta_value></wp:postmeta>
+  </item>
+
+  <!-- ===== Post 2: Gutenberg with a code block ===== -->
+  <item>
+    <title>Composting Basics</title>
+    <link>https://gardenpath.example/composting-basics</link>
+    <dc:creator><![CDATA[mina]]></dc:creator>
+    <wp:post_id>12</wp:post_id>
+    <wp:post_name>composting-basics</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="soil"><![CDATA[Soil]]></category>
+    <excerpt:encoded><![CDATA[A simple ratio and a lot of patience.]]></excerpt:encoded>
+    <content:encoded><![CDATA[
+<!-- wp:paragraph -->
+<p>Composting is mostly about the ratio of <em>browns</em> to <em>greens</em>. A rough rule, by volume:</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:code -->
+<pre><code>browns : greens = 3 : 1
+# browns = dry leaves, cardboard
+# greens = kitchen scraps, grass</code></pre>
+<!-- /wp:code -->
+
+<!-- wp:heading -->
+<h2>Turning the pile</h2>
+<!-- /wp:heading -->
+
+<!-- wp:list {"ordered":true} -->
+<ol><li>Turn it every couple of weeks</li><li>Keep it as damp as a wrung-out sponge</li><li>Wait</li></ol>
+<!-- /wp:list -->
+]]></content:encoded>
+  </item>
+
+  <!-- ===== Post 3: Classic editor (no block comments, raw HTML) ===== -->
+  <item>
+    <title>Why I Switched to Raised Beds</title>
+    <link>https://gardenpath.example/raised-beds</link>
+    <dc:creator><![CDATA[rowan]]></dc:creator>
+    <wp:post_id>13</wp:post_id>
+    <wp:post_name>raised-beds</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="growing"><![CDATA[Growing]]></category>
+    <excerpt:encoded><![CDATA[Better drainage, warmer soil, fewer weeds.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>This post was written in the <strong>classic editor</strong>, so there are no block comments &#8212; just HTML. The migration has to handle both.</p>
+<h3>The three reasons</h3>
+<ul>
+<li>Drainage: the soil never sits waterlogged.</li>
+<li>Warmth: raised soil heats up earlier in spring.</li>
+<li>Weeds: a defined edge is easy to keep clear.</li>
+</ul>
+<p>The downside is cost &#8212; and that you have to fill them. See <a href="https://gardenpath.example/composting-basics">Composting Basics</a> for cheap fill.</p>]]></content:encoded>
+  </item>
+
+  <!-- ===== Post 4: Gutenberg, featured image, inline image ===== -->
+  <item>
+    <title>Tomatoes: A Field Guide</title>
+    <link>https://gardenpath.example/tomatoes-field-guide</link>
+    <dc:creator><![CDATA[mina]]></dc:creator>
+    <wp:post_id>14</wp:post_id>
+    <wp:post_name>tomatoes-field-guide</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="growing"><![CDATA[Growing]]></category>
+    <category domain="post_tag" nicename="tomatoes"><![CDATA[Tomatoes]]></category>
+    <excerpt:encoded><![CDATA[Determinate, indeterminate, and which to grow in a pot.]]></excerpt:encoded>
+    <content:encoded><![CDATA[
+<!-- wp:paragraph -->
+<p>Tomatoes come in two broad habits, and the label matters more than the variety name when you are short on space.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading -->
+<h2>Determinate vs. indeterminate</h2>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p><strong>Determinate</strong> types stop growing at a set height and fruit all at once &#8212; good for containers. <strong>Indeterminate</strong> types keep going until frost.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:image -->
+<figure class="wp-block-image"><img src="https://images.unsplash.com/photo-1592841200221-a6898f307baa?w=1000&amp;h=600&amp;fit=crop" alt="A hand holding ripe red tomatoes"/></figure>
+<!-- /wp:image -->
+]]></content:encoded>
+    <wp:postmeta><wp:meta_key>_thumbnail_id</wp:meta_key><wp:meta_value>102</wp:meta_value></wp:postmeta>
+  </item>
+
+  <!-- ===== Post 5: Draft ===== -->
+  <item>
+    <title>Winter Cover Crops (notes)</title>
+    <link>https://gardenpath.example/?p=15</link>
+    <dc:creator><![CDATA[rowan]]></dc:creator>
+    <wp:post_id>15</wp:post_id>
+    <wp:post_name>winter-cover-crops</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>draft</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[
+<!-- wp:paragraph -->
+<p>Still a draft. Clover vs. rye vs. vetch &#8212; need to try each before writing this up.</p>
+<!-- /wp:paragraph -->
+]]></content:encoded>
+  </item>
+
+</channel>
+</rss>

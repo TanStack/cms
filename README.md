@@ -33,8 +33,8 @@ examples/
     src/cms.config.ts  defineCms({ collections, blockTypes, seed }) — the ONLY app-specific CMS code
     src/router.tsx     imports ./cms.config (registers the model), builds the router
     vite.config.ts     points the router generator at the core package's routes dir
-  payload-*/ astro-starlight-*/ emdash-*/   before/after migration pairs, each with a MIGRATION.md
-  wordpress-*/                       planned migration pair (placeholder — see examples/README.md)
+  payload-*/ astro-starlight-*/      before/after migration pairs, each with a
+  emdash-*/ wordpress-*/               MIGRATION.md (see examples/README.md)
 ```
 
 ## Routes defined in another package
@@ -134,15 +134,17 @@ migrate content, verify parity, and emit a gap report:
   it through an auth-free `seed/seed.json` the migrator reads off disk (like
   Starlight). Worked output: `examples/emdash-before` (a real `npm create emdash`
   blog) → `examples/emdash-after`.
+- **[`wordpress-to-tanstack-cms`](./.claude/skills/wordpress-to-tanstack-cms/SKILL.md)**
+  — the classic. Reads a **WXR export** off disk; bodies are **HTML / Gutenberg
+  block markup**, so the converter handles both Gutenberg and classic-editor content
+  and resolves featured images via `_thumbnail_id`. Worked output:
+  `examples/wordpress-before` (a WXR export) → `examples/wordpress-after`.
 
-The WordPress skill is future work (its example dir is a placeholder — see
-[`examples/README.md`](./examples/README.md)).
+All four migration pairs are built; each `*-after` has a `MIGRATION.md`.
 
 ## Deliberately out of scope (this POC)
 
-SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`), the
-WordPress migration skill and its `*-before`/`*-after` example apps (placeholder
-for now — see [`examples/README.md`](./examples/README.md)),
+SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`),
 i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP servers,
 metered billing. The on-page/block editing still assumes a `page` collection with
 a `blocks` field as a convention. The `navigator.modelContext` native WebMCP API is
