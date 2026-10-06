@@ -1,0 +1,17 @@
+{
+  "name": "astro-starlight-before",
+  "private": true,
+  "type": "module",
+  "description": "Source side of the Astro Starlight → TanStack CMS migration example. A real Starlight docs site.",
+  "scripts": {
+    "dev": "astro dev --port 3012",
+    "build": "astro build",
+    "preview": "astro preview --port 3012",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.42.5",
+    "astro": "^7.3.5",
+    "sharp": "^0.35.5"
+  }
+}

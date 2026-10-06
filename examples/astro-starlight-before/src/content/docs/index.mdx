@@ -1,0 +1,23 @@
+---
+title: Acme Widgets
+description: The Acme widget toolkit — build, theme, and ship widgets fast.
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components'
+
+Welcome to the **Acme Widgets** documentation. Acme is a small toolkit for
+building and theming widgets. These docs are the _source_ side of a migration
+example — the same content rendered by [TanStack CMS](https://tanstack.com)
+lives next door in `astro-starlight-after`.
+
+<CardGrid>
+  <Card title="Get started" icon="rocket">
+    Install the toolkit and ship your first widget in five minutes.
+  </Card>
+  <Card title="Guides" icon="open-book">
+    Task-oriented walkthroughs for the common things you'll do.
+  </Card>
+</CardGrid>
+
+The two `<Card>` components above are MDX — they render in Starlight but have no
+Markdown equivalent, so they're the migration's main *gap surface*.

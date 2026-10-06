@@ -16,22 +16,27 @@ the conversion can be demonstrated and verified end to end.
 |---|---|---|---|
 | `blog` | — | thin consumer of core | ✅ working |
 | `payload-*` | Payload v3 + SQLite (`:3010`) | migrated to `@tanstack-cms/core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md) |
+| `astro-starlight-*` | a small Astro Starlight docs site (`:3012`) | migrated to `@tanstack-cms/core` (`:3013`) | ✅ built — see [astro-starlight-after/MIGRATION.md](./astro-starlight-after/MIGRATION.md) |
 | `emdash-*` | a small EmDash (Astro) app | migrated to `@tanstack-cms/core` | 📋 placeholder |
-| `astro-starlight-*` | a small Astro Starlight docs site | migrated to `@tanstack-cms/core` | 📋 placeholder |
 | `wordpress-*` | a small WordPress site/export | migrated to `@tanstack-cms/core` | 📋 placeholder |
 
-The Payload pair is the worked example: `payload-before` is a real, runnable
-Payload CMS; `payload-after` is that same content and schema ported to a thin core
-consumer. The port is captured as the git diff between the "copy" commit and the
-"migrate" commit, and documented in
-[`payload-after/MIGRATION.md`](./payload-after/MIGRATION.md) (conversion map +
-Lexical→markdown + gap report).
+Two pairs are built, each with its own Claude Code migration skill:
+
+- **Payload** (`payload-before` → `payload-after`) — the hard case. `payload-before`
+  is a real, runnable Payload v3 + SQLite CMS; the port converts **Lexical**
+  editor-state to Markdown over the live REST API. Skill:
+  [`.claude/skills/payload-to-tanstack-cms`](../.claude/skills/payload-to-tanstack-cms/SKILL.md).
+- **Astro Starlight** (`astro-starlight-before` → `astro-starlight-after`) — the
+  easy inverse. `astro-starlight-before` is a real Starlight docs site; because its
+  bodies are already Markdown **files on disk**, the migrator needs no server and no
+  rich-text conversion — the gap is MDX components + the sidebar/nav tree. Skill:
+  [`.claude/skills/astro-starlight-to-tanstack-cms`](../.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md).
 
 Each `*-after` app follows the `blog` shape: a `cms.config.ts` with the
 collections mapped from the source CMS, and `routesDirectory` pointed at the core
 package. The `*-before` apps hold the original source so the migration skill has a
-real repo to convert and the diff is visible side by side.
+real repo to convert and the diff is visible side by side. Each `*-after` carries a
+`MIGRATION.md` with its conversion map and gap report.
 
-These pairs are **not built yet** — the directories are placeholders describing
-what goes in each. The scaffold, the extracted core, and the cross-package route
-mechanism they all depend on are done.
+The `emdash-*` and `wordpress-*` pairs are **not built yet** — those directories
+are placeholders describing what goes in each.
