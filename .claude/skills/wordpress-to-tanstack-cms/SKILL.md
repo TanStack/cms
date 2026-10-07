@@ -6,8 +6,8 @@ description: Migrate a WordPress site to TanStack CMS (@tanstack/cms-core). Use 
 # WordPress → TanStack CMS migration
 
 Port a [WordPress](https://wordpress.org) site onto
-[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
-consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a _thin
+consumer_ app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
 
@@ -27,7 +27,7 @@ crucially — each body as **HTML** (Gutenberg block markup or classic-editor HT
 So, like the Starlight and EmDash migrations, the source is read **off disk**.
 
 (If you only have a live site, the WP REST API `/wp-json/wp/v2/posts` returns
-*rendered* HTML — usable, but you lose Gutenberg block structure and draft/private
+_rendered_ HTML — usable, but you lose Gutenberg block structure and draft/private
 content; prefer a WXR export when you can get one.)
 
 The hard surface is **HTML/Gutenberg → Markdown** (the analogue of Payload's
@@ -82,16 +82,16 @@ Custom post types → their own collections.
 
 **Fields** (WordPress → core):
 
-| WordPress | core field | Notes |
-|---|---|---|
-| `post_title` | `title` (`text`) | `titleField: 'title'` |
-| `post_name` | `slug` (`text`) | |
-| featured image (`_thumbnail_id`) | `hero` (`image`) | resolved to the attachment URL (shows in list view) |
-| `dc:creator` | `author` (`text`) | login resolved to display name |
-| `excerpt:encoded` | `excerpt` (`textarea`) | |
-| `content:encoded` (HTML/Gutenberg) | `body` (`textarea`, markdown) for posts; a `richText` block inside `blocks` for pages | see §5 |
-| `wp:status` | `published` (`boolean`) | `published = status === 'publish'` (draft/private → false) |
-| categories / tags | — | no core taxonomy → gap (or flatten to a text field) |
+| WordPress                          | core field                                                                            | Notes                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `post_title`                       | `title` (`text`)                                                                      | `titleField: 'title'`                                      |
+| `post_name`                        | `slug` (`text`)                                                                       |                                                            |
+| featured image (`_thumbnail_id`)   | `hero` (`image`)                                                                      | resolved to the attachment URL (shows in list view)        |
+| `dc:creator`                       | `author` (`text`)                                                                     | login resolved to display name                             |
+| `excerpt:encoded`                  | `excerpt` (`textarea`)                                                                |                                                            |
+| `content:encoded` (HTML/Gutenberg) | `body` (`textarea`, markdown) for posts; a `richText` block inside `blocks` for pages | see §5                                                     |
+| `wp:status`                        | `published` (`boolean`)                                                               | `published = status === 'publish'` (draft/private → false) |
+| categories / tags                  | —                                                                                     | no core taxonomy → gap (or flatten to a text field)        |
 
 ## 4. Migrate the data → `src/seed-data.ts`
 

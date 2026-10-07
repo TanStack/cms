@@ -35,7 +35,9 @@ const stripCdata = (s) => {
 
 // first <ns:name>…</ns:name> inside `block`, CDATA-unwrapped ('' if absent)
 function tag(block, name) {
-  const m = new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`, 'i').exec(block)
+  const m = new RegExp(`<${name}\\b[^>]*>([\\s\\S]*?)<\\/${name}>`, 'i').exec(
+    block,
+  )
   return m ? stripCdata(m[1]) : ''
 }
 
@@ -68,7 +70,8 @@ export function parseWxr(xml) {
 
     const categories = []
     const tags = []
-    const catRe = /<category\b[^>]*domain=["']([^"']+)["'][^>]*>([\s\S]*?)<\/category>/gi
+    const catRe =
+      /<category\b[^>]*domain=["']([^"']+)["'][^>]*>([\s\S]*?)<\/category>/gi
     let c
     while ((c = catRe.exec(b)) !== null) {
       const label = stripCdata(c[2])
@@ -109,7 +112,8 @@ export function parseWxr(xml) {
 export function resolveFeaturedImages(items) {
   const attachmentUrl = {}
   for (const it of items) {
-    if (it.type === 'attachment' && it.attachmentUrl) attachmentUrl[it.id] = it.attachmentUrl
+    if (it.type === 'attachment' && it.attachmentUrl)
+      attachmentUrl[it.id] = it.attachmentUrl
   }
   const featured = {}
   for (const it of items) {
@@ -159,6 +163,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     post.tags.join() === 'Hi' &&
     post.meta._thumbnail_id === '99' &&
     featured['10'] === 'http://x/img.jpg'
-  console.log(ok ? 'parse-wxr self-test: PASS' : 'FAIL', ok ? '' : { site, items, featured })
+  console.log(
+    ok ? 'parse-wxr self-test: PASS' : 'FAIL',
+    ok ? '' : { site, items, featured },
+  )
   if (!ok) process.exit(1)
 }

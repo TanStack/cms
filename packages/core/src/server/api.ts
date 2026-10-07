@@ -12,6 +12,7 @@ import { anthropicText } from '@tanstack/ai-anthropic'
 import { z } from 'zod'
 import {
   aiBlocksSchema,
+  blockTypeMap,
   blockTypes,
   emptyDoc,
   normalizeBlocks,
@@ -23,7 +24,7 @@ import * as store from './store'
 import { cmsTools } from './cms-tools'
 import { requireAdmin, resolveSession } from './auth'
 import type { AnyTextAdapter } from '@tanstack/ai'
-import type { Doc } from '../schema'
+import type { Block, Doc } from '../schema'
 
 // --- Auth session ----------------------------------------------------------
 
@@ -51,6 +52,7 @@ export const saveDoc = createServerFn({ method: 'POST' })
 
 function textAdapter(model: 'claude-sonnet-4-6'): AnyTextAdapter | null {
   if (!process.env.ANTHROPIC_API_KEY) return null
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- widen concrete Anthropic adapter to AnyTextAdapter
   return anthropicText(model) as unknown as AnyTextAdapter
 }
 
@@ -192,7 +194,7 @@ export const agentChat = createServerFn({ method: 'POST' })
     return { reply }
   })
 
-// --- On-page agent (live block editing) ------------------------------------
+// --- On-page agent (live block & field editing) ----------------------------
 
 const onPageSystem = () =>
   `You edit the blocks of a CMS page in place. Given the current blocks and an ` +
@@ -240,10 +242,124 @@ export const editPageBlocks = createServerFn({ method: 'POST' })
     return { blocks: normalizeBlocks(result.blocks) }
   })
 
+/** Edit a single selected block with AI. */
+export const editBlockWithAi = createServerFn({ method: 'POST' })
+  .inputValidator(
+    z.object({
+      block: z.record(z.string(), z.unknown()),
+      instruction: z.string().min(1),
+      pageTitle: z.string().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    const adapter = textAdapter('claude-sonnet-4-6')
+    if (!adapter) {
+      throw new Error(
+        'On-page agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
+      )
+    }
+    const typeName = String(data.block._type ?? '')
+    const bt = blockTypeMap()[typeName]
+    if (!bt) throw new Error(`Unknown block type: "${typeName}".`)
+
+    const shape: Record<string, z.ZodTypeAny> = {}
+    for (const f of bt.fields) {
+      if (f.type === 'number') shape[f.name] = z.number().describe(f.label)
+      else if (f.type === 'boolean')
+        shape[f.name] = z.boolean().describe(f.label)
+      else shape[f.name] = z.string().describe(f.label)
+    }
+
+    const result = await chat({
+      adapter,
+      outputSchema: z.object(shape),
+      systemPrompts: [
+        `You edit a single "${bt.label}" (${bt.type}) block on a CMS page` +
+          (data.pageTitle ? ` titled "${data.pageTitle}"` : '') +
+          `. Given the current block fields and the user's instruction, return the complete updated fields for this block. ` +
+          `Keep fields not mentioned by the instruction unchanged. ` +
+          `Write real, specific copy (use Markdown for markdown fields). ` +
+          `Leave image URLs unchanged unless explicitly given a URL.`,
+      ],
+      messages: [
+        {
+          role: 'user',
+          content:
+            `Current "${bt.label}" block:\n${JSON.stringify(data.block, null, 2)}\n\n` +
+            `Instruction:\n${data.instruction}`,
+        },
+      ],
+    })
+
+    const nextBlock: Block = { _type: bt.type }
+    for (const f of bt.fields) {
+      nextBlock[f.name] = (result[f.name] ??
+        data.block[f.name] ??
+        '') as Block[string]
+    }
+    return { block: nextBlock }
+  })
+
+/** Edit a single field (title, heading, excerpt, markdown body, etc.) with AI. */
+export const editFieldWithAi = createServerFn({ method: 'POST' })
+  .inputValidator(
+    z.object({
+      fieldName: z.string(),
+      fieldLabel: z.string(),
+      fieldType: z.enum(['text', 'textarea']),
+      currentValue: z.string(),
+      instruction: z.string().min(1),
+      contextTitle: z.string().optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    const adapter = textAdapter('claude-sonnet-4-6')
+    if (!adapter) {
+      throw new Error(
+        'On-page agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
+      )
+    }
+    const isMarkdown =
+      data.fieldType === 'textarea' ||
+      data.fieldName === 'markdown' ||
+      data.fieldName === 'body'
+
+    const result = await chat({
+      adapter,
+      outputSchema: z.object({
+        value: z
+          .string()
+          .describe(`Updated value for ${data.fieldLabel} (${data.fieldName})`),
+      }),
+      systemPrompts: [
+        `You edit a single field ("${data.fieldLabel}") on a CMS page` +
+          (data.contextTitle ? ` titled "${data.contextTitle}"` : '') +
+          `. ` +
+          (isMarkdown
+            ? `This field supports full GitHub-Flavored Markdown. Preserve existing structure and voice where appropriate, and return only the updated markdown content in the "value" field.`
+            : `This is a plain-text field (such as a title, heading, caption, or label). Do not wrap it in quotes or markdown headings—return only the clean updated text string in the "value" field.`),
+      ],
+      messages: [
+        {
+          role: 'user',
+          content:
+            `Current ${data.fieldLabel} (${data.fieldName}):\n${data.currentValue || '(empty)'}\n\n` +
+            `Instruction:\n${data.instruction}`,
+        },
+      ],
+    })
+    return { value: result.value }
+  })
+
 /** Save edited blocks for a page (human approved the on-page change). */
 export const savePageBlocks = createServerFn({ method: 'POST' })
   .inputValidator(
-    z.object({ id: z.string(), blocks: z.array(z.record(z.string(), z.unknown())) }),
+    z.object({
+      id: z.string(),
+      blocks: z.array(z.record(z.string(), z.unknown())),
+    }),
   )
   .handler(async ({ data }) => {
     await requireAdmin()

@@ -22,7 +22,8 @@ import { htmlToMarkdown } from './html-to-markdown.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SRC =
-  process.argv[2] || join(here, '..', '..', 'wordpress-before', 'export.wxr.xml')
+  process.argv[2] ||
+  join(here, '..', '..', 'wordpress-before', 'export.wxr.xml')
 const OUT = join(here, '..', 'src', 'seed-data.ts')
 
 // ===========================================================================
@@ -76,7 +77,9 @@ function main() {
       `  ${type} → ${spec.target}: ${Object.keys(documents[spec.target]).length} docs`,
     )
   }
-  const withHero = Object.values(documents.post ?? {}).filter((d) => d.hero).length
+  const withHero = Object.values(documents.post ?? {}).filter(
+    (d) => d.hero,
+  ).length
   console.log(`  featured images resolved: ${withHero}`)
   console.log(`  (source site: ${site.title})`)
 

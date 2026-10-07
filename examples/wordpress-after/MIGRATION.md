@@ -29,24 +29,24 @@ converter handles **both** Gutenberg (block-comment-wrapped HTML) and classic-ed
 
 ### Post types → collections
 
-| WordPress (`export.wxr.xml`) | TanStack CMS (`cms.config.ts`) | Notes |
-|---|---|---|
-| `page` post type | `page` collection | named `page` so the core's `/p/:id` renderer + on-page agent work; body (HTML) → `blocks` (one `richText` block) |
-| `post` post type | `post` collection | body → flat markdown `body`; `_thumbnail_id` → `hero` |
-| `attachment` items | — | used only to resolve featured-image URLs |
-| `nav_menu_item`, categories, tags, authors | — | no core equivalent → gap report |
+| WordPress (`export.wxr.xml`)               | TanStack CMS (`cms.config.ts`) | Notes                                                                                                            |
+| ------------------------------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `page` post type                           | `page` collection              | named `page` so the core's `/p/:id` renderer + on-page agent work; body (HTML) → `blocks` (one `richText` block) |
+| `post` post type                           | `post` collection              | body → flat markdown `body`; `_thumbnail_id` → `hero`                                                            |
+| `attachment` items                         | —                              | used only to resolve featured-image URLs                                                                         |
+| `nav_menu_item`, categories, tags, authors | —                              | no core equivalent → gap report                                                                                  |
 
 ### Fields
 
-| WordPress | Core field | Notes |
-|---|---|---|
-| `post_title` | `title` (`text`) | |
-| `post_name` | `slug` (`text`) | `/<slug>` |
-| featured image (`_thumbnail_id`) | `hero` (`image`) | resolved to the attachment URL; shows in the list view |
-| `dc:creator` | `author` (`text`) | login resolved to channel display name (e.g. `rowan` → `Rowan Fields`) |
-| `excerpt:encoded` | `excerpt` (`textarea`) | |
-| `content:encoded` (HTML/Gutenberg) | pages → `blocks`; posts → `body` (markdown) | see below |
-| `wp:status` | `published` (`boolean`) | `published = status === 'publish'` |
+| WordPress                          | Core field                                  | Notes                                                                  |
+| ---------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
+| `post_title`                       | `title` (`text`)                            |                                                                        |
+| `post_name`                        | `slug` (`text`)                             | `/<slug>`                                                              |
+| featured image (`_thumbnail_id`)   | `hero` (`image`)                            | resolved to the attachment URL; shows in the list view                 |
+| `dc:creator`                       | `author` (`text`)                           | login resolved to channel display name (e.g. `rowan` → `Rowan Fields`) |
+| `excerpt:encoded`                  | `excerpt` (`textarea`)                      |                                                                        |
+| `content:encoded` (HTML/Gutenberg) | pages → `blocks`; posts → `body` (markdown) | see below                                                              |
+| `wp:status`                        | `published` (`boolean`)                     | `published = status === 'publish'`                                     |
 
 ### HTML / Gutenberg → Markdown
 

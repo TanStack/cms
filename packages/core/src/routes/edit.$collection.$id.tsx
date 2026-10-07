@@ -11,6 +11,7 @@ import { listDocs, proposeEdit, saveDoc } from '../server/api'
 import { aiImage, uploadImage } from '../server/images'
 import { MediaImg } from '../lib/media-img'
 import { AdminShell } from '../components/admin-shell'
+import { MarkdownEditor } from '../components/markdown-editor'
 import type { Block, Collection, Doc, Field, JsonValue } from '../schema'
 
 export const Route = createFileRoute('/edit/$collection/$id')({
@@ -83,81 +84,92 @@ function Editor() {
 
   return (
     <AdminShell>
-    <div className="grid grid-cols-[1fr_20rem] gap-8">
-      <div className="space-y-5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">
-            <Link to="/content" className="text-neutral-400 hover:underline">
-              {collection.label}
-            </Link>{' '}
-            / {id}
-          </h2>
-          <div className="flex items-center gap-2">
-            {collectionName === 'page' && (
-              <Link
-                to="/p/$id"
-                params={{ id }}
-                className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
+      <div className="grid grid-cols-[1fr_20rem] gap-8">
+        <div className="space-y-5">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">
+              <Link to="/content" className="text-neutral-400 hover:underline">
+                {collection.label}
+              </Link>{' '}
+              / {id}
+            </h2>
+            <div className="flex items-center gap-2">
+              {collectionName === 'page' && (
+                <Link
+                  to="/p/$id"
+                  params={{ id }}
+                  className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
+                >
+                  View page ↗
+                </Link>
+              )}
+              {collectionName === 'post' && (
+                <Link
+                  to="/post/$id"
+                  params={{ id }}
+                  className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
+                >
+                  View post ↗
+                </Link>
+              )}
+              <button
+                onClick={onSave}
+                disabled={busy}
+                className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
               >
-                View page ↗
-              </Link>
-            )}
-            <button
-              onClick={onSave}
-              disabled={busy}
-              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-            >
-              {saved ? 'Saved ✓' : 'Save'}
-            </button>
+                {saved ? 'Saved ✓' : 'Save'}
+              </button>
+            </div>
           </div>
+
+          {collection.fields.map((field) => (
+            <FieldInput
+              key={field.name}
+              field={field}
+              value={doc[field.name]}
+              changed={
+                proposed != null && proposed[field.name] !== doc[field.name]
+              }
+              onChange={(v) => set(field.name, v)}
+            />
+          ))}
         </div>
 
-        {collection.fields.map((field) => (
-          <FieldInput
-            key={field.name}
-            field={field}
-            value={doc[field.name]}
-            changed={proposed != null && proposed[field.name] !== doc[field.name]}
-            onChange={(v) => set(field.name, v)}
-          />
-        ))}
+        <aside className="space-y-3">
+          <div className="rounded-lg border border-neutral-200 bg-white p-4">
+            <h3 className="mb-2 text-sm font-semibold">Editing agent</h3>
+            <textarea
+              value={instruction}
+              onChange={(e) => setInstruction(e.target.value)}
+              placeholder="e.g. Rewrite the body to be warmer and add a call to action."
+              rows={4}
+              className="w-full resize-none rounded-md border border-neutral-300 p-2 text-sm"
+            />
+            <button
+              onClick={onPropose}
+              disabled={busy || instruction.trim() === ''}
+              className="mt-2 w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {busy ? 'Thinking…' : 'Propose changes'}
+            </button>
+            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+          </div>
+
+          {proposed && (
+            <Diff
+              collection={collection}
+              current={doc}
+              proposed={proposed}
+              onApprove={() => {
+                setDoc(proposed)
+                setProposed(null)
+                setSaved(false)
+              }}
+              onReject={() => setProposed(null)}
+            />
+          )}
+        </aside>
       </div>
-
-      <aside className="space-y-3">
-        <div className="rounded-lg border border-neutral-200 bg-white p-4">
-          <h3 className="mb-2 text-sm font-semibold">Editing agent</h3>
-          <textarea
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-            placeholder="e.g. Rewrite the body to be warmer and add a call to action."
-            rows={4}
-            className="w-full resize-none rounded-md border border-neutral-300 p-2 text-sm"
-          />
-          <button
-            onClick={onPropose}
-            disabled={busy || instruction.trim() === ''}
-            className="mt-2 w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-          >
-            {busy ? 'Thinking…' : 'Propose changes'}
-          </button>
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-        </div>
-
-        {proposed && (
-          <Diff
-            collection={collection}
-            current={doc}
-            proposed={proposed}
-            onApprove={() => {
-              setDoc(proposed)
-              setProposed(null)
-              setSaved(false)
-            }}
-            onReject={() => setProposed(null)}
-          />
-        )}
-      </aside>
-    </div>
     </AdminShell>
   )
 }
@@ -173,7 +185,9 @@ function FieldInput({
   changed: boolean
   onChange: (v: JsonValue) => void
 }) {
-  const ring = changed ? 'border-indigo-400 ring-1 ring-indigo-200' : 'border-neutral-300'
+  const ring = changed
+    ? 'border-indigo-400 ring-1 ring-indigo-200'
+    : 'border-neutral-300'
 
   if (field.type === 'blocks') {
     return (
@@ -195,9 +209,27 @@ function FieldInput({
         <span className="mb-1 block text-sm font-medium text-neutral-700">
           {field.label}
         </span>
-        <ImageField
+        <ImageField value={String(value ?? '')} onChange={(v) => onChange(v)} />
+      </div>
+    )
+  }
+
+  if (field.type === 'textarea') {
+    const isShortExcerpt =
+      field.name === 'excerpt' || field.name === 'description'
+    return (
+      <div className="block">
+        <span className="mb-1 block text-sm font-medium text-neutral-700">
+          {field.label}
+        </span>
+        <MarkdownEditor
           value={String(value ?? '')}
           onChange={(v) => onChange(v)}
+          label={field.label}
+          fieldName={field.name}
+          rows={isShortExcerpt ? 4 : 10}
+          defaultMode={isShortExcerpt ? 'write' : 'split'}
+          changed={changed}
         />
       </div>
     )
@@ -208,14 +240,7 @@ function FieldInput({
       <span className="mb-1 block text-sm font-medium text-neutral-700">
         {field.label}
       </span>
-      {field.type === 'textarea' ? (
-        <textarea
-          value={String(value ?? '')}
-          onChange={(e) => onChange(e.target.value)}
-          rows={6}
-          className={`w-full rounded-md border p-2 ${ring}`}
-        />
-      ) : field.type === 'boolean' ? (
+      {field.type === 'boolean' ? (
         <input
           type="checkbox"
           checked={Boolean(value)}
@@ -225,7 +250,9 @@ function FieldInput({
       ) : (
         <input
           type={field.type === 'number' ? 'number' : 'text'}
-          value={field.type === 'number' ? Number(value ?? 0) : String(value ?? '')}
+          value={
+            field.type === 'number' ? Number(value ?? 0) : String(value ?? '')
+          }
           onChange={(e) =>
             onChange(
               field.type === 'number' ? Number(e.target.value) : e.target.value,
@@ -543,7 +570,11 @@ function Diff({
     (f) => JSON.stringify(proposed[f.name]) !== JSON.stringify(current[f.name]),
   )
   const scalar = (v: unknown) =>
-    v === '' || v == null ? '∅' : typeof v === 'object' ? '(updated)' : String(v)
+    v === '' || v == null
+      ? '∅'
+      : typeof v === 'object'
+        ? '(updated)'
+        : String(v)
   return (
     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
       <h3 className="mb-2 text-sm font-semibold text-indigo-900">
@@ -565,7 +596,9 @@ function Diff({
                   <div className="text-red-700 line-through">
                     {scalar(current[f.name])}
                   </div>
-                  <div className="text-green-700">{scalar(proposed[f.name])}</div>
+                  <div className="text-green-700">
+                    {scalar(proposed[f.name])}
+                  </div>
                 </>
               )}
             </li>

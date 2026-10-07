@@ -1,3 +1,20 @@
+cleanupUnusedCatalogs: true
+linkWorkspacePackages: true
+preferWorkspacePackages: true
+blockExoticSubdeps: true
+trustPolicy: 'no-downgrade'
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - 'kiira@0.6.0'
+  - 'kiira-core@0.6.0'
+
+trustPolicyExclude:
+  - 'chokidar@4.0.3'
+  - 'pino@9.14.0'
+  - 'semver@5.7.2'
+  - 'semver@6.3.1'
+  - 'undici-types@6.21.0'
+
 packages:
   - packages/*
   - examples/*
@@ -6,9 +23,13 @@ packages:
   # source we migrate *from*, run standalone with npm — not a monorepo member. The
   # migration reads its seed/seed.json off disk, so it needs no workspace install.
   - '!examples/emdash-before'
+  - '!examples/wordpress-before'
 
 allowBuilds:
   '@google/genai': true
+  '@parcel/watcher': false
   esbuild: true
+  nx: false
   protobufjs: true
   sharp: true
+  unrs-resolver: false

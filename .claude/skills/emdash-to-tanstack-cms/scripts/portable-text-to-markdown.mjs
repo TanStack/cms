@@ -110,7 +110,10 @@ export function portableTextToMarkdown(value) {
     }
   }
   flushList()
-  return parts.filter((p) => p !== '').join('\n\n').trim()
+  return parts
+    .filter((p) => p !== '')
+    .join('\n\n')
+    .trim()
 }
 
 export default portableTextToMarkdown
@@ -118,7 +121,11 @@ export default portableTextToMarkdown
 // --- self-test -------------------------------------------------------------
 if (import.meta.url === `file://${process.argv[1]}`) {
   const sample = [
-    { _type: 'block', style: 'h2', children: [{ _type: 'span', text: 'Heading' }] },
+    {
+      _type: 'block',
+      style: 'h2',
+      children: [{ _type: 'span', text: 'Heading' }],
+    },
     {
       _type: 'block',
       style: 'normal',
@@ -134,11 +141,35 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         { _type: 'span', text: 'link', marks: ['L1'] },
       ],
     },
-    { _type: 'block', style: 'blockquote', children: [{ _type: 'span', text: 'A quote' }] },
-    { _type: 'block', listItem: 'bullet', level: 1, children: [{ _type: 'span', text: 'one' }] },
-    { _type: 'block', listItem: 'bullet', level: 2, children: [{ _type: 'span', text: 'nested' }] },
-    { _type: 'block', listItem: 'number', level: 1, children: [{ _type: 'span', text: 'first' }] },
-    { _type: 'image', alt: 'cat', $media: { url: 'https://img.test/c.jpg' }, caption: 'A cat' },
+    {
+      _type: 'block',
+      style: 'blockquote',
+      children: [{ _type: 'span', text: 'A quote' }],
+    },
+    {
+      _type: 'block',
+      listItem: 'bullet',
+      level: 1,
+      children: [{ _type: 'span', text: 'one' }],
+    },
+    {
+      _type: 'block',
+      listItem: 'bullet',
+      level: 2,
+      children: [{ _type: 'span', text: 'nested' }],
+    },
+    {
+      _type: 'block',
+      listItem: 'number',
+      level: 1,
+      children: [{ _type: 'span', text: 'first' }],
+    },
+    {
+      _type: 'image',
+      alt: 'cat',
+      $media: { url: 'https://img.test/c.jpg' },
+      caption: 'A cat',
+    },
     { _type: 'code', language: 'ts', code: 'const x = 1' },
     { _type: 'mystery', foo: 1 },
   ]

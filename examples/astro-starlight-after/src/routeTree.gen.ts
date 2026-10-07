@@ -8,17 +8,17 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/__root'
-import { Route as IndexRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/index'
-import { Route as AgentRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/agent'
-import { Route as ContentRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/content'
-import { Route as ReviewRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/review'
-import { Route as ApiCmsRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/api.cms'
-import { Route as ApiMcpRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/api.mcp'
-import { Route as PIdRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/p.$id'
-import { Route as PostIdRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/post.$id'
-import { Route as ApiMediaNameRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/api.media.$name'
-import { Route as EditCollectionIdRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/edit.$collection.$id'
+import { Route as rootRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/__root'
+import { Route as IndexRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/index'
+import { Route as AgentRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/agent'
+import { Route as ContentRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/content'
+import { Route as ReviewRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/review'
+import { Route as ApiCmsRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.cms'
+import { Route as ApiMcpRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.mcp'
+import { Route as PIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/p.$id'
+import { Route as PostIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/post.$id'
+import { Route as ApiMediaNameRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.media.$name'
+import { Route as EditCollectionIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/edit.$collection.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',

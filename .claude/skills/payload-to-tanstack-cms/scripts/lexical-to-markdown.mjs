@@ -126,7 +126,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     root: {
       type: 'root',
       children: [
-        { type: 'heading', tag: 'h2', children: [{ type: 'text', text: 'Why SQLite' }] },
+        {
+          type: 'heading',
+          tag: 'h2',
+          children: [{ type: 'text', text: 'Why SQLite' }],
+        },
         {
           type: 'paragraph',
           children: [
@@ -135,7 +139,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
             { type: 'text', text: ' database with ' },
             { type: 'text', text: 'zero', format: 2 },
             { type: 'text', text: ' setup. See ' },
-            { type: 'link', fields: { url: 'https://turso.tech' }, children: [{ type: 'text', text: 'Turso' }] },
+            {
+              type: 'link',
+              fields: { url: 'https://turso.tech' },
+              children: [{ type: 'text', text: 'Turso' }],
+            },
             { type: 'text', text: '.' },
           ],
         },
@@ -143,8 +151,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           type: 'list',
           listType: 'bullet',
           children: [
-            { type: 'listitem', children: [{ type: 'text', text: 'portable' }] },
-            { type: 'listitem', children: [{ type: 'text', text: 'boring to operate' }] },
+            {
+              type: 'listitem',
+              children: [{ type: 'text', text: 'portable' }],
+            },
+            {
+              type: 'listitem',
+              children: [{ type: 'text', text: 'boring to operate' }],
+            },
           ],
         },
       ],

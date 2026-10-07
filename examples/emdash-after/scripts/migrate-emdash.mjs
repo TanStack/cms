@@ -27,7 +27,8 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SRC =
-  process.argv[2] || join(here, '..', '..', 'emdash-before', 'seed', 'seed.json')
+  process.argv[2] ||
+  join(here, '..', '..', 'emdash-before', 'seed', 'seed.json')
 const OUT = join(here, '..', 'src', 'seed-data.ts')
 
 // ===========================================================================
@@ -71,7 +72,9 @@ const CONFIG = [
 // ===========================================================================
 
 const imageUrl = (v) =>
-  v && typeof v === 'object' ? (v.$media?.url ?? v.asset?.url ?? v.url ?? '') : ''
+  v && typeof v === 'object'
+    ? (v.$media?.url ?? v.asset?.url ?? v.url ?? '')
+    : ''
 
 function convertField(entry, field) {
   // synthetic fields pull from the entry envelope, not entry.data

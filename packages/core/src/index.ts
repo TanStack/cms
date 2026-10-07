@@ -44,6 +44,19 @@ export type { OpSchema } from './ops'
 
 // Shared UI.
 export { BlockView } from './components/blocks-view'
+export { MarkdownEditor } from './components/markdown-editor'
+export type {
+  MarkdownEditorProps,
+  MarkdownEditorMode,
+} from './components/markdown-editor'
+export {
+  InteractivePageContent,
+  InteractivePostContent,
+} from './components/on-page-editor'
+export type {
+  SelectedPageObject,
+  SelectedPostObject,
+} from './components/on-page-editor'
 export { MediaImg } from './lib/media-img'
 export { WebMcpBadge } from './lib/webmcp'
 

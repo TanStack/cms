@@ -29,9 +29,7 @@ function groupRank(key: string): number {
 
 function groupLabel(segment: string): string {
   if (GROUP_LABELS[segment]) return GROUP_LABELS[segment]
-  return segment
-    .replace(/-/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
+  return segment.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 /** Build the grouped, ordered sidebar tree, excluding the home page (slug `/`). */
@@ -54,7 +52,10 @@ function buildTree(pages: Array<DocPage>) {
           a.sidebarOrder - b.sidebarOrder || a.title.localeCompare(b.title),
       ),
     }))
-    .sort((a, b) => groupRank(a.key) - groupRank(b.key) || a.key.localeCompare(b.key))
+    .sort(
+      (a, b) =>
+        groupRank(a.key) - groupRank(b.key) || a.key.localeCompare(b.key),
+    )
 }
 
 export function DocsLayout({

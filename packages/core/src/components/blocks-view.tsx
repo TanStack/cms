@@ -10,22 +10,34 @@ import type { Block } from '../schema'
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export function BlockView({ block }: { block: Block }) {
+export function BlockView({
+  block,
+  onSelectField,
+}: {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}) {
   switch (block._type) {
     case 'hero':
-      return <HeroBlock block={block} />
+      return <HeroBlock block={block} onSelectField={onSelectField} />
     case 'richText':
-      return <RichTextBlock block={block} />
+      return <RichTextBlock block={block} onSelectField={onSelectField} />
     case 'image':
-      return <ImageBlock block={block} />
+      return <ImageBlock block={block} onSelectField={onSelectField} />
     case 'cta':
-      return <CtaBlock block={block} />
+      return <CtaBlock block={block} onSelectField={onSelectField} />
     default:
       return null
   }
 }
 
-function HeroBlock({ block }: { block: Block }) {
+function HeroBlock({
+  block,
+  onSelectField,
+}: {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}) {
   const image = str(block.image)
   return (
     <section
@@ -44,14 +56,34 @@ function HeroBlock({ block }: { block: Block }) {
       )}
       <div className="relative px-8 py-20 text-center">
         <h1
+          onClick={
+            onSelectField
+              ? (e) => {
+                  e.stopPropagation()
+                  onSelectField('heading')
+                }
+              : undefined
+          }
           className="text-4xl font-bold tracking-tight sm:text-5xl"
           style={{ fontFamily: 'var(--cms-font-heading)' }}
         >
-          {str(block.heading)}
+          {str(block.heading) ||
+            (onSelectField ? 'Click to add hero heading…' : '')}
         </h1>
-        {str(block.subheading) && (
-          <p className="mx-auto mt-4 max-w-2xl text-lg opacity-80">
-            {str(block.subheading)}
+        {(str(block.subheading) || onSelectField) && (
+          <p
+            onClick={
+              onSelectField
+                ? (e) => {
+                    e.stopPropagation()
+                    onSelectField('subheading')
+                  }
+                : undefined
+            }
+            className="mx-auto mt-4 max-w-2xl text-lg opacity-80"
+          >
+            {str(block.subheading) ||
+              (onSelectField ? 'Click to add subheading…' : '')}
           </p>
         )}
       </div>
@@ -59,19 +91,55 @@ function HeroBlock({ block }: { block: Block }) {
   )
 }
 
-function RichTextBlock({ block }: { block: Block }) {
+function RichTextBlock({
+  block,
+  onSelectField,
+}: {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}) {
+  const md = str(block.markdown)
   return (
-    <div className="prose-cms">
+    <div
+      onClick={
+        onSelectField
+          ? (e) => {
+              e.stopPropagation()
+              onSelectField('markdown')
+            }
+          : undefined
+      }
+      className="prose-cms"
+    >
       <ReactMarkdown remarkPlugins={[remarkGfm]}>
-        {str(block.markdown)}
+        {md || (onSelectField ? '*Click to edit Markdown content…*' : '')}
       </ReactMarkdown>
     </div>
   )
 }
 
-function ImageBlock({ block }: { block: Block }) {
+function ImageBlock({
+  block,
+  onSelectField,
+}: {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}) {
   const image = str(block.image)
-  if (!image) return null
+  if (!image) {
+    if (!onSelectField) return null
+    return (
+      <div
+        onClick={(e) => {
+          e.stopPropagation()
+          onSelectField('image')
+        }}
+        className="rounded-lg border border-dashed border-[var(--cms-border)] py-10 text-center text-sm text-[var(--cms-muted)]"
+      >
+        Click to upload or generate an image with AI…
+      </div>
+    )
+  }
   return (
     <figure>
       <MediaImg
@@ -79,16 +147,32 @@ function ImageBlock({ block }: { block: Block }) {
         className="w-full object-cover"
         style={{ borderRadius: 'var(--cms-radius)' }}
       />
-      {str(block.caption) && (
-        <figcaption className="mt-2 text-center text-sm text-[var(--cms-muted)]">
-          {str(block.caption)}
+      {(str(block.caption) || onSelectField) && (
+        <figcaption
+          onClick={
+            onSelectField
+              ? (e) => {
+                  e.stopPropagation()
+                  onSelectField('caption')
+                }
+              : undefined
+          }
+          className="mt-2 text-center text-sm text-[var(--cms-muted)]"
+        >
+          {str(block.caption) || (onSelectField ? 'Click to add caption…' : '')}
         </figcaption>
       )}
     </figure>
   )
 }
 
-function CtaBlock({ block }: { block: Block }) {
+function CtaBlock({
+  block,
+  onSelectField,
+}: {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}) {
   const href = str(block.href) || '#'
   return (
     <section
@@ -98,16 +182,37 @@ function CtaBlock({ block }: { block: Block }) {
         borderRadius: 'var(--cms-radius)',
       }}
     >
-      {str(block.heading) && (
+      {(str(block.heading) || onSelectField) && (
         <h2
+          onClick={
+            onSelectField
+              ? (e) => {
+                  e.stopPropagation()
+                  onSelectField('heading')
+                }
+              : undefined
+          }
           className="mb-4 text-2xl font-semibold"
-          style={{ color: 'var(--cms-heading)', fontFamily: 'var(--cms-font-heading)' }}
+          style={{
+            color: 'var(--cms-heading)',
+            fontFamily: 'var(--cms-font-heading)',
+          }}
         >
-          {str(block.heading)}
+          {str(block.heading) ||
+            (onSelectField ? 'Click to add CTA heading…' : '')}
         </h2>
       )}
       <a
         href={href}
+        onClick={
+          onSelectField
+            ? (e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                onSelectField('label')
+              }
+            : undefined
+        }
         className="inline-block px-6 py-3 font-medium"
         style={{
           background: 'var(--cms-accent)',

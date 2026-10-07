@@ -248,17 +248,26 @@ function matchPersona(
   session: CmsSession,
   personas: Array<MockPersona>,
 ): MockPersona {
+  const fallback: MockPersona = personas[0] ?? {
+    key: 'unauthenticated',
+    label: 'Unauthenticated',
+    badge: 'Visitor',
+    description: 'Not signed in.',
+    session: UNAUTHENTICATED_SESSION,
+  }
   if (!session.isAuthenticated) {
-    return (
-      personas.find((p) => !p.session.isAuthenticated) ?? personas[0]!
-    )
+    return personas.find((p) => !p.session.isAuthenticated) ?? fallback
   }
   if (session.isAdmin) {
-    return personas.find((p) => p.session.isAdmin) ?? personas[personas.length - 1]!
+    return (
+      personas.find((p) => p.session.isAdmin) ??
+      personas[personas.length - 1] ??
+      fallback
+    )
   }
   return (
     personas.find((p) => p.session.isAuthenticated && !p.session.isAdmin) ??
-    personas[0]!
+    fallback
   )
 }
 
@@ -351,11 +360,22 @@ export function createMockAuth(
           <div className="p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 id={titleId} className="text-base font-semibold text-neutral-900">
+                <h2
+                  id={titleId}
+                  className="text-base font-semibold text-neutral-900"
+                >
                   Switch Auth Persona
                 </h2>
                 <p className="mt-1 text-xs text-neutral-500">
-                  Demo switcher backed by <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[11px]">defineCms(&#123; auth &#125;)</code>. Swap in Better Auth, Google OAuth, or any provider via <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[11px]">auth.getUser(request)</code>.
+                  Demo switcher backed by{' '}
+                  <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[11px]">
+                    defineCms(&#123; auth &#125;)
+                  </code>
+                  . Swap in Better Auth, Google OAuth, or any provider via{' '}
+                  <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[11px]">
+                    auth.getUser(request)
+                  </code>
+                  .
                 </p>
               </div>
               <form method="dialog">

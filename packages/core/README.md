@@ -8,12 +8,12 @@ in one package. An app consumes it by supplying only its content model via
 
 ## Entry points
 
-| Import | Contents |
-|---|---|
-| `@tanstack/cms-core` | Client-safe: `defineCms`, `getCmsConfig`, the schema/field system + derived Zod helpers, `opSchemas`, and UI (`BlockView`, `MediaImg`, `WebMcpBadge`). |
-| `@tanstack/cms-core/server` | Server-only: the JSON store + review queue, `runOp`, `cmsTools`, `cmsMcp`, the TanStack Start server functions, and the media/image handlers. |
-| `@tanstack/cms-core/styles.css` | The stylesheet (Tailwind entry + rich-text typography). |
-| `.../src/routes` | The CMS route files — mounted by pointing an app's router generator `routesDirectory` here (see the repo README). |
+| Import                          | Contents                                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@tanstack/cms-core`            | Client-safe: `defineCms`, `getCmsConfig`, the schema/field system + derived Zod helpers, `opSchemas`, and UI (`BlockView`, `MediaImg`, `WebMcpBadge`). |
+| `@tanstack/cms-core/server`     | Server-only: the JSON store + review queue, `runOp`, `cmsTools`, `cmsMcp`, the TanStack Start server functions, and the media/image handlers.          |
+| `@tanstack/cms-core/styles.css` | The stylesheet (Tailwind entry + rich-text typography).                                                                                                |
+| `.../src/routes`                | The CMS route files — mounted by pointing an app's router generator `routesDirectory` here (see the repo README).                                      |
 
 ## The config seam
 
@@ -24,10 +24,10 @@ is hard-coded. The consuming app calls `defineCms` once at startup:
 import { defineCms } from '@tanstack/cms-core'
 
 defineCms({
-  collections,   // Record<string, Collection>
-  blockTypes,    // Array<BlockType> — the block palette
-  dataDir,       // optional; defaults to <cwd>/.data
-  seed,          // optional first-run content
+  collections, // Record<string, Collection>
+  blockTypes, // Array<BlockType> — the block palette
+  dataDir, // optional; defaults to <cwd>/.data
+  seed, // optional first-run content
 })
 ```
 

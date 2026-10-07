@@ -106,6 +106,7 @@ export function blocksSchema() {
   return z.array(
     z.discriminatedUnion(
       '_type',
+      // oxlint-disable-next-line eslint-js/no-restricted-syntax -- Zod v4 discriminatedUnion tuple signature requires cast from dynamic array
       variants as unknown as [
         z.ZodObject<any>,
         z.ZodObject<any>,
@@ -180,7 +181,9 @@ function fieldDefault(field: Field): JsonValue {
       return 0
     case 'blocks':
       return []
-    default:
+    case 'image':
+    case 'text':
+    case 'textarea':
       return ''
   }
 }

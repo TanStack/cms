@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "**/.nx/",
+    "**/.nx/cache",
+    "**/.svelte-kit",
+    "**/.output",
+    "**/.nitro",
+    "**/.tanstack",
+    "**/.next",
+    "**/.astro",
+    "**/build",
+    "**/coverage",
+    "**/dist",
+    "**/docs",
+    "**/routeTree.gen.ts",
+    "examples/emdash-before",
+    "examples/payload-before",
+    "examples/astro-starlight-before",
+    "examples/wordpress-before",
+    "pnpm-lock.yaml",
+    ".angular",
+    ".github"
+  ]
+}

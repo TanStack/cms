@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@tanstack/cms-core": ["./packages/core/src/index.ts"],
+      "@tanstack/cms-core/server": ["./packages/core/src/server.ts"],
+      "@tanstack/react-start/plugin/vite": [
+        "./examples/blog/node_modules/@tanstack/react-start/dist/esm/plugin/vite.d.ts"
+      ],
+      "nitro/vite": ["./examples/blog/node_modules/nitro/dist/vite.d.mts"],
+      "@vitejs/plugin-react": [
+        "./examples/blog/node_modules/@vitejs/plugin-react/dist/index.d.ts"
+      ],
+      "@tailwindcss/vite": [
+        "./examples/blog/node_modules/@tailwindcss/vite/dist/index.d.mts"
+      ],
+      "@tanstack/ai-mcp/server": [
+        "./packages/core/node_modules/@tanstack/ai-mcp/dist/esm/server/index.d.ts"
+      ]
+    }
+  }
+}

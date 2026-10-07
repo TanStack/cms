@@ -6,8 +6,8 @@ description: Migrate a Payload CMS (v3) project to TanStack CMS (@tanstack/cms-c
 # Payload → TanStack CMS migration
 
 Port a [Payload v3](https://payloadcms.com) project onto
-[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
-consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a _thin
+consumer_ app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
 
@@ -68,18 +68,18 @@ media becomes URL-valued `image` fields; auth is a gap.
 
 **Field types** (Payload → core):
 
-| Payload | core `type` | Notes |
-|---|---|---|
-| `text` | `text` | |
-| `textarea` | `textarea` | |
-| `number` | `number` | |
-| `checkbox` | `boolean` | |
-| `select` | `text` | core POC has no enum field; note in gap report |
-| `upload` (relationTo media) | `image` | stores a media URL string |
-| `richText` (Lexical), flat | `textarea` | markdown |
-| `richText` (Lexical), in a block | `richText` block `markdown` | see §5 |
-| `blocks` | `blocks` | map each block type → core block (below) |
-| `relationship`, `array`, `group`, `tabs` | — | no direct POC equivalent → gap report |
+| Payload                                  | core `type`                 | Notes                                          |
+| ---------------------------------------- | --------------------------- | ---------------------------------------------- |
+| `text`                                   | `text`                      |                                                |
+| `textarea`                               | `textarea`                  |                                                |
+| `number`                                 | `number`                    |                                                |
+| `checkbox`                               | `boolean`                   |                                                |
+| `select`                                 | `text`                      | core POC has no enum field; note in gap report |
+| `upload` (relationTo media)              | `image`                     | stores a media URL string                      |
+| `richText` (Lexical), flat               | `textarea`                  | markdown                                       |
+| `richText` (Lexical), in a block         | `richText` block `markdown` | see §5                                         |
+| `blocks`                                 | `blocks`                    | map each block type → core block (below)       |
+| `relationship`, `array`, `group`, `tabs` | —                           | no direct POC equivalent → gap report          |
 
 **Blocks.** Each Payload block (`blockType`) → a core block type (`_type`) with
 its fields mapped by the same table. A Payload block's Lexical `content` field

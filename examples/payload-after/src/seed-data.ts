@@ -4,54 +4,54 @@
 
 import type { SeedStore } from '@tanstack/cms-core'
 
-export const seedDocuments: SeedStore['documents'] =
-{
-  "page": {
-    "about": {
-      "title": "About us",
-      "slug": "/about",
-      "hero": "",
-      "blocks": [
+export const seedDocuments: SeedStore['documents'] = {
+  page: {
+    about: {
+      title: 'About us',
+      slug: '/about',
+      hero: '',
+      blocks: [
         {
-          "_type": "richText",
-          "markdown": "A short, boring about page waiting for a rewrite."
-        }
+          _type: 'richText',
+          markdown: 'A short, boring about page waiting for a rewrite.',
+        },
       ],
-      "published": false
+      published: false,
     },
-    "home": {
-      "title": "Welcome",
-      "slug": "/",
-      "hero": "",
-      "blocks": [
+    home: {
+      title: 'Welcome',
+      slug: '/',
+      hero: '',
+      blocks: [
         {
-          "_type": "hero",
-          "heading": "Welcome",
-          "subheading": "Edit this page — or ask the agent to.",
-          "image": ""
+          _type: 'hero',
+          heading: 'Welcome',
+          subheading: 'Edit this page — or ask the agent to.',
+          image: '',
         },
         {
-          "_type": "richText",
-          "markdown": "This is the home page. Content is built from blocks you can reorder, edit, and let an agent rewrite in place."
-        }
+          _type: 'richText',
+          markdown:
+            'This is the home page. Content is built from blocks you can reorder, edit, and let an agent rewrite in place.',
+        },
       ],
-      "published": true
-    }
-  },
-  "post": {
-    "introducing-sqlite-backed-self-hosting-mode": {
-      "title": "Introducing SQLite-Backed Self-Hosting Mode",
-      "author": "Jack",
-      "excerpt": "Run the whole CMS from a single file — no external database.",
-      "body": "## Why SQLite\n\nA single-file database is the homelab-friendly default: pull, run, and your content lives in one portable file.",
-      "published": false
+      published: true,
     },
-    "hello-world": {
-      "title": "Hello world",
-      "author": "Jane",
-      "excerpt": "Our first post.",
-      "body": "There is not much here yet.",
-      "published": true
-    }
-  }
+  },
+  post: {
+    'introducing-sqlite-backed-self-hosting-mode': {
+      title: 'Introducing SQLite-Backed Self-Hosting Mode',
+      author: 'Jack',
+      excerpt: 'Run the whole CMS from a single file — no external database.',
+      body: '## Why SQLite\n\nA single-file database is the homelab-friendly default: pull, run, and your content lives in one portable file.',
+      published: false,
+    },
+    'hello-world': {
+      title: 'Hello world',
+      author: 'Jane',
+      excerpt: 'Our first post.',
+      body: 'There is not much here yet.',
+      published: true,
+    },
+  },
 }

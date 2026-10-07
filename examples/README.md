@@ -12,13 +12,13 @@ migration story concrete: for each incumbent CMS, a **before** app (the original
 and an **after** app (the same site rebuilt as a thin TanStack CMS consumer), so
 the conversion can be demonstrated and verified end to end.
 
-| Pair | `-before` (source) | `-after` (TanStack CMS) | Status |
-|---|---|---|---|
-| `blog` | — | thin consumer of core | ✅ working |
-| `payload-*` | Payload v3 + SQLite (`:3010`) | migrated to `@tanstack/cms-core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md) |
-| `astro-starlight-*` | a small Astro Starlight docs site (`:3012`) | migrated to `@tanstack/cms-core` (`:3013`) | ✅ built — see [astro-starlight-after/MIGRATION.md](./astro-starlight-after/MIGRATION.md) |
-| `emdash-*` | a real EmDash blog — Astro + SQLite (`:3014`) | migrated to `@tanstack/cms-core` (`:3015`) | ✅ built — see [emdash-after/MIGRATION.md](./emdash-after/MIGRATION.md) |
-| `wordpress-*` | a WordPress WXR export (`export.wxr.xml`) | migrated to `@tanstack/cms-core` (`:3016`) | ✅ built — see [wordpress-after/MIGRATION.md](./wordpress-after/MIGRATION.md) |
+| Pair                | `-before` (source)                            | `-after` (TanStack CMS)                    | Status                                                                                    |
+| ------------------- | --------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `blog`              | —                                             | thin consumer of core                      | ✅ working                                                                                |
+| `payload-*`         | Payload v3 + SQLite (`:3010`)                 | migrated to `@tanstack/cms-core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md)                 |
+| `astro-starlight-*` | a small Astro Starlight docs site (`:3012`)   | migrated to `@tanstack/cms-core` (`:3013`) | ✅ built — see [astro-starlight-after/MIGRATION.md](./astro-starlight-after/MIGRATION.md) |
+| `emdash-*`          | a real EmDash blog — Astro + SQLite (`:3014`) | migrated to `@tanstack/cms-core` (`:3015`) | ✅ built — see [emdash-after/MIGRATION.md](./emdash-after/MIGRATION.md)                   |
+| `wordpress-*`       | a WordPress WXR export (`export.wxr.xml`)     | migrated to `@tanstack/cms-core` (`:3016`) | ✅ built — see [wordpress-after/MIGRATION.md](./wordpress-after/MIGRATION.md)             |
 
 All four migration pairs are built, each with its own Claude Code migration skill.
 They span the spectrum of source formats — from rich-text trees that need a

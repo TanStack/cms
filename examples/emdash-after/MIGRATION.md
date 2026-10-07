@@ -31,22 +31,22 @@ EmDash combines the hard parts and the easy parts of the other two:
 
 ### Collections
 
-| EmDash (`seed.json`) | TanStack CMS (`cms.config.ts`) | Notes |
-|---|---|---|
-| `pages` collection | `page` collection | named `page` so the core's `/p/:id` renderer + on-page agent work; `content` (portableText) → `blocks` |
-| `posts` collection | `post` collection | `content` (portableText) → flat markdown `body`; `featured_image` → `hero` (shows in list view) |
-| taxonomies / bylines / menus / widgets / sections | — | no core equivalent → gap report |
+| EmDash (`seed.json`)                              | TanStack CMS (`cms.config.ts`) | Notes                                                                                                  |
+| ------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `pages` collection                                | `page` collection              | named `page` so the core's `/p/:id` renderer + on-page agent work; `content` (portableText) → `blocks` |
+| `posts` collection                                | `post` collection              | `content` (portableText) → flat markdown `body`; `featured_image` → `hero` (shows in list view)        |
+| taxonomies / bylines / menus / widgets / sections | —                              | no core equivalent → gap report                                                                        |
 
 ### Field types
 
-| EmDash field | Core field | Notes |
-|---|---|---|
-| `string` (title, slug) | `text` | |
-| `text` (excerpt) | `textarea` | |
-| `image` (`featured_image`) | `image` | `$media.url` → URL string; `''` if absent |
-| `portableText` (pages `content`) | `blocks` → one `richText` block | see below |
-| `portableText` (posts `content`) | `textarea` (markdown) | flat `body` |
-| entry `status` | `boolean` `published` | `published = status === 'published'` |
+| EmDash field                     | Core field                      | Notes                                     |
+| -------------------------------- | ------------------------------- | ----------------------------------------- |
+| `string` (title, slug)           | `text`                          |                                           |
+| `text` (excerpt)                 | `textarea`                      |                                           |
+| `image` (`featured_image`)       | `image`                         | `$media.url` → URL string; `''` if absent |
+| `portableText` (pages `content`) | `blocks` → one `richText` block | see below                                 |
+| `portableText` (posts `content`) | `textarea` (markdown)           | flat `body`                               |
+| entry `status`                   | `boolean` `published`           | `published = status === 'published'`      |
 
 ### Portable Text → Markdown
 

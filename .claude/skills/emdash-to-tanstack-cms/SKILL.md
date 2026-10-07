@@ -6,8 +6,8 @@ description: Migrate an EmDash CMS site to TanStack CMS (@tanstack/cms-core). Us
 # EmDash → TanStack CMS migration
 
 Port an [EmDash](https://emdashcms.com) site onto
-[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
-consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a _thin
+consumer_ app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
 
@@ -92,18 +92,18 @@ on-page agent — wired to the `page`-with-`blocks` convention — work unchange
 
 **Field types** (EmDash → core):
 
-| EmDash `type` | core `type` | Notes |
-|---|---|---|
-| `string`, `slug`, `url` | `text` | |
-| `text` | `textarea` | |
-| `number`, `integer` | `number` | |
-| `boolean` | `boolean` | |
-| `datetime` | `text` | ISO string; no core date field |
-| `select` | `text` | core POC has no enum field → gap report |
-| `image`, `file` | `image` | media ref (`$media.url` / `asset.url`) → URL string |
-| `portableText`, flat | `textarea` (markdown) | e.g. `posts.body` — see §5 |
-| `portableText`, as page body | `richText` block `markdown` | inside `blocks` — see §5 |
-| `reference`, `repeater`, `blocks`, `json`, `multiSelect` | — | no direct POC equivalent → gap report |
+| EmDash `type`                                            | core `type`                 | Notes                                               |
+| -------------------------------------------------------- | --------------------------- | --------------------------------------------------- |
+| `string`, `slug`, `url`                                  | `text`                      |                                                     |
+| `text`                                                   | `textarea`                  |                                                     |
+| `number`, `integer`                                      | `number`                    |                                                     |
+| `boolean`                                                | `boolean`                   |                                                     |
+| `datetime`                                               | `text`                      | ISO string; no core date field                      |
+| `select`                                                 | `text`                      | core POC has no enum field → gap report             |
+| `image`, `file`                                          | `image`                     | media ref (`$media.url` / `asset.url`) → URL string |
+| `portableText`, flat                                     | `textarea` (markdown)       | e.g. `posts.body` — see §5                          |
+| `portableText`, as page body                             | `richText` block `markdown` | inside `blocks` — see §5                            |
+| `reference`, `repeater`, `blocks`, `json`, `multiSelect` | —                           | no direct POC equivalent → gap report               |
 
 There is no `published` field in EmDash — entries have a `status`
 (`published`/`draft`/…). Derive a core boolean `published = status === 'published'`.

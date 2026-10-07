@@ -6,8 +6,8 @@ description: Migrate an Astro Starlight docs site to TanStack CMS (@tanstack/cms
 # Astro Starlight → TanStack CMS migration
 
 Port an [Astro Starlight](https://starlight.astro.build) docs site onto
-[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
-consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a _thin
+consumer_ app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
 
@@ -17,7 +17,7 @@ source) and
 [`examples/astro-starlight-after`](../../../examples/astro-starlight-after) (the
 result + `MIGRATION.md`). When in doubt, read those.
 
-## Why this is the *easy* inverse of the Payload migration
+## Why this is the _easy_ inverse of the Payload migration
 
 The [Payload migration](../payload-to-tanstack-cms/SKILL.md) fights Lexical: rich
 text is stored as a JSON editor-state tree, so the hard part is a Lexical→Markdown
@@ -81,15 +81,15 @@ to the `page`-with-`blocks` convention, so this gets them for free.
 
 **Frontmatter → core fields:**
 
-| Starlight frontmatter | core field | type | Notes |
-|---|---|---|---|
-| `title` | `title` | `text` | `titleField: 'title'` |
-| `description` | `description` | `textarea` | |
-| (file path) | `slug` | `text` | derived path, e.g. `/start/installation` |
-| `sidebar.label` | `sidebarLabel` | `text` | preserved as data; core builds no nav (gap) |
-| `sidebar.order` | `sidebarOrder` | `number` | same |
-| `draft: true` | `published` | `boolean` | inverted: `published = draft !== true` |
-| body (Markdown) | `blocks` | `blocks` | one `richText` block, `markdown` = the body |
+| Starlight frontmatter | core field     | type       | Notes                                       |
+| --------------------- | -------------- | ---------- | ------------------------------------------- |
+| `title`               | `title`        | `text`     | `titleField: 'title'`                       |
+| `description`         | `description`  | `textarea` |                                             |
+| (file path)           | `slug`         | `text`     | derived path, e.g. `/start/installation`    |
+| `sidebar.label`       | `sidebarLabel` | `text`     | preserved as data; core builds no nav (gap) |
+| `sidebar.order`       | `sidebarOrder` | `number`   | same                                        |
+| `draft: true`         | `published`    | `boolean`  | inverted: `published = draft !== true`      |
+| body (Markdown)       | `blocks`       | `blocks`   | one `richText` block, `markdown` = the body |
 
 Everything else (`hero`, `template: splash`, `banner`, `prev`/`next`,
 `tableOfContents`, i18n locales) has no POC-core equivalent → gap report.

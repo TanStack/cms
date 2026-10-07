@@ -7,10 +7,7 @@
  */
 import { getRequest } from '@tanstack/react-start/server'
 import { getCmsConfig } from '../config'
-import {
-  DEFAULT_UNCONFIGURED_SESSION,
-  normalizeSession,
-} from '../lib/auth'
+import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from '../lib/auth'
 import type { CmsSession } from '../lib/auth'
 
 function currentRequest(explicit?: Request): Request {

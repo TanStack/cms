@@ -5,10 +5,10 @@ import { getTheme } from '../lib/theme'
 import { MediaImg } from '../lib/media-img'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
-import { BlockView } from '../components/blocks-view'
+import { InteractivePageContent } from '../components/on-page-editor'
 import type { NavItem } from '../components/site-shell'
 import type { DocPage } from '../components/docs-nav'
-import type { Block, Doc } from '../schema'
+import type { Doc } from '../schema'
 
 export const Route = createFileRoute('/')({
   loader: () => listDocs(),
@@ -54,30 +54,18 @@ function DocsHome({ store }: { store: Store }) {
   const home = Object.entries(store.page ?? {}).find(
     ([, d]) => str(d.slug) === '/',
   )
-  const blocks = Array.isArray(home?.[1].blocks)
-    ? (home![1].blocks as Array<Block>)
-    : []
   return (
     <SiteShell>
-      <DocsLayout pages={pages}>
-        {str(home?.[1].title) && (
-          <h1
-            className="mb-6 text-4xl font-bold tracking-tight"
-            style={{ color: 'var(--cms-heading)' }}
-          >
-            {str(home?.[1].title)}
-          </h1>
+      <DocsLayout pages={pages} currentId={home?.[0]}>
+        {home ? (
+          <div className="pb-28">
+            <InteractivePageContent key={home[0]} id={home[0]} doc={home[1]} />
+          </div>
+        ) : (
+          <p className="text-[var(--cms-muted)]">
+            Welcome. Pick a page from the sidebar to get started.
+          </p>
         )}
-        <article className="space-y-6">
-          {blocks.map((block, i) => (
-            <BlockView key={i} block={block} />
-          ))}
-          {blocks.length === 0 && (
-            <p className="text-[var(--cms-muted)]">
-              Welcome. Pick a page from the sidebar to get started.
-            </p>
-          )}
-        </article>
       </DocsLayout>
     </SiteShell>
   )
@@ -132,7 +120,10 @@ function FeaturedCard({ id, doc }: { id: string; doc: Doc }) {
         <Meta doc={doc} />
         <h2
           className="mt-2 text-3xl font-bold leading-tight tracking-tight group-hover:text-[var(--cms-accent)]"
-          style={{ color: 'var(--cms-heading)', fontFamily: 'var(--cms-font-heading)' }}
+          style={{
+            color: 'var(--cms-heading)',
+            fontFamily: 'var(--cms-font-heading)',
+          }}
         >
           {str(doc.title)}
         </h2>
@@ -170,7 +161,10 @@ function PostCard({ id, doc }: { id: string; doc: Doc }) {
       <Meta doc={doc} />
       <h3
         className="mt-1 text-xl font-semibold leading-snug group-hover:text-[var(--cms-accent)]"
-        style={{ color: 'var(--cms-heading)', fontFamily: 'var(--cms-font-heading)' }}
+        style={{
+          color: 'var(--cms-heading)',
+          fontFamily: 'var(--cms-font-heading)',
+        }}
       >
         {str(doc.title)}
       </h3>

@@ -60,7 +60,9 @@ export const opSchemas: Array<OpSchema> = [
       instruction: z
         .string()
         .optional()
-        .describe('Short note on what was requested, shown in the review queue.'),
+        .describe(
+          'Short note on what was requested, shown in the review queue.',
+        ),
     }),
   },
   {
@@ -74,7 +76,9 @@ export const opSchemas: Array<OpSchema> = [
       instruction: z
         .string()
         .optional()
-        .describe('Short note on what was requested, shown in the review queue.'),
+        .describe(
+          'Short note on what was requested, shown in the review queue.',
+        ),
     }),
   },
 ]

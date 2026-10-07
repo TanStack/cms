@@ -37,9 +37,12 @@ const MIME_BY_EXT: Record<string, string> = {
 
 /** Sniff image type from magic bytes so the extension matches the content. */
 function sniff(bytes: Buffer): { ext: string; mime: string } {
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return { ext: 'jpg', mime: 'image/jpeg' }
-  if (bytes[0] === 0x89 && bytes[1] === 0x50) return { ext: 'png', mime: 'image/png' }
-  if (bytes[0] === 0x47 && bytes[1] === 0x49) return { ext: 'gif', mime: 'image/gif' }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8)
+    return { ext: 'jpg', mime: 'image/jpeg' }
+  if (bytes[0] === 0x89 && bytes[1] === 0x50)
+    return { ext: 'png', mime: 'image/png' }
+  if (bytes[0] === 0x47 && bytes[1] === 0x49)
+    return { ext: 'gif', mime: 'image/gif' }
   if (
     bytes[0] === 0x52 &&
     bytes[1] === 0x49 &&

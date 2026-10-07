@@ -147,7 +147,8 @@ async function main() {
     const docs = await fetchAll(spec.source)
     for (const doc of docs) {
       const row = {}
-      for (const field of spec.fields) row[field.name] = convertField(doc, field)
+      for (const field of spec.fields)
+        row[field.name] = convertField(doc, field)
       documents[spec.target][spec.id(doc)] = row
     }
     console.log(

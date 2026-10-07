@@ -6,7 +6,7 @@ agents — operate on the same schema-driven content, and every agent write flow
 through one human-approval review queue.
 
 The CMS is extracted into a reusable package, **`@tanstack/cms-core`**, that ships
-the engine, the admin UI, *and* the routes. An app consumes it by supplying only
+the engine, the admin UI, _and_ the routes. An app consumes it by supplying only
 its content model. This is the groundwork for the concept's migration story
 (Payload / EmDash / WordPress → TanStack CMS): each migrated site is just another
 thin consumer of the same core.
@@ -81,7 +81,7 @@ export const cms = defineCms({ collections, blockTypes, seed })
 `router.tsx` imports it for its side effect so the model is registered before any
 loader or server function runs. Core modules read it lazily through
 `getCmsConfig()` — so the same store, server functions, admin UI, and routes serve
-any content model, and the data/media live under the *app's* `.data/` dir.
+any content model, and the data/media live under the _app's_ `.data/` dir.
 
 ## What works (unchanged from the POC)
 

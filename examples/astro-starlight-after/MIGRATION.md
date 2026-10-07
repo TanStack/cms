@@ -33,21 +33,21 @@ a Lexical→Markdown walker. Starlight is the opposite on both axes:
 
 ### Collections
 
-| Starlight (`astro-starlight-before`) | TanStack CMS (`cms.config.ts`) | Notes |
-|---|---|---|
-| `docs` content collection | `page` collection | named `page` so the core's public renderer (`/p/:id`) and on-page agent — both wired to the page-with-`blocks` convention — work unchanged |
+| Starlight (`astro-starlight-before`) | TanStack CMS (`cms.config.ts`) | Notes                                                                                                                                      |
+| ------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `docs` content collection            | `page` collection              | named `page` so the core's public renderer (`/p/:id`) and on-page agent — both wired to the page-with-`blocks` convention — work unchanged |
 
 ### Frontmatter → fields
 
-| Starlight frontmatter | Core field | Type | Notes |
-|---|---|---|---|
-| `title` | `title` | `text` | `titleField: 'title'` |
-| `description` | `description` | `textarea` | |
-| (file path) | `slug` | `text` | derived, e.g. `start/installation.md` → `/start/installation`, `index.mdx` → `/` |
-| `sidebar.label` | `sidebarLabel` | `text` | preserved as data; the core builds no nav (gap) |
-| `sidebar.order` | `sidebarOrder` | `number` | same |
-| `draft: true` | `published` | `boolean` | inverted — `published = draft !== true` |
-| body (Markdown/MDX) | `blocks` | `blocks` | one `richText` block, `markdown` = the flattened body |
+| Starlight frontmatter | Core field     | Type       | Notes                                                                            |
+| --------------------- | -------------- | ---------- | -------------------------------------------------------------------------------- |
+| `title`               | `title`        | `text`     | `titleField: 'title'`                                                            |
+| `description`         | `description`  | `textarea` |                                                                                  |
+| (file path)           | `slug`         | `text`     | derived, e.g. `start/installation.md` → `/start/installation`, `index.mdx` → `/` |
+| `sidebar.label`       | `sidebarLabel` | `text`     | preserved as data; the core builds no nav (gap)                                  |
+| `sidebar.order`       | `sidebarOrder` | `number`   | same                                                                             |
+| `draft: true`         | `published`    | `boolean`  | inverted — `published = draft !== true`                                          |
+| body (Markdown/MDX)   | `blocks`       | `blocks`   | one `richText` block, `markdown` = the flattened body                            |
 
 Document ids are derived from the slug: root `index` → `home`; nested files →
 `start-installation`, `guides-widgets`, etc. (stable across re-runs).
@@ -57,7 +57,7 @@ Document ids are derived from the slug: root `index` → `home`; nested files �
 `scripts/mdx-to-markdown.mjs` flattens MDX to Markdown — the counterpart to the
 Payload skill's Lexical walker, but much simpler: it drops top-level
 `import`/`export` lines and unwraps JSX component tags (`<Card>…</Card>` → its
-inner text). It is **code-aware** — `import` lines inside ```` ``` ```` fences and
+inner text). It is **code-aware** — `import` lines inside ` ``` ` fences and
 `<Tag>` text inside inline-code spans are preserved, so code samples (the point
 of docs) are never corrupted. The migrator prints the set of components it
 flattened.

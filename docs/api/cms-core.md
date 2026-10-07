@@ -26,15 +26,15 @@ Registers the application's CMS configuration in `globalThis` (so it survives Vi
 import { defineCms } from '@tanstack/cms-core'
 
 export default defineCms({
-  siteTitle: 'Acme Docs',
+  theme: { name: 'Acme Docs' },
   collections: { /* ... */ },
-  blocks: [ /* ... */ ],
+  blockTypes: [ /* ... */ ],
 })
 ```
 
 #### Parameters
 
-- `config`: `CmsConfig` — The site title, collections, block palette, theme tokens, seed data, and authentication provider.
+- `config`: `CmsConfig` — The site theme, collections, block palette, seed data, and authentication provider.
 
 #### Returns
 
@@ -50,7 +50,7 @@ Returns the currently registered `CmsConfig`. Throws an error if `defineCms()` h
 import { getCmsConfig } from '@tanstack/cms-core'
 
 const config = getCmsConfig()
-console.log(config.siteTitle)
+console.log(config.theme?.name)
 ```
 
 #### Returns
@@ -353,18 +353,18 @@ import { MarkdownEditor } from '@tanstack/cms-core'
 <MarkdownEditor
   value={markdown}
   onChange={setMarkdown}
-  defaultMode="wysiwyg"
-  minHeight={280}
+  defaultMode="split"
+  rows={12}
 />
 ```
 
 #### Props (`MarkdownEditorProps`)
 
 - `value`: `string` — Current Markdown string.
-- `onChange`: `(markdown: string) => void` — Called whenever the document changes in either WYSIWYG or raw Markdown mode.
+- `onChange`: `(markdown: string) => void` — Called whenever the document changes.
 - `placeholder?`: `string` — Placeholder text when empty.
-- `minHeight?`: `number` — Minimum editor height in pixels (default `220`).
-- `defaultMode?`: `'wysiwyg' | 'markdown'` — Initial editing mode (default `'wysiwyg'`).
+- `rows?`: `number` — Minimum editor rows (default `12`).
+- `defaultMode?`: `'write' | 'split' | 'preview'` — Initial editing mode (default `'write'`).
 
 ---
 
@@ -409,7 +409,7 @@ Hook returning the active `CmsSession` plus a `setSession` updater for client-si
 ```tsx
 import { useCmsAuth } from '@tanstack/cms-core'
 
-const { user, canEdit, canApprove, setSession } = useCmsAuth()
+const { user, isAuthenticated, isAdmin, setSession } = useCmsAuth()
 ```
 
 #### Returns

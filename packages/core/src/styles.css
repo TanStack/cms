@@ -31,8 +31,9 @@
   --cms-accent-soft: #eef2ff;
   --cms-header-bg: #ffffff;
   --cms-sidebar-bg: #ffffff;
-  --cms-font-body: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
-    Helvetica, Arial, sans-serif;
+  --cms-font-body:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
   --cms-font-heading: var(--cms-font-body);
   --cms-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --cms-radius: 0.75rem;
@@ -57,21 +58,79 @@ html {
   font-family: var(--cms-font-heading);
   color: var(--cms-heading);
 }
-.prose-cms h1 { font-size: 1.875rem; font-weight: 700; line-height: 1.2; margin: 1.5rem 0 0.75rem; }
-.prose-cms h2 { font-size: 1.5rem; font-weight: 600; line-height: 1.3; margin: 2rem 0 0.75rem; }
-.prose-cms h3 { font-size: 1.25rem; font-weight: 600; margin: 1.5rem 0 0.5rem; }
-.prose-cms p { margin: 0.9rem 0; line-height: 1.75; }
-.prose-cms ul { list-style: disc; padding-left: 1.5rem; margin: 0.9rem 0; }
-.prose-cms ol { list-style: decimal; padding-left: 1.5rem; margin: 0.9rem 0; }
-.prose-cms li { margin: 0.3rem 0; line-height: 1.7; }
-.prose-cms a { color: var(--cms-accent); text-decoration: underline; text-underline-offset: 2px; }
-.prose-cms strong { font-weight: 700; color: var(--cms-heading); }
-.prose-cms em { font-style: italic; }
-.prose-cms img { border-radius: var(--cms-radius); margin: 1.5rem 0; max-width: 100%; }
-.prose-cms hr { border: 0; border-top: 1px solid var(--cms-border); margin: 2rem 0; }
-.prose-cms table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.95em; }
-.prose-cms th, .prose-cms td { border: 1px solid var(--cms-border); padding: 0.5rem 0.75rem; text-align: left; }
-.prose-cms th { background: color-mix(in srgb, var(--cms-border) 35%, transparent); font-weight: 600; }
+.prose-cms h1 {
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 1.5rem 0 0.75rem;
+}
+.prose-cms h2 {
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 2rem 0 0.75rem;
+}
+.prose-cms h3 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 1.5rem 0 0.5rem;
+}
+.prose-cms p {
+  margin: 0.9rem 0;
+  line-height: 1.75;
+}
+.prose-cms ul {
+  list-style: disc;
+  padding-left: 1.5rem;
+  margin: 0.9rem 0;
+}
+.prose-cms ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+  margin: 0.9rem 0;
+}
+.prose-cms li {
+  margin: 0.3rem 0;
+  line-height: 1.7;
+}
+.prose-cms a {
+  color: var(--cms-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-cms strong {
+  font-weight: 700;
+  color: var(--cms-heading);
+}
+.prose-cms em {
+  font-style: italic;
+}
+.prose-cms img {
+  border-radius: var(--cms-radius);
+  margin: 1.5rem 0;
+  max-width: 100%;
+}
+.prose-cms hr {
+  border: 0;
+  border-top: 1px solid var(--cms-border);
+  margin: 2rem 0;
+}
+.prose-cms table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.95em;
+}
+.prose-cms th,
+.prose-cms td {
+  border: 1px solid var(--cms-border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.prose-cms th {
+  background: color-mix(in srgb, var(--cms-border) 35%, transparent);
+  font-weight: 600;
+}
 .prose-cms code {
   background: color-mix(in srgb, var(--cms-border) 45%, transparent);
   padding: 0.1em 0.3em;
@@ -88,7 +147,11 @@ html {
   font-size: 0.875rem;
   line-height: 1.6;
 }
-.prose-cms pre code { background: transparent; padding: 0; font-size: inherit; }
+.prose-cms pre code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+}
 .prose-cms blockquote {
   border-left: 3px solid var(--cms-accent);
   padding-left: 1rem;

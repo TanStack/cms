@@ -19,33 +19,33 @@ pnpm migrate:data
 
 ### Collections
 
-| Payload (`payload-before`) | TanStack CMS (`cms.config.ts`) | Notes |
-|---|---|---|
-| `pages` collection | `page` collection | `useAsTitle: 'title'` → `titleField: 'title'` |
-| `posts` collection | `post` collection | |
-| `media` upload collection | — (core image fields + media pipeline) | no separate collection; images are URL-valued fields |
-| `users` auth collection | — | **gap:** the POC core has no auth |
+| Payload (`payload-before`) | TanStack CMS (`cms.config.ts`)         | Notes                                                |
+| -------------------------- | -------------------------------------- | ---------------------------------------------------- |
+| `pages` collection         | `page` collection                      | `useAsTitle: 'title'` → `titleField: 'title'`        |
+| `posts` collection         | `post` collection                      |                                                      |
+| `media` upload collection  | — (core image fields + media pipeline) | no separate collection; images are URL-valued fields |
+| `users` auth collection    | —                                      | **gap:** the POC core has no auth                    |
 
 ### Field types
 
-| Payload field | Core field | Notes |
-|---|---|---|
-| `text` | `text` | |
-| `textarea` | `textarea` | |
-| `checkbox` | `boolean` | |
-| `upload` (relationTo `media`) | `image` | stores a media URL string; unresolved uploads become `''` |
-| `richText` (Lexical), flat | `textarea` (markdown) | e.g. `posts.body` |
-| `richText` (Lexical), in a block | `richText` block `markdown` | the hard surface — see below |
-| `blocks` | `blocks` | |
+| Payload field                    | Core field                  | Notes                                                     |
+| -------------------------------- | --------------------------- | --------------------------------------------------------- |
+| `text`                           | `text`                      |                                                           |
+| `textarea`                       | `textarea`                  |                                                           |
+| `checkbox`                       | `boolean`                   |                                                           |
+| `upload` (relationTo `media`)    | `image`                     | stores a media URL string; unresolved uploads become `''` |
+| `richText` (Lexical), flat       | `textarea` (markdown)       | e.g. `posts.body`                                         |
+| `richText` (Lexical), in a block | `richText` block `markdown` | the hard surface — see below                              |
+| `blocks`                         | `blocks`                    |                                                           |
 
 ### Blocks (`pages.layout` → core block palette)
 
-| Payload block (`blockType`) | Core block (`_type`) | Field mapping |
-|---|---|---|
-| `hero` | `hero` | `heading`, `subheading`, `image` (upload→image URL) |
-| `richText` | `richText` | Lexical `content` → `markdown` |
-| `image` | `image` | `image` (upload→URL), `caption` |
-| `cta` | `cta` | `heading`, `label`, `href` |
+| Payload block (`blockType`) | Core block (`_type`) | Field mapping                                       |
+| --------------------------- | -------------------- | --------------------------------------------------- |
+| `hero`                      | `hero`               | `heading`, `subheading`, `image` (upload→image URL) |
+| `richText`                  | `richText`           | Lexical `content` → `markdown`                      |
+| `image`                     | `image`              | `image` (upload→URL), `caption`                     |
+| `cta`                       | `cta`                | `heading`, `label`, `href`                          |
 
 ### Lexical → Markdown
 

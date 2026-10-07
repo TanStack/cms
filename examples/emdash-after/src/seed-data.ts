@@ -3,85 +3,92 @@
 
 import type { SeedStore } from '@tanstack/cms-core'
 
-export const seedDocuments: SeedStore['documents'] =
-{
-  "page": {
-    "about": {
-      "title": "About",
-      "slug": "about",
-      "blocks": [
+export const seedDocuments: SeedStore['documents'] = {
+  page: {
+    about: {
+      title: 'About',
+      slug: 'about',
+      blocks: [
         {
-          "_type": "richText",
-          "markdown": "A place for writing about software, design, and the occasional stray thought. No posting schedule, no newsletter funnel. Just things I wanted to write down.\n\nBuilt with Astro and EmDash. The source is open if you want to see how it works."
-        }
+          _type: 'richText',
+          markdown:
+            'A place for writing about software, design, and the occasional stray thought. No posting schedule, no newsletter funnel. Just things I wanted to write down.\n\nBuilt with Astro and EmDash. The source is open if you want to see how it works.',
+        },
       ],
-      "published": true
-    }
+      published: true,
+    },
   },
-  "post": {
-    "building-for-the-long-term": {
-      "title": "Building for the Long Term",
-      "slug": "building-for-the-long-term",
-      "hero": "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=800&fit=crop",
-      "excerpt": "The frameworks will change. The databases will change. What survives is the clarity of your thinking.",
-      "body": "Every few years the industry collectively decides that everything we've been doing is wrong and there's a better way. New frameworks, new paradigms, new build tools. The churn is relentless, and if you're not careful, you spend more time migrating than building.\n\nI've been writing software long enough to have seen several of these cycles. jQuery to Backbone to Angular to React to whatever comes next. Each transition felt urgent at the time. Looking back, the things that actually mattered were rarely about the framework.\n\n## What survives\n\nClean data models survive. Clear boundaries between systems survive. Good naming survives. The decision to keep things simple when you could have made them clever - that definitely survives.\n\nWhat doesn't survive is code that was written to impress, abstractions built for problems that never materialized, and architectures designed around a framework's opinions rather than the domain's reality.\n\nThe best code I've written is boring. It reads like prose, does one thing well, and doesn't require a PhD in category theory to understand. The worst code I've written was technically impressive at the time.",
-      "published": true
+  post: {
+    'building-for-the-long-term': {
+      title: 'Building for the Long Term',
+      slug: 'building-for-the-long-term',
+      hero: 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=800&fit=crop',
+      excerpt:
+        'The frameworks will change. The databases will change. What survives is the clarity of your thinking.',
+      body: "Every few years the industry collectively decides that everything we've been doing is wrong and there's a better way. New frameworks, new paradigms, new build tools. The churn is relentless, and if you're not careful, you spend more time migrating than building.\n\nI've been writing software long enough to have seen several of these cycles. jQuery to Backbone to Angular to React to whatever comes next. Each transition felt urgent at the time. Looking back, the things that actually mattered were rarely about the framework.\n\n## What survives\n\nClean data models survive. Clear boundaries between systems survive. Good naming survives. The decision to keep things simple when you could have made them clever - that definitely survives.\n\nWhat doesn't survive is code that was written to impress, abstractions built for problems that never materialized, and architectures designed around a framework's opinions rather than the domain's reality.\n\nThe best code I've written is boring. It reads like prose, does one thing well, and doesn't require a PhD in category theory to understand. The worst code I've written was technically impressive at the time.",
+      published: true,
     },
-    "the-case-for-static": {
-      "title": "The Case for Static",
-      "slug": "the-case-for-static",
-      "hero": "https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&h=800&fit=crop",
-      "excerpt": "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously.",
-      "body": "There's a certain irony in the fact that the web started static, went dynamic, and is now swinging back toward static again. But the static sites of today aren't the hand-coded HTML pages of 1998. They're generated, optimized, and deployed to edge networks that serve them in milliseconds.\n\nThe pitch for server-rendered everything was compelling: dynamic content, personalization, real-time data. But most sites don't need most of that most of the time. A blog post doesn't need to be rendered on every request. A product page doesn't change every second.\n\n## The performance argument\n\nA static file served from a CDN is as fast as the web gets. No cold starts, no database queries, no server-side rendering overhead. The Time to First Byte is essentially the network latency to your nearest edge node. You can't beat physics.\n\nAnd when you do need dynamic behavior, you can add it surgically. An island of interactivity in a sea of static HTML. The best of both worlds, without paying the cost of either at all times.",
-      "published": true
+    'the-case-for-static': {
+      title: 'The Case for Static',
+      slug: 'the-case-for-static',
+      hero: 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&h=800&fit=crop',
+      excerpt:
+        "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously.",
+      body: "There's a certain irony in the fact that the web started static, went dynamic, and is now swinging back toward static again. But the static sites of today aren't the hand-coded HTML pages of 1998. They're generated, optimized, and deployed to edge networks that serve them in milliseconds.\n\nThe pitch for server-rendered everything was compelling: dynamic content, personalization, real-time data. But most sites don't need most of that most of the time. A blog post doesn't need to be rendered on every request. A product page doesn't change every second.\n\n## The performance argument\n\nA static file served from a CDN is as fast as the web gets. No cold starts, no database queries, no server-side rendering overhead. The Time to First Byte is essentially the network latency to your nearest edge node. You can't beat physics.\n\nAnd when you do need dynamic behavior, you can add it surgically. An island of interactivity in a sea of static HTML. The best of both worlds, without paying the cost of either at all times.",
+      published: true,
     },
-    "learning-in-public": {
-      "title": "Learning in Public",
-      "slug": "learning-in-public",
-      "hero": "https://images.unsplash.com/photo-1432821596592-e2c18b78144f?w=1200&h=800&fit=crop",
-      "excerpt": "Writing about what you're learning is the fastest way to find out what you don't actually understand.",
-      "body": "I started writing about things I was learning not because I had anything original to say, but because I kept forgetting what I'd figured out. The blog posts were notes to my future self, published publicly more out of laziness than courage.\n\nWhat I didn't expect was how much the writing itself would accelerate the learning. There's a particular kind of clarity that comes from trying to explain something to someone else. The gaps in your understanding, which you can happily ignore when the knowledge lives only in your head, become painfully obvious when you try to put it into sentences.\n\n## The fear of being wrong\n\nThe biggest barrier isn't time or writing skill. It's the fear of publishing something that turns out to be wrong. But here's the thing: being wrong publicly is one of the most efficient ways to learn. Someone will correct you, often kindly, and you'll remember that correction forever.\n\nThe posts that helped me most weren't written by experts. They were written by people one step ahead of me on the same path, in language that hadn't yet been polished into abstraction. There's a place for that kind of writing, and it's more valuable than most people realize.",
-      "published": true
+    'learning-in-public': {
+      title: 'Learning in Public',
+      slug: 'learning-in-public',
+      hero: 'https://images.unsplash.com/photo-1432821596592-e2c18b78144f?w=1200&h=800&fit=crop',
+      excerpt:
+        "Writing about what you're learning is the fastest way to find out what you don't actually understand.",
+      body: "I started writing about things I was learning not because I had anything original to say, but because I kept forgetting what I'd figured out. The blog posts were notes to my future self, published publicly more out of laziness than courage.\n\nWhat I didn't expect was how much the writing itself would accelerate the learning. There's a particular kind of clarity that comes from trying to explain something to someone else. The gaps in your understanding, which you can happily ignore when the knowledge lives only in your head, become painfully obvious when you try to put it into sentences.\n\n## The fear of being wrong\n\nThe biggest barrier isn't time or writing skill. It's the fear of publishing something that turns out to be wrong. But here's the thing: being wrong publicly is one of the most efficient ways to learn. Someone will correct you, often kindly, and you'll remember that correction forever.\n\nThe posts that helped me most weren't written by experts. They were written by people one step ahead of me on the same path, in language that hadn't yet been polished into abstraction. There's a place for that kind of writing, and it's more valuable than most people realize.",
+      published: true,
     },
-    "small-tools-big-impact": {
-      "title": "Small Tools, Big Impact",
-      "slug": "small-tools-big-impact",
-      "hero": "https://images.unsplash.com/photo-1575026615908-666710ae5e47?w=1200&h=800&fit=crop",
-      "excerpt": "The best developer tools do one thing well and get out of your way. A love letter to focused software.",
-      "body": "There's a class of software that doesn't get enough appreciation. Not the frameworks or the platforms or the IDEs, but the small, sharp tools that solve one problem so well you stop thinking about them. They become invisible, which is the highest compliment you can pay a tool.\n\nI'm talking about things like ripgrep, which searches code so fast it changed how I think about searching. Or jq, which makes JSON feel like a first-class data format in the terminal. Or curl, which has been quietly powering the internet's plumbing for decades.\n\n## The Unix philosophy, revisited\n\nDo one thing well. The advice is old enough to be a cliche, but the best modern tools still follow it. They don't try to be platforms. They don't have plugin ecosystems or configuration languages or startup wizards. They do their job and they compose with other tools that do theirs.\n\nThe temptation is always to add more. One more feature, one more option, one more integration. But every addition is a decision someone has to make, a path through the code that has to be maintained, a thing that can break. The best tools resist this. They stay small, and in staying small, they stay reliable.",
-      "published": true
+    'small-tools-big-impact': {
+      title: 'Small Tools, Big Impact',
+      slug: 'small-tools-big-impact',
+      hero: 'https://images.unsplash.com/photo-1575026615908-666710ae5e47?w=1200&h=800&fit=crop',
+      excerpt:
+        'The best developer tools do one thing well and get out of your way. A love letter to focused software.',
+      body: "There's a class of software that doesn't get enough appreciation. Not the frameworks or the platforms or the IDEs, but the small, sharp tools that solve one problem so well you stop thinking about them. They become invisible, which is the highest compliment you can pay a tool.\n\nI'm talking about things like ripgrep, which searches code so fast it changed how I think about searching. Or jq, which makes JSON feel like a first-class data format in the terminal. Or curl, which has been quietly powering the internet's plumbing for decades.\n\n## The Unix philosophy, revisited\n\nDo one thing well. The advice is old enough to be a cliche, but the best modern tools still follow it. They don't try to be platforms. They don't have plugin ecosystems or configuration languages or startup wizards. They do their job and they compose with other tools that do theirs.\n\nThe temptation is always to add more. One more feature, one more option, one more integration. But every addition is a decision someone has to make, a path through the code that has to be maintained, a thing that can break. The best tools resist this. They stay small, and in staying small, they stay reliable.",
+      published: true,
     },
-    "designing-with-constraints": {
-      "title": "Designing with Constraints",
-      "slug": "designing-with-constraints",
-      "hero": "https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?w=1200&h=800&fit=crop",
-      "excerpt": "Limitations aren't obstacles to creativity. They're the structure that makes creativity possible.",
-      "body": "Give a designer a blank canvas and unlimited time, and they'll often produce something mediocre. Give them a tight brief, a small screen, and a deadline, and they'll surprise you. This isn't a paradox - it's how creativity actually works.\n\nConstraints force decisions. When you can't use more than two typefaces, you have to choose carefully. When the page has to load in under a second, every element earns its place. When the interface has to work on a 320px screen, you discover what's truly essential.\n\n## Embracing the box\n\nThe web itself is a constraint. HTML flows in one direction. CSS has a box model. Browsers have viewport sizes and font rendering quirks. You can fight these constraints or you can work with them, and the results are dramatically different.\n\nThe designs I admire most don't look like they were forced through a framework. They look like they grew naturally from the medium, respecting its grain rather than working against it. That only happens when you treat constraints as creative partners rather than enemies.",
-      "published": true
+    'designing-with-constraints': {
+      title: 'Designing with Constraints',
+      slug: 'designing-with-constraints',
+      hero: 'https://images.unsplash.com/photo-1513542789411-b6a5d4f31634?w=1200&h=800&fit=crop',
+      excerpt:
+        "Limitations aren't obstacles to creativity. They're the structure that makes creativity possible.",
+      body: "Give a designer a blank canvas and unlimited time, and they'll often produce something mediocre. Give them a tight brief, a small screen, and a deadline, and they'll surprise you. This isn't a paradox - it's how creativity actually works.\n\nConstraints force decisions. When you can't use more than two typefaces, you have to choose carefully. When the page has to load in under a second, every element earns its place. When the interface has to work on a 320px screen, you discover what's truly essential.\n\n## Embracing the box\n\nThe web itself is a constraint. HTML flows in one direction. CSS has a box model. Browsers have viewport sizes and font rendering quirks. You can fight these constraints or you can work with them, and the results are dramatically different.\n\nThe designs I admire most don't look like they were forced through a framework. They look like they grew naturally from the medium, respecting its grain rather than working against it. That only happens when you treat constraints as creative partners rather than enemies.",
+      published: true,
     },
-    "a-weekend-with-a-side-project": {
-      "title": "A Weekend with a Side Project",
-      "slug": "a-weekend-with-a-side-project",
-      "hero": "https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=1200&h=800&fit=crop",
-      "excerpt": "No stakeholders, no deadlines, no Jira tickets. Just you and a dumb idea that might turn into something.",
-      "body": "Saturday morning. Coffee's made, the house is quiet, and I've got an idea that's been nagging at me all week. Not a good idea, necessarily - just a persistent one. A small tool that does a thing I keep doing manually. How hard could it be?\n\nThis is the best kind of programming. No requirements document, no sprint planning, no pull request reviews. Just a text editor and a problem. The freedom to make terrible architectural decisions, rewrite everything twice, and follow tangents that turn out to be dead ends.\n\n## Why side projects matter\n\nSide projects are where you learn things your day job would never teach you. Not because the problems are harder, but because you're free to take risks. Try a language you've never used. Build something without a framework. Deploy to a platform you've only read about. The stakes are zero, which makes the learning maximum.\n\nBy Sunday evening, the thing sort of works. It's rough, the error handling is nonexistent, and the README is a single sentence. But it solves the problem I set out to solve, and I learned three things I didn't know on Friday. Not a bad weekend.",
-      "published": true
+    'a-weekend-with-a-side-project': {
+      title: 'A Weekend with a Side Project',
+      slug: 'a-weekend-with-a-side-project',
+      hero: 'https://images.unsplash.com/photo-1542831371-29b0f74f9713?w=1200&h=800&fit=crop',
+      excerpt:
+        'No stakeholders, no deadlines, no Jira tickets. Just you and a dumb idea that might turn into something.',
+      body: "Saturday morning. Coffee's made, the house is quiet, and I've got an idea that's been nagging at me all week. Not a good idea, necessarily - just a persistent one. A small tool that does a thing I keep doing manually. How hard could it be?\n\nThis is the best kind of programming. No requirements document, no sprint planning, no pull request reviews. Just a text editor and a problem. The freedom to make terrible architectural decisions, rewrite everything twice, and follow tangents that turn out to be dead ends.\n\n## Why side projects matter\n\nSide projects are where you learn things your day job would never teach you. Not because the problems are harder, but because you're free to take risks. Try a language you've never used. Build something without a framework. Deploy to a platform you've only read about. The stakes are zero, which makes the learning maximum.\n\nBy Sunday evening, the thing sort of works. It's rough, the error handling is nonexistent, and the README is a single sentence. But it solves the problem I set out to solve, and I learned three things I didn't know on Friday. Not a bad weekend.",
+      published: true,
     },
-    "notes-on-simplicity": {
-      "title": "Notes on Simplicity",
-      "slug": "notes-on-simplicity",
-      "hero": "https://images.unsplash.com/photo-1559051668-e1fa58f25786?w=1200&h=800&fit=crop",
-      "excerpt": "Simplicity isn't the absence of complexity. It's the result of understanding a problem well enough to solve it cleanly.",
-      "body": "Every piece of software starts simple. A few files, a clear purpose, a small surface area. Then features get added, edge cases get handled, and before long you're looking at something that requires a diagram to understand. This isn't inevitable, but it takes discipline to prevent.\n\nThe hard part of simplicity isn't the initial design. It's the ongoing resistance to complication. Every feature request, every bug fix, every refactor is an opportunity to add complexity. Saying no is the most important design skill, and the least celebrated.\n\n## Removing as a feature\n\nThe best version of a product often has fewer features than the previous one. Not because features were missing, but because someone had the courage to remove things that weren't earning their keep. Every feature has a cost - in maintenance, in cognitive load, in the weight of the interface.\n\nSimplicity is a practice, not a destination. You never arrive at simple. You just keep asking: is this necessary? Could this be clearer? Is there a way to solve this problem by removing something instead of adding something? The answer is yes more often than you'd expect.",
-      "published": true
+    'notes-on-simplicity': {
+      title: 'Notes on Simplicity',
+      slug: 'notes-on-simplicity',
+      hero: 'https://images.unsplash.com/photo-1559051668-e1fa58f25786?w=1200&h=800&fit=crop',
+      excerpt:
+        "Simplicity isn't the absence of complexity. It's the result of understanding a problem well enough to solve it cleanly.",
+      body: "Every piece of software starts simple. A few files, a clear purpose, a small surface area. Then features get added, edge cases get handled, and before long you're looking at something that requires a diagram to understand. This isn't inevitable, but it takes discipline to prevent.\n\nThe hard part of simplicity isn't the initial design. It's the ongoing resistance to complication. Every feature request, every bug fix, every refactor is an opportunity to add complexity. Saying no is the most important design skill, and the least celebrated.\n\n## Removing as a feature\n\nThe best version of a product often has fewer features than the previous one. Not because features were missing, but because someone had the courage to remove things that weren't earning their keep. Every feature has a cost - in maintenance, in cognitive load, in the weight of the interface.\n\nSimplicity is a practice, not a destination. You never arrive at simple. You just keep asking: is this necessary? Could this be clearer? Is there a way to solve this problem by removing something instead of adding something? The answer is yes more often than you'd expect.",
+      published: true,
     },
-    "work-in-progress": {
-      "title": "Work in Progress",
-      "slug": "work-in-progress",
-      "hero": "",
-      "excerpt": "This post is still being written.",
-      "body": "This is a draft post that won't appear in the public listing.",
-      "published": false
-    }
-  }
+    'work-in-progress': {
+      title: 'Work in Progress',
+      slug: 'work-in-progress',
+      hero: '',
+      excerpt: 'This post is still being written.',
+      body: "This is a draft post that won't appear in the public listing.",
+      published: false,
+    },
+  },
 }

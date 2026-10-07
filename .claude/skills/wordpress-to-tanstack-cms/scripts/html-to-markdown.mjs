@@ -40,12 +40,21 @@ function decodeEntities(s) {
 // inline-only conversion (no block tags expected inside)
 function inlineToMarkdown(html) {
   let s = html
-  s = s.replace(/<a\b[^>]*?href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
+  s = s.replace(
+    /<a\b[^>]*?href=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi,
+    '[$2]($1)',
+  )
   s = s.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, '**$2**')
   s = s.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, '*$2*')
   s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, '`$1`')
-  s = s.replace(/<img\b[^>]*?alt=["']([^"']*)["'][^>]*?src=["']([^"']*)["'][^>]*>/gi, '![$1]($2)')
-  s = s.replace(/<img\b[^>]*?src=["']([^"']*)["'][^>]*?alt=["']([^"']*)["'][^>]*>/gi, '![$2]($1)')
+  s = s.replace(
+    /<img\b[^>]*?alt=["']([^"']*)["'][^>]*?src=["']([^"']*)["'][^>]*>/gi,
+    '![$1]($2)',
+  )
+  s = s.replace(
+    /<img\b[^>]*?src=["']([^"']*)["'][^>]*?alt=["']([^"']*)["'][^>]*>/gi,
+    '![$2]($1)',
+  )
   s = s.replace(/<img\b[^>]*?src=["']([^"']*)["'][^>]*>/gi, '![]($1)')
   s = s.replace(/<[^>]+>/g, '') // strip any leftover inline tags
   return s.replace(/[ \t]+/g, ' ').trim()
@@ -63,14 +72,18 @@ export function htmlToMarkdown(html) {
   s = s.replace(
     /<pre\b[^>]*>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi,
     (_, code) => {
-      fences.push(decodeEntities(code.replace(/<[^>]+>/g, '')).replace(/\n+$/, ''))
+      fences.push(
+        decodeEntities(code.replace(/<[^>]+>/g, '')).replace(/\n+$/, ''),
+      )
       return `\n\n${fenceToken(fences.length - 1)}\n\n`
     },
   )
 
   // 3. headings
-  s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_, n, inner) =>
-    `\n\n${'#'.repeat(Number(n))} ${inlineToMarkdown(inner)}\n\n`,
+  s = s.replace(
+    /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi,
+    (_, n, inner) =>
+      `\n\n${'#'.repeat(Number(n))} ${inlineToMarkdown(inner)}\n\n`,
   )
 
   // 4. blockquote (one level)
@@ -89,14 +102,20 @@ export function htmlToMarkdown(html) {
     const items = []
     const re = /<li\b[^>]*>([\s\S]*?)<\/li>/gi
     let m
-    while ((m = re.exec(inner)) !== null) items.push(`${marker} ${inlineToMarkdown(m[1])}`)
+    while ((m = re.exec(inner)) !== null)
+      items.push(`${marker} ${inlineToMarkdown(m[1])}`)
     return `\n\n${items.join('\n')}\n\n`
   }
   s = s.replace(/<ul\b[^>]*>([\s\S]*?)<\/ul>/gi, (_, inner) => list(inner, '-'))
-  s = s.replace(/<ol\b[^>]*>([\s\S]*?)<\/ol>/gi, (_, inner) => list(inner, '1.'))
+  s = s.replace(/<ol\b[^>]*>([\s\S]*?)<\/ol>/gi, (_, inner) =>
+    list(inner, '1.'),
+  )
 
   // 6. paragraphs
-  s = s.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_, inner) => `\n\n${inlineToMarkdown(inner)}\n\n`)
+  s = s.replace(
+    /<p\b[^>]*>([\s\S]*?)<\/p>/gi,
+    (_, inner) => `\n\n${inlineToMarkdown(inner)}\n\n`,
+  )
 
   // 7. hr + br
   s = s.replace(/<hr\b[^>]*\/?>(?:<\/hr>)?/gi, '\n\n---\n\n')
@@ -150,7 +169,9 @@ const y = 2;</code></pre>
   const md = htmlToMarkdown(sample)
   const checks = {
     heading: md.includes('## Getting Started'),
-    inline: md.includes('A **bold** claim, an *italic* aside, some `inline()` code, and a [link](https://x.test). Node 20 ships in 1998.'),
+    inline: md.includes(
+      'A **bold** claim, an *italic* aside, some `inline()` code, and a [link](https://x.test). Node 20 ships in 1998.',
+    ),
     list: md.includes('- first\n- second'),
     quote: md.includes('> Keep it simple.'),
     code: md.includes('```\nconst x = 1;\nconst y = 2;\n```'),
@@ -158,7 +179,10 @@ const y = 2;</code></pre>
     entities: md.includes('Caf’s & code — done.'),
   }
   const ok = Object.values(checks).every(Boolean)
-  console.log(ok ? 'html-to-markdown self-test: PASS' : 'FAIL', ok ? '' : checks)
+  console.log(
+    ok ? 'html-to-markdown self-test: PASS' : 'FAIL',
+    ok ? '' : checks,
+  )
   if (!ok) {
     console.log('----\n' + md + '\n----')
     process.exit(1)

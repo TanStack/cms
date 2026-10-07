@@ -80,7 +80,9 @@ function seed(): Store {
 
 function load(): Store {
   try {
-    const parsed = JSON.parse(readFileSync(dataFile(), 'utf8')) as Partial<Store>
+    const parsed = JSON.parse(
+      readFileSync(dataFile(), 'utf8'),
+    ) as Partial<Store>
     return {
       documents: parsed.documents ?? seed().documents,
       pending: parsed.pending ?? {},

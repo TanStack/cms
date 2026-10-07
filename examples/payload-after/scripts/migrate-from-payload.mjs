@@ -97,7 +97,11 @@ function convertBlock(b) {
     case 'richText':
       return { _type: 'richText', markdown: lexicalToMarkdown(b.content) }
     case 'image':
-      return { _type: 'image', image: mediaUrl(b.image), caption: b.caption ?? '' }
+      return {
+        _type: 'image',
+        image: mediaUrl(b.image),
+        caption: b.caption ?? '',
+      }
     case 'cta':
       return {
         _type: 'cta',
@@ -129,7 +133,10 @@ async function fetchAll(collection) {
 }
 
 async function main() {
-  const [pages, posts] = await Promise.all([fetchAll('pages'), fetchAll('posts')])
+  const [pages, posts] = await Promise.all([
+    fetchAll('pages'),
+    fetchAll('posts'),
+  ])
 
   const documents = { page: {}, post: {} }
 
