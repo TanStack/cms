@@ -54,7 +54,7 @@ const reply = await chat({
 
 ### Tools Available to the Content Agent
 
-`cmsTools('content-agent')` exposes all five operations from `opSchemas` (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`) with the actor set to `'content-agent'`.
+`cmsTools('content-agent')` exposes all 12 operations from `opSchemas` (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) with the actor set to `'content-agent'`.
 
 When the agent stages a document, the `/agent` UI displays a **Review changes →** button linking directly to `/review`.
 

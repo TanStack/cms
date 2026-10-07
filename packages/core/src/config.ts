@@ -81,8 +81,8 @@ export interface CmsConfig {
   /** The block palette available to `blocks` fields. */
   blockTypes: Array<BlockType>
   /**
-   * Directory for the JSON store + uploaded media. Defaults to `.data` under
-   * the process cwd (i.e. the app being run).
+   * Directory for the SQLite store (`.data/cms.db`) + uploaded media. Defaults
+   * to `.data` under the process cwd (i.e. the app being run).
    */
   dataDir?: string
   /** Optional initial content, written on first run when no store exists. */
@@ -105,6 +105,12 @@ export interface Register {
   // Users can augment: cms: typeof cms
 }
 
+const GLOBAL_CONFIG_KEY = '__tanstack_cms_config__' as const
+
+type GlobalWithCms = typeof globalThis & {
+  [GLOBAL_CONFIG_KEY]?: CmsConfig
+}
+
 let current: CmsConfig | null = null
 
 /** Register the CMS content model. Call once, at app startup. */
@@ -112,16 +118,19 @@ export function defineCms<const TConfig extends CmsConfig>(
   config: TConfig,
 ): TConfig {
   current = config
+  ;(globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY] = config
   return config
 }
 
 /** Read the registered config. Throws if `defineCms` has not run yet. */
 export function getCmsConfig(): CmsConfig {
-  if (!current) {
+  const resolved = current ?? (globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY]
+  if (!resolved) {
     throw new Error(
       'CMS config not registered. Call defineCms({ collections, blockTypes }) ' +
         'in your app entry (see examples/blog/src/cms.config.ts) before using the CMS.',
     )
   }
-  return current
+  current = resolved
+  return resolved
 }

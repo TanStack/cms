@@ -24,13 +24,13 @@ Because a `BlockType` uses the exact same `Field` descriptors as a `Collection`,
 
 ## Defining the Block Palette
 
-Pass `blockTypes` to `defineCms()` in `src/cms.config.ts`:
+Pass `blockTypes` to `defineCms()` in `src/cms.config.ts` using `defineBlock()` for literal type inference:
 
 ```typescript
-import type { BlockType } from '@tanstack/cms-core'
+import { defineBlock } from '@tanstack/cms-core'
 
-export const blockTypes: Array<BlockType> = [
-  {
+export const blockTypes = [
+  defineBlock({
     type: 'hero',
     label: 'Hero',
     fields: [
@@ -38,21 +38,21 @@ export const blockTypes: Array<BlockType> = [
       { name: 'subheading', label: 'Subheading', type: 'text' },
       { name: 'image', label: 'Background image', type: 'image' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
     fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  },
-  {
+  }),
+  defineBlock({
     type: 'image',
     label: 'Image',
     fields: [
       { name: 'image', label: 'Image', type: 'image' },
       { name: 'caption', label: 'Caption', type: 'text' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'cta',
     label: 'Call to action',
     fields: [
@@ -60,7 +60,7 @@ export const blockTypes: Array<BlockType> = [
       { name: 'label', label: 'Button label', type: 'text' },
       { name: 'href', label: 'Button link', type: 'text' },
     ],
-  },
+  }),
 ]
 ```
 
@@ -74,22 +74,17 @@ const map = blockTypeMap()          // Record<string, BlockType>
 const hero = emptyBlock('hero')     // { _type: 'hero', heading: '', subheading: '', image: '' }
 ```
 
-## Public Rendering (`BlockView`)
+## Public Rendering (`BlocksView` & `BlockView`)
 
-`BlockView` (`packages/core/src/components/blocks-view.tsx`) renders a `Block` on public routes (`/p/$id` and the `docs` home page) and inside the interactive on-page editor:
+`BlocksView` and `BlockView` (`packages/core/src/components/blocks-view.tsx`) render `Block` arrays and individual blocks on public routes (`/p/$id`, the `docs` home page, and custom routes) as well as inside the interactive on-page editor:
 
 ```tsx
-import { BlockView } from '@tanstack/cms-core'
+import { BlockView, BlocksView } from '@tanstack/cms-core'
 import type { Block } from '@tanstack/cms-core'
 
 export function PageBody({ blocks }: { blocks: Array<Block> }) {
-  return (
-    <div className="space-y-6">
-      {blocks.map((block, i) => (
-        <BlockView key={i} block={block} />
-      ))}
-    </div>
-  )
+  // Render an entire array of blocks with <BlocksView />:
+  return <BlocksView blocks={blocks} className="space-y-6" />
 }
 ```
 
@@ -245,5 +240,6 @@ export function BodyEditor() {
 
 ## Next Steps
 
+- [Building Pages & Custom Routes](./building-pages) - Render blocks and documents in custom TanStack Router routes
 - [Theming & Layout Variants](./theming-and-variants) - Customize `--cms-*` tokens and `default`, `blog`, and `docs` layouts
 - [On-Page Visual & AI Editor](../agents/on-page-editor) - See how `BlockView` and `MarkdownEditor` power live in-place editing

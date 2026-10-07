@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { collections } from '../schema'
-import { listDocs } from '../server/api'
+import { collections, getImageField } from '../schema'
+import { listPublicDocs } from '../server/api'
 import { getTheme } from '../lib/theme'
 import { MediaImg } from '../lib/media-img'
 import { SiteShell } from '../components/site-shell'
@@ -11,13 +11,20 @@ import type { DocPage } from '../components/docs-nav'
 import type { Doc } from '../schema'
 
 export const Route = createFileRoute('/')({
-  loader: () => listDocs(),
+  loader: () => listPublicDocs(),
   component: Home,
 })
 
 type Store = Record<string, Record<string, Doc>>
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
+
+function resolvePostImage(doc: Doc): string {
+  const postCol = collections().post
+  const imgField = postCol ? getImageField(postCol) : undefined
+  if (imgField && str(doc[imgField])) return str(doc[imgField])
+  return str(doc.hero) || str(doc.image) || str(doc.coverImage)
+}
 
 /** Published `page` docs as sidebar/nav entries. */
 function docPages(store: Store): Array<DocPage> {
@@ -98,7 +105,7 @@ function BlogHome({ store }: { store: Store }) {
 }
 
 function FeaturedCard({ id, doc }: { id: string; doc: Doc }) {
-  const hero = str(doc.hero)
+  const hero = resolvePostImage(doc)
   return (
     <Link
       to="/post/$id"
@@ -139,7 +146,7 @@ function FeaturedCard({ id, doc }: { id: string; doc: Doc }) {
 }
 
 function PostCard({ id, doc }: { id: string; doc: Doc }) {
-  const hero = str(doc.hero)
+  const hero = resolvePostImage(doc)
   return (
     <Link to="/post/$id" params={{ id }} className="group flex flex-col">
       {hero ? (

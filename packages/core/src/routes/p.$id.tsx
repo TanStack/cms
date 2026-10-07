@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listDocs } from '../server/api'
+import { collections, getSlugField } from '../schema'
+import { listPublicDocs } from '../server/api'
 import { getTheme } from '../lib/theme'
+import { cmsHead } from '../lib/seo'
 import { useCmsAuth } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
@@ -22,22 +24,27 @@ function findPageDoc(
   store: Record<string, Record<string, Doc>>,
   paramId: string,
 ): { doc: Doc | null; resolvedId: string } {
+  const allCols = collections()
+  const pageSlugField =
+    (allCols.page ? getSlugField(allCols.page) : undefined) ?? 'slug'
   const pages = store.page ?? {}
   if (pages[paramId]) {
     return { doc: pages[paramId], resolvedId: paramId }
   }
   for (const [docId, d] of Object.entries(pages)) {
-    if (matchSlug(d.slug, paramId)) {
+    if (matchSlug(d[pageSlugField] ?? d.slug, paramId)) {
       return { doc: d, resolvedId: docId }
     }
   }
   for (const [colName, colDocs] of Object.entries(store)) {
     if (colName === 'page') continue
+    const col = allCols[colName]
+    const slugField = (col ? getSlugField(col) : undefined) ?? 'slug'
     if (colDocs[paramId]) {
       return { doc: colDocs[paramId], resolvedId: paramId }
     }
     for (const [docId, d] of Object.entries(colDocs)) {
-      if (matchSlug(d.slug, paramId)) {
+      if (matchSlug(d[slugField] ?? d.slug, paramId)) {
         return { doc: d, resolvedId: docId }
       }
     }
@@ -47,10 +54,11 @@ function findPageDoc(
 
 export const Route = createFileRoute('/p/$id')({
   loader: async ({ params }) => {
-    const store = await listDocs()
+    const store = await listPublicDocs()
     const { doc, resolvedId } = findPageDoc(store, params.id)
     return { doc, resolvedId, pages: store.page ?? {} }
   },
+  head: ({ loaderData }) => cmsHead(loaderData?.doc, { collection: 'page' }),
   component: RenderedPage,
 })
 

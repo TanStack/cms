@@ -66,8 +66,13 @@ export function getTheme(): ResolvedTheme {
 }
 
 /** The resolved tokens as a `:root { --cms-*: … }` rule, for a <style> tag. */
-export function themeCss(theme: ResolvedTheme): string {
-  const decls = Object.entries(theme.tokens)
+export function themeCss(theme?: ResolvedTheme | CmsTheme): string {
+  const base = getTheme()
+  const tokens =
+    theme && 'tokens' in theme && theme.tokens
+      ? { ...DEFAULT_TOKENS, ...base.tokens, ...theme.tokens }
+      : base.tokens
+  const decls = Object.entries(tokens)
     .map(([k, v]) => `--cms-${k}:${v};`)
     .join('')
   return `:root{${decls}}`

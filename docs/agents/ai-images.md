@@ -29,17 +29,23 @@ Uploaded and AI-generated images are stored on disk under `<dataDir>/uploads/<uu
 
 - Vite and Nitro intercept requests matching `*.png`, `*.jpg`, `*.webp`, or `*.gif` as static asset lookups before they reach TanStack Start API routes.
 - Keeping the URL extensionless (`/api/media/3f9a1c20-...`) guarantees the request hits `routes/api.media.$name.ts`.
-- On write, `saveImage()` sniffs the magic bytes of the buffer (`png`, `jpg`, `gif`, `webp`) and writes `<uuid>.<ext>` to `.data/uploads/`.
+- On write, `saveImage()` sniffs the magic bytes of the buffer (`png`, `jpg`, `gif`, `webp`, `avif`, `svg`) and writes `<uuid>.<ext>` to `.data/uploads/`.
 - On read, `readImage(urlOrId)` validates that the ID is a strict UUID (`/^[a-f0-9-]+$/i`, preventing path traversal), finds the matching `<uuid>.<ext>` file in `.data/uploads/`, and serves it with `Content-Type: image/<type>` and `Cache-Control: public, max-age=31536000, immutable`.
 
 ```typescript
-import { readImage, saveImage } from '@tanstack/cms-core/server'
+import { deleteMedia, listMedia, readImage, saveImage } from '@tanstack/cms-core/server'
 
 // Save a Buffer and get back "/api/media/<uuid>"
 const url = saveImage(pngBuffer)
 
 // Read back { bytes: Buffer, mime: string } | null
 const file = readImage(url)
+
+// List all uploaded media items ({ id, url, filename, ext, mime, sizeBytes, createdAt })
+const items = listMedia()
+
+// Delete a stored media item by URL or UUID
+deleteMedia(url)
 ```
 
 ## 2. Rendering Images (`MediaImg`)
@@ -62,18 +68,30 @@ export function Thumbnail({ src }: { src: string }) {
 }
 ```
 
-## 3. Uploading Images (`uploadImage`)
+## 3. Uploading & Browsing Images (`uploadImage`, `listUploadedMedia`, `deleteUploadedMedia`)
 
 The `uploadImage` server function accepts a base64 `data:image/...;base64,...` data URL from a browser `FileReader`, enforces `requireAdmin()`, decodes the bytes, saves the file via `saveImage()`, and returns `{ url }`:
 
 ```typescript
-import { uploadImage } from '@tanstack/cms-core/server'
+import {
+  deleteUploadedMedia,
+  listUploadedMedia,
+  uploadImage,
+} from '@tanstack/cms-core/server'
 
 const { url } = await uploadImage({
   data: { dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg...' },
 })
 // url → "/api/media/8c74a2..."
+
+// List all uploaded media from the client or server
+const mediaLibrary = await listUploadedMedia()
+
+// Delete an uploaded image from the library
+await deleteUploadedMedia({ data: { urlOrId: url } })
 ```
+
+In `/edit/$collection/$id`, every `'image'` field (`ImageField`) includes a **Media Library** button alongside **Upload** and **Generate with AI**, allowing editors to browse previously uploaded/generated images in `<dataDir>/uploads/`, select an existing asset with one click, or delete unused files.
 
 ## 4. Generating & Editing Images with Gemini (`aiImage`)
 

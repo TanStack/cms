@@ -101,12 +101,15 @@ const { doc, isPending, pendingId } = readDocumentWithPending('page', 'home')
 
 ### `readDocumentBySlug(collectionName, slugOrId, options?)`
 
-Reads a document by direct ID or by matching its `slug` field (with or without a leading slash).
+Reads a document by direct ID or by matching its configured `slugField` (`getSlugField(collection)`, falling back to `'slug'`) with or without a leading slash.
 
 ```ts
 import { readDocumentBySlug } from '@tanstack/cms-core/server'
 
-const match = readDocumentBySlug('page', '/getting-started', { publishedOnly: true })
+const match = readDocumentBySlug('page', '/getting-started', {
+  publishedOnly: true,
+  populate: true,
+})
 // { id: 'getting-started', doc: { ... } }
 ```
 
@@ -114,11 +117,60 @@ const match = readDocumentBySlug('page', '/getting-started', { publishedOnly: tr
 
 - `collectionName`: `string`
 - `slugOrId`: `string`
-- `options?`: `{ publishedOnly?: boolean }` — When `true`, returns `null` if the matched document is not published.
+- `options?`: `{ publishedOnly?: boolean; populate?: boolean }`
+  - `publishedOnly?`: `boolean` — When `true`, returns `null` if the matched document is not published.
+  - `populate?`: `boolean` — When `true`, resolves `'relation'` fields into target `Doc` objects on `doc._populated`.
 
 #### Returns
 
 `{ id: string; doc: Doc } | null`
+
+---
+
+### `readSingleton(collectionName, options?)`
+
+Reads the single document for a singleton collection (`isSingleton: true`), or the first document in `collectionName`. Checks canonical IDs (`collectionName`, `'singleton'`, `'default'`, `'global'`) first before falling back to the first document in the collection.
+
+```ts
+import { readSingleton } from '@tanstack/cms-core/server'
+
+const settings = readSingleton('settings', { populate: true })
+// { id: 'settings', doc: { siteTitle: 'Acme', ... } }
+```
+
+#### Parameters
+
+- `collectionName`: `string`
+- `options?`: `{ publishedOnly?: boolean; populate?: boolean }`
+
+#### Returns
+
+`{ id: string; doc: Doc } | null`
+
+---
+
+### `populateRelations(collectionName, doc, options?)`
+
+Resolves all `'relation'` fields (both single-ID strings and `many: true` ID arrays) on `doc` against their target collections and attaches the resolved documents under `doc._populated[fieldName]`.
+
+```ts
+import { populateRelations, readDocument } from '@tanstack/cms-core/server'
+
+const raw = readDocument('post', 'hello-world')
+const post = raw ? populateRelations('post', raw, { publishedOnly: true }) : null
+// post?._populated?.author -> Doc | null
+// post?._populated?.relatedPosts -> Array<Doc>
+```
+
+#### Parameters
+
+- `collectionName`: `string`
+- `doc`: `Doc`
+- `options?`: `{ publishedOnly?: boolean }`
+
+#### Returns
+
+`Doc & { _populated?: Record<string, Doc | Array<Doc> | null> }`
 
 ---
 
@@ -144,7 +196,7 @@ const publicDocs = listPublicDocuments('post')
 
 ### `queryDocuments(options?)`
 
-Queries, filters, searches, sorts, and paginates documents across one or all collections.
+Queries, filters, searches, sorts, paginates, and optionally populates relations across one or all collections.
 
 ```ts
 import { queryDocuments } from '@tanstack/cms-core/server'
@@ -157,6 +209,7 @@ const { items, total } = queryDocuments({
   sort: { field: 'title', dir: 'asc' },
   limit: 10,
   offset: 0,
+  populate: true,
 })
 ```
 
@@ -171,6 +224,7 @@ const { items, total } = queryDocuments({
   - `sort?`: `{ field: string; dir?: 'asc' | 'desc' }` — Sort by `'id'`, `'title'`, or any document field name.
   - `limit?`: `number` — Maximum number of items to return.
   - `offset?`: `number` — Number of items to skip for pagination.
+  - `populate?`: `boolean` — When `true`, populates `'relation'` fields on each returned `item.doc._populated`.
 
 #### Returns
 
@@ -180,7 +234,7 @@ const { items, total } = queryDocuments({
 
 ### `stageWrite(args)`
 
-Validates a candidate document against `schemaFor(collection)` and stages a `'create'`, `'update'`, or `'delete'` entry in the pending review queue without modifying committed content. If a pending write already exists for `(collection, docId)`, `stageWrite` coalesces the update into the existing pending entry rather than creating a conflicting duplicate.
+Validates a candidate document against `schemaFor(collection)` (enforcing single-document rules on `isSingleton: true` collections) and stages a `'create'`, `'update'`, or `'delete'` entry in the pending review queue without modifying committed content. If a pending write already exists for `(collection, docId)`, `stageWrite` coalesces the update into the existing pending entry rather than creating a conflicting duplicate.
 
 ```ts
 import { stageWrite } from '@tanstack/cms-core/server'
@@ -231,19 +285,20 @@ const queue = listPending()
 
 ---
 
-### `approve(pendingId)`
+### `approve(pendingId, options?)`
 
-Applies a pending `'create'`, `'update'`, or `'delete'` change to the SQLite `documents` table in a transaction, runs `beforeChange`/`afterChange` or `beforeDelete` collection hooks, records a new revision in `revisions`, removes the item from `pending`, and records an `'approved'` entry in `audit`. Throws `CmsError` if `pendingId` does not exist.
+Applies a pending `'create'`, `'update'`, or `'delete'` change to the SQLite `documents` table in a transaction, runs `beforeChange`/`afterChange` or `beforeDelete` collection hooks, records a new revision in `revisions`, removes the item from `pending`, and records an `'approved'` entry in `audit`. When `options?.publish` is `true`, forces `published: true` on the committed document (powering the **Approve & Publish** button in `/review` when an agent stages a draft with `published: false`). Throws `CmsError` if `pendingId` does not exist.
 
 ```ts
 import { approve } from '@tanstack/cms-core/server'
 
-const approvedItem = approve(pendingId)
+const approvedItem = approve(pendingId, { publish: true })
 ```
 
 #### Parameters
 
 - `pendingId`: `string` — UUID of the pending item.
+- `options?`: `{ publish?: boolean }` — Optional flag to set `published: true` upon approval.
 
 #### Returns
 
@@ -602,7 +657,7 @@ const { allowed, reason } = await verifyMcpAccess(request)
 
 ### `saveImage(bytes, hintMime?)`
 
-Sniffs PNG, JPEG, WebP, or GIF magic bytes from `bytes`, saves the image to `<dataDir>/uploads/<uuid>.<ext>`, and returns its extensionless public URL (`/api/media/<uuid>`).
+Sniffs PNG, JPEG, WebP, GIF, AVIF, or SVG magic bytes from `bytes`, saves the image to `<dataDir>/uploads/<uuid>.<ext>`, and returns its extensionless public URL (`/api/media/<uuid>`).
 
 ```ts
 import { saveImage } from '@tanstack/cms-core/server'
@@ -646,6 +701,7 @@ All server functions below are exported from `@tanstack/cms-core/server` and can
 | `getAuthSession()` | Public | Resolves the current `CmsSession` for the root route loader. |
 | `listDocs()` | Public | Returns `store.getStore().documents` across all collections. |
 | `listPublicDocs()` | Public | Returns all documents when `session.isAdmin` is true, or only `published: true` documents for non-admin visitors. |
+| `getDoc({ data: { collection, id } })` | Public | Resolves a single document by ID or configured `slugField`, enforcing `publishedOnly: true` for non-admin visitors. |
 | `getDocEditorMeta({ data: { collection, id } })` | Public | Returns `{ revisions, translations }` for the document editor (`/edit/$collection/$id`). |
 | `restoreDocRevision({ data: { collection, id, revisionId } })` | `requireAdmin` | Restores a specific revision immediately (`stage: false`) and returns `{ ok: true, doc }`. |
 | `saveDoc({ data: { collection, id, doc } })` | `requireAdmin` | Directly commits a document from the human form editor (`/edit/$collection/$id`). |
@@ -653,7 +709,7 @@ All server functions below are exported from `@tanstack/cms-core/server` and can
 | `deleteDoc({ data: { collection, id } })` | `requireAdmin` | Directly deletes a document (`stage: false`). |
 | `proposeEdit({ data: { collection, id, instruction, current } })` | `requireAdmin` | Uses `@tanstack/ai` structured output (`scalarSchemaFor`) to propose updated scalar fields for a document. |
 | `reviewSnapshot()` | Public | Returns `{ pending, audit }` for the `/review` dashboard. |
-| `approveChange({ data: { id } })` | `requireAdmin` | Approves a pending item in the review queue. |
+| `approveChange({ data: { id, publish? } })` | `requireAdmin` | Approves a pending item in the review queue (optionally forcing `published: true`). |
 | `rejectChange({ data: { id } })` | `requireAdmin` | Rejects a pending item in the review queue. |
 | `agentChat({ data: { messages } })` | `requireAdmin` | Runs the multi-step Content Agent with `cmsTools('content-agent')`. |
 | `editPageBlocks({ data: { id, collection?, blocksField?, instruction } })` | `requireAdmin` | Rewrites a document's blocks array (`collection` defaults to `'page'`, `blocksField` defaults to the collection's blocks field) using `aiBlocksSchema()`. |

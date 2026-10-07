@@ -111,6 +111,12 @@
           "updatedAt": "2026-10-07"
         },
         {
+          "label": "Building Pages & Custom Routes",
+          "to": "schema/building-pages",
+          "addedAt": "2026-10-07",
+          "updatedAt": "2026-10-07"
+        },
+        {
           "label": "Theming & Layout Variants",
           "to": "schema/theming-and-variants",
           "addedAt": "2026-10-05",

@@ -2,10 +2,12 @@
 title: Routes in a Package
 id: routes-in-a-package
 order: 1
-description: "How @tanstack/cms-core ships a complete TanStack Start route tree inside a reusable package using routesDirectory."
+description: "How @tanstack/cms-core ships a complete TanStack Start route tree inside a reusable package using @tanstack/virtual-file-routes."
 keywords:
   - tanstack cms
-  - routesDirectory
+  - virtualRouteConfig
+  - virtual-file-routes
+  - createFileRoute
   - tanstack start
   - tanstack router
   - routeTree.gen.ts
@@ -16,33 +18,26 @@ A key architectural goal of `@tanstack/cms-core` is that **a TanStack Start appl
 
 Because every migrated site (Payload, Starlight, EmDash, WordPress) and the canonical `blog` example share the same admin UI, on-page editor, review queue, and API endpoints, duplicating `src/routes/` across every app would create an immediate maintenance burden.
 
-Instead, the routes live once in `packages/core/src/routes/`, and consuming apps mount them via the TanStack Start Vite plugin's `routesDirectory` option.
+Instead, route components and loaders use standard TanStack Router `createFileRoute()` calls inside `packages/core/src/routes/`, and consuming apps mount them via TanStack Start's `virtualRouteConfig` with the `cmsVirtualRoutes()` helper.
 
-## 1. Pointing `routesDirectory` at `@tanstack/cms-core`
+## 1. Mounting CMS Routes with `cmsVirtualRoutes`
 
 In a consuming app's `vite.config.ts`:
 
 ```typescript
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-
-const coreRoutesDir = fileURLToPath(
-  new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
-)
+import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
     tanstackStart({
       router: {
-        routesDirectory: coreRoutesDir,
-        generatedRouteTree: fileURLToPath(
-          new URL('./src/routeTree.gen.ts', import.meta.url),
-        ),
+        virtualRouteConfig: cmsVirtualRoutes(),
       },
     }),
     nitro(),
@@ -63,9 +58,9 @@ export default defineConfig({
 
 ### What Happens at Build / Dev Time
 
-1. The TanStack Router generator scans `./node_modules/@tanstack/cms-core/src/routes`.
-2. It writes `./src/routeTree.gen.ts` inside the **consuming app**, with imports resolving back into `../node_modules/@tanstack/cms-core/src/routes/...`.
-3. No `virtualRouteConfig` or manual code-based route stitching is needed.
+1. `cmsVirtualRoutes()` builds a virtual route hierarchy using `@tanstack/virtual-file-routes` (`rootRoute`, `index`, `route`).
+2. The TanStack Router generator reads the virtual tree and writes `./src/routeTree.gen.ts` inside the **consuming app**, generating type-safe imports into `@tanstack/cms-core`.
+3. The consuming app's default `routesDirectory` is preserved, allowing consumers to add their own custom routes or physical subtrees via `cmsVirtualRoutes({ children: [ physical('/custom', './src/routes/custom') ] })`.
 
 ## 2. How Type-Checking Works Across the Boundary
 

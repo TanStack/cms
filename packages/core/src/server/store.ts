@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { getCmsConfig } from '../config'
-import { emptyDoc, schemaFor } from '../schema'
+import { emptyDoc, getSlugField, schemaFor } from '../schema'
 import type { Doc } from '../schema'
 
 /** Resolve the active data directory, defaulting to `./.data`. */
@@ -551,23 +551,112 @@ export function readDocumentWithPending(
 }
 
 /**
- * Read a document by direct ID or by matching its `slug` field (with or without leading slash).
+ * Resolve all `relation` fields on a document into their target `Doc` (or
+ * `Array<Doc>` when `many: true`), keyed by the relation field's `name`.
+ */
+export function populateRelations(
+  collectionName: string,
+  doc: Doc,
+  options?: { publishedOnly?: boolean },
+): Record<string, Doc | Array<Doc> | null> {
+  const collection = collections()[collectionName]
+  if (!collection) return {}
+  const resolved: Record<string, Doc | Array<Doc> | null> = {}
+  for (const field of collection.fields) {
+    if (field.type !== 'relation' || !field.collection) continue
+    const targetCol = field.collection
+    const rawVal = doc[field.name]
+    if (field.many) {
+      const ids = Array.isArray(rawVal) ? rawVal.map(String) : []
+      const items: Array<Doc> = []
+      for (const targetId of ids) {
+        if (!targetId) continue
+        const targetDoc = readDocument(targetCol, targetId)
+        if (!targetDoc) continue
+        if (options?.publishedOnly && !targetDoc.published) continue
+        items.push(targetDoc)
+      }
+      resolved[field.name] = items
+    } else {
+      const targetId = typeof rawVal === 'string' ? rawVal : ''
+      if (!targetId) {
+        resolved[field.name] = null
+        continue
+      }
+      const targetDoc = readDocument(targetCol, targetId)
+      if (!targetDoc || (options?.publishedOnly && !targetDoc.published)) {
+        resolved[field.name] = null
+      } else {
+        resolved[field.name] = targetDoc
+      }
+    }
+  }
+  return resolved
+}
+
+/**
+ * Read the single document of a singleton collection (`isSingleton: true`),
+ * looking up by the collection's name first or falling back to its first stored document.
+ */
+export function readSingleton(
+  collectionName: string,
+  options?: { publishedOnly?: boolean },
+): { id: string; doc: Doc } | null {
+  const collection = collections()[collectionName]
+  if (!collection) return null
+  const direct = readDocument(collectionName, collectionName)
+  if (direct) {
+    if (options?.publishedOnly && !direct.published) return null
+    return { id: collectionName, doc: direct }
+  }
+  const store = loadStoreSnapshot(openDb())
+  const docs = store.documents[collectionName] ?? {}
+  const firstEntry = Object.entries(docs)[0]
+  if (firstEntry) {
+    const [id, rawDoc] = firstEntry
+    const doc = readDocument(collectionName, id) ?? rawDoc
+    if (options?.publishedOnly && !doc.published) return null
+    return { id, doc }
+  }
+  return null
+}
+
+/**
+ * Read a document by direct ID or by matching its configured `slugField` (or `slug` field, with or without leading slash).
  */
 export function readDocumentBySlug(
   collectionName: string,
   slugOrId: string,
-  options?: { publishedOnly?: boolean },
-): { id: string; doc: Doc } | null {
+  options?: { publishedOnly?: boolean; populate?: boolean },
+): {
+  id: string
+  doc: Doc
+  relations?: Record<string, Doc | Array<Doc> | null>
+} | null {
+  const collection = collections()[collectionName]
+  const slugFieldName =
+    (collection ? getSlugField(collection) : undefined) ?? 'slug'
   const direct = readDocument(collectionName, slugOrId)
   if (direct) {
     if (options?.publishedOnly && !direct.published) return null
-    return { id: slugOrId, doc: direct }
+    return {
+      id: slugOrId,
+      doc: direct,
+      ...(options?.populate
+        ? {
+            relations: populateRelations(collectionName, direct, {
+              publishedOnly: options.publishedOnly,
+            }),
+          }
+        : {}),
+    }
   }
   const normalizedTarget = slugOrId.replace(/^\/+/, '')
   const store = loadStoreSnapshot(openDb())
   const docs = store.documents[collectionName] ?? {}
   for (const [id, rawDoc] of Object.entries(docs)) {
-    const rawSlug = typeof rawDoc.slug === 'string' ? rawDoc.slug : ''
+    const candidateVal = rawDoc[slugFieldName] ?? rawDoc.slug
+    const rawSlug = typeof candidateVal === 'string' ? candidateVal : ''
     if (!rawSlug) continue
     if (
       rawSlug === slugOrId ||
@@ -576,7 +665,17 @@ export function readDocumentBySlug(
     ) {
       const doc = readDocument(collectionName, id) ?? rawDoc
       if (options?.publishedOnly && !doc.published) return null
-      return { id, doc }
+      return {
+        id,
+        doc,
+        ...(options?.populate
+          ? {
+              relations: populateRelations(collectionName, doc, {
+                publishedOnly: options.publishedOnly,
+              }),
+            }
+          : {}),
+      }
     }
   }
   return null
@@ -608,6 +707,7 @@ export interface QueryDocumentsOptions {
   query?: string
   locale?: string
   publishedOnly?: boolean
+  populate?: boolean
   where?: Record<string, unknown>
   sort?: { field: string; dir?: 'asc' | 'desc' }
   limit?: number
@@ -621,6 +721,7 @@ export interface QueryDocumentsResult {
     title: string
     doc: Doc
     published: boolean
+    relations?: Record<string, Doc | Array<Doc> | null>
   }>
   total: number
 }
@@ -644,6 +745,7 @@ export function queryDocuments(
     title: string
     doc: Doc
     published: boolean
+    relations?: Record<string, Doc | Array<Doc> | null>
   }> = []
 
   for (const colName of colNames) {
@@ -688,6 +790,13 @@ export function queryDocuments(
         title,
         doc,
         published,
+        ...(options?.populate
+          ? {
+              relations: populateRelations(colName, doc, {
+                publishedOnly: options.publishedOnly,
+              }),
+            }
+          : {}),
       })
     }
   }
@@ -779,6 +888,16 @@ export function stageWrite(args: {
       before ??
       (existingPending ? (JSON.parse(existingPending.after_doc) as Doc) : {})
   } else {
+    if (collection.isSingleton && !before) {
+      const existingSingleton = db
+        .prepare(`SELECT id FROM documents WHERE collection = ? LIMIT 1`)
+        .get(args.collection) as { id: string } | undefined
+      if (existingSingleton && existingSingleton.id !== args.docId) {
+        throw new CmsError(
+          `Singleton collection "${args.collection}" only allows a single document (existing id: "${existingSingleton.id}").`,
+        )
+      }
+    }
     const parsed = schemaFor(collection).safeParse({
       ...emptyDoc(collection),
       ...args.doc,
@@ -873,7 +992,10 @@ function getNextRevisionNumber(
   return (row?.maxRev ?? 0) + 1
 }
 
-export function approve(pendingId: string): Pending {
+export function approve(
+  pendingId: string,
+  options?: { publish?: boolean },
+): Pending {
   const db = openDb()
   const store = loadStoreSnapshot(db)
   const pending = store.pending[pendingId]
@@ -937,6 +1059,9 @@ export function approve(pendingId: string): Pending {
   const operation: 'create' | 'update' = existing ? 'update' : 'create'
   let committedDoc: Doc = {
     ...pending.after,
+    ...(typeof options?.publish === 'boolean'
+      ? { published: options.publish }
+      : {}),
     _revision: nextRev,
     _updatedAt: now,
   }
@@ -1040,7 +1165,18 @@ export function commitDocument(
 ): Doc {
   const collection = collections()[collectionName]
   if (!collection) throw new CmsError(`Unknown collection: ${collectionName}`)
+  const db = openDb()
   const existing = readDocument(collectionName, id)
+  if (collection.isSingleton && !existing) {
+    const existingSingleton = db
+      .prepare(`SELECT id FROM documents WHERE collection = ? LIMIT 1`)
+      .get(collectionName) as { id: string } | undefined
+    if (existingSingleton && existingSingleton.id !== id) {
+      throw new CmsError(
+        `Singleton collection "${collectionName}" only allows a single document (existing id: "${existingSingleton.id}").`,
+      )
+    }
+  }
   const merged = {
     ...emptyDoc(collection),
     ...(existing
@@ -1057,7 +1193,6 @@ export function commitDocument(
     schemaFor(collection).parse(merged) as Record<string, unknown>,
   )
 
-  const db = openDb()
   const now = new Date().toISOString()
   const nextRev = getNextRevisionNumber(db, collectionName, id)
   const actor = options?.actor ?? 'human'

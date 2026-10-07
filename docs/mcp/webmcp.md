@@ -48,12 +48,12 @@ for (const op of opSchemas) {
 4. **Visual status pill**: Once connected, `WebMcpBadge` renders a floating status indicator in the bottom-right corner of the viewport:
 
 ```text
-● WebMCP · 5 tools
+● WebMCP active · 12 tools
 ```
 
 ## The `/api/cms` JSON-RPC Endpoint
 
-Because browser tool handlers cannot read or write `.data/cms.json` on the server filesystem directly, `WebMcpBadge` calls `/api/cms` (`packages/core/src/routes/api.cms.ts`).
+Because browser tool handlers cannot read or write `.data/cms.db` on the server filesystem directly, `WebMcpBadge` calls `/api/cms` (`packages/core/src/routes/api.cms.ts`).
 
 ### `GET /api/cms`
 
@@ -79,7 +79,7 @@ Returns the list of registered operations and their descriptions:
 Accepts `{ op: string, input?: unknown }`:
 
 1. Looks up `op` in `opSchemas` (returns `400` if unknown).
-2. If `op.name` is `'create_document'` or `'update_document'`, enforces `await requireAdmin(request)` (returns `403` if unauthorized).
+2. If `op.name` is one of the 6 mutating operations (`'create_document'`, `'update_document'`, `'delete_document'`, `'unpublish_document'`, `'restore_revision'`, or `'schedule_document'`), enforces `await requireAdmin(request)` (returns `403` if unauthorized).
 3. Validates `input` against `op.inputSchema` with `.safeParse()` (returns `400` on validation error).
 4. Executes `runOp(op.name, parsed.data, 'webmcp')` and returns `{ result }` (or `{ error }` with status `400` if `runOp` throws a `CmsError`).
 

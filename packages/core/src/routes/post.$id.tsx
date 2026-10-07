@@ -5,7 +5,9 @@
  * Markdown editor for body) when signed in as an admin.
  */
 import { createFileRoute } from '@tanstack/react-router'
-import { listDocs } from '../server/api'
+import { collections, getSlugField } from '../schema'
+import { listPublicDocs } from '../server/api'
+import { cmsHead } from '../lib/seo'
 import { useCmsAuth } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { InteractivePostContent } from '../components/on-page-editor'
@@ -25,22 +27,27 @@ function findPostDoc(
   store: Record<string, Record<string, Doc>>,
   paramId: string,
 ): { doc: Doc | null; resolvedId: string } {
+  const allCols = collections()
+  const postSlugField =
+    (allCols.post ? getSlugField(allCols.post) : undefined) ?? 'slug'
   const posts = store.post ?? {}
   if (posts[paramId]) {
     return { doc: posts[paramId], resolvedId: paramId }
   }
   for (const [docId, d] of Object.entries(posts)) {
-    if (matchSlug(d.slug, paramId)) {
+    if (matchSlug(d[postSlugField] ?? d.slug, paramId)) {
       return { doc: d, resolvedId: docId }
     }
   }
   for (const [colName, colDocs] of Object.entries(store)) {
     if (colName === 'page' || colName === 'post') continue
+    const col = allCols[colName]
+    const slugField = (col ? getSlugField(col) : undefined) ?? 'slug'
     if (colDocs[paramId]) {
       return { doc: colDocs[paramId], resolvedId: paramId }
     }
     for (const [docId, d] of Object.entries(colDocs)) {
-      if (matchSlug(d.slug, paramId)) {
+      if (matchSlug(d[slugField] ?? d.slug, paramId)) {
         return { doc: d, resolvedId: docId }
       }
     }
@@ -50,10 +57,11 @@ function findPostDoc(
 
 export const Route = createFileRoute('/post/$id')({
   loader: async ({ params }) => {
-    const store = await listDocs()
+    const store = await listPublicDocs()
     const { doc, resolvedId } = findPostDoc(store, params.id)
     return { doc, resolvedId, pages: store.page ?? {} }
   },
+  head: ({ loaderData }) => cmsHead(loaderData?.doc, { collection: 'post' }),
   component: PostPage,
 })
 

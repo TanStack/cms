@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { collections, emptyDoc } from '../schema'
+import { collections, emptyDoc, getSlugField } from '../schema'
 import { listDocs, saveDoc } from '../server/api'
 import { MediaImg } from '../lib/media-img'
 import { AdminShell } from '../components/admin-shell'
@@ -79,11 +79,10 @@ function Content() {
         ...emptyDoc(collection),
         [collection.titleField]: cleanTitle || cleanId,
       }
-      if (
-        collection.fields.some((f) => f.name === 'slug') &&
-        !initialDoc.slug
-      ) {
-        initialDoc.slug = collection.name === 'page' ? `/${cleanId}` : cleanId
+      const slugField = getSlugField(collection)
+      if (slugField && !initialDoc[slugField]) {
+        initialDoc[slugField] =
+          collection.name === 'page' ? `/${cleanId}` : cleanId
       }
       await saveDoc({
         data: {
@@ -170,18 +169,36 @@ function Content() {
           })
 
           const isCreating = creatingCollection === collection.name
+          const singletonId = Object.keys(docs)[0] ?? collection.name
 
           return (
             <section key={collection.name}>
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-lg font-semibold">{collection.label}</h2>
-                <button
-                  type="button"
-                  onClick={() => openCreate(collection.name)}
-                  className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
-                >
-                  {isCreating ? 'Cancel' : `+ New ${collection.label}`}
-                </button>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg font-semibold">{collection.label}</h2>
+                  {collection.isSingleton && (
+                    <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-600">
+                      singleton
+                    </span>
+                  )}
+                </div>
+                {collection.isSingleton ? (
+                  <Link
+                    to="/edit/$collection/$id"
+                    params={{ collection: collection.name, id: singletonId }}
+                    className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+                  >
+                    Edit {collection.label} →
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openCreate(collection.name)}
+                    className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+                  >
+                    {isCreating ? 'Cancel' : `+ New ${collection.label}`}
+                  </button>
+                )}
               </div>
 
               {isCreating && (

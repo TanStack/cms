@@ -24,7 +24,7 @@ TanStack CMS (`@tanstack/cms-core`) combines **schema-as-code**, **on-page visua
 |---|---|---|---|---|---|---|
 | **Framework Foundation** | TanStack Start + TanStack Router | Next.js (`/app`) | Astro | Astro | Framework-agnostic (Studio in React) | PHP monolith |
 | **Storage Engine** | Built-in `node:sqlite` (`DatabaseSync` WAL in `.data/cms.db`, zero native build deps + auto JSON import) | MongoDB / Postgres / SQLite via Drizzle | SQLite / D1 | Files on disk | Hosted Content Lake | MySQL / MariaDB |
-| **Schema Definition** | TypeScript (`defineCms`) → 11 field types + Zod schemas | TypeScript config files | JSON / TypeScript seed & SQL | Content Collections (Zod + frontmatter) | TypeScript / JS schema objects | PHP / MySQL post types + plugins (ACF) |
+| **Schema Definition** | TypeScript (`defineCms`) → 13 field types + Zod schemas | TypeScript config files | JSON / TypeScript seed & SQL | Content Collections (Zod + frontmatter) | TypeScript / JS schema objects | PHP / MySQL post types + plugins (ACF) |
 | **Rich Text Storage** | GitHub-Flavored Markdown (incl. GFM tables & alerts) + typed `blocks` array | Lexical JSON AST | Portable Text JSON AST | `.md` / `.mdx` files on disk | Portable Text JSON AST | HTML + Gutenberg `<!-- wp:* -->` comments |
 | **Routes Shipped from Package** | Yes (`routesDirectory` points to `@tanstack/cms-core`) | Installs route files into Next.js `/app/(payload)` | Astro integration routes | Astro route integration | Studio mounted at route | Built-in PHP routing |
 | **On-Page Visual + AI Editing** | Built-in (`Ctrl`/`⌥` + click any block/field, inline + AI) | Live Preview (iframe) + separate admin forms | Admin UI forms | Static files (edit in IDE) | Presentation tool (visual editing) | Gutenberg block editor |
@@ -46,13 +46,13 @@ In TanStack CMS, one `defineCms({ collections, blockTypes })` declaration drives
 
 ### 2. Define Operations Once, Expose to Every Agent
 
-Instead of maintaining separate tool definitions for an internal chatbot, an HTTP MCP server, and browser extensions, TanStack CMS declares its nine operations once in client-safe `opSchemas` (`packages/core/src/ops.ts`):
+Instead of maintaining separate tool definitions for an internal chatbot, an HTTP MCP server, and browser extensions, TanStack CMS declares its 12 operations once in client-safe `opSchemas` (`packages/core/src/ops.ts`):
 
 - **In-app agent (`/agent`)**: `cmsTools('content-agent')` wraps `opSchemas` in `@tanstack/ai` `toolDefinition().server()` tools for `chat()`.
 - **HTTP MCP (`/api/mcp`)**: `cmsMcp` passes `cmsTools('mcp')` to `createMCPServer()` from `@tanstack/ai-mcp/server`.
 - **Browser WebMCP (`WebMcpBadge`)**: registers `opSchemas` on a browser `TabServerTransport` (`@mcp-b/transports`) backed by `/api/cms` (`actor: 'webmcp'`).
 
-Add an operation to `opSchemas` and handle it in `runOp()`, and all three agent surfaces gain the tool immediately — including `list_revisions`, `restore_revision`, `schedule_document`, and `list_translations`.
+Add an operation to `opSchemas` and handle it in `runOp()`, and all three agent surfaces gain the tool immediately — including `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, and `list_translations`.
 
 ### 3. Governance for AI Work by Default
 
@@ -61,8 +61,8 @@ Generating drafts with an LLM is easy; trusting an agent not to overwrite produc
 TanStack CMS enforces governance at the store boundary:
 
 - Human saves in the inline editor or on-page editor call `commitDocument()`, updating the `documents` SQLite table and recording a new numbered `Revision` in `revisions`.
-- Agent tool calls (`create_document`, `update_document`, `restore_revision`, `schedule_document`) call `stageWrite()`, creating a `Pending` record with `before`, `after`, `actor`, and `instruction`.
-- Nothing proposed by an agent touches `documents` until an administrator clicks **Approve & publish** in `/review`, which commits the document, creates a revision snapshot, and records an immutable `AuditEntry`.
+- Agent tool calls (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) call `stageWrite()`, creating a `Pending` record with `before`, `after`, `actor`, and `instruction`.
+- Nothing proposed by an agent touches `documents` until an administrator clicks **Approve** or **Approve & publish** in `/review`, which commits the document, creates a revision snapshot, and records an immutable `AuditEntry`.
 
 ### 4. Routes Served Directly from `@tanstack/cms-core`
 
@@ -89,8 +89,8 @@ TanStack CMS includes four tested migration skills (`.claude/skills/*-to-tanstac
 
 - **SQLite storage backend (`node:sqlite`)**: `packages/core/src/server/store.ts` persists to `<dataDir>/cms.db` using Node's built-in `DatabaseSync` in WAL mode (`documents`, `pending`, `audit`, and `revisions` tables) with zero native C++ addon dependencies. If a legacy `<dataDir>/cms.json` file is present on first boot, it is automatically imported in a transaction before falling back to `defineCms({ seed })`.
 - **Rich-text & structured block conversion**: All four migration converters preserve headings, inline formatting, nested lists, blockquotes, fenced code blocks with language tags, images with captions, and GFM tables, while extracting callouts, code blocks, multi-column layouts, embeds, and CTAs into typed `@tanstack/cms-core` blocks rendered by `BlockView`.
-- **Comprehensive field type system**: `FieldType` supports 11 field types out of the box: `'text'`, `'textarea'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'` (single enum option), `'multiselect'` (taxonomy tags / multi-enum), `'relation'` (single or `many: true` document references across collections), `'date'`, and `'datetime'`.
-- **Revisions, scheduled publishing, and i18n**: Every committed change records an immutable numbered `Revision` in SQLite (`listRevisions`, `restoreRevision`) with one-click restore in the editor or staged restore via MCP. Documents support scheduled auto-publishing via `publishAt` (`scheduleDocument`, `runScheduledPublishing`) and multi-locale variants via `locale`, `translationOf`, and `listTranslations`.
+- **Comprehensive field type system**: `FieldType` supports 13 field types out of the box: `'text'`, `'textarea'`, `'markdown'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'` (single enum option), `'multiselect'` (taxonomy tags / multi-enum), `'relation'` (single or `many: true` document references across collections, with `populateRelations`), `'date'`, `'datetime'`, and `'json'`.
+- **Revisions, scheduled publishing, singletons, and i18n**: Every committed change records an immutable numbered `Revision` in SQLite (`listRevisions`, `restoreRevision`) with one-click restore in the editor or staged restore via MCP. Documents support scheduled auto-publishing via `publishAt` (`scheduleDocument`, `runScheduledPublishing`), singleton collections (`isSingleton: true` / `readSingleton`), and multi-locale variants via `locale`, `translationOf`, and `listTranslations`.
 
 ## Next Steps
 

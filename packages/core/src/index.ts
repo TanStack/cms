@@ -23,8 +23,14 @@ export type {
 export { getTheme, themeCss, DEFAULT_TOKENS } from './lib/theme'
 export type { ResolvedTheme } from './lib/theme'
 
+// SEO & OpenGraph head helper for TanStack Router routes.
+export { cmsHead } from './lib/seo'
+export type { CmsHeadOptions, CmsHeadResult } from './lib/seo'
+
 // Schema-as-code: the field/block type system + derived zod schemas & helpers.
 export {
+  defineCollection,
+  defineBlock,
   blockTypes,
   blockTypeMap,
   collections,
@@ -61,8 +67,14 @@ export type {
 export { opSchemas } from './ops'
 export type { OpSchema } from './ops'
 
-// Shared UI.
-export { BlockView } from './components/blocks-view'
+// Shared UI & Layout shells.
+export { BlockView, BlocksView } from './components/blocks-view'
+export type { BlockViewProps, BlocksViewProps } from './components/blocks-view'
+export { SiteShell } from './components/site-shell'
+export type { NavItem } from './components/site-shell'
+export { AdminShell } from './components/admin-shell'
+export { DocsLayout } from './components/docs-nav'
+export type { DocPage } from './components/docs-nav'
 export { MarkdownEditor } from './components/markdown-editor'
 export type {
   MarkdownEditorProps,
@@ -79,10 +91,11 @@ export type {
 export { MediaImg } from './lib/media-img'
 export { WebMcpBadge } from './lib/webmcp'
 
-// Pluggable authorization.
+// Pluggable authorization & AI capabilities.
 export {
   CmsAuthProvider,
   useCmsAuth,
+  useCmsAi,
   AuthHeaderSlot,
   createMockAuth,
   normalizeSession,
@@ -93,8 +106,13 @@ export {
 export type {
   CmsUser,
   CmsSession,
+  CmsAiCapabilities,
   CmsAuthConfig,
   MockRoleKey,
   MockPersona,
   CreateMockAuthOptions,
 } from './lib/auth'
+
+// Virtual route configuration helper for TanStack Router / Start.
+export { cmsVirtualRoutes } from './virtual-routes'
+export type { CmsVirtualRoutesOptions } from './virtual-routes'

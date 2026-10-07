@@ -12,13 +12,48 @@ import type { Block, BlockType, Field } from '../schema'
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
-export function BlockView({
-  block,
-  onSelectField,
-}: {
+export interface BlockViewProps {
   block: Block
   onSelectField?: (fieldName: string) => void
-}) {
+}
+
+export interface BlocksViewProps {
+  /** Array of typed blocks to render in sequence. */
+  blocks: ReadonlyArray<Block>
+  /** Optional wrapper class name (defaults to `'space-y-8'`). */
+  className?: string
+  /** Optional callback when a field inside a block at `index` is clicked. */
+  onSelectBlockField?: (blockIndex: number, fieldName: string) => void
+}
+
+/**
+ * Render an ordered array of CMS blocks using the built-in or custom block
+ * components registered in `defineCms({ blockTypes })`.
+ */
+export function BlocksView({
+  blocks,
+  className = 'space-y-8',
+  onSelectBlockField,
+}: BlocksViewProps) {
+  if (!Array.isArray(blocks) || blocks.length === 0) return null
+  return (
+    <div className={className}>
+      {blocks.map((block, index) => (
+        <BlockView
+          key={index}
+          block={block}
+          onSelectField={
+            onSelectBlockField
+              ? (fieldName) => onSelectBlockField(index, fieldName)
+              : undefined
+          }
+        />
+      ))}
+    </div>
+  )
+}
+
+export function BlockView({ block, onSelectField }: BlockViewProps) {
   const bt = blockTypeMap()[block._type] as
     | (BlockType & {
         component?: ComponentType<{

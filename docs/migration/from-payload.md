@@ -53,16 +53,18 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs**, which makes
 ### Supported (Automatic via Skill & Converter)
 
 - **Collections (`pages`, `posts`, custom collections)**: Mapped to `@tanstack/cms-core` collections (`page`, `post`, or custom collection keys) with `admin.useAsTitle` mapped to `titleField`.
-- **11 Core Field Types**:
+- **13 Core Field Types**:
   - `text`, `email`, `slug` → `'text'`
-  - `textarea`, `code` → `'textarea'`
+  - `textarea`, `code` → `'textarea'` or `'markdown'`
+  - `richText` → `'markdown'` (flat GFM) or `'blocks'`
   - `number` → `'number'`
   - `checkbox` → `'boolean'`
   - `upload` (`relationTo: 'media'`) → `'image'` (stores resolved `.url` string)
   - `select` (single) → `'select'` with `options`
   - `select` (`hasMany: true`) → `'multiselect'` with `options`
-  - `relationship` → `'relation'` (single target ID or `many: true` array of IDs)
+  - `relationship` → `'relation'` (single target ID or `many: true` array of IDs, with `populateRelations`)
   - `date` → `'date'` or `'datetime'`
+  - `json` → `'json'`
   - `blocks` → `'blocks'`
 - **8 Built-In Block Types**: `hero`, `richText`, `image`, `cta`, `callout` (mapped from Payload `banner` / `callout` blocks), `code`, `columns`, and `embed`.
 - **Lexical Rich Text → GFM & Blocks (`lexical-to-markdown.mjs`)**:
@@ -74,11 +76,8 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs**, which makes
 
 - **Uploaded Media Bytes**: The converter automatically extracts resolved `.url` strings from Payload's REST API (`depth=2`). To decommission the old Payload server, copy uploaded files from Payload's static directory into `<dataDir>/uploads` and rewrite URLs to `/api/media/<filename>`.
 - **Authentication (`users` collection)**: Payload's built-in `users` collection does not migrate credentials automatically; wire `defineCms({ auth })` to Better Auth, Clerk, Auth.js, or `createMockAuth()`.
-- **Collection Hooks (`beforeChange`, `afterChange`)**: Must be ported manually to TanStack Start server functions or custom API routes.
-
-### Not Supported (Flagged in `MIGRATION.md` Gap Report)
-
-- **Payload Globals (`globals: [...]`)**: TanStack CMS configures site-wide chrome and branding via `defineCms({ theme })` (or a single-document collection) rather than a separate `globals` array.
+- **Collection Hooks (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`)**: `@tanstack/cms-core` supports `collection.hooks` (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`), though Payload-specific hook arguments (`req.payload`) should be adapted to `@tanstack/cms-core/server` helpers.
+- **Payload Globals (`globals: [...]`)**: Can be mapped to `defineCms({ theme })` for branding or a singleton collection (`isSingleton: true`, read via `readSingleton()`).
 - **UI-Only Layout Wrappers (`tabs`, `row`, `collapsible`, `ui`)**: Presentational admin wrappers have no equivalent in `@tanstack/cms-core` and are flattened into top-level collection or block fields.
 - **Polymorphic Relationships (`relationTo: ['pages', 'posts']`)**: `@tanstack/cms-core`'s `'relation'` field targets a single `collection` name; polymorphic relations should be split into per-collection relation fields or stored as URL/slug `'text'` fields.
 - **Custom Third-Party Lexical Plugins**: Unrecognized custom Lexical node types degrade gracefully to their inner text content and are listed in `MIGRATION.md`.

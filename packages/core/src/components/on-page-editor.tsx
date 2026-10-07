@@ -96,7 +96,8 @@ export function InteractivePageContent({
   doc: Doc
   collection?: string
 }) {
-  const { isAdmin } = useCmsAuth()
+  const { isAdmin, ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
   const router = useRouter()
 
   const currentBlocks = Array.isArray(doc.blocks)
@@ -442,17 +443,19 @@ export function InteractivePageContent({
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setShowInlineAi((v) => !v)}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                          showInlineAi
-                            ? 'bg-indigo-600 text-white'
-                            : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
-                        }`}
-                      >
-                        ✨ Ask AI
-                      </button>
+                      {hasTextAi && (
+                        <button
+                          type="button"
+                          onClick={() => setShowInlineAi((v) => !v)}
+                          className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                            showInlineAi
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
+                          }`}
+                        >
+                          ✨ Ask AI
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={busy !== null || titleDraft === currentTitle}
@@ -475,7 +478,7 @@ export function InteractivePageContent({
                     </div>
                   </div>
 
-                  {showInlineAi && (
+                  {hasTextAi && showInlineAi && (
                     <InlineObjectAiBar
                       targetLabel="Page Title"
                       placeholder='e.g. "Make it punchier and under 6 words"'
@@ -701,7 +704,7 @@ export function InteractivePageContent({
       </article>
 
       {/* Bottom On-Page AI Bar (scopes to Selected Object or Whole Page) */}
-      {isAdmin && (
+      {isAdmin && hasTextAi && (
         <BottomOnPageAiBar
           selectedLabel={selectedLabel}
           onClearSelection={() => setSelected(null)}
@@ -761,6 +764,8 @@ function SelectedBlockEditor({
   onDelete: () => void
   onToggleAddBelow: () => void
 }) {
+  const { ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
   const bt = blockTypeMap()[block._type]
   const label = bt?.label ?? block._type
   const isDirty =
@@ -786,19 +791,22 @@ function SelectedBlockEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleInlineAi}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-              showInlineAi
-                ? 'bg-indigo-600 text-white'
-                : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
-            }`}
-          >
-            ✨ Ask AI
-          </button>
-
-          <span className="mx-0.5 h-4 w-px bg-neutral-200" />
+          {hasTextAi && (
+            <>
+              <button
+                type="button"
+                onClick={onToggleInlineAi}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                  showInlineAi
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
+                }`}
+              >
+                ✨ Ask AI
+              </button>
+              <span className="mx-0.5 h-4 w-px bg-neutral-200" />
+            </>
+          )}
 
           <button
             type="button"
@@ -858,7 +866,7 @@ function SelectedBlockEditor({
       </div>
 
       {/* Inline AI Prompt Bar for this Block */}
-      {showInlineAi && (
+      {hasTextAi && showInlineAi && (
         <InlineObjectAiBar
           targetLabel={`${label} (#${index + 1})`}
           placeholder={
@@ -1076,7 +1084,9 @@ function SelectedBlockEditor({
 /* ========================================================================== */
 
 export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
-  const { isAdmin } = useCmsAuth()
+  const { isAdmin, ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
+  const hasImageAi = Boolean(ai?.image)
   const router = useRouter()
 
   const [selected, setSelected] = useState<SelectedPostObject>(null)
@@ -1466,7 +1476,9 @@ export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
                 />
               ) : (
                 <div className="rounded-lg border border-dashed border-[var(--cms-border)] py-6 text-center text-xs text-[var(--cms-muted)]">
-                  + Click to add or generate a featured image
+                  {hasImageAi
+                    ? '+ Click to add or generate a featured image'
+                    : '+ Click to add or upload a featured image'}
                 </div>
               )}
             </EditablePostFieldWrapper>
@@ -1529,7 +1541,7 @@ export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
         )}
       </article>
 
-      {isAdmin && (
+      {isAdmin && hasTextAi && (
         <BottomOnPageAiBar
           selectedLabel={selectedLabel}
           onClearSelection={() => setSelected(null)}
@@ -1585,6 +1597,8 @@ function EditablePostFieldWrapper({
   editor: React.ReactNode
   children: React.ReactNode
 }) {
+  const { ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
   if (!canEdit) return <>{children}</>
 
   return (
@@ -1633,17 +1647,19 @@ function EditablePostFieldWrapper({
               )}
             </div>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onToggleInlineAi}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium ${
-                  showInlineAi
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
-                }`}
-              >
-                ✨ Ask AI
-              </button>
+              {hasTextAi && (
+                <button
+                  type="button"
+                  onClick={onToggleInlineAi}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                    showInlineAi
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
+                  }`}
+                >
+                  ✨ Ask AI
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy !== null || (!isDirty && !isChanged)}
@@ -1662,7 +1678,7 @@ function EditablePostFieldWrapper({
             </div>
           </div>
 
-          {showInlineAi && (
+          {hasTextAi && showInlineAi && (
             <InlineObjectAiBar
               targetLabel={label}
               placeholder={`Ask AI to edit ${label.toLowerCase()}…`}
@@ -1852,6 +1868,8 @@ function InlineImageControl({
   value: string
   onChange: (url: string) => void
 }) {
+  const { ai } = useCmsAuth()
+  const hasImageAi = Boolean(ai?.image)
   const fileRef = useRef<HTMLInputElement>(null)
   const [prompt, setPrompt] = useState('')
   const [busy, setBusy] = useState<null | 'upload' | 'ai'>(null)
@@ -1936,37 +1954,39 @@ function InlineImageControl({
               }}
             />
           </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  void handleAiImage()
+          {hasImageAi && (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void handleAiImage()
+                  }
+                }}
+                placeholder={
+                  value
+                    ? 'Edit image with AI, e.g. "warm sunset lighting"'
+                    : 'Generate image with AI, e.g. "modern minimalist workspace"'
                 }
-              }}
-              placeholder={
-                value
-                  ? 'Edit image with AI, e.g. "warm sunset lighting"'
-                  : 'Generate image with AI, e.g. "modern minimalist workspace"'
-              }
-              className="flex-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-900"
-            />
-            <button
-              type="button"
-              disabled={busy !== null || !prompt.trim()}
-              onClick={() => void handleAiImage()}
-              className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
-            >
-              {busy === 'ai'
-                ? 'Generating…'
-                : value
-                  ? '✨ Edit image'
-                  : '✨ Generate image'}
-            </button>
-          </div>
+                className="flex-1 rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs text-neutral-900"
+              />
+              <button
+                type="button"
+                disabled={busy !== null || !prompt.trim()}
+                onClick={() => void handleAiImage()}
+                className="rounded-md bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+              >
+                {busy === 'ai'
+                  ? 'Generating…'
+                  : value
+                    ? '✨ Edit image'
+                    : '✨ Generate image'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
       {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}

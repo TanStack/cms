@@ -14,13 +14,13 @@ keywords:
   - WebMcpBadge
 ---
 
-Every TanStack CMS app exposes its content operations (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`) across three agent surfaces:
+Every TanStack CMS app exposes its 12 content operations (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
 
 1. **In-app content agent** at `/agent` (`actor: 'content-agent'`)
 2. **HTTP MCP server** at `/api/mcp` (`actor: 'mcp'`)
 3. **In-page WebMCP** via `WebMcpBadge` + `/api/cms` (`actor: 'webmcp'`)
 
-All three funnel through `runOp(name, input, actor)` on the server, and every write (`create_document` or `update_document`) stages into `/review` for human approval.
+All three funnel through `runOp(name, input, actor)` on the server, and every mutating write stages into `/review` for human approval.
 
 ## 1. Start the CMS
 
@@ -97,12 +97,12 @@ The live `documents` store is untouched until a human approves the pending chang
 When signed in as an administrator (`isAdmin: true`), the root route (`__root.tsx`) renders `<WebMcpBadge />` in the bottom-right corner:
 
 ```text
-● WebMCP · 5 tools
+● WebMCP active · 12 tools
 ```
 
 `WebMcpBadge` dynamically imports `@modelcontextprotocol/sdk` and `@mcp-b/transports`, registers every operation in `opSchemas` on a `TabServerTransport`, and forwards tool calls to `/api/cms`.
 
-Any browser extension or in-page agent that speaks MCP-B (`postMessage` transport) can discover those 5 tools on the active tab, read the current page, and propose edits.
+Any browser extension or in-page agent that speaks MCP-B (`postMessage` transport) can discover those 12 tools on the active tab, read the current page, and propose edits.
 
 You can also call the underlying `/api/cms` JSON-RPC endpoint directly:
 

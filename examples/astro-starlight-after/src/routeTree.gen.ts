@@ -8,105 +8,119 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/__root'
-import { Route as IndexRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/index'
-import { Route as AgentRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/agent'
-import { Route as ContentRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/content'
-import { Route as ReviewRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/review'
-import { Route as ApiCmsRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.cms'
-import { Route as ApiMcpRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.mcp'
-import { Route as PIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/p.$id'
-import { Route as PostIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/post.$id'
-import { Route as ApiMediaNameRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.media.$name'
-import { Route as EditCollectionIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/edit.$collection.$id'
+import { Route as rootRouteImport } from './../../../packages/core/src/routes/__root'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRouteImport } from './../../../packages/core/src/routes/index'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRouteImport } from './../../../packages/core/src/routes/agent'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRouteImport } from './../../../packages/core/src/routes/content'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRouteImport } from './../../../packages/core/src/routes/review'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRouteImport } from './../../../packages/core/src/routes/api.cms'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRouteImport } from './../../../packages/core/src/routes/api.mcp'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRouteImport } from './../../../packages/core/src/routes/p.$id'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRouteImport } from './../../../packages/core/src/routes/post.$id'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRouteImport } from './../../../packages/core/src/routes/api.media.$name'
+import { Route as DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRouteImport } from './../../../packages/core/src/routes/edit.$collection.$id'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AgentRoute = AgentRouteImport.update({
-  id: '/agent',
-  path: '/agent',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ContentRoute = ContentRouteImport.update({
-  id: '/content',
-  path: '/content',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ReviewRoute = ReviewRouteImport.update({
-  id: '/review',
-  path: '/review',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiCmsRoute = ApiCmsRouteImport.update({
-  id: '/api/cms',
-  path: '/api/cms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMcpRoute = ApiMcpRouteImport.update({
-  id: '/api/mcp',
-  path: '/api/mcp',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PIdRoute = PIdRouteImport.update({
-  id: '/p/$id',
-  path: '/p/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PostIdRoute = PostIdRouteImport.update({
-  id: '/post/$id',
-  path: '/post/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMediaNameRoute = ApiMediaNameRouteImport.update({
-  id: '/api/media/$name',
-  path: '/api/media/$name',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EditCollectionIdRoute = EditCollectionIdRouteImport.update({
-  id: '/edit/$collection/$id',
-  path: '/edit/$collection/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRouteImport.update({
+    id: '/agent',
+    path: '/agent',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRouteImport.update({
+    id: '/content',
+    path: '/content',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRouteImport.update({
+    id: '/review',
+    path: '/review',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRouteImport.update({
+    id: '/api/cms',
+    path: '/api/cms',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRouteImport.update({
+    id: '/api/mcp',
+    path: '/api/mcp',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRouteImport.update({
+    id: '/p/$id',
+    path: '/p/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRouteImport.update({
+    id: '/post/$id',
+    path: '/post/$id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRouteImport.update(
+    {
+      id: '/api/media/$name',
+      path: '/api/media/$name',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
+const DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute =
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRouteImport.update(
+    {
+      id: '/edit/$collection/$id',
+      path: '/edit/$collection/$id',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/agent': typeof AgentRoute
-  '/content': typeof ContentRoute
-  '/review': typeof ReviewRoute
-  '/api/cms': typeof ApiCmsRoute
-  '/api/mcp': typeof ApiMcpRoute
-  '/p/$id': typeof PIdRoute
-  '/post/$id': typeof PostIdRoute
-  '/api/media/$name': typeof ApiMediaNameRoute
-  '/edit/$collection/$id': typeof EditCollectionIdRoute
+  '/': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute
+  '/agent': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute
+  '/content': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute
+  '/review': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute
+  '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute
+  '/api/mcp': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute
+  '/p/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute
+  '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute
+  '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute
+  '/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/agent': typeof AgentRoute
-  '/content': typeof ContentRoute
-  '/review': typeof ReviewRoute
-  '/api/cms': typeof ApiCmsRoute
-  '/api/mcp': typeof ApiMcpRoute
-  '/p/$id': typeof PIdRoute
-  '/post/$id': typeof PostIdRoute
-  '/api/media/$name': typeof ApiMediaNameRoute
-  '/edit/$collection/$id': typeof EditCollectionIdRoute
+  '/': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute
+  '/agent': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute
+  '/content': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute
+  '/review': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute
+  '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute
+  '/api/mcp': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute
+  '/p/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute
+  '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute
+  '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute
+  '/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/agent': typeof AgentRoute
-  '/content': typeof ContentRoute
-  '/review': typeof ReviewRoute
-  '/api/cms': typeof ApiCmsRoute
-  '/api/mcp': typeof ApiMcpRoute
-  '/p/$id': typeof PIdRoute
-  '/post/$id': typeof PostIdRoute
-  '/api/media/$name': typeof ApiMediaNameRoute
-  '/edit/$collection/$id': typeof EditCollectionIdRoute
+  '/': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute
+  '/agent': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute
+  '/content': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute
+  '/review': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute
+  '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute
+  '/api/mcp': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute
+  '/p/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute
+  '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute
+  '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute
+  '/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -148,16 +162,16 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  AgentRoute: typeof AgentRoute
-  ContentRoute: typeof ContentRoute
-  ReviewRoute: typeof ReviewRoute
-  ApiCmsRoute: typeof ApiCmsRoute
-  ApiMcpRoute: typeof ApiMcpRoute
-  PIdRoute: typeof PIdRoute
-  PostIdRoute: typeof PostIdRoute
-  ApiMediaNameRoute: typeof ApiMediaNameRoute
-  EditCollectionIdRoute: typeof EditCollectionIdRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -166,86 +180,96 @@ declare module '@tanstack/react-router' {
       id: '/'
       path: '/'
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agent': {
       id: '/agent'
       path: '/agent'
       fullPath: '/agent'
-      preLoaderRoute: typeof AgentRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/content': {
       id: '/content'
       path: '/content'
       fullPath: '/content'
-      preLoaderRoute: typeof ContentRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/review': {
       id: '/review'
       path: '/review'
       fullPath: '/review'
-      preLoaderRoute: typeof ReviewRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cms': {
       id: '/api/cms'
       path: '/api/cms'
       fullPath: '/api/cms'
-      preLoaderRoute: typeof ApiCmsRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
       id: '/api/mcp'
       path: '/api/mcp'
       fullPath: '/api/mcp'
-      preLoaderRoute: typeof ApiMcpRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/p/$id': {
       id: '/p/$id'
       path: '/p/$id'
       fullPath: '/p/$id'
-      preLoaderRoute: typeof PIdRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/post/$id': {
       id: '/post/$id'
       path: '/post/$id'
       fullPath: '/post/$id'
-      preLoaderRoute: typeof PostIdRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/media/$name': {
       id: '/api/media/$name'
       path: '/api/media/$name'
       fullPath: '/api/media/$name'
-      preLoaderRoute: typeof ApiMediaNameRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/edit/$collection/$id': {
       id: '/edit/$collection/$id'
       path: '/edit/$collection/$id'
       fullPath: '/edit/$collection/$id'
-      preLoaderRoute: typeof EditCollectionIdRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  AgentRoute: AgentRoute,
-  ContentRoute: ContentRoute,
-  ReviewRoute: ReviewRoute,
-  ApiCmsRoute: ApiCmsRoute,
-  ApiMcpRoute: ApiMcpRoute,
-  PIdRoute: PIdRoute,
-  PostIdRoute: PostIdRoute,
-  ApiMediaNameRoute: ApiMediaNameRoute,
-  EditCollectionIdRoute: EditCollectionIdRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesIndexRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesAgentRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesContentRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesReviewRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotcmsRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmcpRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPDotidRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesPostDotidRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesApiDotmediaDotnameRoute,
+  DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute:
+    DotDotDotDotDotDotDotDotPackagesCoreSrcRoutesEditDotcollectionDotidRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

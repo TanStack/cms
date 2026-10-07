@@ -21,7 +21,7 @@ function NavLink({ to, children }: { to: string; children: React.ReactNode }) {
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { name } = getTheme()
-  const { isAuthenticated, isAdmin, user } = useCmsAuth()
+  const { isAuthenticated, isAdmin, user, ai } = useCmsAuth()
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
       <div className="mx-auto max-w-5xl px-6 py-8">
@@ -35,7 +35,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {isAdmin && (
             <nav className="flex items-center gap-1">
               <NavLink to="/content">Content</NavLink>
-              <NavLink to="/agent">Content agent</NavLink>
+              {ai?.text && <NavLink to="/agent">Content agent</NavLink>}
               <NavLink to="/review">Review queue</NavLink>
             </nav>
           )}

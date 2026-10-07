@@ -1,25 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DEFAULT_TOKENS,
   aiBlocksSchema,
   blockTypeMap,
   blockTypes,
+  blocksSchema,
+  cmsHead,
   collections,
+  defineBlock,
   defineCms,
+  defineCollection,
   emptyBlock,
   emptyDoc,
+  getBlocksField,
   getCmsConfig,
+  getImageField,
+  getSlugField,
+  getTheme,
   normalizeBlocks,
   normalizeFieldOptions,
   scalarSchemaFor,
   schemaFor,
+  themeCss,
 } from '../src/index'
-import {
-  getBlocksField,
-  getImageField,
-  getSlugField,
-  type InferBlock,
-  type InferDoc,
-} from '../src/schema'
+import type { InferBlock, InferDoc } from '../src/schema'
 
 describe('schema and config', () => {
   const testConfig = {
@@ -429,5 +433,130 @@ describe('schema and config', () => {
     expect(getBlocksField(minimalCol)).toBeUndefined()
     expect(getImageField(minimalCol)).toBeUndefined()
     expect(getSlugField(minimalCol)).toBeUndefined()
+  })
+
+  it('supports defineCollection, defineBlock, empty blockTypes, themeCss, and cmsHead', () => {
+    const heroBlock = defineBlock({
+      type: 'hero',
+      label: 'Hero',
+      fields: [
+        { name: 'heading', label: 'Heading', type: 'text' },
+        { name: 'subheading', label: 'Subheading', type: 'text' },
+        { name: 'image', label: 'Image', type: 'image' },
+      ],
+    })
+    const postCol = defineCollection({
+      name: 'post',
+      label: 'Posts',
+      titleField: 'headline',
+      imageField: 'coverImage',
+      fields: [
+        { name: 'headline', label: 'Headline', type: 'text' },
+        { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
+        { name: 'coverImage', label: 'Cover Image', type: 'image' },
+        {
+          name: 'status',
+          label: 'Status',
+          type: 'select',
+          options: ['draft', 'review', 'live'],
+        },
+      ],
+    })
+
+    // Empty blockTypes should not throw in blocksSchema() or aiBlocksSchema()
+    defineCms({
+      collections: { post: postCol },
+      blockTypes: [],
+      theme: {
+        name: 'Acme Docs',
+        tagline: 'Fast docs',
+        variant: 'docs',
+        tokens: { accent: '#ff0055' },
+      },
+    })
+    expect(blocksSchema().parse([{ _type: 'anything', foo: 'bar' }])).toEqual([
+      { _type: 'anything', foo: 'bar' },
+    ])
+    expect(aiBlocksSchema().parse([{ _type: 'anything' }])).toEqual([
+      { _type: 'anything' },
+    ])
+
+    // Theme helpers
+    const resolvedTheme = getTheme()
+    expect(resolvedTheme.name).toBe('Acme Docs')
+    expect(resolvedTheme.tokens.accent).toBe('#ff0055')
+    expect(resolvedTheme.tokens.bg).toBe(DEFAULT_TOKENS.bg)
+    expect(themeCss()).toContain('--cms-accent:#ff0055;')
+    expect(themeCss(resolvedTheme)).toContain('--cms-accent:#ff0055;')
+    expect(themeCss({ tokens: { accent: '#00ff88' } })).toContain(
+      '--cms-accent:#00ff88;',
+    )
+
+    // Type-level check on defineCollection & defineBlock
+    const samplePost: InferDoc<typeof postCol> = {
+      headline: 'Launching TanStack CMS',
+      excerpt: 'Schema as code with SQLite and MCP.',
+      coverImage: '/api/media/hero-1',
+      status: 'live',
+      published: true,
+    }
+    const sampleHero: InferBlock<typeof heroBlock> = {
+      _type: 'hero',
+      heading: 'Welcome',
+      subheading: 'Sub',
+      image: '',
+    }
+    expect(sampleHero._type).toBe('hero')
+
+    // cmsHead SEO & OpenGraph generation
+    const headPublished = cmsHead(samplePost, {
+      collection: postCol,
+      canonicalUrl: 'https://example.com/blog/launching',
+    })
+    expect(headPublished.meta).toContainEqual({
+      title: 'Launching TanStack CMS · Acme Docs',
+    })
+    expect(headPublished.meta).toContainEqual({
+      name: 'description',
+      content: 'Schema as code with SQLite and MCP.',
+    })
+    expect(headPublished.meta).toContainEqual({
+      property: 'og:image',
+      content: '/api/media/hero-1',
+    })
+    expect(headPublished.meta).toContainEqual({
+      property: 'og:type',
+      content: 'article',
+    })
+    expect(headPublished.links).toEqual([
+      { rel: 'canonical', href: 'https://example.com/blog/launching' },
+    ])
+
+    // Draft document gets noindex, nofollow by default and falls back to block subheading/image
+    const draftPage = {
+      title: 'Draft Page',
+      published: false,
+      blocks: [
+        {
+          _type: 'hero',
+          heading: 'Hero Title',
+          subheading: 'Derived from hero block',
+          image: '/api/media/block-img',
+        },
+      ],
+    }
+    const headDraft = cmsHead(draftPage)
+    expect(headDraft.meta).toContainEqual({
+      name: 'robots',
+      content: 'noindex, nofollow',
+    })
+    expect(headDraft.meta).toContainEqual({
+      name: 'description',
+      content: 'Derived from hero block',
+    })
+    expect(headDraft.meta).toContainEqual({
+      property: 'og:image',
+      content: '/api/media/block-img',
+    })
   })
 })

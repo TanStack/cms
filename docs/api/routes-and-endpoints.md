@@ -45,9 +45,9 @@ export default {
 | `/p/$id` | `p.$id.tsx` | Renders a block-based page document using `<InteractivePageContent />`. Supports **slug resolution** (resolving `$id` against either the document `id` or `doc.slug`, with or without a leading `/`, across `page` or custom collections) and **draft isolation** (unpublished drafts return `"Not found or unpublished draft."` for non-admin visitors, while admins can preview and edit them in place). |
 | `/post/$id` | `post.$id.tsx` | Renders a blog post using `<InteractivePostContent />`. Supports **slug resolution** (matching `$id` against either the document `id` or `doc.slug` across `post` or custom collections) and **draft isolation** (hiding unpublished drafts from non-admin visitors while allowing admins to preview and edit them on-page). |
 | `/content` | `content.tsx` | Admin collection browser featuring live **search** across titles/IDs/slugs, **status filter tabs** (`All`, `Published`, `Draft`, `Scheduled`), **inline `+ New` document creation** with automatic URL-safe ID slugification, locale/revision badges, and thumbnail previews. |
-| `/edit/$collection/$id` | `edit.$collection.$id.tsx` | Schema-driven document editor supporting all 13 field types (including `<MarkdownEditor />` for `'markdown'` and `'textarea'`, structured JSON validation for `'json'`, relation pickers, select/multiselect, image upload + Gemini AI studio, and block palette editor), scheduled publishing (`publishAt`), i18n locale/translation metadata, revision history with one-click restore, inline **`Delete` confirmation**, direct **`Save`**, and AI rewrite proposals. |
+| `/edit/$collection/$id` | `edit.$collection.$id.tsx` | Schema-driven document editor supporting all 13 field types (including `<MarkdownEditor />` for `'markdown'` and `'textarea'`, structured JSON validation for `'json'`, relation pickers, select/multiselect, image upload + Media Library picker + Gemini AI studio, and block palette editor), scheduled publishing (`publishAt`), i18n locale/translation metadata, revision history with one-click restore, inline **`Delete` confirmation**, direct **`Save`**, and AI rewrite proposals. |
 | `/agent` | `agent.tsx` | Conversational Content Agent UI powered by `agentChat` and `cmsTools('content-agent')`, displaying tool invocations and staged proposals inline. |
-| `/review` | `review.tsx` | Side-by-side field diff viewer for the pending review queue (`Approve` / `Reject` actions for `'create'`, `'update'`, and `'delete'` proposals) and chronological audit log. |
+| `/review` | `review.tsx` | Side-by-side field diff viewer for the pending review queue (`Approve`, `Approve & Publish`, and `Reject` actions for `'create'`, `'update'`, and `'delete'` proposals) and chronological audit log. |
 
 ---
 
@@ -125,9 +125,9 @@ Access to `/api/mcp` is controlled by `defineCms({ mcp })` and the `CMS_MCP_API_
 
 ---
 
-### `GET /api/media/$id`
+### `GET /api/media/$name`
 
-Serves uploaded or AI-generated binary images stored in `<dataDir>/uploads/<id>.<ext>` with immutable caching headers (`Cache-Control: public, max-age=31536000, immutable`).
+Serves uploaded or AI-generated binary images stored in `<dataDir>/uploads/<name>.<ext>` with immutable caching headers (`Cache-Control: public, max-age=31536000, immutable`).
 
 ```bash
 curl -I http://localhost:3000/api/media/3f9d2a1b-8c4e-4f1a-9b2d-1e5f6a7b8c9d
@@ -135,5 +135,5 @@ curl -I http://localhost:3000/api/media/3f9d2a1b-8c4e-4f1a-9b2d-1e5f6a7b8c9d
 
 #### Responses
 
-- `200 OK`: Binary image body with sniffed `Content-Type` (`image/png`, `image/jpeg`, `image/webp`, or `image/gif`).
-- `404 Not Found`: Returned if `<id>` does not exist in `<dataDir>/uploads/`.
+- `200 OK`: Binary image body with sniffed `Content-Type` (`image/png`, `image/jpeg`, `image/webp`, `image/gif`, `image/avif`, or `image/svg+xml`).
+- `404 Not Found`: Returned if `<name>` does not exist in `<dataDir>/uploads/`.

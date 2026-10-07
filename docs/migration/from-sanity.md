@@ -49,19 +49,21 @@ Sanity and TanStack CMS both define schemas in TypeScript and emphasize marketer
 ### Supported (Automatic via Converter & Core Schema)
 
 - **Document Types (`defineType({ type: 'document' })`)**: Map directly to `@tanstack/cms-core` `Collection` definitions in `src/cms.config.ts`.
-- **11 Core Field Types**:
+- **13 Core Field Types**:
   - `string`, `slug` (`slug.current`), `url` → `'text'`
   - `text` → `'textarea'`
+  - `markdown` → `'markdown'`
   - `number` → `'number'`
   - `boolean` → `'boolean'`
   - `image` (`asset._ref` or resolved `asset.url`) → `'image'`
   - `string` with `options.list` → `'select'`
   - `array` of `string` with `options.list` → `'multiselect'`
-  - `reference` (`to: [{ type: '...' }]`) → `'relation'` (`many: false`)
-  - `array` of `reference` → `'relation'` (`many: true`)
+  - `reference` (`to: [{ type: '...' }]`) → `'relation'` (`many: false`, with `populateRelations`)
+  - `array` of `reference` → `'relation'` (`many: true`, with `populateRelations`)
   - `date` → `'date'`
   - `datetime` → `'datetime'`
-  - `array` of `block` / custom objects → `'blocks'` or `'textarea'`
+  - `object` (arbitrary metadata) → `'json'`
+  - `array` of `block` / custom objects → `'blocks'` or `'markdown'`
 - **Portable Text → GFM & Blocks (`portable-text-to-markdown.mjs`)**:
   - **Prose (`portableTextToMarkdown`)**: Converts `_type: 'block'` styles (`normal`, `h1`–`h6`, `blockquote`), nested lists (`listItem: 'bullet' | 'number'` with `level`), span marks (`strong`, `em`, `code`, `strike-through`), `markDefs` link annotations (`_type: 'link'`), inline `image` blocks (`asset.url` / `asset._ref` + `caption`), `code` blocks, `gallery` blocks, **GFM tables** (`_type: 'table'`), and **GitHub callout alerts** (`_type: 'callout' | 'note' | 'alert'`).
   - **Structured Blocks (`portableTextToBlocks`)**: Converts mixed Portable Text arrays into typed `@tanstack/cms-core` blocks (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`).

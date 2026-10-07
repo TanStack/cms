@@ -46,7 +46,7 @@ Moving from an incumbent CMS to `@tanstack/cms-core` changes several architectur
 |---|---|---|
 | **Routing & Admin UI** | Scaffolds route files into your app (`/app/(payload)`, Studio route) or runs as a separate monolith | **Routes in a package**: `routesDirectory` points directly at `node_modules/@tanstack/cms-core/src/routes` |
 | **Storage Engine** | External DB cluster (Postgres, MongoDB, MySQL), hosted SaaS Content Lake, or static git files | **Built-in `node:sqlite` (`DatabaseSync` WAL)** in `<dataDir>/cms.db` with zero native C++ build deps |
-| **Schema Definition** | Framework-coupled config, PHP post types, or Studio objects | **`defineCms({ collections, blockTypes })`**: 11 field types + 8 block types driving Zod, forms, renderer, and MCP tools |
+| **Schema Definition** | Framework-coupled config, PHP post types, or Studio objects | **`defineCms({ collections, blockTypes })`**: 13 field types + 8 block types driving Zod, forms, renderer, and MCP tools |
 | **Rich Text & Blocks** | Proprietary/nested JSON ASTs (Lexical, Portable Text) or Gutenberg HTML comments | **GitHub-Flavored Markdown** (incl. GFM tables & callout alerts) + typed `blocks` array |
 | **Authoring & Visual Editing** | Separate admin forms, iframe preview, or IDE-only Markdown editing | **On-page visual + AI editing**: hold `Ctrl` / `⌥` and click any block or field on the live page |
 | **AI & Agent Surfaces** | Bolted-on field assistants or separate plugins | **Single `opSchemas` registry** exposed simultaneously to `/agent`, HTTP MCP (`/api/mcp`), and browser WebMCP (`WebMcpBadge`) |

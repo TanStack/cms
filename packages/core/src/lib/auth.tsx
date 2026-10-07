@@ -45,13 +45,19 @@ export interface CmsUser {
   name?: string
   email?: string
   role?: string
-  isAdmin: boolean
+  isAdmin?: boolean
+}
+
+export interface CmsAiCapabilities {
+  text: boolean
+  image: boolean
 }
 
 export interface CmsSession {
   isAuthenticated: boolean
   isAdmin: boolean
   user: CmsUser | null
+  ai?: CmsAiCapabilities
 }
 
 export interface CmsAuthConfig {
@@ -85,12 +91,20 @@ export const DEFAULT_UNCONFIGURED_SESSION: CmsSession = {
     role: 'admin',
     isAdmin: true,
   },
+  ai: {
+    text: false,
+    image: false,
+  },
 }
 
 export const UNAUTHENTICATED_SESSION: CmsSession = {
   isAuthenticated: false,
   isAdmin: false,
   user: null,
+  ai: {
+    text: false,
+    image: false,
+  },
 }
 
 /** Normalize a `CmsSession | CmsUser | null | undefined` into a `CmsSession`. */
@@ -105,12 +119,14 @@ export function normalizeSession(
       isAuthenticated,
       isAdmin,
       user: isAuthenticated ? (input.user ?? null) : null,
+      ai: input.ai,
     }
   }
+  const isAdmin = Boolean(input.isAdmin ?? input.role === 'admin')
   return {
     isAuthenticated: true,
-    isAdmin: Boolean(input.isAdmin),
-    user: input,
+    isAdmin,
+    user: { ...input, isAdmin },
   }
 }
 
@@ -156,6 +172,14 @@ export function useCmsAuth(): CmsSession & {
     ...session,
     setSession,
   }
+}
+
+/**
+ * Read the active AI capabilities (text LLM, image generation) configured on the server.
+ */
+export function useCmsAi(): CmsAiCapabilities {
+  const { session } = useContext(CmsAuthContext)
+  return session.ai ?? { text: false, image: false }
 }
 
 /**

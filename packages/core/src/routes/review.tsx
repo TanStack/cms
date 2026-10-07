@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { collections } from '../schema'
 import { approveChange, rejectChange, reviewSnapshot } from '../server/api'
 import { AdminShell } from '../components/admin-shell'
+import { useCmsAuth } from '../lib/auth'
 import type { Pending } from '../server/store'
 
 export const Route = createFileRoute('/review')({
@@ -18,13 +19,18 @@ const ACTOR_LABELS: Record<string, string> = {
 
 function ReviewPage() {
   const { pending, audit } = Route.useLoaderData()
+  const { ai } = useCmsAuth()
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
 
-  async function act(id: string, decision: 'approve' | 'reject') {
+  async function act(
+    id: string,
+    decision: 'approve' | 'reject',
+    publish?: boolean,
+  ) {
     setBusy(id)
     try {
-      if (decision === 'approve') await approveChange({ data: { id } })
+      if (decision === 'approve') await approveChange({ data: { id, publish } })
       else await rejectChange({ data: { id } })
       await router.invalidate()
     } finally {
@@ -45,14 +51,17 @@ function ReviewPage() {
 
         {pending.length === 0 ? (
           <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-400">
-            Nothing waiting for review. Ask the content agent to create
-            something.
+            {ai?.text
+              ? 'Nothing waiting for review. Ask the content agent to create something.'
+              : 'Nothing waiting for review. Changes proposed by external agents or MCP will appear here.'}
           </p>
         ) : (
           <ul className="space-y-4">
             {pending.map((p) => {
               const isDelete = (p.type as string) === 'delete'
               const isCreate = (p.type as string) === 'create'
+              const isDraftProposal =
+                !isDelete && !p.after.published && !p.after.publishAt
               const collectionLabel =
                 collections()[p.collection]?.label ?? p.collection
               return (
@@ -97,9 +106,19 @@ function ReviewPage() {
                     </p>
                   )}
                   <PendingDiff pending={p} />
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <button
-                      onClick={() => act(p.id, 'approve')}
+                      onClick={() =>
+                        act(
+                          p.id,
+                          'approve',
+                          isDelete
+                            ? undefined
+                            : isDraftProposal
+                              ? true
+                              : undefined,
+                        )
+                      }
                       disabled={busy === p.id}
                       className={`rounded-md px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
                         isDelete
@@ -109,6 +128,15 @@ function ReviewPage() {
                     >
                       {isDelete ? 'Approve & delete' : 'Approve & publish'}
                     </button>
+                    {isDraftProposal && (
+                      <button
+                        onClick={() => act(p.id, 'approve', false)}
+                        disabled={busy === p.id}
+                        className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
+                      >
+                        Approve as draft
+                      </button>
+                    )}
                     <button
                       onClick={() => act(p.id, 'reject')}
                       disabled={busy === p.id}

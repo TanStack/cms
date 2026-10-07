@@ -16,10 +16,17 @@ import {
   restoreDocRevision,
   saveDoc,
 } from '../server/api'
-import { aiImage, uploadImage } from '../server/images'
+import {
+  aiImage,
+  deleteUploadedMedia,
+  listUploadedMedia,
+  uploadImage,
+} from '../server/images'
 import { MediaImg } from '../lib/media-img'
+import { useCmsAuth } from '../lib/auth'
 import { AdminShell } from '../components/admin-shell'
 import { MarkdownEditor } from '../components/markdown-editor'
+import type { MediaItem } from '../server/media'
 import type { Block, Collection, Doc, Field, JsonValue } from '../schema'
 
 export const Route = createFileRoute('/edit/$collection/$id')({
@@ -44,6 +51,8 @@ export const Route = createFileRoute('/edit/$collection/$id')({
 })
 
 function Editor() {
+  const { ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
   const { collection: collectionName, id } = Route.useParams()
   const {
     doc: loaded,
@@ -194,6 +203,7 @@ function Editor() {
                 </Link>
               )}
               {Boolean(loaded || saved) &&
+                !collection.isSingleton &&
                 (confirmingDelete ? (
                   <div className="flex items-center gap-1.5 rounded-md bg-red-50 px-2.5 py-1 ring-1 ring-red-200">
                     <span className="text-xs font-medium text-red-800">
@@ -253,26 +263,28 @@ function Editor() {
         </div>
 
         <aside className="space-y-3">
-          <div className="rounded-lg border border-neutral-200 bg-white p-4">
-            <h3 className="mb-2 text-sm font-semibold">Editing agent</h3>
-            <textarea
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              placeholder="e.g. Rewrite the body to be warmer and add a call to action."
-              rows={4}
-              className="w-full resize-none rounded-md border border-neutral-300 p-2 text-sm"
-            />
-            <button
-              onClick={onPropose}
-              disabled={busy || instruction.trim() === ''}
-              className="mt-2 w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-            >
-              {busy ? 'Thinking…' : 'Propose changes'}
-            </button>
-            {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-          </div>
+          {hasTextAi && (
+            <div className="rounded-lg border border-neutral-200 bg-white p-4">
+              <h3 className="mb-2 text-sm font-semibold">Editing agent</h3>
+              <textarea
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+                placeholder="e.g. Rewrite the body to be warmer and add a call to action."
+                rows={4}
+                className="w-full resize-none rounded-md border border-neutral-300 p-2 text-sm"
+              />
+              <button
+                onClick={onPropose}
+                disabled={busy || instruction.trim() === ''}
+                className="mt-2 w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+              >
+                {busy ? 'Thinking…' : 'Propose changes'}
+              </button>
+              {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+            </div>
+          )}
 
-          {proposed && (
+          {hasTextAi && proposed && (
             <Diff
               collection={collection}
               current={doc}
@@ -944,11 +956,45 @@ function ImageField({
   value: string
   onChange: (v: string) => void
 }) {
+  const { ai } = useCmsAuth()
+  const hasImageAi = Boolean(ai?.image)
   const fileRef = useRef<HTMLInputElement>(null)
   const [instruction, setInstruction] = useState('')
   const [proposed, setProposed] = useState<string | null>(null)
   const [busy, setBusy] = useState<null | 'upload' | 'ai'>(null)
   const [error, setError] = useState<string | null>(null)
+  const [showLibrary, setShowLibrary] = useState(false)
+  const [libraryItems, setLibraryItems] = useState<Array<MediaItem>>([])
+  const [libraryBusy, setLibraryBusy] = useState(false)
+
+  async function toggleLibrary() {
+    if (showLibrary) {
+      setShowLibrary(false)
+      return
+    }
+    setShowLibrary(true)
+    setLibraryBusy(true)
+    try {
+      const items = await listUploadedMedia()
+      setLibraryItems(items)
+    } catch {
+      setLibraryItems([])
+    } finally {
+      setLibraryBusy(false)
+    }
+  }
+
+  async function handleDeleteMedia(urlOrId: string) {
+    setLibraryBusy(true)
+    try {
+      await deleteUploadedMedia({ data: { urlOrId } })
+      const items = await listUploadedMedia()
+      setLibraryItems(items)
+      if (value === urlOrId) onChange('')
+    } finally {
+      setLibraryBusy(false)
+    }
+  }
 
   async function onUpload(file: File) {
     setBusy('upload')
@@ -963,6 +1009,10 @@ function ImageField({
       const { url } = await uploadImage({ data: { dataUrl } })
       onChange(url)
       setProposed(null)
+      if (showLibrary) {
+        const items = await listUploadedMedia()
+        setLibraryItems(items)
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed.')
     } finally {
@@ -998,7 +1048,7 @@ function ImageField({
           )}
         </div>
         <div className="flex-1 space-y-2">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
@@ -1006,6 +1056,13 @@ function ImageField({
               className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
             >
               {busy === 'upload' ? 'Uploading…' : 'Upload'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toggleLibrary()}
+              className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50"
+            >
+              {showLibrary ? 'Hide library' : 'Media library'}
             </button>
             {value && (
               <button
@@ -1031,31 +1088,89 @@ function ImageField({
               }}
             />
           </div>
-          <div className="flex gap-2">
-            <input
-              value={instruction}
-              onChange={(e) => setInstruction(e.target.value)}
-              placeholder={
-                editing
-                  ? 'Edit with AI, e.g. "make it sunset, add fog"'
-                  : 'Generate with AI, e.g. "a cozy homelab server rack"'
-              }
-              className="flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs"
-            />
-            <button
-              type="button"
-              onClick={onAi}
-              disabled={busy !== null || instruction.trim() === ''}
-              className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
-            >
-              {busy === 'ai' ? 'Generating…' : editing ? 'Edit' : 'Generate'}
-            </button>
-          </div>
-          <p className="text-[11px] text-neutral-400">
-            AI images use Google Gemini (“Nano Banana”) via TanStack AI.
-          </p>
+          {hasImageAi && (
+            <>
+              <div className="flex gap-2">
+                <input
+                  value={instruction}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  placeholder={
+                    editing
+                      ? 'Edit with AI, e.g. "make it sunset, add fog"'
+                      : 'Generate with AI, e.g. "a cozy homelab server rack"'
+                  }
+                  className="flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={onAi}
+                  disabled={busy !== null || instruction.trim() === ''}
+                  className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                >
+                  {busy === 'ai' ? 'Generating…' : editing ? 'Edit' : 'Generate'}
+                </button>
+              </div>
+              <p className="text-[11px] text-neutral-400">
+                AI images use Google Gemini (“Nano Banana”) via TanStack AI.
+              </p>
+            </>
+          )}
         </div>
       </div>
+
+      {showLibrary && (
+        <div className="mt-3 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+          <div className="mb-2 flex items-center justify-between text-xs font-medium text-neutral-700">
+            <span>Uploaded media ({libraryItems.length})</span>
+            {libraryBusy && <span className="text-neutral-400">Loading…</span>}
+          </div>
+          {libraryItems.length === 0 ? (
+            <p className="text-xs text-neutral-400">
+              No uploaded media files yet.
+            </p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+              {libraryItems.map((item) => {
+                const active = value === item.url
+                return (
+                  <div
+                    key={item.id}
+                    className={`group relative overflow-hidden rounded border bg-white ${
+                      active
+                        ? 'border-indigo-600 ring-2 ring-indigo-600'
+                        : 'border-neutral-200'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChange(item.url)
+                        setProposed(null)
+                      }}
+                      className="block aspect-square w-full overflow-hidden"
+                      title={item.filename}
+                    >
+                      <MediaImg
+                        src={item.url}
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteMedia(item.url)}
+                      disabled={libraryBusy}
+                      className="absolute top-1 right-1 hidden rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white group-hover:block hover:bg-red-600"
+                      title="Delete file"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
 

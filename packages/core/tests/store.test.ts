@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineCms } from '../src/index'
+import { createMockAuth, defineCms, normalizeSession } from '../src/index'
 import {
   approve,
   closeStore,
@@ -24,12 +24,18 @@ import {
   listPublicDocuments,
   listRevisions,
   listTranslations,
+  populateRelations,
   queryDocuments,
   readDocument,
   readDocumentBySlug,
   readDocumentWithPending,
   readImage,
+  readSingleton,
   reject,
+  requireAdmin,
+  requireAuthenticated,
+  requireEditor,
+  resolveSession,
   restoreRevision,
   runOp,
   runScheduledPublishing,
@@ -38,6 +44,9 @@ import {
   stageWrite,
   unpublishDocument,
   verifyMcpAccess,
+  hasTextAi,
+  hasImageAi,
+  resolveAuthSession,
 } from '../src/server'
 
 describe('SQLite store, revisions, scheduling, and i18n', () => {
@@ -506,8 +515,318 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(deleteMedia(url)).toBe(true)
     expect(listMedia()).toHaveLength(0)
 
+    // SVG and AVIF media sniffing
+    const svgBytes = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    )
+    const svgUrl = saveImage(svgBytes, 'image/svg+xml')
+    expect(readImage(svgUrl)?.mime).toBe('image/svg+xml')
+
+    const avifBytes = Buffer.from([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+    ])
+    const avifUrl = saveImage(avifBytes)
+    expect(readImage(avifUrl)?.mime).toBe('image/avif')
+
     // Default unconfigured MCP access is allowed
     const openReq = new Request('http://localhost/api/mcp')
     expect((await verifyMcpAccess(openReq)).allowed).toBe(true)
+  })
+
+  it('supports singleton collections, relation population, custom slugField, and approve({ publish: true })', () => {
+    const dir = makeTempDir()
+    defineCms({
+      dataDir: dir,
+      collections: {
+        settings: {
+          name: 'settings',
+          label: 'Site Settings',
+          titleField: 'siteTitle',
+          isSingleton: true,
+          fields: [
+            { name: 'siteTitle', label: 'Site Title', type: 'text' },
+            { name: 'published', label: 'Published', type: 'boolean' },
+          ],
+        },
+        author: {
+          name: 'author',
+          label: 'Authors',
+          titleField: 'name',
+          fields: [
+            { name: 'name', label: 'Name', type: 'text' },
+            { name: 'published', label: 'Published', type: 'boolean' },
+          ],
+        },
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          slugField: 'customPath',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'customPath', label: 'Custom Path', type: 'text' },
+            {
+              name: 'author',
+              label: 'Author',
+              type: 'relation',
+              collection: 'author',
+            },
+            {
+              name: 'relatedPosts',
+              label: 'Related Posts',
+              type: 'relation',
+              collection: 'post',
+              many: true,
+            },
+            { name: 'published', label: 'Published', type: 'boolean' },
+          ],
+        },
+      },
+      blockTypes: [],
+      seed: {
+        documents: {
+          settings: {
+            settings: { siteTitle: 'Acme Blog', published: true },
+          },
+          author: {
+            jane: { name: 'Jane Doe', published: true },
+            ghost: { name: 'Unpublished Author', published: false },
+          },
+          post: {
+            intro: {
+              title: 'Intro Post',
+              customPath: '/articles/intro',
+              author: 'jane',
+              relatedPosts: ['deep-dive', 'draft-post'],
+              published: true,
+            },
+            'deep-dive': {
+              title: 'Deep Dive',
+              customPath: '/articles/deep-dive',
+              author: 'jane',
+              relatedPosts: [],
+              published: true,
+            },
+            'draft-post': {
+              title: 'Draft Post',
+              customPath: '/articles/draft',
+              author: 'ghost',
+              relatedPosts: [],
+              published: false,
+            },
+          },
+        },
+      },
+    })
+
+    // Singleton reading and single-document constraint
+    const singleton = readSingleton('settings')
+    expect(singleton?.id).toBe('settings')
+    expect(singleton?.doc.siteTitle).toBe('Acme Blog')
+
+    // Updating the existing singleton ID succeeds
+    const updatedSingleton = commitDocument('settings', 'settings', {
+      siteTitle: 'Acme Blog v2',
+      published: true,
+    })
+    expect(updatedSingleton.siteTitle).toBe('Acme Blog v2')
+
+    // Creating a second document with a different ID in a singleton collection throws
+    expect(() =>
+      commitDocument('settings', 'second-settings', {
+        siteTitle: 'Duplicate',
+        published: true,
+      }),
+    ).toThrow(/Singleton collection "settings" only allows a single document/)
+
+    expect(() =>
+      stageWrite({
+        collection: 'settings',
+        docId: 'second-settings',
+        type: 'create',
+        doc: { siteTitle: 'Duplicate' },
+        actor: 'mcp',
+      }),
+    ).toThrow(/Singleton collection "settings" only allows a single document/)
+
+    // Custom slugField resolution + relation population
+    const foundByCustomSlug = readDocumentBySlug('post', 'articles/intro', {
+      publishedOnly: true,
+      populate: true,
+    })
+    expect(foundByCustomSlug?.id).toBe('intro')
+    expect((foundByCustomSlug?.relations?.author as any)?.name).toBe('Jane Doe')
+    // publishedOnly filters out 'draft-post' from relatedPosts!
+    expect(
+      (foundByCustomSlug?.relations?.relatedPosts as Array<any>).map(
+        (d) => d.title,
+      ),
+    ).toEqual(['Deep Dive'])
+
+    // Direct populateRelations without publishedOnly includes draft relations
+    const allRels = populateRelations('post', foundByCustomSlug!.doc)
+    expect((allRels.relatedPosts as Array<any>).map((d) => d.title)).toEqual([
+      'Deep Dive',
+      'Draft Post',
+    ])
+
+    // queryDocuments with populate: true
+    const queried = queryDocuments({
+      collection: 'post',
+      publishedOnly: true,
+      populate: true,
+    })
+    expect(queried.items).toHaveLength(2)
+    expect((queried.items[0]?.relations?.author as any)?.name).toBe('Jane Doe')
+
+    // approve(pendingId, { publish: true }) sets published: true on draft proposals
+    const stagedDraft = stageWrite({
+      collection: 'post',
+      docId: 'agent-created',
+      type: 'create',
+      doc: {
+        title: 'Agent Created',
+        customPath: '/articles/agent-created',
+        author: 'jane',
+        relatedPosts: [],
+        published: false,
+      },
+      actor: 'content-agent',
+    })
+    const approvedPublished = approve(stagedDraft.id, { publish: true })
+    expect(approvedPublished.after.published).toBe(true)
+    expect(readDocument('post', 'agent-created')?.published).toBe(true)
+  })
+
+  it('enforces authentication, role guards, and MCP API keys when configured', async () => {
+    const dir = makeTempDir()
+    const mockAuth = createMockAuth({ defaultRole: 'unauthenticated' })
+    defineCms({
+      dataDir: dir,
+      collections: {},
+      blockTypes: [],
+      auth: mockAuth,
+      mcp: {
+        apiKey: 'secret-mcp-token',
+        requireAuth: true,
+      },
+    })
+
+    // Unauthenticated request
+    const anonReq = new Request('http://localhost/admin')
+    const anonSession = await resolveSession(anonReq)
+    expect(anonSession.isAuthenticated).toBe(false)
+    expect(anonSession.isAdmin).toBe(false)
+    await expect(requireAuthenticated(anonReq)).rejects.toThrow(/Unauthorized/)
+    await expect(requireAdmin(anonReq)).rejects.toThrow(/Forbidden/)
+    await expect(requireEditor(anonReq)).rejects.toThrow(/Forbidden/)
+
+    // Customer request (authenticated, non-admin, non-editor)
+    const customerReq = new Request('http://localhost/admin', {
+      headers: { cookie: 'cms_mock_role=customer' },
+    })
+    const customerSession = await requireAuthenticated(customerReq)
+    expect(customerSession.isAuthenticated).toBe(true)
+    expect(customerSession.isAdmin).toBe(false)
+    await expect(requireAdmin(customerReq)).rejects.toThrow(/Forbidden/)
+    await expect(requireEditor(customerReq)).rejects.toThrow(/Forbidden/)
+
+    // Admin request
+    const adminReq = new Request('http://localhost/admin', {
+      headers: { cookie: 'cms_mock_role=admin' },
+    })
+    const adminSession = await requireAdmin(adminReq)
+    expect(adminSession.isAdmin).toBe(true)
+    expect((await requireEditor(adminReq)).isAdmin).toBe(true)
+
+    // normalizeSession handles CmsUser and CmsSession shapes
+    expect(
+      normalizeSession({ id: 'u1', name: 'Editor', role: 'admin' }).isAdmin,
+    ).toBe(true)
+    expect(
+      normalizeSession({ id: 'u2', name: 'Viewer', role: 'viewer' }).isAdmin,
+    ).toBe(false)
+
+    // MCP access guards with apiKey + requireAuth
+    expect((await verifyMcpAccess(anonReq)).allowed).toBe(false)
+    const bearerReq = new Request('http://localhost/api/mcp', {
+      headers: { authorization: 'Bearer secret-mcp-token' },
+    })
+    expect((await verifyMcpAccess(bearerReq)).allowed).toBe(true)
+    const headerKeyReq = new Request('http://localhost/api/mcp', {
+      headers: { 'x-cms-api-key': 'secret-mcp-token' },
+    })
+    expect((await verifyMcpAccess(headerKeyReq)).allowed).toBe(true)
+    // Admin session fallback when requireAuth is true
+    expect((await verifyMcpAccess(adminReq)).allowed).toBe(true)
+  })
+
+  it('detects AI capabilities and reflects them in session resolution', async () => {
+    // With environment variables unset and no custom adapter:
+    const origAnthropic = process.env.ANTHROPIC_API_KEY
+    const origGemini = process.env.GEMINI_API_KEY
+    const origGoogle = process.env.GOOGLE_API_KEY
+
+    try {
+      delete process.env.ANTHROPIC_API_KEY
+      delete process.env.GEMINI_API_KEY
+      delete process.env.GOOGLE_API_KEY
+
+      defineCms({
+        collections: {},
+        blockTypes: [],
+      })
+
+      expect(hasTextAi()).toBe(false)
+      expect(hasImageAi()).toBe(false)
+
+      const session = await resolveAuthSession()
+      expect(session.ai).toEqual({
+        text: false,
+        image: false,
+      })
+
+      // When Anthropic and Gemini keys are provided:
+      process.env.ANTHROPIC_API_KEY = 'test-anthropic-key'
+      process.env.GEMINI_API_KEY = 'test-gemini-key'
+
+      expect(hasTextAi()).toBe(true)
+      expect(hasImageAi()).toBe(true)
+
+      const activeSession = await resolveAuthSession()
+      expect(activeSession.ai).toEqual({
+        text: true,
+        image: true,
+      })
+
+      // When custom adapters are configured in defineCms:
+      delete process.env.ANTHROPIC_API_KEY
+      delete process.env.GEMINI_API_KEY
+
+      defineCms({
+        collections: {},
+        blockTypes: [],
+        ai: {
+          textAdapter: () => ({ custom: true }),
+          imageAdapter: () => ({ custom: true }),
+        },
+      })
+
+      expect(hasTextAi()).toBe(true)
+      expect(hasImageAi()).toBe(true)
+
+      const customSession = await resolveAuthSession()
+      expect(customSession.ai).toEqual({
+        text: true,
+        image: true,
+      })
+    } finally {
+      if (origAnthropic) process.env.ANTHROPIC_API_KEY = origAnthropic
+      else delete process.env.ANTHROPIC_API_KEY
+      if (origGemini) process.env.GEMINI_API_KEY = origGemini
+      else delete process.env.GEMINI_API_KEY
+      if (origGoogle) process.env.GOOGLE_API_KEY = origGoogle
+      else delete process.env.GOOGLE_API_KEY
+    }
   })
 })

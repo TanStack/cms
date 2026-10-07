@@ -54,6 +54,39 @@ declare module '@tanstack/cms-core' {
 
 ---
 
+### `defineCollection(collection)` & `defineBlock(block)`
+
+Type-preserving identity helpers for defining individual collections and blocks with literal field and option types (without needing `as const satisfies Collection` or `as const satisfies BlockType`).
+
+```ts
+export function defineCollection<const TCollection extends Collection>(
+  collection: TCollection,
+): TCollection
+
+export function defineBlock<const TBlock extends BlockType>(
+  block: TBlock,
+): TBlock
+```
+
+```ts
+import { defineBlock, defineCollection } from '@tanstack/cms-core'
+
+const heroBlock = defineBlock({
+  type: 'hero',
+  label: 'Hero',
+  fields: [{ name: 'heading', label: 'Heading', type: 'text' }],
+})
+
+const postCollection = defineCollection({
+  name: 'post',
+  label: 'Blog posts',
+  titleField: 'title',
+  fields: [{ name: 'title', label: 'Title', type: 'text' }],
+})
+```
+
+---
+
 ### `getCmsConfig()`
 
 Returns the currently registered `CmsConfig`. Throws an error if `defineCms()` has not been called yet.
@@ -71,7 +104,7 @@ console.log(config.theme?.name)
 
 ---
 
-## Theme Utilities
+## Theme & SEO Utilities
 
 ### `getTheme()`
 
@@ -90,19 +123,19 @@ const theme = getTheme()
 
 ---
 
-### `themeCss(theme)`
+### `themeCss(theme?)`
 
 Generates a CSS `:root` declaration string mapping every token in `getTheme().tokens` to `--cms-<key>: <value>;`.
 
 ```ts
-import { getTheme, themeCss } from '@tanstack/cms-core'
+import { themeCss } from '@tanstack/cms-core'
 
-const cssText = themeCss(getTheme())
+const cssText = themeCss()
 ```
 
 #### Parameters
 
-- `theme?`: `CmsTheme` — Optional theme override (defaults to `getCmsConfig().theme`).
+- `theme?`: `ResolvedTheme | CmsTheme` — Optional resolved theme or partial theme override (defaults to `getTheme()`).
 
 #### Returns
 
@@ -113,6 +146,38 @@ const cssText = themeCss(getTheme())
 ### `DEFAULT_TOKENS`
 
 Default CSS custom property map (`Record<string, string>`) used as the baseline before merging `theme.tokens`.
+
+---
+
+### `cmsHead(doc, options?)`
+
+Builds `meta` and `links` arrays for a TanStack Router route `head()` method from a CMS document (`Doc` or `InferDoc<T>`). Automatically derives `<title>`, `<meta name="description">`, OpenGraph (`og:*`), Twitter Card (`twitter:*`), canonical `<link rel="canonical">`, and `noindex, nofollow` draft protection (`published === false`).
+
+```ts
+import { cmsHead } from '@tanstack/cms-core'
+
+export const Route = createFileRoute('/p/$id')({
+  loader: ({ params }) => getDoc({ data: { collection: 'page', id: params.id } }),
+  head: ({ loaderData }) => cmsHead(loaderData, { collection: 'page' }),
+})
+```
+
+#### Parameters
+
+- `doc`: `TDoc | null | undefined` — Document object (`Doc` or `InferDoc<TCollection>`).
+- `options?`: `CmsHeadOptions`
+  - `collection?: string | Collection` — Collection name or definition used to resolve `titleField` and `imageField`.
+  - `siteName?: string` — Override the site name appended to `<title>` (defaults to `getTheme().name`).
+  - `title?: string` — Explicit page title override.
+  - `description?: string` — Explicit meta description override.
+  - `image?: string` — Explicit social/OpenGraph image URL override.
+  - `canonicalUrl?: string` — Canonical URL for `<link rel="canonical">` and `og:url`.
+  - `type?: 'website' | 'article'` — OpenGraph type (defaults to `'article'` for `'post'`, otherwise `'website'`).
+  - `noIndexDrafts?: boolean` — When `true` (default), unpublished drafts emit `<meta name="robots" content="noindex, nofollow">`.
+
+#### Returns
+
+`CmsHeadResult` (`{ meta: Array<Record<string, string>>; links: Array<Record<string, string>> }`)
 
 ---
 
@@ -397,16 +462,18 @@ for (const op of opSchemas) {
 
 ## UI Components
 
-### `<BlockView />`
+### `<BlocksView />` & `<BlockView />`
 
-Renders a single `Block` on public routes and inside the interactive on-page editor. Resolution order:
+`<BlocksView />` renders an array of `Block` items (`Array<Block> | undefined | null`) in a vertical stack, and `<BlockView />` renders a single `Block` on public routes and inside the interactive on-page editor. Resolution order:
 
 1. **Custom `BlockType.component`** — If the block's registered `BlockType` in `defineCms()` defines a custom React `component`, `<BlockView />` renders `<CustomComponent block={block} onSelectField={onSelectField} />`.
 2. **8 Built-in Block Types** — Renders themed views for `'hero'`, `'richText'`, `'image'`, `'cta'`, `'callout'`, `'code'`, `'columns'`, and `'embed'`.
 3. **Schema-driven `GenericBlockView` Fallback** — Any other custom block type without a custom `component` automatically renders a themed `<section>` that inspects `blockType.fields` (rendering images via `MediaImg`, markdown/textarea fields via `ReactMarkdown`, booleans as `Yes`/`No`, and headings/text with click-to-edit support).
 
 ```tsx
-import { BlockView } from '@tanstack/cms-core'
+import { BlockView, BlocksView } from '@tanstack/cms-core'
+
+<BlocksView blocks={blocks} className="space-y-6" />
 
 <BlockView
   block={block}
@@ -414,10 +481,27 @@ import { BlockView } from '@tanstack/cms-core'
 />
 ```
 
-#### Props
+#### `<BlocksView />` Props (`BlocksViewProps`)
+
+- `blocks`: `Array<Block> | undefined | null` — Ordered block array to render.
+- `className?`: `string` — Container class name (defaults to `'space-y-6'`).
+- `onSelectBlockField?`: `(blockIndex: number, fieldName: string) => void` — Optional callback invoked when an admin clicks a field inside block `blockIndex`.
+- `emptyFallback?`: `ReactNode` — Optional fallback node rendered when `blocks` is empty.
+
+#### `<BlockView />` Props (`BlockViewProps`)
 
 - `block`: `Block` — The block data object to render (keyed on `block._type`).
 - `onSelectField?`: `(fieldName: string) => void` — Optional callback invoked when an authenticated admin clicks a specific field inside the block while holding `Ctrl` or `⌥ Option`.
+
+---
+
+### `<SiteShell />`, `<AdminShell />` & `<DocsLayout />`
+
+Layout shell components exported from `@tanstack/cms-core` so custom routes in `src/routes/` can share the same header, navigation, theme tokens, and admin bar as built-in routes:
+
+- **`<SiteShell nav={nav} actions={actions}>`** — Public site layout shell with sticky header, `theme.name` / `theme.tagline`, navigation items (`Array<NavItem>`), `<AuthHeaderSlot />`, and admin shortcut links (`Content`, `Review`, `Agent`).
+- **`<AdminShell title={title} backTo={...} actions={...}>`** — Admin workspace shell used by `/content`, `/edit/$collection/$id`, `/agent`, and `/review`.
+- **`<DocsLayout pages={pages} activeId={activeId} header={...} footer={...}>`** — Three-column documentation layout (`SiteShell` + ordered left sidebar + center article + right `"On this page"` table of contents).
 
 ---
 
@@ -467,7 +551,7 @@ import { MarkdownEditor } from '@tanstack/cms-core'
   value={markdown}
   onChange={setMarkdown}
   defaultMode="split"
-  rows={12}
+  rows={10}
 />
 ```
 
@@ -476,12 +560,17 @@ import { MarkdownEditor } from '@tanstack/cms-core'
 - `value`: `string` — Current Markdown string.
 - `onChange`: `(markdown: string) => void` — Called whenever the document changes.
 - `placeholder?`: `string` — Placeholder text when empty.
-- `rows?`: `number` — Minimum editor rows (default `12`).
+- `rows?`: `number` — Minimum editor rows (default `10`).
 - `defaultMode?`: `'write' | 'split' | 'preview'` — Initial editing mode (default `'split'`).
 - `label?`: `string` — Field label passed to the inline AI assistant.
 - `fieldName?`: `string` — Field name passed to the inline AI assistant.
 - `contextTitle?`: `string` — Document title for AI context.
 - `enableAi?`: `boolean` — Whether to show the `✨ Ask AI` button (default `true`).
+- `initialShowAi?`: `boolean` — Open the AI instruction bar automatically on mount.
+- `onSave?`: `() => void` — Optional save callback rendered in the editor footer (used by inline editing).
+- `onCancel?`: `() => void` — Optional cancel callback rendered in the editor footer.
+- `saving?`: `boolean` — Whether an inline save is currently in flight.
+- `changed?`: `boolean` — Whether the current value differs from the committed value.
 - `autoFocus?`: `boolean` — Focus the textarea on mount.
 - `compact?`: `boolean` — Use compact toolbar padding.
 
@@ -501,7 +590,7 @@ import { MediaImg } from '@tanstack/cms-core'
 
 ### `<WebMcpBadge />`
 
-Client component mounted in the root header that registers all 12 `opSchemas` on `navigator.modelContext` (if available in the user's browser) and displays a live status badge (`WebMCP · 12 tools ready`).
+Client component mounted in the root header that registers all 12 `opSchemas` on `navigator.modelContext` (if available in the user's browser) and displays a live status badge (`WebMCP active · 12 tools`).
 
 ---
 

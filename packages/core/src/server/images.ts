@@ -23,6 +23,15 @@ function hasKey() {
   return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)
 }
 
+export function hasImageAi(): boolean {
+  try {
+    const custom = getCmsConfig().ai?.imageAdapter?.()
+    return Boolean(custom || hasKey())
+  } catch {
+    return hasKey()
+  }
+}
+
 export const listUploadedMedia = createServerFn({ method: 'GET' }).handler(() =>
   listMedia(),
 )

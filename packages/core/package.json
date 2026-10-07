@@ -22,7 +22,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
-    "./styles.css": "./src/styles.css"
+    "./virtual-routes": "./src/virtual-routes.ts",
+    "./styles.css": "./src/styles.css",
+    "./routes/*": "./src/routes/*"
   },
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -55,6 +57,7 @@
     "@tanstack/ai-anthropic": "^0.19.4",
     "@tanstack/ai-gemini": "^0.34.2",
     "@tanstack/ai-mcp": "^0.7.0",
+    "@tanstack/virtual-file-routes": "^1.162.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "zod": "^4.2.0"

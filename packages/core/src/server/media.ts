@@ -45,10 +45,15 @@ const MIME_BY_EXT: Record<string, string> = {
   jpg: 'image/jpeg',
   webp: 'image/webp',
   gif: 'image/gif',
+  svg: 'image/svg+xml',
+  avif: 'image/avif',
 }
 
-/** Sniff image type from magic bytes so the extension matches the content. */
-function sniff(bytes: Buffer): { ext: string; mime: string } {
+/** Sniff image type from magic bytes or hint MIME so the extension matches the content. */
+function sniff(
+  bytes: Buffer,
+  hintMime?: string,
+): { ext: string; mime: string } {
   if (bytes[0] === 0xff && bytes[1] === 0xd8)
     return { ext: 'jpg', mime: 'image/jpeg' }
   if (bytes[0] === 0x89 && bytes[1] === 0x50)
@@ -62,14 +67,31 @@ function sniff(bytes: Buffer): { ext: string; mime: string } {
     bytes[9] === 0x45
   )
     return { ext: 'webp', mime: 'image/webp' }
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70 &&
+    bytes[8] === 0x61 &&
+    bytes[9] === 0x76 &&
+    bytes[10] === 0x69 &&
+    bytes[11] === 0x66
+  )
+    return { ext: 'avif', mime: 'image/avif' }
+  if (hintMime === 'image/avif') return { ext: 'avif', mime: 'image/avif' }
+  if (hintMime === 'image/svg+xml') return { ext: 'svg', mime: 'image/svg+xml' }
+  const headText = bytes.subarray(0, 256).toString('utf8').trimStart()
+  if (headText.startsWith('<svg') || headText.startsWith('<?xml'))
+    return { ext: 'svg', mime: 'image/svg+xml' }
   return { ext: 'png', mime: 'image/png' }
 }
 
 /** Save raw image bytes, return the public URL path (/api/media/<id>). */
-export function saveImage(bytes: Buffer, _hintMime?: string): string {
+export function saveImage(bytes: Buffer, hintMime?: string): string {
   const dir = uploadDir()
   mkdirSync(dir, { recursive: true })
-  const { ext } = sniff(bytes)
+  const { ext } = sniff(bytes, hintMime)
   const id = randomUUID()
   writeFileSync(join(dir, `${id}.${ext}`), bytes)
   return `/api/media/${id}`

@@ -41,11 +41,16 @@ Port an existing Payload, Astro Starlight, EmDash, or WordPress project with a m
 A consuming TanStack Start application does not copy admin components or route files into its own `src/`. Instead, it registers its content model once with `defineCms()` and points the TanStack Start router generator at `@tanstack/cms-core/src/routes`:
 
 ```typescript
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
+import {
+  createMockAuth,
+  defineBlock,
+  defineCms,
+  defineCollection,
+} from '@tanstack/cms-core'
 
 export const cms = defineCms({
   collections: {
-    page: {
+    page: defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
@@ -55,10 +60,10 @@ export const cms = defineCms({
         { name: 'blocks', label: 'Content', type: 'blocks' },
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
-    },
+    }),
   },
   blockTypes: [
-    {
+    defineBlock({
       type: 'hero',
       label: 'Hero',
       fields: [
@@ -66,12 +71,12 @@ export const cms = defineCms({
         { name: 'subheading', label: 'Subheading', type: 'text' },
         { name: 'image', label: 'Background image', type: 'image' },
       ],
-    },
-    {
+    }),
+    defineBlock({
       type: 'richText',
       label: 'Rich text',
-      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
-    },
+      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
+    }),
   ],
   auth: createMockAuth(),
 })
@@ -79,8 +84,8 @@ export const cms = defineCms({
 
 From that single declaration, `@tanstack/cms-core` derives:
 
-1. **Runtime Zod schemas** (`schemaFor`, `scalarSchemaFor`, `blocksSchema`, `aiBlocksSchema`)
-2. **Public reader routes** (`/`, `/p/$id`, `/post/$id`) with live on-page editing for admins
+1. **Runtime Zod schemas & TypeScript types** (`schemaFor`, `scalarSchemaFor`, `blocksSchema`, `aiBlocksSchema`, `InferDoc`, `InferBlock`)
+2. **Public reader routes** (`/`, `/p/$id`, `/post/$id`) with SEO metadata (`cmsHead`) and live on-page editing for admins
 3. **Admin authoring routes** (`/content`, `/edit/$collection/$id`, `/agent`, `/review`)
 4. **Agent & media endpoints** (`/api/cms`, `/api/mcp`, `/api/media/$name`)
 
@@ -92,24 +97,24 @@ From that single declaration, `@tanstack/cms-core` derives:
 
 The client-safe barrel exported from the package root:
 
-- `defineCms()` and `getCmsConfig()` for registering and reading the content model
+- `defineCms()`, `defineCollection()`, `defineBlock()`, and `getCmsConfig()` for registering and reading the content model
 - Schema utilities (`collections`, `blockTypes`, `schemaFor`, `scalarSchemaFor`, `blocksSchema`, `aiBlocksSchema`, `normalizeBlocks`, `emptyDoc`, `emptyBlock`)
-- `opSchemas` operation registry (names, descriptions, and Zod input schemas)
-- Shared UI components (`BlockView`, `MarkdownEditor`, `InteractivePageContent`, `InteractivePostContent`, `MediaImg`, `WebMcpBadge`)
+- `opSchemas` operation registry (names, descriptions, and Zod input schemas for all 12 CMS tools)
+- Shared UI & layout components (`BlocksView`, `BlockView`, `SiteShell`, `AdminShell`, `DocsLayout`, `MarkdownEditor`, `InteractivePageContent`, `InteractivePostContent`, `MediaImg`, `WebMcpBadge`)
 - Pluggable auth (`CmsAuthProvider`, `useCmsAuth`, `AuthHeaderSlot`, `createMockAuth`)
-- Theme resolution (`getTheme`, `themeCss`, `DEFAULT_TOKENS`)
+- Theme & SEO helpers (`getTheme`, `themeCss`, `DEFAULT_TOKENS`, `cmsHead`)
 
 ### `@tanstack/cms-core/server`
 
 The server-only runtime (never imported in client code):
 
-- Content store and review queue (`listDocuments`, `readDocument`, `stageWrite`, `approve`, `reject`, `commitDocument`, `listPending`, `listAudit`)
+- Content store, query engine, and review queue (`listDocuments`, `readDocument`, `readDocumentBySlug`, `readSingleton`, `populateRelations`, `queryDocuments`, `stageWrite`, `approve`, `reject`, `commitDocument`, `listPending`, `listAudit`)
 - `runOp(name, input, actor)` — the single execution funnel for every agent surface
 - `cmsTools(actor)` — `opSchemas` wrapped with `@tanstack/ai`'s `toolDefinition().server()`
 - `cmsMcp` — HTTP MCP server built with `createMCPServer` from `@tanstack/ai-mcp/server`
-- TanStack Start server functions (`listDocs`, `saveDoc`, `proposeEdit`, `reviewSnapshot`, `approveChange`, `rejectChange`, `agentChat`, `editPageBlocks`, `editBlockWithAi`, `editFieldWithAi`, `savePageBlocks`)
-- Media & AI image handlers (`uploadImage`, `aiImage`, `saveImage`, `readImage`)
-- Session guards (`resolveSession`, `requireAuthenticated`, `requireAdmin`)
+- TanStack Start server functions (`listDocs`, `listPublicDocs`, `getDoc`, `saveDoc`, `proposeEdit`, `reviewSnapshot`, `approveChange`, `rejectChange`, `agentChat`, `editPageBlocks`, `editBlockWithAi`, `editFieldWithAi`, `savePageBlocks`)
+- Media & AI image handlers (`uploadImage`, `aiImage`, `saveImage`, `readImage`, `listMedia`, `deleteMedia`, `listUploadedMedia`, `deleteUploadedMedia`)
+- Session & MCP guards (`resolveSession`, `requireAuthenticated`, `requireEditor`, `requireAdmin`, `verifyMcpAccess`)
 
 ### `@tanstack/cms-core/styles.css`
 
@@ -128,7 +133,8 @@ TanStack CMS uses TanStack AI primitives across its authoring and agent surfaces
 ## Next Steps
 
 - [Quick Start](./quick-start) - Wire a thin consumer app in five minutes
+- [Collections & Fields](../schema/collections-and-fields) - Model your collections, singletons, relations, and field types
+- [Building Pages & Custom Routes](../schema/building-pages) - Build custom TanStack Router routes with `BlocksView`, `cmsHead`, and server loaders
 - [Agent Skills (Migrations)](./agent-skills) - Port a Payload, Starlight, EmDash, or WordPress site
-- [Collections & Fields](../schema/collections-and-fields) - Model your collections and field types
 - [Review Queue & Governance](../agents/review-queue) - Understand how agent writes are staged and approved
 - [API Reference](../api/cms-core) - Explore the full `@tanstack/cms-core` API

@@ -174,6 +174,26 @@ export type InferBlock<TBlock extends BlockType> = {
   [F in TBlock['fields'][number] as F['name']]: InferFieldValue<F>
 }
 
+/**
+ * Type-safe identity helper for defining a collection with literal field names,
+ * types, and options preserved for `InferDoc<typeof myCollection>`.
+ */
+export function defineCollection<const TCollection extends Collection>(
+  collection: TCollection,
+): TCollection {
+  return collection
+}
+
+/**
+ * Type-safe identity helper for defining a block type with literal `_type`,
+ * field names, and options preserved for `InferBlock<typeof myBlock>`.
+ */
+export function defineBlock<const TBlock extends BlockType>(
+  block: TBlock,
+): TBlock {
+  return block
+}
+
 /** Return the block-array field name for a collection, if one exists. */
 export function getBlocksField(collection: Collection): string | undefined {
   return (
@@ -399,6 +419,9 @@ function blockZod(bt: BlockType) {
 /** `z.array(discriminatedUnion)` over every block type, keyed on `_type`. */
 export function blocksSchema() {
   const variants = blockTypes().map(blockZod)
+  if (variants.length === 0) {
+    return z.array(z.object({ _type: z.string() }).passthrough())
+  }
   return z.array(
     z.discriminatedUnion(
       '_type',
@@ -420,6 +443,9 @@ export function blocksSchema() {
  */
 export function aiBlocksSchema() {
   const palette = blockTypes()
+  if (palette.length === 0) {
+    return z.array(z.object({ _type: z.string() }))
+  }
   const types = palette.map((b) => b.type) as [string, ...Array<string>]
   const fieldsByName = new Map<string, Array<Field>>()
   for (const bt of palette) {

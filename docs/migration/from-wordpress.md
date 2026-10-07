@@ -65,7 +65,7 @@ WordPress and TanStack CMS sit at opposite ends of the CMS architecture spectrum
 
 - **Categories & Tags (`category`, `post_tag`)**: `parseWxr()` extracts `item.categories` and `item.tags` arrays on every item. By default they are listed in `MIGRATION.md`, or you can add `{ name: 'tags', label: 'Tags', type: 'multiselect', options: [...] }` to your `post` collection in `src/cms.config.ts` and pass `item.tags` directly into `seedDocuments`.
 - **Self-Hosted `wp-content/uploads/...` Media Files**: The converter maps featured images and inline `<img>` tags to their source URLs. Before shutting down your old WordPress host, download `wp-content/uploads/...` files into `<dataDir>/uploads/` and rewrite URLs to `/api/media/<filename>`.
-- **Advanced Custom Fields (ACF) in `<wp:postmeta>`**: `parseWxr()` parses `<wp:postmeta>` keys; custom meta fields beyond `_thumbnail_id` can be mapped in `migrate-wordpress.mjs` to any of `@tanstack/cms-core`'s 11 field types (`text`, `textarea`, `number`, `boolean`, `image`, `select`, `multiselect`, `relation`, `date`, `datetime`, `blocks`).
+- **Advanced Custom Fields (ACF) in `<wp:postmeta>`**: `parseWxr()` parses `<wp:postmeta>` keys; custom meta fields beyond `_thumbnail_id` can be mapped in `migrate-wordpress.mjs` to any of `@tanstack/cms-core`'s 13 field types (`text`, `textarea`, `markdown`, `number`, `boolean`, `image`, `select`, `multiselect`, `relation`, `date`, `datetime`, `json`, `blocks`).
 
 ### Not Supported (Flagged in `MIGRATION.md` Gap Report)
 

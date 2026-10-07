@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { agentChat } from '../server/api'
 import { AdminShell } from '../components/admin-shell'
+import { useCmsAuth } from '../lib/auth'
 
 export const Route = createFileRoute('/agent')({ component: AgentPage })
 
@@ -17,6 +18,9 @@ const SUGGESTIONS = [
 ]
 
 function AgentPage() {
+  const { ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
+
   const [messages, setMessages] = useState<Array<Msg>>([])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,74 +75,108 @@ function AgentPage() {
           )}
         </div>
 
-        <div className="min-h-[18rem] space-y-4 rounded-lg border border-neutral-200 bg-white p-4">
-          {messages.length === 0 && (
-            <div className="space-y-3">
-              <p className="text-sm text-neutral-500">Try one of these:</p>
-              <div className="flex flex-col gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => send(s)}
-                    className="rounded-md border border-neutral-200 px-3 py-2 text-left text-sm hover:bg-neutral-50"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
+        {!hasTextAi ? (
+          <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-8 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-xl">
+              🤖
             </div>
-          )}
-          {messages.map((m, i) => (
-            <div
-              key={i}
-              className={
-                m.role === 'user' ? 'flex justify-end' : 'flex justify-start'
-              }
-            >
-              <div
-                className={
-                  m.role === 'user'
-                    ? 'max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-neutral-900 px-4 py-2 text-sm text-white'
-                    : 'max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-neutral-100 px-4 py-2 text-sm'
-                }
+            <h3 className="text-base font-semibold text-neutral-900">
+              AI Content Agent Not Configured
+            </h3>
+            <p className="mx-auto mt-2 max-w-lg text-sm text-neutral-600">
+              To use the conversational content agent, provide an{' '}
+              <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-mono text-neutral-800">
+                ANTHROPIC_API_KEY
+              </code>{' '}
+              in your server environment or configure a custom{' '}
+              <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-mono text-neutral-800">
+                ai.textAdapter
+              </code>{' '}
+              in your CMS config.
+            </p>
+            <div className="mt-6 flex justify-center gap-3">
+              <Link
+                to="/content"
+                className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
               >
-                {m.content}
-              </div>
+                Go to Content Manager
+              </Link>
             </div>
-          ))}
-          {busy && (
-            <div className="flex justify-start">
-              <div className="rounded-2xl rounded-bl-sm bg-neutral-100 px-4 py-2 text-sm text-neutral-500">
-                Working…
-              </div>
+          </div>
+        ) : (
+          <>
+            <div className="min-h-[18rem] space-y-4 rounded-lg border border-neutral-200 bg-white p-4">
+              {messages.length === 0 && (
+                <div className="space-y-3">
+                  <p className="text-sm text-neutral-500">Try one of these:</p>
+                  <div className="flex flex-col gap-2">
+                    {SUGGESTIONS.map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => send(s)}
+                        className="rounded-md border border-neutral-200 px-3 py-2 text-left text-sm hover:bg-neutral-50"
+                      >
+                        {s}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {messages.map((m, i) => (
+                <div
+                  key={i}
+                  className={
+                    m.role === 'user'
+                      ? 'flex justify-end'
+                      : 'flex justify-start'
+                  }
+                >
+                  <div
+                    className={
+                      m.role === 'user'
+                        ? 'max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-neutral-900 px-4 py-2 text-sm text-white'
+                        : 'max-w-[80%] whitespace-pre-wrap rounded-2xl rounded-bl-sm bg-neutral-100 px-4 py-2 text-sm'
+                    }
+                  >
+                    {m.content}
+                  </div>
+                </div>
+              ))}
+              {busy && (
+                <div className="flex justify-start">
+                  <div className="rounded-2xl rounded-bl-sm bg-neutral-100 px-4 py-2 text-sm text-neutral-500">
+                    Working…
+                  </div>
+                </div>
+              )}
+              <div ref={endRef} />
             </div>
-          )}
-          <div ref={endRef} />
-        </div>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+            {error && <p className="text-sm text-red-600">{error}</p>}
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void send(input)
-          }}
-          className="flex gap-2"
-        >
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask the content agent to create or edit something…"
-            className="flex-1 rounded-md border border-neutral-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            disabled={busy || input.trim() === ''}
-            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
-          >
-            Send
-          </button>
-        </form>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void send(input)
+              }}
+              className="flex gap-2"
+            >
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask the content agent to create or edit something…"
+                className="flex-1 rounded-md border border-neutral-300 px-3 py-2 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={busy || input.trim() === ''}
+                className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40"
+              >
+                Send
+              </button>
+            </form>
+          </>
+        )}
       </div>
     </AdminShell>
   )

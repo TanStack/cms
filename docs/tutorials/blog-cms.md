@@ -24,40 +24,28 @@ Create a new directory `examples/blog` (or a standalone TanStack Start app) and 
 
 <!-- ::start:tabs variant="package-manager" mode="install" -->
 
-react: @tanstack/cms-core @tanstack/react-router @tanstack/react-start nitro react react-dom
+react: @tanstack/cms-core @tanstack/react-router @tanstack/react-start nitro react react-dom @tailwindcss/vite @vitejs/plugin-react tailwindcss vite typescript @types/react @types/react-dom
 
 <!-- ::end:tabs -->
 
-## 2. Configure Vite to mount `@tanstack/cms-core` routes
+## 2. Configure Vite to mount `@tanstack/cms-core` virtual routes
 
-Create `vite.config.ts`. Point `tanstackStart`'s `routesDirectory` at `./node_modules/@tanstack/cms-core/src/routes`:
+Create `vite.config.ts`. Configure `tanstackStart`'s `virtualRouteConfig` using `cmsVirtualRoutes()`:
 
 ```typescript
-import { fileURLToPath } from 'node:url'
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-
-const env = loadEnv(process.env.NODE_ENV ?? 'development', process.cwd(), '')
-for (const [key, value] of Object.entries(env)) {
-  if (process.env[key] === undefined) process.env[key] = value
-}
-
-const coreRoutesDir = fileURLToPath(
-  new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
-)
+import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
     tanstackStart({
       router: {
-        routesDirectory: coreRoutesDir,
-        generatedRouteTree: fileURLToPath(
-          new URL('./src/routeTree.gen.ts', import.meta.url),
-        ),
+        virtualRouteConfig: cmsVirtualRoutes(),
       },
     }),
     nitro(),
@@ -88,14 +76,19 @@ export default defineConfig({
 
 ## 3. Define the block palette and collections
 
-Create `src/cms.config.ts`. Define four block types (`hero`, `richText`, `image`, `cta`), two collections (`page` and `post`), a first-run `seed`, and `createMockAuth()`:
+Create `src/cms.config.ts`. Define four block types (`hero`, `richText`, `image`, `cta`) with `defineBlock()`, two collections (`page` and `post`) with `defineCollection()`, a first-run `seed`, and `createMockAuth()`:
 
 ```typescript
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
-import type { BlockType, Collection, SeedStore } from '@tanstack/cms-core'
+import {
+  createMockAuth,
+  defineBlock,
+  defineCms,
+  defineCollection,
+} from '@tanstack/cms-core'
+import type { SeedStore } from '@tanstack/cms-core'
 
-const blockTypes: Array<BlockType> = [
-  {
+const blockTypes = [
+  defineBlock({
     type: 'hero',
     label: 'Hero',
     fields: [
@@ -103,21 +96,21 @@ const blockTypes: Array<BlockType> = [
       { name: 'subheading', label: 'Subheading', type: 'text' },
       { name: 'image', label: 'Background image', type: 'image' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
-  },
-  {
+    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
+  }),
+  defineBlock({
     type: 'image',
     label: 'Image',
     fields: [
       { name: 'image', label: 'Image', type: 'image' },
       { name: 'caption', label: 'Caption', type: 'text' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'cta',
     label: 'Call to action',
     fields: [
@@ -125,23 +118,23 @@ const blockTypes: Array<BlockType> = [
       { name: 'label', label: 'Button label', type: 'text' },
       { name: 'href', label: 'Button link', type: 'text' },
     ],
-  },
+  }),
 ]
 
-const collections: Record<string, Collection> = {
-  page: {
+const collections = {
+  page: defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
-      { name: 'slug', label: 'Slug', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'text', description: 'URL path' },
       { name: 'hero', label: 'Featured image', type: 'image' },
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
-  post: {
+  }),
+  post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -149,10 +142,10 @@ const collections: Record<string, Collection> = {
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'author', label: 'Author', type: 'text' },
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-      { name: 'body', label: 'Body', type: 'textarea' },
+      { name: 'body', label: 'Body', type: 'markdown' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
 }
 
 const seed: SeedStore = {
@@ -243,6 +236,7 @@ Try the four surfaces:
 
 ## Next Steps
 
+- [Building Pages & Custom Routes](../schema/building-pages) - Add custom TanStack Router routes that query collections, render blocks, and emit SEO metadata
 - [On-Page AI Editing & Images](./on-page-ai-editing) - Edit blocks and generate images directly on `/p/home`
 - [Connect MCP & WebMCP Agents](./mcp-and-webmcp) - Drive the same CMS from Claude Desktop or a browser agent
 - [Theming & Layout Variants](../schema/theming-and-variants) - Switch the public shell to `blog` or `docs` mode

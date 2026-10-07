@@ -7,12 +7,17 @@
  * function reads the config, so the engine always sees the blog's collections
  * and block palette.
  */
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
-import type { BlockType, Collection, SeedStore } from '@tanstack/cms-core'
+import {
+  createMockAuth,
+  defineBlock,
+  defineCms,
+  defineCollection,
+} from '@tanstack/cms-core'
+import type { SeedStore } from '@tanstack/cms-core'
 
 /** The block palette for `blocks` fields. Each block is a named field group. */
-const blockTypes: Array<BlockType> = [
-  {
+const blockTypes = [
+  defineBlock({
     type: 'hero',
     label: 'Hero',
     fields: [
@@ -20,21 +25,21 @@ const blockTypes: Array<BlockType> = [
       { name: 'subheading', label: 'Subheading', type: 'text' },
       { name: 'image', label: 'Background image', type: 'image' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
-  },
-  {
+    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
+  }),
+  defineBlock({
     type: 'image',
     label: 'Image',
     fields: [
       { name: 'image', label: 'Image', type: 'image' },
       { name: 'caption', label: 'Caption', type: 'text' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'cta',
     label: 'Call to action',
     fields: [
@@ -42,8 +47,8 @@ const blockTypes: Array<BlockType> = [
       { name: 'label', label: 'Button label', type: 'text' },
       { name: 'href', label: 'Button link', type: 'text' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'callout',
     label: 'Callout',
     fields: [
@@ -54,10 +59,10 @@ const blockTypes: Array<BlockType> = [
         options: ['note', 'tip', 'important', 'warning', 'caution'],
       },
       { name: 'title', label: 'Title', type: 'text' },
-      { name: 'markdown', label: 'Body (markdown)', type: 'textarea' },
+      { name: 'markdown', label: 'Body (markdown)', type: 'markdown' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'code',
     label: 'Code block',
     fields: [
@@ -65,11 +70,11 @@ const blockTypes: Array<BlockType> = [
       { name: 'filename', label: 'Filename', type: 'text' },
       { name: 'code', label: 'Code', type: 'textarea' },
     ],
-  },
+  }),
 ]
 
-const collections: Record<string, Collection> = {
-  page: {
+const collections = {
+  page: defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -80,8 +85,8 @@ const collections: Record<string, Collection> = {
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
-  post: {
+  }),
+  post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -109,10 +114,10 @@ const collections: Record<string, Collection> = {
         many: true,
       },
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-      { name: 'body', label: 'Body', type: 'textarea' },
+      { name: 'body', label: 'Body', type: 'markdown' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
 }
 
 /** Content written on first run when `.data/cms.db` does not yet exist. */

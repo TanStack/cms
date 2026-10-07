@@ -23,13 +23,57 @@ import { getCmsConfig } from '../config'
 import * as store from './store'
 import { cmsTools } from './cms-tools'
 import { requireAdmin, resolveSession } from './auth'
+import { hasImageAi } from './images'
 import type { AnyTextAdapter } from '@tanstack/ai'
 import type { Block, Doc } from '../schema'
 
-// --- Auth session ----------------------------------------------------------
+// --- Auth session & AI capabilities ----------------------------------------
 
-export const getAuthSession = createServerFn({ method: 'GET' }).handler(() =>
-  resolveSession(),
+export function textAdapter(
+  model: 'claude-sonnet-4-6',
+): AnyTextAdapter | null {
+  try {
+    const custom = (
+      getCmsConfig() as {
+        ai?: { textAdapter?: () => AnyTextAdapter | null }
+      }
+    ).ai?.textAdapter?.()
+    if (custom) return custom
+  } catch {
+    // getCmsConfig() might not be registered yet
+  }
+  if (!process.env.ANTHROPIC_API_KEY) return null
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- widen concrete Anthropic adapter to AnyTextAdapter
+  return anthropicText(model) as unknown as AnyTextAdapter
+}
+
+export function hasTextAi(): boolean {
+  try {
+    const custom = (
+      getCmsConfig() as {
+        ai?: { textAdapter?: () => AnyTextAdapter | null }
+      }
+    ).ai?.textAdapter?.()
+    if (custom) return true
+  } catch {
+    // ignore
+  }
+  return Boolean(process.env.ANTHROPIC_API_KEY)
+}
+
+export async function resolveAuthSession(request?: Request) {
+  const session = await resolveSession(request)
+  return {
+    ...session,
+    ai: {
+      text: hasTextAi(),
+      image: hasImageAi(),
+    },
+  }
+}
+
+export const getAuthSession = createServerFn({ method: 'GET' }).handler(
+  async () => resolveAuthSession(),
 )
 
 // --- Inline editor ---------------------------------------------------------
@@ -133,18 +177,6 @@ export const deleteDoc = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
-function textAdapter(model: 'claude-sonnet-4-6'): AnyTextAdapter | null {
-  const custom = (
-    getCmsConfig() as {
-      ai?: { textAdapter?: () => AnyTextAdapter | null }
-    }
-  ).ai?.textAdapter?.()
-  if (custom) return custom
-  if (!process.env.ANTHROPIC_API_KEY) return null
-  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- widen concrete Anthropic adapter to AnyTextAdapter
-  return anthropicText(model) as unknown as AnyTextAdapter
-}
-
 export const proposeEdit = createServerFn({ method: 'POST' })
   .inputValidator(
     docRef.extend({
@@ -196,17 +228,17 @@ export const reviewSnapshot = createServerFn({ method: 'GET' }).handler(() => ({
   audit: store.listAudit(),
 }))
 
-const idInput = z.object({ id: z.string() })
+const idInput = z.object({ id: z.string(), publish: z.boolean().optional() })
 
 export const approveChange = createServerFn({ method: 'POST' })
   .inputValidator(idInput)
   .handler(async ({ data }) => {
     await requireAdmin()
-    return store.approve(data.id)
+    return store.approve(data.id, { publish: data.publish })
   })
 
 export const rejectChange = createServerFn({ method: 'POST' })
-  .inputValidator(idInput)
+  .inputValidator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     await requireAdmin()
     return store.reject(data.id)

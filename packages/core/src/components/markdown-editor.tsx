@@ -14,6 +14,7 @@ import { useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { editFieldWithAi } from '../server/api'
+import { useCmsAuth } from '../lib/auth'
 
 export type MarkdownEditorMode = 'write' | 'split' | 'preview'
 
@@ -60,6 +61,8 @@ export function MarkdownEditor({
   autoFocus = false,
   initialShowAi = false,
 }: MarkdownEditorProps) {
+  const { ai } = useCmsAuth()
+  const hasTextAi = Boolean(ai?.text)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [mode, setMode] = useState<MarkdownEditorMode>(defaultMode)
   const [showAi, setShowAi] = useState(initialShowAi)
@@ -383,18 +386,20 @@ export function MarkdownEditor({
 
         {/* Right side: AI Toggle + Write / Split / Preview Switcher */}
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAi((v) => !v)}
-            className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-              showAi || aiProposed != null
-                ? 'bg-indigo-600 text-white'
-                : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
-            }`}
-          >
-            <span>✨</span>
-            <span>AI Assist</span>
-          </button>
+          {hasTextAi && (
+            <button
+              type="button"
+              onClick={() => setShowAi((v) => !v)}
+              className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                showAi || aiProposed != null
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100'
+              }`}
+            >
+              <span>✨</span>
+              <span>AI Assist</span>
+            </button>
+          )}
 
           <div className="flex rounded-md border border-neutral-200 bg-white p-0.5 text-xs">
             {(['write', 'split', 'preview'] as const).map((m) => (
@@ -416,7 +421,7 @@ export function MarkdownEditor({
       </div>
 
       {/* Inline AI Assistant Panel inside the Markdown Editor */}
-      {(showAi || aiProposed != null) && (
+      {hasTextAi && (showAi || aiProposed != null) && (
         <div className="border-b border-indigo-100 bg-indigo-50/70 px-3 py-2.5">
           {aiProposed != null ? (
             <div className="flex flex-wrap items-center justify-between gap-2">

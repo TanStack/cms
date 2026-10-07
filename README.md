@@ -40,30 +40,28 @@ examples/
 ## Routes defined in another package
 
 The thing this restructure set out to prove: **a TanStack Start app can serve
-routes that physically live in a separate package.** It works, via the router
-generator's `routesDirectory` — the example points it at the core package instead
-of its own `src/routes`:
+routes that physically live in a separate package.** It works seamlessly via
+`@tanstack/virtual-file-routes` — the consuming app mounts the core package's
+routes via `virtualRouteConfig`:
 
 ```ts
 // examples/blog/vite.config.ts
-tanstackStart({
-  router: {
-    routesDirectory: fileURLToPath(
-      new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
-    ),
-    generatedRouteTree: fileURLToPath(
-      new URL('./src/routeTree.gen.ts', import.meta.url),
-    ),
-  },
+import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
+
+export default defineConfig({
+  plugins: [
+    tanstackStart({
+      router: {
+        virtualRouteConfig: cmsVirtualRoutes(),
+      },
+    }),
+  ],
 })
 ```
 
-The generator scans the package's `routes/` dir and writes the app's
-`routeTree.gen.ts` with imports resolving into `@tanstack/cms-core`. All routes —
-pages (`/`, `/edit/...`, `/p/...`), the agent/review UIs, and the server routes
-(`/api/cms`, `/api/mcp`, `/api/media/...`) — are served straight from the package.
-No code-based route composition or `virtualRouteConfig` was needed; the plain
-`routesDirectory` override was enough.
+`cmsVirtualRoutes()` exposes all core routes — pages (`/`, `/edit/...`, `/p/...`),
+the agent/review UIs, and the server routes (`/api/cms`, `/api/mcp`, `/api/media/...`) —
+while keeping the consuming app's `routesDirectory` free for custom application routes.
 
 The route files are type-checked in the **consuming** app (where the route-tree
 augmentation exists), so `@tanstack/cms-core`'s own `tsc` excludes `src/routes`.
@@ -85,16 +83,16 @@ any content model, and the data/media live under the _app's_ `.data/` dir.
 
 ## What works
 
-- **Schema-as-code & end-to-end TypeScript inference** — one field/block definition drives the Zod schema, admin forms, block editor, public renderer, and agent/MCP tool schemas, plus static TypeScript inference via `InferDoc<TCollection>`, `InferBlock<TBlock>`, and module augmentation on `Register`.
-- **13 field types & field metadata** — `'text'`, `'textarea'`, `'markdown'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'` (single or `many`), `'date'`, `'datetime'`, and `'json'`, with per-field `required`, `defaultValue`, and `description` hints surfaced in forms and AI tool schemas.
-- **SQLite persistence (`node:sqlite`)** — zero-native-addon SQLite store in `<dataDir>/cms.db` with WAL mode, automatic one-time import from legacy `.data/cms.json`, full historical `revisions` with one-click/tool restore, scheduled auto-publishing (`publishAt`), i18n locale/translation linking (`locale`, `translationOf`, `translations`), full-text and field-filtered `queryDocuments()`, and collection lifecycle `hooks` (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`).
-- **Extensible block-based content + renderer** — `<BlocksView />` and `<BlockView />` render built-in blocks, custom `BlockType.component` React components passed in `defineCms({ blockTypes })`, and a generic fallback card for custom migrated block types, with slug and ID routing at `/p/:id` and `/post/:id`.
+- **Schema-as-code & end-to-end TypeScript inference** — one field/block definition (`defineCms`, `defineCollection`, `defineBlock`) drives the Zod schema, admin forms, block editor, public renderer, and agent/MCP tool schemas, plus static TypeScript inference via `InferDoc<TCollection>`, `InferBlock<TBlock>`, and module augmentation on `Register`.
+- **13 field types & field metadata** — `'text'`, `'textarea'`, `'markdown'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'` (single or `many`, with automatic `populateRelations`), `'date'`, `'datetime'`, and `'json'`, with per-field `required`, `defaultValue`, and `description` hints surfaced in forms and AI tool schemas.
+- **SQLite persistence (`node:sqlite`)** — zero-native-addon SQLite store in `<dataDir>/cms.db` with WAL mode, automatic one-time import from legacy `.data/cms.json`, singleton collections (`isSingleton: true` / `readSingleton()`), full historical `revisions` with one-click/tool restore, scheduled auto-publishing (`publishAt`), i18n locale/translation linking (`locale`, `translationOf`, `translations`), full-text and field-filtered `queryDocuments({ populate })`, and collection lifecycle `hooks` (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`).
+- **Extensible block-based content, SEO metadata + renderer** — `<BlocksView />` and `<BlockView />` render built-in blocks, custom `BlockType.component` React components passed in `defineCms({ blockTypes })`, and a generic fallback card for custom migrated block types, with slug and ID routing at `/p/:id` and `/post/:id`, automatic `<head>` SEO/OpenGraph tags via `cmsHead()`, and reusable `<SiteShell />` / `<DocsLayout />` shells for custom routes.
 - **On-page agent & visual editing** — type a sentence on a rendered page or click any block/field to edit with AI in place, preview live, and save.
-- **Complete CRUD in the admin UI + conversational agent** — search, status-filter (`published` / `draft` / `scheduled`), and create (`+ New`) documents in `/content`; edit fields, manage revisions/schedules/translations, and delete with confirmation in `/edit/:collection/:id`; or converse with the content agent in `/agent`.
-- **Governance / review queue** (`/review`) — every agent write (`create`, `update`, `delete`, `unpublish`, `restore_revision`, `schedule_document` across content agent, external MCP, and in-page WebMCP) coalesces per document in `pending` and lands in one queue with before/after diffs (including destructive delete previews) + an immutable audit trail.
+- **Complete CRUD in the admin UI + conversational agent** — search, status-filter (`published` / `draft` / `scheduled`), and create (`+ New`) documents in `/content`; edit fields, manage revisions/schedules/translations, browse the Media Library, and delete with confirmation in `/edit/:collection/:id`; or converse with the content agent in `/agent`.
+- **Governance / review queue** (`/review`) — every agent write (`create`, `update`, `delete`, `unpublish`, `restore_revision`, `schedule_document` across content agent, external MCP, and in-page WebMCP) coalesces per document in `pending` and lands in one queue with before/after diffs (including `Approve`, `Approve & Publish`, and destructive delete previews) + an immutable audit trail.
 - **12 shared agent operations across 3 surfaces** — `opSchemas` exposes `list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, and `list_translations` simultaneously to `/agent`, `/api/mcp`, and in-page WebMCP (`/api/cms`).
 - **Pluggable auth, AI adapters & MCP security** — plug in Better Auth / Clerk / OAuth or `createMockAuth()` via `defineCms({ auth })` with automatic draft isolation on public routes; customize LLMs via `defineCms({ ai: { textAdapter, imageAdapter } })`; and secure `/api/mcp` with `defineCms({ mcp: { apiKey, requireAuth } })` or `CMS_MCP_API_KEY`.
-- **AI images & media management** — upload, browse/delete in the media library, text-to-image, and in-place image editing (Google Gemini "Nano Banana").
+- **AI images & media management** — upload (`png`, `jpg`, `webp`, `gif`, `avif`, `svg`), browse/delete in the media library, text-to-image, and in-place image editing (Google Gemini "Nano Banana").
 
 ## Run
 

@@ -40,30 +40,28 @@ examples/
 ## Routes defined in another package
 
 The thing this restructure set out to prove: **a TanStack Start app can serve
-routes that physically live in a separate package.** It works, via the router
-generator's `routesDirectory` — the example points it at the core package instead
-of its own `src/routes`:
+routes that physically live in a separate package.** It works seamlessly via
+`@tanstack/virtual-file-routes` — the consuming app mounts the core package's
+routes via `virtualRouteConfig`:
 
 ```ts
 // examples/blog/vite.config.ts
-tanstackStart({
-  router: {
-    routesDirectory: fileURLToPath(
-      new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
-    ),
-    generatedRouteTree: fileURLToPath(
-      new URL('./src/routeTree.gen.ts', import.meta.url),
-    ),
-  },
+import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
+
+export default defineConfig({
+  plugins: [
+    tanstackStart({
+      router: {
+        virtualRouteConfig: cmsVirtualRoutes(),
+      },
+    }),
+  ],
 })
 ```
 
-The generator scans the package's `routes/` dir and writes the app's
-`routeTree.gen.ts` with imports resolving into `@tanstack/cms-core`. All routes —
-pages (`/`, `/edit/...`, `/p/...`), the agent/review UIs, and the server routes
-(`/api/cms`, `/api/mcp`, `/api/media/...`) — are served straight from the package.
-No code-based route composition or `virtualRouteConfig` was needed; the plain
-`routesDirectory` override was enough.
+`cmsVirtualRoutes()` exposes all core routes — pages (`/`, `/edit/...`, `/p/...`),
+the agent/review UIs, and the server routes (`/api/cms`, `/api/mcp`, `/api/media/...`) —
+while keeping the consuming app's `routesDirectory` free for custom application routes.
 
 The route files are type-checked in the **consuming** app (where the route-tree
 augmentation exists), so `@tanstack/cms-core`'s own `tsc` excludes `src/routes`.

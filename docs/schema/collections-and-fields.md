@@ -35,16 +35,31 @@ Pass a `collections` map to `defineCms()` in your app's `src/cms.config.ts`. Eac
 - `slugField?` — Optional field name used for URL slugs (falls back to a field named `'slug'`; resolved via `getSlugField(collection)`)
 - `blocksField?` — Optional field name used for the block array body (falls back to the first `'blocks'` field; resolved via `getBlocksField(collection)`)
 - `imageField?` — Optional field name used for the featured image (falls back to the first `'image'` field; resolved via `getImageField(collection)`)
-- `isSingleton?` — Optional boolean indicating this collection represents a single global document (e.g. site settings)
+- `isSingleton?` — Optional boolean indicating this collection represents a single global document (e.g. site settings). Enforces a single document in the store, hides `+ New` in `/content`, and can be read directly via `readSingleton(collectionName)`.
 - `hooks?` — Optional lifecycle callbacks (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`) triggered on document operations
 - `fields` — Ordered array of `Field` descriptors
 
+Use `defineCollection()` and `defineBlock()` to preserve literal TypeScript types without `as const satisfies` boilerplate:
+
 ```typescript
-import { defineCms } from '@tanstack/cms-core'
-import type { Collection } from '@tanstack/cms-core'
+import {
+  defineBlock,
+  defineCms,
+  defineCollection,
+} from '@tanstack/cms-core'
 
 const collections = {
-  page: {
+  settings: defineCollection({
+    name: 'settings',
+    label: 'Site Settings',
+    titleField: 'siteTitle',
+    isSingleton: true,
+    fields: [
+      { name: 'siteTitle', label: 'Site Title', type: 'text', required: true },
+      { name: 'footerNote', label: 'Footer Note', type: 'text' },
+    ],
+  }),
+  page: defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -58,20 +73,20 @@ const collections = {
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean', defaultValue: false },
     ],
-  },
-  post: {
+  }),
+  post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
     hooks: {
-      beforeChange: ({ doc, id, operation, actor }) => {
+      beforeChange: ({ doc, id }) => {
         // Normalize or enrich fields before saving
         return { ...doc, slug: doc.slug || id }
       },
       afterChange: ({ doc, id, operation, actor }) => {
         // Trigger webhooks, cache invalidation, or indexing
       },
-      afterRead: ({ doc, id }) => doc,
+      afterRead: ({ doc }) => doc,
       beforeDelete: ({ id, actor }) => {
         // Validate or log before document deletion
       },
@@ -85,17 +100,17 @@ const collections = {
       { name: 'metadata', label: 'SEO Metadata', type: 'json' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
-} as const satisfies Record<string, Collection>
+  }),
+}
 
 export const cms = defineCms({
   collections,
   blockTypes: [
-    {
+    defineBlock({
       type: 'richText',
       label: 'Rich text',
       fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-    },
+    }),
   ],
 })
 ```
@@ -314,5 +329,6 @@ When the server opens `<dataDir>/cms.db` (defaulting to `.data/cms.db`) for the 
 ## Next Steps
 
 - [Blocks & Rendering](./blocks-and-rendering) - Configure the block palette and public block renderer
+- [Building Pages & Custom Routes](./building-pages) - Query collections, populate relations, read singletons, and render custom routes
 - [Theming & Layout Variants](./theming-and-variants) - Customize colors, fonts, and `default` / `blog` / `docs` layouts
 - [Storage & Persistence](../architecture/storage) - Understand how `.data/cms.db` persists documents, revisions, and pending writes
