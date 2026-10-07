@@ -29,9 +29,7 @@ import type { Block, Doc } from '../schema'
 
 // --- Auth session & AI capabilities ----------------------------------------
 
-export function textAdapter(
-  model: 'claude-sonnet-4-6',
-): AnyTextAdapter | null {
+export function textAdapter(model: 'claude-sonnet-4-6'): AnyTextAdapter | null {
   try {
     const custom = (
       getCmsConfig() as {
