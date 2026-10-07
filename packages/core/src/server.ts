@@ -11,10 +11,23 @@ export { runOp } from './server/cms-ops'
 export { cmsTools } from './server/cms-tools'
 export { cmsMcp } from './server/mcp'
 export * from './server/api'
-export { uploadImage, aiImage } from './server/images'
-export { saveImage, readImage } from './server/media'
+export {
+  uploadImage,
+  aiImage,
+  listUploadedMedia,
+  deleteUploadedMedia,
+} from './server/images'
+export {
+  saveImage,
+  readImage,
+  listMedia,
+  deleteMedia,
+  type MediaItem,
+} from './server/media'
 export {
   resolveSession,
   requireAuthenticated,
   requireAdmin,
+  requireEditor,
+  verifyMcpAccess,
 } from './server/auth'

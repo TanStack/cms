@@ -22,15 +22,22 @@ Three modules implement this architecture:
 2. **`packages/core/src/server/cms-ops.ts` (`runOp`)** — Server-only dispatcher `runOp(name, input, actor)` that executes the operation against `server/store.ts` and tags staged writes with `actor`.
 3. **`packages/core/src/server/cms-tools.ts` (`cmsTools`)** — Wraps `opSchemas` in `@tanstack/ai` `toolDefinition().server()` tools bound to a specific `actor` string.
 
-## The Five Built-In Operations (`opSchemas`)
+## The Twelve Built-In Operations (`opSchemas`)
 
 | Operation Name | Input Schema | Behavior (`runOp`) |
 |---|---|---|
 | `list_collections` | `z.object({})` | Returns `listCollectionsMeta()` — every collection's `name`, `label`, and `fields` |
-| `list_documents` | `z.object({ collection: z.string().optional() })` | Returns `listDocuments(collection)` — `{ id, collection, title, published, pending }[]` |
-| `read_document` | `z.object({ collection: z.string(), id: z.string() })` | Returns `readDocument(collection, id)` or throws `CmsError` if not found |
+| `list_documents` | `z.object({ collection: z.string().optional(), locale: z.string().optional() })` | Returns `listDocuments(collection, { locale })` — `{ id, collection, title, published, pending, revision, locale, publishAt }[]` |
+| `read_document` | `z.object({ collection: z.string(), id: z.string() })` | Returns `readDocument(collection, id)` or falls back to `readDocumentWithPending(collection, id).doc` so agents can read staged creates/updates; throws `CmsError` if not found |
 | `create_document` | `z.object({ collection: z.string(), id: z.string(), doc: z.record(z.string(), z.unknown()), instruction: z.string().optional() })` | Calls `stageWrite({ ..., type: 'create', actor })` and returns `{ staged: true, pendingId, status, resultingDocument }` |
-| `update_document` | `z.object({ collection: z.string(), id: z.string(), doc: z.record(z.string(), z.unknown()), instruction: z.string().optional() })` | Calls `stageWrite({ ..., type: 'update', actor })` and returns `{ staged: true, pendingId, status }` |
+| `update_document` | `z.object({ collection: z.string(), id: z.string(), doc: z.record(z.string(), z.unknown()), instruction: z.string().optional() })` | Resolves the existing document via `readDocument(collection, id) ?? readDocumentWithPending(collection, id).doc`, merges `input.doc`, calls `stageWrite({ ..., type: 'update', actor })`, and returns `{ staged: true, pendingId, status, resultingDocument }` |
+| `delete_document` | `z.object({ collection: z.string(), id: z.string(), instruction: z.string().optional() })` | Stages a deletion via `deleteDocument(collection, id, { actor, stage: true, instruction })` and returns `{ staged: true, pendingId, status }` |
+| `unpublish_document` | `z.object({ collection: z.string(), id: z.string(), instruction: z.string().optional() })` | Stages unpublishing (`published: false`, clearing `publishAt`) via `unpublishDocument(collection, id, { actor, stage: true, instruction })` and returns `{ staged: true, pendingId, status }` |
+| `search_documents` | `z.object({ collection: z.string().optional(), query: z.string().optional(), locale: z.string().optional(), publishedOnly: z.boolean().optional(), limit: z.number().optional(), offset: z.number().optional() })` | Calls `queryDocuments(...)` to search and filter documents by text query, collection, locale, and published status with pagination |
+| `list_revisions` | `z.object({ collection: z.string(), id: z.string() })` | Returns `listRevisions(collection, id)` — historical revisions ordered newest first |
+| `restore_revision` | `z.object({ collection: z.string(), id: z.string(), revision: z.string() })` | Stages restoring a historical revision (`restoreRevision(..., { actor, stage: true })`) |
+| `schedule_document` | `z.object({ collection: z.string(), id: z.string(), publishAt: z.string() })` | Stages setting or clearing `publishAt` (`scheduleDocument(..., { actor, stage: true })`) |
+| `list_translations` | `z.object({ collection: z.string(), id: z.string() })` | Returns `listTranslations(collection, id)` — canonical document and all linked locale variants |
 
 ## Wrapping Operations as TanStack AI Tools (`cmsTools`)
 

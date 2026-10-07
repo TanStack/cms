@@ -229,6 +229,12 @@
           "to": "migration/from-wordpress",
           "addedAt": "2026-10-05",
           "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "From Sanity",
+          "to": "migration/from-sanity",
+          "addedAt": "2026-10-07",
+          "updatedAt": "2026-10-07"
         }
       ]
     },

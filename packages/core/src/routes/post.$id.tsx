@@ -6,16 +6,53 @@
  */
 import { createFileRoute } from '@tanstack/react-router'
 import { listDocs } from '../server/api'
+import { useCmsAuth } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { InteractivePostContent } from '../components/on-page-editor'
 import type { NavItem } from '../components/site-shell'
 import type { Doc } from '../schema'
 
+function matchSlug(candidateSlug: unknown, paramId: string): boolean {
+  if (typeof candidateSlug !== 'string' || !candidateSlug) return false
+  return (
+    candidateSlug === paramId ||
+    candidateSlug === '/' + paramId ||
+    candidateSlug.replace(/^\/+/, '') === paramId.replace(/^\/+/, '')
+  )
+}
+
+function findPostDoc(
+  store: Record<string, Record<string, Doc>>,
+  paramId: string,
+): { doc: Doc | null; resolvedId: string } {
+  const posts = store.post ?? {}
+  if (posts[paramId]) {
+    return { doc: posts[paramId], resolvedId: paramId }
+  }
+  for (const [docId, d] of Object.entries(posts)) {
+    if (matchSlug(d.slug, paramId)) {
+      return { doc: d, resolvedId: docId }
+    }
+  }
+  for (const [colName, colDocs] of Object.entries(store)) {
+    if (colName === 'page' || colName === 'post') continue
+    if (colDocs[paramId]) {
+      return { doc: colDocs[paramId], resolvedId: paramId }
+    }
+    for (const [docId, d] of Object.entries(colDocs)) {
+      if (matchSlug(d.slug, paramId)) {
+        return { doc: d, resolvedId: docId }
+      }
+    }
+  }
+  return { doc: null, resolvedId: paramId }
+}
+
 export const Route = createFileRoute('/post/$id')({
   loader: async ({ params }) => {
     const store = await listDocs()
-    const doc = store.post?.[params.id] ?? null
-    return { doc, pages: store.page ?? {} }
+    const { doc, resolvedId } = findPostDoc(store, params.id)
+    return { doc, resolvedId, pages: store.page ?? {} }
   },
   component: PostPage,
 })
@@ -39,7 +76,8 @@ function pageNav(pages: Pages): Array<NavItem> {
 
 function PostPage() {
   const { id } = Route.useParams()
-  const { doc, pages } = Route.useLoaderData()
+  const { doc, resolvedId, pages } = Route.useLoaderData()
+  const { isAdmin } = useCmsAuth()
   const nav = pageNav(pages)
 
   if (!doc) {
@@ -50,9 +88,19 @@ function PostPage() {
     )
   }
 
+  if (!doc.published && !isAdmin) {
+    return (
+      <SiteShell nav={nav}>
+        <p className="text-[var(--cms-muted)]">
+          Not found or unpublished draft.
+        </p>
+      </SiteShell>
+    )
+  }
+
   return (
     <SiteShell nav={nav}>
-      <InteractivePostContent key={id} id={id} doc={doc} />
+      <InteractivePostContent key={resolvedId} id={resolvedId} doc={doc} />
     </SiteShell>
   )
 }

@@ -9,11 +9,47 @@ import type { DocPage } from '../components/docs-nav'
 import type { NavItem } from '../components/site-shell'
 import type { Doc } from '../schema'
 
+function matchSlug(candidateSlug: unknown, paramId: string): boolean {
+  if (typeof candidateSlug !== 'string' || !candidateSlug) return false
+  return (
+    candidateSlug === paramId ||
+    candidateSlug === '/' + paramId ||
+    candidateSlug.replace(/^\/+/, '') === paramId.replace(/^\/+/, '')
+  )
+}
+
+function findPageDoc(
+  store: Record<string, Record<string, Doc>>,
+  paramId: string,
+): { doc: Doc | null; resolvedId: string } {
+  const pages = store.page ?? {}
+  if (pages[paramId]) {
+    return { doc: pages[paramId], resolvedId: paramId }
+  }
+  for (const [docId, d] of Object.entries(pages)) {
+    if (matchSlug(d.slug, paramId)) {
+      return { doc: d, resolvedId: docId }
+    }
+  }
+  for (const [colName, colDocs] of Object.entries(store)) {
+    if (colName === 'page') continue
+    if (colDocs[paramId]) {
+      return { doc: colDocs[paramId], resolvedId: paramId }
+    }
+    for (const [docId, d] of Object.entries(colDocs)) {
+      if (matchSlug(d.slug, paramId)) {
+        return { doc: d, resolvedId: docId }
+      }
+    }
+  }
+  return { doc: null, resolvedId: paramId }
+}
+
 export const Route = createFileRoute('/p/$id')({
   loader: async ({ params }) => {
     const store = await listDocs()
-    const doc = store.page?.[params.id] ?? null
-    return { doc, pages: store.page ?? {} }
+    const { doc, resolvedId } = findPageDoc(store, params.id)
+    return { doc, resolvedId, pages: store.page ?? {} }
   },
   component: RenderedPage,
 })
@@ -41,7 +77,7 @@ function pageNav(pages: Pages): Array<NavItem> {
 
 function RenderedPage() {
   const { id } = Route.useParams()
-  const { doc, pages } = Route.useLoaderData()
+  const { doc, resolvedId, pages } = Route.useLoaderData()
   const { variant } = getTheme()
   const { isAdmin } = useCmsAuth()
 
@@ -53,13 +89,25 @@ function RenderedPage() {
     )
   }
 
-  const content = <InteractivePageContent key={id} id={id} doc={doc} />
+  if (!doc.published && !isAdmin) {
+    return (
+      <SiteShell nav={pageNav(pages)}>
+        <p className="text-[var(--cms-muted)]">
+          Not found or unpublished draft.
+        </p>
+      </SiteShell>
+    )
+  }
+
+  const content = (
+    <InteractivePageContent key={resolvedId} id={resolvedId} doc={doc} />
+  )
 
   return (
     <SiteShell nav={pageNav(pages)}>
       <div className={isAdmin ? 'pb-28' : undefined}>
         {variant === 'docs' ? (
-          <DocsLayout pages={docPages(pages)} currentId={id}>
+          <DocsLayout pages={docPages(pages)} currentId={resolvedId}>
             {content}
           </DocsLayout>
         ) : (

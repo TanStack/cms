@@ -20,25 +20,37 @@ Client-safe exports from `@tanstack/cms-core`. All functions, components, and ty
 
 ### `defineCms(config)`
 
-Registers the application's CMS configuration in `globalThis` (so it survives Vite HMR reloads) and returns the configuration object.
+Registers the application's CMS configuration and returns the configuration object with its literal TypeScript types preserved (`const TConfig extends CmsConfig`).
+
+```ts
+export function defineCms<const TConfig extends CmsConfig>(
+  config: TConfig,
+): TConfig
+```
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
 
-export default defineCms({
+export const cms = defineCms({
   theme: { name: 'Acme Docs' },
   collections: { /* ... */ },
   blockTypes: [ /* ... */ ],
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
 ```
 
 #### Parameters
 
-- `config`: `CmsConfig` — The site theme, collections, block palette, seed data, and authentication provider.
+- `config`: `TConfig extends CmsConfig` — The site theme, collections, block palette, data directory, seed data, AI adapters, MCP settings, and authentication provider.
 
 #### Returns
 
-`CmsConfig` — The registered configuration object.
+`TConfig` — The registered configuration object with narrow literal types preserved for type inference (`InferDoc`, `InferBlock`, and module augmentation via `Register`).
 
 ---
 
@@ -63,13 +75,13 @@ console.log(config.theme?.name)
 
 ### `getTheme()`
 
-Resolves the active theme from `getCmsConfig().theme`, merging custom light and dark token maps on top of `DEFAULT_TOKENS`.
+Resolves the active theme from `getCmsConfig().theme`, merging custom token overrides on top of `DEFAULT_TOKENS`.
 
 ```ts
 import { getTheme } from '@tanstack/cms-core'
 
 const theme = getTheme()
-// { variant: 'docs', tokens: { ... }, darkTokens: { ... }, rawCss: undefined }
+// { name: 'Acme Docs', variant: 'docs', tokens: { ... }, fontLinks: [] }
 ```
 
 #### Returns
@@ -80,7 +92,7 @@ const theme = getTheme()
 
 ### `themeCss(theme)`
 
-Generates a CSS stylesheet string with `:root` custom properties, `@media (prefers-color-scheme: dark)` overrides, `[data-theme="dark"]` / `[data-theme="light"]` selectors, and any `rawCss` configured on the theme.
+Generates a CSS `:root` declaration string mapping every token in `getTheme().tokens` to `--cms-<key>: <value>;`.
 
 ```ts
 import { getTheme, themeCss } from '@tanstack/cms-core'
@@ -90,7 +102,7 @@ const cssText = themeCss(getTheme())
 
 #### Parameters
 
-- `theme`: `ResolvedTheme` — Typically the return value of `getTheme()`.
+- `theme?`: `CmsTheme` — Optional theme override (defaults to `getCmsConfig().theme`).
 
 #### Returns
 
@@ -100,7 +112,7 @@ const cssText = themeCss(getTheme())
 
 ### `DEFAULT_TOKENS`
 
-Default light-mode CSS custom property map (`Record<string, string>`) used as the baseline before merging `theme.tokens`.
+Default CSS custom property map (`Record<string, string>`) used as the baseline before merging `theme.tokens`.
 
 ---
 
@@ -124,7 +136,7 @@ const allCollections = collections()
 
 ### `blockTypes()`
 
-Returns the array of block definitions registered in `defineCms()` (or an empty array if none were configured).
+Returns the array of block definitions registered in `defineCms()`.
 
 ```ts
 import { blockTypes } from '@tanstack/cms-core'
@@ -156,14 +168,95 @@ const heroSpec = blockTypeMap()['hero']
 
 ---
 
+### `getBlocksField(collection)`
+
+Returns the block-array field name for a collection, if one exists. Checks `collection.blocksField` first, falling back to the first field with `type: 'blocks'`.
+
+```ts
+import { collections, getBlocksField } from '@tanstack/cms-core'
+
+const blocksFieldName = getBlocksField(collections().page) // e.g. 'blocks'
+```
+
+#### Parameters
+
+- `collection`: `Collection`
+
+#### Returns
+
+`string | undefined`
+
+---
+
+### `getImageField(collection)`
+
+Returns the primary image field name for a collection, if one exists. Checks `collection.imageField` first, falling back to the first field with `type: 'image'`.
+
+```ts
+import { collections, getImageField } from '@tanstack/cms-core'
+
+const imageFieldName = getImageField(collections().post) // e.g. 'hero'
+```
+
+#### Parameters
+
+- `collection`: `Collection`
+
+#### Returns
+
+`string | undefined`
+
+---
+
+### `getSlugField(collection)`
+
+Returns the slug field name for a collection, if one exists. Checks `collection.slugField` first, falling back to a field named `'slug'`.
+
+```ts
+import { collections, getSlugField } from '@tanstack/cms-core'
+
+const slugFieldName = getSlugField(collections().page) // e.g. 'slug'
+```
+
+#### Parameters
+
+- `collection`: `Collection`
+
+#### Returns
+
+`string | undefined`
+
+---
+
+### `normalizeFieldOptions(options?)`
+
+Normalizes a `select` or `multiselect` field's `options` array (which may contain plain strings or `{ value, label }` objects) into a uniform `Array<NormalizedFieldOption>`.
+
+```ts
+import { normalizeFieldOptions } from '@tanstack/cms-core'
+
+const opts = normalizeFieldOptions(['draft', { value: 'pub', label: 'Published' }])
+// [{ value: 'draft', label: 'draft' }, { value: 'pub', label: 'Published' }]
+```
+
+#### Parameters
+
+- `options?`: `ReadonlyArray<FieldOption>`
+
+#### Returns
+
+`Array<NormalizedFieldOption>` (`Array<{ value: string; label: string }>`)
+
+---
+
 ### `schemaFor(collection)`
 
-Builds a full Zod `z.object(...)` validator for a `Collection`, including a validated `blocks` array when the collection includes a `'blocks'` field.
+Builds a full Zod `z.object(...)` validator for a `Collection`, including system metadata fields (`published`, `slug`, `publishAt`, `locale`, `translationOf`, `translations`, `_revision`, `_updatedAt`) and a validated `blocks` array when the collection includes a `'blocks'` field.
 
 ```ts
 import { collections, schemaFor } from '@tanstack/cms-core'
 
-const postSchema = schemaFor(collections().posts)
+const postSchema = schemaFor(collections().post)
 const parsed = postSchema.parse(rawInput)
 ```
 
@@ -179,7 +272,7 @@ const parsed = postSchema.parse(rawInput)
 
 ### `scalarSchemaFor(collection)`
 
-Builds a Zod `z.object(...)` validator for only the non-`blocks` scalar fields of a `Collection`. Used internally by structured-output LLM prompts that edit scalar metadata separately from blocks.
+Builds a Zod `z.object(...)` validator for only the non-`blocks` scalar fields of a `Collection`. Used internally by structured-output LLM prompts (`proposeEdit`) that edit scalar metadata separately from blocks.
 
 #### Parameters
 
@@ -193,7 +286,7 @@ Builds a Zod `z.object(...)` validator for only the non-`blocks` scalar fields o
 
 ### `blocksSchema()`
 
-Builds a discriminated-union Zod schema (`z.discriminatedUnion('type', ...)`) covering all registered block types in `defineCms()`.
+Builds a discriminated-union array Zod schema (`z.array(z.discriminatedUnion('_type', ...))`) covering all registered block types in `defineCms()`.
 
 #### Returns
 
@@ -203,17 +296,17 @@ Builds a discriminated-union Zod schema (`z.discriminatedUnion('type', ...)`) co
 
 ### `aiBlocksSchema()`
 
-Builds a flat union-struct Zod schema covering all registered block types, formatted for LLM structured-output compatibility (`text({ outputSchema })`). Every block field across all block types is represented as a nullable property alongside a `type` enum.
+Builds a union-free flat object array Zod schema covering all registered block types, formatted for LLM structured-output compatibility (`chat({ outputSchema })`). Every block field across all block types is represented as an optional property alongside a `_type` enum, automatically merging `select`/`multiselect` options and building field-level unions when identically named fields have different types across blocks.
 
 #### Returns
 
-`z.ZodObject<any>`
+`z.ZodTypeAny`
 
 ---
 
 ### `normalizeBlocks(raw)`
 
-Cleans an array of raw LLM-generated block objects (which may include `null` fields from `aiBlocksSchema()`) into valid `Array<Block>` records matching your block specs.
+Reshapes an array of flat LLM-generated block objects (from `aiBlocksSchema()`) into valid `Array<Block>` records matching your block specs, coercing field values and filling defaults.
 
 ```ts
 import { normalizeBlocks } from '@tanstack/cms-core'
@@ -223,7 +316,7 @@ const cleanBlocks = normalizeBlocks(rawAiOutput.blocks)
 
 #### Parameters
 
-- `raw`: `Array<Record<string, unknown>>` — Unnormalized block objects.
+- `raw`: `Array<Record<string, unknown>>` — Unnormalized flat block objects.
 
 #### Returns
 
@@ -233,12 +326,12 @@ const cleanBlocks = normalizeBlocks(rawAiOutput.blocks)
 
 ### `emptyDoc(collection)`
 
-Creates a new `Doc` record populated with sensible default values for every field in `collection`.
+Creates a new `Doc` record populated with default values (`field.defaultValue` or the type default) for every field in `collection`.
 
 ```ts
 import { collections, emptyDoc } from '@tanstack/cms-core'
 
-const draft = emptyDoc(collections().posts)
+const draft = emptyDoc(collections().post)
 ```
 
 #### Parameters
@@ -253,7 +346,7 @@ const draft = emptyDoc(collections().posts)
 
 ### `emptyBlock(type)`
 
-Creates a new `Block` record of the given `type` populated with empty default values for each field in its `BlockType` spec. Throws an error if `type` is not registered.
+Creates a new `Block` record of the given `_type` populated with default values for each field in its `BlockType` spec.
 
 ```ts
 import { emptyBlock } from '@tanstack/cms-core'
@@ -275,7 +368,22 @@ const callout = emptyBlock('callout')
 
 ### `opSchemas`
 
-Read-only array of operation metadata (`Array<OpSchema>`) describing all 8 CMS operations (`list_collections`, `list_documents`, `get_document`, `propose_create`, `propose_update`, `list_pending`, `approve_change`, `reject_change`). Used to register `navigator.modelContext` WebMCP tools in the browser and MCP tools on the server.
+Read-only array of operation metadata (`Array<OpSchema>`) describing all 12 CMS operations:
+
+1. `list_collections` — List the content collections and the fields each one has.
+2. `list_documents` — List documents, optionally filtered by `collection` and/or `locale`.
+3. `read_document` — Read the full contents of one document by `collection` and `id`.
+4. `create_document` — Propose creating a new document (staged for human approval in the review queue).
+5. `update_document` — Propose updating an existing document (staged for human approval in the review queue).
+6. `delete_document` — Propose deleting an existing document (staged for human approval in the review queue).
+7. `unpublish_document` — Propose unpublishing a published document back to draft status (staged for human approval).
+8. `search_documents` — Search and filter documents across one or all collections by text `query`, `locale`, `publishedOnly`, `limit`, and `offset`.
+9. `list_revisions` — List the historical revision tree for a document, ordered newest revision first.
+10. `restore_revision` — Propose restoring a previous revision of a document by revision ID or number (staged for human approval).
+11. `schedule_document` — Propose scheduling a document to publish at an ISO 8601 `publishAt` timestamp, or clear an existing schedule (staged for human approval).
+12. `list_translations` — List all locale variants (canonical document and linked translations) for a document.
+
+Used to register `@tanstack/ai` tools for the Content Agent, HTTP MCP tools on `/api/mcp`, and `navigator.modelContext` WebMCP tools in the browser.
 
 ```ts
 import { opSchemas } from '@tanstack/cms-core'
@@ -291,7 +399,11 @@ for (const op of opSchemas) {
 
 ### `<BlockView />`
 
-Renders a single `Block` using its matching themed view (`hero`, `prose`, `featureGrid`, `callout`, `cta`, `image`) or a generic fallback `<section>` for custom block types.
+Renders a single `Block` on public routes and inside the interactive on-page editor. Resolution order:
+
+1. **Custom `BlockType.component`** — If the block's registered `BlockType` in `defineCms()` defines a custom React `component`, `<BlockView />` renders `<CustomComponent block={block} onSelectField={onSelectField} />`.
+2. **8 Built-in Block Types** — Renders themed views for `'hero'`, `'richText'`, `'image'`, `'cta'`, `'callout'`, `'code'`, `'columns'`, and `'embed'`.
+3. **Schema-driven `GenericBlockView` Fallback** — Any other custom block type without a custom `component` automatically renders a themed `<section>` that inspects `blockType.fields` (rendering images via `MediaImg`, markdown/textarea fields via `ReactMarkdown`, booleans as `Yes`/`No`, and headings/text with click-to-edit support).
 
 ```tsx
 import { BlockView } from '@tanstack/cms-core'
@@ -304,31 +416,32 @@ import { BlockView } from '@tanstack/cms-core'
 
 #### Props
 
-- `block`: `Block` — The block data object to render.
-- `onSelectField?`: `(fieldName: string) => void` — Optional callback invoked when an authenticated editor clicks a specific field inside the block.
+- `block`: `Block` — The block data object to render (keyed on `block._type`).
+- `onSelectField?`: `(fieldName: string) => void` — Optional callback invoked when an authenticated admin clicks a specific field inside the block while holding `Ctrl` or `⌥ Option`.
 
 ---
 
 ### `<InteractivePageContent />`
 
-Renders a block-based page document (`/p/$id`) together with the on-page AI editing floating toolbar, block reordering controls, block-level AI popover, field-level AI popover, and inline AI image studio (when the current user has `canEdit: true`).
+Renders a block-based document (`/p/$id` or custom collection pages) together with the on-page AI editing floating toolbar, block reordering/insertion/deletion controls, block-level AI popover, field-level AI popover, and inline AI image studio (when the current user has `isAdmin: true`).
 
 ```tsx
 import { InteractivePageContent } from '@tanstack/cms-core'
 
-<InteractivePageContent id={pageId} doc={pageDoc} />
+<InteractivePageContent id={pageId} doc={pageDoc} collection="page" />
 ```
 
 #### Props
 
-- `id`: `string` — Document ID in the `pages` collection.
-- `doc`: `Record<string, unknown>` — The loaded page document.
+- `id`: `string` — Document ID in the target collection.
+- `doc`: `Doc` — The loaded document object.
+- `collection?`: `string` — Collection name (defaults to `'page'`).
 
 ---
 
 ### `<InteractivePostContent />`
 
-Renders a scalar/Markdown post document (`/post/$id`) with click-to-edit field selection and an inline AI prompt popover when the current user has `canEdit: true`.
+Renders a scalar/Markdown post document (`/post/$id`) with modifier-assisted (`Ctrl` or `⌥ Option` + click) field selection, inline Markdown editing, and an inline AI prompt bar when the current user has `isAdmin: true`.
 
 ```tsx
 import { InteractivePostContent } from '@tanstack/cms-core'
@@ -338,14 +451,14 @@ import { InteractivePostContent } from '@tanstack/cms-core'
 
 #### Props
 
-- `id`: `string` — Document ID in the `posts` collection.
-- `doc`: `Record<string, unknown>` — The loaded post document.
+- `id`: `string` — Document ID in the `post` collection.
+- `doc`: `Doc` — The loaded post document.
 
 ---
 
 ### `<MarkdownEditor />`
 
-Rich-text and raw Markdown dual-mode editor powered by TipTap (`@tiptap/react`, `StarterKit`, `@tiptap/markdown`, and `Image`).
+Full-featured GitHub-Flavored Markdown editor with formatting toolbar, Write / Split / Preview modes, smart list continuation, and an inline `✨ Ask AI` writing assistant (`editFieldWithAi`).
 
 ```tsx
 import { MarkdownEditor } from '@tanstack/cms-core'
@@ -364,25 +477,31 @@ import { MarkdownEditor } from '@tanstack/cms-core'
 - `onChange`: `(markdown: string) => void` — Called whenever the document changes.
 - `placeholder?`: `string` — Placeholder text when empty.
 - `rows?`: `number` — Minimum editor rows (default `12`).
-- `defaultMode?`: `'write' | 'split' | 'preview'` — Initial editing mode (default `'write'`).
+- `defaultMode?`: `'write' | 'split' | 'preview'` — Initial editing mode (default `'split'`).
+- `label?`: `string` — Field label passed to the inline AI assistant.
+- `fieldName?`: `string` — Field name passed to the inline AI assistant.
+- `contextTitle?`: `string` — Document title for AI context.
+- `enableAi?`: `boolean` — Whether to show the `✨ Ask AI` button (default `true`).
+- `autoFocus?`: `boolean` — Focus the textarea on mount.
+- `compact?`: `boolean` — Use compact toolbar padding.
 
 ---
 
 ### `<MediaImg />`
 
-Renders an `<img>` element that automatically resolves `/api/media/<name>` URLs and handles empty image placeholders gracefully.
+Renders an `<img>` element that automatically resolves `/api/media/<id>` URLs and handles empty image placeholders gracefully.
 
 ```tsx
 import { MediaImg } from '@tanstack/cms-core'
 
-<MediaImg src={String(doc.cover ?? '')} alt={String(doc.title ?? '')} />
+<MediaImg src={String(doc.hero ?? '')} alt={String(doc.title ?? '')} />
 ```
 
 ---
 
 ### `<WebMcpBadge />`
 
-Client component mounted in the root header that registers all `opSchemas` on `navigator.modelContext` (if available in the user's browser) and displays a live status badge (`WebMCP ready (8 tools)` or `WebMCP unavailable`).
+Client component mounted in the root header that registers all 12 `opSchemas` on `navigator.modelContext` (if available in the user's browser) and displays a live status badge (`WebMCP · 12 tools ready`).
 
 ---
 
@@ -404,7 +523,7 @@ import { CmsAuthProvider } from '@tanstack/cms-core'
 
 ### `useCmsAuth()`
 
-Hook returning the active `CmsSession` plus a `setSession` updater for client-side persona switching.
+Hook returning the active `CmsSession` (`{ isAuthenticated, isAdmin, user }`) plus a `setSession` updater for client-side persona switching.
 
 ```tsx
 import { useCmsAuth } from '@tanstack/cms-core'
@@ -414,19 +533,19 @@ const { user, isAuthenticated, isAdmin, setSession } = useCmsAuth()
 
 #### Returns
 
-`CmsSession & { setSession: (session: CmsSession) => void }`
+`CmsSession & { setSession: (next: CmsSession) => void }`
 
 ---
 
 ### `<AuthHeaderSlot />`
 
-Renders the custom `auth.HeaderSlot` component if configured, or the current user badge (`user.name` and `user.role`) if authenticated.
+Renders the configured `auth.HeaderControl` component (if present) in `SiteShell` or `AdminShell`.
 
 ---
 
 ### `createMockAuth(options?)`
 
-Creates a cookie-backed mock `CmsAuthConfig` with an interactive persona switcher (`Admin`, `Editor`, `Signed out`) in the top navigation bar.
+Creates a cookie-backed mock `CmsAuthConfig` with an interactive modal `<dialog>` persona switcher (`Unauthenticated`, `Customer`, `Administrator`) in the header.
 
 ```ts
 import { createMockAuth } from '@tanstack/cms-core'
@@ -437,9 +556,9 @@ const auth = createMockAuth({ defaultRole: 'admin' })
 #### Parameters
 
 - `options?`: `CreateMockAuthOptions`
-  - `defaultRole?`: `'admin' | 'editor' | 'anon'` (default `'admin'`)
-  - `personas?`: `Partial<Record<MockRoleKey, MockPersona>>`
+  - `defaultRole?`: `'unauthenticated' | 'customer' | 'admin'` (default `'admin'`)
   - `cookieName?`: `string` (default `'cms_mock_role'`)
+  - `personas?`: `Array<MockPersona>` (defaults to `DEFAULT_MOCK_PERSONAS`)
 
 #### Returns
 
@@ -449,63 +568,178 @@ const auth = createMockAuth({ defaultRole: 'admin' })
 
 ### `normalizeSession(input)`
 
-Normalizes a partial session object (`Partial<CmsSession> | null | undefined`) into a full `CmsSession` with boolean `canEdit` and `canApprove` flags.
+Normalizes a `CmsSession | CmsUser | null | undefined` into a full `CmsSession` (`{ isAuthenticated, isAdmin, user }`). Also exports `DEFAULT_UNCONFIGURED_SESSION` and `UNAUTHENTICATED_SESSION`.
 
 ---
 
 ## Types
 
-### `CmsConfig`
+### `CmsConfig`, `CmsAiConfig`, `CmsMcpConfig` & `Register`
 
 ```ts
+interface CmsAiConfig {
+  /** Optional factory returning a `@tanstack/ai` text adapter (e.g. OpenAI, Anthropic, Gemini, Ollama). */
+  textAdapter?: () => unknown
+  /** Optional factory returning a `@tanstack/ai` image adapter. */
+  imageAdapter?: () => unknown
+}
+
+interface CmsMcpConfig {
+  /** Optional Bearer token / API key required on `/api/mcp` requests. */
+  apiKey?: string
+  /** If true, `/api/mcp` requires an authenticated admin session or valid Bearer token. */
+  requireAuth?: boolean
+}
+
 interface CmsConfig {
-  siteTitle: string
+  /** Content collections, keyed by name (e.g. `page`, `post`). */
   collections: Record<string, Collection>
-  blocks?: Array<BlockType>
+  /** The block palette available to `blocks` fields. */
+  blockTypes: Array<BlockType>
+  /** Directory for the SQLite store (`cms.db`) + uploaded media (`uploads/`). Defaults to `.data`. */
+  dataDir?: string
+  /** Optional initial content, written on first run when no store exists. */
   seed?: SeedStore
+  /** Optional public-site theme (branding + colors + layout family). */
   theme?: CmsTheme
+  /** Optional pluggable authentication & authorization provider. */
   auth?: CmsAuthConfig
+  /** Optional `@tanstack/ai` text and image adapter configuration. */
+  ai?: CmsAiConfig
+  /** Optional MCP server security configuration. */
+  mcp?: CmsMcpConfig
+}
+
+/** Module augmentation target for end-to-end CMS type registration. */
+interface Register {
+  // Users can augment: cms: typeof cms
 }
 ```
 
-### `Collection`
+### `Collection` & `CollectionHooks`
 
 ```ts
+interface CollectionHooks {
+  beforeChange?: (args: {
+    doc: Doc
+    id: string
+    operation: 'create' | 'update'
+    actor: string
+  }) => Doc | void
+  afterChange?: (args: {
+    doc: Doc
+    id: string
+    operation: 'create' | 'update'
+    actor: string
+  }) => void
+  afterRead?: (args: { doc: Doc; id: string }) => Doc | void
+  beforeDelete?: (args: { id: string; actor: string }) => void
+}
+
 interface Collection {
+  name: string
   label: string
-  slugField: string
+  /** Field used as the row title in lists. */
   titleField: string
-  fields: Record<string, Field>
+  /** Optional field name used for URL slugs (falls back to a field named `slug`). */
+  slugField?: string
+  /** Optional field name used for the block array body (falls back to the first `blocks` field). */
+  blocksField?: string
+  /** Optional field name used for the featured image (falls back to the first `image` field). */
+  imageField?: string
+  /** If true, this collection represents a single global document. */
+  isSingleton?: boolean
+  /** Optional lifecycle hooks triggered on document operations. */
+  hooks?: CollectionHooks
+  fields: Array<Field>
 }
 ```
 
-### `Field` & `FieldType`
+### `Field`, `FieldType` & `FieldOption`
 
 ```ts
-type FieldType = 'string' | 'text' | 'markdown' | 'enum' | 'tags' | 'blocks' | 'image'
+type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'markdown'
+  | 'number'
+  | 'boolean'
+  | 'image'
+  | 'blocks'
+  | 'select'
+  | 'multiselect'
+  | 'relation'
+  | 'date'
+  | 'datetime'
+  | 'json'
+
+type FieldOption = string | { value: string; label: string }
+
+interface NormalizedFieldOption {
+  value: string
+  label: string
+}
 
 interface Field {
-  type: FieldType
+  name: string
   label: string
+  type: FieldType
+  /** Allowed options for `select` and `multiselect` fields. */
+  options?: ReadonlyArray<FieldOption>
+  /** Target collection name for `relation` fields. */
+  collection?: string
+  /** If true on a `relation` field, stores an array of target document IDs. */
+  many?: boolean
+  /** Whether the field is required. When explicitly `false`, scalar fields become optional with a default. */
   required?: boolean
-  options?: Array<string>
-  hint?: string
+  /** Explicit default value for new documents/blocks. */
+  defaultValue?: JsonValue
+  /** Optional description appended to the schema description for forms and AI tools. */
+  description?: string
 }
 ```
 
 ### `BlockType` & `Block`
 
 ```ts
+type Block = { _type: string } & { [key: string]: JsonValue }
+
 interface BlockType {
   type: string
   label: string
-  hint?: string
-  fields: Record<string, Omit<Field, 'type'> & { type: Exclude<FieldType, 'blocks'> }>
+  fields: Array<Field>
+  /** Optional custom React block renderer component. */
+  component?: (props: {
+    block: Block
+    onSelectField?: (fieldName: string) => void
+  }) => unknown
+}
+```
+
+### `SystemMetadata`, `InferFieldValue`, `InferDoc` & `InferBlock`
+
+```ts
+interface SystemMetadata {
+  published?: boolean
+  slug?: string
+  publishAt?: string
+  locale?: string
+  translationOf?: string
+  translations?: Record<string, string>
+  _revision?: number
+  _updatedAt?: string
 }
 
-type Block = {
-  type: string
-  [field: string]: JsonValue
+type InferFieldValue<TField extends Field> = /* maps FieldType to string | number | boolean | Array<string> | Array<Block> | JsonValue */
+
+type InferDoc<TCollection extends Collection> = {
+  [F in TCollection['fields'][number] as F['name']]: InferFieldValue<F>
+} & SystemMetadata
+
+type InferBlock<TBlock extends BlockType> = {
+  _type: TBlock['type']
+} & {
+  [F in TBlock['fields'][number] as F['name']]: InferFieldValue<F>
 }
 ```
 
@@ -514,15 +748,15 @@ type Block = {
 ```ts
 interface CmsUser {
   id: string
-  name: string
+  name?: string
   email?: string
-  avatarUrl?: string
   role?: string
+  isAdmin: boolean
 }
 
 interface CmsSession {
+  isAuthenticated: boolean
+  isAdmin: boolean
   user: CmsUser | null
-  canEdit: boolean
-  canApprove: boolean
 }
 ```

@@ -33,13 +33,44 @@ export const cmsMcp = createMCPServer({
 })
 ```
 
-The route `packages/core/src/routes/api.mcp.ts` mounts `cmsMcp.fetch` on `GET`, `POST`, and `DELETE`:
+The route `packages/core/src/routes/api.mcp.ts` mounts `cmsMcp.fetch` on `GET`, `POST`, and `DELETE`, enforcing optional API-key or admin-session authentication before forwarding the request:
 
 ```typescript
 import { createFileRoute } from '@tanstack/react-router'
+import { getCmsConfig } from '../config'
+import { resolveSession } from '../server/auth'
 import { cmsMcp } from '../server/mcp'
 
-const handle = ({ request }: { request: Request }) => cmsMcp.fetch(request)
+const handle = async ({ request }: { request: Request }) => {
+  const mcpConfig = getCmsConfig().mcp
+  const expectedKey = mcpConfig?.apiKey || process.env.CMS_MCP_API_KEY
+  const requireAuth = Boolean(expectedKey || mcpConfig?.requireAuth)
+
+  if (requireAuth) {
+    const authHeader = request.headers.get('authorization') ?? ''
+    const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
+      ? authHeader.slice(7).trim()
+      : ''
+    const apiKeyHeader = request.headers.get('x-cms-api-key')?.trim() ?? ''
+    const providedKey = bearerToken || apiKeyHeader
+
+    const keyMatched = Boolean(expectedKey && providedKey === expectedKey)
+    if (!keyMatched) {
+      const session = await resolveSession(request)
+      if (!session.isAdmin) {
+        return new Response(
+          JSON.stringify({ error: 'Unauthorized MCP request' }),
+          {
+            status: 401,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        )
+      }
+    }
+  }
+
+  return cmsMcp.fetch(request)
+}
 
 export const Route = createFileRoute('/api/mcp')({
   server: {
@@ -86,26 +117,36 @@ const docs = await localClient.callTool('list_documents', { collection: 'page' }
 
 ## Securing `/api/mcp` in Production
 
-> [!WARNING]
-> In the default local demo, `/api/mcp` has no authentication gate so local MCP clients can connect out of the box. Before exposing a deployment beyond `localhost`, add bearer-token authentication or a `requireAdmin(request)` check in your `/api/mcp` route handler or via `createMCPServer({ auth })`.
-
-Example bearer-token gate on `/api/mcp`:
+`/api/mcp` has built-in authentication controlled via `defineCms({ mcp })` or the `CMS_MCP_API_KEY` environment variable (and exposed programmatically via `verifyMcpAccess(request)` in `@tanstack/cms-core/server`):
 
 ```typescript
-import { createMCPServer } from '@tanstack/ai-mcp/server'
-import { cmsTools } from '@tanstack/cms-core/server'
+import { defineCms } from '@tanstack/cms-core'
 
-export const protectedCmsMcp = createMCPServer({
-  name: 'tanstack-cms',
-  version: '0.1.0',
-  tools: cmsTools('mcp'),
-  auth: {
-    verifyToken: async (token) => {
-      if (token !== process.env.CMS_MCP_TOKEN) return null
-      return { token, clientId: 'mcp-admin', scopes: ['cms:write'] }
-    },
+export const cms = defineCms({
+  collections,
+  blockTypes,
+  mcp: {
+    // Require a Bearer token (`Authorization: Bearer <key>`) or `x-cms-api-key: <key>`
+    // (falls back to process.env.CMS_MCP_API_KEY if omitted):
+    apiKey: process.env.CMS_MCP_API_KEY,
+    // Or require an authenticated administrator session (via `defineCms({ auth })`)
+    // when no API key is provided:
+    requireAuth: true,
   },
 })
+```
+
+When neither `mcp.apiKey`, `mcp.requireAuth`, nor `CMS_MCP_API_KEY` is set, `/api/mcp` defaults to open access so local MCP clients can connect out of the box during development. In production, set `CMS_MCP_API_KEY` (or `mcp: { requireAuth: true }`) so unauthorized requests receive `401 Unauthorized`.
+
+You can also call `verifyMcpAccess(request)` directly in custom server routes or middleware:
+
+```typescript
+import { verifyMcpAccess } from '@tanstack/cms-core/server'
+
+const { allowed, reason } = await verifyMcpAccess(request)
+if (!allowed) {
+  return new Response(JSON.stringify({ error: reason }), { status: 401 })
+}
 ```
 
 ## Next Steps

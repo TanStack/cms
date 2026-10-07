@@ -63,3 +63,4 @@ node .claude/skills/wordpress-to-tanstack-cms/scripts/html-to-markdown.mjs
 - [From Astro Starlight](../migration/from-astro-starlight) - Detailed Starlight conversion guide
 - [From EmDash](../migration/from-emdash) - Detailed EmDash conversion guide
 - [From WordPress](../migration/from-wordpress) - Detailed WordPress WXR conversion guide
+- [From Sanity](../migration/from-sanity) - Detailed Sanity Portable Text & dataset conversion guide

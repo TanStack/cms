@@ -34,7 +34,14 @@ export const Route = createFileRoute('/api/cms')({
         }
         const op = opSchemas.find((o) => o.name === body.op)
         if (!op) return json({ error: `Unknown op: ${body.op}` }, 400)
-        if (op.name === 'create_document' || op.name === 'update_document') {
+        if (
+          op.name === 'create_document' ||
+          op.name === 'update_document' ||
+          op.name === 'delete_document' ||
+          op.name === 'unpublish_document' ||
+          op.name === 'restore_revision' ||
+          op.name === 'schedule_document'
+        ) {
           try {
             await requireAdmin(request)
           } catch (e) {

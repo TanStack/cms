@@ -11,7 +11,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { generateImage } from '@tanstack/ai'
 import { geminiImage } from '@tanstack/ai-gemini'
 import { z } from 'zod'
-import { readImage, saveImage } from './media'
+import { getCmsConfig } from '../config'
+import { deleteMedia, listMedia, readImage, saveImage } from './media'
 import { requireAdmin } from './auth'
 
 // Gemini 3.1 Flash Image — the GA "Nano Banana", supports image-conditioned
@@ -21,6 +22,17 @@ const IMAGE_MODEL = 'gemini-3.1-flash-image'
 function hasKey() {
   return Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY)
 }
+
+export const listUploadedMedia = createServerFn({ method: 'GET' }).handler(() =>
+  listMedia(),
+)
+
+export const deleteUploadedMedia = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({ urlOrId: z.string() }))
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    return { ok: deleteMedia(data.urlOrId) }
+  })
 
 export const uploadImage = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ dataUrl: z.string() }))
@@ -47,12 +59,15 @@ export const aiImage = createServerFn({ method: 'POST' })
   )
   .handler(async ({ data }) => {
     await requireAdmin()
-    if (!hasKey()) {
+    const customAdapter = getCmsConfig().ai?.imageAdapter?.() as
+      | ReturnType<typeof geminiImage>
+      | undefined
+    if (!customAdapter && !hasKey()) {
       throw new Error(
         'Image AI needs a Gemini key. Set GEMINI_API_KEY and restart (see README).',
       )
     }
-    const adapter = geminiImage(IMAGE_MODEL)
+    const adapter = customAdapter ?? geminiImage(IMAGE_MODEL)
 
     const existing = data.src ? readImage(data.src) : null
     const prompt = existing

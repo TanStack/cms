@@ -87,7 +87,15 @@ function useEditModifierHeld(enabled: boolean): boolean {
 /* 1. INTERACTIVE PAGE EDITOR (used on `/p/$id` and Docs `/` home)            */
 /* ========================================================================== */
 
-export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
+export function InteractivePageContent({
+  id,
+  doc,
+  collection = 'page',
+}: {
+  id: string
+  doc: Doc
+  collection?: string
+}) {
   const { isAdmin } = useCmsAuth()
   const router = useRouter()
 
@@ -151,7 +159,7 @@ export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
     try {
       await saveDoc({
         data: {
-          collection: 'page',
+          collection,
           id,
           doc: { ...doc, title: nextTitle, blocks: activeBlocks },
         },
@@ -173,7 +181,13 @@ export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
       const nextBlocks = activeBlocks.map((b, i) =>
         i === index ? updatedBlock : b,
       )
-      await savePageBlocks({ data: { id, blocks: nextBlocks } })
+      await savePageBlocks({
+        data: { id, collection, blocks: nextBlocks } as {
+          id: string
+          collection?: string
+          blocks: Array<Block>
+        },
+      })
       setProposedBlocks(null)
       setBlockDraft(updatedBlock)
       await router.invalidate()
@@ -191,7 +205,13 @@ export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
     setBusy('save')
     setError(null)
     try {
-      await savePageBlocks({ data: { id, blocks: nextBlocks } })
+      await savePageBlocks({
+        data: { id, collection, blocks: nextBlocks } as {
+          id: string
+          collection?: string
+          blocks: Array<Block>
+        },
+      })
       setProposedBlocks(null)
       setSelected(nextSelected)
       await router.invalidate()
@@ -263,7 +283,11 @@ export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
         setBlockDraft(updated)
       } else {
         const { blocks: next } = await editPageBlocks({
-          data: { id, instruction: prompt },
+          data: { id, collection, instruction: prompt } as {
+            id: string
+            collection?: string
+            instruction: string
+          },
         })
         setProposedBlocks(next)
       }
@@ -282,7 +306,7 @@ export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
     try {
       await saveDoc({
         data: {
-          collection: 'page',
+          collection,
           id,
           doc: {
             ...doc,
@@ -350,7 +374,7 @@ export function InteractivePageContent({ id, doc }: { id: string; doc: Doc }) {
           <div className="flex items-center gap-3">
             <Link
               to="/edit/$collection/$id"
-              params={{ collection: 'page', id }}
+              params={{ collection, id }}
               className="hover:underline"
             >
               Open in admin →
@@ -994,7 +1018,7 @@ function SelectedBlockEditor({
         /* Generic fallback for any custom block type */
         <div className="space-y-3">
           {bt?.fields.map((f) =>
-            f.type === 'textarea' ? (
+            f.type === 'textarea' || (f.type as string) === 'markdown' ? (
               <div key={f.name}>
                 <span className="mb-1 block text-xs font-medium text-neutral-700">
                   {f.label}

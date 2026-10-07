@@ -43,6 +43,29 @@ const blockTypes: Array<BlockType> = [
       { name: 'href', label: 'Button link', type: 'text' },
     ],
   },
+  {
+    type: 'callout',
+    label: 'Callout',
+    fields: [
+      {
+        name: 'tone',
+        label: 'Tone',
+        type: 'select',
+        options: ['note', 'tip', 'important', 'warning', 'caution'],
+      },
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'markdown', label: 'Body (markdown)', type: 'textarea' },
+    ],
+  },
+  {
+    type: 'code',
+    label: 'Code block',
+    fields: [
+      { name: 'language', label: 'Language', type: 'text' },
+      { name: 'filename', label: 'Filename', type: 'text' },
+      { name: 'code', label: 'Code', type: 'textarea' },
+    ],
+  },
 ]
 
 const collections: Record<string, Collection> = {
@@ -65,6 +88,26 @@ const collections: Record<string, Collection> = {
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'author', label: 'Author', type: 'text' },
+      {
+        name: 'category',
+        label: 'Category',
+        type: 'select',
+        options: ['announcement', 'tutorial', 'architecture', 'release'],
+      },
+      {
+        name: 'tags',
+        label: 'Tags',
+        type: 'multiselect',
+        options: ['tanstack', 'sqlite', 'mcp', 'ai', 'migrations'],
+      },
+      { name: 'publishedDate', label: 'Published date', type: 'date' },
+      {
+        name: 'relatedPosts',
+        label: 'Related posts',
+        type: 'relation',
+        collection: 'post',
+        many: true,
+      },
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
       { name: 'body', label: 'Body', type: 'textarea' },
       { name: 'published', label: 'Published', type: 'boolean' },
@@ -72,7 +115,7 @@ const collections: Record<string, Collection> = {
   },
 }
 
-/** Content written on first run when `.data/cms.json` does not yet exist. */
+/** Content written on first run when `.data/cms.db` does not yet exist. */
 const seed: SeedStore = {
   documents: {
     page: {
@@ -112,6 +155,10 @@ const seed: SeedStore = {
       'hello-world': {
         title: 'Hello world',
         author: 'Jane',
+        category: 'announcement',
+        tags: ['tanstack', 'sqlite', 'mcp'],
+        publishedDate: '2026-10-07',
+        relatedPosts: [],
         excerpt: 'Our first post.',
         body: 'There is not much here yet.',
         published: true,

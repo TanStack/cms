@@ -9,7 +9,15 @@
 
 // Config seam — how an app injects its content model.
 export { defineCms, getCmsConfig } from './config'
-export type { CmsConfig, SeedStore, CmsTheme, CmsVariant } from './config'
+export type {
+  CmsConfig,
+  SeedStore,
+  CmsTheme,
+  CmsVariant,
+  CmsAiConfig,
+  CmsMcpConfig,
+  Register,
+} from './config'
 
 // Theme resolution (semantic design tokens + CSS-var generation).
 export { getTheme, themeCss, DEFAULT_TOKENS } from './lib/theme'
@@ -23,16 +31,27 @@ export {
   blocksSchema,
   aiBlocksSchema,
   normalizeBlocks,
+  normalizeFieldOptions,
   schemaFor,
   scalarSchemaFor,
   emptyDoc,
   emptyBlock,
+  getBlocksField,
+  getImageField,
+  getSlugField,
 } from './schema'
 export type {
   FieldType,
+  FieldOption,
+  NormalizedFieldOption,
   Field,
   BlockType,
   Collection,
+  CollectionHooks,
+  SystemMetadata,
+  InferFieldValue,
+  InferDoc,
+  InferBlock,
   Block,
   Doc,
   JsonValue,

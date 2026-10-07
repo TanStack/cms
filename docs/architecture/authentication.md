@@ -131,22 +131,31 @@ export function AdminBadge() {
 
 ## Enforcing Authorization on the Server
 
-`@tanstack/cms-core/server` exports three server-side session helpers (`packages/core/src/server/auth.ts`):
+`@tanstack/cms-core/server` exports five server-side session and access helpers (`packages/core/src/server/auth.ts`):
 
 - **`resolveSession(request?)`** — Calls `auth.getUser({ request })` (using TanStack Start's `getRequest()` if `request` is omitted) and returns a normalized `Promise<CmsSession>`.
 - **`requireAuthenticated(request?)`** — Resolves the session and throws `Error('Unauthorized: authentication required.')` if `!session.isAuthenticated`.
 - **`requireAdmin(request?)`** — Resolves the session and throws `Error('Forbidden: administrator access required.')` if `!session.isAdmin`.
+- **`requireEditor(request?)`** — Resolves the session and allows administrators (`session.isAdmin`) or users whose `session.user?.role` is `'editor'` or `'author'`, throwing `Error('Forbidden: editor or administrator access required.')` otherwise.
+- **`verifyMcpAccess(request)`** — Verifies whether an incoming HTTP MCP request is authorized based on `defineCms({ mcp: { apiKey, requireAuth } })` or `process.env.CMS_MCP_API_KEY`. Accepts a matching `Authorization: Bearer <key>` or `x-cms-api-key: <key>` header, or an authenticated admin session when `requireAuth: true`, returning `Promise<{ allowed: boolean; reason?: string }>`.
 
 Every mutating or AI-invoking server function in `@tanstack/cms-core/server` enforces `await requireAdmin()`:
 
-- `saveDoc`, `proposeEdit`
+- `saveDoc`, `createDoc`, `deleteDoc`, `restoreDocRevision`, `proposeEdit`
 - `approveChange`, `rejectChange`
 - `agentChat`
 - `editPageBlocks`, `editBlockWithAi`, `editFieldWithAi`, `savePageBlocks`
-- `uploadImage`, `aiImage`
-- `POST /api/cms` (when `op` is `'create_document'` or `'update_document'`)
+- `uploadImage`, `aiImage`, `deleteUploadedMedia`
+- `POST /api/cms` (when `op` is `'create_document'`, `'update_document'`, `'delete_document'`, `'unpublish_document'`, `'restore_revision'`, or `'schedule_document'`)
 
 Additionally, `AdminShell` checks `isAdmin` on `/content`, `/edit/$collection/$id`, `/agent`, and `/review` and renders an **Administrator access required** screen when a guest or non-admin customer visits an admin URL.
+
+### Draft Isolation on Public Routes
+
+Unpublished drafts (`published: false`) are automatically isolated from unauthenticated visitors and non-admin customers across all public routes:
+
+- **`listPublicDocs()`** — Server function used by public loaders (`/` and navigation shells). Returns all documents when `session.isAdmin` is `true`, but filters out any document where `!doc.published` for guests and non-admin users.
+- **`/p/$id` and `/post/$id`** — Public page and post routes resolve documents by ID or `slug` and check `doc.published`. If a document is an unpublished draft and the current visitor is not an administrator (`!isAdmin`), the route hides the draft content and renders a not-found state instead of leaking unpublished copy.
 
 ## Next Steps
 

@@ -59,6 +59,22 @@ export interface CmsTheme {
   fontLinks?: Array<string>
 }
 
+/** Optional pluggable AI adapter factories for `@tanstack/ai`. */
+export interface CmsAiConfig {
+  /** Optional factory returning a `@tanstack/ai` text adapter (e.g. OpenAI, Anthropic, Gemini, Ollama). */
+  textAdapter?: () => unknown
+  /** Optional factory returning a `@tanstack/ai` image adapter. */
+  imageAdapter?: () => unknown
+}
+
+/** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */
+export interface CmsMcpConfig {
+  /** Optional Bearer token / API key required on `/api/mcp` requests. */
+  apiKey?: string
+  /** If true, `/api/mcp` requires an authenticated admin session or valid Bearer token. */
+  requireAuth?: boolean
+}
+
 export interface CmsConfig {
   /** Content collections, keyed by name (e.g. `page`, `post`). */
   collections: Record<string, Collection>
@@ -78,12 +94,23 @@ export interface CmsConfig {
    * Google OAuth, Clerk, or `createMockAuth()` for demos).
    */
   auth?: CmsAuthConfig
+  /** Optional `@tanstack/ai` text and image adapter configuration. */
+  ai?: CmsAiConfig
+  /** Optional MCP server security configuration. */
+  mcp?: CmsMcpConfig
+}
+
+/** Module augmentation target for end-to-end CMS type registration. */
+export interface Register {
+  // Users can augment: cms: typeof cms
 }
 
 let current: CmsConfig | null = null
 
 /** Register the CMS content model. Call once, at app startup. */
-export function defineCms(config: CmsConfig): CmsConfig {
+export function defineCms<const TConfig extends CmsConfig>(
+  config: TConfig,
+): TConfig {
   current = config
   return config
 }

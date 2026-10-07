@@ -194,7 +194,9 @@ function DefaultHome({ store }: { store: Store }) {
       <div className="space-y-8">
         {Object.values(collections()).map((collection) => {
           const docs = store[collection.name] ?? {}
-          const isPage = collection.name === 'page'
+          const hasBlocks =
+            collection.name === 'page' ||
+            collection.fields.some((f) => f.type === 'blocks')
           return (
             <section key={collection.name}>
               <h2
@@ -213,7 +215,7 @@ function DefaultHome({ store }: { store: Store }) {
                 {Object.entries(docs)
                   .filter(([, d]) => d.published)
                   .map(([id, doc]) =>
-                    isPage ? (
+                    hasBlocks ? (
                       <Row key={id} to="/p/$id" id={id} doc={doc} />
                     ) : (
                       <Row key={id} to="/post/$id" id={id} doc={doc} />

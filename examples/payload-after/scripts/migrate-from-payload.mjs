@@ -16,67 +16,7 @@ import { dirname, join } from 'node:path'
 const SRC = process.argv[2] || 'http://localhost:3010'
 const here = dirname(fileURLToPath(import.meta.url))
 
-// --- Lexical → Markdown ----------------------------------------------------
-// The known-hard surface. Payload stores rich text as a Lexical editor state
-// (root → block nodes → inline nodes); the core's richText block stores a
-// markdown string. We walk the tree and emit markdown, covering the node and
-// format types this content model uses. Anything unrecognized degrades to its
-// text content (noted in the gap report) rather than being dropped.
-
-const FORMAT = { bold: 1, italic: 2, strikethrough: 4, code: 16 }
-
-function inline(nodes = []) {
-  return nodes
-    .map((n) => {
-      if (n.type === 'linebreak') return '\n'
-      if (n.type === 'link') {
-        const url = n.fields?.url ?? n.url ?? '#'
-        return `[${inline(n.children)}](${url})`
-      }
-      if (n.type === 'text') {
-        let t = n.text ?? ''
-        const f = n.format ?? 0
-        if (f & FORMAT.code) t = `\`${t}\``
-        if (f & FORMAT.bold) t = `**${t}**`
-        if (f & FORMAT.italic) t = `*${t}*`
-        if (f & FORMAT.strikethrough) t = `~~${t}~~`
-        return t
-      }
-      // Unknown inline node: fall back to its text children.
-      return inline(n.children)
-    })
-    .join('')
-}
-
-function block(node, out) {
-  switch (node.type) {
-    case 'heading': {
-      const level = Number(String(node.tag).replace('h', '')) || 1
-      out.push(`${'#'.repeat(level)} ${inline(node.children)}`)
-      break
-    }
-    case 'quote':
-      out.push(`> ${inline(node.children)}`)
-      break
-    case 'list': {
-      const ordered = node.listType === 'number'
-      node.children?.forEach((li, i) => {
-        out.push(`${ordered ? `${i + 1}.` : '-'} ${inline(li.children)}`)
-      })
-      break
-    }
-    case 'paragraph':
-    default:
-      out.push(inline(node.children))
-  }
-}
-
-function lexicalToMarkdown(state) {
-  if (!state?.root?.children) return ''
-  const out = []
-  for (const node of state.root.children) block(node, out)
-  return out.join('\n\n').trim()
-}
+import { lexicalToBlocks, lexicalToMarkdown } from './lexical-to-markdown.mjs'
 
 // --- Block & field mapping -------------------------------------------------
 // Payload layout block (discriminated by `blockType`) → core block (`_type`).

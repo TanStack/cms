@@ -16,11 +16,23 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { getCmsConfig } from '../config'
+
+export interface MediaItem {
+  id: string
+  url: string
+  filename: string
+  ext: string
+  mime: string
+  sizeBytes: number
+  createdAt: string
+}
 
 /** Uploads live under `<dataDir>/uploads` (dataDir defaulting to `./.data`). */
 function uploadDir(): string {
@@ -78,4 +90,55 @@ export function readImage(
   if (!existsSync(path)) return null
   const ext = match.split('.').pop()?.toLowerCase() ?? 'png'
   return { bytes: readFileSync(path), mime: MIME_BY_EXT[ext] ?? 'image/png' }
+}
+
+/** List all uploaded media files in `<dataDir>/uploads`, sorted newest first. */
+export function listMedia(): Array<MediaItem> {
+  const dir = uploadDir()
+  if (!existsSync(dir)) return []
+  const items: Array<MediaItem & { mtimeMs: number }> = []
+  for (const filename of readdirSync(dir)) {
+    const dotIdx = filename.lastIndexOf('.')
+    if (dotIdx <= 0) continue
+    const id = filename.slice(0, dotIdx)
+    const ext = filename.slice(dotIdx + 1).toLowerCase()
+    if (!/^[a-f0-9-]+$/i.test(id)) continue
+    const fullPath = join(dir, filename)
+    try {
+      const stat = statSync(fullPath)
+      if (!stat.isFile()) continue
+      items.push({
+        id,
+        url: `/api/media/${id}`,
+        filename,
+        ext,
+        mime: MIME_BY_EXT[ext] ?? 'image/png',
+        sizeBytes: stat.size,
+        createdAt: stat.mtime.toISOString(),
+        mtimeMs: stat.mtimeMs,
+      })
+    } catch {
+      // ignore unreadable/race deleted files
+    }
+  }
+  items.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  return items.map(({ mtimeMs: _m, ...rest }) => rest)
+}
+
+/** Safely delete a media file by URL or bare UUID. */
+export function deleteMedia(urlOrId: string): boolean {
+  const id = urlOrId.replace(/^\/api\/media\//, '').replace(/\.[a-z]+$/, '')
+  if (!/^[a-f0-9-]+$/i.test(id)) return false
+  const dir = uploadDir()
+  if (!existsSync(dir)) return false
+  const match = readdirSync(dir).find((f) => f.startsWith(`${id}.`))
+  if (!match) return false
+  const path = join(dir, match)
+  if (!existsSync(path)) return false
+  try {
+    unlinkSync(path)
+    return true
+  } catch {
+    return false
+  }
 }

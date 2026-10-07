@@ -38,7 +38,43 @@ export const listDocs = createServerFn({ method: 'GET' }).handler(
   () => store.getStore().documents,
 )
 
+export const listPublicDocs = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const session = await resolveSession()
+    if (session.isAdmin) return store.getStore().documents
+    const all = store.getStore().documents
+    const filtered: Record<string, Record<string, Doc>> = {}
+    for (const [col, docs] of Object.entries(all)) {
+      filtered[col] = {}
+      for (const [id, doc] of Object.entries(docs)) {
+        if (doc.published) filtered[col][id] = doc
+      }
+    }
+    return filtered
+  },
+)
+
 const docRef = z.object({ collection: z.string(), id: z.string() })
+
+export const getDocEditorMeta = createServerFn({ method: 'GET' })
+  .inputValidator(docRef)
+  .handler(({ data }) => ({
+    revisions: store.listRevisions(data.collection, data.id),
+    translations: store.listTranslations(data.collection, data.id),
+  }))
+
+export const restoreDocRevision = createServerFn({ method: 'POST' })
+  .inputValidator(docRef.extend({ revisionId: z.string() }))
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    const doc = store.restoreRevision(
+      data.collection,
+      data.id,
+      data.revisionId,
+      { actor: 'human', stage: false },
+    )
+    return { ok: true, doc }
+  })
 
 export const saveDoc = createServerFn({ method: 'POST' })
   .inputValidator(docRef.extend({ doc: z.record(z.string(), z.unknown()) }))
@@ -50,7 +86,60 @@ export const saveDoc = createServerFn({ method: 'POST' })
     return { ok: true }
   })
 
+export const createDoc = createServerFn({ method: 'POST' })
+  .inputValidator(
+    docRef.extend({
+      doc: z.record(z.string(), z.unknown()).optional(),
+    }),
+  )
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    const collection = getCmsConfig().collections[data.collection]
+    if (!collection) throw new Error(`Unknown collection: ${data.collection}`)
+    const existing = store.readDocument(data.collection, data.id)
+    if (existing) {
+      throw new Error(
+        `Document "${data.id}" already exists in ${data.collection}.`,
+      )
+    }
+    const initial = {
+      ...emptyDoc(collection),
+      ...(data.doc ?? {}),
+    }
+    const committed = store.commitDocument(data.collection, data.id, initial, {
+      actor: 'human',
+      summary: 'Created document',
+    })
+    return { ok: true, doc: committed }
+  })
+
+export const deleteDoc = createServerFn({ method: 'POST' })
+  .inputValidator(docRef)
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    const s = store as {
+      deleteDocument?: (
+        col: string,
+        id: string,
+        opts: { actor: 'human'; stage: boolean },
+      ) => unknown
+    }
+    if (typeof s.deleteDocument === 'function') {
+      s.deleteDocument(data.collection, data.id, {
+        actor: 'human',
+        stage: false,
+      })
+    }
+    return { ok: true }
+  })
+
 function textAdapter(model: 'claude-sonnet-4-6'): AnyTextAdapter | null {
+  const custom = (
+    getCmsConfig() as {
+      ai?: { textAdapter?: () => AnyTextAdapter | null }
+    }
+  ).ai?.textAdapter?.()
+  if (custom) return custom
   if (!process.env.ANTHROPIC_API_KEY) return null
   // oxlint-disable-next-line eslint-js/no-restricted-syntax -- widen concrete Anthropic adapter to AnyTextAdapter
   return anthropicText(model) as unknown as AnyTextAdapter
@@ -125,12 +214,19 @@ export const rejectChange = createServerFn({ method: 'POST' })
 
 // --- Conversational content agent ------------------------------------------
 
+function fieldDescriptionSuffix(field: { description?: string }): string {
+  return field.description ? ` (${field.description})` : ''
+}
+
 function collectionsBrief(): string {
   return Object.values(getCmsConfig().collections)
     .map(
       (c) =>
         `- ${c.name} ("${c.label}"): fields ${c.fields
-          .map((f) => `${f.name}:${f.type}`)
+          .map(
+            (f) =>
+              `${f.name}:${f.type}${fieldDescriptionSuffix(f as { description?: string })}`,
+          )
           .join(', ')}`,
     )
     .join('\n')
@@ -141,7 +237,10 @@ function blocksBrief(): string {
     .map(
       (b) =>
         `  - { "_type": "${b.type}", ${b.fields
-          .map((f) => `"${f.name}": <${f.type}>`)
+          .map(
+            (f) =>
+              `"${f.name}": <${f.type}${fieldDescriptionSuffix(f as { description?: string })}>`,
+          )
           .join(', ')} }`,
     )
     .join('\n')
@@ -201,19 +300,29 @@ const onPageSystem = () =>
   `instruction, return the COMPLETE updated blocks array. Keep blocks the ` +
   `instruction doesn't touch unchanged, preserve their order unless asked, and ` +
   `write real copy. Available block types:\n` +
-  `${blockTypes()
-    .map(
-      (b) =>
-        `  - { "_type": "${b.type}", ${b.fields
-          .map((f) => `"${f.name}": <${f.type}>`)
-          .join(', ')} }`,
-    )
-    .join('\n')}\n` +
+  `${blocksBrief()}\n` +
   `Image fields are URLs — leave them as given, don't invent them.`
+
+function resolveBlocksField(
+  collectionName: string,
+  explicitField?: string,
+): string {
+  if (explicitField) return explicitField
+  const col = getCmsConfig().collections[collectionName]
+  const found = col?.fields.find((f) => f.type === 'blocks')
+  return found?.name ?? 'blocks'
+}
 
 /** Propose a new blocks array for a page. Returns blocks; the page previews them. */
 export const editPageBlocks = createServerFn({ method: 'POST' })
-  .inputValidator(z.object({ id: z.string(), instruction: z.string().min(1) }))
+  .inputValidator(
+    z.object({
+      id: z.string(),
+      collection: z.string().optional(),
+      blocksField: z.string().optional(),
+      instruction: z.string().min(1),
+    }),
+  )
   .handler(async ({ data }) => {
     await requireAdmin()
     const adapter = textAdapter('claude-sonnet-4-6')
@@ -222,9 +331,12 @@ export const editPageBlocks = createServerFn({ method: 'POST' })
         'On-page agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
       )
     }
-    const doc = store.readDocument('page', data.id)
-    if (!doc) throw new Error(`No page with id "${data.id}".`)
-    const current = Array.isArray(doc.blocks) ? doc.blocks : []
+    const colName = data.collection ?? 'page'
+    const blocksFieldName = resolveBlocksField(colName, data.blocksField)
+    const doc = store.readDocument(colName, data.id)
+    if (!doc) throw new Error(`No ${colName} with id "${data.id}".`)
+    const rawBlocks = doc[blocksFieldName]
+    const current = Array.isArray(rawBlocks) ? rawBlocks : []
 
     const result = await chat({
       adapter,
@@ -268,6 +380,8 @@ export const editBlockWithAi = createServerFn({ method: 'POST' })
       if (f.type === 'number') shape[f.name] = z.number().describe(f.label)
       else if (f.type === 'boolean')
         shape[f.name] = z.boolean().describe(f.label)
+      else if (f.type === 'multiselect' || (f.type === 'relation' && f.many))
+        shape[f.name] = z.array(z.string()).describe(f.label)
       else shape[f.name] = z.string().describe(f.label)
     }
 
@@ -307,7 +421,7 @@ export const editFieldWithAi = createServerFn({ method: 'POST' })
     z.object({
       fieldName: z.string(),
       fieldLabel: z.string(),
-      fieldType: z.enum(['text', 'textarea']),
+      fieldType: z.enum(['text', 'textarea', 'markdown']),
       currentValue: z.string(),
       instruction: z.string().min(1),
       contextTitle: z.string().optional(),
@@ -322,6 +436,7 @@ export const editFieldWithAi = createServerFn({ method: 'POST' })
       )
     }
     const isMarkdown =
+      data.fieldType === 'markdown' ||
       data.fieldType === 'textarea' ||
       data.fieldName === 'markdown' ||
       data.fieldName === 'body'
@@ -358,13 +473,20 @@ export const savePageBlocks = createServerFn({ method: 'POST' })
   .inputValidator(
     z.object({
       id: z.string(),
+      collection: z.string().optional(),
+      blocksField: z.string().optional(),
       blocks: z.array(z.record(z.string(), z.unknown())),
     }),
   )
   .handler(async ({ data }) => {
     await requireAdmin()
-    const doc = store.readDocument('page', data.id)
-    if (!doc) throw new Error(`No page with id "${data.id}".`)
-    store.commitDocument('page', data.id, { ...doc, blocks: data.blocks })
+    const colName = data.collection ?? 'page'
+    const blocksFieldName = resolveBlocksField(colName, data.blocksField)
+    const doc = store.readDocument(colName, data.id)
+    if (!doc) throw new Error(`No ${colName} with id "${data.id}".`)
+    store.commitDocument(colName, data.id, {
+      ...doc,
+      [blocksFieldName]: data.blocks,
+    })
     return { ok: true }
   })

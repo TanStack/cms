@@ -50,49 +50,76 @@ function ReviewPage() {
           </p>
         ) : (
           <ul className="space-y-4">
-            {pending.map((p) => (
-              <li
-                key={p.id}
-                className="rounded-lg border border-indigo-200 bg-white p-4"
-              >
-                <div className="mb-3 flex items-center justify-between">
-                  <div className="text-sm">
-                    <span className="rounded bg-indigo-100 px-2 py-0.5 text-xs font-medium uppercase text-indigo-700">
-                      {p.type}
-                    </span>{' '}
-                    <span className="font-semibold">
-                      {collections()[p.collection]?.label ?? p.collection}
-                    </span>{' '}
-                    / {p.docId}
+            {pending.map((p) => {
+              const isDelete = (p.type as string) === 'delete'
+              const isCreate = (p.type as string) === 'create'
+              const collectionLabel =
+                collections()[p.collection]?.label ?? p.collection
+              return (
+                <li
+                  key={p.id}
+                  className={`rounded-lg border bg-white p-4 ${
+                    isDelete ? 'border-red-200' : 'border-indigo-200'
+                  }`}
+                >
+                  <div className="mb-3 flex items-center justify-between">
+                    <div className="text-sm">
+                      <span
+                        className={`rounded px-2 py-0.5 text-xs font-medium uppercase ${
+                          isDelete
+                            ? 'bg-red-100 text-red-700'
+                            : isCreate
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : 'bg-indigo-100 text-indigo-700'
+                        }`}
+                      >
+                        {p.type}
+                      </span>{' '}
+                      <span className="font-semibold">{collectionLabel}</span> /{' '}
+                      {p.docId}
+                    </div>
+                    <div className="text-xs text-neutral-400">
+                      {ACTOR_LABELS[p.actor] ?? p.actor}
+                    </div>
                   </div>
-                  <div className="text-xs text-neutral-400">
-                    {ACTOR_LABELS[p.actor] ?? p.actor}
+                  {isDelete && (
+                    <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
+                      Approving this change will permanently delete{' '}
+                      <span className="font-semibold">
+                        {collectionLabel}/{p.docId}
+                      </span>
+                      . The fields below will be removed:
+                    </div>
+                  )}
+                  {p.instruction && (
+                    <p className="mb-3 text-xs italic text-neutral-500">
+                      “{p.instruction}”
+                    </p>
+                  )}
+                  <PendingDiff pending={p} />
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      onClick={() => act(p.id, 'approve')}
+                      disabled={busy === p.id}
+                      className={`rounded-md px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
+                        isDelete
+                          ? 'bg-red-600 hover:bg-red-700'
+                          : 'bg-green-600 hover:bg-green-700'
+                      }`}
+                    >
+                      {isDelete ? 'Approve & delete' : 'Approve & publish'}
+                    </button>
+                    <button
+                      onClick={() => act(p.id, 'reject')}
+                      disabled={busy === p.id}
+                      className="rounded-md bg-white px-4 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 disabled:opacity-40"
+                    >
+                      Reject
+                    </button>
                   </div>
-                </div>
-                {p.instruction && (
-                  <p className="mb-3 text-xs italic text-neutral-500">
-                    “{p.instruction}”
-                  </p>
-                )}
-                <PendingDiff pending={p} />
-                <div className="mt-3 flex gap-2">
-                  <button
-                    onClick={() => act(p.id, 'approve')}
-                    disabled={busy === p.id}
-                    className="rounded-md bg-green-600 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-                  >
-                    Approve &amp; publish
-                  </button>
-                  <button
-                    onClick={() => act(p.id, 'reject')}
-                    disabled={busy === p.id}
-                    className="rounded-md bg-white px-4 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 disabled:opacity-40"
-                  >
-                    Reject
-                  </button>
-                </div>
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         )}
 
@@ -102,29 +129,46 @@ function ReviewPage() {
               Audit trail
             </h3>
             <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 bg-white text-xs">
-              {audit.map((a) => (
-                <li
-                  key={a.id}
-                  className="flex items-center justify-between px-4 py-2"
-                >
-                  <span>
-                    <span
-                      className={
-                        a.decision === 'approved'
-                          ? 'font-medium text-green-700'
-                          : 'font-medium text-neutral-400'
-                      }
-                    >
-                      {a.decision}
-                    </span>{' '}
-                    {a.type} {a.collection}/{a.docId}
-                  </span>
-                  <span className="text-neutral-400">
-                    {ACTOR_LABELS[a.actor] ?? a.actor} ·{' '}
-                    {new Date(a.at).toLocaleTimeString()}
-                  </span>
-                </li>
-              ))}
+              {audit.map((a) => {
+                const isDelete = (a.type as string) === 'delete'
+                const isCreate = (a.type as string) === 'create'
+                return (
+                  <li
+                    key={a.id}
+                    className="flex items-center justify-between px-4 py-2"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <span
+                        className={
+                          a.decision === 'approved'
+                            ? 'font-medium text-green-700'
+                            : 'font-medium text-neutral-400'
+                        }
+                      >
+                        {a.decision}
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
+                          isDelete
+                            ? 'bg-red-100 text-red-700'
+                            : isCreate
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-indigo-50 text-indigo-700'
+                        }`}
+                      >
+                        {a.type}
+                      </span>
+                      <span>
+                        {a.collection}/{a.docId}
+                      </span>
+                    </span>
+                    <span className="text-neutral-400">
+                      {ACTOR_LABELS[a.actor] ?? a.actor} ·{' '}
+                      {new Date(a.at).toLocaleTimeString()}
+                    </span>
+                  </li>
+                )
+              })}
             </ul>
           </div>
         )}
@@ -135,18 +179,65 @@ function ReviewPage() {
 
 function PendingDiff({ pending }: { pending: Pending }) {
   const collection = collections()[pending.collection]
-  const fields = collection?.fields ?? []
-  const changed = fields.filter(
-    (f) =>
-      JSON.stringify(pending.before?.[f.name]) !==
-      JSON.stringify(pending.after[f.name]),
-  )
+  const fields = [
+    ...(collection?.fields ?? []),
+    {
+      name: 'publishAt',
+      label: 'Scheduled publish',
+      type: 'datetime' as const,
+    },
+    { name: 'locale', label: 'Locale', type: 'text' as const },
+  ]
+  const isDelete = (pending.type as string) === 'delete'
+  const beforeDoc = pending.before ?? null
+  const afterDoc = (pending.after as Record<string, unknown> | null) ?? {}
+
   const scalar = (v: unknown) =>
     v === '' || v == null
       ? '∅'
-      : typeof v === 'object'
-        ? '(updated)'
-        : String(v)
+      : Array.isArray(v)
+        ? v.length === 0
+          ? '∅'
+          : v.join(', ')
+        : typeof v === 'object'
+          ? JSON.stringify(v)
+          : String(v)
+
+  if (isDelete) {
+    const removedFields = fields.filter((f) => {
+      const val = beforeDoc?.[f.name]
+      if (val === undefined || val === null || val === '') return false
+      if (Array.isArray(val) && val.length === 0) return false
+      return true
+    })
+    return (
+      <ul className="space-y-2 text-xs">
+        {removedFields.map((f) => (
+          <li key={f.name}>
+            <div className="font-medium text-neutral-700">{f.label}</div>
+            {f.type === 'blocks' || f.type === 'image' ? (
+              <div className="text-red-700 line-through">
+                {f.type === 'blocks'
+                  ? `${Array.isArray(beforeDoc?.[f.name]) ? (beforeDoc[f.name] as Array<unknown>).length : 0} block(s)`
+                  : String(beforeDoc?.[f.name] ?? '(image removed)')}
+              </div>
+            ) : (
+              <div className="text-red-700 line-through">
+                {scalar(beforeDoc?.[f.name])}
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  const changed = fields.filter(
+    (f) =>
+      JSON.stringify(beforeDoc?.[f.name] ?? '') !==
+      JSON.stringify(afterDoc[f.name] ?? ''),
+  )
+
   return (
     <ul className="space-y-2 text-xs">
       {changed.map((f) => (
@@ -155,19 +246,17 @@ function PendingDiff({ pending }: { pending: Pending }) {
           {f.type === 'blocks' || f.type === 'image' ? (
             <div className="text-green-700">
               {f.type === 'blocks'
-                ? `${Array.isArray(pending.after[f.name]) ? (pending.after[f.name] as Array<unknown>).length : 0} block(s)`
+                ? `${Array.isArray(afterDoc[f.name]) ? (afterDoc[f.name] as Array<unknown>).length : 0} block(s)`
                 : '(image updated)'}
             </div>
           ) : (
             <>
-              {pending.before && (
+              {beforeDoc && (
                 <div className="text-red-700 line-through">
-                  {scalar(pending.before[f.name])}
+                  {scalar(beforeDoc[f.name])}
                 </div>
               )}
-              <div className="text-green-700">
-                {scalar(pending.after[f.name])}
-              </div>
+              <div className="text-green-700">{scalar(afterDoc[f.name])}</div>
             </>
           )}
         </li>

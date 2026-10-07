@@ -1,25 +1,32 @@
 /**
- * Zero-dependency Portable Text → Markdown converter.
+ * Zero-dependency Portable Text → Markdown & CMS Blocks converter.
  *
- * EmDash stores rich text as Portable Text — a structured JSON array of blocks
- * (the Sanity-originated format), the analogue of Payload's Lexical editor state.
- * This walks that array and emits Markdown, so an EmDash `portableText` field
- * becomes the core's markdown `richText` block (rendered by react-markdown +
- * remark-gfm). It is lossy by design and degrades unknown block types to nothing
- * (the migrator reports which types it saw — see KNOWN_BLOCK_TYPES).
- *
- * Portable Text shape it handles:
- *   - block (`_type:"block"`): `style` normal | h1..h6 | blockquote;
- *     `listItem` bullet | number with `level`; `children` spans; `markDefs`.
- *   - span (`_type:"span"`): `text`, `marks` — decorators (strong, em, code,
- *     strike-through, underline) and annotation `_key`s resolved against
- *     `markDefs` (link → [text](href)).
- *   - image / code / gallery blocks → Markdown image / fenced code / image list.
+ * EmDash (and Sanity) store rich text as Portable Text — a structured JSON
+ * array of blocks. This module provides:
+ *   - `portableTextToMarkdown(value)` — full GitHub-Flavored Markdown
+ *     (including GFM tables, callouts/alerts, code fences, images, galleries,
+ *     columns, embeds, and inline decorators/annotations).
+ *   - `portableTextToBlocks(value)` — an ordered array of typed
+ *     `@tanstack/cms-core` blocks (`richText`, `image`, `code`, `callout`,
+ *     `columns`, `embed`, `cta`) so structured Portable Text blocks survive
+ *     with full fidelity.
  *
  * Run directly for a self-test: `node scripts/portable-text-to-markdown.mjs`.
  */
 
-export const KNOWN_BLOCK_TYPES = ['block', 'image', 'code', 'gallery']
+export const KNOWN_BLOCK_TYPES = [
+  'block',
+  'image',
+  'code',
+  'gallery',
+  'table',
+  'callout',
+  'note',
+  'alert',
+  'columns',
+  'embed',
+  'cta',
+]
 
 const imgUrl = (node) =>
   node?.$media?.url ?? node?.asset?.url ?? node?.asset?._ref ?? node?.url ?? ''
@@ -37,7 +44,6 @@ function spanToMarkdown(span, markDefs) {
   if (decorators.includes('strong')) t = '**' + t + '**'
   if (decorators.includes('em')) t = '*' + t + '*'
   if (decorators.includes('strike-through')) t = '~~' + t + '~~'
-  // 'underline' has no Markdown equivalent → left as plain text (gap)
 
   // annotations (links) wrap the whole span
   for (const a of annotations) {
@@ -62,6 +68,47 @@ function textBlock(block) {
       .map((l) => '> ' + l)
       .join('\n')
   return text
+}
+
+function renderPortableTable(block) {
+  const rows = block.rows ?? []
+  if (rows.length === 0) return ''
+  const matrix = rows.map((r) =>
+    (Array.isArray(r) ? r : (r.cells ?? [])).map((c) =>
+      String(c ?? '')
+        .replace(/\|/g, '\\|')
+        .replace(/\r?\n/g, ' ')
+        .trim(),
+    ),
+  )
+  const colCount = Math.max(1, ...matrix.map((r) => r.length))
+  const pad = (r) => Array.from({ length: colCount }, (_, i) => r[i] ?? '')
+  const header = pad(matrix[0])
+  const sep = header.map(() => '---')
+  const body = matrix.slice(1).map(pad)
+  const fmt = (cols) => `| ${cols.join(' | ')} |`
+  return [fmt(header), fmt(sep), ...body.map(fmt)].join('\n')
+}
+
+function renderCalloutMarkdown(block) {
+  const tone = String(
+    block.tone ?? block.variant ?? block.type ?? 'note',
+  ).toUpperCase()
+  const alertType = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'].includes(
+    tone,
+  )
+    ? tone
+    : 'NOTE'
+  const title = block.title ? `**${block.title}**\n` : ''
+  const body = Array.isArray(block.body)
+    ? portableTextToMarkdown(block.body)
+    : String(block.body ?? block.text ?? block.markdown ?? '')
+  const quoted = `${title}${body}`
+    .trim()
+    .split('\n')
+    .map((l) => `> ${l}`)
+    .join('\n')
+  return `> [!${alertType}]\n${quoted}`
 }
 
 export function portableTextToMarkdown(value) {
@@ -105,8 +152,41 @@ export function portableTextToMarkdown(value) {
             .join('\n\n'),
         )
         break
+      case 'table': {
+        const tbl = renderPortableTable(block)
+        if (tbl) parts.push(tbl)
+        break
+      }
+      case 'callout':
+      case 'note':
+      case 'alert':
+        parts.push(renderCalloutMarkdown(block))
+        break
+      case 'columns': {
+        const left = Array.isArray(block.left)
+          ? portableTextToMarkdown(block.left)
+          : String(block.left ?? '')
+        const right = Array.isArray(block.right)
+          ? portableTextToMarkdown(block.right)
+          : String(block.right ?? '')
+        parts.push([left, right].filter(Boolean).join('\n\n'))
+        break
+      }
+      case 'embed': {
+        const url = block.url ?? ''
+        const title = block.title ?? url
+        parts.push(url ? `[${title}](${url})` : '')
+        break
+      }
+      case 'cta': {
+        const heading = block.heading ? `### ${block.heading}\n\n` : ''
+        parts.push(
+          `${heading}[${block.label ?? 'Learn more'}](${block.href ?? '#'})`,
+        )
+        break
+      }
       default:
-        break // unknown type → dropped (migrator reports it)
+        break
     }
   }
   flushList()
@@ -114,6 +194,94 @@ export function portableTextToMarkdown(value) {
     .filter((p) => p !== '')
     .join('\n\n')
     .trim()
+}
+
+/**
+ * Convert Portable Text into an ordered array of typed `@tanstack/cms-core`
+ * blocks (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`).
+ */
+export function portableTextToBlocks(value) {
+  const ptBlocks = Array.isArray(value) ? value : value ? [value] : []
+  const cmsBlocks = []
+  let proseBuffer = []
+
+  const flushProse = () => {
+    if (proseBuffer.length === 0) return
+    const md = portableTextToMarkdown(proseBuffer)
+    proseBuffer = []
+    if (md) cmsBlocks.push({ _type: 'richText', markdown: md })
+  }
+
+  for (const b of ptBlocks) {
+    if (!b) continue
+    switch (b._type) {
+      case 'image':
+        flushProse()
+        cmsBlocks.push({
+          _type: 'image',
+          image: imgUrl(b),
+          caption: b.caption ?? b.alt ?? '',
+        })
+        break
+      case 'code':
+        flushProse()
+        cmsBlocks.push({
+          _type: 'code',
+          language: b.language ?? '',
+          filename: b.filename ?? '',
+          code: b.code ?? '',
+        })
+        break
+      case 'callout':
+      case 'note':
+      case 'alert':
+        flushProse()
+        cmsBlocks.push({
+          _type: 'callout',
+          tone: String(b.tone ?? b.variant ?? 'note').toLowerCase(),
+          title: String(b.title ?? ''),
+          markdown: Array.isArray(b.body)
+            ? portableTextToMarkdown(b.body)
+            : String(b.body ?? b.text ?? b.markdown ?? ''),
+        })
+        break
+      case 'columns':
+        flushProse()
+        cmsBlocks.push({
+          _type: 'columns',
+          left: Array.isArray(b.left)
+            ? portableTextToMarkdown(b.left)
+            : String(b.left ?? ''),
+          right: Array.isArray(b.right)
+            ? portableTextToMarkdown(b.right)
+            : String(b.right ?? ''),
+        })
+        break
+      case 'embed':
+        flushProse()
+        cmsBlocks.push({
+          _type: 'embed',
+          url: String(b.url ?? ''),
+          title: String(b.title ?? ''),
+          caption: String(b.caption ?? ''),
+        })
+        break
+      case 'cta':
+        flushProse()
+        cmsBlocks.push({
+          _type: 'cta',
+          heading: String(b.heading ?? ''),
+          label: String(b.label ?? 'Learn more'),
+          href: String(b.href ?? '#'),
+        })
+        break
+      default:
+        proseBuffer.push(b)
+        break
+    }
+  }
+  flushProse()
+  return cmsBlocks
 }
 
 export default portableTextToMarkdown
@@ -171,9 +339,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       caption: 'A cat',
     },
     { _type: 'code', language: 'ts', code: 'const x = 1' },
+    {
+      _type: 'table',
+      rows: [{ cells: ['Col A', 'Col B'] }, { cells: ['Val 1', 'Val 2'] }],
+    },
+    {
+      _type: 'callout',
+      tone: 'tip',
+      title: 'Pro Tip',
+      text: 'Structured blocks stay typed.',
+    },
     { _type: 'mystery', foo: 1 },
   ]
   const md = portableTextToMarkdown(sample)
+  const blocks = portableTextToBlocks(sample)
   const ok =
     md.includes('## Heading') &&
     md.includes('Plain **bold** *italic* `code` [link](https://x.test)') &&
@@ -183,6 +362,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     md.includes('![cat](https://img.test/c.jpg)') &&
     md.includes('*A cat*') &&
     md.includes('```ts\nconst x = 1\n```') &&
+    md.includes('| Col A | Col B |') &&
+    md.includes('> [!TIP]') &&
+    blocks.some((b) => b._type === 'callout') &&
     !md.includes('mystery')
   console.log(ok ? 'portable-text-to-markdown self-test: PASS' : 'FAIL')
   if (!ok) {

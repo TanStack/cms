@@ -51,3 +51,56 @@ export async function requireAdmin(request?: Request): Promise<CmsSession> {
   }
   return session
 }
+
+/** Throw if the current request is not an admin, editor, or author. */
+export async function requireEditor(request?: Request): Promise<CmsSession> {
+  const session = await resolveSession(request)
+  const role = session.user?.role
+  if (!session.isAdmin && role !== 'editor' && role !== 'author') {
+    throw new Error('Forbidden: editor or administrator access required.')
+  }
+  return session
+}
+
+/**
+ * Verify whether an incoming HTTP MCP request is authorized based on `defineCms({ mcp })`
+ * or `CMS_MCP_API_KEY`. Defaults to `{ allowed: true }` when unconfigured so local demos
+ * work out of the box.
+ */
+export async function verifyMcpAccess(
+  request: Request,
+): Promise<{ allowed: boolean; reason?: string }> {
+  const mcpCfg = getCmsConfig().mcp
+  const expectedKey = mcpCfg?.apiKey ?? process.env.CMS_MCP_API_KEY
+
+  if (expectedKey) {
+    const authHeader = request.headers.get('authorization') ?? ''
+    const bearerToken = authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : ''
+    const headerKey = request.headers.get('x-cms-api-key')?.trim() ?? ''
+    if (bearerToken === expectedKey || headerKey === expectedKey) {
+      return { allowed: true }
+    }
+    if (mcpCfg?.requireAuth) {
+      const session = await resolveSession(request)
+      if (session.isAdmin) {
+        return { allowed: true }
+      }
+    }
+    return { allowed: false, reason: 'Invalid or missing MCP API key.' }
+  }
+
+  if (mcpCfg?.requireAuth) {
+    const session = await resolveSession(request)
+    if (session.isAdmin) {
+      return { allowed: true }
+    }
+    return {
+      allowed: false,
+      reason: 'Forbidden: administrator session required for MCP access.',
+    }
+  }
+
+  return { allowed: true }
+}

@@ -20,7 +20,7 @@ A `blocks` field stores an ordered array of typed block objects (`Array<Block>`)
 export type Block = { _type: string } & { [key: string]: JsonValue }
 ```
 
-Because a `BlockType` uses the exact same `Field` descriptors as a `Collection`, the same form engine, Zod generator, and AI rewriter work on both documents and blocks.
+Because a `BlockType` uses the exact same `Field` descriptors as a `Collection`, the same form engine, Zod generator, TypeScript inference (`InferBlock`), and AI rewriter work on both documents and blocks.
 
 ## Defining the Block Palette
 
@@ -42,7 +42,7 @@ export const blockTypes: Array<BlockType> = [
   {
     type: 'richText',
     label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
+    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
   },
   {
     type: 'image',
@@ -95,7 +95,7 @@ export function PageBody({ blocks }: { blocks: Array<Block> }) {
 
 ### Built-In Block Renderers
 
-`BlockView` ships four built-in block components, styled entirely with `--cms-*` CSS variables:
+`BlockView` ships **8 built-in block components**, styled with `--cms-*` CSS variables:
 
 | `_type` | Fields | Rendered Output |
 |---|---|---|
@@ -103,8 +103,69 @@ export function PageBody({ blocks }: { blocks: Array<Block> }) {
 | `'richText'` | `markdown` | `.prose-cms` container rendered via `react-markdown` + `remark-gfm` |
 | `'image'` | `image`, `caption` | `<figure>` with `MediaImg` (`borderRadius: var(--cms-radius)`) and `<figcaption>` |
 | `'cta'` | `heading`, `label`, `href` | Callout section (`background: var(--cms-accent-soft)`) with heading and accent button |
+| `'callout'` | `tone`, `title`, `markdown` (or `body`) | Left-bordered `<aside>` (`borderColor: var(--cms-accent)`) with uppercase title/tone badge and rendered GFM body |
+| `'code'` | `code`, `language`, `filename` | Dark syntax container (`bg-neutral-950`) with optional filename/language header bar |
+| `'columns'` | `left`, `right` | Two-column responsive grid (`sm:grid-cols-2`) rendering `left` and `right` as GFM prose cards |
+| `'embed'` | `url`, `title`, `caption` | `<figure>` card displaying embedded link title, external URL, and optional `<figcaption>` |
 
 When `onSelectField?: (fieldName: string) => void` is passed to `BlockView` (used by `InteractivePageContent` when `Ctrl` or `⌥ Option` is held), clicking a specific element inside the block selects that block and focuses the clicked field immediately.
+
+### Custom Block Components (`BlockType.component`) & Schema-Driven Fallback (`GenericBlockView`)
+
+You can define any custom block type in `defineCms({ blockTypes })`. `BlockView` resolves custom blocks in two ways:
+
+1. **Custom React Component (`component` on `BlockType`)** — Attach a custom renderer function directly to a `BlockType` definition. When present, `BlockView` delegates rendering to your component (even if the block's `type` matches one of the built-in names):
+
+```tsx
+import type { BlockType } from '@tanstack/cms-core'
+
+export const testimonialBlock: BlockType = {
+  type: 'testimonial',
+  label: 'Testimonial',
+  fields: [
+    { name: 'quote', label: 'Quote', type: 'textarea' },
+    { name: 'author', label: 'Author', type: 'text' },
+    { name: 'role', label: 'Role', type: 'text' },
+  ],
+  component: ({ block, onSelectField }) => (
+    <blockquote className="rounded-xl border border-[var(--cms-border)] bg-[var(--cms-surface)] p-6">
+      <p
+        onClick={
+          onSelectField
+            ? (e) => {
+                e.stopPropagation()
+                onSelectField('quote')
+              }
+            : undefined
+        }
+        className="text-lg italic"
+      >
+        “{String(block.quote ?? '')}”
+      </p>
+      <footer
+        onClick={
+          onSelectField
+            ? (e) => {
+                e.stopPropagation()
+                onSelectField('author')
+              }
+            : undefined
+        }
+        className="mt-3 text-sm font-medium text-[var(--cms-muted)]"
+      >
+        — {String(block.author ?? '')}, {String(block.role ?? '')}
+      </footer>
+    </blockquote>
+  ),
+}
+```
+
+2. **Automatic Schema-Driven Fallback (`GenericBlockView`)** — If a custom block type does not specify a `component` and is not one of the 8 built-in types, `BlockView` automatically renders it with `GenericBlockView`. `GenericBlockView` inspects `blockType.fields` in order and renders:
+   - `'image'` fields with `<MediaImg />` (or an interactive upload placeholder when `onSelectField` is active)
+   - `'markdown'` and `'textarea'` fields with `ReactMarkdown` + `remark-gfm` inside `.prose-cms`
+   - `'boolean'` fields as `<label>: Yes | No`
+   - Heading-like fields (`heading`, `title`, `quote`) with `text-xl font-semibold` and `var(--cms-heading)`
+   - All other scalar and array fields with click-to-edit field selection wired to `onSelectField(field.name)`
 
 ## `blocksSchema()` vs `aiBlocksSchema()`
 
@@ -112,13 +173,22 @@ When `onSelectField?: (fieldName: string) => void` is passed to `BlockView` (use
 
 ### 1. `blocksSchema()` (Store & Form Validation)
 
-Builds a strict `z.array(z.discriminatedUnion('_type', [...]))` where each block variant requires its exact fields. `schemaFor(collection)` uses `blocksSchema()` when `stageWrite()` or `commitDocument()` validates a document before writing to the store.
+Builds a strict `z.array(z.discriminatedUnion('_type', [...]))` where each block variant requires its exact fields. `schemaFor(collection)` uses `blocksSchema()` when `stageWrite()` or `commitDocument()` validates a document before writing to the SQLite store.
 
 ### 2. `aiBlocksSchema()` + `normalizeBlocks()` (LLM Structured Output)
 
-Anthropic's structured output API rejects JSON Schemas that contain `oneOf` or `anyOf` (which `z.discriminatedUnion` emits).
+Anthropic's structured output API rejects top-level JSON Schemas that rely on `oneOf` discriminated unions.
 
-To let `chat({ outputSchema })` generate and rewrite block arrays reliably across providers, `aiBlocksSchema()` builds a union-free flat object schema with `_type: z.enum(types)` and every block field across the palette marked `.optional()`. After the model returns, `normalizeBlocks(raw)` strips extraneous keys and fills in missing defaults for each block's actual `_type`:
+To let `chat({ outputSchema })` generate and rewrite block arrays reliably across providers, `aiBlocksSchema()` builds a union-free flat object schema (`z.array(z.object(shape))`) with `_type: z.enum(types)` and every block field across the palette marked `.optional()`.
+
+#### Handling Field Name Collisions Across Block Types
+
+Multiple block types in a palette often share field names (for example, two blocks both defining a `variant` or `tone` select field with different options, or one block defining `content` as `'text'` and another defining `content` as `'json'`). `aiBlocksSchema()` resolves collisions automatically:
+
+- **Same field type (`select` / `multiselect`)**: Deduplicates and merges all `options` across every block type that declares that field name so the enum accepts valid options for any block variant.
+- **Different field types**: Groups the colliding fields by `FieldType` (distinguishing single vs `many: true` relations) and emits a property-level `z.union([...typeSchemas]).optional()`.
+
+After the model returns, `normalizeBlocks(raw)` reshapes the flat output into strict typed `Block` objects — stripping extraneous keys, coercing field values (`number`, `boolean`, `select`, `multiselect`, strings), and filling in missing defaults for each block's actual `_type`:
 
 ```typescript
 import { chat } from '@tanstack/ai'
@@ -143,7 +213,7 @@ const blocks = normalizeBlocks(result.blocks)
 
 ## Full-Featured `MarkdownEditor`
 
-Both the admin editor (`/edit/$collection/$id`) and the on-page editor (`InteractivePageContent`, `InteractivePostContent`) use `MarkdownEditor` for Markdown and `textarea` fields.
+Both the admin editor (`/edit/$collection/$id`) and the on-page editor (`InteractivePageContent`, `InteractivePostContent`) use `MarkdownEditor` for `'markdown'` and `'textarea'` fields.
 
 ```tsx
 import { useState } from 'react'

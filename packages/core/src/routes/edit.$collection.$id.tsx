@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import {
   blockTypeMap,
@@ -6,8 +6,16 @@ import {
   collections,
   emptyBlock,
   emptyDoc,
+  normalizeFieldOptions,
 } from '../schema'
-import { listDocs, proposeEdit, saveDoc } from '../server/api'
+import * as api from '../server/api'
+import {
+  getDocEditorMeta,
+  listDocs,
+  proposeEdit,
+  restoreDocRevision,
+  saveDoc,
+} from '../server/api'
 import { aiImage, uploadImage } from '../server/images'
 import { MediaImg } from '../lib/media-img'
 import { AdminShell } from '../components/admin-shell'
@@ -16,17 +24,34 @@ import type { Block, Collection, Doc, Field, JsonValue } from '../schema'
 
 export const Route = createFileRoute('/edit/$collection/$id')({
   loader: async ({ params }) => {
-    const store = await listDocs()
+    const [store, meta] = await Promise.all([
+      listDocs(),
+      getDocEditorMeta({
+        data: { collection: params.collection, id: params.id },
+      }),
+    ])
     const collection = collections()[params.collection]
     const doc = store[params.collection]?.[params.id]
-    return { doc, hasCollection: Boolean(collection) }
+    return {
+      doc,
+      store,
+      revisions: meta.revisions,
+      translations: meta.translations,
+      hasCollection: Boolean(collection),
+    }
   },
   component: Editor,
 })
 
 function Editor() {
   const { collection: collectionName, id } = Route.useParams()
-  const { doc: loaded, hasCollection } = Route.useLoaderData()
+  const {
+    doc: loaded,
+    store,
+    revisions,
+    translations,
+    hasCollection,
+  } = Route.useLoaderData()
   const router = useRouter()
   const collection = collections()[collectionName]
 
@@ -38,6 +63,7 @@ function Editor() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
 
   if (!hasCollection || !collection) {
     return (
@@ -74,13 +100,63 @@ function Editor() {
     try {
       await saveDoc({ data: { collection: collectionName, id, doc } })
       setSaved(true)
-      router.invalidate()
+      await router.invalidate()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.')
     } finally {
       setBusy(false)
     }
   }
+
+  async function onDelete() {
+    setBusy(true)
+    setError(null)
+    try {
+      const deleteDocFn = (
+        api as {
+          deleteDoc?: (opts: {
+            data: { collection: string; id: string }
+          }) => Promise<unknown>
+        }
+      ).deleteDoc
+      if (!deleteDocFn) {
+        throw new Error('Delete operation is not available.')
+      }
+      await deleteDocFn({ data: { collection: collectionName, id } })
+      await router.invalidate()
+      await router.navigate({ to: '/content' })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Delete failed.')
+      setConfirmingDelete(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onRestoreRevision(revisionId: string) {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await restoreDocRevision({
+        data: { collection: collectionName, id, revisionId },
+      })
+      setDoc(res.doc as Doc)
+      setSaved(true)
+      await router.invalidate()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Restore failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const publishAt = typeof doc.publishAt === 'string' ? doc.publishAt : ''
+  const locale = typeof doc.locale === 'string' ? doc.locale : 'en'
+  const translationOf =
+    typeof doc.translationOf === 'string' ? doc.translationOf : ''
+  const hasExplicitPublishedField = collection.fields.some(
+    (f) => f.name === 'published' && f.type === 'boolean',
+  )
 
   return (
     <AdminShell>
@@ -92,6 +168,11 @@ function Editor() {
                 {collection.label}
               </Link>{' '}
               / {id}
+              {typeof doc._revision === 'number' && (
+                <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-normal text-neutral-500">
+                  v{doc._revision}
+                </span>
+              )}
             </h2>
             <div className="flex items-center gap-2">
               {collectionName === 'page' && (
@@ -112,6 +193,39 @@ function Editor() {
                   View post ↗
                 </Link>
               )}
+              {Boolean(loaded || saved) &&
+                (confirmingDelete ? (
+                  <div className="flex items-center gap-1.5 rounded-md bg-red-50 px-2.5 py-1 ring-1 ring-red-200">
+                    <span className="text-xs font-medium text-red-800">
+                      Delete document?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onDelete}
+                      disabled={busy}
+                      className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDelete(false)}
+                      disabled={busy}
+                      className="rounded bg-white px-2 py-1 text-xs font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDelete(true)}
+                    disabled={busy}
+                    className="rounded-md px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50 disabled:opacity-40"
+                  >
+                    Delete
+                  </button>
+                ))}
               <button
                 onClick={onSave}
                 disabled={busy}
@@ -127,8 +241,11 @@ function Editor() {
               key={field.name}
               field={field}
               value={doc[field.name]}
+              store={store}
               changed={
-                proposed != null && proposed[field.name] !== doc[field.name]
+                proposed != null &&
+                JSON.stringify(proposed[field.name]) !==
+                  JSON.stringify(doc[field.name])
               }
               onChange={(v) => set(field.name, v)}
             />
@@ -168,20 +285,272 @@ function Editor() {
               onReject={() => setProposed(null)}
             />
           )}
+
+          <div className="rounded-lg border border-neutral-200 bg-white p-4 space-y-3">
+            <h3 className="text-sm font-semibold">Publishing &amp; schedule</h3>
+            {!hasExplicitPublishedField && (
+              <label className="flex items-center justify-between gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs cursor-pointer">
+                <div>
+                  <span className="block font-medium text-neutral-800">
+                    Published
+                  </span>
+                  <span className="text-[11px] text-neutral-500">
+                    {doc.published
+                      ? 'Visible as published content'
+                      : 'Saved as draft'}
+                  </span>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(doc.published)}
+                  onChange={(e) => set('published', e.target.checked)}
+                  className="h-4 w-4 accent-indigo-600"
+                />
+              </label>
+            )}
+            <label className="block text-xs">
+              <span className="mb-1 block font-medium text-neutral-600">
+                Scheduled publish (ISO / local)
+              </span>
+              <div className="flex gap-1.5">
+                <input
+                  type="datetime-local"
+                  value={publishAt ? publishAt.slice(0, 16) : ''}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    set('publishAt', val ? new Date(val).toISOString() : '')
+                  }}
+                  className="flex-1 rounded-md border border-neutral-300 px-2 py-1 text-xs"
+                />
+                {publishAt && (
+                  <button
+                    type="button"
+                    onClick={() => set('publishAt', '')}
+                    className="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </label>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label className="block">
+                <span className="mb-1 block font-medium text-neutral-600">
+                  Locale
+                </span>
+                <select
+                  value={locale}
+                  onChange={(e) => set('locale', e.target.value)}
+                  className="w-full rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
+                >
+                  <option value="en">en (English)</option>
+                  <option value="es">es (Español)</option>
+                  <option value="fr">fr (Français)</option>
+                  <option value="de">de (Deutsch)</option>
+                  <option value="ja">ja (日本語)</option>
+                  <option value="pt">pt (Português)</option>
+                </select>
+              </label>
+
+              <label className="block">
+                <span className="mb-1 block font-medium text-neutral-600">
+                  Translation of
+                </span>
+                <input
+                  type="text"
+                  value={translationOf}
+                  onChange={(e) => set('translationOf', e.target.value)}
+                  placeholder="canonical id"
+                  className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs"
+                />
+              </label>
+            </div>
+
+            {translations.length > 1 && (
+              <div className="pt-1 text-xs">
+                <div className="mb-1 font-medium text-neutral-600">
+                  Locale variants
+                </div>
+                <ul className="space-y-1">
+                  {translations.map((t) => (
+                    <li
+                      key={t.id}
+                      className="flex items-center justify-between"
+                    >
+                      <Link
+                        to="/edit/$collection/$id"
+                        params={{ collection: collectionName, id: t.id }}
+                        className="text-indigo-600 hover:underline"
+                      >
+                        [{t.locale}] {t.title}
+                      </Link>
+                      {t.isCanonical && (
+                        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-500">
+                          canonical
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {revisions.length > 0 && (
+            <div className="rounded-lg border border-neutral-200 bg-white p-4">
+              <h3 className="mb-2 text-sm font-semibold">
+                Revisions ({revisions.length})
+              </h3>
+              <ul className="max-h-56 divide-y divide-neutral-100 overflow-y-auto text-xs">
+                {revisions.map((r) => (
+                  <li
+                    key={r.id}
+                    className="flex items-center justify-between py-2 first:pt-0 last:pb-0"
+                  >
+                    <div>
+                      <div className="font-medium text-neutral-800">
+                        v{r.revision}{' '}
+                        <span className="font-normal text-neutral-500">
+                          · {r.actor}
+                        </span>
+                      </div>
+                      {r.summary && (
+                        <div className="text-[11px] text-neutral-500">
+                          {r.summary}
+                        </div>
+                      )}
+                      <div className="text-[10px] text-neutral-400">
+                        {new Date(r.createdAt).toLocaleString()}
+                      </div>
+                    </div>
+                    {r.revision !== doc._revision && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void onRestoreRevision(r.id)}
+                        className="rounded border border-neutral-300 px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
+                      >
+                        Restore
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </aside>
       </div>
     </AdminShell>
   )
 }
 
+function FieldHeader({ field }: { field: Field }) {
+  const required = (field as { required?: boolean }).required
+  const description = (field as { description?: string }).description
+  return (
+    <div className="mb-1">
+      <span className="block text-sm font-medium text-neutral-700">
+        {field.label}
+        {required && <span className="ml-0.5 text-red-500">*</span>}
+      </span>
+      {description && <p className="text-xs text-neutral-500">{description}</p>}
+    </div>
+  )
+}
+
+function JsonFieldInput({
+  value,
+  ring,
+  onChange,
+}: {
+  value: JsonValue
+  ring: string
+  onChange: (v: JsonValue) => void
+}) {
+  const formatJsonValue = (val: JsonValue): string => {
+    if (val === undefined || val === null || val === '') return ''
+    if (typeof val === 'string') {
+      try {
+        return JSON.stringify(JSON.parse(val), null, 2)
+      } catch {
+        return val
+      }
+    }
+    return JSON.stringify(val, null, 2)
+  }
+
+  const [text, setText] = useState<string>(() => formatJsonValue(value))
+  const [jsonError, setJsonError] = useState<string | null>(null)
+  const lastCommittedRef = useRef<string>(JSON.stringify(value))
+
+  useEffect(() => {
+    const serialized = JSON.stringify(value)
+    if (serialized !== lastCommittedRef.current) {
+      lastCommittedRef.current = serialized
+      setText(formatJsonValue(value))
+      setJsonError(null)
+    }
+  }, [value])
+
+  const handleChange = (nextText: string) => {
+    setText(nextText)
+    if (nextText.trim() === '') {
+      setJsonError(null)
+      lastCommittedRef.current = JSON.stringify({})
+      onChange({})
+      return
+    }
+    try {
+      const parsed = JSON.parse(nextText) as JsonValue
+      setJsonError(null)
+      lastCommittedRef.current = JSON.stringify(parsed)
+      onChange(parsed)
+    } catch (e) {
+      setJsonError(e instanceof Error ? e.message : 'Invalid JSON syntax.')
+    }
+  }
+
+  const handleBlur = () => {
+    if (!jsonError && text.trim() !== '') {
+      try {
+        const parsed = JSON.parse(text)
+        setText(JSON.stringify(parsed, null, 2))
+      } catch {
+        // leave as-is if invalid
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <textarea
+        rows={6}
+        value={text}
+        onChange={(e) => handleChange(e.target.value)}
+        onBlur={handleBlur}
+        placeholder="{}"
+        className={`w-full rounded-md border bg-neutral-50 p-2.5 font-mono text-xs ${
+          jsonError ? 'border-red-400 ring-1 ring-red-200' : ring
+        }`}
+      />
+      {jsonError && (
+        <p className="text-xs text-red-600">Invalid JSON: {jsonError}</p>
+      )}
+    </div>
+  )
+}
+
 function FieldInput({
   field,
   value,
+  store,
   changed,
   onChange,
 }: {
   field: Field
   value: JsonValue
+  store?: Record<string, Record<string, Doc>>
   changed: boolean
   onChange: (v: JsonValue) => void
 }) {
@@ -189,39 +558,37 @@ function FieldInput({
     ? 'border-indigo-400 ring-1 ring-indigo-200'
     : 'border-neutral-300'
 
-  if (field.type === 'blocks') {
+  const fieldType = field.type as string
+
+  if (fieldType === 'blocks') {
     return (
       <div className="block">
-        <span className="mb-1 block text-sm font-medium text-neutral-700">
-          {field.label}
-        </span>
+        <FieldHeader field={field} />
         <BlockEditor
           value={Array.isArray(value) ? (value as Array<Block>) : []}
+          store={store}
           onChange={onChange}
         />
       </div>
     )
   }
 
-  if (field.type === 'image') {
+  if (fieldType === 'image') {
     return (
       <div className="block">
-        <span className="mb-1 block text-sm font-medium text-neutral-700">
-          {field.label}
-        </span>
+        <FieldHeader field={field} />
         <ImageField value={String(value ?? '')} onChange={(v) => onChange(v)} />
       </div>
     )
   }
 
-  if (field.type === 'textarea') {
+  if (fieldType === 'textarea' || fieldType === 'markdown') {
     const isShortExcerpt =
-      field.name === 'excerpt' || field.name === 'description'
+      fieldType !== 'markdown' &&
+      (field.name === 'excerpt' || field.name === 'description')
     return (
       <div className="block">
-        <span className="mb-1 block text-sm font-medium text-neutral-700">
-          {field.label}
-        </span>
+        <FieldHeader field={field} />
         <MarkdownEditor
           value={String(value ?? '')}
           onChange={(v) => onChange(v)}
@@ -235,12 +602,181 @@ function FieldInput({
     )
   }
 
+  if (fieldType === 'json') {
+    return (
+      <div className="block">
+        <FieldHeader field={field} />
+        <JsonFieldInput value={value} ring={ring} onChange={onChange} />
+      </div>
+    )
+  }
+
+  if (fieldType === 'select') {
+    const opts = normalizeFieldOptions(field.options)
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <select
+          value={String(value ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border bg-white p-2 ${ring}`}
+        >
+          <option value="">— Select —</option>
+          {opts.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+
+  if (fieldType === 'multiselect') {
+    const opts = normalizeFieldOptions(field.options)
+    const selected = Array.isArray(value) ? value.map(String) : []
+    const toggle = (item: string) => {
+      if (selected.includes(item)) {
+        onChange(selected.filter((x) => x !== item))
+      } else {
+        onChange([...selected, item])
+      }
+    }
+    return (
+      <div className="block">
+        <FieldHeader field={field} />
+        <div
+          className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
+        >
+          {opts.map((opt) => {
+            const active = selected.includes(opt.value)
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggle(opt.value)}
+                className={
+                  active
+                    ? 'rounded-full bg-indigo-600 px-3 py-1 text-xs font-medium text-white'
+                    : 'rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
+                }
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+          {opts.length === 0 && (
+            <input
+              type="text"
+              value={selected.join(', ')}
+              placeholder="Comma-separated tags…"
+              onChange={(e) =>
+                onChange(
+                  e.target.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                )
+              }
+              className="w-full text-sm outline-none"
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (fieldType === 'relation') {
+    const targetColName = field.collection ?? ''
+    const targetCol = collections()[targetColName]
+    const targetDocs = store?.[targetColName] ?? {}
+    const entries = Object.entries(targetDocs).map(([docId, d]) => ({
+      id: docId,
+      label: String(targetCol ? (d[targetCol.titleField] ?? docId) : docId),
+    }))
+
+    if (field.many) {
+      const selected = Array.isArray(value) ? value.map(String) : []
+      const toggle = (docId: string) => {
+        if (selected.includes(docId)) {
+          onChange(selected.filter((x) => x !== docId))
+        } else {
+          onChange([...selected, docId])
+        }
+      }
+      return (
+        <div className="block">
+          <FieldHeader field={field} />
+          <div
+            className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
+          >
+            {entries.map((entry) => {
+              const active = selected.includes(entry.id)
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => toggle(entry.id)}
+                  className={
+                    active
+                      ? 'rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white'
+                      : 'rounded-md bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
+                  }
+                >
+                  {entry.label}
+                </button>
+              )
+            })}
+            {entries.length === 0 && (
+              <span className="text-xs text-neutral-400">
+                No {targetCol?.label ?? targetColName} documents available
+              </span>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <select
+          value={String(value ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border bg-white p-2 ${ring}`}
+        >
+          <option value="">— None —</option>
+          {entries.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.label} ({entry.id})
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+
+  if (fieldType === 'date' || fieldType === 'datetime') {
+    const strVal = String(value ?? '')
+    const inputVal =
+      fieldType === 'datetime' ? strVal.slice(0, 16) : strVal.slice(0, 10)
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <input
+          type={fieldType === 'datetime' ? 'datetime-local' : 'date'}
+          value={inputVal}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border p-2 ${ring}`}
+        />
+      </label>
+    )
+  }
+
   return (
     <label className="block">
-      <span className="mb-1 block text-sm font-medium text-neutral-700">
-        {field.label}
-      </span>
-      {field.type === 'boolean' ? (
+      <FieldHeader field={field} />
+      {fieldType === 'boolean' ? (
         <input
           type="checkbox"
           checked={Boolean(value)}
@@ -249,13 +785,13 @@ function FieldInput({
         />
       ) : (
         <input
-          type={field.type === 'number' ? 'number' : 'text'}
+          type={fieldType === 'number' ? 'number' : 'text'}
           value={
-            field.type === 'number' ? Number(value ?? 0) : String(value ?? '')
+            fieldType === 'number' ? Number(value ?? 0) : String(value ?? '')
           }
           onChange={(e) =>
             onChange(
-              field.type === 'number' ? Number(e.target.value) : e.target.value,
+              fieldType === 'number' ? Number(e.target.value) : e.target.value,
             )
           }
           className={`w-full rounded-md border p-2 ${ring}`}
@@ -267,9 +803,11 @@ function FieldInput({
 
 function BlockEditor({
   value,
+  store,
   onChange,
 }: {
   value: Array<Block>
+  store?: Record<string, Record<string, Doc>>
   onChange: (v: Array<Block>) => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -300,6 +838,7 @@ function BlockEditor({
           block={block}
           index={i}
           count={value.length}
+          store={store}
           onChange={(b) => update(i, b)}
           onRemove={() => remove(i)}
           onMove={(d) => move(i, d)}
@@ -336,6 +875,7 @@ function BlockCard({
   block,
   index,
   count,
+  store,
   onChange,
   onRemove,
   onMove,
@@ -343,6 +883,7 @@ function BlockCard({
   block: Block
   index: number
   count: number
+  store?: Record<string, Record<string, Doc>>
   onChange: (b: Block) => void
   onRemove: () => void
   onMove: (dir: -1 | 1) => void
@@ -386,6 +927,7 @@ function BlockCard({
             key={f.name}
             field={f}
             value={block[f.name]}
+            store={store}
             changed={false}
             onChange={(v) => onChange({ ...block, [f.name]: v })}
           />
@@ -572,9 +1114,13 @@ function Diff({
   const scalar = (v: unknown) =>
     v === '' || v == null
       ? '∅'
-      : typeof v === 'object'
-        ? '(updated)'
-        : String(v)
+      : Array.isArray(v)
+        ? v.length === 0
+          ? '∅'
+          : v.join(', ')
+        : typeof v === 'object'
+          ? '(updated)'
+          : String(v)
   return (
     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
       <h3 className="mb-2 text-sm font-semibold text-indigo-900">

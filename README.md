@@ -83,34 +83,32 @@ loader or server function runs. Core modules read it lazily through
 `getCmsConfig()` — so the same store, server functions, admin UI, and routes serve
 any content model, and the data/media live under the _app's_ `.data/` dir.
 
-## What works (unchanged from the POC)
+## What works
 
-- **Schema-as-code** — one field/block definition drives the Zod schema, admin
-  forms, block editor, public renderer, and agent/MCP tool schemas.
-- **Block-based content + renderer** at `/p/:id`.
-- **On-page agent** — type a sentence on a rendered page, blocks change live, approve.
-- **Two authoring surfaces** — inline editor (`/edit/:collection/:id`) and the
-  conversational content agent (`/agent`).
-- **Governance / review queue** (`/review`) — every agent write (content agent,
-  external MCP, in-page WebMCP) lands in one queue with a diff + audit trail.
-- **Agents as first-class citizens** — the CMS ops are exposed as in-app tools, an
-  HTTP MCP server (`/api/mcp`), and in-page WebMCP.
-- **AI images** — upload, text-to-image, and in-place image editing (Nano Banana).
+- **Schema-as-code & end-to-end TypeScript inference** — one field/block definition drives the Zod schema, admin forms, block editor, public renderer, and agent/MCP tool schemas, plus static TypeScript inference via `InferDoc<TCollection>`, `InferBlock<TBlock>`, and module augmentation on `Register`.
+- **13 field types & field metadata** — `'text'`, `'textarea'`, `'markdown'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'` (single or `many`), `'date'`, `'datetime'`, and `'json'`, with per-field `required`, `defaultValue`, and `description` hints surfaced in forms and AI tool schemas.
+- **SQLite persistence (`node:sqlite`)** — zero-native-addon SQLite store in `<dataDir>/cms.db` with WAL mode, automatic one-time import from legacy `.data/cms.json`, full historical `revisions` with one-click/tool restore, scheduled auto-publishing (`publishAt`), i18n locale/translation linking (`locale`, `translationOf`, `translations`), full-text and field-filtered `queryDocuments()`, and collection lifecycle `hooks` (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`).
+- **Extensible block-based content + renderer** — `<BlocksView />` and `<BlockView />` render built-in blocks, custom `BlockType.component` React components passed in `defineCms({ blockTypes })`, and a generic fallback card for custom migrated block types, with slug and ID routing at `/p/:id` and `/post/:id`.
+- **On-page agent & visual editing** — type a sentence on a rendered page or click any block/field to edit with AI in place, preview live, and save.
+- **Complete CRUD in the admin UI + conversational agent** — search, status-filter (`published` / `draft` / `scheduled`), and create (`+ New`) documents in `/content`; edit fields, manage revisions/schedules/translations, and delete with confirmation in `/edit/:collection/:id`; or converse with the content agent in `/agent`.
+- **Governance / review queue** (`/review`) — every agent write (`create`, `update`, `delete`, `unpublish`, `restore_revision`, `schedule_document` across content agent, external MCP, and in-page WebMCP) coalesces per document in `pending` and lands in one queue with before/after diffs (including destructive delete previews) + an immutable audit trail.
+- **12 shared agent operations across 3 surfaces** — `opSchemas` exposes `list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, and `list_translations` simultaneously to `/agent`, `/api/mcp`, and in-page WebMCP (`/api/cms`).
+- **Pluggable auth, AI adapters & MCP security** — plug in Better Auth / Clerk / OAuth or `createMockAuth()` via `defineCms({ auth })` with automatic draft isolation on public routes; customize LLMs via `defineCms({ ai: { textAdapter, imageAdapter } })`; and secure `/api/mcp` with `defineCms({ mcp: { apiKey, requireAuth } })` or `CMS_MCP_API_KEY`.
+- **AI images & media management** — upload, browse/delete in the media library, text-to-image, and in-place image editing (Google Gemini "Nano Banana").
 
 ## Run
 
 ```bash
 # examples/blog/.env.local (git-ignored) — the agents need real keys:
-#   ANTHROPIC_API_KEY=...   (text agents)
-#   GEMINI_API_KEY=...      (image generation/editing)
+#   ANTHROPIC_API_KEY=...   (text agents, or provide defineCms({ ai: { textAdapter } }))
+#   GEMINI_API_KEY=...      (image generation/editing, or provide defineCms({ ai: { imageAdapter } }))
+#   CMS_MCP_API_KEY=...     (optional Bearer/API key for /api/mcp)
 pnpm install
 pnpm dev                    # → examples/blog on http://localhost:3003
 pnpm test:types             # tsc --noEmit across the workspace
 ```
 
-`pnpm dev` / `build` / `start` proxy to the `blog` example. Content persists to
-`examples/blog/.data/cms.json`, images to `examples/blog/.data/uploads/` (both
-git-ignored, seeded on first run from `cms.config.ts`).
+`pnpm dev` / `build` / `start` proxy to the `blog` example. Content, revisions, review queue items, and audit logs persist to `examples/blog/.data/cms.db` (SQLite WAL), and images to `examples/blog/.data/uploads/` (both git-ignored, seeded on first run from `cms.config.ts`).
 
 ## Migration skills
 
@@ -144,8 +142,4 @@ All four migration pairs are built; each `*-after` has a `MIGRATION.md`.
 
 ## Deliberately out of scope (this POC)
 
-SQLite/libsql (uses a JSON file — swap `packages/core/src/server/store.ts`),
-i18n, revisions/scheduling, auth on the MCP endpoint, per-collection MCP servers,
-metered billing. The on-page/block editing still assumes a `page` collection with
-a `blocks` field as a convention. The `navigator.modelContext` native WebMCP API is
-Chrome-flag-only in 2026, so this uses the installable MCP-B transport instead.
+Remote multi-tenant libsql/Turso replication (uses local `node:sqlite` in `.data/cms.db` — swap `packages/core/src/server/store.ts` for remote drivers), per-collection MCP servers, and metered billing. The `navigator.modelContext` native WebMCP API is Chrome-flag-only in 2026, so this uses the installable MCP-B transport instead.
