@@ -1,0 +1,260 @@
+{
+  "$schema": "https://raw.githubusercontent.com/TanStack/tanstack.com/main/tanstack-docs-config.schema.json",
+  "docSearch": {
+    "appId": "FQ0DQ6MA3C",
+    "apiKey": "8264730bab8a9b7fa6a0c85761d7a3fe",
+    "indexName": "tanstack"
+  },
+  "sections": [
+    {
+      "label": "Getting Started",
+      "tab": "get-started",
+      "children": [
+        {
+          "label": "Overview",
+          "to": "getting-started/overview",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Quick Start",
+          "to": "getting-started/quick-start",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Agent Skills (Migrations)",
+          "to": "getting-started/agent-skills",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "Tutorials",
+      "tab": "tutorial",
+      "children": [
+        {
+          "label": "Build a Blog & Page CMS",
+          "to": "tutorials/blog-cms",
+          "addedAt": "2026-10-07"
+        },
+        {
+          "label": "On-Page AI Editing & Images",
+          "to": "tutorials/on-page-ai-editing",
+          "addedAt": "2026-10-07"
+        },
+        {
+          "label": "Connect MCP & WebMCP Agents",
+          "to": "tutorials/mcp-and-webmcp",
+          "addedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "Examples",
+      "tab": "examples",
+      "children": [
+        {
+          "label": "Blog & Pages",
+          "to": "framework/react/examples/blog",
+          "addedAt": "2026-10-04"
+        },
+        {
+          "label": "Payload CMS Migration",
+          "to": "framework/react/examples/payload-after",
+          "addedAt": "2026-10-05"
+        },
+        {
+          "label": "Astro Starlight Migration",
+          "to": "framework/react/examples/astro-starlight-after",
+          "addedAt": "2026-10-05"
+        },
+        {
+          "label": "EmDash Migration",
+          "to": "framework/react/examples/emdash-after",
+          "addedAt": "2026-10-05"
+        },
+        {
+          "label": "WordPress Migration",
+          "to": "framework/react/examples/wordpress-after",
+          "addedAt": "2026-10-05"
+        }
+      ]
+    },
+    {
+      "label": "Comparison",
+      "tab": "get-started",
+      "children": [
+        {
+          "label": "TanStack CMS vs Payload, EmDash, Starlight & WordPress",
+          "to": "comparison/cms-landscape",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "Schema & Content Model",
+      "tab": "guides",
+      "children": [
+        {
+          "label": "Collections & Fields",
+          "to": "schema/collections-and-fields",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Blocks & Rendering",
+          "to": "schema/blocks-and-rendering",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Theming & Layout Variants",
+          "to": "schema/theming-and-variants",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "Authoring & AI Agents",
+      "tab": "guides",
+      "children": [
+        {
+          "label": "On-Page Visual & AI Editor",
+          "to": "agents/on-page-editor",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Conversational Content Agent",
+          "to": "agents/content-agent",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Review Queue & Governance",
+          "to": "agents/review-queue",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Media & AI Images",
+          "to": "agents/ai-images",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "MCP & Tool Surfaces",
+      "tab": "guides",
+      "children": [
+        {
+          "label": "Shared Operation Registry",
+          "to": "mcp/operations-registry",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "HTTP MCP Server",
+          "to": "mcp/http-mcp-server",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "In-Page WebMCP",
+          "to": "mcp/webmcp",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "Architecture & Auth",
+      "tab": "guides",
+      "children": [
+        {
+          "label": "Routes in a Package",
+          "to": "architecture/routes-in-a-package",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Authentication & Authorization",
+          "to": "architecture/authentication",
+          "addedAt": "2026-10-06",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Storage & Persistence",
+          "to": "architecture/storage",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "Migration",
+      "tab": "guides",
+      "children": [
+        {
+          "label": "Migration Overview",
+          "to": "migration/overview",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "From Payload CMS",
+          "to": "migration/from-payload",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "From Astro Starlight",
+          "to": "migration/from-astro-starlight",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "From EmDash",
+          "to": "migration/from-emdash",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "From WordPress",
+          "to": "migration/from-wordpress",
+          "addedAt": "2026-10-05",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    },
+    {
+      "label": "API",
+      "tab": "api",
+      "children": [
+        {
+          "label": "@tanstack/cms-core",
+          "to": "api/cms-core",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "@tanstack/cms-core/server",
+          "to": "api/cms-core-server",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        },
+        {
+          "label": "Routes & HTTP Endpoints",
+          "to": "api/routes-and-endpoints",
+          "addedAt": "2026-10-04",
+          "updatedAt": "2026-10-07"
+        }
+      ]
+    }
+  ]
+}
