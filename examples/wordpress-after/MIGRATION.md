@@ -2,7 +2,7 @@
 
 This app is [`../wordpress-before/export.wxr.xml`](../wordpress-before/export.wxr.xml)
 (a WordPress WXR export) ported to a thin
-[`@tanstack-cms/core`](../../packages/core) consumer. The migration has two halves:
+[`@tanstack/cms-core`](../../packages/core) consumer. The migration has two halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by

@@ -1,12 +1,12 @@
 ---
 name: emdash-to-tanstack-cms
-description: Migrate an EmDash CMS site to TanStack CMS (@tanstack-cms/core). Use when the user asks to port/migrate/convert an EmDash (Cloudflare's Astro-native CMS) site, its collections, or its content to TanStack CMS, or mentions the "EmDash migration" or Portable Text. Produces a thin core-consumer app with mapped collections/blocks, migrated content (Portable Text → markdown), verification, and a gap report.
+description: Migrate an EmDash CMS site to TanStack CMS (@tanstack/cms-core). Use when the user asks to port/migrate/convert an EmDash (Cloudflare's Astro-native CMS) site, its collections, or its content to TanStack CMS, or mentions the "EmDash migration" or Portable Text. Produces a thin core-consumer app with mapped collections/blocks, migrated content (Portable Text → markdown), verification, and a gap report.
 ---
 
 # EmDash → TanStack CMS migration
 
 Port an [EmDash](https://emdashcms.com) site onto
-[`@tanstack-cms/core`](../../../packages/core): the source becomes a *thin
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
 consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
@@ -37,7 +37,7 @@ A migration has two halves, done in this order: **schema** (hand-mapped) then
 
 ## 0. Prerequisites
 
-- A TanStack CMS monorepo exposing `@tanstack-cms/core` (this repo). The target
+- A TanStack CMS monorepo exposing `@tanstack/cms-core` (this repo). The target
   app is created under `examples/<name>-after` (or wherever the user wants).
 - The EmDash source's `seed/seed.json` (its schema + content). You do **not** need
   to run EmDash. If you only have a live instance and no seed file, export one with
@@ -65,14 +65,14 @@ Copy the shape of [`examples/blog`](../../../examples/blog) — the canonical th
 consumer (identical to the other migration skills' §2). Create in
 `examples/<name>-after`:
 
-- `package.json` — deps `@tanstack-cms/core` (`workspace:*`),
+- `package.json` — deps `@tanstack/cms-core` (`workspace:*`),
   `@tanstack/react-router`, `@tanstack/react-start`, `nitro`, `react`,
   `react-dom`; devDeps vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
   `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types. Pick a
   free dev port, add a `migrate:data` script.
 - `vite.config.ts` — point the router generator at the package's routes dir
-  (`routesDirectory: <.../node_modules/@tanstack-cms/core/src/routes>`,
-  `generatedRouteTree: './src/routeTree.gen.ts'`), add `@tanstack-cms/core` to
+  (`routesDirectory: <.../node_modules/@tanstack/cms-core/src/routes>`,
+  `generatedRouteTree: './src/routeTree.gen.ts'`), add `@tanstack/cms-core` to
   `ssr.noExternal`.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
 - `src/router.tsx` — `import './cms.config'` (side-effect) then build the router.

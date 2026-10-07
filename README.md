@@ -5,7 +5,7 @@ CMS** built on TanStack Start. Three kinds of user — developers, editors, and 
 agents — operate on the same schema-driven content, and every agent write flows
 through one human-approval review queue.
 
-The CMS is extracted into a reusable package, **`@tanstack-cms/core`**, that ships
+The CMS is extracted into a reusable package, **`@tanstack/cms-core`**, that ships
 the engine, the admin UI, *and* the routes. An app consumes it by supplying only
 its content model. This is the groundwork for the concept's migration story
 (Payload / EmDash / WordPress → TanStack CMS): each migrated site is just another
@@ -18,7 +18,7 @@ images), `@tanstack/ai-mcp` (MCP server), and `@mcp-b/transports` (in-page WebMC
 
 ```
 packages/
-  core/              @tanstack-cms/core — the CMS engine + admin UI + routes
+  core/              @tanstack/cms-core — the CMS engine + admin UI + routes
     src/
       config.ts        defineCms()/getCmsConfig(): the seam an app injects its model through
       schema.ts        schema-as-code: field/block system → Zod/forms/renderer/tools
@@ -49,7 +49,7 @@ of its own `src/routes`:
 tanstackStart({
   router: {
     routesDirectory: fileURLToPath(
-      new URL('./node_modules/@tanstack-cms/core/src/routes', import.meta.url),
+      new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
     ),
     generatedRouteTree: fileURLToPath(
       new URL('./src/routeTree.gen.ts', import.meta.url),
@@ -59,14 +59,14 @@ tanstackStart({
 ```
 
 The generator scans the package's `routes/` dir and writes the app's
-`routeTree.gen.ts` with imports resolving into `@tanstack-cms/core`. All routes —
+`routeTree.gen.ts` with imports resolving into `@tanstack/cms-core`. All routes —
 pages (`/`, `/edit/...`, `/p/...`), the agent/review UIs, and the server routes
 (`/api/cms`, `/api/mcp`, `/api/media/...`) — are served straight from the package.
 No code-based route composition or `virtualRouteConfig` was needed; the plain
 `routesDirectory` override was enough.
 
 The route files are type-checked in the **consuming** app (where the route-tree
-augmentation exists), so `@tanstack-cms/core`'s own `tsc` excludes `src/routes`.
+augmentation exists), so `@tanstack/cms-core`'s own `tsc` excludes `src/routes`.
 
 ## How an app consumes the core
 
@@ -74,7 +74,7 @@ One file. `examples/blog/src/cms.config.ts` defines the collections and block
 palette and calls `defineCms`:
 
 ```ts
-import { defineCms } from '@tanstack-cms/core'
+import { defineCms } from '@tanstack/cms-core'
 export const cms = defineCms({ collections, blockTypes, seed })
 ```
 

@@ -15,8 +15,8 @@
  * The data half (EmDash entries, Portable Text → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-emdash.mjs reading the EmDash seed.json.
  */
-import { defineCms } from '@tanstack-cms/core'
-import type { BlockType, Collection } from '@tanstack-cms/core'
+import { defineCms } from '@tanstack/cms-core'
+import type { BlockType, Collection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // A migrated EmDash blog body is Markdown, so the page palette needs only the
@@ -64,4 +64,27 @@ export const cms = defineCms({
   collections,
   blockTypes,
   seed: { documents: seedDocuments },
+  // Skin the public site like the EmDash blog it was migrated from: a clean,
+  // minimal post index + article, Inter, EmDash's blue brand.
+  theme: {
+    name: 'My Blog',
+    tagline: 'Thoughts on building for the web',
+    variant: 'blog',
+    footer: '© My Blog — migrated from EmDash to TanStack CMS.',
+    fontLinks: [
+      'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap',
+    ],
+    tokens: {
+      fg: '#1a1a1a',
+      heading: '#1a1a1a',
+      muted: '#525252',
+      border: '#e5e5e5',
+      accent: '#0066cc',
+      'accent-soft': '#e6f0fb',
+      'font-body': '"Inter", ui-sans-serif, system-ui, sans-serif',
+      'page-width': '72rem',
+      'content-width': '42rem',
+      radius: '0.5rem',
+    },
+  },
 })

@@ -1,12 +1,12 @@
 ---
 name: payload-to-tanstack-cms
-description: Migrate a Payload CMS (v3) project to TanStack CMS (@tanstack-cms/core). Use when the user asks to port/migrate/convert a Payload app, collections, or content to TanStack CMS, or mentions the "Payload migration". Produces a thin core-consumer app with mapped collections/blocks, migrated content (Lexical→markdown), verification, and a gap report.
+description: Migrate a Payload CMS (v3) project to TanStack CMS (@tanstack/cms-core). Use when the user asks to port/migrate/convert a Payload app, collections, or content to TanStack CMS, or mentions the "Payload migration". Produces a thin core-consumer app with mapped collections/blocks, migrated content (Lexical→markdown), verification, and a gap report.
 ---
 
 # Payload → TanStack CMS migration
 
 Port a [Payload v3](https://payloadcms.com) project onto
-[`@tanstack-cms/core`](../../../packages/core): the source becomes a *thin
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
 consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
@@ -21,7 +21,7 @@ A migration has two halves, done in this order: **schema** (hand-mapped) then
 
 ## 0. Prerequisites
 
-- A TanStack CMS monorepo that exposes `@tanstack-cms/core` (this repo). The
+- A TanStack CMS monorepo that exposes `@tanstack/cms-core` (this repo). The
   target app is created under `examples/<name>-after` (or wherever the user wants).
 - The source Payload project's code, and ideally a **running** instance so the
   data step can read its REST API. If it's a Payload + SQLite app that won't boot
@@ -43,14 +43,14 @@ drive the mapping and the gap report.
 Copy the shape of [`examples/blog`](../../../examples/blog) — it's the canonical
 thin consumer. Create in `examples/<name>-after`:
 
-- `package.json` — deps: `@tanstack-cms/core` (`workspace:*`),
+- `package.json` — deps: `@tanstack/cms-core` (`workspace:*`),
   `@tanstack/react-router`, `@tanstack/react-start`, `nitro`, `react`,
   `react-dom`; devDeps: vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
   `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types. Pick a
   free dev port.
 - `vite.config.ts` — same as blog, but point the router generator at the package:
-  `tanstackStart({ router: { routesDirectory: <.../node_modules/@tanstack-cms/core/src/routes>, generatedRouteTree: './src/routeTree.gen.ts' } })`,
-  and add `@tanstack-cms/core` to `ssr.noExternal`.
+  `tanstackStart({ router: { routesDirectory: <.../node_modules/@tanstack/cms-core/src/routes>, generatedRouteTree: './src/routeTree.gen.ts' } })`,
+  and add `@tanstack/cms-core` to `ssr.noExternal`.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
 - `src/router.tsx` — `import './cms.config'` (side-effect: registers the model)
   then build the router from `./routeTree.gen`.

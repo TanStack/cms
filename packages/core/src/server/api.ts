@@ -21,8 +21,15 @@ import {
 import { getCmsConfig } from '../config'
 import * as store from './store'
 import { cmsTools } from './cms-tools'
+import { requireAdmin, resolveSession } from './auth'
 import type { AnyTextAdapter } from '@tanstack/ai'
 import type { Doc } from '../schema'
+
+// --- Auth session ----------------------------------------------------------
+
+export const getAuthSession = createServerFn({ method: 'GET' }).handler(() =>
+  resolveSession(),
+)
 
 // --- Inline editor ---------------------------------------------------------
 
@@ -34,7 +41,8 @@ const docRef = z.object({ collection: z.string(), id: z.string() })
 
 export const saveDoc = createServerFn({ method: 'POST' })
   .inputValidator(docRef.extend({ doc: z.record(z.string(), z.unknown()) }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
+    await requireAdmin()
     // Human-driven inline save commits directly — the review queue is for
     // agent-proposed writes, not a person editing a document in front of them.
     store.commitDocument(data.collection, data.id, data.doc)
@@ -54,6 +62,7 @@ export const proposeEdit = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
+    await requireAdmin()
     const collection = getCmsConfig().collections[data.collection]
     if (!collection) throw new Error(`Unknown collection: ${data.collection}`)
     const adapter = textAdapter('claude-sonnet-4-6')
@@ -100,11 +109,17 @@ const idInput = z.object({ id: z.string() })
 
 export const approveChange = createServerFn({ method: 'POST' })
   .inputValidator(idInput)
-  .handler(({ data }) => store.approve(data.id))
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    return store.approve(data.id)
+  })
 
 export const rejectChange = createServerFn({ method: 'POST' })
   .inputValidator(idInput)
-  .handler(({ data }) => store.reject(data.id))
+  .handler(async ({ data }) => {
+    await requireAdmin()
+    return store.reject(data.id)
+  })
 
 // --- Conversational content agent ------------------------------------------
 
@@ -159,6 +174,7 @@ const agentMessage = z.object({
 export const agentChat = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ messages: z.array(agentMessage).min(1) }))
   .handler(async ({ data }) => {
+    await requireAdmin()
     const adapter = textAdapter('claude-sonnet-4-6')
     if (!adapter) {
       throw new Error(
@@ -197,6 +213,7 @@ const onPageSystem = () =>
 export const editPageBlocks = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ id: z.string(), instruction: z.string().min(1) }))
   .handler(async ({ data }) => {
+    await requireAdmin()
     const adapter = textAdapter('claude-sonnet-4-6')
     if (!adapter) {
       throw new Error(
@@ -228,7 +245,8 @@ export const savePageBlocks = createServerFn({ method: 'POST' })
   .inputValidator(
     z.object({ id: z.string(), blocks: z.array(z.record(z.string(), z.unknown())) }),
   )
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
+    await requireAdmin()
     const doc = store.readDocument('page', data.id)
     if (!doc) throw new Error(`No page with id "${data.id}".`)
     store.commitDocument('page', data.id, { ...doc, blocks: data.blocks })

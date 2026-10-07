@@ -17,8 +17,8 @@
  * The data half (WXR entries, Gutenberg/HTML → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-wordpress.mjs.
  */
-import { defineCms } from '@tanstack-cms/core'
-import type { BlockType, Collection } from '@tanstack-cms/core'
+import { defineCms } from '@tanstack/cms-core'
+import type { BlockType, Collection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // WordPress bodies become Markdown, so the page palette needs only the
@@ -65,4 +65,28 @@ export const cms = defineCms({
   collections,
   blockTypes,
   seed: { documents: seedDocuments },
+  // Skin the public site like a classic WordPress (Twenty Twenty-One) blog:
+  // cream background, serif headings, muted-brown links, WP footer line.
+  theme: {
+    name: 'The Garden Path',
+    tagline: 'Notes from a small backyard garden',
+    variant: 'blog',
+    footer: '© The Garden Path. Proudly powered by WordPress.',
+    tokens: {
+      bg: '#f8f4ec',
+      surface: '#ffffff',
+      fg: '#28303d',
+      heading: '#1a1a1a',
+      muted: '#727272',
+      border: '#ddd9cf',
+      accent: '#6b4423',
+      'accent-fg': '#ffffff',
+      'accent-soft': '#efe7da',
+      'header-bg': '#f8f4ec',
+      'font-heading': 'Georgia, "Times New Roman", serif',
+      'page-width': '70rem',
+      'content-width': '42rem',
+      radius: '0.25rem',
+    },
+  },
 })

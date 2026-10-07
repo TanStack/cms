@@ -1,7 +1,7 @@
 # payload-after
 
 The **result** of the Payload → TanStack CMS migration: [`../payload-before`](../payload-before)
-(Payload v3 + SQLite + Next admin) ported to a thin [`@tanstack-cms/core`](../../packages/core)
+(Payload v3 + SQLite + Next admin) ported to a thin [`@tanstack/cms-core`](../../packages/core)
 consumer — the same shape as [`../blog`](../blog).
 
 All the app-specific code is:
@@ -11,7 +11,7 @@ All the app-specific code is:
 - [`src/seed-data.ts`](./src/seed-data.ts) — the Payload documents converted to
   the core store shape, Lexical → markdown (the data half, generated).
 - [`src/router.tsx`](./src/router.tsx) + [`vite.config.ts`](./vite.config.ts) —
-  the standard wiring; routes come from `@tanstack-cms/core`.
+  the standard wiring; routes come from `@tanstack/cms-core`.
 
 See [`MIGRATION.md`](./MIGRATION.md) for the full conversion map and gap report.
 

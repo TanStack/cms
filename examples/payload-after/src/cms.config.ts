@@ -16,8 +16,8 @@
  * The data half (Payload documents, Lexical → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-from-payload.mjs.
  */
-import { defineCms } from '@tanstack-cms/core'
-import type { BlockType, Collection } from '@tanstack-cms/core'
+import { defineCms } from '@tanstack/cms-core'
+import type { BlockType, Collection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // Payload `pages.layout` blocks → the core block palette. Field mapping per
@@ -90,4 +90,24 @@ export const cms = defineCms({
   collections,
   blockTypes,
   seed: { documents: seedDocuments },
+  // Payload ships only an admin panel (no public frontend), so give the public
+  // site a clean, minimal, Payload-brand look: near-black on white.
+  theme: {
+    name: 'Payload Showcase',
+    tagline: 'A minimal headless CMS for content creators',
+    variant: 'blog',
+    footer: '© Payload Showcase — migrated from Payload to TanStack CMS.',
+    tokens: {
+      fg: '#1a1a1a',
+      heading: '#000000',
+      muted: '#666666',
+      border: '#e5e5e5',
+      accent: '#111111',
+      'accent-fg': '#ffffff',
+      'accent-soft': '#f4f4f5',
+      'page-width': '72rem',
+      'content-width': '42rem',
+      radius: '0.5rem',
+    },
+  },
 })

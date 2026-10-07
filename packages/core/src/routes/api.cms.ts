@@ -6,6 +6,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { opSchemas } from '../ops'
 import { runOp } from '../server/cms-ops'
+import { requireAdmin } from '../server/auth'
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -33,6 +34,16 @@ export const Route = createFileRoute('/api/cms')({
         }
         const op = opSchemas.find((o) => o.name === body.op)
         if (!op) return json({ error: `Unknown op: ${body.op}` }, 400)
+        if (op.name === 'create_document' || op.name === 'update_document') {
+          try {
+            await requireAdmin(request)
+          } catch (e) {
+            return json(
+              { error: e instanceof Error ? e.message : 'Forbidden' },
+              403,
+            )
+          }
+        }
         const parsed = op.inputSchema.safeParse(body.input ?? {})
         if (!parsed.success) {
           return json({ error: parsed.error.message }, 400)

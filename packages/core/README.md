@@ -1,4 +1,4 @@
-# @tanstack-cms/core
+# @tanstack/cms-core
 
 The agent-native CMS engine for TanStack Start: schema-as-code, a human-approval
 review queue, MCP/WebMCP surfaces, the admin + public UI, and the route set — all
@@ -10,9 +10,9 @@ in one package. An app consumes it by supplying only its content model via
 
 | Import | Contents |
 |---|---|
-| `@tanstack-cms/core` | Client-safe: `defineCms`, `getCmsConfig`, the schema/field system + derived Zod helpers, `opSchemas`, and UI (`BlockView`, `MediaImg`, `WebMcpBadge`). |
-| `@tanstack-cms/core/server` | Server-only: the JSON store + review queue, `runOp`, `cmsTools`, `cmsMcp`, the TanStack Start server functions, and the media/image handlers. |
-| `@tanstack-cms/core/styles.css` | The stylesheet (Tailwind entry + rich-text typography). |
+| `@tanstack/cms-core` | Client-safe: `defineCms`, `getCmsConfig`, the schema/field system + derived Zod helpers, `opSchemas`, and UI (`BlockView`, `MediaImg`, `WebMcpBadge`). |
+| `@tanstack/cms-core/server` | Server-only: the JSON store + review queue, `runOp`, `cmsTools`, `cmsMcp`, the TanStack Start server functions, and the media/image handlers. |
+| `@tanstack/cms-core/styles.css` | The stylesheet (Tailwind entry + rich-text typography). |
 | `.../src/routes` | The CMS route files — mounted by pointing an app's router generator `routesDirectory` here (see the repo README). |
 
 ## The config seam
@@ -21,7 +21,7 @@ Every module reads the content model lazily through `getCmsConfig()`, so nothing
 is hard-coded. The consuming app calls `defineCms` once at startup:
 
 ```ts
-import { defineCms } from '@tanstack-cms/core'
+import { defineCms } from '@tanstack/cms-core'
 
 defineCms({
   collections,   // Record<string, Collection>

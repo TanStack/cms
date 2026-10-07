@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { agentChat } from '../server/api'
+import { AdminShell } from '../components/admin-shell'
 
 export const Route = createFileRoute('/agent')({ component: AgentPage })
 
@@ -47,7 +48,8 @@ function AgentPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <AdminShell>
+      <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold">Content agent</h2>
@@ -137,6 +139,7 @@ function AgentPage() {
           Send
         </button>
       </form>
-    </div>
+      </div>
+    </AdminShell>
   )
 }

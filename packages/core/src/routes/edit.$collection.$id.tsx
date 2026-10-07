@@ -10,6 +10,7 @@ import {
 import { listDocs, proposeEdit, saveDoc } from '../server/api'
 import { aiImage, uploadImage } from '../server/images'
 import { MediaImg } from '../lib/media-img'
+import { AdminShell } from '../components/admin-shell'
 import type { Block, Collection, Doc, Field, JsonValue } from '../schema'
 
 export const Route = createFileRoute('/edit/$collection/$id')({
@@ -38,7 +39,11 @@ function Editor() {
   const [saved, setSaved] = useState(false)
 
   if (!hasCollection || !collection) {
-    return <p className="text-red-600">Unknown collection: {collectionName}</p>
+    return (
+      <AdminShell>
+        <p className="text-red-600">Unknown collection: {collectionName}</p>
+      </AdminShell>
+    )
   }
 
   const set = (name: string, value: JsonValue) => {
@@ -77,11 +82,12 @@ function Editor() {
   }
 
   return (
+    <AdminShell>
     <div className="grid grid-cols-[1fr_20rem] gap-8">
       <div className="space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">
-            <Link to="/" className="text-neutral-400 hover:underline">
+            <Link to="/content" className="text-neutral-400 hover:underline">
               {collection.label}
             </Link>{' '}
             / {id}
@@ -152,6 +158,7 @@ function Editor() {
         )}
       </aside>
     </div>
+    </AdminShell>
   )
 }
 

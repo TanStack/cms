@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'react'
 import { opSchemas } from '../ops'
+import { useCmsAuth } from './auth'
 import type { z } from 'zod'
 
 async function callCms(op: string, input: unknown) {
@@ -26,9 +27,14 @@ async function callCms(op: string, input: unknown) {
 }
 
 export function WebMcpBadge() {
+  const { isAdmin } = useCmsAuth()
   const [count, setCount] = useState(0)
 
   useEffect(() => {
+    if (!isAdmin) {
+      setCount(0)
+      return
+    }
     let cancelled = false
     let close = () => {}
 
@@ -78,9 +84,9 @@ export function WebMcpBadge() {
       cancelled = true
       close()
     }
-  }, [])
+  }, [isAdmin])
 
-  if (count === 0) return null
+  if (!isAdmin || count === 0) return null
   return (
     <div
       title="This page exposes CMS tools over WebMCP (MCP-B). A browser agent can list, read, and propose content changes."

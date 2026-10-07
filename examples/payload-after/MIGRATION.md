@@ -1,7 +1,7 @@
 # Payload → TanStack CMS — migration report
 
 This app is [`../payload-before`](../payload-before) (Payload v3 + SQLite) ported
-to a thin [`@tanstack-cms/core`](../../packages/core) consumer. The migration has
+to a thin [`@tanstack/cms-core`](../../packages/core) consumer. The migration has
 two halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).

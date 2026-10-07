@@ -1,12 +1,12 @@
 ---
 name: astro-starlight-to-tanstack-cms
-description: Migrate an Astro Starlight docs site to TanStack CMS (@tanstack-cms/core). Use when the user asks to port/migrate/convert a Starlight (or Astro docs) site, its content collection, or its Markdown/MDX docs to TanStack CMS, or mentions the "Starlight migration". Produces a thin core-consumer app with a mapped `page` collection, migrated content (frontmatter → fields, body carried over as markdown, MDX flattened), verification, and a gap report.
+description: Migrate an Astro Starlight docs site to TanStack CMS (@tanstack/cms-core). Use when the user asks to port/migrate/convert a Starlight (or Astro docs) site, its content collection, or its Markdown/MDX docs to TanStack CMS, or mentions the "Starlight migration". Produces a thin core-consumer app with a mapped `page` collection, migrated content (frontmatter → fields, body carried over as markdown, MDX flattened), verification, and a gap report.
 ---
 
 # Astro Starlight → TanStack CMS migration
 
 Port an [Astro Starlight](https://starlight.astro.build) docs site onto
-[`@tanstack-cms/core`](../../../packages/core): the source becomes a *thin
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
 consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
@@ -35,7 +35,7 @@ A migration has two halves, done in this order: **schema** (hand-mapped) then
 
 ## 0. Prerequisites
 
-- A TanStack CMS monorepo exposing `@tanstack-cms/core` (this repo). The target
+- A TanStack CMS monorepo exposing `@tanstack/cms-core` (this repo). The target
   app is created under `examples/<name>-after` (or wherever the user wants).
 - The Starlight source project's files. You do **not** need to run it — the
   migrator reads `src/content/docs/` off disk.
@@ -58,14 +58,14 @@ Read the Starlight setup. Inventory:
 Copy the shape of [`examples/blog`](../../../examples/blog) — the canonical thin
 consumer (same as the Payload skill §2). Create in `examples/<name>-after`:
 
-- `package.json` — deps `@tanstack-cms/core` (`workspace:*`),
+- `package.json` — deps `@tanstack/cms-core` (`workspace:*`),
   `@tanstack/react-router`, `@tanstack/react-start`, `nitro`, `react`,
   `react-dom`; devDeps vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
   `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types. Pick a
   free dev port. Add a `migrate:data` script.
 - `vite.config.ts` — point the router generator at the package's routes dir
-  (`routesDirectory: <.../node_modules/@tanstack-cms/core/src/routes>`,
-  `generatedRouteTree: './src/routeTree.gen.ts'`), add `@tanstack-cms/core` to
+  (`routesDirectory: <.../node_modules/@tanstack/cms-core/src/routes>`,
+  `generatedRouteTree: './src/routeTree.gen.ts'`), add `@tanstack/cms-core` to
   `ssr.noExternal`.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
 - `src/router.tsx` — `import './cms.config'` (side-effect: registers the model)

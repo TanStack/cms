@@ -12,6 +12,7 @@ import { generateImage } from '@tanstack/ai'
 import { geminiImage } from '@tanstack/ai-gemini'
 import { z } from 'zod'
 import { readImage, saveImage } from './media'
+import { requireAdmin } from './auth'
 
 // Gemini 3.1 Flash Image — the GA "Nano Banana", supports image-conditioned
 // editing (input image + instruction → edited image).
@@ -23,7 +24,8 @@ function hasKey() {
 
 export const uploadImage = createServerFn({ method: 'POST' })
   .inputValidator(z.object({ dataUrl: z.string() }))
-  .handler(({ data }) => {
+  .handler(async ({ data }) => {
+    await requireAdmin()
     const match = /^data:(image\/[a-zA-Z+]+);base64,(.+)$/.exec(data.dataUrl)
     if (!match) throw new Error('Expected a base64 image data URL.')
     const [, mime, b64] = match
@@ -44,6 +46,7 @@ export const aiImage = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
+    await requireAdmin()
     if (!hasKey()) {
       throw new Error(
         'Image AI needs a Gemini key. Set GEMINI_API_KEY and restart (see README).',

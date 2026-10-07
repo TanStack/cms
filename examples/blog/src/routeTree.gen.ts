@@ -8,15 +8,17 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/__root'
-import { Route as IndexRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/index'
-import { Route as AgentRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/agent'
-import { Route as ReviewRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/review'
-import { Route as ApiCmsRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/api.cms'
-import { Route as ApiMcpRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/api.mcp'
-import { Route as PIdRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/p.$id'
-import { Route as ApiMediaNameRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/api.media.$name'
-import { Route as EditCollectionIdRouteImport } from './../node_modules/@tanstack-cms/core/src/routes/edit.$collection.$id'
+import { Route as rootRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/__root'
+import { Route as IndexRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/index'
+import { Route as AgentRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/agent'
+import { Route as ContentRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/content'
+import { Route as ReviewRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/review'
+import { Route as ApiCmsRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.cms'
+import { Route as ApiMcpRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.mcp'
+import { Route as PIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/p.$id'
+import { Route as PostIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/post.$id'
+import { Route as ApiMediaNameRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/api.media.$name'
+import { Route as EditCollectionIdRouteImport } from './../node_modules/@tanstack/cms-core/src/routes/edit.$collection.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -26,6 +28,11 @@ const IndexRoute = IndexRouteImport.update({
 const AgentRoute = AgentRouteImport.update({
   id: '/agent',
   path: '/agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContentRoute = ContentRouteImport.update({
+  id: '/content',
+  path: '/content',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReviewRoute = ReviewRouteImport.update({
@@ -48,6 +55,11 @@ const PIdRoute = PIdRouteImport.update({
   path: '/p/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PostIdRoute = PostIdRouteImport.update({
+  id: '/post/$id',
+  path: '/post/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMediaNameRoute = ApiMediaNameRouteImport.update({
   id: '/api/media/$name',
   path: '/api/media/$name',
@@ -62,20 +74,24 @@ const EditCollectionIdRoute = EditCollectionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/agent': typeof AgentRoute
+  '/content': typeof ContentRoute
   '/review': typeof ReviewRoute
   '/api/cms': typeof ApiCmsRoute
   '/api/mcp': typeof ApiMcpRoute
   '/p/$id': typeof PIdRoute
+  '/post/$id': typeof PostIdRoute
   '/api/media/$name': typeof ApiMediaNameRoute
   '/edit/$collection/$id': typeof EditCollectionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/agent': typeof AgentRoute
+  '/content': typeof ContentRoute
   '/review': typeof ReviewRoute
   '/api/cms': typeof ApiCmsRoute
   '/api/mcp': typeof ApiMcpRoute
   '/p/$id': typeof PIdRoute
+  '/post/$id': typeof PostIdRoute
   '/api/media/$name': typeof ApiMediaNameRoute
   '/edit/$collection/$id': typeof EditCollectionIdRoute
 }
@@ -83,10 +99,12 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/agent': typeof AgentRoute
+  '/content': typeof ContentRoute
   '/review': typeof ReviewRoute
   '/api/cms': typeof ApiCmsRoute
   '/api/mcp': typeof ApiMcpRoute
   '/p/$id': typeof PIdRoute
+  '/post/$id': typeof PostIdRoute
   '/api/media/$name': typeof ApiMediaNameRoute
   '/edit/$collection/$id': typeof EditCollectionIdRoute
 }
@@ -95,30 +113,36 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/agent'
+    | '/content'
     | '/review'
     | '/api/cms'
     | '/api/mcp'
     | '/p/$id'
+    | '/post/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/agent'
+    | '/content'
     | '/review'
     | '/api/cms'
     | '/api/mcp'
     | '/p/$id'
+    | '/post/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
   id:
     | '__root__'
     | '/'
     | '/agent'
+    | '/content'
     | '/review'
     | '/api/cms'
     | '/api/mcp'
     | '/p/$id'
+    | '/post/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
   fileRoutesById: FileRoutesById
@@ -126,10 +150,12 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AgentRoute: typeof AgentRoute
+  ContentRoute: typeof ContentRoute
   ReviewRoute: typeof ReviewRoute
   ApiCmsRoute: typeof ApiCmsRoute
   ApiMcpRoute: typeof ApiMcpRoute
   PIdRoute: typeof PIdRoute
+  PostIdRoute: typeof PostIdRoute
   ApiMediaNameRoute: typeof ApiMediaNameRoute
   EditCollectionIdRoute: typeof EditCollectionIdRoute
 }
@@ -148,6 +174,13 @@ declare module '@tanstack/react-router' {
       path: '/agent'
       fullPath: '/agent'
       preLoaderRoute: typeof AgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/content': {
+      id: '/content'
+      path: '/content'
+      fullPath: '/content'
+      preLoaderRoute: typeof ContentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/review': {
@@ -178,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/post/$id': {
+      id: '/post/$id'
+      path: '/post/$id'
+      fullPath: '/post/$id'
+      preLoaderRoute: typeof PostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/$name': {
       id: '/api/media/$name'
       path: '/api/media/$name'
@@ -198,10 +238,12 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AgentRoute: AgentRoute,
+  ContentRoute: ContentRoute,
   ReviewRoute: ReviewRoute,
   ApiCmsRoute: ApiCmsRoute,
   ApiMcpRoute: ApiMcpRoute,
   PIdRoute: PIdRoute,
+  PostIdRoute: PostIdRoute,
   ApiMediaNameRoute: ApiMediaNameRoute,
   EditCollectionIdRoute: EditCollectionIdRoute,
 }

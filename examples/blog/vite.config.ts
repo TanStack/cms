@@ -14,13 +14,13 @@ for (const [key, value] of Object.entries(env)) {
   if (process.env[key] === undefined) process.env[key] = value
 }
 
-// The CMS routes physically live in the @tanstack-cms/core package. We point
+// The CMS routes physically live in the @tanstack/cms-core package. We point
 // the TanStack Start router generator at that directory, so this app's route
 // tree is generated from files shipped by the package — the "routes in another
 // package" test. Resolved through this app's node_modules symlink so it works
 // regardless of where pnpm places the sources.
 const coreRoutesDir = fileURLToPath(
-  new URL('./node_modules/@tanstack-cms/core/src/routes', import.meta.url),
+  new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
 )
 
 export default defineConfig({
@@ -49,7 +49,7 @@ export default defineConfig({
   },
   ssr: {
     noExternal: [
-      '@tanstack-cms/core',
+      '@tanstack/cms-core',
       '@tanstack/ai',
       '@tanstack/ai-anthropic',
       '@tanstack/ai-gemini',

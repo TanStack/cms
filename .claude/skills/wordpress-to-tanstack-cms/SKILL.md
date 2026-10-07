@@ -1,12 +1,12 @@
 ---
 name: wordpress-to-tanstack-cms
-description: Migrate a WordPress site to TanStack CMS (@tanstack-cms/core). Use when the user asks to port/migrate/convert a WordPress site, its posts/pages, or a WXR export to TanStack CMS, or mentions the "WordPress migration", WXR, or Gutenberg. Produces a thin core-consumer app with mapped collections/blocks, migrated content (Gutenberg/HTML → markdown, featured images resolved), verification, and a gap report.
+description: Migrate a WordPress site to TanStack CMS (@tanstack/cms-core). Use when the user asks to port/migrate/convert a WordPress site, its posts/pages, or a WXR export to TanStack CMS, or mentions the "WordPress migration", WXR, or Gutenberg. Produces a thin core-consumer app with mapped collections/blocks, migrated content (Gutenberg/HTML → markdown, featured images resolved), verification, and a gap report.
 ---
 
 # WordPress → TanStack CMS migration
 
 Port a [WordPress](https://wordpress.org) site onto
-[`@tanstack-cms/core`](../../../packages/core): the source becomes a *thin
+[`@tanstack/cms-core`](../../../packages/core): the source becomes a *thin
 consumer* app whose only app-specific code is a `cms.config.ts` (the mapped
 schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
 block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
@@ -37,7 +37,7 @@ Lexical and EmDash's Portable Text). A migration has two halves, done in order:
 
 ## 0. Prerequisites
 
-- A TanStack CMS monorepo exposing `@tanstack-cms/core` (this repo). The target
+- A TanStack CMS monorepo exposing `@tanstack/cms-core` (this repo). The target
   app is created under `examples/<name>-after` (or wherever the user wants).
 - A WordPress **WXR export** (`*.xml`). You do **not** need to run WordPress.
 
@@ -61,12 +61,12 @@ Read the WXR. Inventory:
 
 Copy the shape of [`examples/blog`](../../../examples/blog) — the canonical thin
 consumer (identical to the other migration skills' §2). Create in
-`examples/<name>-after`: `package.json` (deps `@tanstack-cms/core`
+`examples/<name>-after`: `package.json` (deps `@tanstack/cms-core`
 (`workspace:*`), `@tanstack/react-router`, `@tanstack/react-start`, `nitro`,
 `react`, `react-dom`; devDeps vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
 `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types; a free
 port + a `migrate:data` script), `vite.config.ts` (router `routesDirectory` →
-the core package's `src/routes`, `@tanstack-cms/core` in `ssr.noExternal`),
+the core package's `src/routes`, `@tanstack/cms-core` in `ssr.noExternal`),
 `tsconfig.json` (extends `../../tsconfig.base.json`), and `src/router.tsx`
 (`import './cms.config'` then build the router). The WXR source (`<name>-before`)
 is just the export file + a README — not a workspace app.

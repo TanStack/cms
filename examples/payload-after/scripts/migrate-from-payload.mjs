@@ -158,7 +158,7 @@ async function main() {
     '// Payload → TanStack CMS migration. Edit the source Payload app and re-run,\n' +
     '// or edit here and treat this as the source of truth. See MIGRATION.md.\n'
   const body =
-    `import type { SeedStore } from '@tanstack-cms/core'\n\n` +
+    `import type { SeedStore } from '@tanstack/cms-core'\n\n` +
     `export const seedDocuments: SeedStore['documents'] =\n` +
     `${JSON.stringify(documents, null, 2)}\n`
 

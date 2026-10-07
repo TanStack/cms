@@ -1,14 +1,14 @@
 /**
  * This app's content model. Everything app-specific about the CMS lives here;
- * the engine, admin UI, and routes all come from `@tanstack-cms/core`.
+ * the engine, admin UI, and routes all come from `@tanstack/cms-core`.
  *
  * `defineCms` registers this config in the core registry. Importing this module
  * (from `router.tsx`) runs `defineCms` before any route loader or server
  * function reads the config, so the engine always sees the blog's collections
  * and block palette.
  */
-import { defineCms } from '@tanstack-cms/core'
-import type { BlockType, Collection, SeedStore } from '@tanstack-cms/core'
+import { createMockAuth, defineCms } from '@tanstack/cms-core'
+import type { BlockType, Collection, SeedStore } from '@tanstack/cms-core'
 
 /** The block palette for `blocks` fields. Each block is a named field group. */
 const blockTypes: Array<BlockType> = [
@@ -120,4 +120,16 @@ const seed: SeedStore = {
   },
 }
 
-export const cms = defineCms({ collections, blockTypes, seed })
+/**
+ * Pluggable authorization: `createMockAuth()` provides a cookie-backed role
+ * switcher dialog (Unauthenticated / Customer / Admin) for this example.
+ *
+ * In production, pass your own `auth: { getUser: async ({ request }) => ... }`
+ * backed by Better Auth, Google OAuth, Clerk, etc.
+ */
+export const cms = defineCms({
+  collections,
+  blockTypes,
+  seed,
+  auth: createMockAuth(),
+})

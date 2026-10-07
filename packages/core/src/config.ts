@@ -14,10 +14,49 @@
  * touches `getCmsConfig()`, so the config is always registered first.
  */
 import type { BlockType, Collection, Doc } from './schema'
+import type { CmsAuthConfig } from './lib/auth'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
   documents: Record<string, Record<string, Doc>>
+}
+
+/**
+ * Public-site layout family. The admin UI (editor, agent, review) looks the
+ * same everywhere; this only skins the public-facing routes (home, pages,
+ * posts) so a migrated app can resemble its source CMS.
+ *   - `default` — the generic TanStack CMS look (centered column).
+ *   - `docs`    — a documentation site: left sidebar nav tree + article.
+ *   - `blog`    — a blog: post cards on the home, article on the post page.
+ */
+export type CmsVariant = 'default' | 'docs' | 'blog'
+
+/**
+ * Per-app theme. Lets each migration target look like the CMS it came from
+ * without forking the core routes — the same engine reads `theme` and skins
+ * its public shell accordingly. All optional: omit `theme` for the default
+ * TanStack CMS look.
+ */
+export interface CmsTheme {
+  /** Brand/site name shown in the header. Defaults to `TanStack CMS`. */
+  name?: string
+  /** Short tagline shown beside the brand / on the home hero. */
+  tagline?: string
+  /** Public layout family (see `CmsVariant`). Defaults to `default`. */
+  variant?: CmsVariant
+  /** Footer note (e.g. "Proudly powered by WordPress"). */
+  footer?: string
+  /**
+   * CSS custom-property overrides, keyed WITHOUT the `--cms-` prefix
+   * (e.g. `{ accent: '#4080ff', 'font-body': 'Inter, sans-serif' }`). See
+   * `DEFAULT_TOKENS` in `lib/theme.ts` for the full set of known tokens.
+   */
+  tokens?: Record<string, string>
+  /**
+   * `<link>` hrefs injected into <head> — e.g. a Google Fonts stylesheet so a
+   * theme's `font-body` is actually loaded.
+   */
+  fontLinks?: Array<string>
 }
 
 export interface CmsConfig {
@@ -32,6 +71,13 @@ export interface CmsConfig {
   dataDir?: string
   /** Optional initial content, written on first run when no store exists. */
   seed?: SeedStore
+  /** Optional public-site theme (branding + colors + layout family). */
+  theme?: CmsTheme
+  /**
+   * Optional pluggable authentication & authorization provider (Better Auth,
+   * Google OAuth, Clerk, or `createMockAuth()` for demos).
+   */
+  auth?: CmsAuthConfig
 }
 
 let current: CmsConfig | null = null

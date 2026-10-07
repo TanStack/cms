@@ -2,7 +2,7 @@
 
 This app is [`../astro-starlight-before`](../astro-starlight-before) (an Astro
 [Starlight](https://starlight.astro.build) docs site) ported to a thin
-[`@tanstack-cms/core`](../../packages/core) consumer. The migration has two
+[`@tanstack/cms-core`](../../packages/core) consumer. The migration has two
 halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).

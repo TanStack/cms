@@ -11,10 +11,10 @@ for (const [key, value] of Object.entries(env)) {
   if (process.env[key] === undefined) process.env[key] = value
 }
 
-// The CMS routes physically live in @tanstack-cms/core — point the router
+// The CMS routes physically live in @tanstack/cms-core — point the router
 // generator at that package's routes dir (see the repo README).
 const coreRoutesDir = fileURLToPath(
-  new URL('./node_modules/@tanstack-cms/core/src/routes', import.meta.url),
+  new URL('./node_modules/@tanstack/cms-core/src/routes', import.meta.url),
 )
 
 export default defineConfig({
@@ -43,7 +43,7 @@ export default defineConfig({
   },
   ssr: {
     noExternal: [
-      '@tanstack-cms/core',
+      '@tanstack/cms-core',
       '@tanstack/ai',
       '@tanstack/ai-anthropic',
       '@tanstack/ai-gemini',

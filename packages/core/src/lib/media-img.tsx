@@ -11,10 +11,12 @@ export function MediaImg({
   src,
   className,
   alt = '',
+  style,
 }: {
   src: string
   className?: string
   alt?: string
+  style?: React.CSSProperties
 }) {
   const [objUrl, setObjUrl] = useState<string | null>(null)
 
@@ -39,6 +41,6 @@ export function MediaImg({
     }
   }, [src])
 
-  if (!objUrl) return <div className={className} />
-  return <img src={objUrl} className={className} alt={alt} />
+  if (!objUrl) return <div className={className} style={style} />
+  return <img src={objUrl} className={className} alt={alt} style={style} />
 }

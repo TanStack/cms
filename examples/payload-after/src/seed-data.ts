@@ -2,7 +2,7 @@
 // Payload → TanStack CMS migration. Edit the source Payload app and re-run,
 // or edit here and treat this as the source of truth. See MIGRATION.md.
 
-import type { SeedStore } from '@tanstack-cms/core'
+import type { SeedStore } from '@tanstack/cms-core'
 
 export const seedDocuments: SeedStore['documents'] =
 {

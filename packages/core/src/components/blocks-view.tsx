@@ -1,6 +1,7 @@
 /**
  * The public renderer: one component per block type. Driven entirely by the
  * block data — the same `blocks` array the admin edits and the agent writes.
+ * Styled from the theme's CSS variables so every app skins it by token swap.
  */
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -27,7 +28,14 @@ export function BlockView({ block }: { block: Block }) {
 function HeroBlock({ block }: { block: Block }) {
   const image = str(block.image)
   return (
-    <section className="relative overflow-hidden rounded-xl bg-neutral-900 text-white">
+    <section
+      className="relative overflow-hidden"
+      style={{
+        background: 'var(--cms-heading)',
+        color: 'var(--cms-bg)',
+        borderRadius: 'var(--cms-radius)',
+      }}
+    >
       {image && (
         <MediaImg
           src={image}
@@ -35,11 +43,14 @@ function HeroBlock({ block }: { block: Block }) {
         />
       )}
       <div className="relative px-8 py-20 text-center">
-        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+        <h1
+          className="text-4xl font-bold tracking-tight sm:text-5xl"
+          style={{ fontFamily: 'var(--cms-font-heading)' }}
+        >
           {str(block.heading)}
         </h1>
         {str(block.subheading) && (
-          <p className="mx-auto mt-4 max-w-2xl text-lg text-neutral-200">
+          <p className="mx-auto mt-4 max-w-2xl text-lg opacity-80">
             {str(block.subheading)}
           </p>
         )}
@@ -63,9 +74,13 @@ function ImageBlock({ block }: { block: Block }) {
   if (!image) return null
   return (
     <figure>
-      <MediaImg src={image} className="w-full rounded-xl object-cover" />
+      <MediaImg
+        src={image}
+        className="w-full object-cover"
+        style={{ borderRadius: 'var(--cms-radius)' }}
+      />
       {str(block.caption) && (
-        <figcaption className="mt-2 text-center text-sm text-neutral-500">
+        <figcaption className="mt-2 text-center text-sm text-[var(--cms-muted)]">
           {str(block.caption)}
         </figcaption>
       )}
@@ -76,15 +91,29 @@ function ImageBlock({ block }: { block: Block }) {
 function CtaBlock({ block }: { block: Block }) {
   const href = str(block.href) || '#'
   return (
-    <section className="rounded-xl bg-indigo-50 px-8 py-10 text-center">
+    <section
+      className="px-8 py-10 text-center"
+      style={{
+        background: 'var(--cms-accent-soft)',
+        borderRadius: 'var(--cms-radius)',
+      }}
+    >
       {str(block.heading) && (
-        <h2 className="mb-4 text-2xl font-semibold text-indigo-950">
+        <h2
+          className="mb-4 text-2xl font-semibold"
+          style={{ color: 'var(--cms-heading)', fontFamily: 'var(--cms-font-heading)' }}
+        >
           {str(block.heading)}
         </h2>
       )}
       <a
         href={href}
-        className="inline-block rounded-md bg-indigo-600 px-6 py-3 font-medium text-white hover:bg-indigo-700"
+        className="inline-block px-6 py-3 font-medium"
+        style={{
+          background: 'var(--cms-accent)',
+          color: 'var(--cms-accent-fg)',
+          borderRadius: 'var(--cms-radius)',
+        }}
       >
         {str(block.label) || 'Learn more'}
       </a>

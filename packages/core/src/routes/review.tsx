@@ -2,6 +2,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { collections } from '../schema'
 import { approveChange, rejectChange, reviewSnapshot } from '../server/api'
+import { AdminShell } from '../components/admin-shell'
 import type { Pending } from '../server/store'
 
 export const Route = createFileRoute('/review')({
@@ -32,7 +33,8 @@ function ReviewPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <AdminShell>
+      <div className="space-y-8">
       <div>
         <h2 className="text-lg font-semibold">Review queue</h2>
         <p className="text-sm text-neutral-500">
@@ -125,7 +127,8 @@ function ReviewPage() {
           </ul>
         </div>
       )}
-    </div>
+      </div>
+    </AdminShell>
   )
 }
 

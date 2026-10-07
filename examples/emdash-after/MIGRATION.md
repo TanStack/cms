@@ -1,7 +1,7 @@
 # EmDash → TanStack CMS — migration report
 
 This app is [`../emdash-before`](../emdash-before) (a real EmDash blog on Astro +
-SQLite) ported to a thin [`@tanstack-cms/core`](../../packages/core) consumer. The
+SQLite) ported to a thin [`@tanstack/cms-core`](../../packages/core) consumer. The
 migration has two halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).

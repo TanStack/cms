@@ -17,8 +17,8 @@
  * The data half (every docs file, frontmatter + body, MDX flattened) is
  * generated into ./seed-data.ts by scripts/migrate-starlight.mjs.
  */
-import { defineCms } from '@tanstack-cms/core'
-import type { BlockType, Collection } from '@tanstack-cms/core'
+import { defineCms } from '@tanstack/cms-core'
+import type { BlockType, Collection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // A docs body is Markdown, so the palette needs only the `richText` block (the
@@ -54,4 +54,22 @@ export const cms = defineCms({
   collections,
   blockTypes,
   seed: { documents: seedDocuments },
+  // Skin the public site like the Astro Starlight docs it was migrated from:
+  // sidebar nav tree + article, Starlight's blue accent and system font.
+  theme: {
+    name: 'Acme Docs',
+    tagline: 'Documentation for the Acme widget toolkit.',
+    variant: 'docs',
+    footer: '© Acme — migrated from Astro Starlight to TanStack CMS.',
+    tokens: {
+      fg: '#353841',
+      heading: '#1c2024',
+      muted: '#6b7280',
+      border: '#e6e8eb',
+      accent: '#3b5bff',
+      'accent-soft': '#eef2ff',
+      'page-width': '78rem',
+      'content-width': '45rem',
+    },
+  },
 })
