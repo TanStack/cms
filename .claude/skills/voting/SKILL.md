@@ -110,7 +110,7 @@ import {
 } from '@tanstack/cms-core/server'
 
 export const castVote = createServerFn({ method: 'POST' })
-  .inputValidator((d: { postId: string; value: 1 | -1 }) => d)
+  .validator((d: { postId: string; value: 1 | -1 }) => d)
   .handler(async ({ data }) => {
     const session = await requireAuthenticated()
     const voterId = String(session.user?.id ?? '')

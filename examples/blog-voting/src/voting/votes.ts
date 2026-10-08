@@ -161,7 +161,7 @@ export function getTopPosts(limit = 10): Array<{
 // --- Server-function wrappers (auth + transport) ---------------------------
 
 export const castVote = createServerFn({ method: 'POST' })
-  .inputValidator((d: { postId: string; value: VoteValue }) => d)
+  .validator((d: { postId: string; value: VoteValue }) => d)
   .handler(async ({ data }) => {
     // §4 of the skill: the voter identity comes from the session, never
     // from client input.
@@ -171,7 +171,7 @@ export const castVote = createServerFn({ method: 'POST' })
   })
 
 export const fetchVoteState = createServerFn({ method: 'GET' })
-  .inputValidator((d: { postId: string }) => d)
+  .validator((d: { postId: string }) => d)
   .handler(async ({ data }) => {
     // Best-effort session: unauthenticated readers still see counts.
     let voterId: string | undefined
@@ -187,7 +187,7 @@ export const fetchVoteState = createServerFn({ method: 'GET' })
   })
 
 export const fetchTopPosts = createServerFn({ method: 'GET' })
-  .inputValidator((d: { limit?: number }) => d)
+  .validator((d: { limit?: number }) => d)
   .handler(async ({ data }) => {
     return getTopPosts(Math.min(Math.max(data.limit ?? 10, 1), 50))
   })
