@@ -64,7 +64,7 @@ consumer (same as the Payload skill §2). Create in `examples/<name>-after`:
   `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types. Pick a
   free dev port. Add a `migrate:data` script.
 - `vite.config.ts` — same as blog: `tanstackStart({ router: {
-  virtualRouteConfig: cmsVirtualRoutes() } })` with `cmsVirtualRoutes` from
+virtualRouteConfig: cmsVirtualRoutes() } })` with `cmsVirtualRoutes` from
   `@tanstack/cms-ui-react/virtual-routes`; add `@tanstack/cms-core` and
   `@tanstack/cms-ui-react` to `ssr.noExternal`. `routeTree.gen.ts` is generated
   on first `pnpm dev`.

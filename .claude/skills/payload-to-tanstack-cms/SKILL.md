@@ -49,7 +49,7 @@ thin consumer. Create in `examples/<name>-after`:
   `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types. Pick a
   free dev port.
 - `vite.config.ts` — same as blog: `tanstackStart({ router: {
-  virtualRouteConfig: cmsVirtualRoutes() } })` with `cmsVirtualRoutes` from
+virtualRouteConfig: cmsVirtualRoutes() } })` with `cmsVirtualRoutes` from
   `@tanstack/cms-ui-react/virtual-routes`; add `@tanstack/cms-core` and
   `@tanstack/cms-ui-react` to `ssr.noExternal`.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.

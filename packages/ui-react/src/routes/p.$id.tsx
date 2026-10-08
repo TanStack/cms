@@ -1,5 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { cmsHead, collections, getSlugField, getTheme } from '@tanstack/cms-core'
+import {
+  cmsHead,
+  collections,
+  getSlugField,
+  getTheme,
+} from '@tanstack/cms-core'
 import { listPublicDocs } from '@tanstack/cms-api/start'
 import { useCmsAuth } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'

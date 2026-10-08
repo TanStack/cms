@@ -28,14 +28,14 @@ server function composed from the same store primitives the admin uses.
 
 ## 1. Design decisions (make these explicit before coding)
 
-| Decision | Recommended default | Why |
-|---|---|---|
-| Vote granularity | +1 / −1 (up/down) | Likes-only is a degenerate case: omit `downvotes` and the down button |
-| One vote per user | Enforced by deterministic vote id (see §2) | The store has no unique constraints; the id *is* the constraint |
-| Toggle semantics | Clicking the active vote retracts it; clicking the opposite flips it | Matches user expectations from Reddit/HN |
-| Counts | Cached `upvotes`/`downvotes`/`score` number fields on the votable doc | Keeps reads O(1) and sortable; recomputed from votes, never trusted from the client |
-| Review queue? | **No.** Votes commit directly | The review queue is for *content* awaiting human approval. Votes are user interactions; the vote documents themselves are the audit trail (revisions give you who-voted-what-when) |
-| Anonymous votes | Not by default | Anonymous voting invites brigading and can't do one-vote-per-user. If the product needs it, say so explicitly and accept the tradeoffs (§4) |
+| Decision          | Recommended default                                                   | Why                                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vote granularity  | +1 / −1 (up/down)                                                     | Likes-only is a degenerate case: omit `downvotes` and the down button                                                                                                              |
+| One vote per user | Enforced by deterministic vote id (see §2)                            | The store has no unique constraints; the id _is_ the constraint                                                                                                                    |
+| Toggle semantics  | Clicking the active vote retracts it; clicking the opposite flips it  | Matches user expectations from Reddit/HN                                                                                                                                           |
+| Counts            | Cached `upvotes`/`downvotes`/`score` number fields on the votable doc | Keeps reads O(1) and sortable; recomputed from votes, never trusted from the client                                                                                                |
+| Review queue?     | **No.** Votes commit directly                                         | The review queue is for _content_ awaiting human approval. Votes are user interactions; the vote documents themselves are the audit trail (revisions give you who-voted-what-when) |
+| Anonymous votes   | Not by default                                                        | Anonymous voting invites brigading and can't do one-vote-per-user. If the product needs it, say so explicitly and accept the tradeoffs (§4)                                        |
 
 ## 2. Model the schema → `src/cms.config.ts`
 
@@ -105,8 +105,12 @@ One server function owns all vote writes. It must:
 ```ts
 import { createServerFn } from '@tanstack/react-start'
 import {
-  commitDocument, deleteDocument, queryDocuments, readDocument,
-  readDocumentBySlug, requireAuthenticated,
+  commitDocument,
+  deleteDocument,
+  queryDocuments,
+  readDocument,
+  readDocumentBySlug,
+  requireAuthenticated,
 } from '@tanstack/cms-core/server'
 
 export const castVote = createServerFn({ method: 'POST' })
@@ -116,8 +120,9 @@ export const castVote = createServerFn({ method: 'POST' })
     const voterId = String(session.user?.id ?? '')
     if (!voterId || /[:/]/.test(voterId)) throw new Error('Invalid voter')
     if (data.value !== 1 && data.value !== -1) throw new Error('Invalid vote')
-    const post = readDocument('post', data.postId)
-      ?? readDocumentBySlug('post', data.postId)?.doc
+    const post =
+      readDocument('post', data.postId) ??
+      readDocumentBySlug('post', data.postId)?.doc
     if (!post) throw new Error('Post not found')
 
     const id = voteId(data.postId, voterId)
@@ -125,17 +130,26 @@ export const castVote = createServerFn({ method: 'POST' })
     if (existing && Number(existing.value) === data.value) {
       deleteDocument('vote', id, { actor: voterId }) // retract
     } else {
-      commitDocument('vote', id,
+      commitDocument(
+        'vote',
+        id,
         { post: data.postId, voter: voterId, value: data.value },
-        { actor: voterId })
+        { actor: voterId },
+      )
     }
     // Recount from source; never trust client-supplied counts.
-    const votes = queryDocuments({ collection: 'vote', where: { post: data.postId } })
-    const upvotes = votes.items.filter(v => Number(v.doc.value) > 0).length
-    const downvotes = votes.items.filter(v => Number(v.doc.value) < 0).length
-    const updated = commitDocument('post', data.postId,
+    const votes = queryDocuments({
+      collection: 'vote',
+      where: { post: data.postId },
+    })
+    const upvotes = votes.items.filter((v) => Number(v.doc.value) > 0).length
+    const downvotes = votes.items.filter((v) => Number(v.doc.value) < 0).length
+    const updated = commitDocument(
+      'post',
+      data.postId,
       { ...post, upvotes, downvotes, score: upvotes - downvotes },
-      { actor: voterId, summary: 'Vote tally update' })
+      { actor: voterId, summary: 'Vote tally update' },
+    )
     return { upvotes, downvotes, score: updated.score }
   })
 ```

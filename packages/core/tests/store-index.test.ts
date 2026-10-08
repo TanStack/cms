@@ -117,8 +117,10 @@ describe('indexed read path', () => {
     const dir = makeTempDir()
     seed(dir)
     expect(
-      queryDocuments({ collection: 'post', where: { title: 'Hello world' } })
-        .items.map((i) => i.id),
+      queryDocuments({
+        collection: 'post',
+        where: { title: 'Hello world' },
+      }).items.map((i) => i.id),
     ).toEqual(['a'])
     // multiselect array-contains, mirroring the old JS includes() check
     expect(
@@ -134,8 +136,10 @@ describe('indexed read path', () => {
       queryDocuments({ collection: 'post', where: { published: true } }).total,
     ).toBe(2)
     expect(
-      queryDocuments({ collection: 'post', where: { slug: '/hello' } })
-        .items.map((i) => i.id),
+      queryDocuments({
+        collection: 'post',
+        where: { slug: '/hello' },
+      }).items.map((i) => i.id),
     ).toEqual(['a'])
   })
 
@@ -146,7 +150,9 @@ describe('indexed read path', () => {
     expect(queryDocuments({ collection: 'post', query: 'Hello' }).total).toBe(1)
     // substring match, like the old haystack.includes(q)
     expect(queryDocuments({ collection: 'post', query: 'ello' }).total).toBe(1)
-    expect(queryDocuments({ collection: 'post', query: 'zzz-no-match' }).total).toBe(0)
+    expect(
+      queryDocuments({ collection: 'post', query: 'zzz-no-match' }).total,
+    ).toBe(0)
     // FTS5 special characters are phrase-quoted: no syntax error, and they
     // match literally — just like the old haystack.includes(q) semantics.
     // No seeded doc contains literal parens, so this matches nothing…
@@ -218,9 +224,9 @@ describe('indexed read path', () => {
     expect(readDocumentBySlug('post', '/second')?.id).toBe('b')
     expect(readDocumentBySlug('post', 'missing')).toBeNull()
     expect(readDocumentBySlug('post', 'b', { publishedOnly: true })).toBeNull()
-    expect(
-      readDocumentBySlug('post', 'a', { publishedOnly: true })?.id,
-    ).toBe('a')
+    expect(readDocumentBySlug('post', 'a', { publishedOnly: true })?.id).toBe(
+      'a',
+    )
   })
 
   it('lists documents and public documents from the index', () => {
@@ -281,7 +287,9 @@ describe('indexed read path', () => {
         `INSERT INTO documents (collection, id, doc, updated_at) VALUES (?, ?, ?, ?)`,
       )
       .run('post', 'legacy-1', doc, new Date().toISOString())
-    legacy.exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`)
+    legacy.exec(
+      `INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`,
+    )
     legacy.close()
 
     // Opening the store migrates: columns added, backfilled, FTS rebuilt.
@@ -289,7 +297,9 @@ describe('indexed read path', () => {
       queryDocuments({ collection: 'post', publishedOnly: true }).total,
     ).toBe(1)
     expect(readDocumentBySlug('post', '/legacy')?.id).toBe('legacy-1')
-    expect(queryDocuments({ collection: 'post', query: 'Legacy' }).total).toBe(1)
+    expect(queryDocuments({ collection: 'post', query: 'Legacy' }).total).toBe(
+      1,
+    )
     expect(
       queryDocuments({ collection: 'post', where: { title: 'Legacy post' } })
         .total,

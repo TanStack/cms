@@ -123,10 +123,7 @@ export async function handleCmsApi(request: Request): Promise<Response> {
     try {
       await requireAdmin(request)
     } catch (e) {
-      return json(
-        { error: e instanceof Error ? e.message : 'Forbidden' },
-        403,
-      )
+      return json({ error: e instanceof Error ? e.message : 'Forbidden' }, 403)
     }
   }
   const parsed = op.inputSchema.safeParse(body.input ?? {})
@@ -148,10 +145,7 @@ export async function handleCmsApi(request: Request): Promise<Response> {
 export async function handleMcpApi(request: Request): Promise<Response> {
   const access = await verifyMcpAccess(request)
   if (!access.allowed) {
-    return json(
-      { error: access.reason ?? 'Unauthorized MCP request' },
-      401,
-    )
+    return json({ error: access.reason ?? 'Unauthorized MCP request' }, 401)
   }
   return cmsMcp.fetch(request)
 }
@@ -195,9 +189,13 @@ export function createCmsApiHandler(
 
     if (path === '/api/ops' && request.method === 'GET') {
       return json({
-        ops: (Object.entries(ops) as Array<[string, (typeof ops)[CmsOpName]]>).map(
-          ([name, op]) => ({ name, description: op.description, method: op.method }),
-        ),
+        ops: (
+          Object.entries(ops) as Array<[string, (typeof ops)[CmsOpName]]>
+        ).map(([name, op]) => ({
+          name,
+          description: op.description,
+          method: op.method,
+        })),
       })
     }
     const opMatch = /^\/api\/ops\/([A-Za-z0-9_]+)$/.exec(path)

@@ -79,7 +79,9 @@ const approveChangeInput = z.object({
 const rejectChangeInput = z.object({ id: z.string() })
 const agentChatInput = z.object({
   messages: z
-    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() }))
+    .array(
+      z.object({ role: z.enum(['user', 'assistant']), content: z.string() }),
+    )
     .min(1),
 })
 const editPageBlocksInput = z.object({
@@ -203,12 +205,20 @@ const _ops = {
     method: 'POST',
     description: 'Restore a document revision (admin).',
     input: restoreDocRevisionInput,
-    run: async (input: z.infer<typeof restoreDocRevisionInput>, ctx: CmsContext) => {
+    run: async (
+      input: z.infer<typeof restoreDocRevisionInput>,
+      ctx: CmsContext,
+    ) => {
       await requireAdmin(ctx.request)
-      const doc = restoreRevision(input.collection, input.id, input.revisionId, {
-        actor: 'human',
-        stage: false,
-      })
+      const doc = restoreRevision(
+        input.collection,
+        input.id,
+        input.revisionId,
+        {
+          actor: 'human',
+          stage: false,
+        },
+      )
       return { ok: true, doc }
     },
   },
@@ -233,7 +243,8 @@ const _ops = {
     run: async (input: z.infer<typeof createDocInput>, ctx: CmsContext) => {
       await requireAdmin(ctx.request)
       const collection = getCmsConfig().collections[input.collection]
-      if (!collection) throw new Error(`Unknown collection: ${input.collection}`)
+      if (!collection)
+        throw new Error(`Unknown collection: ${input.collection}`)
       const existing = readDocument(input.collection, input.id)
       if (existing) {
         throw new Error(
@@ -273,7 +284,8 @@ const _ops = {
     run: async (input: z.infer<typeof proposeEditInput>, ctx: CmsContext) => {
       await requireAdmin(ctx.request)
       const collection = getCmsConfig().collections[input.collection]
-      if (!collection) throw new Error(`Unknown collection: ${input.collection}`)
+      if (!collection)
+        throw new Error(`Unknown collection: ${input.collection}`)
       const adapter = textAdapter('claude-sonnet-4-6')
       if (!adapter) {
         throw new Error(
@@ -366,7 +378,10 @@ const _ops = {
     method: 'POST',
     description: 'Propose new blocks for a page via AI (admin).',
     input: editPageBlocksInput,
-    run: async (input: z.infer<typeof editPageBlocksInput>, ctx: CmsContext) => {
+    run: async (
+      input: z.infer<typeof editPageBlocksInput>,
+      ctx: CmsContext,
+    ) => {
       await requireAdmin(ctx.request)
       const adapter = textAdapter('claude-sonnet-4-6')
       if (!adapter) {
@@ -402,7 +417,10 @@ const _ops = {
     method: 'POST',
     description: 'Edit a single block with AI (admin).',
     input: editBlockWithAiInput,
-    run: async (input: z.infer<typeof editBlockWithAiInput>, ctx: CmsContext) => {
+    run: async (
+      input: z.infer<typeof editBlockWithAiInput>,
+      ctx: CmsContext,
+    ) => {
       await requireAdmin(ctx.request)
       const adapter = textAdapter('claude-sonnet-4-6')
       if (!adapter) {
@@ -459,7 +477,10 @@ const _ops = {
     method: 'POST',
     description: 'Edit a single field with AI (admin).',
     input: editFieldWithAiInput,
-    run: async (input: z.infer<typeof editFieldWithAiInput>, ctx: CmsContext) => {
+    run: async (
+      input: z.infer<typeof editFieldWithAiInput>,
+      ctx: CmsContext,
+    ) => {
       await requireAdmin(ctx.request)
       const adapter = textAdapter('claude-sonnet-4-6')
       if (!adapter) {
@@ -478,7 +499,9 @@ const _ops = {
         outputSchema: z.object({
           value: z
             .string()
-            .describe(`Updated value for ${input.fieldLabel} (${input.fieldName})`),
+            .describe(
+              `Updated value for ${input.fieldLabel} (${input.fieldName})`,
+            ),
         }),
         systemPrompts: [
           `You edit a single field ("${input.fieldLabel}") on a CMS page` +
@@ -505,7 +528,10 @@ const _ops = {
     method: 'POST',
     description: 'Save human-approved edited blocks for a page (admin).',
     input: savePageBlocksInput,
-    run: async (input: z.infer<typeof savePageBlocksInput>, ctx: CmsContext) => {
+    run: async (
+      input: z.infer<typeof savePageBlocksInput>,
+      ctx: CmsContext,
+    ) => {
       await requireAdmin(ctx.request)
       const colName = input.collection ?? 'page'
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)

@@ -316,13 +316,11 @@ function denormalizeDoc(
   const rawSlug =
     (doc as Record<string, unknown>)[slugFieldName] ??
     (doc as Record<string, unknown>).slug
-  const slugStr =
-    typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
+  const slugStr = typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
   const rawPublishAt = (doc as Record<string, unknown>).publishAt
   return {
     published: (doc as Record<string, unknown>).published ? 1 : 0,
-    locale:
-      typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
+    locale: typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
     slug: slugStr ? slugStr : null,
     title: String((doc as Record<string, unknown>)[titleField] ?? id),
     publishAt:
@@ -360,11 +358,7 @@ function upsertDocumentRow(
 }
 
 /** Apply a collection's afterRead hook, if any (shared by single + batch reads). */
-function applyAfterReadHook(
-  collectionName: string,
-  id: string,
-  doc: Doc,
-): Doc {
+function applyAfterReadHook(collectionName: string, id: string, doc: Doc): Doc {
   const hookRes = collections()[collectionName]?.hooks?.afterRead?.({
     doc,
     id,
@@ -656,18 +650,22 @@ export function listDocuments(
     if (!collection) continue
     const rows = (
       options?.locale
-        ? db.prepare(
-            `SELECT id, title, published, locale, publish_at,
+        ? db
+            .prepare(
+              `SELECT id, title, published, locale, publish_at,
                     json_extract(doc, '$.translationOf') AS translationOf,
                     json_extract(doc, '$._revision') AS revision
              FROM documents WHERE collection = ? AND locale = ?`,
-          ).all(name, options.locale)
-        : db.prepare(
-            `SELECT id, title, published, locale, publish_at,
+            )
+            .all(name, options.locale)
+        : db
+            .prepare(
+              `SELECT id, title, published, locale, publish_at,
                     json_extract(doc, '$.translationOf') AS translationOf,
                     json_extract(doc, '$._revision') AS revision
              FROM documents WHERE collection = ?`,
-          ).all(name)
+            )
+            .all(name)
     ) as Array<{
       id: string
       title: string | null
@@ -697,8 +695,9 @@ export function listDocuments(
     // Surface pending creates so agents and the UI see them as drafts.
     const pendingRows = (
       options?.locale
-        ? db.prepare(
-            `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
+        ? db
+            .prepare(
+              `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
              FROM pending p
              WHERE p.collection = ?
                AND p.type = 'create'
@@ -707,9 +706,11 @@ export function listDocuments(
                  WHERE d.collection = p.collection AND d.id = p.doc_id
                )
                AND COALESCE(NULLIF(json_extract(p.after_doc, '$.locale'), ''), 'en') = ?`,
-          ).all(name, options.locale)
-        : db.prepare(
-            `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
+            )
+            .all(name, options.locale)
+        : db
+            .prepare(
+              `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
              FROM pending p
              WHERE p.collection = ?
                AND p.type = 'create'
@@ -717,7 +718,8 @@ export function listDocuments(
                  SELECT 1 FROM documents d
                  WHERE d.collection = p.collection AND d.id = p.doc_id
                )`,
-          ).all(name)
+            )
+            .all(name)
     ) as Array<{ docId: string; afterDoc: string }>
     for (const prow of pendingRows) {
       const after = JSON.parse(prow.afterDoc) as Doc
@@ -730,9 +732,7 @@ export function listDocuments(
           (after as Record<string, unknown>)[collection.titleField] ??
             prow.docId,
         ),
-        published: Boolean(
-          (after as Record<string, unknown>).published,
-        ),
+        published: Boolean((after as Record<string, unknown>).published),
         pending: true,
         ...(docLocale ? { locale: docLocale } : {}),
       })
@@ -846,9 +846,7 @@ export function readSingleton(
       ? db.prepare(
           `SELECT id, doc FROM documents WHERE collection = ? AND published = 1 LIMIT 1`,
         )
-      : db.prepare(
-          `SELECT id, doc FROM documents WHERE collection = ? LIMIT 1`,
-        )
+      : db.prepare(`SELECT id, doc FROM documents WHERE collection = ? LIMIT 1`)
   ).get(collectionName) as { id: string; doc: string } | undefined
   if (!row) return null
   const doc = applyAfterReadHook(
@@ -895,9 +893,7 @@ export function readDocumentBySlug(
   // historical slug match shapes (exact, '/'-prefixed, slash-normalized)
   // all reduce to a single indexed lookup.
   const rows = db
-    .prepare(
-      `SELECT id, doc FROM documents WHERE collection = ? AND slug = ?`,
-    )
+    .prepare(`SELECT id, doc FROM documents WHERE collection = ? AND slug = ?`)
     .all(collectionName, normalizedTarget) as Array<{
     id: string
     doc: string
@@ -1110,10 +1106,11 @@ export function queryDocuments(
   for (const colName of colNames) {
     const collection = allCols[colName]
     if (!collection) continue
-    const { sql: whereSql, params, jsFilters } = buildWhereClauses(
-      collection,
-      options?.where,
-    )
+    const {
+      sql: whereSql,
+      params,
+      jsFilters,
+    } = buildWhereClauses(collection, options?.where)
     const clauses = [`d.collection = ?`]
     const allParams: Array<SqlBindValue> = [colName]
     if (options?.publishedOnly) clauses.push(`d.published = 1`)
@@ -1393,17 +1390,19 @@ function readPendingRow(pendingId: string): Pending | null {
       `SELECT id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at
        FROM pending WHERE id = ?`,
     )
-    .get(pendingId) as {
-    id: string
-    collection: string
-    doc_id: string
-    type: WriteType
-    before_doc: string | null
-    after_doc: string
-    actor: string
-    instruction: string | null
-    created_at: string
-  } | undefined
+    .get(pendingId) as
+    | {
+        id: string
+        collection: string
+        doc_id: string
+        type: WriteType
+        before_doc: string | null
+        after_doc: string
+        actor: string
+        instruction: string | null
+        created_at: string
+      }
+    | undefined
   return row ? rowToPending(row) : null
 }
 
@@ -1969,9 +1968,7 @@ export function listTranslations(
     localeFallback: string,
   ): TranslationSummary => {
     const loc =
-      typeof doc.locale === 'string' && doc.locale
-        ? doc.locale
-        : localeFallback
+      typeof doc.locale === 'string' && doc.locale ? doc.locale : localeFallback
     return {
       locale: loc,
       id,
@@ -1983,10 +1980,7 @@ export function listTranslations(
 
   const out = new Map<string, TranslationSummary>()
   if (canonicalDoc) {
-    out.set(
-      canonicalId,
-      summarize(canonicalId, canonicalDoc, true, 'en'),
-    )
+    out.set(canonicalId, summarize(canonicalId, canonicalDoc, true, 'en'))
   }
 
   // Translations pointing at the canonical doc via `translationOf`…

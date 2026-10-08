@@ -91,7 +91,10 @@ export function castVoteForVoter(
   const id = voteId(resolvedId, voterId)
   const existing = readDocument('vote', id)
 
-  if (existing && Number((existing as Record<string, unknown>).value) === value) {
+  if (
+    existing &&
+    Number((existing as Record<string, unknown>).value) === value
+  ) {
     deleteDocument('vote', id, { actor: voterId }) // retract: same value again
   } else {
     commitDocument(
@@ -166,7 +169,9 @@ export const castVote = createServerFn({ method: 'POST' })
     // §4 of the skill: the voter identity comes from the session, never
     // from client input.
     const session = await requireAuthenticated()
-    const voterId = String((session.user as { id?: unknown } | undefined)?.id ?? '')
+    const voterId = String(
+      (session.user as { id?: unknown } | undefined)?.id ?? '',
+    )
     return castVoteForVoter(data.postId, data.value, voterId)
   })
 
@@ -177,9 +182,7 @@ export const fetchVoteState = createServerFn({ method: 'GET' })
     let voterId: string | undefined
     try {
       const session = await requireAuthenticated()
-      voterId = String(
-        (session.user as { id?: unknown } | undefined)?.id ?? '',
-      )
+      voterId = String((session.user as { id?: unknown } | undefined)?.id ?? '')
     } catch {
       voterId = undefined
     }

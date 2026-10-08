@@ -8,12 +8,7 @@
  *   for any server (Nitro, Hono, Express…), and the framework-agnostic
  *   handlers the Start route files delegate to.
  */
-export {
-  ops,
-  textAdapter,
-  hasTextAi,
-  resolveAuthSession,
-} from './ops'
+export { ops, textAdapter, hasTextAi, resolveAuthSession } from './ops'
 export type {
   CmsContext,
   CmsOperation,

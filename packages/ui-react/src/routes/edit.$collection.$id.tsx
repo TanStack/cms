@@ -27,7 +27,13 @@ import { useCmsAuth } from '../lib/auth'
 import { AdminShell } from '../components/admin-shell'
 import { MarkdownEditor } from '../components/markdown-editor'
 import type { MediaItem } from '@tanstack/cms-api'
-import type { Block, Collection, Doc, Field, JsonValue } from '@tanstack/cms-core'
+import type {
+  Block,
+  Collection,
+  Doc,
+  Field,
+  JsonValue,
+} from '@tanstack/cms-core'
 
 export const Route = createFileRoute('/edit/$collection/$id')({
   loader: async ({ params }) => {

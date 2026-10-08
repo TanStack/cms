@@ -1,7 +1,11 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { collections } from '@tanstack/cms-core'
-import { approveChange, rejectChange, reviewSnapshot } from '@tanstack/cms-api/start'
+import {
+  approveChange,
+  rejectChange,
+  reviewSnapshot,
+} from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
 import { useCmsAuth } from '../lib/auth'
 import type { Pending } from '@tanstack/cms-core/server'

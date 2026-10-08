@@ -15,12 +15,7 @@ import {
   queryDocuments,
   readDocument,
 } from '@tanstack/cms-core/server'
-import {
-  castVoteForVoter,
-  getTopPosts,
-  getVoteState,
-  voteId,
-} from './votes'
+import { castVoteForVoter, getTopPosts, getVoteState, voteId } from './votes'
 
 describe('voting', () => {
   const tempDirs: Array<string> = []
@@ -49,7 +44,12 @@ describe('voting', () => {
           label: 'Votes',
           titleField: 'id',
           fields: [
-            { name: 'post', label: 'Post', type: 'relation', collection: 'post' },
+            {
+              name: 'post',
+              label: 'Post',
+              type: 'relation',
+              collection: 'post',
+            },
             { name: 'voter', label: 'Voter', type: 'text' },
             { name: 'value', label: 'Value', type: 'number' },
           ],

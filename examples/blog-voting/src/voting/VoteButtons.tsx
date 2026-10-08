@@ -34,9 +34,12 @@ export function VoteButtons({
           myVote: 0,
         }
       : {
-          upvotes: prev.upvotes + (value === 1 ? 1 : 0) - (prev.myVote === 1 ? 1 : 0),
+          upvotes:
+            prev.upvotes + (value === 1 ? 1 : 0) - (prev.myVote === 1 ? 1 : 0),
           downvotes:
-            prev.downvotes + (value === -1 ? 1 : 0) - (prev.myVote === -1 ? 1 : 0),
+            prev.downvotes +
+            (value === -1 ? 1 : 0) -
+            (prev.myVote === -1 ? 1 : 0),
           score: prev.score + value - prev.myVote,
           myVote: value,
         }

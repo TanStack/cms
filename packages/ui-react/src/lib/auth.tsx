@@ -16,7 +16,11 @@ import {
 } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { DEFAULT_UNCONFIGURED_SESSION, UNAUTHENTICATED_SESSION, getCmsConfig } from '@tanstack/cms-core'
+import {
+  DEFAULT_UNCONFIGURED_SESSION,
+  UNAUTHENTICATED_SESSION,
+  getCmsConfig,
+} from '@tanstack/cms-core'
 import type {
   CmsAiCapabilities,
   CmsAuthConfig,

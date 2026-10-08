@@ -7,11 +7,7 @@
  * function reads the config, so the engine always sees the blog's collections
  * and block palette.
  */
-import {
-  defineBlock,
-  defineCms,
-  defineCollection,
-} from '@tanstack/cms-core'
+import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 
