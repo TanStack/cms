@@ -2,7 +2,7 @@
   "name": "blog",
   "private": true,
   "type": "module",
-  "description": "Example TanStack CMS app — a blog. Thin consumer of @tanstack/cms-core.",
+  "description": "Example TanStack CMS app \u2014 a blog. Thin consumer of @tanstack/cms-core.",
   "scripts": {
     "dev": "vite dev --port 3003",
     "build": "vite build",
@@ -16,7 +16,8 @@
     "@tanstack/react-start": "^1.159.0",
     "nitro": "3.0.260610-beta",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "@tanstack/cms-ui-react": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",

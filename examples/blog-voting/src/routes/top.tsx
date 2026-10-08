@@ -6,7 +6,7 @@
  */
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { SiteShell, useCmsAuth } from '@tanstack/cms-core'
+import { SiteShell, useCmsAuth } from '@tanstack/cms-ui-react'
 import { VoteButtons } from '../voting/VoteButtons'
 import { fetchTopPosts, fetchVoteState } from '../voting/votes'
 import type { VoteState } from '../voting/votes'

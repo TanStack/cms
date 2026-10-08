@@ -15,6 +15,15 @@ keywords:
 
 Server-only exports from `@tanstack/cms-core/server`. These utilities access the SQLite database (`.data/cms.db`), uploaded media directory (`.data/uploads/`), environment variables (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `CMS_MCP_API_KEY`), and server-side request headers, and should only be imported in server routes, server functions, or backend scripts.
 
+> **Package split (Oct 2026).** The server runtime is now layered:
+> `@tanstack/cms-core/server` keeps the store, review queue, `runOp`, agent
+> tools, and auth guards. The UI operations moved to `@tanstack/cms-api`
+> (transport-agnostic `ops`, TanStack Start adapter at `@tanstack/cms-api/start`,
+> mountable HTTP handler at `@tanstack/cms-api/http`); the MCP server, media
+> handlers, and image uploads moved there too. The sections below marked
+> *(moved to `@tanstack/cms-api`)* now live in that package with the same
+> names.
+
 ---
 
 ## Store, Queries & Review Queue

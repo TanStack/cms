@@ -4,7 +4,7 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 
 export default defineConfig({
   plugins: [

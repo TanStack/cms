@@ -201,13 +201,15 @@ A small component: up arrow, score, down arrow. Requirements:
   updates** on click and reconciles with the `castVote` response.
 - Disabled state when unauthenticated (prompt to sign in rather than failing
   silently).
-- Wiring: the core's `/post/$id` route is package-owned. Either add voting to
+- Wiring: the UI package's `/post/$id` route is package-owned. Either add voting to
   your own post route, or render `VoteButtons` wherever your app renders
-  posts (list cards, top-posts page). Do not fork the core route — see the
-  worked example for the extension pattern.
-- Import UI primitives (`SiteShell`, `useCmsAuth`, …) from the package's main
-  entry (`@tanstack/cms-core`), not deep paths — the exports map only
-  exposes `.`, `./server`, `./virtual-routes`, `./styles.css`, `./routes/*`.
+  posts (list cards, top-posts page). Do not fork the UI package's route — see the
+  worked example for the extension pattern. Route composition (public-only,
+  admin-only, api-only) is via `cmsVirtualRoutes({ include: … })` from
+  `@tanstack/cms-ui-react/virtual-routes`.
+- Import UI primitives (`SiteShell`, `useCmsAuth`, …) from the `@tanstack/cms-ui-react`
+  entry, not deep paths — the exports map only exposes `.`,
+  `./virtual-routes`, and `./routes/*`.
 
 ## 7. MCP (one paragraph)
 

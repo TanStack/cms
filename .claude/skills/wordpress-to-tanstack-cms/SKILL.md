@@ -62,11 +62,13 @@ Read the WXR. Inventory:
 Copy the shape of [`examples/blog`](../../../examples/blog) — the canonical thin
 consumer (identical to the other migration skills' §2). Create in
 `examples/<name>-after`: `package.json` (deps `@tanstack/cms-core`
-(`workspace:*`), `@tanstack/react-router`, `@tanstack/react-start`, `nitro`,
+(`workspace:*`), `@tanstack/cms-ui-react` (`workspace:*`),
+`@tanstack/react-router`, `@tanstack/react-start`, `nitro`,
 `react`, `react-dom`; devDeps vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
 `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types; a free
-port + a `migrate:data` script), `vite.config.ts` (router `routesDirectory` →
-the core package's `src/routes`, `@tanstack/cms-core` in `ssr.noExternal`),
+port + a `migrate:data` script), `vite.config.ts` (`cmsVirtualRoutes()` from
+`@tanstack/cms-ui-react/virtual-routes`, `@tanstack/cms-core` and
+`@tanstack/cms-ui-react` in `ssr.noExternal`),
 `tsconfig.json` (extends `../../tsconfig.base.json`), and `src/router.tsx`
 (`import './cms.config'` then build the router). The WXR source (`<name>-before`)
 is just the export file + a README — not a workspace app.

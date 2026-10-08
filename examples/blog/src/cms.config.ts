@@ -8,11 +8,11 @@
  * and block palette.
  */
 import {
-  createMockAuth,
   defineBlock,
   defineCms,
   defineCollection,
 } from '@tanstack/cms-core'
+import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 
 /** The block palette for `blocks` fields. Each block is a named field group. */

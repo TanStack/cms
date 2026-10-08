@@ -1,30 +1,15 @@
 /**
- * `@tanstack/cms-core/server` — server-only runtime.
+ * `@tanstack/cms-core/server` — server-only engine runtime.
  *
  * The SQLite content store (`.data/cms.db`) + review queue, the single `runOp`
  * path every agent surface funnels through, the CMS operations as `@tanstack/ai`
- * tools, the HTTP MCP server, the TanStack Start server functions behind the
- * admin UI, and the media/image handlers. Do not import this from client code.
+ * tools, and the framework-agnostic auth guards. The HTTP/MCP/media handlers
+ * and UI operations live in `@tanstack/cms-api`. Do not import this from
+ * client code.
  */
 export * from './server/store'
 export { runOp } from './server/cms-ops'
 export { cmsTools } from './server/cms-tools'
-export { cmsMcp } from './server/mcp'
-export * from './server/api'
-export {
-  uploadImage,
-  aiImage,
-  hasImageAi,
-  listUploadedMedia,
-  deleteUploadedMedia,
-} from './server/images'
-export {
-  saveImage,
-  readImage,
-  listMedia,
-  deleteMedia,
-  type MediaItem,
-} from './server/media'
 export {
   resolveSession,
   requireAuthenticated,

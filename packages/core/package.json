@@ -2,7 +2,7 @@
   "name": "@tanstack/cms-core",
   "version": "0.1.0",
   "private": true,
-  "description": "Agent-native CMS engine for TanStack Start — schema-as-code, review queue, MCP, admin UI, and routes.",
+  "description": "Framework-agnostic CMS engine for TanStack \u2014 schema-as-code, SQLite store, review queue, auth contract, agent operations.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
@@ -22,9 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
-    "./virtual-routes": "./src/virtual-routes.ts",
-    "./styles.css": "./src/styles.css",
-    "./routes/*": "./src/routes/*"
+    "./styles.css": "./src/styles.css"
   },
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -51,28 +49,12 @@
     "zod"
   ],
   "dependencies": {
-    "@mcp-b/transports": "^5.1.0",
-    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/ai": "^0.64.0",
-    "@tanstack/ai-anthropic": "^0.19.4",
-    "@tanstack/ai-gemini": "^0.34.2",
-    "@tanstack/ai-mcp": "^0.7.0",
-    "@tanstack/virtual-file-routes": "^1.162.0",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
     "zod": "^4.2.0"
   },
-  "peerDependencies": {
-    "@tanstack/react-router": "^1.158.4",
-    "@tanstack/react-start": "^1.159.0",
-    "react": "^19.2.3",
-    "react-dom": "^19.2.3"
-  },
   "devDependencies": {
-    "@types/node": "^24.10.1",
-    "@types/react": "^19.2.7",
-    "@vitest/coverage-v8": "4.1.11",
-    "typescript": "5.9.3",
-    "vite": "^8.2.1"
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "typescript": "5.9.3"
   }
 }
