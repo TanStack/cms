@@ -1107,7 +1107,11 @@ function ImageField({
                   disabled={busy !== null || instruction.trim() === ''}
                   className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
                 >
-                  {busy === 'ai' ? 'Generating…' : editing ? 'Edit' : 'Generate'}
+                  {busy === 'ai'
+                    ? 'Generating…'
+                    : editing
+                      ? 'Edit'
+                      : 'Generate'}
                 </button>
               </div>
               <p className="text-[11px] text-neutral-400">
