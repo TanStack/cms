@@ -124,6 +124,13 @@ function openDb(): DatabaseSync {
         id TEXT NOT NULL,
         doc TEXT NOT NULL,
         updated_at TEXT NOT NULL,
+        -- Denormalized hot-path columns (kept in sync on every write).
+        -- Filtering/sorting in SQL instead of full-table JS scans.
+        published INTEGER NOT NULL DEFAULT 0,
+        locale TEXT NOT NULL DEFAULT 'en',
+        slug TEXT,
+        title TEXT,
+        publish_at TEXT,
         PRIMARY KEY (collection, id)
       );
 
@@ -167,11 +174,205 @@ function openDb(): DatabaseSync {
       CREATE INDEX IF NOT EXISTS idx_revisions_lookup
         ON revisions (collection, doc_id, revision DESC);
     `)
+    ensureDocumentSearchSchema(db)
     dbCache.set(path, db)
     initializeStoreIfNeeded(db)
   }
   runScheduledPublishingInternal(db)
   return db
+}
+
+/**
+ * Denormalized hot-path columns + FTS5 index for the `documents` table.
+ *
+ * Reads used to `SELECT` the entire table and filter in JS (the exact
+ * read-path collapse this CMS wedges against in Payload). Now:
+ * - `published`, `locale`, `slug`, `title`, `publish_at` are maintained as
+ *   real columns on every write, with indexes on the filtered shapes.
+ * - `documents_fts` is an FTS5 trigram index over title + full document JSON
+ *   (trigram preserves the old substring-match search semantics, indexed),
+ *   kept in sync by triggers so no write path can forget it.
+ *
+ * Existing databases are migrated in place: missing columns are added and
+ * backfilled from the stored JSON, then the FTS index is rebuilt for them.
+ */
+function ensureDocumentSearchSchema(db: DatabaseSync): void {
+  const existing = new Set(
+    (
+      db.prepare(`PRAGMA table_info(documents)`).all() as Array<{
+        name: string
+      }>
+    ).map((c) => c.name),
+  )
+  const additions: Array<[string, string]> = [
+    ['published', `INTEGER NOT NULL DEFAULT 0`],
+    ['locale', `TEXT NOT NULL DEFAULT 'en'`],
+    ['slug', 'TEXT'],
+    ['title', 'TEXT'],
+    ['publish_at', 'TEXT'],
+  ]
+  for (const [name, def] of additions) {
+    if (!existing.has(name)) {
+      db.exec(`ALTER TABLE documents ADD COLUMN ${name} ${def}`)
+    }
+  }
+
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_published
+    ON documents (collection, published)`)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_locale
+    ON documents (collection, locale)`)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_slug
+    ON documents (collection, slug)`)
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_publish_at
+    ON documents (publish_at)`)
+
+  db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts
+    USING fts5(title, body, collection UNINDEXED, tokenize='trigram')`)
+  db.exec(`CREATE TRIGGER IF NOT EXISTS documents_fts_ai
+    AFTER INSERT ON documents BEGIN
+      INSERT INTO documents_fts (rowid, title, body, collection)
+      VALUES (new.rowid, new.title, new.doc, new.collection);
+    END`)
+  // NOTE: the FTS5 special 'delete' command (INSERT INTO ft(ft, rowid)
+  // VALUES ('delete', …)) raises "SQL logic error" on this SQLite build
+  // (3.53.x via node:sqlite), so the triggers use plain DELETEs instead.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS documents_fts_ad
+    AFTER DELETE ON documents BEGIN
+      DELETE FROM documents_fts WHERE rowid = old.rowid;
+    END`)
+  db.exec(`CREATE TRIGGER IF NOT EXISTS documents_fts_au
+    AFTER UPDATE ON documents BEGIN
+      DELETE FROM documents_fts WHERE rowid = old.rowid;
+      INSERT INTO documents_fts (rowid, title, body, collection)
+      VALUES (new.rowid, new.title, new.doc, new.collection);
+    END`)
+
+  // Backfill denormalized columns for rows written before they existed.
+  // The UPDATE fires the FTS trigger, so the index follows automatically.
+  const stale = db
+    .prepare(
+      `SELECT rowid, collection, id, doc FROM documents WHERE title IS NULL`,
+    )
+    .all() as Array<{
+    rowid: number
+    collection: string
+    id: string
+    doc: string
+  }>
+  if (stale.length > 0) {
+    const update = db.prepare(
+      `UPDATE documents
+       SET published = ?, locale = ?, slug = ?, title = ?, publish_at = ?
+       WHERE rowid = ?`,
+    )
+    db.exec('BEGIN TRANSACTION')
+    try {
+      for (const row of stale) {
+        const doc = JSON.parse(row.doc) as Doc
+        const d = denormalizeDoc(row.collection, row.id, doc)
+        update.run(
+          d.published,
+          d.locale,
+          d.slug,
+          d.title,
+          d.publishAt,
+          row.rowid,
+        )
+      }
+      db.exec('COMMIT')
+    } catch (err) {
+      db.exec('ROLLBACK')
+      throw err
+    }
+  }
+}
+
+interface DenormalizedDoc {
+  published: number
+  locale: string
+  slug: string | null
+  title: string
+  publishAt: string | null
+}
+
+/**
+ * Compute the denormalized search columns for a document, mirroring the
+ * exact semantics the old JS filters used:
+ * - published: Boolean(doc.published)
+ * - locale: doc.locale or 'en'
+ * - slug: the collection's slug field, leading slashes stripped
+ * - title: String(doc[titleField] ?? id)
+ * - publishAt: non-empty doc.publishAt string, else null
+ */
+function denormalizeDoc(
+  collectionName: string,
+  id: string,
+  doc: Doc,
+): DenormalizedDoc {
+  const collection = collections()[collectionName]
+  const titleField = collection?.titleField ?? 'title'
+  const slugFieldName =
+    (collection ? getSlugField(collection) : undefined) ?? 'slug'
+  const rawSlug =
+    (doc as Record<string, unknown>)[slugFieldName] ??
+    (doc as Record<string, unknown>).slug
+  const slugStr =
+    typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
+  const rawPublishAt = (doc as Record<string, unknown>).publishAt
+  return {
+    published: (doc as Record<string, unknown>).published ? 1 : 0,
+    locale:
+      typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
+    slug: slugStr ? slugStr : null,
+    title: String((doc as Record<string, unknown>)[titleField] ?? id),
+    publishAt:
+      typeof rawPublishAt === 'string' && rawPublishAt ? rawPublishAt : null,
+  }
+}
+
+/**
+ * Single write path for the `documents` table. Every insert keeps the
+ * denormalized columns in sync; the FTS triggers handle the search index.
+ */
+function upsertDocumentRow(
+  db: DatabaseSync,
+  collectionName: string,
+  id: string,
+  doc: Doc,
+  updatedAt: string,
+): void {
+  const d = denormalizeDoc(collectionName, id, doc)
+  db.prepare(
+    `INSERT OR REPLACE INTO documents
+       (collection, id, doc, updated_at, published, locale, slug, title, publish_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    collectionName,
+    id,
+    JSON.stringify(doc),
+    updatedAt,
+    d.published,
+    d.locale,
+    d.slug,
+    d.title,
+    d.publishAt,
+  )
+}
+
+/** Apply a collection's afterRead hook, if any (shared by single + batch reads). */
+function applyAfterReadHook(
+  collectionName: string,
+  id: string,
+  doc: Doc,
+): Doc {
+  const hookRes = collections()[collectionName]?.hooks?.afterRead?.({
+    doc,
+    id,
+  })
+  if (hookRes && typeof hookRes === 'object') {
+    return hookRes as Doc
+  }
+  return doc
 }
 
 function initializeStoreIfNeeded(db: DatabaseSync): void {
@@ -202,9 +403,6 @@ function initializeStoreIfNeeded(db: DatabaseSync): void {
 
   db.exec('BEGIN TRANSACTION')
   try {
-    const insertDoc = db.prepare(
-      `INSERT OR REPLACE INTO documents (collection, id, doc, updated_at) VALUES (?, ?, ?, ?)`,
-    )
     const insertRev = db.prepare(
       `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     )
@@ -220,7 +418,7 @@ function initializeStoreIfNeeded(db: DatabaseSync): void {
           _updatedAt: updatedAt,
         }
         const serialized = JSON.stringify(enriched)
-        insertDoc.run(col, id, serialized, updatedAt)
+        upsertDocumentRow(db, col, id, enriched, updatedAt)
         insertRev.run(
           randomUUID(),
           col,
@@ -287,10 +485,9 @@ function runScheduledPublishingInternal(
   const rows = db
     .prepare(
       `SELECT collection, id, doc FROM documents
-       WHERE json_extract(doc, '$.publishAt') IS NOT NULL
-         AND json_extract(doc, '$.publishAt') != ''
-         AND json_extract(doc, '$.publishAt') <= ?
-         AND COALESCE(json_extract(doc, '$.published'), 0) = 0`,
+       WHERE publish_at IS NOT NULL
+         AND publish_at <= ?
+         AND published = 0`,
     )
     .all(nowIso) as Array<{ collection: string; id: string; doc: string }>
 
@@ -312,9 +509,7 @@ function runScheduledPublishingInternal(
         _updatedAt: nowIso,
       }
       const serialized = JSON.stringify(updated)
-      db.prepare(
-        `UPDATE documents SET doc = ?, updated_at = ? WHERE collection = ? AND id = ?`,
-      ).run(serialized, nowIso, row.collection, row.id)
+      upsertDocumentRow(db, row.collection, row.id, updated, nowIso)
       db.prepare(
         `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
@@ -452,52 +647,95 @@ export function listDocuments(
   collectionName?: string,
   options?: { locale?: string },
 ): Array<DocSummary> {
-  const store = loadStoreSnapshot(openDb())
+  const db = openDb()
   const all = collections()
   const names = collectionName ? [collectionName] : Object.keys(all)
   const out: Array<DocSummary> = []
   for (const name of names) {
     const collection = all[name]
     if (!collection) continue
-    const docs = store.documents[name] ?? {}
-    for (const [id, doc] of Object.entries(docs)) {
-      const docLocale = typeof doc.locale === 'string' ? doc.locale : undefined
-      if (options?.locale && (docLocale ?? 'en') !== options.locale) continue
-      const publishAt =
-        typeof doc.publishAt === 'string' && doc.publishAt
-          ? doc.publishAt
-          : undefined
+    const rows = (
+      options?.locale
+        ? db.prepare(
+            `SELECT id, title, published, locale, publish_at,
+                    json_extract(doc, '$.translationOf') AS translationOf,
+                    json_extract(doc, '$._revision') AS revision
+             FROM documents WHERE collection = ? AND locale = ?`,
+          ).all(name, options.locale)
+        : db.prepare(
+            `SELECT id, title, published, locale, publish_at,
+                    json_extract(doc, '$.translationOf') AS translationOf,
+                    json_extract(doc, '$._revision') AS revision
+             FROM documents WHERE collection = ?`,
+          ).all(name)
+    ) as Array<{
+      id: string
+      title: string | null
+      published: number
+      locale: string
+      publish_at: string | null
+      translationOf: string | null
+      revision: number | null
+    }>
+    for (const row of rows) {
       out.push({
-        id,
+        id: row.id,
         collection: name,
-        title: String(doc[collection.titleField] ?? id),
-        published: Boolean(doc.published),
+        title: row.title ?? row.id,
+        published: row.published === 1,
         pending: false,
-        ...(publishAt ? { publishAt, scheduled: !doc.published } : {}),
-        ...(docLocale ? { locale: docLocale } : {}),
-        ...(typeof doc.translationOf === 'string' && doc.translationOf
-          ? { translationOf: doc.translationOf }
+        ...(row.publish_at
+          ? { publishAt: row.publish_at, scheduled: row.published !== 1 }
           : {}),
-        ...(typeof doc._revision === 'number'
-          ? { revision: doc._revision }
+        ...(row.locale ? { locale: row.locale } : {}),
+        ...(typeof row.translationOf === 'string' && row.translationOf
+          ? { translationOf: row.translationOf }
           : {}),
+        ...(typeof row.revision === 'number' ? { revision: row.revision } : {}),
       })
     }
     // Surface pending creates so agents and the UI see them as drafts.
-    for (const p of Object.values(store.pending)) {
-      if (p.collection === name && p.type === 'create' && !docs[p.docId]) {
-        const docLocale =
-          typeof p.after.locale === 'string' ? p.after.locale : undefined
-        if (options?.locale && (docLocale ?? 'en') !== options.locale) continue
-        out.push({
-          id: p.docId,
-          collection: name,
-          title: String(p.after[collection.titleField] ?? p.docId),
-          published: Boolean(p.after.published),
-          pending: true,
-          ...(docLocale ? { locale: docLocale } : {}),
-        })
-      }
+    const pendingRows = (
+      options?.locale
+        ? db.prepare(
+            `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
+             FROM pending p
+             WHERE p.collection = ?
+               AND p.type = 'create'
+               AND NOT EXISTS (
+                 SELECT 1 FROM documents d
+                 WHERE d.collection = p.collection AND d.id = p.doc_id
+               )
+               AND COALESCE(NULLIF(json_extract(p.after_doc, '$.locale'), ''), 'en') = ?`,
+          ).all(name, options.locale)
+        : db.prepare(
+            `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
+             FROM pending p
+             WHERE p.collection = ?
+               AND p.type = 'create'
+               AND NOT EXISTS (
+                 SELECT 1 FROM documents d
+                 WHERE d.collection = p.collection AND d.id = p.doc_id
+               )`,
+          ).all(name)
+    ) as Array<{ docId: string; afterDoc: string }>
+    for (const prow of pendingRows) {
+      const after = JSON.parse(prow.afterDoc) as Doc
+      const docLocale =
+        typeof after.locale === 'string' ? after.locale : undefined
+      out.push({
+        id: prow.docId,
+        collection: name,
+        title: String(
+          (after as Record<string, unknown>)[collection.titleField] ??
+            prow.docId,
+        ),
+        published: Boolean(
+          (after as Record<string, unknown>).published,
+        ),
+        pending: true,
+        ...(docLocale ? { locale: docLocale } : {}),
+      })
     }
   }
   return out
@@ -509,13 +747,7 @@ export function readDocument(collectionName: string, id: string): Doc | null {
     .prepare(`SELECT doc FROM documents WHERE collection = ? AND id = ?`)
     .get(collectionName, id) as { doc: string } | undefined
   if (!row) return null
-  const doc = JSON.parse(row.doc) as Doc
-  const collection = collections()[collectionName]
-  const hookRes = collection?.hooks?.afterRead?.({ doc, id })
-  if (hookRes && typeof hookRes === 'object') {
-    return hookRes
-  }
-  return doc
+  return applyAfterReadHook(collectionName, id, JSON.parse(row.doc) as Doc)
 }
 
 /**
@@ -538,12 +770,11 @@ export function readDocumentWithPending(
     pendingRow &&
     (pendingRow.type === 'create' || pendingRow.type === 'update')
   ) {
-    let doc = JSON.parse(pendingRow.after_doc) as Doc
-    const collection = collections()[collectionName]
-    const hookRes = collection?.hooks?.afterRead?.({ doc, id })
-    if (hookRes && typeof hookRes === 'object') {
-      doc = hookRes
-    }
+    const doc = applyAfterReadHook(
+      collectionName,
+      id,
+      JSON.parse(pendingRow.after_doc) as Doc,
+    )
     return { doc, isPending: true, pendingId: pendingRow.id }
   }
   const doc = readDocument(collectionName, id)
@@ -609,16 +840,24 @@ export function readSingleton(
     if (options?.publishedOnly && !direct.published) return null
     return { id: collectionName, doc: direct }
   }
-  const store = loadStoreSnapshot(openDb())
-  const docs = store.documents[collectionName] ?? {}
-  const firstEntry = Object.entries(docs)[0]
-  if (firstEntry) {
-    const [id, rawDoc] = firstEntry
-    const doc = readDocument(collectionName, id) ?? rawDoc
-    if (options?.publishedOnly && !doc.published) return null
-    return { id, doc }
-  }
-  return null
+  const db = openDb()
+  const row = (
+    options?.publishedOnly
+      ? db.prepare(
+          `SELECT id, doc FROM documents WHERE collection = ? AND published = 1 LIMIT 1`,
+        )
+      : db.prepare(
+          `SELECT id, doc FROM documents WHERE collection = ? LIMIT 1`,
+        )
+  ).get(collectionName) as { id: string; doc: string } | undefined
+  if (!row) return null
+  const doc = applyAfterReadHook(
+    collectionName,
+    row.id,
+    JSON.parse(row.doc) as Doc,
+  )
+  if (options?.publishedOnly && !doc.published) return null
+  return { id: row.id, doc }
 }
 
 /**
@@ -633,9 +872,10 @@ export function readDocumentBySlug(
   doc: Doc
   relations?: Record<string, Doc | Array<Doc> | null>
 } | null {
-  const collection = collections()[collectionName]
-  const slugFieldName =
-    (collection ? getSlugField(collection) : undefined) ?? 'slug'
+  const normalizedTarget = slugOrId.replace(/^\/+/, '')
+  const db = openDb()
+  // Direct id match first (historical precedence: an unpublished id match
+  // under publishedOnly returns null without falling through to slugs).
   const direct = readDocument(collectionName, slugOrId)
   if (direct) {
     if (options?.publishedOnly && !direct.published) return null
@@ -651,31 +891,35 @@ export function readDocumentBySlug(
         : {}),
     }
   }
-  const normalizedTarget = slugOrId.replace(/^\/+/, '')
-  const store = loadStoreSnapshot(openDb())
-  const docs = store.documents[collectionName] ?? {}
-  for (const [id, rawDoc] of Object.entries(docs)) {
-    const candidateVal = rawDoc[slugFieldName] ?? rawDoc.slug
-    const rawSlug = typeof candidateVal === 'string' ? candidateVal : ''
-    if (!rawSlug) continue
-    if (
-      rawSlug === slugOrId ||
-      rawSlug === '/' + slugOrId ||
-      rawSlug.replace(/^\/+/, '') === normalizedTarget
-    ) {
-      const doc = readDocument(collectionName, id) ?? rawDoc
-      if (options?.publishedOnly && !doc.published) return null
-      return {
-        id,
-        doc,
-        ...(options?.populate
-          ? {
-              relations: populateRelations(collectionName, doc, {
-                publishedOnly: options.publishedOnly,
-              }),
-            }
-          : {}),
-      }
+  // The slug column stores slugs with leading slashes stripped, so the three
+  // historical slug match shapes (exact, '/'-prefixed, slash-normalized)
+  // all reduce to a single indexed lookup.
+  const rows = db
+    .prepare(
+      `SELECT id, doc FROM documents WHERE collection = ? AND slug = ?`,
+    )
+    .all(collectionName, normalizedTarget) as Array<{
+    id: string
+    doc: string
+  }>
+  for (const row of rows) {
+    if (row.id === slugOrId) continue // already handled above
+    const doc = applyAfterReadHook(
+      collectionName,
+      row.id,
+      JSON.parse(row.doc) as Doc,
+    )
+    if (options?.publishedOnly && !doc.published) continue
+    return {
+      id: row.id,
+      doc,
+      ...(options?.populate
+        ? {
+            relations: populateRelations(collectionName, doc, {
+              publishedOnly: options.publishedOnly,
+            }),
+          }
+        : {}),
     }
   }
   return null
@@ -687,16 +931,28 @@ export function readDocumentBySlug(
 export function listPublicDocuments(
   collectionName?: string,
 ): Record<string, Record<string, Doc>> {
-  const store = loadStoreSnapshot(openDb())
-  const names = collectionName ? [collectionName] : Object.keys(store.documents)
+  const db = openDb()
+  const names = collectionName ? [collectionName] : Object.keys(collections())
   const out: Record<string, Record<string, Doc>> = {}
+  const hasAnyStmt = db.prepare(
+    `SELECT 1 FROM documents WHERE collection = ? LIMIT 1`,
+  )
   for (const col of names) {
-    const docs = store.documents[col] ?? {}
+    if (!collections()[col]) continue
+    // Preserve historical shape: only collections holding documents appear.
+    if (!hasAnyStmt.get(col)) continue
+    const rows = db
+      .prepare(
+        `SELECT id, doc FROM documents WHERE collection = ? AND published = 1`,
+      )
+      .all(col) as Array<{ id: string; doc: string }>
     out[col] = {}
-    for (const [id, rawDoc] of Object.entries(docs)) {
-      if (Boolean(rawDoc.published) === true) {
-        out[col][id] = readDocument(col, id) ?? rawDoc
-      }
+    for (const row of rows) {
+      out[col][row.id] = applyAfterReadHook(
+        col,
+        row.id,
+        JSON.parse(row.doc) as Doc,
+      )
     }
   }
   return out
@@ -729,15 +985,118 @@ export interface QueryDocumentsResult {
 /**
  * Query, filter, search, sort, and paginate documents across one or all collections.
  */
+/**
+ * Field names that may be embedded directly into generated SQL. Anything else
+ * falls back to the historical JS post-filter so behavior never silently
+ * changes (and no identifier injection is possible).
+ */
+const SAFE_SQL_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+function jsonFieldPath(field: string): string {
+  return `'$."${field}"'`
+}
+
+type SqlBindValue = string | number | bigint | null
+
+function isBindable(value: unknown): value is string | number | boolean {
+  const t = typeof value
+  return t === 'string' || t === 'number' || t === 'boolean'
+}
+
+/** Normalize a bindable JS value for SQLite (JSON booleans read back as 1/0). */
+function toBindValue(value: string | number | boolean): SqlBindValue {
+  return typeof value === 'boolean' ? (value ? 1 : 0) : value
+}
+
+/**
+ * Build the WHERE fragments for one collection's query. Returns SQL chunks
+ * plus bound params, and any `where` entries that must be applied as JS
+ * post-filters (unknown/unsafe field names, or non-scalar expected values —
+ * both keep the historical strict-equality semantics exactly).
+ */
+function buildWhereClauses(
+  collection: { fields: Array<{ name: string }> },
+  where: Record<string, unknown> | undefined,
+): {
+  sql: Array<string>
+  params: Array<SqlBindValue>
+  jsFilters: Array<[string, unknown]>
+} {
+  const sql: Array<string> = []
+  const params: Array<SqlBindValue> = []
+  const jsFilters: Array<[string, unknown]> = []
+  if (!where) return { sql, params, jsFilters }
+  const schemaFields = new Set(collection.fields.map((f) => f.name))
+  for (const [key, expected] of Object.entries(where)) {
+    if (!SAFE_SQL_FIELD.test(key) || !isBindable(expected)) {
+      jsFilters.push([key, expected])
+      continue
+    }
+    if (key === 'id') {
+      sql.push(`d.id = ?`)
+      params.push(toBindValue(expected))
+      continue
+    }
+    if (key === 'published') {
+      sql.push(`d.published = ?`)
+      params.push(expected ? 1 : 0)
+      continue
+    }
+    if (key === 'locale') {
+      sql.push(`d.locale = ?`)
+      params.push(toBindValue(expected))
+      continue
+    }
+    if (key === 'slug') {
+      sql.push(`d.slug = ?`)
+      params.push(
+        typeof expected === 'string'
+          ? expected.replace(/^\/+/, '')
+          : toBindValue(expected),
+      )
+      continue
+    }
+    if (!schemaFields.has(key)) {
+      jsFilters.push([key, expected])
+      continue
+    }
+    const path = jsonFieldPath(key)
+    // Mirrors the historical semantics: array fields use includes(),
+    // scalar fields use strict equality. SQLite stores JSON booleans as
+    // integers, so normalize booleans for the comparison.
+    const bound = toBindValue(expected)
+    sql.push(
+      `(json_extract(d.doc, ${path}) = ? OR (json_type(d.doc, ${path}) = 'array' AND EXISTS (SELECT 1 FROM json_each(d.doc, ${path}) WHERE value = ?)))`,
+    )
+    params.push(bound, bound)
+  }
+  return { sql, params, jsFilters }
+}
+
+function applyJsWhereFilters(
+  doc: Doc,
+  jsFilters: Array<[string, unknown]>,
+): boolean {
+  for (const [key, expected] of jsFilters) {
+    const actual = (doc as Record<string, unknown>)[key]
+    if (Array.isArray(actual)) {
+      if (!actual.includes(expected as never)) return false
+    } else if (actual !== expected) {
+      return false
+    }
+  }
+  return true
+}
+
 export function queryDocuments(
   options?: QueryDocumentsOptions,
 ): QueryDocumentsResult {
-  const store = loadStoreSnapshot(openDb())
+  const db = openDb()
   const allCols = collections()
   const colNames = options?.collection
     ? [options.collection]
     : Object.keys(allCols)
-  const q = options?.query?.trim().toLowerCase() ?? ''
+  const q = options?.query?.trim() ?? ''
 
   const matched: Array<{
     id: string
@@ -751,45 +1110,54 @@ export function queryDocuments(
   for (const colName of colNames) {
     const collection = allCols[colName]
     if (!collection) continue
-    const docs = store.documents[colName] ?? {}
-    for (const [id, rawDoc] of Object.entries(docs)) {
-      const doc = readDocument(colName, id) ?? rawDoc
-      const published = Boolean(doc.published)
-      if (options?.publishedOnly && !published) continue
+    const { sql: whereSql, params, jsFilters } = buildWhereClauses(
+      collection,
+      options?.where,
+    )
+    const clauses = [`d.collection = ?`]
+    const allParams: Array<SqlBindValue> = [colName]
+    if (options?.publishedOnly) clauses.push(`d.published = 1`)
+    if (options?.locale) {
+      clauses.push(`d.locale = ?`)
+      allParams.push(options.locale)
+    }
+    if (q) {
+      // FTS5 trigram index: indexed substring search with the same
+      // semantics as the old haystack.includes(q) scan. The query is
+      // phrase-quoted so FTS5 special characters can't break parsing.
+      clauses.push(
+        `d.rowid IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ? AND collection = ?)`,
+      )
+      allParams.push(JSON.stringify(q), colName)
+    }
+    for (const clause of whereSql) clauses.push(clause)
+    allParams.push(...params)
 
-      const docLocale =
-        typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en'
-      if (options?.locale && docLocale !== options.locale) continue
+    const rows = db
+      .prepare(
+        `SELECT d.id AS id, d.doc AS doc, d.title AS title, d.published AS published
+         FROM documents d WHERE ${clauses.join(' AND ')}`,
+      )
+      .all(...allParams) as Array<{
+      id: string
+      doc: string
+      title: string | null
+      published: number
+    }>
 
-      if (options?.where) {
-        let whereOk = true
-        for (const [k, expected] of Object.entries(options.where)) {
-          const actual = doc[k]
-          if (Array.isArray(actual)) {
-            if (!actual.includes(expected as any)) {
-              whereOk = false
-              break
-            }
-          } else if (actual !== expected) {
-            whereOk = false
-            break
-          }
-        }
-        if (!whereOk) continue
-      }
-
-      const title = String(doc[collection.titleField] ?? id)
-      if (q) {
-        const haystack = `${id} ${title} ${JSON.stringify(doc)}`.toLowerCase()
-        if (!haystack.includes(q)) continue
-      }
-
+    for (const row of rows) {
+      const doc = applyAfterReadHook(
+        colName,
+        row.id,
+        JSON.parse(row.doc) as Doc,
+      )
+      if (!applyJsWhereFilters(doc, jsFilters)) continue
       matched.push({
-        id,
+        id: row.id,
         collection: colName,
-        title,
+        title: row.title ?? String(doc[collection.titleField] ?? row.id),
         doc,
-        published,
+        published: row.published === 1,
         ...(options?.populate
           ? {
               relations: populateRelations(colName, doc, {
@@ -972,11 +1340,71 @@ export function stageWrite(args: {
   return pending
 }
 
+function rowToPending(r: {
+  id: string
+  collection: string
+  doc_id: string
+  type: WriteType
+  before_doc: string | null
+  after_doc: string
+  actor: string
+  instruction: string | null
+  created_at: string
+}): Pending {
+  return {
+    id: r.id,
+    collection: r.collection,
+    docId: r.doc_id,
+    type: r.type,
+    before: r.before_doc ? (JSON.parse(r.before_doc) as Doc) : null,
+    after: JSON.parse(r.after_doc) as Doc,
+    actor: r.actor,
+    instruction: r.instruction ?? undefined,
+    createdAt: r.created_at,
+  }
+}
+
 export function listPending(): Array<Pending> {
-  const store = loadStoreSnapshot(openDb())
-  return Object.values(store.pending).sort((a, b) =>
-    a.createdAt < b.createdAt ? 1 : -1,
-  )
+  const db = openDb()
+  const rows = db
+    .prepare(
+      `SELECT id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at
+       FROM pending ORDER BY created_at DESC`,
+    )
+    .all() as Array<{
+    id: string
+    collection: string
+    doc_id: string
+    type: WriteType
+    before_doc: string | null
+    after_doc: string
+    actor: string
+    instruction: string | null
+    created_at: string
+  }>
+  return rows.map(rowToPending)
+}
+
+/** Read a single pending change by id (targeted; no full-store scan). */
+function readPendingRow(pendingId: string): Pending | null {
+  const db = openDb()
+  const row = db
+    .prepare(
+      `SELECT id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at
+       FROM pending WHERE id = ?`,
+    )
+    .get(pendingId) as {
+    id: string
+    collection: string
+    doc_id: string
+    type: WriteType
+    before_doc: string | null
+    after_doc: string
+    actor: string
+    instruction: string | null
+    created_at: string
+  } | undefined
+  return row ? rowToPending(row) : null
 }
 
 function getNextRevisionNumber(
@@ -997,8 +1425,7 @@ export function approve(
   options?: { publish?: boolean },
 ): Pending {
   const db = openDb()
-  const store = loadStoreSnapshot(db)
-  const pending = store.pending[pendingId]
+  const pending = readPendingRow(pendingId)
   if (!pending) throw new CmsError(`Unknown pending change: ${pendingId}`)
 
   const collection = collections()[pending.collection]
@@ -1055,7 +1482,7 @@ export function approve(
     return pending
   }
 
-  const existing = store.documents[pending.collection]?.[pending.docId]
+  const existing = readDocument(pending.collection, pending.docId)
   const operation: 'create' | 'update' = existing ? 'update' : 'create'
   let committedDoc: Doc = {
     ...pending.after,
@@ -1083,9 +1510,7 @@ export function approve(
 
   db.exec('BEGIN TRANSACTION')
   try {
-    db.prepare(
-      `INSERT OR REPLACE INTO documents (collection, id, doc, updated_at) VALUES (?, ?, ?, ?)`,
-    ).run(pending.collection, pending.docId, serialized, now)
+    upsertDocumentRow(db, pending.collection, pending.docId, committedDoc, now)
 
     db.prepare(`DELETE FROM pending WHERE id = ?`).run(pendingId)
 
@@ -1129,8 +1554,7 @@ export function approve(
 
 export function reject(pendingId: string): Pending {
   const db = openDb()
-  const store = loadStoreSnapshot(db)
-  const pending = store.pending[pendingId]
+  const pending = readPendingRow(pendingId)
   if (!pending) throw new CmsError(`Unknown pending change: ${pendingId}`)
 
   const now = new Date().toISOString()
@@ -1220,9 +1644,7 @@ export function commitDocument(
 
   db.exec('BEGIN TRANSACTION')
   try {
-    db.prepare(
-      `INSERT OR REPLACE INTO documents (collection, id, doc, updated_at) VALUES (?, ?, ?, ?)`,
-    ).run(collectionName, id, serialized, now)
+    upsertDocumentRow(db, collectionName, id, committed, now)
     db.prepare(
       `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
@@ -1367,7 +1789,30 @@ export function unpublishDocument(
 }
 
 export function listAudit(): Array<AuditEntry> {
-  return loadStoreSnapshot(openDb()).audit.slice(0, 50)
+  const db = openDb()
+  const rows = db
+    .prepare(
+      `SELECT id, collection, doc_id, type, actor, decision, at
+       FROM audit ORDER BY at DESC, rowid DESC LIMIT 50`,
+    )
+    .all() as Array<{
+    id: string
+    collection: string
+    doc_id: string
+    type: WriteType
+    actor: string
+    decision: 'approved' | 'rejected'
+    at: string
+  }>
+  return rows.map((r) => ({
+    id: r.id,
+    collection: r.collection,
+    docId: r.doc_id,
+    type: r.type,
+    actor: r.actor,
+    decision: r.decision,
+    at: r.at,
+  }))
 }
 
 // --- Revisions, Scheduling & Localization ----------------------------------
@@ -1507,50 +1952,85 @@ export function listTranslations(
 ): Array<TranslationSummary> {
   const collection = collections()[collectionName]
   if (!collection) throw new CmsError(`Unknown collection: ${collectionName}`)
-  const store = loadStoreSnapshot(openDb())
-  const docs = store.documents[collectionName] ?? {}
-  const current = docs[docId]
+  const db = openDb()
+  const current = readDocument(collectionName, docId)
   if (!current) return []
 
   const canonicalId =
     typeof current.translationOf === 'string' && current.translationOf
       ? current.translationOf
       : docId
-  const canonicalDoc = docs[canonicalId]
+  const canonicalDoc = readDocument(collectionName, canonicalId)
+
+  const summarize = (
+    id: string,
+    doc: Doc,
+    isCanonical: boolean,
+    localeFallback: string,
+  ): TranslationSummary => {
+    const loc =
+      typeof doc.locale === 'string' && doc.locale
+        ? doc.locale
+        : localeFallback
+    return {
+      locale: loc,
+      id,
+      title: String(doc[collection.titleField] ?? id),
+      published: Boolean(doc.published),
+      isCanonical,
+    }
+  }
 
   const out = new Map<string, TranslationSummary>()
   if (canonicalDoc) {
-    const loc =
-      typeof canonicalDoc.locale === 'string' && canonicalDoc.locale
-        ? canonicalDoc.locale
-        : 'en'
-    out.set(canonicalId, {
-      locale: loc,
-      id: canonicalId,
-      title: String(canonicalDoc[collection.titleField] ?? canonicalId),
-      published: Boolean(canonicalDoc.published),
-      isCanonical: true,
-    })
+    out.set(
+      canonicalId,
+      summarize(canonicalId, canonicalDoc, true, 'en'),
+    )
   }
 
-  for (const [id, doc] of Object.entries(docs)) {
-    if (id === canonicalId) continue
-    const isLinked =
-      doc.translationOf === canonicalId ||
-      (canonicalDoc?.translations &&
-        typeof canonicalDoc.translations === 'object' &&
-        !Array.isArray(canonicalDoc.translations) &&
-        Object.values(canonicalDoc.translations).includes(id))
-    if (isLinked) {
-      const loc = typeof doc.locale === 'string' && doc.locale ? doc.locale : id
-      out.set(id, {
-        locale: loc,
-        id,
-        title: String(doc[collection.titleField] ?? id),
-        published: Boolean(doc.published),
-        isCanonical: false,
-      })
-    }
+  // Translations pointing at the canonical doc via `translationOf`…
+  const linkedRows = db
+    .prepare(
+      `SELECT id, doc FROM documents
+       WHERE collection = ?
+         AND json_extract(doc, '$.translationOf') = ?`,
+    )
+    .all(collectionName, canonicalId) as Array<{ id: string; doc: string }>
+
+  // …plus ids listed in the canonical doc's `translations` map.
+  const mappedIds: Array<string> =
+    canonicalDoc?.translations &&
+    typeof canonicalDoc.translations === 'object' &&
+    !Array.isArray(canonicalDoc.translations)
+      ? Object.values(
+          canonicalDoc.translations as Record<string, unknown>,
+        ).filter((v): v is string => typeof v === 'string')
+      : []
+  const mappedRows =
+    mappedIds.length > 0
+      ? (db
+          .prepare(
+            `SELECT id, doc FROM documents
+             WHERE collection = ? AND id IN (${mappedIds.map(() => '?').join(',')})`,
+          )
+          .all(collectionName, ...mappedIds) as Array<{
+          id: string
+          doc: string
+        }>)
+      : []
+
+  const seen = new Set<string>()
+  for (const row of [...linkedRows, ...mappedRows]) {
+    if (row.id === canonicalId || seen.has(row.id)) continue
+    seen.add(row.id)
+    const doc = applyAfterReadHook(
+      collectionName,
+      row.id,
+      JSON.parse(row.doc) as Doc,
+    )
+    // Historical quirk preserved: untranslated docs fall back to their id.
+    out.set(row.id, summarize(row.id, doc, false, row.id))
   }
 
   return Array.from(out.values())
