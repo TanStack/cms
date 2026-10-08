@@ -9,17 +9,25 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createMockAuth, defineCms, normalizeSession } from '../src/index'
+import { defineCms, normalizeSession } from '../src/index'
+import { createMockAuth } from '@tanstack/cms-ui-react'
+import {
+  deleteMedia,
+  hasImageAi,
+  hasTextAi,
+  listMedia,
+  readImage,
+  resolveAuthSession,
+  saveImage,
+} from '@tanstack/cms-api'
 import {
   approve,
   closeStore,
   commitDocument,
   dbFile,
   deleteDocument,
-  deleteMedia,
   listAudit,
   listDocuments,
-  listMedia,
   listPending,
   listPublicDocuments,
   listRevisions,
@@ -29,7 +37,6 @@ import {
   readDocument,
   readDocumentBySlug,
   readDocumentWithPending,
-  readImage,
   readSingleton,
   reject,
   requireAdmin,
@@ -39,14 +46,10 @@ import {
   restoreRevision,
   runOp,
   runScheduledPublishing,
-  saveImage,
   scheduleDocument,
   stageWrite,
   unpublishDocument,
   verifyMcpAccess,
-  hasTextAi,
-  hasImageAi,
-  resolveAuthSession,
 } from '../src/server'
 
 describe('SQLite store, revisions, scheduling, and i18n', () => {

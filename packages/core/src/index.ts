@@ -1,10 +1,11 @@
 /**
- * `@tanstack/cms-core` — client-safe public API.
+ * `@tanstack/cms-core` — framework-agnostic CMS engine.
  *
- * The CMS engine's content-model config, schema/field system, operation
- * registry, and shared UI. Import the server runtime (store, server fns, MCP)
- * from `@tanstack/cms-core/server`, and mount the admin/public routes from
- * `@tanstack/cms-core/routes`.
+ * Content-model config, schema/field system, the SQLite store, the operation
+ * registry, the auth contract, and agent operations. No React, no TanStack
+ * Start: import the API layer from `@tanstack/cms-api`, the React UI from
+ * `@tanstack/cms-ui-react`, and the typed HTTP client from
+ * `@tanstack/cms-client`.
  */
 
 // Config seam — how an app injects its content model.
@@ -23,7 +24,7 @@ export type {
 export { getTheme, themeCss, DEFAULT_TOKENS } from './lib/theme'
 export type { ResolvedTheme } from './lib/theme'
 
-// SEO & OpenGraph head helper for TanStack Router routes.
+// SEO & OpenGraph head helper.
 export { cmsHead } from './lib/seo'
 export type { CmsHeadOptions, CmsHeadResult } from './lib/seo'
 
@@ -67,39 +68,10 @@ export type {
 export { opSchemas } from './ops'
 export type { OpSchema } from './ops'
 
-// Shared UI & Layout shells.
-export { BlockView, BlocksView } from './components/blocks-view'
-export type { BlockViewProps, BlocksViewProps } from './components/blocks-view'
-export { SiteShell } from './components/site-shell'
-export type { NavItem } from './components/site-shell'
-export { AdminShell } from './components/admin-shell'
-export { DocsLayout } from './components/docs-nav'
-export type { DocPage } from './components/docs-nav'
-export { MarkdownEditor } from './components/markdown-editor'
-export type {
-  MarkdownEditorProps,
-  MarkdownEditorMode,
-} from './components/markdown-editor'
+// Framework-agnostic authorization contract. React bindings (context, hooks,
+// mock auth switcher) live in `@tanstack/cms-ui-react`.
 export {
-  InteractivePageContent,
-  InteractivePostContent,
-} from './components/on-page-editor'
-export type {
-  SelectedPageObject,
-  SelectedPostObject,
-} from './components/on-page-editor'
-export { MediaImg } from './lib/media-img'
-export { WebMcpBadge } from './lib/webmcp'
-
-// Pluggable authorization & AI capabilities.
-export {
-  CmsAuthProvider,
-  useCmsAuth,
-  useCmsAi,
-  AuthHeaderSlot,
-  createMockAuth,
   normalizeSession,
-  DEFAULT_MOCK_PERSONAS,
   DEFAULT_UNCONFIGURED_SESSION,
   UNAUTHENTICATED_SESSION,
 } from './lib/auth'
@@ -108,11 +80,5 @@ export type {
   CmsSession,
   CmsAiCapabilities,
   CmsAuthConfig,
-  MockRoleKey,
-  MockPersona,
-  CreateMockAuthOptions,
+  ComponentType,
 } from './lib/auth'
-
-// Virtual route configuration helper for TanStack Router / Start.
-export { cmsVirtualRoutes } from './virtual-routes'
-export type { CmsVirtualRoutesOptions } from './virtual-routes'

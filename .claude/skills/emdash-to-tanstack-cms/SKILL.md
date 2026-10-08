@@ -65,15 +65,16 @@ Copy the shape of [`examples/blog`](../../../examples/blog) — the canonical th
 consumer (identical to the other migration skills' §2). Create in
 `examples/<name>-after`:
 
-- `package.json` — deps `@tanstack/cms-core` (`workspace:*`),
+- `package.json` — deps `@tanstack/cms-core` (`workspace:*`), `@tanstack/cms-ui-react` (`workspace:*`),
   `@tanstack/react-router`, `@tanstack/react-start`, `nitro`, `react`,
   `react-dom`; devDeps vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
   `tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types. Pick a
   free dev port, add a `migrate:data` script.
-- `vite.config.ts` — point the router generator at the package's routes dir
-  (`routesDirectory: <.../node_modules/@tanstack/cms-core/src/routes>`,
-  `generatedRouteTree: './src/routeTree.gen.ts'`), add `@tanstack/cms-core` to
-  `ssr.noExternal`.
+- `vite.config.ts` — same as blog: `tanstackStart({ router: {
+  virtualRouteConfig: cmsVirtualRoutes() } })` with `cmsVirtualRoutes` from
+  `@tanstack/cms-ui-react/virtual-routes`; add `@tanstack/cms-core` and
+  `@tanstack/cms-ui-react` to `ssr.noExternal`. `routeTree.gen.ts` is generated
+  on first `pnpm dev`.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
 - `src/router.tsx` — `import './cms.config'` (side-effect) then build the router.
 

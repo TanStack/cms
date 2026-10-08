@@ -20,8 +20,7 @@
     "**/snap/**",
     "**/vite.config.*.timestamp-*.*",
     "**/src/generated/**",
-    "**/routeTree.gen.ts",
-    "packages/core/src/routes/**"
+    "**/routeTree.gen.ts"
   ],
   "rules": {
     "unused-imports/no-unused-imports": "warn"

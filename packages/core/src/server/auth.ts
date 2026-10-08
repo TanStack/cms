@@ -1,22 +1,21 @@
 /**
  * Server-side session resolution and authorization guards.
  *
- * Calls the app's configured `auth.getUser({ request })` (registered via
- * `defineCms({ auth })`) using the incoming HTTP Request from TanStack Start,
- * and normalizes the result into a `CmsSession` (`{ isAuthenticated, isAdmin, user }`).
+ * Framework-agnostic: calls the app's configured `auth.getUser({ request })`
+ * (registered via `defineCms({ auth })`) with an explicitly passed Request,
+ * and normalizes the result into a `CmsSession`
+ * (`{ isAuthenticated, isAdmin, user }`). Transports (TanStack Start server
+ * functions, the HTTP API handler) pass the incoming request in; when none
+ * is available a dummy request is used (auth providers that need real
+ * headers/cookies should always receive an explicit request).
  */
-import { getRequest } from '@tanstack/react-start/server'
 import { getCmsConfig } from '../config'
 import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from '../lib/auth'
 import type { CmsSession } from '../lib/auth'
 
 function currentRequest(explicit?: Request): Request {
   if (explicit) return explicit
-  try {
-    return getRequest()
-  } catch {
-    return new Request('http://localhost/')
-  }
+  return new Request('http://localhost/')
 }
 
 /**

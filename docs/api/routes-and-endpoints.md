@@ -2,7 +2,7 @@
 title: Built-In Routes & HTTP Endpoints
 id: api-routes-and-endpoints
 order: 3
-description: "Reference for every UI route and HTTP API endpoint mounted by @tanstack/cms-core/routes."
+description: "Reference for every UI route and HTTP API endpoint mounted by @tanstack/cms-ui-react/routes."
 keywords:
   - tanstack cms
   - routes
@@ -12,7 +12,7 @@ keywords:
   - "/api/media"
 ---
 
-When you point `@tanstack/router-plugin` at `@tanstack/cms-core/routes`, TanStack Start mounts 8 UI routes and 3 HTTP API endpoints directly into your application.
+When you point `@tanstack/router-plugin` at `@tanstack/cms-ui-react/routes`, TanStack Start mounts 8 UI routes and 3 HTTP API endpoints directly into your application.
 
 ```ts
 // vite.config.ts
@@ -22,7 +22,7 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 
 const require = createRequire(import.meta.url)
 const cmsRoutesDir = path.dirname(
-  require.resolve('@tanstack/cms-core/routes/__root.tsx'),
+  require.resolve('@tanstack/cms-ui-react/routes/__root.tsx'),
 )
 
 export default {
@@ -38,7 +38,7 @@ export default {
 
 ## UI Routes
 
-| Route Pattern | File in `@tanstack/cms-core/routes` | Purpose |
+| Route Pattern | File in `@tanstack/cms-ui-react/routes` | Purpose |
 | :--- | :--- | :--- |
 | `__root` | `__root.tsx` | Injects theme CSS tokens (`themeCss(getTheme())`), loads the current `CmsSession`, wraps the app in `<CmsAuthProvider>`, and renders the shell header, `<WebMcpBadge />`, and `<AuthHeaderSlot />`. |
 | `/` | `index.tsx` | Variant-aware home page (`default`, `docs`, or `blog`). Displays published pages and posts along with an architecture overview. |

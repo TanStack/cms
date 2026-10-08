@@ -22,12 +22,12 @@ keywords:
 
 `@tanstack/cms-core` gives you two ways to render public pages in your TanStack Start application:
 
-1. **Built-in Public Routes** — Out of the box, mounting `@tanstack/cms-core/routes` gives you `/`, `/p/$id`, and `/post/$id` with automatic layout adaptation (`default`, `blog`, or `docs`), SEO metadata (`cmsHead`), and live on-page editing (`Ctrl` / `⌥ Option` + click).
+1. **Built-in Public Routes** — Out of the box, mounting `@tanstack/cms-ui-react/routes` gives you `/`, `/p/$id`, and `/post/$id` with automatic layout adaptation (`default`, `blog`, or `docs`), SEO metadata (`cmsHead`), and live on-page editing (`Ctrl` / `⌥ Option` + click).
 2. **Custom TanStack Router Routes** — Because `@tanstack/cms-core` is a library inside your app, you can add any custom route in `src/routes/` (such as `/pricing`, `/changelog`, `/docs/$slug`, or `/products/$id`), load CMS documents via server functions, and render them with `<BlocksView />`, `<SiteShell />`, `<InteractivePageContent />`, and `cmsHead()`.
 
 ## 1. How Built-In Public Routes Work
 
-When you mount `@tanstack/cms-core/routes` in `vite.config.ts`, three public reader routes are registered automatically:
+When you mount `@tanstack/cms-ui-react/routes` in `vite.config.ts`, three public reader routes are registered automatically:
 
 | Route | Collection | What It Renders |
 |---|---|---|

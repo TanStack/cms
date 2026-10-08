@@ -2,7 +2,7 @@
   "name": "payload-after",
   "private": true,
   "type": "module",
-  "description": "Result of the Payload → TanStack CMS migration. A thin @tanstack/cms-core consumer.",
+  "description": "Result of the Payload \u2192 TanStack CMS migration. A thin @tanstack/cms-core consumer.",
   "scripts": {
     "dev": "vite dev --port 3011",
     "build": "vite build",
@@ -17,7 +17,8 @@
     "@tanstack/react-start": "^1.159.0",
     "nitro": "3.0.260610-beta",
     "react": "^19.2.3",
-    "react-dom": "^19.2.3"
+    "react-dom": "^19.2.3",
+    "@tanstack/cms-ui-react": "workspace:*"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.18",

@@ -1,0 +1,40 @@
+{
+  "name": "@tanstack/cms-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mountable HTTP API + transport adapters for the TanStack CMS engine \u2014 operations once, served over TanStack Start server functions or plain HTTP.",
+  "author": "Tanner Linsley",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./start": "./src/start.ts",
+    "./http": "./src/http.ts"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware"
+  },
+  "dependencies": {
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/ai": "^0.64.0",
+    "@tanstack/ai-anthropic": "^0.19.4",
+    "@tanstack/ai-mcp": "^0.7.0",
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^4.2.0",
+    "@tanstack/ai-gemini": "^0.34.2"
+  },
+  "peerDependencies": {
+    "@tanstack/react-start": "^1.159.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "^24.10.1"
+  }
+}
