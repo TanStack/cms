@@ -2,7 +2,7 @@
 title: "@tanstack/cms-api"
 id: api-cms-api
 order: 4
-description: "API reference for @tanstack/cms-api: the operation registry, invokeOp, TanStack Start server functions, the mountable HTTP handler, the MCP server, AI adapter helpers, and the OpenAPI builder."
+description: "API reference for @tanstack/cms-api: the operation registry, invokeOp, TanStack Start server functions, the mountable HTTP handler, the MCP server, AI adapter helpers, the OpenAPI builder, and the markdown file loader."
 keywords:
   - tanstack cms
   - api reference
@@ -26,6 +26,7 @@ pnpm add @tanstack/cms-api @tanstack/cms-core
 | `@tanstack/cms-api` | `ops`, `invokeOp`, operation types, media server functions, `cmsMcp`, AI helpers, the HTTP handlers, and the OpenAPI builder. |
 | [`@tanstack/cms-api/start`](#tanstackcms-apistart) | One TanStack Start server function per operation, plus the media server functions. |
 | [`@tanstack/cms-api/http`](#tanstackcms-apihttp) | `createCmsApiHandler()` and the individual `handle*` functions, with no TanStack Start dependency. |
+| [`@tanstack/cms-api/markdown`](#tanstackcms-apimarkdown) | `loadMarkdownDir()` and the frontmatter parser, for markdown files as a data source. No TanStack Start dependency. |
 
 `@tanstack/react-start` is a peer dependency. The root entry re-exports the media server functions, so it imports Start; use `/http` on servers without Start.
 
@@ -290,6 +291,55 @@ export async function fetchHandler(request: Request): Promise<Response> {
   return new Response('Not found', { status: 404 })
 }
 ```
+
+---
+
+## `@tanstack/cms-api/markdown`
+
+Reads a directory of markdown files with frontmatter into documents. It's the file-based source in [Data Layer with TanStack DB](../architecture/data-layer): serve the result from a server function and load it into a TanStack DB collection. It reads from disk with `node:fs`, so call it on the server only.
+
+### `loadMarkdownDir(dir, options?)`
+
+```ts
+function loadMarkdownDir(dir: string, options?: LoadMarkdownOptions): Record<string, MarkdownDoc>
+
+interface LoadMarkdownOptions {
+  schema?: z.ZodType<Record<string, unknown>> // validate each document; an invalid file throws with its path
+  recursive?: boolean // include subdirectories; ids become 'sub/dir/name'. Default false
+}
+
+interface MarkdownDoc {
+  id: string // file name without .md
+  body: string // markdown below the frontmatter, trimmed
+  [field: string]: unknown // frontmatter fields
+}
+```
+
+Returns an id-keyed map, or `{}` when `dir` doesn't exist. Only `.md` files are read. With a `schema`, each document's fields are the schema's parsed output, so defaults apply and a plain `z.object` drops unknown keys, plus `id` and `body`.
+
+```ts validate=type
+import { z } from 'zod'
+import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
+
+const post = z.object({
+  title: z.string(),
+  date: z.string(),
+  tags: z.array(z.string()).default([]),
+  published: z.boolean().default(false),
+})
+
+const posts = Object.values(loadMarkdownDir('./content/posts', { schema: post }))
+console.log(posts.filter((p) => p.published).length)
+```
+
+### `parseFrontmatter(text)` and `parseMarkdownFile(id, text)`
+
+```ts
+function parseFrontmatter(text: string): { data: Record<string, unknown>; body: string }
+function parseMarkdownFile(id: string, text: string): MarkdownDoc
+```
+
+The frontmatter parser handles a YAML subset, one `key: value` per line: strings (quoted or bare), numbers, `true` / `false`, `null` / `~` / empty, and inline arrays such as `[a, b, 3]`. Dates stay strings. Lines starting with `#` are comments. Nested maps and multi-line values aren't supported; use a `json` field in the CMS, or a full YAML parser, for those.
 
 ---
 

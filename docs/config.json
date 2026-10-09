@@ -79,6 +79,21 @@
           "label": "WordPress Migration",
           "to": "framework/react/examples/wordpress-after",
           "addedAt": "2026-10-05"
+        },
+        {
+          "label": "Data Layer: Markdown Files",
+          "to": "framework/react/examples/data-markdown",
+          "addedAt": "2026-10-08"
+        },
+        {
+          "label": "Data Layer: SQLite Collections",
+          "to": "framework/react/examples/data-sqlite",
+          "addedAt": "2026-10-08"
+        },
+        {
+          "label": "Data Layer: Federated Ecommerce",
+          "to": "framework/react/examples/data-ecommerce",
+          "addedAt": "2026-10-08"
         }
       ]
     },
@@ -199,6 +214,11 @@
           "to": "architecture/storage",
           "addedAt": "2026-10-04",
           "updatedAt": "2026-10-08"
+        },
+        {
+          "label": "Data Layer with TanStack DB",
+          "to": "architecture/data-layer",
+          "addedAt": "2026-10-08"
         }
       ]
     },

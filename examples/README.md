@@ -1,8 +1,8 @@
 # Examples
 
-Each example is a TanStack Start app that uses TanStack CMS: it supplies its own
-content model (collections and block palette) through `defineCms` in
-`src/cms.config.ts`, and gets the engine, admin UI, and routes from the
+Each example is a TanStack Start app. Most use TanStack CMS end to end: they
+supply a content model (collections and block palette) through `defineCms` in
+`src/cms.config.ts`, and get the engine, admin UI, and routes from the
 `@tanstack/cms-*` packages. Start with [`blog`](./blog).
 
 | Example                                            | Port | What it shows                                                                                        |
@@ -13,8 +13,19 @@ content model (collections and block palette) through `defineCms` in
 | [`astro-starlight-after`](./astro-starlight-after) | 3013 | An Astro Starlight docs site migrated to TanStack CMS.                                               |
 | [`emdash-after`](./emdash-after)                   | 3015 | An EmDash blog migrated to TanStack CMS.                                                             |
 | [`wordpress-after`](./wordpress-after)             | 3016 | A WordPress site (WXR export) migrated to TanStack CMS.                                              |
+| [`data-markdown`](./data-markdown)                 | 3020 | Markdown files as a TanStack DB collection, loaded by a Start server function.                       |
+| [`data-sqlite`](./data-sqlite)                     | 3021 | A CMS collection as a live, writable TanStack DB collection, next to the admin.                      |
+| [`data-ecommerce`](./data-ecommerce)               | 3022 | One live query joining CMS copy with mocked PIM, pricing, and inventory services.                    |
 
 Run one with `pnpm --filter <name> dev`.
+
+## Data layer
+
+The `data-*` examples show TanStack DB as the app's data layer, from the
+simplest source to the most distributed: files on disk, the CMS store, and the
+CMS alongside other services. Each one reads with `useLiveQuery`; only the
+collection definitions change. See
+[Data Layer with TanStack DB](../docs/architecture/data-layer.md).
 
 ## Migration pairs
 

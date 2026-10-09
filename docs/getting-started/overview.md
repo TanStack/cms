@@ -2,12 +2,13 @@
 title: Overview
 id: overview
 order: 1
-description: "TanStack CMS is an agent-native, schema-as-code CMS built on TanStack Start and TanStack AI where developers, editors, and AI agents share one content model and one review queue."
+description: "TanStack CMS is an agent-native, schema-as-code CMS built on TanStack Start, TanStack DB, and TanStack AI where developers, editors, and AI agents share one content model and one review queue."
 keywords:
   - tanstack cms
   - "@tanstack/cms-core"
   - agent-native cms
   - tanstack start
+  - tanstack db
   - tanstack ai
   - mcp
   - webmcp
@@ -16,6 +17,8 @@ keywords:
 ---
 
 TanStack CMS is an agent-native CMS for TanStack Start apps. Developers, editors, and AI agents work on the same schema-driven content model, with role-based access control, drafts and revisions, and one human review queue that every agent write passes through.
+
+It's built on two TanStack libraries. [TanStack Start](https://tanstack.com/start) is the runtime: the admin, public pages, and API are Start routes mounted from a package, and every operation is a Start server function. [TanStack DB](https://tanstack.com/db) is the data layer for your app's UI: any CMS collection can be a live, writable TanStack DB collection, queried and joined with your other data. See [Data Layer with TanStack DB](../architecture/data-layer).
 
 Build a blog and page CMS from one config file in [Build a Blog & Page CMS](../tutorials/blog-cms).
 
@@ -37,6 +40,7 @@ Port an existing Payload, Astro Starlight, EmDash, or WordPress project with a m
 - **Pluggable Storage & Media** - `node:sqlite` by default, libSQL/Turso via `@tanstack/cms-store-libsql`; local uploads by default, S3/R2/MinIO via `@tanstack/cms-media-s3`. Responsive image transforms with optional `sharp`.
 - **SEO & Webhooks** - `seoField()`, `cmsHead()`, JSON-LD, generated `sitemap.xml` and `robots.txt`, a redirects collection, and signed webhooks on publish/unpublish/delete.
 - **Versioned HTTP API & Typed Client** - `/api/cms/v1` with an OpenAPI 3.1 document, consumed by `@tanstack/cms-client` with types inferred from the server.
+- **TanStack DB Collections** - `createCmsCollectionOptions()` from `@tanstack/cms-client/db` makes a CMS collection a live TanStack DB collection with optimistic writes that still pass validation, revisions, and review. `loadMarkdownDir()` from `@tanstack/cms-api/markdown` loads markdown files into documents for a TanStack DB query collection.
 - **CLI** - `tanstack-cms init`, `migrate`, `seed`, `export`, `import`, and `backup`.
 - **Skills-Based Migrations** - Claude Code skills port schemas and content from Payload v3, Astro Starlight, EmDash, and WordPress.
 

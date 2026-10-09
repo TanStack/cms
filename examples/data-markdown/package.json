@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Example TanStack CMS data layer app — Static markdown files marshalled into typed TanStack DB collections.",
   "scripts": {
-    "dev": "vite dev --port 3011",
+    "dev": "vite dev --port 3020",
     "build": "vite build",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",

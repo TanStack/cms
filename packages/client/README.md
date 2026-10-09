@@ -45,6 +45,30 @@ example `UNAUTHORIZED`, `CONFLICT`, `BAD_REQUEST`), and `details`.
 Non-JS clients can generate bindings from the OpenAPI document at
 `GET /api/cms/v1/openapi.json`.
 
+## TanStack DB
+
+`@tanstack/cms-client/db` turns a CMS collection into a live, writable
+[TanStack DB](https://tanstack.com/db) collection. Install the optional peers
+`@tanstack/db`, `@tanstack/query-db-collection`, and `@tanstack/query-core`.
+
+```ts
+import { QueryClient } from '@tanstack/query-core'
+import { createCollection } from '@tanstack/db'
+import { createCmsCollectionOptions } from '@tanstack/cms-client/db'
+
+const products = createCollection(
+  createCmsCollectionOptions(cms, new QueryClient(), 'product'),
+)
+// useLiveQuery({ query: (q) => q.from({ p: products }) }) in React
+// products.update('anvil', (d) => { d.stock -= 1 }) runs saveDoc
+```
+
+Reads page through `listPublishedDocuments` (drafts included for content
+readers). `insert`, `update`, and `delete` run `createDoc`, `saveDoc` (with
+`publish: true`), and `deleteDoc`, so validation, revisions, and the review
+queue still apply. See
+[Data Layer with TanStack DB](https://tanstack.com/cms/latest/docs/architecture/data-layer).
+
 ## License
 
 MIT

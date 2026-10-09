@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Example TanStack CMS data layer app — Enterprise eCommerce: microservice sources congealed into a locale/region product view.",
   "scripts": {
-    "dev": "vite dev --port 3013",
+    "dev": "vite dev --port 3022",
     "build": "vite build",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",

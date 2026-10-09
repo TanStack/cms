@@ -787,10 +787,6 @@ importers:
         version: 5.9.3
 
   packages/client:
-    dependencies:
-      '@tanstack/db':
-        specifier: 0.12.3
-        version: 0.12.3(typescript@5.9.3)
     devDependencies:
       '@tanstack/cms-api':
         specifier: workspace:*
@@ -798,6 +794,9 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../core
+      '@tanstack/db':
+        specifier: 0.12.3
+        version: 0.12.3(typescript@5.9.3)
       '@tanstack/query-core':
         specifier: ^5.90.2
         version: 5.104.1

@@ -11,7 +11,7 @@ export default defineConfig({
   },
   server: {
     strictPort: true,
-    port: 3011,
+    port: 3020,
     host: true,
   },
   build: {

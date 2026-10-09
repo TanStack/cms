@@ -377,4 +377,5 @@ The same functions are available in code from `@tanstack/cms-core/server`: `back
 
 - [Authentication & Access Control](./authentication) - Roles, API keys, and rate limits
 - [Production Deployment](../deployment/production) - Choosing storage and media for your host
+- [Data Layer with TanStack DB](./data-layer) - Reading and writing stored content from app components
 - [@tanstack/cms-core/server API](../api/cms-core-server) - Full server API reference

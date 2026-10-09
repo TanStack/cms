@@ -7,11 +7,12 @@ The TanStack CMS API layer: transport-agnostic operations over
 pnpm add @tanstack/cms-api @tanstack/cms-core
 ```
 
-| Import                    | Contents                                                                               |
-| ------------------------- | -------------------------------------------------------------------------------------- |
-| `@tanstack/cms-api`       | `ops` (the UI operation table), media server functions, MCP server, and HTTP handlers  |
-| `@tanstack/cms-api/start` | TanStack Start server functions (`listDocumentSummaries`, `getDocument`, `saveDoc`, …) |
-| `@tanstack/cms-api/http`  | `createCmsApiHandler()`, a WinterTC `(Request) => Response` handler for any server     |
+| Import                       | Contents                                                                               |
+| ---------------------------- | -------------------------------------------------------------------------------------- |
+| `@tanstack/cms-api`          | `ops` (the UI operation table), media server functions, MCP server, and HTTP handlers  |
+| `@tanstack/cms-api/start`    | TanStack Start server functions (`listDocumentSummaries`, `getDocument`, `saveDoc`, …) |
+| `@tanstack/cms-api/http`     | `createCmsApiHandler()`, a WinterTC `(Request) => Response` handler for any server     |
+| `@tanstack/cms-api/markdown` | `loadMarkdownDir()`: a directory of `.md` files with frontmatter as typed documents    |
 
 ## Mount over HTTP
 
@@ -47,6 +48,19 @@ Every operation declares the permission it needs (`GET /api/cms/v1` lists them).
 Without an `auth` config, requests get a local admin session only in
 development; in production they're unauthenticated, so only public operations
 (published content) work until you configure auth.
+
+## Markdown files
+
+```ts
+import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
+
+const posts = loadMarkdownDir('./content/posts', { schema: postSchema })
+// { 'hello-world': { id: 'hello-world', title, date, tags, body } }
+```
+
+The file name is the id, frontmatter becomes fields, and the rest of the file
+is `body`. Pass an optional Zod `schema` to validate each file. Serve the
+result from a Start server function to load it into a TanStack DB collection.
 
 ## In TanStack Start
 

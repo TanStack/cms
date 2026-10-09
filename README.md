@@ -1,10 +1,13 @@
 # TanStack CMS
 
-An agent-native, schema-as-code CMS for [TanStack Start](https://tanstack.com/start).
-Developers define content in TypeScript; editors get a full admin UI; AI agents
-(an in-app content agent, external MCP clients, and in-page WebMCP tools) work on
-the same content through the same operations, and every agent write goes through
-a human review queue.
+An agent-native, schema-as-code CMS built on
+[TanStack Start](https://tanstack.com/start) and
+[TanStack DB](https://tanstack.com/db). Developers define content in
+TypeScript; editors get a full admin UI; app components read and write content
+as live TanStack DB collections; and AI agents (an in-app content agent,
+external MCP clients, and in-page WebMCP tools) work on the same content
+through the same operations, with every agent write going through a human
+review queue.
 
 ```bash
 # in a TanStack Start app
@@ -15,6 +18,44 @@ pnpm exec tanstack-cms init
 
 Read the docs at [tanstack.com/cms](https://tanstack.com/cms), starting with the
 [quick start](./docs/getting-started/quick-start.md).
+
+## Built on TanStack Start and TanStack DB
+
+TanStack CMS isn't a separate service in front of your app. It runs inside your
+TanStack Start app, and your UI reads its content through TanStack DB.
+
+- **TanStack Start is the runtime.** The admin, the public pages, and every API
+  endpoint are Start routes shipped in a package and mounted with
+  `cmsVirtualRoutes()`. Each CMS operation is a Start server function
+  (`@tanstack/cms-api/start`), so the admin and your own loaders call the
+  engine in-process, with no HTTP hop. The same operations are served over
+  HTTP, MCP, and WebMCP for everything outside the app.
+- **TanStack DB is the data layer.** `createCmsCollectionOptions()` from
+  `@tanstack/cms-client/db` turns any CMS collection into a live TanStack DB
+  collection. Components query it with `useLiveQuery`, join it with data from
+  other services, and mutate it optimistically. Every write still runs through
+  the CMS operations, so validation, revisions, access rules, and the review
+  queue apply. Markdown files can feed the same queries through
+  `loadMarkdownDir()` from `@tanstack/cms-api/markdown`.
+
+```ts
+// A CMS collection as a TanStack DB collection
+const products = createCollection(
+  createCmsCollectionOptions<Product>(cms, queryClient, 'product'),
+)
+
+// In a component: a live query, and an optimistic write that runs saveDoc
+const { data } = useLiveQuery({
+  query: (q) => q.from({ p: products }).where(({ p }) => gt(p.stock, 0)),
+})
+products.update('acme-anvil', (d) => {
+  d.stock -= 1
+})
+```
+
+The built-in admin calls the Start server functions directly; TanStack DB is
+for your app's own routes and components. See
+[Data Layer with TanStack DB](./docs/architecture/data-layer.md).
 
 ## Features
 
@@ -36,7 +77,7 @@ Read the docs at [tanstack.com/cms](https://tanstack.com/cms), starting with the
   `@tanstack/cms-media-s3`. Image resizing and WebP/AVIF with `sharp`.
 - **A versioned API.** `/api/cms/v1` with an OpenAPI document, structured error
   codes, and `@tanstack/cms-client`, a typed fetch client inferred from your
-  config.
+  config, with TanStack DB bindings at `@tanstack/cms-client/db`.
 - **Agents, your choice of model.** Pass `@tanstack/ai` adapters for text and
   images; the conversational agent, on-page AI editing, and AI images appear
   only when they are configured. `/api/mcp` serves the CMS to any MCP client.
@@ -50,15 +91,15 @@ Read the docs at [tanstack.com/cms](https://tanstack.com/cms), starting with the
 
 ## Packages
 
-| Package                                                 | Description                                                                                            |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| [`@tanstack/cms-core`](./packages/core)                 | The engine: `defineCms`, schema, roles, storage and media adapters, workflow, SEO, webhooks. No React. |
-| [`@tanstack/cms-api`](./packages/api)                   | Operations registry, TanStack Start server functions, the HTTP handler, and the MCP server.            |
-| [`@tanstack/cms-ui-react`](./packages/ui-react)         | The React admin and public UI, the route set, and the Vite plugin.                                     |
-| [`@tanstack/cms-client`](./packages/client)             | Typed fetch client for the HTTP API.                                                                   |
-| [`@tanstack/cms-store-libsql`](./packages/store-libsql) | libSQL / Turso storage adapter.                                                                        |
-| [`@tanstack/cms-media-s3`](./packages/media-s3)         | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                        |
-| [`@tanstack/cms-cli`](./packages/cli)                   | The `tanstack-cms` command line.                                                                       |
+| Package                                                 | Description                                                                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [`@tanstack/cms-core`](./packages/core)                 | The engine: `defineCms`, schema, roles, storage and media adapters, workflow, SEO, webhooks. No React.           |
+| [`@tanstack/cms-api`](./packages/api)                   | Operations registry, TanStack Start server functions, the HTTP handler, the MCP server, and the markdown loader. |
+| [`@tanstack/cms-ui-react`](./packages/ui-react)         | The React admin and public UI, the TanStack Start route set, and the Vite plugin.                                |
+| [`@tanstack/cms-client`](./packages/client)             | Typed fetch client for the HTTP API, and TanStack DB collections (`/db`).                                        |
+| [`@tanstack/cms-store-libsql`](./packages/store-libsql) | libSQL / Turso storage adapter.                                                                                  |
+| [`@tanstack/cms-media-s3`](./packages/media-s3)         | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                                  |
+| [`@tanstack/cms-cli`](./packages/cli)                   | The `tanstack-cms` command line.                                                                                 |
 
 ## A minimal app
 
@@ -112,11 +153,12 @@ the dev server: the admin is at `/content`.
 
 ## Examples
 
-| Example                                                                                                                                                                                              | What it shows                                                                                            |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| [`blog`](./examples/blog)                                                                                                                                                                            | The reference app: posts, pages, blocks, AI editing, and the Playwright suite.                           |
-| [`blog-voting`](./examples/blog-voting)                                                                                                                                                              | Extending the CMS with your own collections and routes (votes on posts).                                 |
-| [`payload-after`](./examples/payload-after), [`astro-starlight-after`](./examples/astro-starlight-after), [`emdash-after`](./examples/emdash-after), [`wordpress-after`](./examples/wordpress-after) | Sites migrated from Payload, Astro Starlight, EmDash, and WordPress, each next to its `*-before` source. |
+| Example                                                                                                                                                                                              | What it shows                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [`blog`](./examples/blog)                                                                                                                                                                            | The reference app: posts, pages, blocks, AI editing, and the Playwright suite.                                                       |
+| [`blog-voting`](./examples/blog-voting)                                                                                                                                                              | Extending the CMS with your own collections and routes (votes on posts).                                                             |
+| [`data-markdown`](./examples/data-markdown), [`data-sqlite`](./examples/data-sqlite), [`data-ecommerce`](./examples/data-ecommerce)                                                                  | TanStack DB as the data layer: markdown files, a writable CMS collection, and CMS copy joined with other services in one live query. |
+| [`payload-after`](./examples/payload-after), [`astro-starlight-after`](./examples/astro-starlight-after), [`emdash-after`](./examples/emdash-after), [`wordpress-after`](./examples/wordpress-after) | Sites migrated from Payload, Astro Starlight, EmDash, and WordPress, each next to its `*-before` source.                             |
 
 ## Migration skills
 

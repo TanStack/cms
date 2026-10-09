@@ -2,7 +2,7 @@
 title: "@tanstack/cms-client"
 id: api-cms-client
 order: 5
-description: "API reference for @tanstack/cms-client, the typed fetch client for the TanStack CMS HTTP API: createCmsClient, op, collection helpers, CmsApiError, API key auth, and document types through Register."
+description: "API reference for @tanstack/cms-client, the typed fetch client for the TanStack CMS HTTP API: createCmsClient, op, collection helpers, CmsApiError, API key auth, document types through Register, and TanStack DB collections with createCmsCollectionOptions."
 keywords:
   - tanstack cms
   - api reference
@@ -12,11 +12,13 @@ keywords:
   - typed client
   - api keys
   - headless cms client
+  - tanstack db
+  - createCmsCollectionOptions
 ---
 
 `@tanstack/cms-client` is a small, framework-agnostic client for the [HTTP API](./routes-and-endpoints#versioned-http-api) at `/api/cms/v1`. It has no runtime dependencies beyond `fetch`, so it works in browsers, other frameworks, mobile apps, edge functions, and scripts. Operation inputs and results are typed from the server's `ops` table; document types come from your registered config.
 
-TanStack Start apps using `@tanstack/cms-ui-react` don't need it: they call the [server functions](./cms-api#tanstackcms-apistart) in-process.
+TanStack Start apps using `@tanstack/cms-ui-react` don't need it for the admin: it calls the [server functions](./cms-api#tanstackcms-apistart) in-process. Use the client in your own UI when you want CMS collections as live [TanStack DB](https://tanstack.com/db) collections through [`@tanstack/cms-client/db`](#tanstackcms-clientdb).
 
 ```bash
 pnpm add @tanstack/cms-client
@@ -168,6 +170,59 @@ Non-JavaScript clients can generate bindings from the OpenAPI document at `GET /
 
 ---
 
+## `@tanstack/cms-client/db`
+
+TanStack DB bindings: a CMS collection as a live, writable TanStack DB collection. See [Data Layer with TanStack DB](../architecture/data-layer) for the full pattern.
+
+```bash
+pnpm add @tanstack/cms-client @tanstack/db @tanstack/query-db-collection @tanstack/query-core
+```
+
+`@tanstack/db`, `@tanstack/query-db-collection`, and `@tanstack/query-core` are optional peer dependencies; only this subpath needs them.
+
+### `createCmsCollectionOptions(cms, queryClient, collection, options?)`
+
+```ts
+function createCmsCollectionOptions<T extends object = Record<string, unknown>>(
+  cms: CmsClient,
+  queryClient: QueryClient, // from @tanstack/query-core
+  collection: string,
+  options?: CmsCollectionDbOptions,
+): QueryCollectionConfig // pass to createCollection() from @tanstack/db
+
+interface CmsCollectionDbOptions {
+  getKey?: (row: Record<string, unknown>) => string // default: row.id
+  refetchInterval?: number // ms; poll so edits made elsewhere (the admin) show up
+}
+```
+
+Rows are `T & { id: string }`: the document's fields plus its id.
+
+```ts
+import { QueryClient } from '@tanstack/query-core'
+import { createCollection } from '@tanstack/db'
+import { createCmsClient } from '@tanstack/cms-client'
+import { createCmsCollectionOptions } from '@tanstack/cms-client/db'
+
+const cms = createCmsClient({ baseUrl: '' })
+const queryClient = new QueryClient()
+
+export const posts = createCollection(
+  createCmsCollectionOptions<{ title: string; published: boolean }>(cms, queryClient, 'post'),
+)
+```
+
+| Collection call | Operation | Notes |
+| --- | --- | --- |
+| Initial load and refetch | `listPublishedDocuments` | Pages through the whole collection 500 at a time. Content readers get drafts too; anonymous callers get published documents only. |
+| `insert(row)` | `createDoc` | `row.id` becomes the document id. Fails with `CONFLICT` when it exists. |
+| `update(id, fn)` | `saveDoc` with `publish: true` | Publishes directly rather than saving a draft, so the live query reflects the change. |
+| `delete(id)` | `deleteDoc` | Fails while other documents reference it. |
+
+Writes follow the caller's permissions. Without publish rights the change is staged for review (the row keeps its old value after the next refetch), and a rejected operation, such as `VALIDATION_FAILED` or `FORBIDDEN`, rolls back the optimistic change.
+
+---
+
 ## Types
 
 | Export | Description |
@@ -177,3 +232,4 @@ Non-JavaScript clients can generate bindings from the OpenAPI document at `GET /
 | `CmsCollectionClient<TDoc>` | The object returned by `collection()`. |
 | `CmsApiResponse<T>` | `{ result: T }`, the success envelope. |
 | `CMS_API_PATH` | `'/api/cms/v1'`. |
+| `CmsCollectionDbOptions` | Options for `createCmsCollectionOptions`, exported from `@tanstack/cms-client/db`. |

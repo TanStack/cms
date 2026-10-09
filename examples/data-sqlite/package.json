@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Example TanStack CMS data layer app — SQLite-backed CMS collections with live TanStack DB read/write queries.",
   "scripts": {
-    "dev": "vite dev --port 3012",
+    "dev": "vite dev --port 3021",
     "build": "vite build",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",

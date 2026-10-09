@@ -77,7 +77,6 @@ function parseScalar(raw: string): unknown {
       .slice(1, -1)
       .split(',')
       .map((s) => parseScalar(s.trim()))
-      .filter((v) => v !== null || true)
   }
   const num = Number(raw)
   if (raw !== '' && !Number.isNaN(num)) return num
