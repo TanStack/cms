@@ -103,41 +103,41 @@ the on-page editor are wired to those conventions. Add a `path` (returning
 `/p/<id>` or `/post/<id>`) so the sitemap lists them, and `admin.columns` for
 the list view.
 
-| EmDash                        | core                                                    | Notes                                                       |
-| ----------------------------- | ------------------------------------------------------- | ----------------------------------------------------------- |
-| collection `slug` / `label`   | collection key + `name` / `label`                       | singular keys (`page`, `post`)                              |
-| entry `status`                | `published` boolean                                     | `published = status === 'published'`                        |
-| entry `slug`                  | `slug` field, `type: 'slug'`, `unique: true`            | EmDash slugs are kebab-case, so the `slug` type validates   |
-| `supports: drafts`            | built in                                                | saving a published doc stores a draft                       |
-| `supports: revisions`         | built in                                                | every commit is a revision                                  |
-| `supports: scheduling`        | `publishAt` / `unpublishAt` system fields               |                                                             |
-| `supports: search`            | built in                                                | full-text search in the admin, API, and MCP                 |
-| `supports: seo`               | `seoField()`                                            | add per collection; `/sitemap.xml` comes from `path`        |
-| `taxonomies` (flat)           | `multiselect` with the terms as `options`               | e.g. post `tags`                                            |
-| `taxonomies` (hierarchical)   | `multiselect` (flattened), or a collection + `relation` | the hierarchy is lost in a multiselect                      |
-| `bylines`                     | an `author` collection + `relation` with `many: true`   | keep a plain-text `author` credit for the post page         |
-| `settings.title` / `tagline`  | `defineCms({ theme })` / app code                       |                                                             |
+| EmDash                       | core                                                    | Notes                                                     |
+| ---------------------------- | ------------------------------------------------------- | --------------------------------------------------------- |
+| collection `slug` / `label`  | collection key + `name` / `label`                       | singular keys (`page`, `post`)                            |
+| entry `status`               | `published` boolean                                     | `published = status === 'published'`                      |
+| entry `slug`                 | `slug` field, `type: 'slug'`, `unique: true`            | EmDash slugs are kebab-case, so the `slug` type validates |
+| `supports: drafts`           | built in                                                | saving a published doc stores a draft                     |
+| `supports: revisions`        | built in                                                | every commit is a revision                                |
+| `supports: scheduling`       | `publishAt` / `unpublishAt` system fields               |                                                           |
+| `supports: search`           | built in                                                | full-text search in the admin, API, and MCP               |
+| `supports: seo`              | `seoField()`                                            | add per collection; `/sitemap.xml` comes from `path`      |
+| `taxonomies` (flat)          | `multiselect` with the terms as `options`               | e.g. post `tags`                                          |
+| `taxonomies` (hierarchical)  | `multiselect` (flattened), or a collection + `relation` | the hierarchy is lost in a multiselect                    |
+| `bylines`                    | an `author` collection + `relation` with `many: true`   | keep a plain-text `author` credit for the post page       |
+| `settings.title` / `tagline` | `defineCms({ theme })` / app code                       |                                                           |
 
 **Field types** (EmDash → core):
 
-| EmDash `type`               | core `type`                    | Notes                                                    |
-| --------------------------- | ------------------------------ | -------------------------------------------------------- |
-| `string`                    | `text`                         | `required` carries over                                  |
-| `text`                      | `textarea`                     |                                                          |
-| `slug`                      | `slug`                         | validated kebab-case                                     |
-| `url`                       | `url`                          |                                                          |
-| `number`, `integer`         | `number`                       |                                                          |
-| `boolean`                   | `boolean`                      |                                                          |
-| `datetime`                  | `datetime`                     | ISO string                                               |
-| `select`                    | `select` with `options`        |                                                          |
-| `multiSelect`               | `multiselect` with `options`   |                                                          |
-| `json`                      | `json`                         |                                                          |
-| `image`, `file`             | `image`                        | media ref (`$media.url` / `asset.url`) → URL string      |
-| `reference`                 | `relation` + `collection`      | `many: true` for lists                                   |
-| `repeater`                  | `array` with `fields`          |                                                          |
-| `blocks`                    | `blocks`                       | one core `defineBlock` per block type                    |
-| `portableText`, flat        | `richtext` (or `markdown`)     | e.g. `posts.content` → `body`; both store Markdown (§5)  |
-| `portableText`, page body   | `richText` block `markdown`    | inside `blocks` (§5)                                     |
+| EmDash `type`             | core `type`                  | Notes                                                   |
+| ------------------------- | ---------------------------- | ------------------------------------------------------- |
+| `string`                  | `text`                       | `required` carries over                                 |
+| `text`                    | `textarea`                   |                                                         |
+| `slug`                    | `slug`                       | validated kebab-case                                    |
+| `url`                     | `url`                        |                                                         |
+| `number`, `integer`       | `number`                     |                                                         |
+| `boolean`                 | `boolean`                    |                                                         |
+| `datetime`                | `datetime`                   | ISO string                                              |
+| `select`                  | `select` with `options`      |                                                         |
+| `multiSelect`             | `multiselect` with `options` |                                                         |
+| `json`                    | `json`                       |                                                         |
+| `image`, `file`           | `image`                      | media ref (`$media.url` / `asset.url`) → URL string     |
+| `reference`               | `relation` + `collection`    | `many: true` for lists                                  |
+| `repeater`                | `array` with `fields`        |                                                         |
+| `blocks`                  | `blocks`                     | one core `defineBlock` per block type                   |
+| `portableText`, flat      | `richtext` (or `markdown`)   | e.g. `posts.content` → `body`; both store Markdown (§5) |
+| `portableText`, page body | `richText` block `markdown`  | inside `blocks` (§5)                                    |
 
 The renderer has built-in components for `hero`, `richText`, `image`, `cta`,
 `callout`, `code`, `columns`, and `embed`; other block types use the generic

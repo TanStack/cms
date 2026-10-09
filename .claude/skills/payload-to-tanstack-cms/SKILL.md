@@ -83,49 +83,49 @@ functions (AI adapter factories, `webhooks[].secret: () => process.env.X`).
 
 **Collections.** Each Payload collection → a core `Collection`:
 
-| Payload collection option            | core                                                        | Notes                                                                                     |
-| ------------------------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `slug`                               | collection key + `name`                                     | singular names (`page`, `post`) match the built-in `/p/$id` and `/post/$id` routes        |
-| `labels.plural`                      | `label`                                                     |                                                                                           |
-| `admin.useAsTitle`                   | `titleField`                                                |                                                                                           |
-| `admin.defaultColumns`               | `admin.columns`                                             | field names after the title column (scalar fields only)                                   |
-| `defaultSort: '-field'`              | `admin.defaultSort: { field, dir: 'desc' }`                 |                                                                                           |
-| `access.{read,create,update,delete}` | `access.{read,create,update,delete}` (+ `publish`, `write`) | see **Access** below                                                                      |
-| `hooks.*`                            | `hooks.*`                                                   | see **Hooks** below                                                                       |
+| Payload collection option            | core                                                        | Notes                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `slug`                               | collection key + `name`                                     | singular names (`page`, `post`) match the built-in `/p/$id` and `/post/$id` routes         |
+| `labels.plural`                      | `label`                                                     |                                                                                            |
+| `admin.useAsTitle`                   | `titleField`                                                |                                                                                            |
+| `admin.defaultColumns`               | `admin.columns`                                             | field names after the title column (scalar fields only)                                    |
+| `defaultSort: '-field'`              | `admin.defaultSort: { field, dir: 'desc' }`                 |                                                                                            |
+| `access.{read,create,update,delete}` | `access.{read,create,update,delete}` (+ `publish`, `write`) | see **Access** below                                                                       |
+| `hooks.*`                            | `hooks.*`                                                   | see **Hooks** below                                                                        |
 | `versions.drafts`                    | built in                                                    | saving a published doc stores a draft; `_status` → `published`; every commit is a revision |
-| `versions.drafts.schedulePublish`    | `publishAt` / `unpublishAt` system fields                   |                                                                                           |
-| `upload: true` (media)               | no collection — the media library + `image` fields          | images are `/api/media/<id>` URL strings                                                  |
-| `auth: true` (users)                 | `defineCms({ auth: { getUser } })` + roles                  | users are not a content collection; see **Auth**                                          |
-| globals                              | a collection with `isSingleton: true` (`readSingleton`)     | or `theme` for pure branding                                                              |
-| (public URL)                         | `path: (doc, id) => string`                                 | feeds `/sitemap.xml` and "View" links                                                     |
+| `versions.drafts.schedulePublish`    | `publishAt` / `unpublishAt` system fields                   |                                                                                            |
+| `upload: true` (media)               | no collection — the media library + `image` fields          | images are `/api/media/<id>` URL strings                                                   |
+| `auth: true` (users)                 | `defineCms({ auth: { getUser } })` + roles                  | users are not a content collection; see **Auth**                                           |
+| globals                              | a collection with `isSingleton: true` (`readSingleton`)     | or `theme` for pure branding                                                               |
+| (public URL)                         | `path: (doc, id) => string`                                 | feeds `/sitemap.xml` and "View" links                                                      |
 
 **Field types** (Payload → core `type`):
 
-| Payload                                      | core `type`                        | Notes                                                                    |
-| -------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------ |
-| `text`                                       | `text`                             |                                                                          |
-| `textarea`                                   | `textarea`                         |                                                                          |
-| `email`                                      | `email`                            | format-validated                                                         |
-| `number`                                     | `number`                           | `min`/`max` carry over                                                   |
-| `checkbox`                                   | `boolean`                          |                                                                          |
-| `select`, `radio`                            | `select` with `options`            | `{ label, value }` options carry over as-is                              |
-| `select` with `hasMany`                      | `multiselect` with `options`       |                                                                          |
-| `date`                                       | `datetime` (or `date` for day-only) | Payload stores ISO datetimes                                            |
-| `code`                                       | `textarea`                         | or a `code` block inside `blocks`                                        |
-| `json`                                       | `json`                             |                                                                          |
-| `point`                                      | `json` or a `group` of two numbers | no geo queries                                                           |
-| `upload` (`relationTo: 'media'`)             | `image`                            | stores the media URL string                                              |
-| `relationship` (one target)                  | `relation` + `collection`          | stores the target id                                                     |
-| `relationship` with `hasMany`                | `relation` + `many: true`          | array of ids; `populateRelations` / `populate: true` resolves them       |
-| `relationship` polymorphic (`relationTo: []`) | —                                  | split into one `relation` per target, or `json` — gap report             |
-| `richText` (Lexical), flat                   | `richtext` (or `markdown`)         | both store Markdown; see §5                                              |
-| `richText` (Lexical), in a block             | `richText` block `markdown`        | see §5                                                                   |
-| `blocks`                                     | `blocks`                           | map each block type → core block (below); keep blocks one level deep     |
-| `group`                                      | `group` with `fields`              | nested object                                                            |
-| `array`                                      | `array` with `fields`              | list of nested objects; `minRows`/`maxRows` → `min`/`max`                |
-| `tabs` (named)                               | `group` per tab                    | unnamed tabs, `row`, `collapsible` are layout only → flatten their fields |
-| a text slug (`/about` paths)                 | `text` + `unique: true`            | use `slug` only for kebab-case values (it validates the format)          |
-| `join`, `ui`                                 | —                                  | `join` is a computed reverse lookup: `queryDocuments({ where })` instead |
+| Payload                                       | core `type`                         | Notes                                                                     |
+| --------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| `text`                                        | `text`                              |                                                                           |
+| `textarea`                                    | `textarea`                          |                                                                           |
+| `email`                                       | `email`                             | format-validated                                                          |
+| `number`                                      | `number`                            | `min`/`max` carry over                                                    |
+| `checkbox`                                    | `boolean`                           |                                                                           |
+| `select`, `radio`                             | `select` with `options`             | `{ label, value }` options carry over as-is                               |
+| `select` with `hasMany`                       | `multiselect` with `options`        |                                                                           |
+| `date`                                        | `datetime` (or `date` for day-only) | Payload stores ISO datetimes                                              |
+| `code`                                        | `textarea`                          | or a `code` block inside `blocks`                                         |
+| `json`                                        | `json`                              |                                                                           |
+| `point`                                       | `json` or a `group` of two numbers  | no geo queries                                                            |
+| `upload` (`relationTo: 'media'`)              | `image`                             | stores the media URL string                                               |
+| `relationship` (one target)                   | `relation` + `collection`           | stores the target id                                                      |
+| `relationship` with `hasMany`                 | `relation` + `many: true`           | array of ids; `populateRelations` / `populate: true` resolves them        |
+| `relationship` polymorphic (`relationTo: []`) | —                                   | split into one `relation` per target, or `json` — gap report              |
+| `richText` (Lexical), flat                    | `richtext` (or `markdown`)          | both store Markdown; see §5                                               |
+| `richText` (Lexical), in a block              | `richText` block `markdown`         | see §5                                                                    |
+| `blocks`                                      | `blocks`                            | map each block type → core block (below); keep blocks one level deep      |
+| `group`                                       | `group` with `fields`               | nested object                                                             |
+| `array`                                       | `array` with `fields`               | list of nested objects; `minRows`/`maxRows` → `min`/`max`                 |
+| `tabs` (named)                                | `group` per tab                     | unnamed tabs, `row`, `collapsible` are layout only → flatten their fields |
+| a text slug (`/about` paths)                  | `text` + `unique: true`             | use `slug` only for kebab-case values (it validates the format)           |
+| `join`, `ui`                                  | —                                   | `join` is a computed reverse lookup: `queryDocuments({ where })` instead  |
 
 **Field options:** `required` → `required: true`; `unique` → `unique: true`;
 `index` → `index: true`; `defaultValue` → `defaultValue`; `admin.description` →

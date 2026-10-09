@@ -90,19 +90,19 @@ Starlight `autogenerate` sidebar survives without extra code.
 
 **Frontmatter → core fields:**
 
-| Starlight frontmatter | core field     | type                         | Notes                                                    |
-| --------------------- | -------------- | ---------------------------- | -------------------------------------------------------- |
-| `title`               | `title`        | `text`, `required: true`     | `titleField: 'title'`                                    |
-| `description`         | `description`  | `textarea`                   | or a `seoField()` group for SEO metadata                 |
-| (file path) / `slug`  | `slug`         | `text`, `unique: true`       | derived path, e.g. `/start/installation`                 |
-| `sidebar.label`       | `sidebarLabel` | `text`                       | used by the docs sidebar                                 |
-| `sidebar.order`       | `sidebarOrder` | `number`                     | used by the docs sidebar                                 |
-| `sidebar.badge`       | `sidebarBadge` | `text` or `select`           | stored; the built-in sidebar doesn't render badges       |
-| `draft: true`         | `published`    | `boolean`                    | inverted: `published = draft !== true`                   |
-| `lastUpdated`         | `lastUpdated`  | `date`                       | optional                                                 |
+| Starlight frontmatter | core field     | type                                              | Notes                                                  |
+| --------------------- | -------------- | ------------------------------------------------- | ------------------------------------------------------ |
+| `title`               | `title`        | `text`, `required: true`                          | `titleField: 'title'`                                  |
+| `description`         | `description`  | `textarea`                                        | or a `seoField()` group for SEO metadata               |
+| (file path) / `slug`  | `slug`         | `text`, `unique: true`                            | derived path, e.g. `/start/installation`               |
+| `sidebar.label`       | `sidebarLabel` | `text`                                            | used by the docs sidebar                               |
+| `sidebar.order`       | `sidebarOrder` | `number`                                          | used by the docs sidebar                               |
+| `sidebar.badge`       | `sidebarBadge` | `text` or `select`                                | stored; the built-in sidebar doesn't render badges     |
+| `draft: true`         | `published`    | `boolean`                                         | inverted: `published = draft !== true`                 |
+| `lastUpdated`         | `lastUpdated`  | `date`                                            | optional                                               |
 | custom `extend` keys  | by type        | `select`, `multiselect`, `date`, `url`, `json`, … | Zod `enum` → `select`, arrays of enums → `multiselect` |
-| body (Markdown)       | `blocks`       | `blocks`                     | one `richText` block, `markdown` = the body              |
-| (old URL)             | `redirect` doc | `redirectsCollection()`      | `/start/installation/` → `/p/start-installation`         |
+| body (Markdown)       | `blocks`       | `blocks`                                          | one `richText` block, `markdown` = the body            |
+| (old URL)             | `redirect` doc | `redirectsCollection()`                           | `/start/installation/` → `/p/start-installation`       |
 
 Add a `path` that returns `/` for the root page and `/p/<id>` otherwise, so the
 sitemap lists every published page, and `redirect: redirectsCollection()` so

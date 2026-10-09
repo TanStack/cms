@@ -35,14 +35,14 @@ All store functions from `@tanstack/cms-core/server` are **async** —
 
 ## 1. Design decisions (make these explicit before coding)
 
-| Decision | Recommended default | Why |
-|---|---|---|
-| Vote granularity | +1 / −1 (up/down) | Likes-only is a degenerate case: omit `downvotes` and the down button |
-| One vote per user | Deterministic vote id (see §2) | The `(collection, id)` key makes double-votes overwrite; field `unique` is per single field, so it can't express "(post, voter)" without a synthetic key field |
-| Toggle semantics | Clicking the active vote retracts it; clicking the opposite flips it | Matches user expectations from Reddit/HN |
-| Counts | Cached `upvotes`/`downvotes`/`score` number fields on the votable doc | Keeps reads cheap and sortable; recomputed from votes, never trusted from the client |
-| Review queue? | **No.** Votes commit directly | The review queue is for *content* awaiting human approval. Votes are user interactions; the vote documents themselves are the audit trail (revisions give you who-voted-what-when) |
-| Anonymous votes | Not by default | Anonymous voting invites brigading and can't do one-vote-per-user. If the product needs it, say so explicitly and accept the tradeoffs (§4) |
+| Decision          | Recommended default                                                   | Why                                                                                                                                                                                |
+| ----------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vote granularity  | +1 / −1 (up/down)                                                     | Likes-only is a degenerate case: omit `downvotes` and the down button                                                                                                              |
+| One vote per user | Deterministic vote id (see §2)                                        | The `(collection, id)` key makes double-votes overwrite; field `unique` is per single field, so it can't express "(post, voter)" without a synthetic key field                     |
+| Toggle semantics  | Clicking the active vote retracts it; clicking the opposite flips it  | Matches user expectations from Reddit/HN                                                                                                                                           |
+| Counts            | Cached `upvotes`/`downvotes`/`score` number fields on the votable doc | Keeps reads cheap and sortable; recomputed from votes, never trusted from the client                                                                                               |
+| Review queue?     | **No.** Votes commit directly                                         | The review queue is for _content_ awaiting human approval. Votes are user interactions; the vote documents themselves are the audit trail (revisions give you who-voted-what-when) |
+| Anonymous votes   | Not by default                                                        | Anonymous voting invites brigading and can't do one-vote-per-user. If the product needs it, say so explicitly and accept the tradeoffs (§4)                                        |
 
 ## 2. Model the schema → `src/cms.config.ts`
 
@@ -119,11 +119,18 @@ call it without HTTP, and wrap it in a server function:
 ```ts
 import { createServerFn } from '@tanstack/react-start'
 import {
-  commitDocument, deleteDocument, queryDocuments, readDocument,
+  commitDocument,
+  deleteDocument,
+  queryDocuments,
+  readDocument,
   requireAuthenticated,
 } from '@tanstack/cms-core/server'
 
-export async function castVoteForVoter(postId: string, value: 1 | -1, voterId: string) {
+export async function castVoteForVoter(
+  postId: string,
+  value: 1 | -1,
+  voterId: string,
+) {
   if (value !== 1 && value !== -1) throw new Error('Invalid vote')
   const post = await readDocument('post', postId)
   if (!post) throw new Error('Post not found')
@@ -133,15 +140,26 @@ export async function castVoteForVoter(postId: string, value: 1 | -1, voterId: s
   if (existing && Number(existing.value) === value) {
     await deleteDocument('vote', id, { actor: voterId }) // retract
   } else {
-    await commitDocument('vote', id, { post: postId, voter: voterId, value }, { actor: voterId })
+    await commitDocument(
+      'vote',
+      id,
+      { post: postId, voter: voterId, value },
+      { actor: voterId },
+    )
   }
   // Recount from source; never trust client-supplied counts.
-  const votes = await queryDocuments({ collection: 'vote', where: { post: postId } })
+  const votes = await queryDocuments({
+    collection: 'vote',
+    where: { post: postId },
+  })
   const upvotes = votes.items.filter((v) => Number(v.doc.value) > 0).length
   const downvotes = votes.items.filter((v) => Number(v.doc.value) < 0).length
-  await commitDocument('post', postId,
+  await commitDocument(
+    'post',
+    postId,
     { ...post, upvotes, downvotes, score: upvotes - downvotes },
-    { actor: voterId, summary: 'Vote tally update' })
+    { actor: voterId, summary: 'Vote tally update' },
+  )
   return { upvotes, downvotes, score: upvotes - downvotes }
 }
 
@@ -149,7 +167,11 @@ export const castVote = createServerFn({ method: 'POST' })
   .validator((d: { postId: string; value: 1 | -1 }) => d)
   .handler(async ({ data }) => {
     const session = await requireAuthenticated()
-    return castVoteForVoter(data.postId, data.value, String(session.user?.id ?? ''))
+    return castVoteForVoter(
+      data.postId,
+      data.value,
+      String(session.user?.id ?? ''),
+    )
   })
 ```
 
@@ -192,7 +214,9 @@ report (§8). Concurrent votes on the same post can also race the tally
 // What the UI needs for one post:
 export async function getVoteState(postId: string, voterId?: string) {
   const post = await readDocument('post', postId)
-  const mine = voterId ? await readDocument('vote', voteId(postId, voterId)) : null
+  const mine = voterId
+    ? await readDocument('vote', voteId(postId, voterId))
+    : null
   return {
     upvotes: Number(post?.upvotes ?? 0),
     downvotes: Number(post?.downvotes ?? 0),
@@ -231,7 +255,7 @@ A small component: up arrow, score, down arrow. Requirements:
      swaps in your own file (relative to `src/routes`); it must call
      `createFileRoute('/post/$id')`. Start from the package's
      `routes/post.$id.tsx` and add the buttons.
-  Don't fork the UI package.
+     Don't fork the UI package.
 - Import UI primitives (`SiteShell`, `useCmsAuth`, …) from the
   `@tanstack/cms-ui-react` entry, not deep paths — the exports map exposes
   `.`, `./virtual-routes`, `./vite`, `./routes/*`, and `./styles.css`.
