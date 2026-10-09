@@ -54,14 +54,15 @@ export function SiteShell({
           {!isDocs && nav.length > 0 && (
             <nav className="hidden items-center gap-4 text-sm sm:flex">
               {nav.map((item) => (
-                <Link
+                // Plain anchor: this chrome is shared by apps that may not
+                // mount the public routes, where a typed Link would not compile.
+                <a
                   key={item.id}
-                  to="/p/$id"
-                  params={{ id: item.id }}
+                  href={`/p/${item.id}`}
                   className="font-medium text-[var(--cms-fg)] hover:text-[var(--cms-accent)]"
                 >
                   {item.label}
-                </Link>
+                </a>
               ))}
             </nav>
           )}
@@ -69,12 +70,12 @@ export function SiteShell({
           <div className="ml-auto flex items-center gap-4">
             <AuthHeaderSlot />
             {isAdmin && (
-              <Link
-                to="/content"
+              <a
+                href="/content"
                 className="text-sm font-medium text-[var(--cms-muted)] hover:text-[var(--cms-accent)]"
               >
                 Admin
-              </Link>
+              </a>
             )}
           </div>
         </div>

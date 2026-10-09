@@ -112,6 +112,7 @@ export function cmsVirtualRoutes(
           route('/api/cms', toRel('api.cms.ts')),
           route('/api/mcp', toRel('api.mcp.ts')),
           route('/api/media/$name', toRel('api.media.$name.ts')),
+          route('/api/ops/$name', toRel('api.ops.$name.ts')),
         ]
       : []),
   ]

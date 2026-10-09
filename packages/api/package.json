@@ -9,7 +9,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./start": "./src/start.ts",
-    "./http": "./src/http.ts"
+    "./http": "./src/http.ts",
+    "./markdown": "./src/markdown.ts"
   },
   "main": "./src/index.ts",
   "types": "./src/index.ts",
