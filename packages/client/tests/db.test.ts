@@ -8,6 +8,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { closeStore, commitDocument } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { createCmsClient } from '../src/index'
+import type { CmsClient } from '../src/index'
 import { createCmsCollectionOptions } from '../src/db'
 
 let dataDir = ''
@@ -55,6 +56,62 @@ function posts(auth?: string) {
     ),
   )
 }
+
+type Call = { name: string; input: Record<string, unknown> }
+
+function fakeCms(total: number) {
+  const calls: Array<Call> = []
+  const cms = {
+    op: (name: string, input: Record<string, unknown>) => {
+      calls.push({ name, input })
+      if (name !== 'listPublishedDocuments')
+        return Promise.resolve({ ok: true })
+      const offset = Number(input.offset)
+      const count = Math.max(0, Math.min(Number(input.limit), total - offset))
+      return Promise.resolve({
+        items: Array.from({ length: count }, (_, i) => ({
+          id: `d${offset + i}`,
+          doc: { slug: `s${offset + i}` },
+        })),
+        total,
+      })
+    },
+  } as unknown as CmsClient
+  return { cms, calls }
+}
+
+describe('createCmsCollectionOptions options', () => {
+  it('pages through collections larger than one page', async () => {
+    const { cms, calls } = fakeCms(1001)
+    const rows = await createCollection(
+      createCmsCollectionOptions(cms, new QueryClient(), 'post'),
+    ).toArrayWhenReady()
+    expect(rows).toHaveLength(1001)
+    expect(calls.map((c) => c.input.offset)).toEqual([0, 500, 1000])
+  })
+
+  it('uses a custom key and refetch interval, and generates missing ids', async () => {
+    const { cms, calls } = fakeCms(1)
+    const options = createCmsCollectionOptions<{ slug: string }>(
+      cms,
+      new QueryClient(),
+      'post',
+      { getKey: (row) => String(row.slug), refetchInterval: 1000 },
+    )
+    const collection = createCollection(options)
+    await collection.toArrayWhenReady()
+    expect(collection.has('s0')).toBe(true)
+
+    await collection.insert({ slug: 'new' } as { slug: string; id: string })
+      .isPersisted.promise
+    const create = calls.find((c) => c.name === 'createDoc')
+    expect(create?.input).toMatchObject({
+      collection: 'post',
+      doc: { slug: 'new' },
+    })
+    expect(String(create?.input.id)).toMatch(/^[0-9a-f-]{36}$/)
+  })
+})
 
 describe('createCmsCollectionOptions', () => {
   it('loads every document for content readers, drafts included', async () => {

@@ -8,6 +8,8 @@ export default defineConfig({
     watch: false,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // The first command cold-loads the fixture app's config through the TS loader.
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       thresholds: {
