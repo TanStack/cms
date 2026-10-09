@@ -4,7 +4,12 @@
  * brand name follows the app's theme). The public-facing routes use SiteShell.
  */
 import { Link } from '@tanstack/react-router'
-import { adminPath, getTheme } from '@tanstack/cms-core'
+import {
+  adminPath,
+  getTheme,
+  hasPermission,
+  pluginAdminNav,
+} from '@tanstack/cms-core'
 import { AuthHeaderSlot, useCan, useCmsAuth } from '../lib/auth'
 import { adminT } from '../lib/i18n'
 
@@ -22,10 +27,14 @@ function NavLink({ to, children }: { to: string; children: React.ReactNode }) {
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const { name } = getTheme()
-  const { isAuthenticated, user, ai } = useCmsAuth()
+  const auth = useCmsAuth()
+  const { isAuthenticated, user, ai } = auth
   const canRead = useCan('content.read')
   const canUseAgent = useCan('agent.use')
   const canManage = useCan('settings.manage')
+  const pluginNav = pluginAdminNav().filter((item) =>
+    hasPermission(auth, item.permission ?? 'content.read'),
+  )
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
       <a
@@ -62,6 +71,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <NavLink to={adminPath('/review')}>
                 {adminT('nav.review')}
               </NavLink>
+              {pluginNav.map((item) => (
+                <NavLink key={item.to} to={adminPath(item.to)}>
+                  {item.label}
+                </NavLink>
+              ))}
               {canManage && (
                 <NavLink to={adminPath('/settings')}>
                   {adminT('nav.settings')}

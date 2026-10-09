@@ -1,9 +1,21 @@
-/** On-page editing for Posts: per-field selection, inline edits, markdown body, AI. */
+/**
+ * On-page editing for flat (non-block) documents: per-field selection, inline
+ * edits, markdown body, AI. The fields come from the collection: its
+ * `titleField`, `bylineField`, `summaryField`, `imageField`, and `bodyField`
+ * (each with a conventional fallback, see `getBodyField` etc.).
+ */
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Link, useRouter } from '@tanstack/react-router'
-import { adminPath } from '@tanstack/cms-core'
+import {
+  adminPath,
+  collections,
+  getBodyField,
+  getBylineField,
+  getImageField,
+  getSummaryField,
+} from '@tanstack/cms-core'
 import {
   aiImage,
   editFieldWithAi,
@@ -13,7 +25,7 @@ import {
 import { MediaImg } from '../../lib/media-img'
 import { useCan, useCmsAuth } from '../../lib/auth'
 import { MarkdownEditor } from '../markdown-editor'
-import type { Doc } from '@tanstack/cms-core'
+import type { Collection, Doc } from '@tanstack/cms-core'
 import {
   BottomOnPageAiBar,
   InlineImageControl,
@@ -22,6 +34,33 @@ import {
   useEditModifierHeld,
 } from './shared'
 import type { SelectedPostObject } from './shared'
+
+interface PostRoles {
+  title: string
+  byline?: string
+  summary?: string
+  image?: string
+  body?: string
+}
+
+function postRoles(collection: Collection | undefined): PostRoles {
+  if (!collection) {
+    return {
+      title: 'title',
+      byline: 'author',
+      summary: 'excerpt',
+      image: 'hero',
+      body: 'body',
+    }
+  }
+  return {
+    title: collection.titleField,
+    byline: getBylineField(collection),
+    summary: getSummaryField(collection),
+    image: getImageField(collection),
+    body: getBodyField(collection),
+  }
+}
 
 export function InteractivePostContent({
   id,
@@ -38,6 +77,18 @@ export function InteractivePostContent({
   const hasTextAi = Boolean(ai?.text)
   const hasImageAi = Boolean(ai?.image)
   const router = useRouter()
+
+  let definition: Collection | undefined
+  try {
+    definition = collections()[collection]
+  } catch {
+    definition = undefined
+  }
+  const roles = postRoles(definition)
+  const labelOf = (name: string) =>
+    definition?.fields.find((f) => f.name === name)?.label ?? name
+  const typeOf = (name: string) =>
+    definition?.fields.find((f) => f.name === name)?.type
 
   const [selected, setSelected] = useState<SelectedPostObject>(null)
   const modifierHeld = useEditModifierHeld(canWrite)
@@ -95,36 +146,33 @@ export function InteractivePostContent({
     setBusy('ai')
     setError(null)
     try {
-      if (selected?.kind === 'field' && selected.field !== 'hero') {
-        const labelMap: Record<string, string> = {
-          title: 'Post Title',
-          author: 'Author',
-          excerpt: 'Post Excerpt',
-          body: 'Post Body (Markdown)',
-        }
-        const fName = selected.field
-        const { value } = await editFieldWithAi({
-          data: {
-            fieldName: fName,
-            fieldLabel: labelMap[fName] ?? fName,
-            fieldType:
-              fName === 'body' || fName === 'excerpt' ? 'textarea' : 'text',
-            currentValue: str(draftDoc[fName] ?? activeDoc[fName]),
-            instruction: prompt,
-            contextTitle: str(activeDoc.title),
-          },
-        })
-        const next = { ...activeDoc, [fName]: value }
-        setProposedDoc(next)
-        setDraftDoc(next)
-      } else if (selected?.kind === 'field' && selected.field === 'hero') {
+      const fName = selected?.kind === 'field' ? selected.field : null
+      if (fName && fName === roles.image) {
         const { url } = await aiImage({
           data: {
             instruction: prompt,
-            src: str(activeDoc.hero) || undefined,
+            src: str(activeDoc[fName]) || undefined,
           },
         })
-        const next = { ...activeDoc, hero: url }
+        const next = { ...activeDoc, [fName]: url }
+        setProposedDoc(next)
+        setDraftDoc(next)
+      } else if (fName) {
+        const type = typeOf(fName)
+        const { value } = await editFieldWithAi({
+          data: {
+            fieldName: fName,
+            fieldLabel: labelOf(fName),
+            fieldType:
+              type === 'markdown' || type === 'textarea' || type === 'richtext'
+                ? 'textarea'
+                : 'text',
+            currentValue: str(draftDoc[fName] ?? activeDoc[fName]),
+            instruction: prompt,
+            contextTitle: str(activeDoc[roles.title]),
+          },
+        })
+        const next = { ...activeDoc, [fName]: value }
         setProposedDoc(next)
         setDraftDoc(next)
       } else {
@@ -171,18 +219,59 @@ export function InteractivePostContent({
     setDraftDoc(doc)
   }
 
-  const selectedLabelMap: Record<string, string> = {
-    title: 'Post Title',
-    author: 'Author',
-    excerpt: 'Post Excerpt',
-    hero: 'Featured Image',
-    body: 'Post Body (Markdown)',
-  }
-  const selectedLabel = selected
-    ? (selectedLabelMap[selected.field] ?? selected.field)
-    : null
+  const selectedLabel = selected ? labelOf(selected.field) : null
 
-  const hero = str(activeDoc.hero)
+  /** Wrapper props shared by every editable field. */
+  const wrap = (field: string) => ({
+    canEdit,
+    showEditMarks,
+    label: labelOf(field),
+    isSelected: selected?.field === field,
+    isChanged: isFieldChanged(field),
+    showInlineAi,
+    busy,
+    isDirty: str(draftDoc[field]) !== str(doc[field]),
+    onSelect: () => setSelected({ kind: 'field', field }),
+    onToggleInlineAi: () => setShowInlineAi((v) => !v),
+    onRunAi: (prompt: string) => void runAi(prompt),
+    onSave: () => void saveFieldDirect(field, str(draftDoc[field])),
+    onCancel: () => {
+      setDraftField(field, str(doc[field]))
+      setSelected(null)
+    },
+  })
+  /** Show a field when it has a value, while editing marks show, or once selected. */
+  const visible = (field: string | undefined): field is string =>
+    Boolean(
+      field &&
+      (str(activeDoc[field]) || showEditMarks || selected?.field === field),
+    )
+
+  const markdownEditor = (field: string, rows: number) => (
+    <MarkdownEditor
+      value={str(draftDoc[field])}
+      onChange={(val) => setDraftField(field, val)}
+      label={labelOf(field)}
+      fieldName={field}
+      contextTitle={str(activeDoc[roles.title])}
+      rows={rows}
+      defaultMode="split"
+      onSave={async (final) => {
+        setDraftField(field, final)
+        await saveFieldDirect(field, final)
+      }}
+      onCancel={() => {
+        setDraftField(field, str(doc[field]))
+        setSelected(null)
+      }}
+      saving={busy === 'save'}
+      changed={isFieldChanged(field)}
+      autoFocus
+    />
+  )
+
+  const { title, byline, summary, image, body } = roles
+  const hero = image ? str(activeDoc[image]) : ''
 
   return (
     <>
@@ -193,7 +282,7 @@ export function InteractivePostContent({
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--cms-muted)]">
           <div className="flex items-center gap-2">
             <Link to="/" className="hover:underline">
-              ← All posts
+              ← All {definition?.label.toLowerCase() ?? 'posts'}
             </Link>
             {canWrite && (
               <span
@@ -222,37 +311,21 @@ export function InteractivePostContent({
           )}
         </div>
 
-        {/* 1. Post Title */}
         <EditablePostFieldWrapper
-          canEdit={canEdit}
-          showEditMarks={showEditMarks}
-          label="Post Title"
-          isSelected={selected?.field === 'title'}
-          isChanged={isFieldChanged('title')}
-          showInlineAi={showInlineAi}
-          busy={busy}
-          isDirty={str(draftDoc.title) !== str(doc.title)}
-          onSelect={() => setSelected({ kind: 'field', field: 'title' })}
-          onToggleInlineAi={() => setShowInlineAi((v) => !v)}
-          onRunAi={(prompt) => void runAi(prompt)}
-          onSave={() => void saveFieldDirect('title', str(draftDoc.title))}
-          onCancel={() => {
-            setDraftField('title', str(doc.title))
-            setSelected(null)
-          }}
+          {...wrap(title)}
           editor={
             <input
               autoFocus
               type="text"
-              value={str(draftDoc.title)}
-              onChange={(e) => setDraftField('title', e.target.value)}
+              value={str(draftDoc[title])}
+              onChange={(e) => setDraftField(title, e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
-                  void saveFieldDirect('title', str(draftDoc.title))
+                  void saveFieldDirect(title, str(draftDoc[title]))
                 }
                 if (e.key === 'Escape') {
-                  setDraftField('title', str(doc.title))
+                  setDraftField(title, str(doc[title]))
                   setSelected(null)
                 }
               }}
@@ -271,7 +344,7 @@ export function InteractivePostContent({
               fontFamily: 'var(--cms-font-heading)',
             }}
           >
-            {str(activeDoc.title)}
+            {str(activeDoc[title])}
             {!activeDoc.published && (
               <span className="ml-2 align-middle text-sm font-medium text-[var(--cms-muted)]">
                 · draft
@@ -280,145 +353,70 @@ export function InteractivePostContent({
           </h1>
         </EditablePostFieldWrapper>
 
-        {/* 2. Author */}
-        {(str(activeDoc.author) ||
-          showEditMarks ||
-          selected?.field === 'author') && (
+        {visible(byline) && (
           <div className="mt-3">
             <EditablePostFieldWrapper
-              canEdit={canEdit}
-              showEditMarks={showEditMarks}
-              label="Author"
-              isSelected={selected?.field === 'author'}
-              isChanged={isFieldChanged('author')}
-              showInlineAi={showInlineAi}
-              busy={busy}
-              isDirty={str(draftDoc.author) !== str(doc.author)}
-              onSelect={() => setSelected({ kind: 'field', field: 'author' })}
-              onToggleInlineAi={() => setShowInlineAi((v) => !v)}
-              onRunAi={(prompt) => void runAi(prompt)}
-              onSave={() =>
-                void saveFieldDirect('author', str(draftDoc.author))
-              }
-              onCancel={() => {
-                setDraftField('author', str(doc.author))
-                setSelected(null)
-              }}
+              {...wrap(byline)}
               editor={
                 <input
                   autoFocus
                   type="text"
-                  value={str(draftDoc.author)}
-                  onChange={(e) => setDraftField('author', e.target.value)}
+                  value={str(draftDoc[byline])}
+                  onChange={(e) => setDraftField(byline, e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault()
-                      void saveFieldDirect('author', str(draftDoc.author))
+                      void saveFieldDirect(byline, str(draftDoc[byline]))
                     }
                   }}
-                  placeholder="Author name…"
+                  placeholder={`${labelOf(byline)}…`}
                   className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm text-neutral-900"
                 />
               }
             >
               <p className="text-sm uppercase tracking-wide text-[var(--cms-muted)]">
-                {str(activeDoc.author) ? (
-                  `By ${str(activeDoc.author)}`
+                {str(activeDoc[byline]) ? (
+                  `By ${str(activeDoc[byline])}`
                 ) : (
-                  <span className="italic opacity-50">+ Add author</span>
+                  <span className="italic opacity-50">
+                    + Add {labelOf(byline).toLowerCase()}
+                  </span>
                 )}
               </p>
             </EditablePostFieldWrapper>
           </div>
         )}
 
-        {/* 3. Excerpt */}
-        {(str(activeDoc.excerpt) ||
-          showEditMarks ||
-          selected?.field === 'excerpt') && (
+        {visible(summary) && (
           <div className="mt-4">
             <EditablePostFieldWrapper
-              canEdit={canEdit}
-              showEditMarks={showEditMarks}
-              label="Excerpt (Markdown)"
-              isSelected={selected?.field === 'excerpt'}
-              isChanged={isFieldChanged('excerpt')}
-              showInlineAi={showInlineAi}
-              busy={busy}
-              isDirty={str(draftDoc.excerpt) !== str(doc.excerpt)}
-              onSelect={() => setSelected({ kind: 'field', field: 'excerpt' })}
-              onToggleInlineAi={() => setShowInlineAi((v) => !v)}
-              onRunAi={(prompt) => void runAi(prompt)}
-              onSave={() =>
-                void saveFieldDirect('excerpt', str(draftDoc.excerpt))
-              }
-              onCancel={() => {
-                setDraftField('excerpt', str(doc.excerpt))
-                setSelected(null)
-              }}
-              editor={
-                <MarkdownEditor
-                  value={str(draftDoc.excerpt)}
-                  onChange={(val) => setDraftField('excerpt', val)}
-                  label="Post Excerpt"
-                  fieldName="excerpt"
-                  contextTitle={str(activeDoc.title)}
-                  rows={8}
-                  defaultMode="split"
-                  onSave={async (finalExcerpt) => {
-                    setDraftField('excerpt', finalExcerpt)
-                    await saveFieldDirect('excerpt', finalExcerpt)
-                  }}
-                  onCancel={() => {
-                    setDraftField('excerpt', str(doc.excerpt))
-                    setSelected(null)
-                  }}
-                  saving={busy === 'save'}
-                  changed={isFieldChanged('excerpt')}
-                  autoFocus
-                />
-              }
+              {...wrap(summary)}
+              editor={markdownEditor(summary, 8)}
             >
-              {str(activeDoc.excerpt) ? (
+              {str(activeDoc[summary]) ? (
                 <div className="prose-cms text-lg text-[var(--cms-muted)]">
                   <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {str(activeDoc.excerpt)}
+                    {str(activeDoc[summary])}
                   </ReactMarkdown>
                 </div>
               ) : (
                 <p className="text-lg italic opacity-50 text-[var(--cms-muted)]">
-                  + Add excerpt
+                  + Add {labelOf(summary).toLowerCase()}
                 </p>
               )}
             </EditablePostFieldWrapper>
           </div>
         )}
 
-        {/* 4. Featured Image (hero) */}
-        {(hero || showEditMarks || selected?.field === 'hero') && (
+        {visible(image) && (
           <div className="mt-8">
             <EditablePostFieldWrapper
-              canEdit={canEdit}
-              showEditMarks={showEditMarks}
-              label="Featured Image"
-              isSelected={selected?.field === 'hero'}
-              isChanged={isFieldChanged('hero')}
-              showInlineAi={showInlineAi}
-              busy={busy}
-              isDirty={str(draftDoc.hero) !== str(doc.hero)}
-              onSelect={() => setSelected({ kind: 'field', field: 'hero' })}
-              onToggleInlineAi={() => setShowInlineAi((v) => !v)}
-              onRunAi={(prompt) => void runAi(prompt)}
-              onSave={() => void saveFieldDirect('hero', str(draftDoc.hero))}
-              onCancel={() => {
-                setDraftField('hero', str(doc.hero))
-                setSelected(null)
-              }}
+              {...wrap(image)}
               editor={
                 <InlineImageControl
-                  label="Featured Image"
-                  value={str(draftDoc.hero)}
-                  onChange={(url) => setDraftField('hero', url)}
+                  label={labelOf(image)}
+                  value={str(draftDoc[image])}
+                  onChange={(url) => setDraftField(image, url)}
                 />
               }
             >
@@ -431,63 +429,24 @@ export function InteractivePostContent({
               ) : (
                 <div className="rounded-lg border border-dashed border-[var(--cms-border)] py-6 text-center text-xs text-[var(--cms-muted)]">
                   {hasImageAi
-                    ? '+ Click to add or generate a featured image'
-                    : '+ Click to add or upload a featured image'}
+                    ? `+ Click to add or generate ${labelOf(image).toLowerCase()}`
+                    : `+ Click to add or upload ${labelOf(image).toLowerCase()}`}
                 </div>
               )}
             </EditablePostFieldWrapper>
           </div>
         )}
 
-        {/* 5. Post Body (Full Markdown Editor!) */}
-        {(str(activeDoc.body) ||
-          showEditMarks ||
-          selected?.field === 'body') && (
+        {visible(body) && (
           <div className="mt-8">
             <EditablePostFieldWrapper
-              canEdit={canEdit}
-              showEditMarks={showEditMarks}
-              label="Post Body (Markdown)"
-              isSelected={selected?.field === 'body'}
-              isChanged={isFieldChanged('body')}
-              showInlineAi={showInlineAi}
-              busy={busy}
-              isDirty={str(draftDoc.body) !== str(doc.body)}
-              onSelect={() => setSelected({ kind: 'field', field: 'body' })}
-              onToggleInlineAi={() => setShowInlineAi((v) => !v)}
-              onRunAi={(prompt) => void runAi(prompt)}
-              onSave={() => void saveFieldDirect('body', str(draftDoc.body))}
-              onCancel={() => {
-                setDraftField('body', str(doc.body))
-                setSelected(null)
-              }}
-              editor={
-                <MarkdownEditor
-                  value={str(draftDoc.body)}
-                  onChange={(val) => setDraftField('body', val)}
-                  label="Post Body"
-                  fieldName="body"
-                  contextTitle={str(activeDoc.title)}
-                  rows={14}
-                  defaultMode="split"
-                  onSave={async (finalBody) => {
-                    setDraftField('body', finalBody)
-                    await saveFieldDirect('body', finalBody)
-                  }}
-                  onCancel={() => {
-                    setDraftField('body', str(doc.body))
-                    setSelected(null)
-                  }}
-                  saving={busy === 'save'}
-                  changed={isFieldChanged('body')}
-                  autoFocus
-                />
-              }
+              {...wrap(body)}
+              editor={markdownEditor(body, 14)}
             >
               <div className="prose-cms">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {str(activeDoc.body) ||
-                    '*Click to write post body in Markdown…*'}
+                  {str(activeDoc[body]) ||
+                    '*Click to write the body in Markdown…*'}
                 </ReactMarkdown>
               </div>
             </EditablePostFieldWrapper>
@@ -507,7 +466,7 @@ export function InteractivePostContent({
           onSubmitAi={() => void runAi()}
           onApprove={() => void onApproveProposal()}
           onReject={onRejectProposal}
-          defaultPlaceholder="Hold ⌥ Option or Ctrl + click any element above, or ask AI to edit this post…"
+          defaultPlaceholder="Hold ⌥ Option or Ctrl + click any element above, or ask AI to edit this document…"
         />
       )}
     </>

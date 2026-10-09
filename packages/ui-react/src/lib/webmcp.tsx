@@ -12,7 +12,7 @@
  * they never load during SSR.
  */
 import { useEffect, useState } from 'react'
-import { opSchemas } from '@tanstack/cms-core'
+import { agentOpSchemas } from '@tanstack/cms-core'
 import { useCan } from './auth'
 import type { z } from 'zod'
 
@@ -39,10 +39,17 @@ export function WebMcpBadge() {
     let close = () => {}
 
     void (async () => {
-      const [{ McpServer }, { TabServerTransport }] = await Promise.all([
-        import('@modelcontextprotocol/sdk/server/mcp.js'),
-        import('@mcp-b/transports'),
-      ])
+      let mods
+      try {
+        mods = await Promise.all([
+          import('@modelcontextprotocol/sdk/server/mcp.js'),
+          import('@mcp-b/transports'),
+        ])
+      } catch {
+        // Optional peers not installed: WebMCP stays off.
+        return
+      }
+      const [{ McpServer }, { TabServerTransport }] = mods
       if (cancelled) return
 
       const server = new McpServer(
@@ -50,7 +57,8 @@ export function WebMcpBadge() {
         { instructions: 'Tools to manage CMS content on this page.' },
       )
 
-      for (const op of opSchemas) {
+      const tools = agentOpSchemas()
+      for (const op of tools) {
         const shape = (op.inputSchema as z.ZodObject).shape ?? {}
         server.registerTool(
           op.name,
@@ -79,7 +87,7 @@ export function WebMcpBadge() {
         return
       }
       close = () => void server.close()
-      setCount(opSchemas.length)
+      setCount(tools.length)
     })()
 
     return () => {

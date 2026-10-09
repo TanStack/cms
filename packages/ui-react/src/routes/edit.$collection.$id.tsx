@@ -103,6 +103,15 @@ function collectFields(collection: Collection): Array<Field> {
   return out
 }
 
+/** The document's public URL from `collection.path`, if the app defines one. */
+function safeSitePath(collection: Collection, doc: Doc, id: string) {
+  try {
+    return collection.path?.(doc, id) ?? null
+  } catch {
+    return null
+  }
+}
+
 function Editor() {
   const { ai } = useCmsAuth()
   const hasTextAi = Boolean(ai?.text)
@@ -162,6 +171,8 @@ function Editor() {
       </AdminShell>
     )
   }
+
+  const sitePath = loaded || saved ? safeSitePath(collection, doc, id) : null
 
   const set = (name: string, value: JsonValue) => {
     setDoc((d) => ({ ...d, [name]: value }))
@@ -319,22 +330,14 @@ function Editor() {
               )}
             </h2>
             <div className="flex items-center gap-2 whitespace-nowrap">
-              {collectionName === 'page' && (
-                // Plain anchor: the admin is shared by apps that may not
-                // mount the public routes, where a typed Link would not compile.
+              {sitePath && (
+                // Plain anchor: `collection.path` URLs belong to the app's
+                // routes, which the admin's route tree doesn't know.
                 <a
-                  href={`/p/${id}`}
+                  href={sitePath}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
                 >
-                  {adminT('editor.viewPage')}
-                </a>
-              )}
-              {collectionName === 'post' && (
-                <a
-                  href={`/post/${id}`}
-                  className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
-                >
-                  {adminT('editor.viewPost')}
+                  {adminT('editor.viewOnSite')}
                 </a>
               )}
               {Boolean(loaded || saved) &&

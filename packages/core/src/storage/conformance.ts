@@ -10,7 +10,7 @@
  *
  * The test runner is injected so this module has no test-framework dependency.
  */
-import type { StorageAdapter, StorageOps } from './types'
+import type { StorageAdapter, StorageOps, StorageQuery } from './types'
 
 /* oxlint-disable typescript/no-explicit-any -- minimal structural typing for an injected test runner */
 export interface ConformanceRunner {
@@ -235,6 +235,122 @@ export function runStorageConformance(
         expect(page.total).toBe(3)
         expect(page.items.map((i) => i.id)).toEqual(['b'])
         expect((await s.queryDocuments({ collections: [] })).total).toBe(0)
+      }))
+
+    it('filters with where operators, groups, and nested paths', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'd',
+            doc: {
+              title: 'Deep',
+              rank: 5,
+              seo: { title: 'Deep SEO', score: 9 },
+            } as never,
+            updatedAt: now,
+          },
+          index('Deep', { publishAt: '2026-06-01T00:00:00.000Z' }),
+        )
+        const ids = async (where: StorageQuery['where']) =>
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              where,
+              sort: { field: 'id' },
+            })
+          ).items.map((i) => i.id)
+
+        expect(await ids([{ field: 'rank', op: 'gt', value: 1 }])).toEqual([
+          'a',
+          'd',
+        ])
+        expect(await ids([{ field: 'rank', op: 'gte', value: 2 }])).toEqual([
+          'a',
+          'd',
+        ])
+        expect(await ids([{ field: 'rank', op: 'lt', value: 2 }])).toEqual([
+          'b',
+        ])
+        expect(await ids([{ field: 'rank', op: 'lte', value: 2 }])).toEqual([
+          'a',
+          'b',
+        ])
+        // a string never compares to a number
+        expect(await ids([{ field: 'title', op: 'gt', value: 0 }])).toEqual([])
+        expect(await ids([{ field: 'rank', op: 'ne', value: 2 }])).toEqual([
+          'b',
+          'c',
+          'd',
+        ])
+        expect(
+          await ids([{ field: 'id', op: 'in', value: ['c', 'a', 'zz'] }]),
+        ).toEqual(['a', 'c'])
+        expect(
+          await ids([{ field: 'tags', op: 'nin', value: ['news'] }]),
+        ).toEqual(['b', 'd'])
+        expect(
+          await ids([{ field: 'title', op: 'contains', value: 'POST' }]),
+        ).toEqual(['b'])
+        expect(
+          await ids([{ field: 'title', op: 'startsWith', value: 'Ha' }]),
+        ).toEqual(['c'])
+        expect(
+          await ids([{ field: 'title', op: 'startsWith', value: 'ha' }]),
+        ).toEqual([])
+        expect(
+          await ids([{ field: 'rank', op: 'exists', value: false }]),
+        ).toEqual(['c'])
+        expect(
+          await ids([{ field: 'publishAt', op: 'exists', value: true }]),
+        ).toEqual(['d'])
+        expect(
+          await ids([{ field: 'seo.score', op: 'gte', value: 9 }]),
+        ).toEqual(['d'])
+        expect(
+          await ids([{ field: 'seo.title', value: 'Deep SEO', scalar: true }]),
+        ).toEqual(['d'])
+        expect(
+          await ids([
+            {
+              or: [
+                { field: 'locale', value: 'de' },
+                { field: 'rank', op: 'gte', value: 5 },
+              ],
+            },
+          ]),
+        ).toEqual(['c', 'd'])
+        expect(
+          await ids([
+            { not: { field: 'published', value: true } },
+            { field: 'tags', value: 'release' },
+          ]),
+        ).toEqual(['b'])
+        expect(await ids([{ and: [] }])).toEqual(['a', 'b', 'c', 'd'])
+        expect(await ids([{ or: [] }])).toEqual([])
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              sort: { field: 'seo.score', dir: 'desc' },
+            })
+          ).items[0]?.id,
+        ).toBe('d')
+        let threw = false
+        try {
+          await ids([{ field: 'rank', op: 'like' as never, value: 1 }])
+        } catch {
+          threw = true
+        }
+        expect(threw).toBe(true)
+        threw = false
+        try {
+          await ids([{ field: 'bad-name', value: 1 }])
+        } catch {
+          threw = true
+        }
+        expect(threw).toBe(true)
       }))
 
     it('queries across collections in collection order', () =>

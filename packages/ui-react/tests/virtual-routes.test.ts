@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cmsVirtualRoutes } from '../src/virtual-routes'
+import { route } from '@tanstack/virtual-file-routes'
 import type { VirtualRouteNode } from '@tanstack/virtual-file-routes'
 
 const dirs: Array<string> = []
@@ -62,6 +63,20 @@ describe('cmsVirtualRoutes', () => {
     expect(p).not.toContain('/settings')
     expect(p).not.toContain('/api/cms')
     expect(fileOf(root.children, '/p/$id')).toBe('./my-page.tsx')
+  })
+
+  it('attaches plugin routes before the app children', () => {
+    const root = cmsVirtualRoutes({
+      routesDirectory: tmp(),
+      plugins: [
+        { name: 'analytics', routes: [route('/analytics', 'analytics.tsx')] },
+        { name: 'empty' },
+      ],
+      children: [route('/pricing', 'pricing.tsx')],
+    })
+    const p = paths(root.children)
+    expect(fileOf(root.children, '/analytics')).toBe('analytics.tsx')
+    expect(p.indexOf('/analytics')).toBeLessThan(p.indexOf('/pricing'))
   })
 
   it('prefixes admin routes and generates their files', () => {

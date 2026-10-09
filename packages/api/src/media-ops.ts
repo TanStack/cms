@@ -1,0 +1,186 @@
+/**
+ * Media operations: library listing, upload, metadata edits, delete, and AI
+ * generate/edit via TanStack AI. Editing is non-destructive: the current
+ * bytes go to the image model with an instruction and the result is saved as
+ * a new media item.
+ *
+ * Server-only.
+ */
+import { Buffer } from 'node:buffer'
+import { z } from 'zod'
+import { getCmsConfig } from '@tanstack/cms-core'
+import {
+  CmsError,
+  DEFAULT_MAX_UPLOAD_BYTES,
+  deleteMediaItem,
+  findMediaUsage,
+  listMediaItems,
+  loadTanstackAi,
+  rateLimit,
+  readMedia,
+  requirePermission,
+  saveMedia,
+  updateMediaItem,
+} from '@tanstack/cms-core/server'
+import { requireImageAdapter } from './ai'
+import {
+  mediaItemOutput,
+  mediaListOutput,
+  okOutput,
+  uploadOutput,
+} from './outputs'
+import type { CmsOpContext } from '@tanstack/cms-core'
+
+function maxUploadBytes(): number {
+  return getCmsConfig().uploads?.maxBytes ?? DEFAULT_MAX_UPLOAD_BYTES
+}
+
+const listMediaInput = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(500).optional(),
+    offset: z.coerce.number().int().min(0).optional(),
+  })
+  .default({})
+const mediaUsageInput = z.object({ urlOrId: z.string() })
+const updateMediaInput = z.object({
+  urlOrId: z.string(),
+  alt: z.string().max(1000).optional(),
+  filename: z.string().max(200).optional(),
+})
+const deleteMediaInput = z.object({
+  urlOrId: z.string(),
+  force: z.boolean().optional(),
+})
+const uploadImageInput = z.object({
+  dataUrl: z.string(),
+  filename: z.string().max(200).optional(),
+  alt: z.string().max(1000).optional(),
+})
+const aiImageInput = z.object({
+  instruction: z.string().min(1).max(4000),
+  src: z.string().optional(),
+})
+
+export const mediaOps = {
+  listUploadedMedia: {
+    method: 'GET',
+    access: 'content.read',
+    description: 'List the media library, newest first.',
+    input: listMediaInput,
+    output: mediaListOutput,
+    run: async (input: z.infer<typeof listMediaInput>) => listMediaItems(input),
+  },
+
+  getMediaUsage: {
+    method: 'GET',
+    access: 'content.read',
+    description: 'Documents that reference a media item.',
+    input: mediaUsageInput,
+    run: async (input: z.infer<typeof mediaUsageInput>) =>
+      findMediaUsage(input.urlOrId),
+  },
+
+  updateUploadedMedia: {
+    method: 'POST',
+    access: 'media.upload',
+    description: "Edit a media item's alt text or filename.",
+    input: updateMediaInput,
+    output: mediaItemOutput,
+    run: async (input: z.infer<typeof updateMediaInput>) => {
+      const { urlOrId, ...patch } = input
+      return updateMediaItem(urlOrId, patch)
+    },
+  },
+
+  deleteUploadedMedia: {
+    method: 'POST',
+    access: 'media.delete',
+    description:
+      'Delete a media item. Fails while documents use it unless `force`.',
+    input: deleteMediaInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof deleteMediaInput>) => ({
+      ok: await deleteMediaItem(input.urlOrId, { force: input.force }),
+    }),
+  },
+
+  uploadImage: {
+    method: 'POST',
+    access: 'media.upload',
+    description:
+      'Upload an image as a base64 data URL. For large files prefer multipart `POST /api/media`.',
+    input: uploadImageInput,
+    output: uploadOutput,
+    run: async (input: z.infer<typeof uploadImageInput>, ctx: CmsOpContext) => {
+      await rateLimit('upload', ctx.request, ctx.session)
+      // base64 inflates by 4/3; reject before decoding oversized payloads
+      if (input.dataUrl.length > Math.ceil(maxUploadBytes() * 1.37) + 64) {
+        throw new CmsError('Upload is too large.', 'PAYLOAD_TOO_LARGE')
+      }
+      const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(
+        input.dataUrl,
+      )
+      if (!match) throw new CmsError('Expected a base64 image data URL.')
+      const [, mime, b64] = match
+      const item = await saveMedia(
+        new Uint8Array(Buffer.from(b64 ?? '', 'base64')),
+        { hintMime: mime, filename: input.filename, alt: input.alt },
+      )
+      return { url: item.url, item }
+    },
+  },
+
+  aiImage: {
+    method: 'POST',
+    access: 'agent.use',
+    description:
+      'Generate an image from a prompt, or edit the stored image at `src`. Saves the result as a new media item.',
+    input: aiImageInput,
+    run: async (input: z.infer<typeof aiImageInput>, ctx: CmsOpContext) => {
+      await requirePermission('media.upload', ctx.session)
+      const adapter = await requireImageAdapter()
+      const { generateImage } = await loadTanstackAi()
+
+      const existing = input.src ? await readMedia(input.src) : null
+      const existingBytes =
+        existing && !existing.redirect
+          ? existing.bytes
+          : existing?.redirect
+            ? new Uint8Array(
+                await (await fetch(existing.redirect)).arrayBuffer(),
+              )
+            : null
+      const prompt =
+        existing && existingBytes
+          ? [
+              {
+                type: 'image' as const,
+                source: {
+                  type: 'data' as const,
+                  value: Buffer.from(existingBytes).toString('base64'),
+                  mimeType: existing.mime,
+                },
+              },
+              { type: 'text' as const, content: input.instruction },
+            ]
+          : input.instruction
+
+      // The prompt shape is validated by the model's input modalities at runtime;
+      // the editing array isn't expressible in the adapter's static prompt type.
+      const result = await generateImage({ adapter, prompt: prompt as never })
+
+      const image = result.images[0]
+      if (!image?.b64Json) {
+        throw new CmsError(
+          'The image model did not return image data.',
+          'INTERNAL',
+        )
+      }
+      const item = await saveMedia(
+        new Uint8Array(Buffer.from(image.b64Json, 'base64')),
+        { hintMime: 'image/png', alt: input.instruction.slice(0, 200) },
+      )
+      return { url: item.url, item }
+    },
+  },
+} as const

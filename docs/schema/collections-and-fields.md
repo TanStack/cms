@@ -127,6 +127,11 @@ export const cms = defineCms({
 | `slugField?` | `string` | Field used for slug lookups. Defaults to a field named `slug` (`getSlugField()`). |
 | `blocksField?` | `string` | Field holding the page body. Defaults to the first `blocks` field (`getBlocksField()`). |
 | `imageField?` | `string` | Featured image for thumbnails, `cmsHead`, and JSON-LD. Defaults to the first `image` field (`getImageField()`). |
+| `summaryField?` | `string` | Short summary for cards, meta descriptions, and the on-page editor. Defaults to a field named `excerpt`, `description`, `summary`, or `subheading` (`getSummaryField()`). |
+| `bylineField?` | `string` | Author name for bylines and JSON-LD `author`. Defaults to a text field named `author` (`getBylineField()`). |
+| `bodyField?` | `string` | Long-form body of a flat (non-block) document. Defaults to the first `markdown` field, then the first `richtext` field (`getBodyField()`). |
+| `schemaType?` | `string` | schema.org type for JSON-LD, e.g. `'BlogPosting'`. Article types also set `og:type` to `article`. Defaults to `'WebPage'`. |
+| `migrations?` | `Array<ContentMigration>` | Data migrations for stored documents (see [Content migrations](#content-migrations)). |
 | `access?` | `CollectionAccess` | Narrow who can `read`, `write`, `create`, `update`, `publish`, or `delete` (see [Access control](#access-control)). |
 | `hooks?` | `CollectionHooks` | Lifecycle hooks (see [Hooks](#hooks)). |
 | `admin?` | `{ columns?, defaultSort? }` | Admin list defaults. `columns` is the default set of extra columns after the title (editors can toggle them with the column picker); `defaultSort` is `{ field, dir? }` (default: most recently updated first). |
@@ -176,6 +181,57 @@ export const cms = defineCms({
 | `index?` | `boolean` | Create a database index on this top-level field for fast `where` filters and sorting. |
 | `validate?` | `FieldValidator` | Extra server-side validation (see below). |
 | `access?` | `{ read?, write? }` | Field-level access rules (see [Access control](#access-control)). |
+| `input?` | `ComponentType<FieldInputProps>` | Admin editor input for this one field, overriding its type's input. |
+
+## Custom field types
+
+Register your own field types with `defineFieldType()` and `defineCms({ fieldTypes })`. A definition supplies the value schema (used for validation and agent tool schemas), a default, and optionally the admin editor input and list cell:
+
+```tsx
+import { z } from 'zod'
+import { defineCms, defineFieldType } from '@tanstack/cms-core'
+
+const rating = defineFieldType({
+  name: 'rating',
+  hint: '1-5 stars',
+  schema: (field) => z.number().int().min(field.min ?? 1).max(field.max ?? 5),
+  defaultValue: 3,
+  input: ({ value, onChange }) => (
+    <input
+      type="range"
+      min={1}
+      max={5}
+      value={Number(value)}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  ),
+  cell: ({ value }) => '★'.repeat(Number(value)),
+})
+
+declare module '@tanstack/cms-core' {
+  interface CustomFieldTypes {
+    rating: number
+  }
+}
+
+export const cms = defineCms({
+  fieldTypes: [rating],
+  collections: {
+    review: defineCollection({
+      name: 'review',
+      label: 'Reviews',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'stars', label: 'Stars', type: 'rating' },
+      ],
+    }),
+  },
+  blockTypes: [],
+})
+```
+
+Augmenting `CustomFieldTypes` makes `InferDoc` type the value (`stars: number`); without it the value is `JsonValue`. A custom type without an `input` is edited as JSON in the admin. A field that uses an unregistered type throws when its schema is built.
 
 ## Validation
 
@@ -250,6 +306,9 @@ export const invoice = defineCollection({
 
 - Collection actions are `read`, `write`, `create`, `update`, `publish`, and `delete`. `create` and `update` fall back to `write`. An omitted action uses the role's global permission.
 - A field's `read` rule hides it from users who fail it, in the admin and in API responses alike. A field's `write` rule makes the server ignore changes to it from users who fail it.
+- Field rules apply at any depth: `group` and `array` sub-fields can have their own `access`. When a write changes an array, items are matched to the stored ones by `_key` or `id`, falling back to position.
+- Field predicates receive the whole document as `doc`. For `read` that's the document being returned. For `write` it's the stored document (the incoming one on create), so a write can't pass a rule by changing the values the rule checks.
+- Filters and sorts on a field the session can't read, including nested paths like `pricing.cost`, fail with `FORBIDDEN`.
 - API keys can additionally be scoped to a list of collections.
 
 ## Hooks
@@ -310,8 +369,43 @@ Every document can carry these fields in addition to its own (`SystemMetadata`):
 | `translations` | `Record<string, string>` | Locale → translated document ID. |
 | `_revision` | `number` | Revision number, incremented on every commit. Pass it back as `expectedRevision` for optimistic concurrency. |
 | `_updatedAt` | `string` | ISO timestamp of the last commit. |
+| `_contentVersion` | `number` | Data-migration version the document was written at. Set by the engine on collections with `migrations`. |
 
 Scheduled publishing and unpublishing run as the store is used and from `runScheduledPublishing()` (call it from a cron job for exact timing on idle sites). See [Drafts & workflow](../api/cms-core-server#workflow-drafts-review-queue-revisions-scheduling).
+
+## Content migrations
+
+Changing a collection's fields doesn't touch documents already stored. To reshape them, add a `migrations` step with a version and an `up(doc)` function:
+
+```ts validate=type
+import { defineCollection } from '@tanstack/cms-core'
+
+export const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text', required: true },
+    { name: 'tags', label: 'Tags', type: 'multiselect', options: ['news'] },
+  ],
+  migrations: [
+    {
+      version: 1,
+      description: 'Rename headline to title',
+      up: ({ headline, ...doc }) => ({ ...doc, title: headline }),
+    },
+    { version: 2, up: (doc) => ({ ...doc, tags: doc.tags ?? [] }) },
+  ],
+})
+```
+
+- **Versions**: positive integers, unique within the collection. Steps run in ascending order.
+- **Stamping**: every write stamps the document with the latest version (`_contentVersion`). Documents stored without a stamp are version 0.
+- **Reads**: older documents are upgraded in memory on every read, so the new code sees only the new shape as soon as it deploys.
+- **Writes**: an incoming document with an older stamp (a restored revision, an editor tab opened before the deploy) is upgraded before validation. A document without a stamp is assumed to be in the current shape.
+- **Persisting**: `tanstack-cms migrate` rewrites stale documents and pending changes, validating each result against the collection schema. Each collection migrates in one transaction, so an invalid result writes nothing. A migration doesn't bump `_revision` or `_updatedAt`. Revisions stay as written, and are upgraded when restored.
+
+`up` runs on every read of an older document, so keep it pure: no I/O and no side effects. Take a backup (`tanstack-cms backup`) before running `migrate`. Run `migrate --dry-run` first to check that every document upgrades and validates.
 
 ## End-to-end types
 

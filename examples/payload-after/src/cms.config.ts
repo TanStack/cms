@@ -101,6 +101,7 @@ const collections: Record<string, Collection> = {
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    schemaType: 'BlogPosting',
     path: (_doc, id) => `/post/${id}`,
     admin: { columns: ['author', 'published'] },
     fields: [

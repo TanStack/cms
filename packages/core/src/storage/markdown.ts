@@ -12,6 +12,7 @@ import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { getSlugField } from '../schema'
 import { nodeImport } from './node-import'
+import { assertWhereClause, matchesWhere, recordValue } from './where'
 import type * as NodeFs from 'node:fs'
 import type * as NodePath from 'node:path'
 import type { Doc } from '../schema'
@@ -234,7 +235,7 @@ function extractSortValue(
     case 'slug':
       return r.slug
     default: {
-      const v = r.doc[field]
+      const v = recordValue(r, field)
       if (
         typeof v === 'string' ||
         typeof v === 'number' ||
@@ -256,6 +257,7 @@ export function evaluateStorageQuery(
   query: StorageQuery,
 ): StorageQueryResult {
   if (query.collections.length === 0) return { items: [], total: 0 }
+  for (const clause of query.where ?? []) assertWhereClause(clause)
   const colOrder = new Map(query.collections.map((c, idx) => [c, idx]))
   const needle = query.search?.trim().toLowerCase()
 
@@ -264,31 +266,10 @@ export function evaluateStorageQuery(
     if (query.publishedOnly && !r.published) return false
     if (query.locale && r.locale !== query.locale) return false
     if (needle) {
-      const hay =
-        `${r.title}\n${r.id}\n${JSON.stringify(r.doc)}`.toLowerCase()
+      const hay = `${r.title}\n${r.id}\n${JSON.stringify(r.doc)}`.toLowerCase()
       if (!hay.includes(needle)) return false
     }
-    for (const { field, value } of query.where ?? []) {
-      if (field === 'id') {
-        if (r.id !== String(value)) return false
-      } else if (field === 'published') {
-        if (r.published !== Boolean(value)) return false
-      } else if (field === 'locale') {
-        if (r.locale !== String(value)) return false
-      } else if (field === 'slug') {
-        if (r.slug !== String(value).replace(/^\/+/, '')) return false
-      } else if (field === 'title') {
-        if (r.title !== String(value)) return false
-      } else {
-        const actual = r.doc[field]
-        if (Array.isArray(actual)) {
-          if (!actual.includes(value as never)) return false
-        } else if (actual !== value) {
-          return false
-        }
-      }
-    }
-    return true
+    return matchesWhere(r, query.where)
   })
 
   const sorted = [...filtered].sort((a, b) => {

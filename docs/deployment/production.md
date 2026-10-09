@@ -49,7 +49,7 @@ otherwise they run automatically the first time the store is opened.
 ## Authentication
 
 With no `auth` in `defineCms`, every request is treated as a local admin
-**only** when `NODE_ENV !== 'production'` or `dev: true` is set. A production
+**only** when `NODE_ENV` is `development` or `test`, or `dev: true` is set. A production
 build without `auth` disables admin access, MCP, and every write, and logs a
 warning once. Connect your identity provider through `auth.getUser`:
 
@@ -182,7 +182,7 @@ checked by their bytes rather than their extension, and SVGs are sanitized
 | `NODE_ENV=production` | Turns on secure defaults (no implicit admin). |
 | `PORT` | The Nitro server port. |
 | `CMS_DATA_DIR` | Default `dataDir` for `cms.db` and `uploads/`. |
-| `CMS_MCP_API_KEY` | Shared admin key for `/api/mcp` (prefer per-agent API keys). |
+| `CMS_MCP_API_KEY` | Shared key for `/api/mcp`, acting as `mcp.apiKeyRole` (default `author`). Prefer per-agent API keys. |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Your `libsqlStorage` config (by convention). |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_SESSION_TOKEN`, `S3_REGION` | `s3Media` (or the `AWS_*` names). |
 | AI provider keys (for example `ANTHROPIC_API_KEY`) | Only if your `ai` adapter factories read them. |
@@ -237,6 +237,21 @@ the next time the store is used (checked at most once per second). On a site
 with steady traffic that is effectively immediate. For exact timing on idle
 sites, call `runScheduledPublishing()` from `@tanstack/cms-core/server` on a
 schedule, for example from a cron-triggered route or a Nitro scheduled task.
+
+## In-memory state
+
+Two protections keep their state in process memory by default. That's fine
+for one instance, but know what it means:
+
+- **Rate limits** (`security.rateLimits`) count per instance and reset on
+  restart. Behind a load balancer with N instances, a client effectively gets
+  N times the limit. On serverless platforms, where instances are short-lived,
+  the limits barely apply. Use a shared `security.rateLimitStore` (below) for
+  any public deployment with more than one instance.
+- **Event stream caps** (`security.eventStreams`) count open
+  `/api/cms/v1/events` connections per instance. Events are also published
+  in-process, so a client only sees changes written by the instance it's
+  connected to.
 
 ## Running more than one instance
 

@@ -27,8 +27,11 @@ import type {
   StorageAdapter,
   StorageOps,
   StorageQuery,
+  WhereClause,
+  WhereScalar,
   WriteType,
 } from './types'
+import { RECORD_COLUMNS, assertWhereClause, fieldPath } from './where'
 
 /** Identifiers that may be embedded in generated SQL (JSON paths). */
 const SAFE_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -178,6 +181,98 @@ function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`)
 }
 
+/** `'$."a"."b"'` for a validated field path. */
+function jsonPath(field: string): string {
+  return `'$${fieldPath(field)
+    .map((p) => `."${p}"`)
+    .join('')}'`
+}
+
+const COLUMN_SQL: Record<string, string> = {
+  id: 'd.id',
+  published: 'd.published',
+  locale: 'd.locale',
+  slug: 'd.slug',
+  title: 'd.title',
+  updatedAt: 'd.updated_at',
+  publishAt: 'd.publish_at',
+  unpublishAt: 'd.unpublish_at',
+}
+
+const TYPE_GUARD: Record<'string' | 'number' | 'boolean', string> = {
+  string: `= 'text'`,
+  number: `IN ('integer', 'real')`,
+  boolean: `IN ('true', 'false')`,
+}
+
+/** Compile one `WhereClause` to a SQL boolean expression, pushing its params. */
+function compileClause(clause: WhereClause, params: Array<SqlValue>): string {
+  if ('and' in clause || 'or' in clause) {
+    const list = 'and' in clause ? clause.and : clause.or
+    if (list.length === 0) return 'and' in clause ? '1' : '0'
+    const joiner = 'and' in clause ? ' AND ' : ' OR '
+    return `(${list.map((c) => compileClause(c, params)).join(joiner)})`
+  }
+  if ('not' in clause) {
+    return `NOT COALESCE(${compileClause(clause.not, params)}, 0)`
+  }
+  assertWhereClause(clause)
+  const { field, value, scalar } = clause
+  const op = clause.op ?? 'eq'
+  const column = RECORD_COLUMNS.has(field) ? COLUMN_SQL[field] : undefined
+  const path = column ? '' : jsonPath(field)
+  const expr = column ?? `json_extract(d.doc, ${path})`
+  const typed = (v: WhereScalar) => {
+    const kind = typeof v as 'string' | 'number' | 'boolean'
+    if (!column) return `json_type(d.doc, ${path}) ${TYPE_GUARD[kind]} AND `
+    if (kind === 'boolean') return ''
+    return `typeof(${expr}) ${kind === 'string' ? `= 'text'` : `IN ('integer', 'real')`} AND `
+  }
+
+  const eqSql = (v: WhereScalar): string => {
+    const bound =
+      field === 'slug' && typeof v === 'string'
+        ? v.replace(/^\/+/, '')
+        : bind(v)
+    if (column || scalar) {
+      params.push(bound)
+      return `${expr} = ?`
+    }
+    params.push(bound, bound)
+    return `(${expr} = ? OR (json_type(d.doc, ${path}) = 'array' AND EXISTS (SELECT 1 FROM json_each(d.doc, ${path}) WHERE value = ?)))`
+  }
+  const inSql = (list: ReadonlyArray<WhereScalar>) =>
+    list.length === 0 ? '0' : `(${list.map(eqSql).join(' OR ')})`
+
+  switch (op) {
+    case 'eq':
+      return eqSql(value as WhereScalar)
+    case 'ne':
+      return `NOT COALESCE(${eqSql(value as WhereScalar)}, 0)`
+    case 'in':
+      return inSql(value as ReadonlyArray<WhereScalar>)
+    case 'nin':
+      return `NOT COALESCE(${inSql(value as ReadonlyArray<WhereScalar>)}, 0)`
+    case 'gt':
+    case 'gte':
+    case 'lt':
+    case 'lte': {
+      const v = value as WhereScalar
+      const sym = { gt: '>', gte: '>=', lt: '<', lte: '<=' }[op]
+      params.push(bind(v))
+      return `(${typed(v)}${expr} ${sym} ?)`
+    }
+    case 'contains':
+      params.push(String(value))
+      return `(${typed('')}instr(lower(${expr}), lower(?)) > 0)`
+    case 'startsWith':
+      params.push(String(value), String(value))
+      return `(${typed('')}substr(${expr}, 1, length(?)) = ?)`
+    case 'exists':
+      return value ? `${expr} IS NOT NULL` : `${expr} IS NULL`
+  }
+}
+
 function buildQuery(q: StorageQuery): {
   where: string
   params: Array<SqlValue>
@@ -210,36 +305,8 @@ function buildQuery(q: StorageQuery): {
       params.push(like, like)
     }
   }
-  for (const { field, value, scalar } of q.where ?? []) {
-    if (field === 'id') {
-      clauses.push(`d.id = ?`)
-      params.push(bind(value))
-    } else if (field === 'published') {
-      clauses.push(`d.published = ?`)
-      params.push(value ? 1 : 0)
-    } else if (field === 'locale') {
-      clauses.push(`d.locale = ?`)
-      params.push(bind(value))
-    } else if (field === 'slug') {
-      clauses.push(`d.slug = ?`)
-      params.push(
-        typeof value === 'string' ? value.replace(/^\/+/, '') : bind(value),
-      )
-    } else {
-      if (!SAFE_FIELD.test(field)) {
-        throw new Error(`Unsafe field name in storage query: ${field}`)
-      }
-      const path = `'$."${field}"'`
-      if (scalar) {
-        clauses.push(`json_extract(d.doc, ${path}) = ?`)
-        params.push(bind(value))
-      } else {
-        clauses.push(
-          `(json_extract(d.doc, ${path}) = ? OR (json_type(d.doc, ${path}) = 'array' AND EXISTS (SELECT 1 FROM json_each(d.doc, ${path}) WHERE value = ?)))`,
-        )
-        params.push(bind(value), bind(value))
-      }
-    }
+  for (const clause of q.where ?? []) {
+    clauses.push(compileClause(clause, params))
   }
 
   const orderParams: Array<SqlValue> = []
@@ -263,8 +330,7 @@ function buildQuery(q: StorageQuery): {
       expr = 'd.updated_at'
       notNull = true
     } else if (f === 'publishAt') expr = 'd.publish_at'
-    else if (SAFE_FIELD.test(f)) expr = `json_extract(d.doc, '$."${f}"')`
-    else throw new Error(`Unsafe sort field in storage query: ${f}`)
+    else expr = `json_extract(d.doc, ${jsonPath(f)})`
     // Missing values always sort last, regardless of direction.
     orderBy = notNull
       ? `${collectionOrder}${expr} ${dir}, d.rowid ${dir}`

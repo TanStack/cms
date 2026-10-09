@@ -15,6 +15,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      schemaType: 'BlogPosting',
       path: (_doc, id) => \`/post/\${id}\`,
       admin: { columns: ['author'] },
       fields: [

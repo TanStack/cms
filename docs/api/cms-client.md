@@ -193,6 +193,8 @@ function createCmsCollectionOptions<T extends object = Record<string, unknown>>(
 interface CmsCollectionDbOptions {
   getKey?: (row: Record<string, unknown>) => string // default: row.id
   refetchInterval?: number // ms; poll so edits made elsewhere (the admin) show up
+  live?: boolean // invalidate on /api/cms/v1/events; needs a session with content.read
+  readOnly?: boolean // omit the mutation handlers
 }
 ```
 

@@ -86,6 +86,7 @@ const collections = {
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    schemaType: 'BlogPosting',
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'author', label: 'Author', type: 'text' },

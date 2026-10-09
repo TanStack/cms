@@ -49,3 +49,18 @@ export type {
   WhereEq,
   WriteType,
 } from './storage/types'
+export {
+  WHERE_OPERATORS,
+  assertWhereClause,
+  fieldPath,
+  isWherePredicate,
+  matchesClause,
+  matchesWhere,
+  recordValue,
+} from './storage/where'
+export type {
+  WhereClause,
+  WhereOperator,
+  WherePredicate,
+  WhereScalar,
+} from './storage/where'

@@ -9,16 +9,10 @@
  */
 import { getCmsConfig } from '../config'
 import type { CmsWebhook, CmsWebhookEvent } from '../config'
-import type { Doc } from '../schema'
+import type { CmsEvent } from './events'
 
-export interface WebhookPayload {
-  event: CmsWebhookEvent
-  collection: string
-  id: string
-  actor: string
-  at: string
-  doc?: Doc
-}
+/** The JSON body of a delivery: the content event that triggered it. */
+export type WebhookPayload = CmsEvent
 
 export interface WebhookDelivery {
   url: string
@@ -142,42 +136,8 @@ export async function deliverWebhook(
   return last
 }
 
-export type CmsEventListener = (payload: WebhookPayload) => void
-
-const eventListeners = new Set<CmsEventListener>()
-
-/**
- * Subscribe to in-process CMS content lifecycle events (`publish`, `unpublish`,
- * `delete`, `change`). Used by the `/api/cms/v1/events` SSE endpoint to push
- * real-time invalidations to `@tanstack/cms-client/db` and live UI clients.
- */
-export function subscribeCmsEvents(listener: CmsEventListener): () => void {
-  eventListeners.add(listener)
-  return () => {
-    eventListeners.delete(listener)
-  }
-}
-
-/** Fan a lifecycle event out to in-process SSE subscribers and configured webhooks. */
-export function dispatchWebhooks(
-  event: CmsWebhookEvent,
-  payload: Omit<WebhookPayload, 'event' | 'at'>,
-): void {
-  const full: WebhookPayload = {
-    event,
-    at: new Date().toISOString(),
-    ...payload,
-  }
-  if (event === 'delete') delete full.doc
-
-  for (const listener of eventListeners) {
-    try {
-      listener(full)
-    } catch {
-      // Never let a listener break a write
-    }
-  }
-
+/** Deliver `event` to every configured webhook subscribed to it, in the background. */
+export function queueWebhooks(event: CmsEvent): void {
   let hooks: Array<CmsWebhook> | undefined
   try {
     hooks = getCmsConfig().webhooks
@@ -186,15 +146,15 @@ export function dispatchWebhooks(
   }
   if (!hooks?.length) return
   for (const hook of hooks) {
-    if (!(hook.events ?? DEFAULT_EVENTS).includes(event)) continue
-    if (hook.collections && !hook.collections.includes(payload.collection)) {
+    if (!(hook.events ?? DEFAULT_EVENTS).includes(event.event)) continue
+    if (hook.collections && !hook.collections.includes(event.collection)) {
       continue
     }
-    const p = deliverWebhook(hook, full)
+    const p = deliverWebhook(hook, event)
       .then((result) => {
         if (!result.ok) {
           console.warn(
-            `[cms] webhook ${event} → ${result.url} failed after ${result.attempts} attempt(s): ${result.error ?? `HTTP ${result.status}`}`,
+            `[cms] webhook ${event.event} → ${result.url} failed after ${result.attempts} attempt(s): ${result.error ?? `HTTP ${result.status}`}`,
           )
         }
       })

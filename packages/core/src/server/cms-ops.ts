@@ -9,15 +9,17 @@
  * Server-only.
  */
 import { CmsError } from '../errors'
-import { opSchemas } from '../ops'
+import { configuredOps, opSchemas } from '../ops'
 import { accessibleCollections, protectWrite, redactDoc } from './access'
 import {
   assertCollectionAccess,
   currentSession,
   requirePermission,
+  resolveSession,
 } from './auth'
 import * as store from './store'
 import type { CmsSession } from '../lib/auth'
+import type { CmsOpDefinition } from '../ops'
 import type { Doc } from '../schema'
 
 async function readOrPending(collection: string, id: string) {
@@ -39,40 +41,67 @@ function staged(pending: store.Pending, status: string) {
 
 const QUEUED = 'Staged for human approval in the review queue.'
 
+/** The built-in agent tools as operations, so every transport can serve them. */
+const builtInAgentOps: ReadonlyArray<CmsOpDefinition> = opSchemas.map(
+  (schema) => ({
+    name: schema.name,
+    method: schema.kind === 'read' ? 'GET' : 'POST',
+    access: schema.kind === 'write' ? 'content.write' : 'content.read',
+    description: schema.description,
+    input: schema.inputSchema,
+    agent: { kind: schema.kind },
+    run: (input, ctx) =>
+      dispatch(schema.name, input, ctx.actor, currentSession()),
+  }),
+)
+
+/** Every agent tool as an operation: the built-ins plus app ops marked `agent`. */
+export function agentOps(): Array<CmsOpDefinition> {
+  return [...builtInAgentOps, ...configuredOps().filter((op) => op.agent)]
+}
+
 /**
- * Run a CMS operation. When a session is bound (`runWithSession`, which every
- * transport does), the op's permission and collection access are enforced,
- * unwritable fields are preserved, and unreadable fields are redacted.
+ * Run an agent operation. When a session is bound (`runWithSession`, which
+ * every transport does), the op's permission and collection access are
+ * enforced, unwritable fields are preserved, and unreadable fields are
+ * redacted.
  */
-// oxlint-disable-next-line no-explicit-any -- inputs are validated by the op's zod schema before dispatch
 export async function runOp(
   name: string,
-  input: any,
+  input: unknown,
   actor: string,
 ): Promise<unknown> {
-  const schema = opSchemas.find((o) => o.name === name)
-  if (!schema) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
+  const op = agentOps().find((o) => o.name === name)
+  if (!op) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
+  const parsed = op.input.safeParse(input ?? {})
+  if (!parsed.success) {
+    throw new CmsError('Invalid input.', 'BAD_REQUEST', {
+      issues: parsed.error.issues,
+    })
+  }
+  const data = parsed.data as { collection?: unknown } | undefined
+  const kind = op.agent?.kind ?? 'read'
   const session = currentSession()
   if (session) {
-    await requirePermission(
-      schema.kind === 'write' ? 'content.write' : 'content.read',
-      session,
-    )
-    if (typeof input?.collection === 'string') {
+    if (op.access !== 'public') await requirePermission(op.access, session)
+    if (typeof data?.collection === 'string') {
       assertCollectionAccess(
         session,
-        input.collection,
+        data.collection,
         name === 'create_document'
           ? 'create'
           : name === 'update_document'
             ? 'update'
-            : schema.kind === 'write'
+            : kind === 'write'
               ? 'write'
               : 'read',
       )
     }
   }
-  return dispatch(name, input, actor, session)
+  return op.run(data, {
+    session: session ?? (await resolveSession()),
+    actor,
+  })
 }
 
 function visible(session: CmsSession | undefined) {
@@ -182,8 +211,12 @@ async function dispatch(
         query: input?.query,
         locale: input?.locale,
         publishedOnly: input?.publishedOnly,
+        where: input?.where,
+        sort: input?.sort,
         limit: input?.limit,
         offset: input?.offset,
+        cursor: input?.cursor,
+        ...(session ? { session } : {}),
       })
       if (!session) return result
       return {

@@ -1,0 +1,240 @@
+/**
+ * Direct writes: commit, delete, unpublish.
+ *
+ * Server-only.
+ */
+import { emitCmsEvent } from '../events'
+import { CmsError } from '../../errors'
+import { emptyDoc } from '../../schema'
+import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
+import { getStorage } from '../storage'
+import {
+  assertExpectedRevision,
+  assertSingletonSlot,
+  checkFieldRules,
+  emitCommit,
+  recordAudit,
+  recordRevision,
+  requireWritableCollection,
+  runBeforeValidate,
+  validate,
+  writeDocument,
+} from './internal'
+import { findReferences, readDocument, readDocumentWithPending } from './read'
+import { stageWrite } from './review'
+import type { Doc } from '../../schema'
+import type { Pending } from './internal'
+
+export interface CommitOptions {
+  actor?: string
+  summary?: string
+  /**
+   * Optimistic concurrency: the `_revision` the caller last saw. If the
+   * stored document has moved on, the commit fails with a `CONFLICT` error.
+   */
+  expectedRevision?: number
+}
+
+/**
+ * Commit directly, bypassing the review queue (human editor, revision
+ * restore). A draft of this document (pending, source `draft`) is folded in:
+ * committing it is how a draft gets published.
+ */
+export async function commitDocument(
+  collectionName: string,
+  id: string,
+  doc: Record<string, unknown>,
+  options?: CommitOptions,
+): Promise<Doc> {
+  const collection = requireWritableCollection(collectionName)
+  const storage = await getStorage()
+  const existingRow = await storage.getDocument(collectionName, id)
+  const existing = existingRow
+    ? await upgradeStoredDoc(collectionName, id, existingRow.doc)
+    : null
+  if (!existing) await assertSingletonSlot(storage, collection, id)
+  assertExpectedRevision(existing, options?.expectedRevision)
+  doc = await upgradeIncomingDoc(collectionName, id, doc as Doc)
+
+  const merged = {
+    ...emptyDoc(collection),
+    ...(existing
+      ? {
+          publishAt: existing.publishAt,
+          locale: existing.locale,
+          translationOf: existing.translationOf,
+          translations: existing.translations,
+        }
+      : {}),
+    ...doc,
+  }
+  const actor = options?.actor ?? 'human'
+  const operation: 'create' | 'update' = existing ? 'update' : 'create'
+  const parsed = validate(
+    collection,
+    await runBeforeValidate(collection, merged, id, operation, actor),
+  )
+  await checkFieldRules(storage, collection, id, parsed)
+  let next: Doc = parsed
+  const hooked = await collection.hooks?.beforeChange?.({
+    doc: next,
+    id,
+    operation,
+    actor,
+  })
+  if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
+
+  const now = new Date().toISOString()
+  const committed = await storage.transaction(async (tx) => {
+    if (options?.expectedRevision !== undefined) {
+      const current = await tx.getDocument(collectionName, id)
+      assertExpectedRevision(current?.doc ?? null, options.expectedRevision)
+    }
+    const revision = (await tx.maxRevision(collectionName, id)) + 1
+    const final: Doc = { ...next, _revision: revision, _updatedAt: now }
+    await writeDocument(tx, collectionName, id, final, now)
+    const draft = await tx.getPendingFor(collectionName, id)
+    if (draft?.source === 'draft') await tx.deletePending(draft.id)
+    await recordRevision(tx, {
+      collection: collectionName,
+      docId: id,
+      revision,
+      doc: final,
+      actor,
+      summary:
+        options?.summary ?? (existing ? 'Edited document' : 'Created document'),
+      at: now,
+    })
+    return final
+  })
+  await collection.hooks?.afterChange?.({
+    doc: committed,
+    id,
+    operation,
+    actor,
+  })
+  emitCommit(collectionName, id, actor, existing, committed)
+  return committed
+}
+
+export interface DeleteOptions {
+  actor?: string
+  stage?: boolean
+  instruction?: string
+  /** Delete even when other documents still reference this one. */
+  force?: boolean
+}
+
+/**
+ * Delete a document. With `stage: true` a `'delete'` change goes to the
+ * review queue; otherwise it is deleted now with a revision + audit entry.
+ * Refuses (CONFLICT) while other documents reference it unless `force`.
+ */
+export async function deleteDocument(
+  collectionName: string,
+  id: string,
+  options?: DeleteOptions,
+): Promise<boolean | Pending> {
+  const collection = requireWritableCollection(collectionName)
+  if (options?.stage) {
+    const existing = await readDocument(collectionName, id)
+    return stageWrite({
+      collection: collectionName,
+      docId: id,
+      type: 'delete',
+      doc: existing ?? {},
+      actor: options.actor ?? 'agent',
+      instruction: options.instruction ?? 'Delete document',
+    })
+  }
+  const storage = await getStorage()
+  const existingRow = await storage.getDocument(collectionName, id)
+  const pendingRow = await storage.getPendingFor(collectionName, id)
+  if (!existingRow && !pendingRow) return false
+  if (existingRow && !options?.force) {
+    const refs = await findReferences(collectionName, id)
+    if (refs.length > 0) {
+      throw new CmsError(
+        `Cannot delete ${collectionName}/${id}: referenced by ${refs
+          .slice(0, 5)
+          .map((r) => `${r.collection}/${r.id}`)
+          .join(
+            ', ',
+          )}${refs.length > 5 ? ` and ${refs.length - 5} more` : ''}.`,
+        'CONFLICT',
+        { references: refs },
+      )
+    }
+  }
+
+  const actor = options?.actor ?? 'human'
+  const now = new Date().toISOString()
+  await collection.hooks?.beforeDelete?.({ id, actor })
+  await storage.transaction(async (tx) => {
+    const revision = (await tx.maxRevision(collectionName, id)) + 1
+    await tx.deleteDocument(collectionName, id)
+    await tx.deletePendingFor(collectionName, id)
+    await recordRevision(tx, {
+      collection: collectionName,
+      docId: id,
+      revision,
+      doc: {
+        ...(existingRow?.doc ?? pendingRow?.after ?? {}),
+        _deleted: true,
+        _revision: revision,
+        _updatedAt: now,
+      },
+      actor,
+      summary: options?.instruction ?? 'Deleted document',
+      at: now,
+    })
+    await recordAudit(tx, {
+      collection: collectionName,
+      docId: id,
+      type: 'delete',
+      actor,
+      decision: 'approved',
+      at: now,
+    })
+  })
+  await collection.hooks?.afterDelete?.({ id, actor })
+  emitCmsEvent('delete', { collection: collectionName, id, actor })
+  return true
+}
+
+/** Unpublish (`published: false`, schedule cleared), staged or immediate. */
+export async function unpublishDocument(
+  collectionName: string,
+  id: string,
+  options?: { actor?: string; stage?: boolean; instruction?: string },
+): Promise<Doc | Pending> {
+  const existing =
+    (await readDocument(collectionName, id)) ??
+    (await readDocumentWithPending(collectionName, id)).doc
+  if (!existing) {
+    throw new CmsError(
+      `No ${collectionName} document with id "${id}".`,
+      'NOT_FOUND',
+    )
+  }
+  const next: Record<string, unknown> = {
+    ...existing,
+    published: false,
+    publishAt: undefined,
+  }
+  const instruction = options?.instruction ?? 'Unpublish document'
+  if (options?.stage) {
+    return stageWrite({
+      collection: collectionName,
+      docId: id,
+      type: 'update',
+      doc: next,
+      actor: options.actor ?? 'agent',
+      instruction,
+    })
+  }
+  return commitDocument(collectionName, id, next, {
+    actor: options?.actor ?? 'human',
+    summary: instruction,
+  })
+}

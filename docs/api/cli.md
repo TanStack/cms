@@ -66,18 +66,25 @@ It then prints the install command for `@tanstack/cms-core`, `@tanstack/cms-api`
 ### `migrate`
 
 ```bash
-tanstack-cms migrate [--status]
+tanstack-cms migrate [--status] [--dry-run] [--collections post,page]
 ```
 
-Applies pending storage schema migrations and field indexes, without seeding. Storage also migrates automatically on first use; run this in a deploy step to migrate ahead of traffic.
+Applies pending storage schema migrations and field indexes, then persists [content migrations](../schema/collections-and-fields#content-migrations), without seeding. Storage also migrates automatically on first use, and older documents are upgraded on read; run this in a deploy step to migrate ahead of traffic.
 
 | Option | Description |
 | --- | --- |
-| `--status` | Print the current and latest schema version without changing anything. |
+| `--status` | Print the storage schema version and each collection's content version without changing anything. |
+| `--dry-run` | Run content migrations and validate the results without writing (storage schema migrations are skipped). |
+| `--collections <list>` | Comma-separated collections to content-migrate. Default: all with `migrations`. |
 
 ```
 sqlite: schema v3 of v4 (1 pending)
+post: content v0 of v2 (12 document(s) to migrate)
+  v1 Rename headline to title
+  v2
 ```
+
+A content migration that produces a document failing validation rolls back that collection and names the documents. Back up first (`tanstack-cms backup`).
 
 ### `seed`
 

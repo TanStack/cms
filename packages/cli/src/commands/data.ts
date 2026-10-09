@@ -14,28 +14,55 @@ function display(cwd: string, file: string): string {
 
 export async function migrate(
   core: CoreServer,
-  options: { status?: boolean },
+  options: { status?: boolean; dryRun?: boolean; collections?: Array<string> },
   io: Io,
 ): Promise<void> {
   if (options.status) {
     const s = await core.storageStatus()
     if (s.current === undefined) {
       io.log(`${s.storage}: this adapter does not report a schema version.`)
-      return
+    } else {
+      const pending = (s.latest ?? 0) - s.current
+      io.log(
+        `${s.storage}: schema v${s.current} of v${s.latest}` +
+          (pending > 0 ? ` (${pending} pending)` : ' (up to date)'),
+      )
     }
-    const pending = (s.latest ?? 0) - s.current
-    io.log(
-      `${s.storage}: schema v${s.current} of v${s.latest}` +
-        (pending > 0 ? ` (${pending} pending)` : ' (up to date)'),
-    )
+    for (const c of await core.contentMigrationStatus()) {
+      io.log(
+        `${c.collection}: content v${c.current} of v${c.latest}` +
+          (c.stale === null
+            ? ' (apply storage migrations first)'
+            : c.stale > 0
+              ? ` (${c.stale} document(s) to migrate)`
+              : ' (up to date)'),
+      )
+      for (const m of c.pending) {
+        io.log(`  v${m.version}${m.description ? ` ${m.description}` : ''}`)
+      }
+    }
     return
   }
-  const result = await core.migrateStorage()
-  io.log(
-    result.applied.length
-      ? `${result.storage}: applied migration(s) ${result.applied.join(', ')}; now at v${result.current}.`
-      : `${result.storage}: already up to date${result.current === undefined ? '' : ` (v${result.current})`}.`,
-  )
+  if (!options.dryRun) {
+    const result = await core.migrateStorage()
+    io.log(
+      result.applied.length
+        ? `${result.storage}: applied migration(s) ${result.applied.join(', ')}; now at v${result.current}.`
+        : `${result.storage}: already up to date${result.current === undefined ? '' : ` (v${result.current})`}.`,
+    )
+  }
+  const content = await core.migrateContent({
+    dryRun: options.dryRun,
+    collections: options.collections,
+  })
+  for (const c of content) {
+    const counts = `${c.documents} document(s), ${c.pending} pending change(s)`
+    io.log(
+      options.dryRun
+        ? `${c.collection}: would migrate ${counts} to content v${c.to} (dry run, nothing written).`
+        : `${c.collection}: migrated ${counts}; now at content v${c.to}.`,
+    )
+  }
 }
 
 export async function seed(

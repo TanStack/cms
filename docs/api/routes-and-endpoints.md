@@ -56,6 +56,7 @@ Admin paths move under `adminBasePath` when one is set (for example `/admin/cont
 | `generatedDirectory` | `string` | `<routesDirectory>/../.tanstack-cms` | Where prefixed admin route files are generated when `adminBasePath` is set. |
 | `routes` | `Partial<Record<CmsRouteKey, string \| false>>` | none | Replace a route with your own file (relative to `routesDirectory`, or absolute; it must call `createFileRoute` with the same path) or drop it with `false`. |
 | `children` | `Array<VirtualRouteNode>` | none | Your own routes, built with `route()` / `physical()` from `@tanstack/virtual-file-routes`. |
+| `plugins` | `Array<CmsPlugin>` | none | Plugins whose `routes` are attached after the CMS routes and before `children` (see [Plugins](./cms-core#plugins)). |
 
 ```ts validate=type
 import { defineConfig } from 'vite'
@@ -88,7 +89,7 @@ Every endpoint resolves the caller's session the same way, in this order:
 
 1. **API key**: `Authorization: Bearer tscms_…` or `x-cms-api-key: tscms_…`. Admins create keys on the admin Settings page (or with [`createApiKey`](./cms-core-server#api-keys)). A key acts with its role and, optionally, only on its listed collections.
 2. **App session**: your `auth.getUser(request)` from `defineCms({ auth })`, usually reading a cookie.
-3. **Development**: with no `auth` configured, a local admin outside production (or when `dev: true`). Otherwise the caller is anonymous.
+3. **Development**: with no `auth` configured, a local admin when `NODE_ENV` is `development` or `test` (or when `dev: true`). Otherwise the caller is anonymous.
 
 Each operation declares the [permission](./cms-core#roles-and-permissions) it needs. Anonymous callers get `401 UNAUTHORIZED`; authenticated callers without the permission get `403 FORBIDDEN`. Collection `access` rules and field access rules apply on top.
 
@@ -108,6 +109,16 @@ Limits count per API key, else per user, else per client IP (`x-forwarded-for`, 
 | `auth` | 20 per minute | Available to app auth endpoints through `rateLimit('auth')`. |
 
 Change them with `defineCms({ security: { rateLimits } })`; plug in a shared counter store with `security.rateLimitStore` when running several instances. Over the limit, the response is `429 RATE_LIMITED` with a `retry-after` header.
+
+### Event stream
+
+`GET /api/cms/v1/events[?collection=post]` is a Server-Sent Events stream of `publish`, `unpublish`, `delete`, and `change` events (`{ event, collection, id, at }`), used by `createCmsCollectionOptions({ live: true })`.
+
+- **Access**: it requires `content.read`, so anonymous callers get `401`. A `collection` the session can't read gets `403`, and an unknown one `404`.
+- **Filtering**: events from collections the session can't read, and documents a `read` rule hides, are dropped.
+- **Limits**: each instance holds at most 1000 open streams and 10 per client (API key, user, or IP). Change these with `security.eventStreams: { max, perClient }`. Over either limit, the response is `429 RATE_LIMITED`.
+
+The counts are per process, and events come from the same process, so behind a load balancer a client only sees changes written by the instance it's connected to.
 
 ---
 
@@ -231,7 +242,7 @@ A [Model Context Protocol](../mcp/http-mcp-server) server over Streamable HTTP (
 Access is granted to:
 
 - a CMS API key or session with `agent.use` (tools run with that role and collection scope);
-- the shared secret in `mcp.apiKey` or `CMS_MCP_API_KEY`, sent as a bearer token (acts as an admin);
+- the shared secret in `mcp.apiKey` or `CMS_MCP_API_KEY`, sent as a bearer token (acts as `mcp.apiKeyRole`, default `author`);
 - anyone, when `mcp.requireAuth` is `false` (read and staged writes only).
 
 Otherwise it responds `401` or `403`. Requests count against the `mcp` rate limit.

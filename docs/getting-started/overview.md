@@ -32,7 +32,7 @@ Port an existing Payload, Astro Starlight, EmDash, or WordPress project with a m
 
 - **Schema-as-Code** - One collection and block definition drives validation, admin forms, the block editor, the public renderer, the HTTP API, and agent tool schemas. Twenty field types, including `relation`, `slug`, `group`, `array`, and `richtext`.
 - **Routes in a Package** - `@tanstack/cms-ui-react` ships the admin UI and the TanStack Start route set; a consumer app supplies `cms.config.ts`, two Vite plugins, and one router import.
-- **Roles & Access Control** - Built-in `viewer`, `author`, `editor`, and `admin` roles, custom roles, per-collection and per-field access rules, and scoped API keys. Secure by default: without `auth`, admin access only works outside production.
+- **Roles & Access Control** - Built-in `viewer`, `author`, `editor`, and `admin` roles, custom roles, per-collection and per-field access rules, and scoped API keys. Secure by default: without `auth`, admin access only works in development.
 - **Editorial Workflow** - Drafts on published documents, revisions with restore, scheduled publish/unpublish, optimistic concurrency, referential integrity, and bulk actions.
 - **Human-in-the-Loop Governance** - Every agent write, and every save by a user without publish rights, stages into `/review` with a field-by-field diff and an audit trail.
 - **Three Agent Surfaces, One Registry** - Content operations are defined once and exposed to the in-app content agent (`/agent`), a Streamable HTTP MCP server (`/api/mcp`), and in-page WebMCP (`unstable_WebMcpBadge`).

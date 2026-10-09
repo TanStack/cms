@@ -88,10 +88,11 @@ describe('operation access declarations', () => {
 
   it('every Start server function goes through invokeOp', () => {
     const src = readFileSync(join(__dirname, '../src/start.ts'), 'utf8')
-    const fns = [...src.matchAll(/export const (\w+) = createServerFn/g)].map(
-      (m) => m[1],
-    )
+    const fns = [...src.matchAll(/export const (\w+) = createServerFn/g)]
+      .map((m) => m[1])
+      .filter((name) => name !== 'callOp')
     expect(new Set(fns)).toEqual(new Set(Object.keys(ops)))
+    expect(src).toMatch(/export const callOp = createServerFn/)
     const invoked = [...src.matchAll(/invokeOp\('(\w+)'/g)].map((m) => m[1])
     expect(invoked.sort()).toEqual([...fns].sort())
     expect(src).not.toMatch(/\.run\(/)

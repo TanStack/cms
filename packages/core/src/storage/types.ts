@@ -14,6 +14,14 @@
  * Client-safe (types only).
  */
 import type { Doc } from '../schema'
+import type { WhereClause } from './where'
+
+export type {
+  WhereClause,
+  WhereOperator,
+  WherePredicate,
+  WhereScalar,
+} from './where'
 
 export type WriteType = 'create' | 'update' | 'delete'
 
@@ -131,8 +139,9 @@ export interface StorageQuery {
   locale?: string
   /** Substring search over title + document body. */
   search?: string
-  where?: Array<WhereEq>
-  /** `id`, `title`, `updatedAt`, `publishAt`, or a top-level document field. */
+  /** Filters, AND-ed (see `WhereClause`). A `WhereEq` is an `eq` predicate. */
+  where?: ReadonlyArray<WhereClause>
+  /** `id`, `title`, `updatedAt`, `publishAt`, or a document field path (`seo.title`). */
   sort?: { field: string; dir?: 'asc' | 'desc' }
   limit?: number
   offset?: number

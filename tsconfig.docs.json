@@ -14,6 +14,7 @@
       "@tanstack/cms-client": ["./packages/client/src/index.ts"],
       "@tanstack/cms-client/db": ["./packages/client/src/db.ts"],
       "@tanstack/cms-ui-react": ["./packages/ui-react/src/index.ts"],
+      "@tanstack/cms-ui-react/site": ["./packages/ui-react/src/site.ts"],
       "@tanstack/cms-ui-react/virtual-routes": [
         "./packages/ui-react/src/virtual-routes.ts"
       ],

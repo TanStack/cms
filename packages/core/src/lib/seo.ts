@@ -7,7 +7,13 @@
  *
  * Client-safe.
  */
-import { collections, getImageField } from '../schema'
+import {
+  collections,
+  getBylineField,
+  getImageField,
+  getSummaryField,
+  isArticleSchemaType,
+} from '../schema'
 import { getTheme } from './theme'
 import type { Collection, Doc, Field } from '../schema'
 
@@ -146,13 +152,14 @@ export interface CmsJsonLdOptions {
   /** Absolute URL of the page. */
   url?: string
   siteName?: string
-  /** schema.org type. Defaults to `BlogPosting` for `post`, else `WebPage`. */
+  /** schema.org type. Defaults to the collection's `schemaType`, else `WebPage`. */
   type?: string
 }
 
 /**
- * schema.org structured data for a document (`BlogPosting` / `WebPage`).
- * Pass the result to `cmsHead({ jsonLd })` or render it yourself.
+ * schema.org structured data for a document (`collection.schemaType`, e.g.
+ * `BlogPosting`, or `WebPage`). Pass the result to `cmsHead({ jsonLd })` or
+ * render it yourself.
  */
 export function cmsJsonLd<TDoc extends object = Doc>(
   doc: TDoc | null | undefined,
@@ -162,9 +169,8 @@ export function cmsJsonLd<TDoc extends object = Doc>(
   const collection = resolveCollection(options?.collection)
   const seo = seoOverrides(rec)
   const titleField = collection?.titleField ?? 'title'
-  const type =
-    options?.type ?? (collection?.name === 'post' ? 'BlogPosting' : 'WebPage')
-  const isArticle = /Posting|Article/.test(type)
+  const type = options?.type ?? collection?.schemaType ?? 'WebPage'
+  const isArticle = isArticleSchemaType(type)
   const image = absoluteUrl(
     seo.image ?? resolveImage(rec, collection),
     options?.url,
@@ -175,7 +181,7 @@ export function cmsJsonLd<TDoc extends object = Doc>(
     [isArticle ? 'headline' : 'name']:
       seo.title ?? (str(rec[titleField]) || str(rec.title)),
   }
-  const description = seo.description ?? resolveDescription(rec)
+  const description = seo.description ?? resolveDescription(rec, collection)
   if (description) out.description = description
   if (image) out.image = image
   if (options?.url) {
@@ -187,7 +193,8 @@ export function cmsJsonLd<TDoc extends object = Doc>(
   if (published) out.datePublished = published
   const modified = str(rec._updatedAt)
   if (modified) out.dateModified = modified
-  const author = str(rec.author)
+  const bylineField = collection ? getBylineField(collection) : 'author'
+  const author = bylineField ? str(rec[bylineField]) : ''
   if (author && isArticle) out.author = { '@type': 'Person', name: author }
   if (options?.siteName && isArticle) {
     out.publisher = { '@type': 'Organization', name: options.siteName }
@@ -228,7 +235,15 @@ function resolveCollection(col?: string | Collection): Collection | undefined {
   return col
 }
 
-function resolveDescription(doc: Record<string, unknown>): string {
+function resolveDescription(
+  doc: Record<string, unknown>,
+  collection?: Collection,
+): string {
+  const summaryField = collection ? getSummaryField(collection) : undefined
+  if (summaryField) {
+    const val = str(doc[summaryField])
+    if (val) return val
+  }
   for (const key of ['excerpt', 'description', 'summary', 'subheading']) {
     const val = str(doc[key])
     if (val) return val
@@ -302,13 +317,14 @@ export function cmsHead<TDoc extends object = Doc>(
   const description =
     options?.description ??
     seo.description ??
-    (rec ? resolveDescription(rec) : '')
+    (rec ? resolveDescription(rec, collection) : '')
   const image = absoluteUrl(
     options?.image ?? seo.image ?? (rec ? resolveImage(rec, collection) : ''),
     canonicalUrl,
   )
   const ogType =
-    options?.type ?? (collection?.name === 'post' ? 'article' : 'website')
+    options?.type ??
+    (isArticleSchemaType(collection?.schemaType) ? 'article' : 'website')
 
   const meta: Array<Record<string, string>> = [{ title: fullTitle }]
 

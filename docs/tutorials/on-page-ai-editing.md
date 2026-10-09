@@ -18,7 +18,7 @@ You want editors and marketers to update a live page without hunting through for
 The public `/p/$id`, `/post/$id`, and `docs`-variant `/` routes render pages through the on-page editor. Readers see a normal page. Users whose role has the `content.write` permission (`author`, `editor`, and `admin` by default) can edit in place.
 
 > [!NOTE]
-> The on-page editor is experimental. In your own routes, import it as `unstable_InteractivePageContent` and `unstable_InteractivePostContent` from `@tanstack/cms-ui-react`; its API may change in a minor release.
+> The on-page editor is experimental. In your own routes, import it as `unstable_InteractivePageContent` and `unstable_InteractivePostContent` from `@tanstack/cms-ui-react/site`; its API may change in a minor release.
 
 This tutorial uses the [blog example](./blog-cms). In development with `createMockAuth()`, the default persona is Administrator, so editing works out of the box.
 
@@ -119,7 +119,7 @@ Change the lighting to golden hour sunset and add soft fog
 If you replace a CMS route (for example `cmsVirtualRoutes({ routes: { page: './my-page.tsx' } })`), render the editor yourself:
 
 ```tsx validate=type
-import { unstable_InteractivePageContent as InteractivePageContent } from '@tanstack/cms-ui-react'
+import { unstable_InteractivePageContent as InteractivePageContent } from '@tanstack/cms-ui-react/site'
 import type { Doc } from '@tanstack/cms-core'
 
 export function EditablePage({ id, doc }: { id: string; doc: Doc }) {
@@ -127,7 +127,7 @@ export function EditablePage({ id, doc }: { id: string; doc: Doc }) {
 }
 ```
 
-`collection` defaults to `page` and can be any collection with a `blocks` field. `unstable_InteractivePostContent` takes `id` and `doc` and edits documents in the `post` collection.
+`collection` defaults to `page` and can be any collection with a `blocks` field. `unstable_InteractivePostContent` takes `id`, `doc`, and `collection` (default `post`) and edits a flat document: its title, byline (`bylineField`), summary (`summaryField`), featured image (`imageField`), and body (`bodyField`).
 
 ## Next Steps
 

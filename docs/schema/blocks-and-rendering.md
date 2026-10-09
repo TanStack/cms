@@ -71,10 +71,10 @@ A collection's page body is its first `blocks` field, or the one named by `block
 
 ## Rendering blocks
 
-`BlocksView` and `BlockView` come from `@tanstack/cms-ui-react`. The built-in public routes use them, and so can your own routes.
+`BlocksView` and `BlockView` come from `@tanstack/cms-ui-react/site`. The built-in public routes use them, and so can your own routes.
 
 ```tsx validate=type
-import { BlockView, BlocksView } from '@tanstack/cms-ui-react'
+import { BlockView, BlocksView } from '@tanstack/cms-ui-react/site'
 import type { Block } from '@tanstack/cms-core'
 
 export function PageBody({ blocks }: { blocks: Array<Block> }) {

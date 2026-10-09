@@ -725,12 +725,44 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     const bearerReq = new Request('http://localhost/api/mcp', {
       headers: { authorization: 'Bearer secret-mcp-token' },
     })
-    expect((await verifyMcpAccess(bearerReq)).allowed).toBe(true)
+    const shared = await verifyMcpAccess(bearerReq)
+    expect(shared.allowed).toBe(true)
+    expect(shared.session?.role).toBe('author')
+    expect(shared.session?.isAdmin).toBe(false)
+    expect(shared.session?.permissions).not.toContain('settings.manage')
     const headerKeyReq = new Request('http://localhost/api/mcp', {
       headers: { 'x-cms-api-key': 'secret-mcp-token' },
     })
     expect((await verifyMcpAccess(headerKeyReq)).allowed).toBe(true)
     // Admin session fallback when requireAuth is true
     expect((await verifyMcpAccess(adminReq)).allowed).toBe(true)
+
+    defineCms({
+      dataDir: dir,
+      collections: {},
+      blockTypes: [],
+      auth: mockAuth,
+      mcp: { apiKey: 'secret-mcp-token', apiKeyRole: 'editor' },
+    })
+    const editorKey = await verifyMcpAccess(
+      new Request('http://localhost/api/mcp', {
+        headers: { authorization: 'Bearer secret-mcp-token' },
+      }),
+    )
+    expect(editorKey.session?.permissions).toContain('content.publish')
+    defineCms({
+      dataDir: dir,
+      collections: {},
+      blockTypes: [],
+      auth: mockAuth,
+      mcp: { apiKey: 'secret-mcp-token', apiKeyRole: 'viewer' },
+    })
+    const viewerKey = await verifyMcpAccess(
+      new Request('http://localhost/api/mcp', {
+        headers: { authorization: 'Bearer secret-mcp-token' },
+      }),
+    )
+    expect(viewerKey.allowed).toBe(false)
+    expect(viewerKey.reason).toMatch(/agent\.use/)
   })
 })

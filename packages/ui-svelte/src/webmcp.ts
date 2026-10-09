@@ -4,7 +4,7 @@
  * Exposes CMS tools to an in-browser AI agent over MCP-B `TabServerTransport`
  * and renders the live status pill when the active session has `agent.use`.
  */
-import { opSchemas } from '@tanstack/cms-core'
+import { agentOpSchemas } from '@tanstack/cms-core'
 import type { CmsAuthStore } from '@tanstack/cms-core'
 import type { z } from 'zod'
 import { getCmsAuthContext } from './auth'
@@ -41,7 +41,8 @@ export async function startWebMcpServer(options?: {
     { instructions: 'Tools to manage CMS content on this page.' },
   )
 
-  for (const op of opSchemas) {
+  const tools = agentOpSchemas()
+  for (const op of tools) {
     const shape = (op.inputSchema as z.ZodObject).shape ?? {}
     server.registerTool(
       op.name,
@@ -63,14 +64,16 @@ export async function startWebMcpServer(options?: {
 
   const origin =
     options?.origin ??
-    (typeof window !== 'undefined' ? window.location.origin : 'http://localhost')
+    (typeof window !== 'undefined'
+      ? window.location.origin
+      : 'http://localhost')
   const transport = new TabServerTransport({
     allowedOrigins: [origin],
   })
   await server.connect(transport)
 
   return {
-    toolCount: opSchemas.length,
+    toolCount: tools.length,
     close: async () => {
       await server.close()
     },

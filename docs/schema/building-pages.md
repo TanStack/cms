@@ -157,7 +157,7 @@ A custom route is an ordinary TanStack Router file. This one renders a page's bl
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { cmsHead } from '@tanstack/cms-core'
 import { getPublicDocument } from '@tanstack/cms-api/start'
-import { BlocksView, SiteShell } from '@tanstack/cms-ui-react'
+import { BlocksView, SiteShell } from '@tanstack/cms-ui-react/site'
 import type { Block } from '@tanstack/cms-core'
 
 export const Route = createFileRoute('/blog/$slug')({
@@ -263,7 +263,7 @@ The built-in `/p/$id` and `/post/$id` routes let editors Ctrl/Option-click any f
 import {
   SiteShell,
   unstable_InteractivePageContent as InteractivePageContent,
-} from '@tanstack/cms-ui-react'
+} from '@tanstack/cms-ui-react/site'
 
 function SolutionPage() {
   const { id, doc } = Route.useLoaderData()

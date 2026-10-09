@@ -100,6 +100,11 @@ export interface CmsClient {
    * `/api/cms/v1/ops/:name`. Fully typed per operation.
    */
   op: <N extends CmsOpName>(name: N, input: OpInput<N>) => Promise<OpOutput<N>>
+  /**
+   * Call any operation by name, including agent tools and the app's own ops
+   * (`defineCms({ ops })`). Untyped; prefer `op` for built-ins.
+   */
+  call: <T = unknown>(name: string, input?: unknown) => Promise<T>
   collection: <C extends RegisteredCollectionName>(
     name: C,
   ) => CmsCollectionClient<RegisteredDoc<C>>
@@ -118,10 +123,14 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     return doFetch(`${baseUrl}${path}`, { ...init, headers })
   }
 
-  async function op<N extends CmsOpName>(
+  function op<N extends CmsOpName>(
     name: N,
     input: OpInput<N>,
   ): Promise<OpOutput<N>> {
+    return call<OpOutput<N>>(name, input)
+  }
+
+  async function call<T>(name: string, input?: unknown): Promise<T> {
     const res = await authedFetch(`${CMS_API_PATH}/ops/${name}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -139,7 +148,7 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
         body.error?.details,
       )
     }
-    return body.result as OpOutput<N>
+    return body.result as T
   }
 
   function collection<C extends RegisteredCollectionName>(
@@ -175,5 +184,5 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     }
   }
 
-  return { fetch: authedFetch, op, collection }
+  return { fetch: authedFetch, op, call, collection }
 }

@@ -38,7 +38,7 @@ The app listens on `http://localhost:3003`.
 
 - **A CMS API key** whose role has the `agent.use` permission (`author`, `editor`, and `admin` by default), sent as `Authorization: Bearer tscms_...` or `x-cms-api-key: tscms_...`. Tools run with that key's role and optional collection scope.
 - **A signed-in session** whose role has `agent.use`.
-- **The shared MCP key** from `defineCms({ mcp: { apiKey } })` or the `CMS_MCP_API_KEY` environment variable. It acts as an admin, so prefer per-agent API keys.
+- **The shared MCP key** from `defineCms({ mcp: { apiKey } })` or the `CMS_MCP_API_KEY` environment variable. It acts as `mcp.apiKeyRole` (default `author`). It can't be revoked or scoped per client, so prefer per-agent API keys.
 
 In development, the blog example's `createMockAuth()` treats a request with no cookie as the Administrator persona, and an app with no `auth` treats every request as a local admin, so local clients connect without a key. In production neither applies: create an API key.
 

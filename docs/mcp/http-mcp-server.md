@@ -27,7 +27,7 @@ import { cmsTools } from '@tanstack/cms-core/server'
 export const cmsMcp = createMCPServer({
   name: 'tanstack-cms',
   version: '0.1.0',
-  tools: cmsTools('mcp'),
+  tools: await cmsTools('mcp'),
 })
 ```
 
@@ -44,8 +44,8 @@ The tools are the twelve agent tools listed in the [Operations Registry](./opera
 `/api/mcp` requires authentication by default, in production and in development. A request is allowed when any of these is true:
 
 1. **A CMS API key whose role has `agent.use`** (`Authorization: Bearer tscms_…` or `x-cms-api-key`). This is the recommended option. Tools run with the key's role and collection scope, so a key scoped to `post` only sees and stages posts, and field `access` rules apply.
-2. **A signed-in session with `agent.use`**, resolved by your `defineCms({ auth })` adapter (for example a same-origin browser client). Without an `auth` adapter outside production, the local dev admin qualifies.
-3. **The shared key** `defineCms({ mcp: { apiKey } })` or the `CMS_MCP_API_KEY` environment variable. A request presenting it acts as an admin.
+2. **A signed-in session with `agent.use`**, resolved by your `defineCms({ auth })` adapter (for example a same-origin browser client). Without an `auth` adapter in development, the local dev admin qualifies.
+3. **The shared key** `defineCms({ mcp: { apiKey } })` or the `CMS_MCP_API_KEY` environment variable. A request presenting it acts as `mcp.apiKeyRole` (default `author`: read, and stage writes for review). The role needs `agent.use`.
 4. **`mcp: { requireAuth: false }`**, which opens the endpoint to anyone. Anonymous clients can read and stage writes (as a restricted `author`-like session) but cannot publish. Not recommended outside local experiments.
 
 Otherwise the request fails with `UNAUTHORIZED` (401) when no credentials were presented, or `FORBIDDEN` (403) when the session lacks `agent.use`, using the standard `{ error: { code, message } }` body.
@@ -59,8 +59,9 @@ export const cms = defineCms({
   collections: {},
   blockTypes: [],
   mcp: {
-    // Legacy shared key that acts as an admin. Read on the server only.
+    // Shared key, read on the server only. It acts as `apiKeyRole`.
     apiKey: process.env.CMS_MCP_API_KEY,
+    apiKeyRole: 'author',
   },
 })
 ```

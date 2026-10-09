@@ -48,6 +48,37 @@ describe('versioned HTTP API', () => {
     expect(pub?.security).toEqual([])
   })
 
+  it('describes op results and the non-op endpoints', () => {
+    setupCms()
+    const doc = buildOpenApiDocument() as {
+      paths: Record<string, Record<string, any>>
+    }
+    const result = (path: string) =>
+      doc.paths[path]?.post?.responses['200'].content['application/json'].schema
+        .properties.result
+    expect(
+      result('/api/cms/v1/ops/listPublishedDocuments').properties,
+    ).toHaveProperty('items')
+    expect(result('/api/cms/v1/ops/saveDoc').required).toEqual(
+      expect.arrayContaining(['ok', 'staged', 'doc']),
+    )
+    expect(
+      result('/api/cms/v1/ops/uploadImage').properties.item.properties,
+    ).toHaveProperty('url')
+    for (const path of [
+      '/api/cms/v1',
+      '/api/cms/v1/openapi.json',
+      '/api/cms/v1/events',
+      '/api/media/{name}',
+      '/sitemap.xml',
+      '/robots.txt',
+    ]) {
+      expect(doc.paths[path]?.get, path).toBeDefined()
+    }
+    expect(doc.paths['/api/media']?.post).toBeDefined()
+    expect(doc.paths['/api/mcp']?.post).toBeDefined()
+  })
+
   it('JSON-serializes without loss', () => {
     setupCms()
     const doc = buildOpenApiDocument()

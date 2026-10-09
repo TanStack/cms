@@ -34,6 +34,7 @@ const post: Collection = {
   name: 'post',
   label: 'Posts',
   titleField: 'title',
+  schemaType: 'BlogPosting',
   path: (_doc, id) => `/post/${id}`,
   fields: [
     { name: 'title', label: 'Title', type: 'text' },

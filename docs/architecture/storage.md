@@ -217,6 +217,8 @@ npx tanstack-cms migrate --status   # e.g. "sqlite: schema v3 of v4 (1 pending)"
 npx tanstack-cms migrate            # apply pending migrations and field indexes
 ```
 
+That's the storage schema. Document data has its own versioned migrations, declared per collection with `migrations` and persisted by the same command; see [Content migrations](../schema/collections-and-fields#content-migrations).
+
 The CLI finds `src/cms.config.ts` (also `.tsx`/`.js`, `cms.config.ts`, or `app/cms.config.ts`), loads `.env`, and accepts `--config <file>` and `--cwd <dir>`.
 
 ## Search and Indexes
@@ -242,6 +244,24 @@ export const product = defineCollection({
 ```
 
 Indexes are created when the store opens and by `tanstack-cms migrate`.
+
+### The Query Contract
+
+`StorageQuery.where` is an array of `WhereClause`s, all ANDed together. Each clause is one of:
+
+- a predicate: `{ field, op?, value, scalar? }`
+- a group: `{ and: [...] }`, `{ or: [...] }`, or `{ not: clause }`
+
+`field` is either a system column or a dotted path into the document, at most 8 segments of `[A-Za-z0-9_]`. The operators are `eq` (the default), `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `contains`, `startsWith` and `exists`.
+
+An adapter must evaluate every clause itself, or throw for clauses it can't evaluate. The engine never filters results in memory, so a silently ignored clause would return wrong results and a wrong `total`.
+
+`createSqlStorage` compiles clauses to SQL. `evaluateStorageQuery` implements the same semantics in memory for markdown and composite storage. The conformance suite and a SQL-versus-in-memory parity test pin those semantics down:
+
+- **Comparisons are type-matched.** A missing value never matches, except for `ne` and `nin`.
+- **Array fields** match `eq`/`in` when they contain the value. Set `scalar: true` to compare the raw value instead; the engine sets it for top-level scalar fields so expression indexes apply.
+- **Case:** `contains` is case-insensitive; `startsWith` is case-sensitive.
+- **Slugs:** an `eq` on `slug` ignores leading slashes.
 
 ## Benchmarks
 

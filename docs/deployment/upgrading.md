@@ -32,8 +32,8 @@ migrations on `<dataDir>/cms.db`. If you still have a legacy
 ### 1. Production now requires `auth`
 
 0.x treated every request as an admin when no `auth` was configured. In 1.0
-that only happens outside production (`NODE_ENV !== 'production'`) or with
-`dev: true`. A production build without `auth` has no admin access and logs a
+that only happens when `NODE_ENV` is `development` or `test`, or with
+`dev: true`. An unset `NODE_ENV` counts as production. A production build without `auth` has no admin access and logs a
 warning. Add `auth.getUser` (see
 [Authentication & Authorization](../architecture/authentication.md)) or, for a
 demo deployment only, set `dev: true`.
@@ -169,6 +169,78 @@ Saving a published document now stores a draft and leaves the live version in
 place until "Publish changes". Code that called `saveDoc` expecting the live
 page to change immediately should pass `publish: true`. Saves can also pass
 `expectedRevision` and get `CONFLICT` when someone else saved first.
+
+### 10. Site components moved to `@tanstack/cms-ui-react/site`
+
+`SiteShell`, `DocsLayout`, `BlocksView`, `BlockView`, and the on-page editor
+(`InteractiveDocument`, `InteractivePageContent`, `InteractivePostContent`) are
+no longer exported from the package root, so importing `createMockAuth` into
+`cms.config.ts` no longer loads the public site:
+
+```ts
+// before
+import { BlocksView, SiteShell } from '@tanstack/cms-ui-react'
+// after
+import { BlocksView, SiteShell } from '@tanstack/cms-ui-react/site'
+```
+
+### 11. No behavior is keyed on collection names
+
+- **JSON-LD and `og:type`.** These used to switch on a collection named `post`. Set `schemaType: 'BlogPosting'` (or `'Article'`, …) on the collection instead. Without it, documents are a `WebPage` with `og:type` `website`.
+- **The "View" link.** The admin's "View page" and "View post" links are replaced by one "View on site" link, which appears for any collection that defines `path`.
+- **The on-page editor and starter home page.** These read the collection's `titleField`, `bylineField`, `summaryField`, `imageField`, and `bodyField`. Each falls back to the old conventions (`author`, `excerpt`, the first `image` field, the first `markdown` field), so existing collections keep working.
+
+### 12. AI, MCP, and Start are optional peers
+
+Install only the packages for the features you use:
+
+- `@tanstack/ai` for AI features and the content agent.
+- `@tanstack/ai-mcp` for `/api/mcp`.
+- `@modelcontextprotocol/sdk` and `@mcp-b/transports` for the WebMCP badge.
+
+`@tanstack/cms-api` no longer imports TanStack Start outside `/start`. If a package is missing, the features that need it fail with `NOT_CONFIGURED`, and the message names the package.
+
+`cmsTools(actor)` now returns a promise:
+
+```ts
+// before
+chat({ adapter, tools: cmsTools('my-agent'), messages })
+// after
+chat({ adapter, tools: await cmsTools('my-agent'), messages })
+```
+
+### 13. Content migrations
+
+Collections can declare `migrations: [{ version, up(doc) }]` to reshape stored documents after a schema change. Documents are stamped with `_contentVersion`, upgraded on read, and rewritten by `tanstack-cms migrate` (now also `--dry-run`). Collections without `migrations` are unaffected. See [Content migrations](../schema/collections-and-fields#content-migrations).
+
+### 14. The event stream requires `content.read`
+
+`GET /api/cms/v1/events` used to be open to anyone and streamed changes to drafts. It now needs a session with `content.read`, drops events for collections and documents the session can't read, and caps open streams (`security.eventStreams`). With `createCmsCollectionOptions({ live: true })`, pass credentials through `createCmsClient({ getAuthHeader })` or a cookie. See [Event stream](../api/routes-and-endpoints#event-stream).
+
+### 15. Field access reaches nested fields and sees the document
+
+`access` on `group` and `array` sub-fields is now enforced. Before, it was ignored. Field rule predicates now receive `doc`: the returned document for `read`, and the stored document for `write`. A predicate that assumed `doc` was always `undefined` should be checked.
+
+### 16. Tighter defaults for implicit admin and the shared MCP key
+
+- With no `auth`, the implicit local admin now requires `NODE_ENV=development` or `test` (or `dev: true`). A server started without `NODE_ENV` used to count as development; it no longer does.
+- The shared MCP key (`mcp.apiKey` / `CMS_MCP_API_KEY`) acts as an `author` instead of an admin. Set `mcp: { apiKeyRole: 'admin' }` to keep the old behavior, or better, switch to per-client API keys.
+- Built-in operations describe their results in the OpenAPI document, which now also lists `/api/media`, `/api/media/{name}`, `/api/mcp`, `/api/cms/v1/events`, `/sitemap.xml`, and `/robots.txt`. App ops can do the same with `defineOp({ output })`.
+
+### 17. One content event bus
+
+`lifecycle.on` and `subscribeCmsEvents` are replaced by `onCmsEvent`, which receives one `CmsEvent` (`{ event, collection, id, actor, at, doc? }`) for every change. Webhooks and the SSE endpoint consume the same events.
+
+```ts
+// before
+lifecycle.on((event, { collection, id }) => purge(event, collection, id))
+// after
+onCmsEvent(({ event, collection, id }) => purge(event, collection, id))
+```
+
+### 18. Plugins
+
+New: `defineCms({ plugins: [definePlugin({ … })] })` bundles collections, block types, field types, ops, admin nav links, routes, and an `onEvent` hook. Nothing changes for apps that don't use it. See [Plugins](../api/cms-core#plugins).
 
 ## Versioning policy
 

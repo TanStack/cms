@@ -200,9 +200,11 @@ describe('createCmsCollectionOptions', () => {
       baseUrl: 'http://cms.test/',
       fetch: (input, init) =>
         handler(new Request(input as string, init as RequestInit)),
+      getAuthHeader: () => 'Bearer editor',
     })
 
-    const received: Array<{ event: string; collection: string; id: string }> = []
+    const received: Array<{ event: string; collection: string; id: string }> =
+      []
     const unsub = subscribeCmsCollectionEvents(cms, queryClient, 'post', {
       onEvent: (ev) => received.push(ev),
     })

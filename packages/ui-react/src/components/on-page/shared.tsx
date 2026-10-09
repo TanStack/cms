@@ -12,9 +12,10 @@ export type SelectedPageObject =
   | { kind: 'block'; index: number; focusField?: string }
   | null
 
+/** A selected field of a flat document, by field name. */
 export type SelectedPostObject = {
   kind: 'field'
-  field: 'title' | 'author' | 'excerpt' | 'hero' | 'body'
+  field: string
 } | null
 
 /**

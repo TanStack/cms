@@ -83,7 +83,7 @@ The migrators also write `src/seed-data.ts`. Passing it as `defineCms({ seed: { 
 
 ## Gaps Common to Every Migration
 
-- **Users and passwords** don't migrate. Configure `auth: { getUser }` against your identity provider and map roles; without `auth`, the admin only works outside production.
+- **Users and passwords** don't migrate. Configure `auth: { getUser }` against your identity provider and map roles; without `auth`, the admin only works in development.
 - **Media bytes** migrate as URLs to the old host until they are uploaded into the media library and references are rewritten.
 - **Revision history** starts at the import.
 - **Custom admin UI** (Payload components, Sanity inputs, WordPress plugins) doesn't carry over; the admin renders from field types.

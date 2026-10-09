@@ -2,7 +2,7 @@
   "name": "blog",
   "private": true,
   "type": "module",
-  "description": "Example TanStack CMS app \u2014 a blog. Thin consumer of @tanstack/cms-core.",
+  "description": "Example TanStack CMS app — a blog. Thin consumer of @tanstack/cms-core.",
   "scripts": {
     "dev": "vite dev --port 3003",
     "build": "vite build",
@@ -13,9 +13,12 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/ai": "^0.64.0",
     "@tanstack/ai-anthropic": "^0.19.4",
     "@tanstack/ai-gemini": "^0.34.2",
+    "@tanstack/ai-mcp": "^0.7.0",
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/react-router": "^1.158.4",

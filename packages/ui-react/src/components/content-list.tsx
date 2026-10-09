@@ -7,13 +7,21 @@ import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   adminPath,
   emptyDoc,
+  getFieldTypeDefinition,
   getSlugField,
   isCollectionReadOnly,
 } from '@tanstack/cms-core'
 import { bulkDocuments, createDoc } from '@tanstack/cms-api/start'
 import { useCan } from '../lib/auth'
 import { adminLocale, adminT } from '../lib/i18n'
-import type { Collection, Doc, Field, JsonValue } from '@tanstack/cms-core'
+import type { ComponentType } from 'react'
+import type {
+  Collection,
+  Doc,
+  Field,
+  FieldCellProps,
+  JsonValue,
+} from '@tanstack/cms-core'
 import type { DocSummary } from '@tanstack/cms-core/server'
 
 const COLUMN_TYPES = new Set<Field['type']>([
@@ -34,8 +42,28 @@ const COLUMN_TYPES = new Set<Field['type']>([
 /** Fields that can be shown as list columns (short scalar values). */
 export function columnFields(collection: Collection): Array<Field> {
   return collection.fields.filter(
-    (f) => COLUMN_TYPES.has(f.type) && f.name !== collection.titleField,
+    (f) =>
+      (COLUMN_TYPES.has(f.type) || getFieldTypeDefinition(f.type)?.cell) &&
+      f.name !== collection.titleField,
   )
+}
+
+function ColumnCell({
+  field,
+  value,
+}: {
+  field: Field | undefined
+  value: JsonValue | undefined
+}) {
+  const Cell = field
+    ? (getFieldTypeDefinition(field.type)?.cell as
+        | ComponentType<FieldCellProps>
+        | undefined)
+    : undefined
+  if (Cell && field && value !== undefined) {
+    return <Cell field={field} value={value} />
+  }
+  return <>{formatValue(field, value)}</>
 }
 
 export type StatusFilter = 'all' | 'published' | 'draft' | 'scheduled'
@@ -109,6 +137,7 @@ function formatValue(field: Field | undefined, value: JsonValue | undefined) {
   if (value === undefined || value === null || value === '') return '—'
   if (typeof value === 'boolean') return value ? '✓' : '✗'
   if (Array.isArray(value)) return value.join(', ')
+  if (typeof value === 'object') return JSON.stringify(value)
   if (
     typeof value === 'string' &&
     (field?.type === 'date' || field?.type === 'datetime')
@@ -597,7 +626,10 @@ export function CollectionSection({
                       key={name}
                       className="max-w-[16rem] truncate px-3 py-2.5 text-neutral-700"
                     >
-                      {formatValue(fieldsByName.get(name), item.values?.[name])}
+                      <ColumnCell
+                        field={fieldsByName.get(name)}
+                        value={item.values?.[name]}
+                      />
                     </td>
                   ))}
                   <td className="px-3 py-2.5">
@@ -721,8 +753,7 @@ function CreateForm({
       }
       const slugField = getSlugField(collection)
       if (slugField && !initialDoc[slugField]) {
-        initialDoc[slugField] =
-          collection.name === 'page' ? `/${cleanId}` : cleanId
+        initialDoc[slugField] = cleanId
       }
       await createDoc({
         data: { collection: collection.name, id: cleanId, doc: initialDoc },

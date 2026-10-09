@@ -67,8 +67,7 @@ export const defaultAdminMessages = {
   'content.create.busy': 'Creating…',
 
   'editor.draftBadge': 'Draft · live unchanged',
-  'editor.viewPage': 'View page ↗',
-  'editor.viewPost': 'View post ↗',
+  'editor.viewOnSite': 'View on site ↗',
   'editor.deleteConfirm': 'Delete document?',
   'editor.confirm': 'Confirm',
   'editor.cancel': 'Cancel',

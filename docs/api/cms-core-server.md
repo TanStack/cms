@@ -39,10 +39,12 @@ interface QueryDocumentsOptions {
   locale?: string
   publishedOnly?: boolean
   populate?: boolean // attach `relations` to each item
-  where?: Record<string, unknown> // equality filters; array fields match when they contain the value
-  sort?: { field: string; dir?: 'asc' | 'desc' } // id, title, updatedAt, publishAt, or a top-level field
+  where?: Record<string, unknown> | ReadonlyArray<WhereClause> // see "Filters" below
+  sort?: { field: string; dir?: 'asc' | 'desc' } // a system column or a field path (`seo.score`)
   limit?: number
   offset?: number
+  cursor?: string // `nextCursor` from the previous page (replaces `offset`)
+  session?: CmsSession // reject filters/sorts on fields this session can't read
 }
 
 interface QueryDocumentsResult {
@@ -55,22 +57,62 @@ interface QueryDocumentsResult {
     relations?: Record<string, Doc | Array<Doc> | null>
   }>
   total: number
+  nextCursor?: string // present when `limit` is set and more results remain
 }
 ```
 
-The general-purpose query over committed documents. Equality filters on indexed fields (`index: true`) and the system columns run in the database.
+The general-purpose query over committed documents. Filtering, sorting, and paging all run in the storage adapter; nothing is post-filtered in memory, so `total` and pages are always exact.
 
 ```ts validate=type
 import { queryDocuments } from '@tanstack/cms-core/server'
 
-const { items, total } = await queryDocuments({
+const { items, total, nextCursor } = await queryDocuments({
   collection: 'post',
   publishedOnly: true,
-  where: { category: 'engineering' },
+  where: { category: 'engineering', rank: { gte: 3 } },
   sort: { field: 'updatedAt', dir: 'desc' },
   limit: 20,
   populate: true,
 })
+```
+
+#### Filters
+
+Each key of the `where` object is a field name, a dotted path into a group (`seo.title`), or a system column (`id`, `published`, `locale`, `slug`, `title`, `updatedAt`, `publishAt`, `unpublishAt`). Keys are ANDed together.
+
+| Value                         | Matches                                                        |
+| ----------------------------- | -------------------------------------------------------------- |
+| `'news'`, `3`, `true`         | equal (array fields match when they contain the value)         |
+| `['a', 'b']`                  | any of the values (`in`)                                       |
+| `null`                        | the field is missing or null (`exists: false`)                 |
+| `{ gte: 3, lt: 10 }`          | every operator in the object                                   |
+| `and: [...]`, `or: [...]`     | all / any of the nested where objects                          |
+| `not: {...}`                  | documents the nested where object does not match               |
+
+The operators:
+
+- `eq` and `ne`. `ne` also matches documents where the field is missing.
+- `gt`, `gte`, `lt` and `lte`. These only compare values of the same type, so a string never matches a number comparison.
+- `in` and `nin`. Both take an array. `nin` also matches documents where the field is missing.
+- `contains`, a case-insensitive substring match.
+- `startsWith`, a case-sensitive prefix match.
+- `exists`, which takes `true` or `false`.
+
+An unknown operator, a malformed field path, or a bad value is rejected with `BAD_REQUEST` rather than ignored. The same filters are available over HTTP: pass `where`, `sort`, and `cursor` to `listPublishedDocuments` and the agent `search_documents` tool. Over HTTP, filtering or sorting on a field the caller can't read is `FORBIDDEN`.
+
+#### Paging
+
+`offset` paging works as before. For stable iteration, pass the previous result's `nextCursor` as `cursor` with the same query. A cursor is opaque, and it is bound to the query's filters, sort, search, and locale, so reusing it with a different query is `BAD_REQUEST`:
+
+```ts validate=type
+import { queryDocuments } from '@tanstack/cms-core/server'
+
+let cursor: string | undefined
+do {
+  const page = await queryDocuments({ collection: 'post', limit: 100, cursor })
+  // ...
+  cursor = page.nextCursor
+} while (cursor)
 ```
 
 ### `queryDocumentSummaries(query)`
@@ -416,30 +458,29 @@ interface ScheduledPublishResult {
 
 `scheduleDocument` sets `publishAt` (a future time also sets `published: false`). `runScheduledPublishing` publishes every document whose `publishAt` has passed and unpublishes every live document whose `unpublishAt` has passed, recording revisions and emitting `publish` / `unpublish`. It also runs automatically, throttled to once per second, as the store is used; call it from a cron job for exact timing on idle sites.
 
-### `lifecycle`
+### `onCmsEvent(listener)`
 
 ```ts
-const lifecycle: {
-  on(listener: (event: LifecycleEvent, payload: LifecyclePayload) => void): () => void // returns unsubscribe
-  emit(event: LifecycleEvent, payload: LifecyclePayload): void
-}
+function onCmsEvent(listener: (event: CmsEvent) => void): () => void // returns unsubscribe
 
-type LifecycleEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+type CmsEventName = 'publish' | 'unpublish' | 'delete' | 'change'
 
-interface LifecyclePayload {
+interface CmsEvent {
+  event: CmsEventName
   collection: string
   id: string
   actor: string
-  doc?: Doc
+  at: string // ISO timestamp
+  doc?: Doc // the document after the change; omitted for 'delete'
 }
 ```
 
-In-process lifecycle events, emitted after commits (the same events that drive webhooks). Use them for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
+The content event bus, emitted after commits in this process. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
 
 ```ts validate=type
-import { lifecycle } from '@tanstack/cms-core/server'
+import { onCmsEvent } from '@tanstack/cms-core/server'
 
-const stop = lifecycle.on((event, { collection, id }) => {
+const stop = onCmsEvent(({ event, collection, id }) => {
   if (event === 'publish' || event === 'unpublish') console.log(`purge /${collection}/${id}`)
 })
 ```
@@ -470,7 +511,7 @@ Runs one of the agent tools from `opSchemas` (`list_documents`, `create_document
 ### `cmsTools(actor)`
 
 ```ts
-function cmsTools(actor: string) // an array of @tanstack/ai server tools, one per opSchemas entry
+function cmsTools(actor: string): Promise<Array<ServerTool>> // @tanstack/ai server tools, one per agent op
 ```
 
 The agent tools as `@tanstack/ai` server tools, for your own `chat()` loops. `@tanstack/cms-api` uses `cmsTools('content-agent')` and `cmsTools('mcp')`.
@@ -604,14 +645,7 @@ function signWebhook(secret: string, timestamp: string, body: string): Promise<s
 function deliverWebhook(hook: CmsWebhook, payload: WebhookPayload): Promise<WebhookDelivery>
 function flushWebhooks(): Promise<void>
 
-interface WebhookPayload {
-  event: CmsWebhookEvent
-  collection: string
-  id: string
-  actor: string
-  at: string // ISO timestamp
-  doc?: Doc // omitted for 'delete'
-}
+type WebhookPayload = CmsEvent // see onCmsEvent
 
 interface WebhookDelivery {
   url: string
@@ -736,6 +770,29 @@ interface StorageStatus {
 
 `storageStatus` reports the schema version without migrating or seeding. `migrateStorage` applies pending migrations and field indexes, without seeding.
 
+### `migrateContent(options?)` and `contentMigrationStatus()`
+
+```ts
+function migrateContent(options?: {
+  collections?: Array<string>
+  dryRun?: boolean // run and validate, write nothing
+}): Promise<
+  Array<{ collection: string; from: number; to: number; documents: number; pending: number }>
+>
+function contentMigrationStatus(): Promise<
+  Array<{
+    collection: string
+    current: number
+    latest: number
+    stale: number | null // null while storage schema migrations are pending
+    pending: Array<{ version: number; description?: string }>
+  }>
+>
+function latestContentVersion(collection: Collection): number
+```
+
+Persist and inspect [content migrations](../schema/collections-and-fields#content-migrations). `migrateContent` rewrites each collection's stale documents and pending changes in one transaction, and throws `VALIDATION_FAILED` (writing nothing for that collection) when a result fails the schema. `tanstack-cms migrate` calls both functions.
+
 ### `seedContent(options?)`
 
 ```ts
@@ -748,7 +805,7 @@ Writes `defineCms({ seed })` documents. Without `force`, does nothing once the s
 
 ## Auth guards and API keys
 
-A request is authenticated, in order, by: a CMS API key (`Authorization: Bearer tscms_…` or `x-cms-api-key`); the app's `auth.getUser`; and, with no `auth`, a local admin outside production (or with `dev: true`), otherwise nobody.
+A request is authenticated, in order, by: a CMS API key (`Authorization: Bearer tscms_…` or `x-cms-api-key`); the app's `auth.getUser`; and, with no `auth`, a local admin when `NODE_ENV` is `development` or `test` (or with `dev: true`), otherwise nobody.
 
 ### Sessions
 
@@ -839,7 +896,7 @@ console.log(`Store this now, it is shown once: ${key} (${record.prefix}…)`)
 function verifyMcpAccess(request: Request): Promise<{ allowed: boolean; reason?: string; session?: CmsSession }>
 ```
 
-Authorizes an `/api/mcp` request: a CMS API key or session with `agent.use` (tools run with that role and scope), the shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acts as an admin), or anyone when `mcp.requireAuth` is `false` (read and staged writes only).
+Authorizes an `/api/mcp` request: a CMS API key or session with `agent.use` (tools run with that role and scope), the shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acts as `mcp.apiKeyRole`, default `author`), or anyone when `mcp.requireAuth` is `false` (read and staged writes only).
 
 ---
 

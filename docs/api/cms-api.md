@@ -28,7 +28,15 @@ pnpm add @tanstack/cms-api @tanstack/cms-core
 | [`@tanstack/cms-api/http`](#tanstackcms-apihttp) | `createCmsApiHandler()` and the individual `handle*` functions, with no TanStack Start dependency. |
 | [`@tanstack/cms-api/markdown`](#tanstackcms-apimarkdown) | `loadMarkdownDir()` and the frontmatter parser, for markdown files as a data source. No TanStack Start dependency. |
 
-`@tanstack/react-start` is a peer dependency. The root entry re-exports the media server functions, so it imports Start; use `/http` on servers without Start.
+Optional peer dependencies. Each one is needed only for the features listed, and is loaded the first time one of those features runs:
+
+| Package | Needed for |
+| --- | --- |
+| `@tanstack/react-start` | `@tanstack/cms-api/start`. The root entry and `/http` don't import Start, so Hono, Next.js, and other servers don't need it. |
+| `@tanstack/ai` | AI operations and the content agent. |
+| `@tanstack/ai-mcp` | The `/api/mcp` server. |
+
+Without one of these, the operations that need it fail with `NOT_CONFIGURED` and a message naming the package to install.
 
 ---
 
@@ -44,6 +52,7 @@ interface CmsOperation<TInput = unknown, TOutput = unknown> {
   access: OpAccess // 'public' | Permission
   description: string
   input: z.ZodType<TInput>
+  output?: z.ZodType // describes the result in OpenAPI; not checked at runtime
   run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
 }
 ```
@@ -382,7 +391,7 @@ export async function runAgent(prompt: string) {
   if (!adapter) throw new Error('No AI adapter configured')
   return chat({
     adapter,
-    tools: cmsTools('my-agent'),
+    tools: await cmsTools('my-agent'),
     agentLoopStrategy: maxIterations(10),
     messages: [{ role: 'user', content: prompt }],
     stream: false,

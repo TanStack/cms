@@ -8,7 +8,14 @@
  *   for any server (Nitro, Hono, Express…), and the framework-agnostic
  *   handlers the Start route files delegate to.
  */
-export { invokeOp, ops, resolveAuthSession } from './ops'
+export {
+  allOps,
+  findOp,
+  invokeAnyOp,
+  invokeOp,
+  ops,
+  resolveAuthSession,
+} from './ops'
 export { aiCapabilities, resolveImageAdapter, resolveTextAdapter } from './ai'
 export type { CmsAiCapabilityFlags } from './ai'
 export type {
@@ -19,17 +26,10 @@ export type {
   OpAccess,
   OpInput,
   OpOutput,
+  ResolvedOp,
 } from './ops'
 export { cmsMcp } from './mcp'
 export type { MediaItem } from '@tanstack/cms-core/server'
-export {
-  uploadImage,
-  aiImage,
-  listUploadedMedia,
-  getMediaUsage,
-  updateUploadedMedia,
-  deleteUploadedMedia,
-} from './images'
 export {
   createCmsApiHandler,
   handleCmsApi,

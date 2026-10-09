@@ -7,6 +7,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      schemaType: 'BlogPosting',
       fields: [{ name: 'title', label: 'Title', type: 'text' }],
     },
   },

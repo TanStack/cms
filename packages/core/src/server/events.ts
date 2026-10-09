@@ -1,0 +1,59 @@
+/**
+ * The in-process content event bus. Every committed change emits here once;
+ * listeners (`onCmsEvent`: cache invalidation, the SSE endpoint), plugin
+ * `onEvent` hooks, and configured webhooks all receive the same `CmsEvent`.
+ *
+ * Server-only.
+ */
+import { getCmsConfig } from '../config'
+import type { CmsEvent, CmsPlugin, CmsWebhookEvent } from '../config'
+import type { Doc } from '../schema'
+import { queueWebhooks } from './webhooks'
+
+export type { CmsEvent } from '../config'
+export type CmsEventName = CmsWebhookEvent
+
+export type CmsEventListener = (event: CmsEvent) => void
+
+const listeners = new Set<CmsEventListener>()
+
+/**
+ * Subscribe to content events (`change`, `publish`, `unpublish`, `delete`)
+ * emitted after commits in this process. Returns the unsubscribe function.
+ * A listener that throws is ignored; it never breaks the write.
+ */
+export function onCmsEvent(listener: CmsEventListener): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function plugins(): ReadonlyArray<CmsPlugin> {
+  try {
+    return getCmsConfig().plugins ?? []
+  } catch {
+    return []
+  }
+}
+
+/** Emit a content event to every listener, plugin, and matching webhook. */
+export function emitCmsEvent(
+  event: CmsEventName,
+  payload: { collection: string; id: string; actor: string; doc?: Doc },
+): void {
+  const full: CmsEvent = { event, at: new Date().toISOString(), ...payload }
+  if (event === 'delete') delete full.doc
+  const targets = [
+    ...listeners,
+    ...plugins().flatMap((p) => (p.onEvent ? [p.onEvent] : [])),
+  ]
+  for (const listener of targets) {
+    try {
+      listener(full)
+    } catch {
+      // listeners must never break a committed write
+    }
+  }
+  queueWebhooks(full)
+}

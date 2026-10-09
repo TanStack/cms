@@ -13,11 +13,18 @@
  * entry imports its `cms.config.ts` (which calls `defineCms`) before anything
  * touches `getCmsConfig()`, so the config is always registered first.
  */
-import type { BlockType, Collection, Doc, InferDoc } from './schema'
+import type {
+  BlockType,
+  Collection,
+  Doc,
+  FieldTypeDefinition,
+  InferDoc,
+} from './schema'
 import type { CmsAuthConfig } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { Permission } from './lib/access'
+import type { CmsOpDefinition } from './ops'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -88,9 +95,14 @@ export interface CmsAiConfig {
 
 /** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */
 export interface CmsMcpConfig {
-  /** Optional Bearer token / API key required on `/api/mcp` requests. */
+  /**
+   * A shared Bearer token accepted on `/api/mcp` (also `CMS_MCP_API_KEY`).
+   * Prefer per-client CMS API keys, which can be revoked and scoped.
+   */
   apiKey?: string
-  /** If true, `/api/mcp` requires an authenticated admin session or valid Bearer token. */
+  /** Role the shared `apiKey` acts as. Default `author` (read, and stage writes for review). */
+  apiKeyRole?: string
+  /** Set to `false` to let anyone use `/api/mcp` as an `author`. Default: authentication required. */
   requireAuth?: boolean
 }
 
@@ -99,6 +111,13 @@ export interface CmsConfig {
   collections: Record<string, Collection>
   /** The block palette available to `blocks` fields. */
   blockTypes: Array<BlockType>
+  /**
+   * App-defined operations (see `defineOp`), served over Start, HTTP, and
+   * OpenAPI next to the built-ins, and as agent tools when marked `agent`.
+   */
+  ops?: ReadonlyArray<CmsOpDefinition>
+  /** Custom field types (see `defineFieldType`), usable as `Field.type`. */
+  fieldTypes?: ReadonlyArray<FieldTypeDefinition>
   /**
    * Directory for the default SQLite store (`cms.db`) and local media. Defaults
    * to `$CMS_DATA_DIR`, then `.data` under the process cwd (i.e. the app being run).
@@ -119,9 +138,10 @@ export interface CmsConfig {
    */
   roles?: Record<string, ReadonlyArray<Permission>>
   /**
-   * Treat every request as a local admin when no `auth` is configured — the
-   * default outside production. In production an app without `auth` has no
-   * admin access unless this is set (demos only).
+   * Treat every request as a local admin when no `auth` is configured.
+   * Default: true only when `NODE_ENV` is `development` or `test`. Anywhere
+   * else (including an unset `NODE_ENV`) an app without `auth` has no admin
+   * access unless this is set (demos only).
    */
   dev?: boolean
   /** Optional `@tanstack/ai` text and image adapter configuration. */
@@ -148,6 +168,52 @@ export interface CmsConfig {
   webhooks?: Array<CmsWebhook>
   /** Admin UI mount point and translations. */
   admin?: CmsAdminConfig
+  /**
+   * Bundles of collections, block types, field types, operations, admin nav
+   * items, and event listeners (see `definePlugin`). `defineCms` merges them
+   * into the config; a name that's already taken throws.
+   */
+  plugins?: ReadonlyArray<CmsPlugin>
+}
+
+/** A link a plugin adds to the admin navigation. */
+export interface CmsAdminNavItem {
+  label: string
+  /** Admin route path such as `/analytics`; the admin base path is prepended. */
+  to: string
+  /** Show the link only to sessions with this permission. Default `content.read`. */
+  permission?: Permission
+}
+
+/**
+ * A reusable slice of CMS configuration. Everything is optional; contribute
+ * only what the plugin needs.
+ */
+export interface CmsPlugin<
+  TCollections extends Record<string, Collection> = Record<string, Collection>,
+> {
+  /** Unique within the app; shown in error messages. */
+  name: string
+  collections?: TCollections
+  blockTypes?: ReadonlyArray<BlockType>
+  fieldTypes?: ReadonlyArray<FieldTypeDefinition>
+  ops?: ReadonlyArray<CmsOpDefinition>
+  adminNav?: ReadonlyArray<CmsAdminNavItem>
+  /**
+   * Route nodes from `@tanstack/virtual-file-routes` (`route()`,
+   * `physical()`). The router is built at compile time, so these are read by
+   * `cmsVirtualRoutes({ plugins })` in `vite.config.ts`, not by `defineCms`.
+   */
+  routes?: ReadonlyArray<object>
+  /** Called on the server for every content event (see `onCmsEvent`). Errors are ignored. */
+  onEvent?: (event: CmsEvent) => void
+}
+
+/** Type-safe identity helper for a plugin (`defineCms({ plugins })`). */
+export function definePlugin<
+  const TCollections extends Record<string, Collection> = Record<string, never>,
+>(plugin: CmsPlugin<TCollections>): CmsPlugin<TCollections> {
+  return plugin
 }
 
 export interface CmsAdminConfig {
@@ -182,6 +248,18 @@ export interface CmsSeoConfig {
 }
 
 export type CmsWebhookEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+
+/** A content change, as delivered to `onCmsEvent` listeners, plugins, and webhooks. */
+export interface CmsEvent {
+  event: CmsWebhookEvent
+  collection: string
+  id: string
+  actor: string
+  /** ISO timestamp of the emit. */
+  at: string
+  /** The document after the change. Absent on `delete`. */
+  doc?: Doc
+}
 
 /** A value resolved on the server only, so secrets stay out of client bundles. */
 type ServerValue = string | (() => string | undefined)
@@ -238,6 +316,11 @@ export interface CmsSecurityConfig {
   rateLimitStore?: RateLimitStore
   /** Largest JSON request body the HTTP API accepts. Default 4 MiB. */
   maxJsonBytes?: number
+  /**
+   * Open `/api/cms/v1/events` streams allowed per instance (`max`, default
+   * 1000) and per client (`perClient`: API key, user, or IP; default 10).
+   */
+  eventStreams?: { max?: number; perClient?: number }
 }
 
 export interface CmsUploadsConfig {
@@ -306,12 +389,112 @@ export function registerAsyncConfigStorage(hook: AsyncConfigStorageHook): void {
   asyncConfigHook = hook
 }
 
+type UnionToIntersection<U> = (
+  U extends unknown ? (x: U) => void : never
+) extends (x: infer I) => void
+  ? I
+  : never
+
+/** `TConfig` with its plugins' collections merged into `collections`. */
+export type WithPlugins<TConfig extends CmsConfig> = TConfig extends {
+  plugins: ReadonlyArray<infer P>
+}
+  ? Omit<TConfig, 'collections'> & {
+      collections: TConfig['collections'] &
+        UnionToIntersection<
+          P extends { collections?: infer C }
+            ? C extends Record<string, Collection>
+              ? C
+              : never
+            : never
+        >
+    }
+  : TConfig
+
+const withPlugins = new WeakMap<CmsConfig, CmsConfig>()
+const merged = new WeakSet<CmsConfig>()
+
+function claim(
+  taken: Set<string>,
+  kind: string,
+  name: string,
+  plugin: string,
+): void {
+  if (taken.has(name)) {
+    throw new Error(`Plugin "${plugin}": ${kind} "${name}" is already defined.`)
+  }
+  taken.add(name)
+}
+
+/**
+ * Merge `config.plugins` into the config's collections, block types, field
+ * types, and ops. Idempotent and cached, so the result is stable per config.
+ */
+export function applyPlugins<TConfig extends CmsConfig>(
+  config: TConfig,
+): WithPlugins<TConfig> {
+  if (!config.plugins?.length || merged.has(config)) {
+    return config as WithPlugins<TConfig>
+  }
+  const cached = withPlugins.get(config)
+  if (cached) return cached as WithPlugins<TConfig>
+  const collections = { ...config.collections }
+  const blockTypes = [...config.blockTypes]
+  const fieldTypes = [...(config.fieldTypes ?? [])]
+  const ops = [...(config.ops ?? [])]
+  const plugins = new Set<string>()
+  const taken = {
+    collection: new Set(Object.keys(collections)),
+    'block type': new Set(blockTypes.map((b) => b.type)),
+    'field type': new Set(fieldTypes.map((f) => f.name)),
+    op: new Set(ops.map((o) => o.name)),
+  }
+  for (const plugin of config.plugins) {
+    if (plugins.has(plugin.name)) {
+      throw new Error(`Plugin "${plugin.name}" is registered twice.`)
+    }
+    plugins.add(plugin.name)
+    for (const [name, collection] of Object.entries(plugin.collections ?? {})) {
+      claim(taken.collection, 'collection', name, plugin.name)
+      collections[name] = collection
+    }
+    for (const b of plugin.blockTypes ?? []) {
+      claim(taken['block type'], 'block type', b.type, plugin.name)
+      blockTypes.push(b)
+    }
+    for (const f of plugin.fieldTypes ?? []) {
+      claim(taken['field type'], 'field type', f.name, plugin.name)
+      fieldTypes.push(f)
+    }
+    for (const o of plugin.ops ?? []) {
+      claim(taken.op, 'op', o.name, plugin.name)
+      ops.push(o)
+    }
+  }
+  const out: CmsConfig = { ...config, collections, blockTypes, fieldTypes, ops }
+  merged.add(out)
+  withPlugins.set(config, out)
+  return out as WithPlugins<TConfig>
+}
+
+/** Admin nav links contributed by the registered plugins. */
+export function pluginAdminNav(): Array<CmsAdminNavItem> {
+  try {
+    return (getCmsConfig().plugins ?? []).flatMap((p) => [
+      ...(p.adminNav ?? []),
+    ])
+  } catch {
+    return []
+  }
+}
+
 /**
  * Run `fn` scoped to `config` without mutating the global `defineCms` singleton.
  * Useful when mounting multiple CMS instances in the same process or running
  * isolated tests in parallel.
  */
-export function runWithCmsConfig<T>(config: CmsConfig, fn: () => T): T {
+export function runWithCmsConfig<T>(input: CmsConfig, fn: () => T): T {
+  const config = applyPlugins(input)
   if (asyncConfigHook) {
     return asyncConfigHook.run(config, fn)
   }
@@ -325,8 +508,9 @@ export function runWithCmsConfig<T>(config: CmsConfig, fn: () => T): T {
 
 /** Register the CMS content model. Call once, at app startup. */
 export function defineCms<const TConfig extends CmsConfig>(
-  config: TConfig,
-): TConfig {
+  input: TConfig,
+): WithPlugins<TConfig> {
+  const config = applyPlugins(input)
   current = config
   ;(globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY] = config
   return config
@@ -360,8 +544,7 @@ export function adminPath<TPath extends string>(
 /** Read the registered config. Throws if `defineCms` has not run yet. */
 export function getCmsConfig(): CmsConfig {
   const scoped =
-    asyncConfigHook?.getStore() ??
-    syncConfigStack[syncConfigStack.length - 1]
+    asyncConfigHook?.getStore() ?? syncConfigStack[syncConfigStack.length - 1]
   if (scoped) return scoped
 
   const resolved = current ?? (globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY]

@@ -12,8 +12,11 @@
 export {
   adminBasePath,
   adminPath,
+  applyPlugins,
   defineCms,
+  definePlugin,
   getCmsConfig,
+  pluginAdminNav,
   runWithCmsConfig,
 } from './config'
 export type {
@@ -29,6 +32,10 @@ export type {
   CmsSeoConfig,
   CmsWebhook,
   CmsWebhookEvent,
+  CmsEvent,
+  CmsPlugin,
+  CmsAdminNavItem,
+  WithPlugins,
   CmsRateLimit,
   RateLimitStore,
   Register,
@@ -78,10 +85,23 @@ export {
   getBlocksField,
   getImageField,
   getSlugField,
+  getSummaryField,
+  getBylineField,
+  getBodyField,
+  isArticleSchemaType,
   isCollectionReadOnly,
+  defineFieldType,
+  fieldTypeDefinitions,
+  getFieldTypeDefinition,
+  isBuiltInFieldType,
 } from './schema'
 export type {
   FieldType,
+  BuiltInFieldType,
+  CustomFieldTypes,
+  FieldTypeDefinition,
+  FieldInputProps,
+  FieldCellProps,
   FieldOption,
   NormalizedFieldOption,
   Field,
@@ -89,6 +109,7 @@ export type {
   Collection,
   CollectionAdmin,
   CollectionHooks,
+  ContentMigration,
   SystemMetadata,
   InferFieldValue,
   InferDoc,
@@ -102,8 +123,15 @@ export type {
 } from './schema'
 
 // The CMS operation registry (client-safe: names, descriptions, input schemas).
-export { opSchemas } from './ops'
-export type { OpSchema } from './ops'
+export {
+  agentOpSchemas,
+  configuredOps,
+  defineOp,
+  opSchemas,
+  sortInput,
+  whereInput,
+} from './ops'
+export type { CmsOpContext, CmsOpDefinition, OpAccess, OpSchema } from './ops'
 
 // Framework-agnostic authorization contract. React bindings (context, hooks,
 // mock auth switcher) live in `@tanstack/cms-ui-react`.
@@ -167,4 +195,3 @@ export type {
   DocsSidebarGroup,
   CmsAuthStore,
 } from './lib/ui'
-

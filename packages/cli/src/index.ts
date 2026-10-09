@@ -3,7 +3,7 @@
  *
  * ```sh
  * npx tanstack-cms init
- * npx tanstack-cms migrate [--status]
+ * npx tanstack-cms migrate [--status] [--dry-run] [--collections post]
  * npx tanstack-cms seed [--force]
  * npx tanstack-cms export [--out content.json] [--collections post,page] [--revisions]
  * npx tanstack-cms import content.json [--mode merge|skip-existing|replace] [--yes]
@@ -33,7 +33,7 @@ const HELP = `tanstack-cms <command> [options]
 
 Commands:
   init                     Add TanStack CMS to this TanStack Start app
-  migrate                  Apply pending storage migrations (--status to check)
+  migrate                  Apply storage and content migrations (--status, --dry-run, --collections)
   seed                     Write defineCms({ seed }) documents (--force to re-apply)
   export                   Export content as JSON (--out, --collections, --revisions)
   import <file>            Import a JSON export (--mode merge|skip-existing|replace, --yes)
@@ -71,6 +71,7 @@ export async function main(
         version: { type: 'boolean', short: 'v' },
         force: { type: 'boolean' },
         status: { type: 'boolean' },
+        'dry-run': { type: 'boolean' },
         out: { type: 'string', short: 'o' },
         collections: { type: 'string' },
         revisions: { type: 'boolean' },
@@ -128,7 +129,15 @@ export async function main(
   try {
     switch (command) {
       case 'migrate':
-        await migrate(core, { status: values.status }, io)
+        await migrate(
+          core,
+          {
+            status: values.status,
+            dryRun: values['dry-run'],
+            collections: values.collections?.split(',').map((c) => c.trim()),
+          },
+          io,
+        )
         break
       case 'seed':
         await seed(core, { force: values.force }, io)

@@ -197,7 +197,9 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       return out
     },
     getApiKeyByHash: async (hash) =>
-      !needsBaseAdapter && !baseAdapter ? null : getBase().getApiKeyByHash(hash),
+      !needsBaseAdapter && !baseAdapter
+        ? null
+        : getBase().getApiKeyByHash(hash),
     listApiKeys: async () =>
       !needsBaseAdapter && !baseAdapter ? [] : getBase().listApiKeys(),
     putApiKey: (record) => getBase().putApiKey(record),

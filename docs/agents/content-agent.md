@@ -23,6 +23,12 @@ TanStack CMS has two text-AI authoring surfaces, both built on [`@tanstack/ai`](
 
 The CMS has **no built-in AI provider**. Your app supplies `@tanstack/ai` adapters in `defineCms({ ai })`, so you choose the provider and model (Anthropic, OpenAI, Gemini, Ollama, or any other `@tanstack/ai` adapter). Setting an environment variable such as `ANTHROPIC_API_KEY` does nothing by itself.
 
+`@tanstack/ai` is an optional peer dependency, so install it next to your adapter:
+
+```bash
+pnpm add @tanstack/ai @tanstack/ai-anthropic
+```
+
 ```ts
 import { defineCms } from '@tanstack/cms-core'
 
@@ -72,7 +78,7 @@ import { cmsTools } from '@tanstack/cms-core/server'
 
 const reply = await chat({
   adapter, // from defineCms({ ai: { textAdapter } })
-  tools: cmsTools('content-agent'),
+  tools: await cmsTools('content-agent'),
   systemPrompts: [contentAgentSystem()],
   agentLoopStrategy: maxIterations(10),
   messages: input.messages,

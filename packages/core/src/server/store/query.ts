@@ -1,0 +1,279 @@
+/**
+ * The public query API: `queryDocuments` with where clauses, sort, and
+ * cursor paging, plus reindexing.
+ *
+ * Server-only.
+ */
+import { CmsError } from '../../errors'
+import { isCollectionReadOnly } from '../../schema'
+import {
+  assertWhereClause,
+  fieldPath,
+  WHERE_OPERATORS,
+} from '../../storage/where'
+import { assertQueryableFields } from '../access'
+import { denormalize } from '../indexing'
+import { getStorage } from '../storage'
+import { applyAfterRead, collections, isScalarField } from './internal'
+import { populateRelations } from './read'
+import type { CmsSession } from '../../lib/auth'
+import type { Doc } from '../../schema'
+import type {
+  WhereClause,
+  WhereOperator,
+  WherePredicate,
+  WhereScalar,
+} from '../../storage/types'
+
+export interface QueryDocumentsOptions {
+  collection?: string
+  /** Restrict a cross-collection query to these collections. */
+  collections?: Array<string>
+  query?: string
+  locale?: string
+  publishedOnly?: boolean
+  populate?: boolean
+  /**
+   * Filters. An object maps field paths to a value (`eq`), an array (`in`),
+   * `null` (missing), or an operator object (`{ gte: 3, lt: 10 }`); `and`,
+   * `or`, and `not` keys group conditions. A `WhereClause` array is passed to
+   * storage as is. Anything else is rejected with `BAD_REQUEST`.
+   */
+  where?: WhereInput
+  sort?: { field: string; dir?: 'asc' | 'desc' }
+  limit?: number
+  offset?: number
+  /** Continue from a previous result's `nextCursor` (replaces `offset`). */
+  cursor?: string
+  /** When set, filtering or sorting on fields it may not read is `FORBIDDEN`. */
+  session?: CmsSession
+}
+
+/** The `where` forms `queryDocuments` accepts. */
+export type WhereInput = Record<string, unknown> | ReadonlyArray<WhereClause>
+
+export interface QueryDocumentsResult {
+  items: Array<{
+    id: string
+    collection: string
+    title: string
+    doc: Doc
+    published: boolean
+    relations?: Record<string, Doc | Array<Doc> | null>
+  }>
+  total: number
+  /** Pass as `cursor` to read the next page; absent on the last page. */
+  nextCursor?: string
+}
+
+function isScalar(value: unknown): value is WhereScalar {
+  const t = typeof value
+  return t === 'string' || t === 'number' || t === 'boolean'
+}
+
+function badWhere(message: string): never {
+  throw new CmsError(`Invalid where: ${message}`, 'BAD_REQUEST')
+}
+
+/**
+ * Translate the object form of `where` into storage `WhereClause`s,
+ * marking top-level scalar fields so adapters can use plain comparisons.
+ */
+export function normalizeWhere(
+  collectionNames: ReadonlyArray<string>,
+  where: WhereInput | undefined,
+): Array<WhereClause> {
+  if (!where) return []
+  const out: Array<WhereClause> = Array.isArray(where)
+    ? [...(where as ReadonlyArray<WhereClause>)]
+    : objectWhere(collectionNames, where as Record<string, unknown>)
+  for (const clause of out) {
+    try {
+      assertWhereClause(clause)
+    } catch (e) {
+      badWhere(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return out
+}
+
+function objectWhere(
+  names: ReadonlyArray<string>,
+  where: Record<string, unknown>,
+): Array<WhereClause> {
+  const out: Array<WhereClause> = []
+  const nested = (v: unknown): WhereClause => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) {
+      badWhere('`and`, `or`, and `not` take where objects.')
+    }
+    return { and: objectWhere(names, v as Record<string, unknown>) }
+  }
+  for (const [key, value] of Object.entries(where)) {
+    if (key === 'and' || key === 'or') {
+      if (!Array.isArray(value)) badWhere(`\`${key}\` takes an array.`)
+      const list = value.map(nested)
+      out.push(key === 'and' ? { and: list } : { or: list })
+      continue
+    }
+    if (key === 'not') {
+      out.push({ not: nested(value) })
+      continue
+    }
+    try {
+      fieldPath(key)
+    } catch {
+      badWhere(`"${key}" is not a field path.`)
+    }
+    const scalar =
+      !key.includes('.') &&
+      names.every((c) =>
+        isScalarField(collections()[c]?.fields.find((f) => f.name === key)),
+      )
+    const pred = (op: WhereOperator, v: unknown): WherePredicate => ({
+      field: key,
+      op,
+      value: v as WherePredicate['value'],
+      ...(scalar ? { scalar } : {}),
+    })
+    if (value === null) out.push(pred('exists', false))
+    else if (isScalar(value)) out.push(pred('eq', value))
+    else if (Array.isArray(value)) out.push(pred('in', value))
+    else if (typeof value === 'object') {
+      const ops = Object.entries(value as Record<string, unknown>)
+      if (ops.length === 0) badWhere(`"${key}" has an empty condition.`)
+      for (const [op, v] of ops) {
+        if (!WHERE_OPERATORS.includes(op as WhereOperator)) {
+          badWhere(`unknown operator "${op}" on "${key}".`)
+        }
+        out.push(pred(op as WhereOperator, v))
+      }
+    } else badWhere(`unsupported value for "${key}".`)
+  }
+  return out
+}
+
+/** A short, stable fingerprint of a query, so a cursor can't be replayed on another. */
+function queryFingerprint(value: unknown): string {
+  const s = JSON.stringify(value)
+  let h = 5381
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
+  return (h >>> 0).toString(36)
+}
+
+function encodeCursor(offset: number, fingerprint: string): string {
+  return btoa(JSON.stringify({ o: offset, f: fingerprint }))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}
+
+function decodeCursor(cursor: string, fingerprint: string): number {
+  try {
+    const raw = cursor.replace(/-/g, '+').replace(/_/g, '/')
+    const { o, f } = JSON.parse(atob(raw)) as { o: unknown; f: unknown }
+    if (f === fingerprint && typeof o === 'number' && o >= 0) return o
+  } catch {
+    // fall through
+  }
+  throw new CmsError(
+    'Invalid cursor (it must come from the same query).',
+    'BAD_REQUEST',
+  )
+}
+
+/** Query, filter, search, sort, and paginate documents across one or all collections. */
+export async function queryDocuments(
+  options?: QueryDocumentsOptions,
+): Promise<QueryDocumentsResult> {
+  const storage = await getStorage()
+  const names = (
+    options?.collection
+      ? [options.collection]
+      : (options?.collections ?? Object.keys(collections()))
+  ).filter((c) => collections()[c])
+  if (names.length === 0) return { items: [], total: 0 }
+  const where = normalizeWhere(names, options?.where)
+  const sortField = options?.sort?.field
+  if (sortField) {
+    try {
+      fieldPath(sortField)
+    } catch {
+      throw new CmsError(`Invalid sort field: ${sortField}`, 'BAD_REQUEST')
+    }
+  }
+  if (options?.session) {
+    assertQueryableFields(names, where, sortField, options.session)
+  }
+  const fingerprint = queryFingerprint([
+    names,
+    where,
+    options?.sort ?? null,
+    options?.query ?? null,
+    options?.locale ?? null,
+    options?.publishedOnly ?? null,
+  ])
+  const offset = options?.cursor
+    ? decodeCursor(options.cursor, fingerprint)
+    : Math.max(0, options?.offset ?? 0)
+  const limit = options?.limit
+  const result = await storage.queryDocuments({
+    collections: names,
+    publishedOnly: options?.publishedOnly,
+    locale: options?.locale,
+    search: options?.query,
+    where,
+    sort: options?.sort,
+    limit,
+    offset,
+  })
+
+  const page: QueryDocumentsResult['items'] = []
+  for (const row of result.items) {
+    page.push({
+      id: row.id,
+      collection: row.collection,
+      title: row.title,
+      doc: await applyAfterRead(row.collection, row.id, row.doc),
+      published: row.published,
+    })
+  }
+  const total = result.total
+  const next = offset + page.length
+  const nextCursor =
+    typeof limit === 'number' && page.length > 0 && next < total
+      ? encodeCursor(next, fingerprint)
+      : undefined
+  if (options?.populate) {
+    for (const item of page) {
+      item.relations = await populateRelations(item.collection, item.doc, {
+        publishedOnly: options.publishedOnly,
+      })
+    }
+  }
+  return { items: page, total, ...(nextCursor ? { nextCursor } : {}) }
+}
+
+/** Recompute every document's denormalized index columns (after config changes). */
+export async function reindexDocuments(): Promise<number> {
+  const storage = await getStorage()
+  let count = 0
+  for (const name of Object.keys(collections())) {
+    if (isCollectionReadOnly(name)) continue
+    const { items } = await storage.queryDocuments({ collections: [name] })
+    await storage.transaction(async (tx) => {
+      for (const row of items) {
+        await tx.putDocument(
+          {
+            collection: name,
+            id: row.id,
+            doc: row.doc,
+            updatedAt: row.updatedAt,
+          },
+          denormalize(name, row.id, row.doc),
+        )
+        count++
+      }
+    })
+  }
+  return count
+}

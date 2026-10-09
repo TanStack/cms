@@ -117,7 +117,7 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 | `theme?` | `CmsTheme` | Public-site branding, tokens, and layout variant. |
 | `auth?` | `CmsAuthConfig` | Authentication provider. |
 | `roles?` | `Record<string, ReadonlyArray<Permission>>` | Custom roles, or overrides of the built-in ones. |
-| `dev?` | `boolean` | Treat every request as a local admin when no `auth` is configured. Default: true outside production (`NODE_ENV !== 'production'`). In production without `auth`, admin access is disabled unless this is `true`. |
+| `dev?` | `boolean` | Treat every request as a local admin when no `auth` is configured. Default: true only when `NODE_ENV` is `development` or `test`. Anywhere else (including an unset `NODE_ENV`) without `auth`, admin access is disabled unless this is `true`. |
 | `ai?` | `CmsAiConfig` | AI adapters. Without them AI features are hidden. |
 | `mcp?` | `CmsMcpConfig` | `/api/mcp` access settings. |
 | `storage?` | `StorageAdapter` | Persistence backend. Default `sqliteStorage()` at `<dataDir>/cms.db`. |
@@ -127,6 +127,7 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 | `seo?` | `CmsSeoConfig` | Sitemap, robots.txt, redirects. |
 | `webhooks?` | `Array<CmsWebhook>` | Outgoing lifecycle webhooks. |
 | `admin?` | `CmsAdminConfig` | Admin base path, locale, and strings. |
+| `plugins?` | `Array<CmsPlugin>` | Bundles of collections, block types, field types, ops, admin nav, and event hooks (see [Plugins](#plugins)). |
 
 When no `storage` is configured and `<dataDir>/cms.json` exists from an older install, it is imported once on first run.
 
@@ -182,7 +183,8 @@ Without an adapter, AI controls are hidden (`session.ai.text` / `session.ai.imag
 
 ```ts
 interface CmsMcpConfig {
-  apiKey?: string // shared key for /api/mcp; acts as admin. Also read from CMS_MCP_API_KEY
+  apiKey?: string // shared key for /api/mcp. Also read from CMS_MCP_API_KEY
+  apiKeyRole?: string // role the shared key acts as. Default 'author'
   requireAuth?: boolean // false opens /api/mcp to anyone (read + staged writes); not recommended
 }
 ```
@@ -216,6 +218,7 @@ interface RateLimitStore {
 | `rateLimits?` | ai 30/min, upload 60/min, mcp 300/min, auth 20/min | Per-client limits, keyed by API key, user, or IP. Set a bucket to `false` to disable it. `auth` counts failed API key attempts. |
 | `rateLimitStore?` | in-memory | Shared counter store (Redis, etc.). The default is per process, so use a shared store when running several instances. |
 | `maxJsonBytes?` | 4 MiB | Largest JSON request body the HTTP API accepts. |
+| `eventStreams?` | `{ max: 1000, perClient: 10 }` | Open `/api/cms/v1/events` streams allowed per instance and per client. |
 
 ### `CmsSeoConfig`
 
@@ -249,6 +252,67 @@ interface CmsWebhook {
 | `basePath?` | `''` | Admin URL prefix (e.g. `/admin`). Must match `cmsVirtualRoutes({ adminBasePath })`. |
 | `locale?` | `'en'` | BCP 47 locale for admin dates and numbers. |
 | `messages?` | — | Admin string overrides keyed by message id (see `defaultAdminMessages` in `@tanstack/cms-ui-react`). `{name}` placeholders are interpolated. |
+
+### Plugins
+
+```ts
+function definePlugin(plugin: CmsPlugin): CmsPlugin
+
+interface CmsPlugin {
+  name: string // unique within the app
+  collections?: Record<string, Collection>
+  blockTypes?: Array<BlockType>
+  fieldTypes?: Array<FieldTypeDefinition> // defineFieldType(), with admin input and cell
+  ops?: Array<CmsOpDefinition> // defineOp(); served over HTTP, Start, OpenAPI, and as agent tools
+  adminNav?: Array<{ label: string; to: string; permission?: Permission }>
+  routes?: Array<VirtualRouteNode> // read by cmsVirtualRoutes({ plugins }), not defineCms
+  onEvent?: (event: CmsEvent) => void // server-side, after every content change
+}
+```
+
+A plugin packages a feature so an app adds it with one line. `defineCms` merges each plugin's collections, block types, field types, and ops into the config, so they behave exactly like the app's own; a name that's already taken (by the app or another plugin) throws. The returned config's type includes plugin collections, so `Register` picks them up.
+
+```ts validate=type
+import { z } from 'zod'
+import { defineCms, defineOp, definePlugin } from '@tanstack/cms-core'
+
+export const analytics = definePlugin({
+  name: 'analytics',
+  collections: {
+    pageview: {
+      name: 'pageview',
+      label: 'Page views',
+      titleField: 'path',
+      fields: [{ name: 'path', label: 'Path', type: 'text', required: true }],
+    },
+  },
+  ops: [
+    defineOp({
+      name: 'topPages',
+      access: 'content.read',
+      description: 'The most viewed paths.',
+      input: z.object({ limit: z.number().int().max(50).default(10) }),
+      run: async () => [],
+    }),
+  ],
+  adminNav: [{ label: 'Analytics', to: '/analytics' }],
+  onEvent: (e) => {
+    if (e.event === 'publish') console.log(`published ${e.collection}/${e.id}`)
+  },
+})
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  plugins: [analytics],
+})
+```
+
+- **Admin nav** links appear after the built-in ones, for sessions with `permission` (default `content.read`). `to` is relative to the admin base path.
+- **Routes** are compiled into the router, so give the same plugin to `cmsVirtualRoutes({ plugins: [analytics] })` in `vite.config.ts` (see [Routes](./routes-and-endpoints#cmsvirtualroutesoptions)). An admin page route should render inside `AdminShell`.
+- **`onEvent`** receives the same events as [`onCmsEvent`](./cms-core-server#oncmseventlistener), on the server only.
+
+`cms.config.ts` also runs in the browser, so keep server-only code (SDK clients, secrets) inside op `run` functions behind lazy `import()`s, as with your own ops.
 
 ### `SeedStore`
 
@@ -370,11 +434,11 @@ interface CmsJsonLdOptions {
   collection?: string | Collection
   url?: string // absolute page URL
   siteName?: string // adds a publisher for article types
-  type?: string // default 'BlogPosting' for 'post', else 'WebPage'
+  type?: string // default: the collection's `schemaType`, else 'WebPage'
 }
 ```
 
-schema.org data for a document: `headline` (article types) or `name`, `description`, `image`, `url`, `datePublished` (from `publishedDate`, `publishAt`, or `date`), `dateModified` (`_updatedAt`), and `author`.
+schema.org data for a document: `headline` (article types) or `name`, `description` (the `summaryField`), `image`, `url`, `datePublished` (from `publishedDate`, `publishAt`, or `date`), `dateModified` (`_updatedAt`), and `author` (the `bylineField`).
 
 ### `seoField()`
 

@@ -14,6 +14,9 @@
  * every agent" — the concept doc's agent-native thesis.
  */
 import { z } from 'zod'
+import { getCmsConfig } from './config'
+import type { Permission } from './lib/access'
+import type { CmsSession } from './lib/auth'
 
 export interface OpSchema {
   name: string
@@ -23,7 +26,105 @@ export interface OpSchema {
   kind: 'read' | 'write'
 }
 
+/**
+ * Who may call an operation: anyone (`public`), or sessions holding the
+ * permission. Ops narrow further per collection inside `run`.
+ */
+export type OpAccess = 'public' | Permission
+
+/** What an operation runs with. */
+export interface CmsOpContext {
+  /** The incoming request, when the transport has one. */
+  request?: Request
+  session: CmsSession
+  /**
+   * Who is calling, recorded on staged writes: `human` (admin and Start
+   * server functions), `api` (HTTP), or an agent surface (`content-agent`,
+   * `mcp`, `webmcp`).
+   */
+  actor: string
+}
+
+/**
+ * One CMS operation. Every transport serves it: a TanStack Start server
+ * function, `POST|GET /api/cms/v1/ops/:name`, and the OpenAPI document. Ops
+ * with `agent` are also tools for the content agent, the MCP server, and
+ * WebMCP.
+ */
+// oxlint-disable-next-line no-explicit-any -- the input type is inferred per op
+export interface CmsOpDefinition<TInput = any, TOutput = unknown> {
+  name: string
+  /** GET ops also accept `?input=<json>`; every op accepts a POST body. Default `POST`. */
+  method?: 'GET' | 'POST'
+  access: OpAccess
+  description: string
+  input: z.ZodType<TInput>
+  /** Describes the result in the OpenAPI document. Not checked at runtime. */
+  output?: z.ZodType
+  run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
+  /**
+   * Expose the op as an agent tool. `write` tools should stage their changes
+   * (see `stageWrite`) so they land in the review queue.
+   */
+  agent?: { kind: 'read' | 'write' }
+}
+
+/** Type-safe identity helper for an app-defined operation (`defineCms({ ops })`). */
+export function defineOp<TInput, TOutput>(
+  op: CmsOpDefinition<TInput, TOutput>,
+): CmsOpDefinition<TInput, TOutput> {
+  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(op.name)) {
+    throw new Error(
+      `defineOp: "${op.name}" must start with a letter and use only letters, digits, and _.`,
+    )
+  }
+  return op
+}
+
+/** Operations registered by the app (`defineCms({ ops })`). */
+export function configuredOps(): ReadonlyArray<CmsOpDefinition> {
+  try {
+    return getCmsConfig().ops ?? []
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Every agent tool: the built-in `opSchemas` plus app ops marked `agent`.
+ * Client-safe, so in-page WebMCP registers the same list the server serves.
+ */
+export function agentOpSchemas(): Array<OpSchema> {
+  return [
+    ...opSchemas,
+    ...configuredOps().flatMap((op) =>
+      op.agent
+        ? [
+            {
+              name: op.name,
+              description: op.description,
+              inputSchema: op.input as z.ZodTypeAny,
+              kind: op.agent.kind,
+            },
+          ]
+        : [],
+    ),
+  ]
+}
+
 const docFields = z.record(z.string(), z.unknown())
+
+/** The object form of `where` (validated in full by `queryDocuments`). */
+export const whereInput = z
+  .record(z.string(), z.unknown())
+  .describe(
+    'Field filters. Keys are field names or dotted paths (`seo.title`). A value matches equal; an array matches any; null matches missing; an object applies operators (eq, ne, gt, gte, lt, lte, in, nin, contains, startsWith, exists), e.g. { "rank": { "gte": 3 } }. Group with "and"/"or" (arrays) and "not" (object).',
+  )
+
+export const sortInput = z.object({
+  field: z.string(),
+  dir: z.enum(['asc', 'desc']).optional(),
+})
 
 export const opSchemas: Array<OpSchema> = [
   {
@@ -176,7 +277,7 @@ export const opSchemas: Array<OpSchema> = [
     name: 'search_documents',
     kind: 'read',
     description:
-      'Search and filter documents across one or all collections by text query, locale, and published status.',
+      'Search and filter documents across one or all collections by text query, field filters, locale, and published status.',
     inputSchema: z.object({
       collection: z.string().optional(),
       query: z
@@ -185,10 +286,16 @@ export const opSchemas: Array<OpSchema> = [
         .describe(
           'Case-insensitive search query matching title, id, or content.',
         ),
+      where: whereInput.optional(),
+      sort: sortInput.optional(),
       locale: z.string().optional(),
       publishedOnly: z.boolean().optional(),
       limit: z.number().int().min(1).max(500).optional(),
       offset: z.number().int().min(0).optional(),
+      cursor: z
+        .string()
+        .optional()
+        .describe('`nextCursor` from the previous page of the same query.'),
     }),
   },
 ]

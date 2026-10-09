@@ -8,10 +8,7 @@
  */
 import { blockTypeMap } from '../schema'
 import { canAccessCollection, hasPermission } from './access'
-import {
-  DEFAULT_UNCONFIGURED_SESSION,
-  normalizeSession,
-} from './auth'
+import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from './auth'
 import { getCmsConfig } from '../config'
 import type { Block, BlockType, Field } from '../schema'
 import type { CollectionAction, Permission } from './access'
@@ -350,7 +347,8 @@ function renderGenericFieldHtml(
     case 'array':
     case 'blocks':
     case 'group':
-    case 'json': {
+    case 'json':
+    default: {
       if (value === undefined || value === null || value === '') return ''
       const display = Array.isArray(value)
         ? value.map(String).join(', ')

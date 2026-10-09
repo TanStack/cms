@@ -196,7 +196,7 @@ On first run the store creates a SQLite database at `.data/cms.db`, writes the s
 
 ## 7. Log in
 
-In development there is nothing to log in to. With no `auth` in `defineCms()`, every request is treated as a local admin as long as `NODE_ENV` is not `production`. Open `/content` and start editing.
+In development there is nothing to log in to. With no `auth` in `defineCms()`, every request is treated as a local admin while `NODE_ENV` is `development` (as under `vite dev`). Open `/content` and start editing.
 
 To try the other roles (`viewer`, `author`, `editor`, `admin`) before wiring real auth, add `createMockAuth()`. It renders a persona switcher in the header, backed by a `cms_mock_role` cookie:
 

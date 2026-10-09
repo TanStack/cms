@@ -99,7 +99,10 @@ export interface CmsVirtualRoutesOptions {
   include?: {
     /**
      * Public site routes: `/`, `/p/$id`, `/post/$id`, `/sitemap.xml`,
-     * `/robots.txt`, and a catch-all that follows redirects. Default true.
+     * `/robots.txt`, and a catch-all that follows redirects. `/p/$id` and
+     * `/post/$id` are a starter site for collections named `page` and `post`,
+     * built from `@tanstack/cms-ui-react/site`; replace them via `routes`.
+     * Default true.
      */
     public?: boolean
     /** Admin routes: `/content`, `/edit/$collection/$id`, `/agent`, `/review`, `/settings`. Default true. */
@@ -133,6 +136,12 @@ export interface CmsVirtualRoutesOptions {
    * Additional child routes (e.g. app-specific pages or physical subtrees) to attach to the root route.
    */
   children?: Array<VirtualRouteNode>
+  /**
+   * Plugins whose `routes` (built with `route()` / `physical()`) are attached
+   * after the CMS routes. Only `routes` is read, so pass the same plugin
+   * objects you give `defineCms({ plugins })`.
+   */
+  plugins?: ReadonlyArray<{ name: string; routes?: ReadonlyArray<object> }>
 }
 
 const UI_ROUTES_DIR = fileURLToPath(new URL('./routes', import.meta.url))
@@ -265,9 +274,14 @@ export function cmsVirtualRoutes(
     uiChildren.push(urlPath === null ? index(file) : route(urlPath, file))
   }
 
-  const allChildren = options.children
-    ? [...uiChildren, ...options.children]
-    : uiChildren
+  const pluginChildren = (options.plugins ?? []).flatMap(
+    (p) => (p.routes ?? []) as ReadonlyArray<VirtualRouteNode>,
+  )
+  const allChildren = [
+    ...uiChildren,
+    ...pluginChildren,
+    ...(options.children ?? []),
+  ]
 
   return rootRoute(root, allChildren)
 }

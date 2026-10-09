@@ -1,5 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
-import { collections, getImageField, getTheme } from '@tanstack/cms-core'
+import {
+  collections,
+  getBlocksField,
+  getBylineField,
+  getImageField,
+  getSummaryField,
+  getTheme,
+} from '@tanstack/cms-core'
 import { loadCollectionDocs, loadNavPages } from '../lib/public-data'
 import { MediaImg } from '../lib/media-img'
 import { SiteShell } from '../components/site-shell'
@@ -35,11 +42,16 @@ type Store = Record<string, Record<string, Doc>>
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
-function resolvePostImage(doc: Doc): string {
-  const postCol = collections().post
-  const imgField = postCol ? getImageField(postCol) : undefined
-  if (imgField && str(doc[imgField])) return str(doc[imgField])
-  return str(doc.hero) || str(doc.image) || str(doc.coverImage)
+/** Card fields of the `post` collection, resolved from its field roles. */
+function postCard(doc: Doc) {
+  const col = collections().post
+  const field = (name: string | undefined) => (name ? str(doc[name]) : '')
+  return {
+    title: field(col?.titleField ?? 'title'),
+    image: field(col ? getImageField(col) : undefined),
+    summary: field(col ? getSummaryField(col) : undefined),
+    byline: field(col ? getBylineField(col) : undefined),
+  }
 }
 
 /** Published `page` docs as sidebar/nav entries. */
@@ -121,7 +133,8 @@ function BlogHome({ store }: { store: Store }) {
 }
 
 function FeaturedCard({ id, doc }: { id: string; doc: Doc }) {
-  const hero = resolvePostImage(doc)
+  const card = postCard(doc)
+  const hero = card.image
   return (
     <Link
       to="/post/$id"
@@ -148,10 +161,10 @@ function FeaturedCard({ id, doc }: { id: string; doc: Doc }) {
             fontFamily: 'var(--cms-font-heading)',
           }}
         >
-          {str(doc.title)}
+          {card.title}
         </h2>
-        {str(doc.excerpt) && (
-          <p className="mt-3 text-[var(--cms-muted)]">{str(doc.excerpt)}</p>
+        {card.summary && (
+          <p className="mt-3 text-[var(--cms-muted)]">{card.summary}</p>
         )}
         <span className="mt-4 text-sm font-medium text-[var(--cms-accent)]">
           Read more →
@@ -162,7 +175,8 @@ function FeaturedCard({ id, doc }: { id: string; doc: Doc }) {
 }
 
 function PostCard({ id, doc }: { id: string; doc: Doc }) {
-  const hero = resolvePostImage(doc)
+  const card = postCard(doc)
+  const hero = card.image
   return (
     <Link to="/post/$id" params={{ id }} className="group flex flex-col">
       {hero ? (
@@ -189,11 +203,11 @@ function PostCard({ id, doc }: { id: string; doc: Doc }) {
           fontFamily: 'var(--cms-font-heading)',
         }}
       >
-        {str(doc.title)}
+        {card.title}
       </h3>
-      {str(doc.excerpt) && (
+      {card.summary && (
         <p className="mt-2 line-clamp-2 text-sm text-[var(--cms-muted)]">
-          {str(doc.excerpt)}
+          {card.summary}
         </p>
       )}
     </Link>
@@ -201,10 +215,11 @@ function PostCard({ id, doc }: { id: string; doc: Doc }) {
 }
 
 function Meta({ doc }: { doc: Doc }) {
-  if (!str(doc.author)) return null
+  const { byline } = postCard(doc)
+  if (!byline) return null
   return (
     <div className="text-xs uppercase tracking-wide text-[var(--cms-muted)]">
-      By {str(doc.author)}
+      By {byline}
     </div>
   )
 }
@@ -217,9 +232,7 @@ function DefaultHome({ store }: { store: Store }) {
       <div className="space-y-8">
         {Object.values(collections()).map((collection) => {
           const docs = store[collection.name] ?? {}
-          const hasBlocks =
-            collection.name === 'page' ||
-            collection.fields.some((f) => f.type === 'blocks')
+          const hasBlocks = Boolean(getBlocksField(collection))
           return (
             <section key={collection.name}>
               <h2
@@ -237,13 +250,14 @@ function DefaultHome({ store }: { store: Store }) {
               >
                 {Object.entries(docs)
                   .filter(([, d]) => d.published)
-                  .map(([id, doc]) =>
-                    hasBlocks ? (
-                      <Row key={id} to="/p/$id" id={id} doc={doc} />
-                    ) : (
-                      <Row key={id} to="/post/$id" id={id} doc={doc} />
-                    ),
-                  )}
+                  .map(([id, doc]) => (
+                    <Row
+                      key={id}
+                      to={hasBlocks ? '/p/$id' : '/post/$id'}
+                      id={id}
+                      title={str(doc[collection.titleField])}
+                    />
+                  ))}
                 {Object.keys(docs).length === 0 && (
                   <li className="px-4 py-3 text-sm text-[var(--cms-muted)]">
                     No documents yet.
@@ -261,11 +275,11 @@ function DefaultHome({ store }: { store: Store }) {
 function Row({
   to,
   id,
-  doc,
+  title,
 }: {
   to: '/p/$id' | '/post/$id'
   id: string
-  doc: Doc
+  title: string
 }) {
   return (
     <li>
@@ -274,7 +288,7 @@ function Row({
         params={{ id }}
         className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--cms-accent-soft)]"
       >
-        <span className="flex-1 font-medium">{str(doc.title) || id}</span>
+        <span className="flex-1 font-medium">{title || id}</span>
         <span className="text-[var(--cms-accent)]">→</span>
       </Link>
     </li>

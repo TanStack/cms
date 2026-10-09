@@ -98,7 +98,7 @@ If you replace the CMS `page` or `post` route (`cmsVirtualRoutes({ routes: { pos
 import {
   unstable_InteractivePageContent as InteractivePageContent,
   unstable_InteractivePostContent as InteractivePostContent,
-} from '@tanstack/cms-ui-react'
+} from '@tanstack/cms-ui-react/site'
 import type { Doc } from '@tanstack/cms-core'
 
 export function LandingPage({ id, doc }: { id: string; doc: Doc }) {

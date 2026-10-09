@@ -15,24 +15,30 @@
  *
  * Server-only: imports the store via `@tanstack/cms-core/server`.
  */
-import { chat, maxIterations } from '@tanstack/ai'
 import { z } from 'zod'
 import {
   aiBlocksSchema,
   blockTypeMap,
   blockTypes,
   canAccessCollection,
+  configuredOps,
   emptyDoc,
+  opSchemas,
   getCmsConfig,
   hasPermission,
   normalizeBlocks,
   scalarSchemaFor,
   schemaFor,
+  sortInput,
+  whereInput,
 } from '@tanstack/cms-core'
 import {
+  agentOps,
   approve,
   assertTrustedOrigin,
+  runOp,
   cmsTools,
+  loadTanstackAi,
   commitDocument,
   resolveRedirect,
   discardDraft,
@@ -66,31 +72,42 @@ import {
   runWithSession,
 } from '@tanstack/cms-core/server'
 import { aiCapabilities, requireTextAdapter } from './ai'
-import type { Block, CmsSession, Doc, Permission } from '@tanstack/cms-core'
+import { mediaOps } from './media-ops'
+import {
+  documentOutput,
+  documentSummariesOutput,
+  okOutput,
+  publicDocumentOutput,
+  publishedDocumentsOutput,
+  redirectOutput,
+  writeOutput,
+} from './outputs'
+import type {
+  Block,
+  CmsOpContext,
+  CmsOpDefinition,
+  CmsSession,
+  Doc,
+  OpAccess,
+} from '@tanstack/cms-core'
 
-/** What a transport passes in: the incoming request, when there is one. */
+export type { CmsOpContext, OpAccess }
+
+/** What a transport passes in. */
 export interface CmsContext {
+  /** The incoming request, when there is one. */
   request?: Request
+  /** Recorded on staged writes. Default `human`. */
+  actor?: string
 }
 
-/** What an operation runs with: the transport context plus the resolved session. */
-export interface CmsOpContext extends CmsContext {
-  session: CmsSession
-}
-
-/**
- * Who may call an operation: anyone (`public`), or sessions holding the
- * permission. Ops narrow further per collection inside `run`.
- */
-export type OpAccess = 'public' | Permission
-
-export interface CmsOperation<TInput = unknown, TOutput = unknown> {
+/** A built-in operation: a `CmsOpDefinition` keyed by its name in `ops`. */
+export type CmsOperation<TInput = unknown, TOutput = unknown> = Omit<
+  CmsOpDefinition<TInput, TOutput>,
+  'name' | 'method'
+> & {
   /** Logical method: GET ops accept query params, POST ops a JSON body. */
   method: 'GET' | 'POST'
-  access: OpAccess
-  description: string
-  input: z.ZodType<TInput>
-  run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
 }
 
 const noInput = z.object({}).default({})
@@ -129,11 +146,11 @@ const getPublicDocumentInput = z.object({
 })
 const listPublishedInput = z.object({
   collection: z.string(),
-  sort: z
-    .object({ field: z.string(), dir: z.enum(['asc', 'desc']).optional() })
-    .optional(),
+  where: whereInput.optional(),
+  sort: sortInput.optional(),
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
+  cursor: z.string().optional(),
 })
 const createDocInput = docRef.extend({
   doc: z.record(z.string(), z.unknown()).optional(),
@@ -289,6 +306,7 @@ const _ops = {
     description:
       'Paginated document summaries for one collection, with search and status filters (admin list view).',
     input: listDocumentSummariesInput,
+    output: documentSummariesOutput,
     run: async (
       input: z.infer<typeof listDocumentSummariesInput>,
       ctx: CmsOpContext,
@@ -320,6 +338,7 @@ const _ops = {
     description:
       'One document for editing, overlaying any staged (pending) version (admin).',
     input: docRef,
+    output: documentOutput,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
       const result = await readDocumentWithPending(input.collection, input.id)
@@ -335,6 +354,7 @@ const _ops = {
     access: 'public',
     description: 'Look a path up in the redirects collection.',
     input: z.object({ path: z.string().max(2048) }),
+    output: redirectOutput,
     run: async (input: { path: string }) => resolveRedirect(input.path),
   },
 
@@ -344,6 +364,7 @@ const _ops = {
     description:
       'Resolve a public document by id or slug across collections (drafts visible to content readers only).',
     input: getPublicDocumentInput,
+    output: publicDocumentOutput,
     run: async (
       input: z.infer<typeof getPublicDocumentInput>,
       ctx: CmsOpContext,
@@ -378,6 +399,7 @@ const _ops = {
     description:
       'Paginated documents of one collection for public rendering (drafts included for content readers only).',
     input: listPublishedInput,
+    output: publishedDocumentsOutput,
     run: async (
       input: z.infer<typeof listPublishedInput>,
       ctx: CmsOpContext,
@@ -390,9 +412,12 @@ const _ops = {
       const result = await queryDocuments({
         collection: input.collection,
         publishedOnly: !seeDrafts,
+        where: input.where,
         sort: input.sort,
         limit: input.limit,
         offset: input.offset,
+        cursor: input.cursor,
+        session: ctx.session,
       })
       return {
         items: result.items.map((i) => ({
@@ -400,6 +425,7 @@ const _ops = {
           doc: redactDoc(input.collection, i.doc, ctx.session),
         })),
         total: result.total,
+        ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
       }
     },
   },
@@ -457,6 +483,7 @@ const _ops = {
     description:
       'Save a document (human inline edit). Commits with publish rights; otherwise stages it for review.',
     input: saveDocInput,
+    output: writeOutput,
     run: async (input: z.infer<typeof saveDocInput>, ctx: CmsOpContext) =>
       saveAsHuman(ctx.session, input.collection, input.id, input.doc, {
         expectedRevision: input.expectedRevision,
@@ -470,6 +497,7 @@ const _ops = {
     description:
       'Throw away the unpublished draft of a published document, keeping the live version.',
     input: docRef,
+    output: okOutput,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       const live = await readDocument(input.collection, input.id)
       assertCollectionAccess(ctx.session, input.collection, 'update', live)
@@ -489,6 +517,7 @@ const _ops = {
     access: 'content.write',
     description: 'Create a document.',
     input: createDocInput,
+    output: writeOutput,
     run: async (input: z.infer<typeof createDocInput>, ctx: CmsOpContext) => {
       const collection = getCmsConfig().collections[input.collection]
       if (!collection) {
@@ -520,6 +549,7 @@ const _ops = {
     description:
       'Delete a document. Fails while other documents reference it unless `force`.',
     input: deleteDocInput,
+    output: okOutput,
     run: async (input: z.infer<typeof deleteDocInput>, ctx: CmsOpContext) => {
       assertCollectionAccess(ctx.session, input.collection, 'delete')
       await deleteDocument(input.collection, input.id, {
@@ -621,6 +651,7 @@ const _ops = {
       // Only the scalar fields go through structured output; a page's blocks are
       // edited by the on-page agent. (Also: a blocks schema emits oneOf, which
       // Anthropic structured output rejects.) Merge so blocks are preserved.
+      const { chat } = await loadTanstackAi()
       const proposed = await chat({
         adapter,
         outputSchema: scalarSchemaFor(collection),
@@ -715,9 +746,10 @@ const _ops = {
     input: agentChatInput,
     run: async (input: z.infer<typeof agentChatInput>) => {
       const adapter = await requireTextAdapter('The content agent')
+      const { chat, maxIterations } = await loadTanstackAi()
       const reply = await chat({
         adapter,
-        tools: cmsTools('content-agent'),
+        tools: await cmsTools('content-agent'),
         systemPrompts: [contentAgentSystem()],
         agentLoopStrategy: maxIterations(10),
         messages: input.messages,
@@ -746,6 +778,8 @@ const _ops = {
         throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
       const rawBlocks = doc[blocksFieldName]
       const current = Array.isArray(rawBlocks) ? rawBlocks : []
+
+      const { chat } = await loadTanstackAi()
 
       const result = await chat({
         adapter,
@@ -785,6 +819,8 @@ const _ops = {
           shape[f.name] = z.array(z.string()).describe(f.label)
         else shape[f.name] = z.string().describe(f.label)
       }
+
+      const { chat } = await loadTanstackAi()
 
       const result = await chat({
         adapter,
@@ -829,6 +865,8 @@ const _ops = {
         input.fieldType === 'textarea' ||
         input.fieldName === 'markdown' ||
         input.fieldName === 'body'
+
+      const { chat } = await loadTanstackAi()
 
       const result = await chat({
         adapter,
@@ -909,34 +947,120 @@ const _ops = {
     access: 'settings.manage',
     description: 'Revoke an API key.',
     input: revokeApiKeyInput,
+    output: okOutput,
     run: async (input: z.infer<typeof revokeApiKeyInput>) => ({
       ok: await revokeApiKey(input.id),
     }),
   },
+
+  ...mediaOps,
   // oxlint-disable-next-line no-explicit-any -- registry is intentionally heterogenous; per-op types are preserved via typeof ops
 } satisfies Record<string, CmsOperation<any, any>>
 
+/** The built-in admin, public, and media operations, with their static types. */
 export const ops = _ops
 
 export type CmsOpName = keyof typeof ops
 
+/** A registered operation as every transport sees it. */
+export interface ResolvedOp extends CmsOperation {
+  name: string
+  /** `builtin` admin/media op, built-in `agent` tool, or an `app` op from `defineCms({ ops })`. */
+  source: 'builtin' | 'agent' | 'app'
+  agent?: { kind: 'read' | 'write' }
+}
+
 /**
- * Run an operation the way every transport must: resolve the session,
- * enforce the op's declared access, and bind the session for `runOp`
- * (agents, MCP) underneath. `input` must already match the op's schema.
+ * Every operation the CMS serves, keyed by name: the built-ins, the agent
+ * tools (`list_documents`, `create_document`, …), and the app's own ops.
+ * Throws when an app op reuses a taken name.
+ */
+export function allOps(): Record<string, ResolvedOp> {
+  const out: Record<string, ResolvedOp> = {}
+  for (const [name, op] of Object.entries(_ops)) {
+    out[name] = { ...(op as CmsOperation), name, source: 'builtin' }
+  }
+  for (const op of agentOps()) {
+    if (Object.hasOwn(out, op.name)) {
+      throw new Error(`Duplicate CMS operation name: "${op.name}".`)
+    }
+    out[op.name] = {
+      ...op,
+      method: op.method ?? 'POST',
+      source:
+        op.agent && opSchemas.some((s) => s.name === op.name) ? 'agent' : 'app',
+    }
+  }
+  for (const op of configuredOps()) {
+    if (op.agent) continue
+    if (Object.hasOwn(out, op.name)) {
+      throw new Error(`Duplicate CMS operation name: "${op.name}".`)
+    }
+    out[op.name] = { ...op, method: op.method ?? 'POST', source: 'app' }
+  }
+  return out
+}
+
+/** One operation by name, or `undefined`. */
+export function findOp(name: string): ResolvedOp | undefined {
+  const all = allOps()
+  return Object.hasOwn(all, name) ? all[name] : undefined
+}
+
+async function runResolved(
+  op: ResolvedOp,
+  input: unknown,
+  ctx: CmsContext,
+): Promise<unknown> {
+  assertTrustedOrigin(ctx.request)
+  const session = await resolveSession(ctx.request)
+  if (op.access !== 'public') await requirePermission(op.access, session)
+  if (op.access === 'agent.use') await rateLimit('ai', ctx.request, session)
+  const actor = ctx.actor ?? 'human'
+  return runWithSession(session, () =>
+    op.agent
+      ? runOp(op.name, input, actor)
+      : op.run(input, { request: ctx.request, session, actor }),
+  )
+}
+
+/**
+ * Run a built-in operation the way every transport must: resolve the
+ * session, enforce the op's declared access, and bind the session for
+ * `runOp` (agents, MCP) underneath. `input` must already match the op's
+ * schema.
  */
 export async function invokeOp<N extends CmsOpName>(
   name: N,
   input: z.output<(typeof ops)[N]['input']>,
   ctx: CmsContext = {},
 ): Promise<OpOutput<N>> {
-  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- ops[N] is a union TS can't correlate with OpOutput<N>
-  const op = ops[name] as unknown as CmsOperation<unknown, OpOutput<N>>
-  assertTrustedOrigin(ctx.request)
-  const session = await resolveSession(ctx.request)
-  if (op.access !== 'public') await requirePermission(op.access, session)
-  if (op.access === 'agent.use') await rateLimit('ai', ctx.request, session)
-  return runWithSession(session, () => op.run(input, { ...ctx, session }))
+  const op: ResolvedOp = {
+    ...(ops[name] as CmsOperation),
+    name,
+    source: 'builtin',
+  }
+  return runResolved(op, input, ctx) as Promise<OpOutput<N>>
+}
+
+/**
+ * Run any registered operation by name (built-in, agent tool, or app op),
+ * validating `input` against its schema first.
+ */
+export async function invokeAnyOp(
+  name: string,
+  input: unknown,
+  ctx: CmsContext = {},
+): Promise<unknown> {
+  const op = findOp(name)
+  if (!op) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
+  const parsed = op.input.safeParse(input ?? {})
+  if (!parsed.success) {
+    throw new CmsError('Invalid input.', 'BAD_REQUEST', {
+      issues: parsed.error.issues,
+    })
+  }
+  return runResolved(op, parsed.data, ctx)
 }
 
 export type OpInput<N extends CmsOpName> = z.input<(typeof ops)[N]['input']>

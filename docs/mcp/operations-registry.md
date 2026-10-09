@@ -14,10 +14,11 @@ keywords:
   - http api
 ---
 
-TanStack CMS follows one rule for its API: **define each operation once, then let every transport serve it with the same access checks.** There are two registries:
+TanStack CMS follows one rule for its API: **define each operation once, then let every transport serve it with the same access checks.** Every operation is a `CmsOpDefinition`, and `allOps()` from `@tanstack/cms-api` is the one registry every transport reads. It combines:
 
-1. **The operations registry (`ops`)** in `@tanstack/cms-api`: every operation the admin UI, the HTTP API, and `@tanstack/cms-client` call, each with a declared `access` level.
-2. **The agent tool registry (`opSchemas`)** in `@tanstack/cms-core`: the tools AI agents get (the content agent, the MCP server, and WebMCP). Every write through these tools is staged for human review.
+1. **The built-in operations (`ops`)** in `@tanstack/cms-api`: what the admin UI, the HTTP API, and `@tanstack/cms-client` call, each with a declared `access` level.
+2. **The agent tools (`opSchemas`)** in `@tanstack/cms-core`: the tools AI agents get (the content agent, the MCP server, and WebMCP). Every write through these tools is staged for human review.
+3. **Your operations**, from `defineCms({ ops })` (see [Adding Your Own Operations](#adding-your-own-operations)).
 
 ## The Operations Registry (`ops`)
 
@@ -29,7 +30,11 @@ interface CmsOperation<TInput, TOutput> {
   access: 'public' | Permission // who may call it
   description: string
   input: z.ZodType<TInput> // validated before `run`
-  run: (input: TInput, ctx: { request?: Request; session: CmsSession }) => Promise<TOutput>
+  output?: z.ZodType // describes the result in OpenAPI; not checked at runtime
+  run: (
+    input: TInput,
+    ctx: { request?: Request; session: CmsSession; actor: string },
+  ) => Promise<TOutput>
 }
 ```
 
@@ -63,7 +68,14 @@ interface CmsOperation<TInput, TOutput> {
 | `createApiKey` | POST | `settings.manage` | Create an API key (returned once) |
 | `revokeApiKey` | POST | `settings.manage` | Revoke an API key |
 
-Media upload and AI image generation are served separately (`POST /api/media`, and the `uploadImage` / `aiImage` server functions), with the same permission checks.
+| `listUploadedMedia` | GET | `content.read` | The media library |
+| `getMediaUsage` | GET | `content.read` | Documents that reference a media item |
+| `updateUploadedMedia` | POST | `media.upload` | Edit alt text or filename |
+| `uploadImage` | POST | `media.upload` | Upload an image as a base64 data URL |
+| `deleteUploadedMedia` | POST | `media.delete` | Delete a media item (`force` to ignore references) |
+| `aiImage` | POST | `agent.use` | Generate or edit an image with the image adapter |
+
+Large uploads should use multipart `POST /api/media` instead of `uploadImage`. The [agent tools](#the-agent-tool-registry-opschemas) are in the same registry: `/api/cms/v1/ops/list_documents` works like any other operation, with staged writes attributed to the `api` actor.
 
 ### `invokeOp`
 
@@ -165,13 +177,13 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 Two server-side pieces in `@tanstack/cms-core/server` attach behavior:
 
 - **`runOp(name, input, actor)`** executes a tool. When a session is bound (every transport binds one), it requires `content.read` for read tools and `content.write` for write tools, checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
-- **`cmsTools(actor)`** wraps every `opSchemas` entry as a `@tanstack/ai` server tool bound to an actor.
+- **`cmsTools(actor)`** wraps every agent tool (`agentOpSchemas()`: `opSchemas` plus your ops marked `agent`) as a `@tanstack/ai` server tool bound to an actor.
 
 | Surface | How it uses the tools | Actor |
 | --- | --- | --- |
-| Content agent (`/agent`) | `chat({ tools: cmsTools('content-agent') })` | `content-agent` |
-| HTTP MCP server (`/api/mcp`) | `createMCPServer({ tools: cmsTools('mcp') })` | `mcp` |
-| WebMCP (`unstable_WebMcpBadge`) | Registers each `opSchemas` entry in the browser; calls `POST /api/cms`, which runs `runOp(name, input, 'webmcp')` | `webmcp` |
+| Content agent (`/agent`) | `chat({ tools: await cmsTools('content-agent') })` | `content-agent` |
+| HTTP MCP server (`/api/mcp`) | `createMCPServer({ tools: await cmsTools('mcp') })` | `mcp` |
+| WebMCP (`unstable_WebMcpBadge`) | Registers each `agentOpSchemas()` entry in the browser; calls `POST /api/cms`, which runs `runOp(name, input, 'webmcp')` | `webmcp` |
 
 You can hand the same tools to your own agent:
 
@@ -183,7 +195,7 @@ const session = await resolveSession(request)
 const reply = await runWithSession(session, () =>
   chat({
     adapter,
-    tools: cmsTools('my-agent'),
+    tools: await cmsTools('my-agent'),
     messages,
     stream: false,
   }),
@@ -192,9 +204,37 @@ const reply = await runWithSession(session, () =>
 
 Bind a session with `runWithSession` so the tools enforce that user's permissions. Without a bound session, `runOp` skips the permission and redaction checks (writes are still staged).
 
-## Adding Your Own Endpoints
+## Adding Your Own Operations
 
-The `ops` and `opSchemas` registries are part of the CMS packages and are not extended at runtime. For app-specific endpoints, write a normal TanStack Start server route or server function and reuse the guards from `@tanstack/cms-core/server` (`requirePermission`, `assertCollectionAccess`, `redactDoc`) and the store functions (`queryDocuments`, `readDocument`, `stageWrite`). For app-specific agent tools, pass your own `toolDefinition()` tools alongside `cmsTools(actor)` to `chat()`.
+Define an operation with `defineOp()` and register it with `defineCms({ ops })`. It joins the same registry as the built-ins: `allOps()` from `@tanstack/cms-api` lists all of them, so your op is served at `/api/cms/v1/ops/<name>`, listed in the OpenAPI document and the `/api/cms/v1` catalog, and callable from Start with `callOp` and from `@tanstack/cms-client` with `cms.call(name, input)`. Mark it `agent` to make it a tool for the content agent, the MCP server, and WebMCP as well:
+
+```ts
+import { z } from 'zod'
+import { defineCms, defineOp } from '@tanstack/cms-core'
+import { stageWrite } from '@tanstack/cms-core/server'
+
+const suggestTitle = defineOp({
+  name: 'suggest_title',
+  access: 'content.write',
+  description: 'Propose a new title for a post. Staged for review.',
+  input: z.object({ id: z.string(), title: z.string() }),
+  agent: { kind: 'write' },
+  run: async (input, { actor }) => {
+    const pending = await stageWrite({
+      collection: 'post',
+      docId: input.id,
+      type: 'update',
+      doc: { title: input.title },
+      actor,
+    })
+    return { pendingId: pending.id }
+  },
+})
+
+export const cms = defineCms({ ops: [suggestTitle], collections, blockTypes })
+```
+
+Every transport enforces `access` before `run`, validates the input with `input`, and passes `{ request, session, actor }`. For agent ops, collection `access` rules apply to any `collection` field in the input, the same as the built-in tools. Names must be unique across the registry; a clash with a built-in throws when the registry is first read. Because `cms.config.ts` is also bundled for the browser, import server-only modules inside `run` with `import()`.
 
 ## Next Steps
 

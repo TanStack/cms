@@ -31,8 +31,13 @@
  * The individual `handle*` functions are also exported so TanStack Start
  * route files (in `@tanstack/cms-ui-react`) can delegate to them.
  */
-import { getCmsConfig, opSchemas, runWithCmsConfig } from '@tanstack/cms-core'
-import type { CmsConfig } from '@tanstack/cms-core'
+import {
+  agentOpSchemas,
+  canAccessCollection,
+  getCmsConfig,
+  runWithCmsConfig,
+} from '@tanstack/cms-core'
+import type { CmsConfig, CmsSession } from '@tanstack/cms-core'
 import {
   buildRobots,
   buildSitemap,
@@ -45,7 +50,9 @@ import {
   statusForCode,
   mediaResponseHeaders,
   readMedia,
+  assertCollectionAccess,
   assertTrustedOrigin,
+  clientKey,
   rateLimit,
   requirePermission,
   resolveSession,
@@ -53,18 +60,19 @@ import {
   runWithSession,
   saveMedia,
   snapWidth,
-  subscribeCmsEvents,
+  onCmsEvent,
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
 import type {
   CmsErrorCode,
   ImageFormat,
   ImageTransform,
+  CmsEvent,
 } from '@tanstack/cms-core/server'
 import { cmsMcp } from './mcp'
-import { invokeOp, ops } from './ops'
+import { allOps, findOp, invokeAnyOp } from './ops'
 import { CMS_API_BASE, CMS_API_VERSION, buildOpenApiDocument } from './openapi'
-import type { CmsOpName } from './ops'
+import type { ResolvedOp } from './ops'
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -136,9 +144,12 @@ export async function handleOpApi(
   request: Request,
   name: string,
 ): Promise<Response> {
-  const op = Object.hasOwn(ops, name)
-    ? (ops as Record<string, (typeof ops)[CmsOpName]>)[name]
-    : undefined
+  let op: ResolvedOp | undefined
+  try {
+    op = findOp(name)
+  } catch (e) {
+    return opError(e)
+  }
   if (!op) return errorJson('NOT_FOUND', `Unknown operation: ${name}`)
   const isGetQuery = request.method === 'GET' && op.method === 'GET'
   if (request.method !== 'POST' && !isGetQuery) {
@@ -169,8 +180,9 @@ export async function handleOpApi(
   const parsed = op.input.safeParse(raw ?? {})
   if (!parsed.success) return invalidInput(parsed.error)
   try {
-    const result = await invokeOp(name as CmsOpName, parsed.data as never, {
+    const result = await invokeAnyOp(name, parsed.data, {
       request,
+      actor: 'api',
     })
     return json({ result })
   } catch (e) {
@@ -186,9 +198,10 @@ export async function handleOpApi(
 export async function handleCmsApi(request: Request): Promise<Response> {
   if (request.method === 'GET') {
     return json({
-      ops: opSchemas.map((o) => ({
+      ops: agentOpSchemas().map((o) => ({
         name: o.name,
         description: o.description,
+        kind: o.kind,
       })),
     })
   }
@@ -201,7 +214,7 @@ export async function handleCmsApi(request: Request): Promise<Response> {
   } catch (e) {
     return opError(e)
   }
-  const op = opSchemas.find((o) => o.name === body.op)
+  const op = agentOpSchemas().find((o) => o.name === body.op)
   if (!op) return errorJson('BAD_REQUEST', `Unknown op: ${String(body.op)}`)
   const parsed = op.inputSchema.safeParse(body.input ?? {})
   if (!parsed.success) return invalidInput(parsed.error)
@@ -236,9 +249,13 @@ export async function handleMcpApi(request: Request): Promise<Response> {
     )
   }
   const session = access.session
-  return session
-    ? runWithSession(session, () => cmsMcp.fetch(request))
-    : cmsMcp.fetch(request)
+  try {
+    return await (session
+      ? runWithSession(session, () => cmsMcp.fetch(request))
+      : cmsMcp.fetch(request))
+  } catch (e) {
+    return opError(e)
+  }
 }
 
 const IMAGE_FORMATS = new Set<ImageFormat>(['webp', 'avif', 'png', 'jpeg'])
@@ -365,16 +382,86 @@ export interface CmsApiHandlerOptions {
   config?: CmsConfig
 }
 
+const openStreams = new WeakMap<
+  CmsConfig,
+  { total: number; perClient: Map<string, number> }
+>()
+
+/** Reserve a stream slot for `client`; returns the release function. */
+function reserveStream(config: CmsConfig, client: string): () => void {
+  let counts = openStreams.get(config)
+  if (!counts) {
+    counts = { total: 0, perClient: new Map() }
+    openStreams.set(config, counts)
+  }
+  const max = config.security?.eventStreams?.max ?? 1000
+  const perClient = config.security?.eventStreams?.perClient ?? 10
+  const mine = counts.perClient.get(client) ?? 0
+  if (counts.total >= max || mine >= perClient) {
+    throw new CmsError(
+      'Too many open event streams. Close one and try again.',
+      'RATE_LIMITED',
+      { bucket: 'events', limit: counts.total >= max ? max : perClient },
+    )
+  }
+  counts.total++
+  counts.perClient.set(client, mine + 1)
+  const c = counts
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    c.total--
+    const left = (c.perClient.get(client) ?? 1) - 1
+    if (left > 0) c.perClient.set(client, left)
+    else c.perClient.delete(client)
+  }
+}
+
+function canSeeEvent(session: CmsSession, payload: CmsEvent): boolean {
+  const collection = getCmsConfig().collections[payload.collection]
+  if (!collection) return false
+  try {
+    return canAccessCollection(session, collection, 'read', payload.doc ?? null)
+  } catch {
+    return false
+  }
+}
+
 /**
  * `GET /api/cms/v1/events` — Server-Sent Events stream of CMS content
  * lifecycle changes (`publish`, `unpublish`, `delete`, `change`).
- * Supports `?collection=<name>` filtering.
+ * Supports `?collection=<name>` filtering. Requires `content.read`; events
+ * are limited to collections (and documents) the session may read, and open
+ * streams are capped (`security.eventStreams`).
  */
-export function handleEventsApi(request: Request): Response {
+export async function handleEventsApi(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const collectionFilter = url.searchParams.get('collection')
+  let session: CmsSession
+  let release: () => void
+  try {
+    session = await requirePermission('content.read', request)
+    if (collectionFilter) {
+      if (!getCmsConfig().collections[collectionFilter]) {
+        throw new CmsError(
+          `Unknown collection: ${collectionFilter}`,
+          'NOT_FOUND',
+        )
+      }
+      assertCollectionAccess(session, collectionFilter, 'read')
+    }
+    release = reserveStream(getCmsConfig(), clientKey(request, session))
+  } catch (e) {
+    return opError(e)
+  }
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
+  const stop = () => {
+    unsubscribe?.()
+    unsubscribe = null
+    release()
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -383,8 +470,9 @@ export function handleEventsApi(request: Request): Response {
           `event: connected\ndata: ${JSON.stringify({ ok: true, collection: collectionFilter })}\n\n`,
         ),
       )
-      unsubscribe = subscribeCmsEvents((payload) => {
+      unsubscribe = onCmsEvent((payload) => {
         if (collectionFilter && payload.collection !== collectionFilter) return
+        if (!canSeeEvent(session, payload)) return
         const msg = JSON.stringify({
           event: payload.event,
           collection: payload.collection,
@@ -394,16 +482,14 @@ export function handleEventsApi(request: Request): Response {
         try {
           controller.enqueue(encoder.encode(`data: ${msg}\n\n`))
         } catch {
-          unsubscribe?.()
-          unsubscribe = null
+          stop()
         }
       })
 
       request.signal.addEventListener(
         'abort',
         () => {
-          unsubscribe?.()
-          unsubscribe = null
+          stop()
           try {
             controller.close()
           } catch {
@@ -414,8 +500,7 @@ export function handleEventsApi(request: Request): Response {
       )
     },
     cancel() {
-      unsubscribe?.()
-      unsubscribe = null
+      stop()
     },
   })
 
@@ -534,13 +619,13 @@ async function handleVersionedApi(
   if ((rest === '' || rest === '/') && request.method === 'GET') {
     return json({
       version: CMS_API_VERSION,
-      ops: (
-        Object.entries(ops) as Array<[string, (typeof ops)[CmsOpName]]>
-      ).map(([name, op]) => ({
-        name,
+      ops: Object.values(allOps()).map((op) => ({
+        name: op.name,
         description: op.description,
         method: op.method,
         access: op.access,
+        source: op.source,
+        ...(op.agent ? { agent: op.agent } : {}),
       })),
     })
   }

@@ -46,14 +46,11 @@ export {
   deliverWebhook,
   flushWebhooks,
   signWebhook,
-  subscribeCmsEvents,
   verifyWebhookSignature,
 } from './server/webhooks'
-export type {
-  CmsEventListener,
-  WebhookDelivery,
-  WebhookPayload,
-} from './server/webhooks'
+export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
+export { onCmsEvent } from './server/events'
+export type { CmsEvent, CmsEventListener, CmsEventName } from './server/events'
 export {
   CMS_EXPORT_FORMAT,
   CMS_EXPORT_VERSION,
@@ -75,8 +72,19 @@ export type {
   ImportResult,
   StorageStatus,
 } from './server/transfer'
-export { runOp } from './server/cms-ops'
+export {
+  contentMigrationStatus,
+  latestContentVersion,
+  migrateContent,
+} from './server/content-migrations'
+export type {
+  ContentMigrationResult,
+  ContentMigrationStatus,
+  MigrateContentOptions,
+} from './server/content-migrations'
+export { agentOps, runOp } from './server/cms-ops'
 export { cmsTools } from './server/cms-tools'
+export { isMissingModule, loadTanstackAi, missingPeer } from './server/optional'
 export {
   resolveSession,
   runWithSession,

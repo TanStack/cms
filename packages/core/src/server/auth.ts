@@ -5,8 +5,8 @@
  * 1. a CMS API key (`Authorization: Bearer tscms_…` or `x-cms-api-key`),
  *    stored hashed and optionally scoped to collections;
  * 2. the app's `defineCms({ auth })` provider;
- * 3. with no provider: a local admin outside production (or with
- *    `defineCms({ dev: true })`), otherwise nobody.
+ * 3. with no provider: a local admin when `NODE_ENV` is `development` or
+ *    `test` (or with `defineCms({ dev: true })`), otherwise nobody.
  *
  * Every transport resolves the session once and enforces the operation's
  * declared permission. The session is also bound to the async context
@@ -48,20 +48,34 @@ registerAsyncConfigStorage({
 const sessionContext = new AsyncLocalStorage<CmsSession>()
 const sessionCache = new WeakMap<Request, Promise<CmsSession>>()
 let warnedInsecure = false
+let warnedDev = false
 
-/** Whether an app without `auth` runs as a local admin. */
+/**
+ * Whether an app without `auth` runs as a local admin: `defineCms({ dev })`
+ * when set, else only when `NODE_ENV` says development or test. An unset
+ * `NODE_ENV` (a production server started without it) is not development.
+ */
 export function isDevAuth(): boolean {
   const config = getCmsConfig()
   if (config.dev !== undefined) return config.dev
-  return process.env.NODE_ENV !== 'production'
+  const env = process.env.NODE_ENV
+  return env === 'development' || env === 'test'
 }
 
 function unconfiguredSession(): CmsSession {
-  if (isDevAuth()) return DEFAULT_UNCONFIGURED_SESSION
+  if (isDevAuth()) {
+    if (!warnedDev && process.env.NODE_ENV !== 'test') {
+      warnedDev = true
+      console.warn(
+        '[tanstack-cms] No `auth` configured: every request is a local admin (development mode).',
+      )
+    }
+    return DEFAULT_UNCONFIGURED_SESSION
+  }
   if (!warnedInsecure) {
     warnedInsecure = true
     console.warn(
-      '[tanstack-cms] No `auth` configured in production: admin access is disabled. ' +
+      '[tanstack-cms] No `auth` configured outside development: admin access is disabled. ' +
         'Pass defineCms({ auth }) (or `dev: true` for a demo).',
     )
   }
@@ -301,8 +315,9 @@ const OPEN_MCP_SESSION: CmsSession = {
 
 /**
  * Authorize an `/api/mcp` request. Allowed: a CMS API key or a session with
- * `agent.use`; the legacy shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acts as an
- * admin); or anyone when `mcp.requireAuth` is explicitly `false`.
+ * `agent.use`; the shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acting as
+ * `mcp.apiKeyRole`, default `author`); or anyone when `mcp.requireAuth` is
+ * explicitly `false`.
  */
 export async function verifyMcpAccess(
   request: Request,
@@ -319,17 +334,20 @@ export async function verifyMcpAccess(
       if (!safeEqual(presented, sharedKey)) await rateLimit('auth', request)
     }
     if (presented && safeEqual(presented, sharedKey)) {
-      return {
-        allowed: true,
-        session: {
-          ...DEFAULT_UNCONFIGURED_SESSION,
-          user: {
-            id: 'mcp:shared-key',
-            name: 'MCP (shared key)',
-            role: 'admin',
-          },
-        },
+      const role = mcpCfg?.apiKeyRole ?? 'author'
+      const session = normalizeSession({
+        isAuthenticated: true,
+        isAdmin: role === 'admin',
+        role,
+        user: { id: 'mcp:shared-key', name: 'MCP (shared key)', role },
+      })
+      if (!hasPermission(session, 'agent.use')) {
+        return {
+          allowed: false,
+          reason: `Forbidden: the shared MCP key's role "${role}" lacks agent.use.`,
+        }
       }
+      return { allowed: true, session }
     }
   }
   const session = await resolveSession(request)

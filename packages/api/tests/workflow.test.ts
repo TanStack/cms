@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   commitDocument,
-  lifecycle,
+  onCmsEvent,
   runScheduledPublishing,
   readDocument,
 } from '@tanstack/cms-core/server'
@@ -160,8 +160,8 @@ describe('scheduled unpublish', () => {
       unpublishAt: '2999-01-01T00:00:00.000Z',
     })
     const events: Array<string> = []
-    const off = lifecycle.on((event, e) => {
-      if (event === 'unpublish') events.push(e.id)
+    const off = onCmsEvent((e) => {
+      if (e.event === 'unpublish') events.push(e.id)
     })
     await runScheduledPublishing()
     off()

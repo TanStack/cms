@@ -4,14 +4,17 @@
  * MCP server). `cmsTools(actor)` bakes the actor into each handler so the
  * review queue can attribute staged writes to the surface that proposed them.
  *
+ * `@tanstack/ai` is an optional peer, loaded on first call.
+ *
  * Server-only.
  */
-import { toolDefinition } from '@tanstack/ai'
-import { opSchemas } from '../ops'
+import { agentOpSchemas } from '../ops'
 import { runOp } from './cms-ops'
+import { loadTanstackAi } from './optional'
 
-export function cmsTools(actor: string) {
-  return opSchemas.map((op) =>
+export async function cmsTools(actor: string) {
+  const { toolDefinition } = await loadTanstackAi()
+  return agentOpSchemas().map((op) =>
     toolDefinition({
       name: op.name,
       description: op.description,

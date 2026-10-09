@@ -2,7 +2,7 @@
   "name": "payload-after",
   "private": true,
   "type": "module",
-  "description": "Result of the Payload \u2192 TanStack CMS migration. A thin @tanstack/cms-core consumer.",
+  "description": "Result of the Payload → TanStack CMS migration. A thin @tanstack/cms-core consumer.",
   "scripts": {
     "dev": "vite dev --port 3011",
     "build": "vite build",
@@ -13,9 +13,12 @@
     "migrate:data": "node scripts/migrate-from-payload.mjs"
   },
   "dependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/ai": "^0.64.0",
     "@tanstack/ai-anthropic": "^0.19.4",
     "@tanstack/ai-gemini": "^0.34.2",
+    "@tanstack/ai-mcp": "^0.7.0",
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/react-router": "^1.158.4",

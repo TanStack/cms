@@ -22,11 +22,14 @@ keywords:
 pnpm add @tanstack/cms-ui-react @tanstack/cms-api @tanstack/cms-core
 ```
 
-Peer dependencies: `react` and `react-dom` 19, `@tanstack/react-router`, `@tanstack/router-core`, `@tanstack/react-start`, and `tailwindcss` 4.
+Peer dependencies: `react` and `react-dom` 19, `@tanstack/react-router`, `@tanstack/router-core`, `@tanstack/react-start`, and `tailwindcss` 4. Optional peers:
+- `@tanstack/ai` for AI features, and `@tanstack/ai-mcp` for `/api/mcp`. These are passed through to `@tanstack/cms-api`.
+- `@modelcontextprotocol/sdk` and `@mcp-b/transports` for the WebMCP badge, which stays hidden without them.
 
 | Import | Contents |
 | --- | --- |
-| `@tanstack/cms-ui-react` | Components, auth bindings, admin i18n, experimental on-page editing. |
+| `@tanstack/cms-ui-react` | Auth bindings, `AdminShell`, `MarkdownEditor`, `MediaImg`, admin i18n, `WebMcpBadge`. |
+| `@tanstack/cms-ui-react/site` | Public-site building blocks: `SiteShell`, `DocsLayout`, `BlocksView`/`BlockView`, and the experimental on-page editor. |
 | [`@tanstack/cms-ui-react/virtual-routes`](#tanstackcms-ui-reactvirtual-routes) | `cmsVirtualRoutes()`. |
 | [`@tanstack/cms-ui-react/vite`](#tanstackcms-ui-reactvite) | `tanstackCms()` Vite plugin. |
 | [`@tanstack/cms-ui-react/styles.css`](#tanstackcms-ui-reactstylescss) | Tailwind entry with the theme token fallbacks. |
@@ -64,7 +67,7 @@ interface BlockViewProps {
 Renders a single block.
 
 ```tsx validate=type
-import { BlocksView } from '@tanstack/cms-ui-react'
+import { BlocksView } from '@tanstack/cms-ui-react/site'
 import type { Block } from '@tanstack/cms-core'
 
 export function PageBody({ blocks }: { blocks: Array<Block> }) {
@@ -299,14 +302,14 @@ Browse `defaultAdminMessages` for the full list of ids.
 
 ## Experimental exports
 
-These are exported with an `unstable_` prefix and **may change in a minor release**.
+These are exported with an `unstable_` prefix and **may change in a minor release**. The on-page editor comes from `@tanstack/cms-ui-react/site`, and `unstable_WebMcpBadge` from the package root.
 
 | Export | Description |
 | --- | --- |
 | `unstable_InteractivePageContent` | `({ id, doc, collection? = 'page' })`. Renders a page's blocks with on-page editing for sessions with `content.write`: hold Ctrl or Option and click a title or block to edit inline, reorder, add, or remove blocks, or ask AI to edit the selection or the whole page. Reads and writes the collection's blocks field (`blocksField`, or its first `blocks` field). |
-| `unstable_InteractivePostContent` | `({ id, doc })`. The same for posts: title, author, excerpt, hero image, and body. |
+| `unstable_InteractivePostContent` | `({ id, doc, collection? = 'post' })`. The same for flat documents. It edits the title (`titleField`), byline (`bylineField`, or a text field named `author`), summary (`summaryField`, or `excerpt`/`description`), featured image (`imageField`, or the first `image` field), and body (`bodyField`, or the first `markdown`, then `richtext`, field). |
 | `unstable_SelectedPageObject` | `{ kind: 'title' } \| { kind: 'block'; index; focusField? } \| null` |
-| `unstable_SelectedPostObject` | `{ kind: 'field'; field: 'title' \| 'author' \| 'excerpt' \| 'hero' \| 'body' } \| null` |
+| `unstable_SelectedPostObject` | `{ kind: 'field'; field: string } \| null` |
 | `unstable_WebMcpBadge` | Exposes the agent tools to in-browser agents through WebMCP (MCP-B), for sessions with `agent.use`. Tool calls go to `POST /api/cms` and their writes are staged for review. The package root route renders it. |
 
 Visitors without edit rights see the plain rendered content.

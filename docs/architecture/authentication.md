@@ -74,8 +74,8 @@ The resulting `CmsSession` carries `isAuthenticated`, `isAdmin`, `user`, `role`,
 
 When `defineCms()` has no `auth`:
 
-- **Outside production** (`NODE_ENV !== 'production'`), every request is a local admin, so examples and fresh projects work immediately.
-- **In production**, admin access is disabled: every request is unauthenticated and the server logs a one-time warning. Public pages still render published content.
+- **In development** (`NODE_ENV` is `development`, as under `vite dev`, or `test`), every request is a local admin, so examples and fresh projects work immediately. The server logs this once.
+- **Anywhere else**, admin access is disabled: every request is unauthenticated and the server logs a one-time warning. Public pages still render published content. That includes a server started without `NODE_ENV`, so forgetting to set it fails closed.
 
 `dev` overrides the `NODE_ENV` check in either direction:
 

@@ -6,8 +6,10 @@
  * through `invokeOp`, which resolves the session from the incoming request and
  * enforces the op's declared access.
  *
- * (Each server function must be a top-level `createServerFn` call for the
- * Start compiler, so they're spelled out rather than generated.)
+ * Each server function must be a top-level `createServerFn` call for the
+ * Start compiler, so they're spelled out rather than generated; a test keeps
+ * this list in sync with `ops`. Agent tools and app ops are reached through
+ * `callOp`.
  *
  * ```ts
  * import { listDocumentSummaries, saveDoc } from '@tanstack/cms-api/start'
@@ -15,7 +17,9 @@
  */
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { invokeOp, ops } from './ops'
+import { z } from 'zod'
+import { invokeAnyOp, invokeOp, ops } from './ops'
+import type { JsonValue } from '@tanstack/cms-core'
 
 const req = () => ({ request: getRequest() })
 
@@ -119,14 +123,41 @@ export const revokeApiKey = createServerFn({ method: 'POST' })
   .validator(ops.revokeApiKey.input)
   .handler(({ data }) => invokeOp('revokeApiKey', data, req()))
 
-export {
-  aiImage,
-  deleteUploadedMedia,
-  getMediaUsage,
-  listUploadedMedia,
-  updateUploadedMedia,
-  uploadImage,
-} from './images'
+export const listUploadedMedia = createServerFn({ method: 'GET' })
+  .validator(ops.listUploadedMedia.input)
+  .handler(({ data }) => invokeOp('listUploadedMedia', data, req()))
+
+export const getMediaUsage = createServerFn({ method: 'GET' })
+  .validator(ops.getMediaUsage.input)
+  .handler(({ data }) => invokeOp('getMediaUsage', data, req()))
+
+export const updateUploadedMedia = createServerFn({ method: 'POST' })
+  .validator(ops.updateUploadedMedia.input)
+  .handler(({ data }) => invokeOp('updateUploadedMedia', data, req()))
+
+export const deleteUploadedMedia = createServerFn({ method: 'POST' })
+  .validator(ops.deleteUploadedMedia.input)
+  .handler(({ data }) => invokeOp('deleteUploadedMedia', data, req()))
+
+export const uploadImage = createServerFn({ method: 'POST' })
+  .validator(ops.uploadImage.input)
+  .handler(({ data }) => invokeOp('uploadImage', data, req()))
+
+export const aiImage = createServerFn({ method: 'POST' })
+  .validator(ops.aiImage.input)
+  .handler(({ data }) => invokeOp('aiImage', data, req()))
+
+/**
+ * Run any operation by name, including agent tools and the app's own ops
+ * (`defineCms({ ops })`). The input is validated against the op's schema on
+ * the server; the result is untyped.
+ */
+export const callOp = createServerFn({ method: 'POST' })
+  .validator(z.object({ name: z.string(), input: z.unknown().optional() }))
+  .handler(
+    ({ data }) =>
+      invokeAnyOp(data.name, data.input, req()) as Promise<JsonValue>,
+  )
 
 // Runtime helpers (`ops`, `invokeOp`, …) come from `@tanstack/cms-api`. This
 // module is imported by client code, so it must not re-export the server graph.

@@ -4,8 +4,7 @@
  */
 import { CMS_ERROR_CODES } from '@tanstack/cms-core'
 import { z } from 'zod'
-import { ops } from './ops'
-import type { CmsOpName } from './ops'
+import { allOps } from './ops'
 
 /** Version segment of the HTTP API. Bumped only for breaking changes. */
 export const CMS_API_VERSION = 'v1'
@@ -21,13 +20,50 @@ export interface OpenApiOptions {
 
 type JsonSchema = Record<string, unknown>
 
-function inputSchema(schema: z.ZodType): JsonSchema {
+function jsonSchema(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
   const out = z.toJSONSchema(schema, {
-    io: 'input',
+    io,
     unrepresentable: 'any',
   }) as JsonSchema
   delete out.$schema
   return out
+}
+
+const resultEnvelope = (result: JsonSchema = {}) => ({
+  type: 'object',
+  properties: { result },
+  required: ['result'],
+})
+
+const json = (schema: JsonSchema) => ({
+  content: { 'application/json': { schema } },
+})
+
+const MEDIA_ITEM: JsonSchema = {
+  type: 'object',
+  required: [
+    'id',
+    'key',
+    'filename',
+    'ext',
+    'mime',
+    'sizeBytes',
+    'createdAt',
+    'url',
+  ],
+  properties: {
+    id: { type: 'string' },
+    key: { type: 'string' },
+    filename: { type: 'string' },
+    ext: { type: 'string' },
+    mime: { type: 'string' },
+    sizeBytes: { type: 'number' },
+    width: { type: 'number' },
+    height: { type: 'number' },
+    alt: { type: 'string' },
+    createdAt: { type: 'string' },
+    url: { type: 'string' },
+  },
 }
 
 const errorResponse = (description: string) => ({
@@ -41,29 +77,27 @@ export function buildOpenApiDocument(
   options: OpenApiOptions = {},
 ): Record<string, unknown> {
   const paths: Record<string, unknown> = {}
-  for (const [name, op] of Object.entries(ops) as Array<
-    [CmsOpName, (typeof ops)[CmsOpName]]
-  >) {
-    const schema = inputSchema(op.input as z.ZodType)
+  for (const op of Object.values(allOps())) {
+    const name = op.name
+    const schema = jsonSchema(op.input as z.ZodType, 'input')
     const isPublic = op.access === 'public'
     const common = {
       operationId: name,
       summary: op.description,
-      tags: [isPublic ? 'public' : op.access.split('.')[0]],
+      tags: [
+        op.agent ? 'agent' : isPublic ? 'public' : op.access.split('.')[0],
+      ],
       'x-cms-access': op.access,
+      'x-cms-source': op.source,
       ...(isPublic ? { security: [] } : {}),
       responses: {
         '200': {
           description: 'Operation result.',
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                properties: { result: {} },
-                required: ['result'],
-              },
-            },
-          },
+          ...json(
+            resultEnvelope(
+              op.output ? jsonSchema(op.output, 'output') : undefined,
+            ),
+          ),
         },
         '400': errorResponse('Invalid input (`BAD_REQUEST`).'),
         ...(isPublic
@@ -102,6 +136,7 @@ export function buildOpenApiDocument(
     }
     paths[`${CMS_API_BASE}/ops/${name}`] = item
   }
+  Object.assign(paths, endpointPaths())
 
   return {
     openapi: '3.1.0',
@@ -145,6 +180,222 @@ export function buildOpenApiDocument(
                 details: {},
               },
             },
+          },
+        },
+      },
+    },
+  }
+}
+
+const unauthorized = {
+  '401': errorResponse('No session or API key (`UNAUTHORIZED`).'),
+  '403': errorResponse('Missing permission (`FORBIDDEN`).'),
+}
+
+/** The endpoints that aren't operations. */
+function endpointPaths(): Record<string, unknown> {
+  return {
+    [CMS_API_BASE]: {
+      get: {
+        operationId: 'listOperations',
+        summary: 'The API version and every operation with its access.',
+        tags: ['meta'],
+        security: [],
+        responses: {
+          '200': {
+            description: 'Operation index.',
+            ...json({ type: 'object' }),
+          },
+        },
+      },
+    },
+    [`${CMS_API_BASE}/openapi.json`]: {
+      get: {
+        operationId: 'openApiDocument',
+        summary: 'This document.',
+        tags: ['meta'],
+        security: [],
+        responses: {
+          '200': {
+            description: 'OpenAPI 3.1 document.',
+            ...json({ type: 'object' }),
+          },
+        },
+      },
+    },
+    [`${CMS_API_BASE}/events`]: {
+      get: {
+        operationId: 'contentEvents',
+        summary:
+          'Server-Sent Events stream of content changes the session may read. Requires `content.read`; open streams are capped per client.',
+        tags: ['content'],
+        'x-cms-access': 'content.read',
+        parameters: [
+          {
+            name: 'collection',
+            in: 'query',
+            required: false,
+            schema: { type: 'string' },
+            description: 'Only events for this collection.',
+          },
+        ],
+        responses: {
+          '200': {
+            description:
+              'An `event: connected` frame, then one `data:` frame per change: `{ event, collection, id, at }`.',
+            content: {
+              'text/event-stream': {
+                schema: {
+                  type: 'object',
+                  required: ['event', 'collection', 'id', 'at'],
+                  properties: {
+                    event: {
+                      type: 'string',
+                      enum: ['publish', 'unpublish', 'delete', 'change'],
+                    },
+                    collection: { type: 'string' },
+                    id: { type: 'string' },
+                    at: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+            },
+          },
+          ...unauthorized,
+          '404': errorResponse('Unknown collection (`NOT_FOUND`).'),
+          '429': errorResponse('Too many open streams (`RATE_LIMITED`).'),
+        },
+      },
+    },
+    '/api/media': {
+      post: {
+        operationId: 'uploadMedia',
+        summary:
+          'Upload a file: multipart with a `file` field (and optional `alt`), or the raw bytes with `?filename=&alt=`.',
+        tags: ['media'],
+        'x-cms-access': 'media.upload',
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['file'],
+                properties: {
+                  file: { type: 'string', format: 'binary' },
+                  alt: { type: 'string' },
+                },
+              },
+            },
+            'application/octet-stream': {
+              schema: { type: 'string', format: 'binary' },
+            },
+          },
+        },
+        responses: {
+          '201': {
+            description: 'The stored media item.',
+            ...json(resultEnvelope(MEDIA_ITEM)),
+          },
+          ...unauthorized,
+          '413': errorResponse(
+            'Over `uploads.maxBytes` (`PAYLOAD_TOO_LARGE`).',
+          ),
+          '415': errorResponse(
+            'Not an accepted image type (`UNSUPPORTED_MEDIA_TYPE`).',
+          ),
+          '429': errorResponse('Rate limited (`RATE_LIMITED`).'),
+        },
+      },
+    },
+    '/api/media/{name}': {
+      get: {
+        operationId: 'getMedia',
+        summary: 'Serve a media file, optionally resized or converted.',
+        tags: ['media'],
+        security: [],
+        parameters: [
+          {
+            name: 'name',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' },
+          },
+          {
+            name: 'w',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer' },
+            description: 'Width in pixels (snapped to a fixed set).',
+          },
+          {
+            name: 'format',
+            in: 'query',
+            required: false,
+            schema: { type: 'string', enum: ['webp', 'avif', 'png', 'jpeg'] },
+          },
+          {
+            name: 'q',
+            in: 'query',
+            required: false,
+            schema: { type: 'integer', minimum: 1, maximum: 100 },
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'The file bytes.',
+            content: {
+              '*/*': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
+          '404': errorResponse('No such media (`NOT_FOUND`).'),
+        },
+      },
+    },
+    '/api/mcp': {
+      post: {
+        operationId: 'mcp',
+        summary:
+          'Model Context Protocol server (Streamable HTTP, JSON-RPC 2.0). `GET` and `DELETE` are also accepted per the transport.',
+        tags: ['agent'],
+        'x-cms-access': 'agent.use',
+        requestBody: {
+          required: true,
+          ...json({ type: 'object', description: 'A JSON-RPC 2.0 message.' }),
+        },
+        responses: {
+          '200': {
+            description: 'A JSON-RPC response, or an SSE stream of them.',
+          },
+          ...unauthorized,
+          '429': errorResponse('Rate limited (`RATE_LIMITED`).'),
+        },
+      },
+    },
+    '/sitemap.xml': {
+      get: {
+        operationId: 'sitemap',
+        summary: 'Published documents of collections that define `path`.',
+        tags: ['seo'],
+        security: [],
+        responses: {
+          '200': {
+            description: 'Sitemap XML.',
+            content: { 'application/xml': { schema: { type: 'string' } } },
+          },
+        },
+      },
+    },
+    '/robots.txt': {
+      get: {
+        operationId: 'robots',
+        summary: 'robots.txt pointing at the sitemap.',
+        tags: ['seo'],
+        security: [],
+        responses: {
+          '200': {
+            description: 'robots.txt.',
+            content: { 'text/plain': { schema: { type: 'string' } } },
           },
         },
       },

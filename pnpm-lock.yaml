@@ -80,6 +80,12 @@ importers:
 
   examples/astro-starlight-after:
     dependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
@@ -89,6 +95,9 @@ importers:
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
         version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.0(zod@4.6.5))(supports-color@7.2.0)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -156,6 +165,12 @@ importers:
 
   examples/blog:
     dependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
@@ -165,6 +180,9 @@ importers:
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
         version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.0(zod@4.6.5))(supports-color@7.2.0)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -226,6 +244,12 @@ importers:
 
   examples/blog-voting:
     dependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
@@ -235,6 +259,9 @@ importers:
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
         version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.0(zod@4.6.5))(supports-color@7.2.0)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -509,6 +536,12 @@ importers:
 
   examples/emdash-after:
     dependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
@@ -518,6 +551,9 @@ importers:
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
         version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.0(zod@4.6.5))(supports-color@7.2.0)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -573,6 +609,12 @@ importers:
 
   examples/payload-after:
     dependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
@@ -582,6 +624,9 @@ importers:
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
         version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.0(zod@4.6.5))(supports-color@7.2.0)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -683,6 +728,12 @@ importers:
 
   examples/wordpress-after:
     dependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
@@ -692,6 +743,9 @@ importers:
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
         version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.0(zod@4.6.5))(supports-color@7.2.0)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -747,22 +801,22 @@ importers:
 
   packages/api:
     dependencies:
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.2.0
+        version: 4.6.5
+    devDependencies:
       '@tanstack/ai':
         specifier: ^0.64.0
         version: 0.64.0(zod@4.6.5)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
-      '@tanstack/cms-core':
-        specifier: workspace:*
-        version: link:../core
       '@tanstack/react-start':
         specifier: ^1.159.0
         version: 1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
-      zod:
-        specifier: ^4.2.0
-        version: 4.6.5
-    devDependencies:
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.1
@@ -809,13 +863,13 @@ importers:
 
   packages/core:
     dependencies:
-      '@tanstack/ai':
-        specifier: ^0.64.0
-        version: 0.64.0(zod@4.6.5)
       zod:
         specifier: ^4.2.0
         version: 4.6.5
     devDependencies:
+      '@tanstack/ai':
+        specifier: ^0.64.0
+        version: 0.64.0(zod@4.6.5)
       sharp:
         specifier: ^0.34.2
         version: 0.34.2
@@ -857,12 +911,6 @@ importers:
 
   packages/ui-react:
     dependencies:
-      '@mcp-b/transports':
-        specifier: ^5.1.0
-        version: 5.1.0
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.32.0
-        version: 1.32.0(zod@4.6.5)
       '@tanstack/cms-api':
         specifier: workspace:*
         version: link:../api
@@ -885,6 +933,18 @@ importers:
         specifier: ^4.2.0
         version: 4.6.5
     devDependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(zod@4.6.5)
+      '@tanstack/ai':
+        specifier: ^0.64.0
+        version: 0.64.0(zod@4.6.5)
+      '@tanstack/ai-mcp':
+        specifier: ^0.7.0
+        version: 0.7.0(zod@4.6.5)
       '@tanstack/react-router':
         specifier: ^1.158.4
         version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)

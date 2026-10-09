@@ -9,10 +9,19 @@ import {
   collections,
   emptyArrayItem,
   emptyBlock,
+  getFieldTypeDefinition,
+  isBuiltInFieldType,
   normalizeFieldOptions,
 } from '@tanstack/cms-core'
 import { MarkdownEditor } from '../markdown-editor'
-import type { Block, Doc, Field, JsonValue } from '@tanstack/cms-core'
+import type { ComponentType } from 'react'
+import type {
+  Block,
+  Doc,
+  Field,
+  FieldInputProps,
+  JsonValue,
+} from '@tanstack/cms-core'
 import { ImageField } from './image-field'
 
 function FieldHeader({ field, id }: { field: Field; id?: string }) {
@@ -130,6 +139,32 @@ export function FieldInput({
     : 'border-neutral-300'
 
   const fieldType = field.type as string
+
+  const custom = getFieldTypeDefinition(fieldType)
+  const Input = (field.input ?? custom?.input) as
+    | ComponentType<FieldInputProps>
+    | undefined
+  if (Input) {
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <Input
+          field={field}
+          value={value}
+          changed={changed}
+          onChange={onChange}
+        />
+      </div>
+    )
+  }
+  if (!isBuiltInFieldType(fieldType)) {
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <JsonFieldInput value={value} ring={ring} onChange={onChange} />
+      </div>
+    )
+  }
 
   if (fieldType === 'blocks') {
     return (

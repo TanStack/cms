@@ -12,16 +12,16 @@
  * ordered list of typed blocks. A block type is just a named field-group, so
  * the same machinery that renders a collection form renders a block's fields.
  *
- * ponytail: add a field type with one case in `fieldZod` + one branch in the
- * form renderer; add a block type by appending to an app's `blockTypes` + one
- * case in the renderer. No other wiring.
+ * Apps add field types with `defineFieldType()` (registered through
+ * `defineCms({ fieldTypes })`) and block types by appending to `blockTypes`.
  */
 import { z } from 'zod'
 import { getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { StorageAdapter } from './storage/types'
 
-export type FieldType =
+/** The field types the engine and admin ship with. */
+export type BuiltInFieldType =
   | 'text'
   | 'textarea'
   | 'markdown'
@@ -42,6 +42,131 @@ export type FieldType =
   | 'richtext'
   | 'group'
   | 'array'
+
+/**
+ * Value types of custom field types, for `InferDoc`. Augment it next to
+ * `defineFieldType()`:
+ *
+ * ```ts
+ * declare module '@tanstack/cms-core' {
+ *   interface CustomFieldTypes {
+ *     rating: number
+ *   }
+ * }
+ * ```
+ */
+// oxlint-disable-next-line no-empty-interface -- module augmentation target
+export interface CustomFieldTypes {}
+
+/** A built-in field type, or the name of one registered with `defineFieldType()`. */
+export type FieldType =
+  | BuiltInFieldType
+  | Extract<keyof CustomFieldTypes, string>
+  | (string & {})
+
+/** Props a field input component receives in the admin editor. */
+export interface FieldInputProps {
+  field: Field
+  value: JsonValue
+  onChange: (value: JsonValue) => void
+  /** True when the value differs from the saved document. */
+  changed: boolean
+}
+
+/** Props a list-cell component receives in the admin content list. */
+export interface FieldCellProps {
+  field: Field
+  value: JsonValue
+}
+
+/**
+ * A custom field type: how values are validated and defaulted on the server,
+ * how agents are told to fill it, and (optionally) how the admin edits and
+ * lists it. UI components are typed loosely so core stays framework-free;
+ * the React admin renders them as components.
+ */
+export interface FieldTypeDefinition<TName extends string = string> {
+  name: TName
+  /** Value schema. Receives the field so options like `min`/`max` apply. */
+  schema: (field: Field) => z.ZodTypeAny
+  /** Default for new documents when the field has no `defaultValue`. Default `null`. */
+  defaultValue?: JsonValue | ((field: Field) => JsonValue)
+  /** Appended to the field's description for forms and agent tool schemas. */
+  hint?: string
+  /** Admin editor input. Without one, the admin falls back to a JSON editor. */
+  input?: (props: FieldInputProps) => unknown
+  /** Admin list cell. Without one, the value is shown as text. */
+  cell?: (props: FieldCellProps) => unknown
+}
+
+/** Type-safe identity helper for a custom field type. */
+export function defineFieldType<const TName extends string>(
+  definition: FieldTypeDefinition<TName>,
+): FieldTypeDefinition<TName> {
+  if (BUILT_IN_FIELD_TYPES.has(definition.name)) {
+    throw new Error(
+      `defineFieldType: "${definition.name}" is a built-in field type.`,
+    )
+  }
+  return definition
+}
+
+const BUILT_IN_FIELD_TYPES: ReadonlySet<string> = new Set<BuiltInFieldType>([
+  'text',
+  'textarea',
+  'markdown',
+  'number',
+  'boolean',
+  'image',
+  'blocks',
+  'select',
+  'multiselect',
+  'relation',
+  'date',
+  'datetime',
+  'json',
+  'slug',
+  'email',
+  'url',
+  'color',
+  'richtext',
+  'group',
+  'array',
+])
+
+/** Whether `type` is one of the field types the engine ships with. */
+export function isBuiltInFieldType(type: string): type is BuiltInFieldType {
+  return BUILT_IN_FIELD_TYPES.has(type)
+}
+
+/** Custom field types registered on the CMS, keyed by name. */
+export function fieldTypeDefinitions(): Record<string, FieldTypeDefinition> {
+  let defs: ReadonlyArray<FieldTypeDefinition> = []
+  try {
+    defs = getCmsConfig().fieldTypes ?? []
+  } catch {
+    // config not registered
+  }
+  return Object.fromEntries(defs.map((d) => [d.name, d]))
+}
+
+/** The registered definition for a custom field type, if any. */
+export function getFieldTypeDefinition(
+  type: string,
+): FieldTypeDefinition | undefined {
+  return isBuiltInFieldType(type) ? undefined : fieldTypeDefinitions()[type]
+}
+
+function customFieldType(field: Field): FieldTypeDefinition {
+  const def = getFieldTypeDefinition(field.type)
+  if (!def) {
+    throw new Error(
+      `Unknown field type "${field.type}" on field "${field.name}". ` +
+        'Register it with defineCms({ fieldTypes: [defineFieldType(...)] }).',
+    )
+  }
+  return def
+}
 
 export type FieldOption = string | { value: string; label: string }
 
@@ -94,6 +219,8 @@ export interface Field {
    * (or nothing when the value is fine).
    */
   validate?: FieldValidator
+  /** Admin editor input for this one field, overriding its type's input. */
+  input?: (props: FieldInputProps) => unknown
 }
 
 type MaybePromise<T> = T | Promise<T>
@@ -166,6 +293,19 @@ export interface CollectionHooks {
   afterDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
 }
 
+/** One step in a collection's data migrations (`Collection.migrations`). */
+export interface ContentMigration {
+  /** A positive integer, unique within the collection. Steps run in ascending order. */
+  version: number
+  /** Shown by `tanstack-cms migrate --status`. */
+  description?: string
+  /**
+   * Return the document in the new shape. Runs on reads of older documents
+   * as well as during `migrate`, so it must be pure: no I/O or side effects.
+   */
+  up: (doc: Doc, ctx: { collection: string; id: string }) => MaybePromise<Doc>
+}
+
 export interface Collection {
   name: string
   label: string
@@ -177,6 +317,25 @@ export interface Collection {
   blocksField?: string
   /** Optional field name used for the featured image (falls back to the first `image` field). */
   imageField?: string
+  /** Short summary for cards and meta descriptions (falls back to `excerpt`, `description`, `summary`, or `subheading`). */
+  summaryField?: string
+  /** Author name shown as a byline (falls back to a text field named `author`). */
+  bylineField?: string
+  /** Long-form body of flat documents (falls back to the first `markdown`, then `richtext`, field). */
+  bodyField?: string
+  /**
+   * Data migrations for this collection's documents, in ascending `version`
+   * order. Each document records the version it was written at
+   * (`_contentVersion`); older documents are upgraded on read and by
+   * `tanstack-cms migrate`, which persists the result.
+   */
+  migrations?: ReadonlyArray<ContentMigration>
+  /**
+   * schema.org type of this collection's documents for JSON-LD, e.g.
+   * `'BlogPosting'` or `'Article'`. Article types also emit `og:type` `article`.
+   * Defaults to `'WebPage'`.
+   */
+  schemaType?: string
   /** If true, this collection represents a single global document. */
   isSingleton?: boolean
   /**
@@ -225,6 +384,8 @@ export interface SystemMetadata {
   translations?: Record<string, string>
   _revision?: number
   _updatedAt?: string
+  /** Data-migration version the document was written at (`Collection.migrations`). */
+  _contentVersion?: number
 }
 
 type InferSelectOption<TOpt> = TOpt extends string
@@ -238,7 +399,12 @@ type InferFields<TFields> =
     ? { [F in TFields[number] as F['name']]: InferFieldValue<F> }
     : Record<string, JsonValue>
 
-export type InferFieldValue<TField extends Field> = TField['type'] extends
+export type InferFieldValue<TField extends Field> =
+  TField['type'] extends keyof CustomFieldTypes
+    ? CustomFieldTypes[TField['type']]
+    : InferBuiltInFieldValue<TField>
+
+type InferBuiltInFieldValue<TField extends Field> = TField['type'] extends
   | 'text'
   | 'textarea'
   | 'markdown'
@@ -331,6 +497,51 @@ export function getSlugField(collection: Collection): string | undefined {
   )
 }
 
+const SUMMARY_NAMES = ['excerpt', 'description', 'summary', 'subheading']
+
+/** Return the short-summary field (excerpt / description), if one exists. */
+export function getSummaryField(collection: Collection): string | undefined {
+  if (collection.summaryField) return collection.summaryField
+  for (const name of SUMMARY_NAMES) {
+    const f = collection.fields.find((x) => x.name === name)
+    if (
+      f &&
+      (f.type === 'text' || f.type === 'textarea' || f.type === 'markdown')
+    ) {
+      return f.name
+    }
+  }
+  return undefined
+}
+
+/** Return the byline (author name) field, if one exists. */
+export function getBylineField(collection: Collection): string | undefined {
+  return (
+    collection.bylineField ??
+    collection.fields.find((f) => f.name === 'author' && f.type === 'text')
+      ?.name
+  )
+}
+
+/**
+ * Return the long-form body field of a flat (non-block) document: the first
+ * `markdown` field, else the first `richtext` field.
+ */
+export function getBodyField(collection: Collection): string | undefined {
+  if (collection.bodyField) return collection.bodyField
+  const summary = getSummaryField(collection)
+  const candidates = collection.fields.filter((f) => f.name !== summary)
+  return (
+    candidates.find((f) => f.type === 'markdown')?.name ??
+    candidates.find((f) => f.type === 'richtext')?.name
+  )
+}
+
+/** Whether a schema.org type is an article (`Article`, `BlogPosting`, `NewsArticle`, …). */
+export function isArticleSchemaType(type: string | undefined): boolean {
+  return Boolean(type && /Article|Posting/.test(type))
+}
+
 /** Normalize a field's `options` array into `{ value, label }` pairs. */
 export function normalizeFieldOptions(
   options?: ReadonlyArray<FieldOption>,
@@ -406,7 +617,7 @@ function isUrl(v: string): boolean {
 
 const FORMATS: Partial<
   Record<
-    FieldType,
+    BuiltInFieldType,
     { check: (v: string) => boolean; message: string; hint: string }
   >
 > = {
@@ -512,7 +723,7 @@ function fieldZod(field: Field): z.ZodTypeAny {
     case 'email':
     case 'url':
     case 'color': {
-      const format = FORMATS[field.type]
+      const format = FORMATS[field.type as BuiltInFieldType]
       const base = stringRules(field, format)
       const schema =
         field.required === true
@@ -690,6 +901,20 @@ function fieldZod(field: Field): z.ZodTypeAny {
     }
     case 'blocks':
       return blocksSchema().describe(describeField(field.label, field))
+    default: {
+      const def = customFieldType(field)
+      const base = def.schema(field)
+      const schema =
+        field.required === true
+          ? base
+          : base.optional().default(fieldDefault(field) as never)
+      return schema.describe(
+        describeField(
+          def.hint ? `${field.label} (${def.hint})` : field.label,
+          field,
+        ),
+      )
+    }
   }
 }
 
@@ -850,6 +1075,10 @@ function coerceBlockFieldValue(field: Field, rawVal: unknown): JsonValue {
     case 'group':
     case 'array':
       return rawVal as JsonValue
+    default: {
+      const parsed = customFieldType(field).schema(field).safeParse(rawVal)
+      return parsed.success ? (parsed.data as JsonValue) : fieldDefault(field)
+    }
   }
 }
 
@@ -955,6 +1184,11 @@ function fieldDefault(field: Field): JsonValue {
     case 'url':
     case 'color':
       return ''
+    default: {
+      const def = customFieldType(field).defaultValue
+      if (typeof def === 'function') return def(field)
+      return def ?? null
+    }
   }
 }
 

@@ -16,6 +16,10 @@ import {
   getCmsConfig,
   getImageField,
   getSlugField,
+  getSummaryField,
+  getBylineField,
+  getBodyField,
+  isArticleSchemaType,
   getTheme,
   normalizeBlocks,
   normalizeFieldOptions,
@@ -435,6 +439,39 @@ describe('schema and config', () => {
     expect(getSlugField(minimalCol)).toBeUndefined()
   })
 
+  it('resolves summary, byline, and body fields by role', () => {
+    const article = {
+      name: 'article',
+      label: 'Articles',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' as const },
+        { name: 'author', label: 'Author', type: 'text' as const },
+        {
+          name: 'description',
+          label: 'Description',
+          type: 'markdown' as const,
+        },
+        { name: 'content', label: 'Content', type: 'richtext' as const },
+        { name: 'notes', label: 'Notes', type: 'markdown' as const },
+      ],
+    }
+    expect(getSummaryField(article)).toBe('description')
+    expect(getBylineField(article)).toBe('author')
+    // the summary is never also the body
+    expect(getBodyField(article)).toBe('notes')
+    expect(
+      getBodyField({ ...article, fields: article.fields.slice(0, 4) }),
+    ).toBe('content')
+    expect(getBodyField({ ...article, bodyField: 'content' })).toBe('content')
+    expect(getSummaryField({ ...article, summaryField: 'notes' })).toBe('notes')
+    expect(getBylineField({ ...article, fields: [] })).toBeUndefined()
+    expect(isArticleSchemaType('BlogPosting')).toBe(true)
+    expect(isArticleSchemaType('NewsArticle')).toBe(true)
+    expect(isArticleSchemaType('WebPage')).toBe(false)
+    expect(isArticleSchemaType(undefined)).toBe(false)
+  })
+
   it('supports defineCollection, defineBlock, empty blockTypes, themeCss, and cmsHead', () => {
     const heroBlock = defineBlock({
       type: 'hero',
@@ -450,6 +487,7 @@ describe('schema and config', () => {
       label: 'Posts',
       titleField: 'headline',
       imageField: 'coverImage',
+      schemaType: 'BlogPosting',
       fields: [
         { name: 'headline', label: 'Headline', type: 'text' },
         { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
