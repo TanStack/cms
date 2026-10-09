@@ -314,22 +314,22 @@ function Editor() {
             </h2>
             <div className="flex items-center gap-2 whitespace-nowrap">
               {collectionName === 'page' && (
-                <Link
-                  to="/p/$id"
-                  params={{ id }}
+                // Plain anchor: the admin is shared by apps that may not
+                // mount the public routes, where a typed Link would not compile.
+                <a
+                  href={`/p/${id}`}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
                 >
                   {adminT('editor.viewPage')}
-                </Link>
+                </a>
               )}
               {collectionName === 'post' && (
-                <Link
-                  to="/post/$id"
-                  params={{ id }}
+                <a
+                  href={`/post/${id}`}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
                 >
                   {adminT('editor.viewPost')}
-                </Link>
+                </a>
               )}
               {Boolean(loaded || saved) &&
                 !collection.isSingleton &&

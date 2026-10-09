@@ -5,7 +5,6 @@
  * `sidebarOrder`, labelled by `sidebarLabel` (falling back to the title). This
  * is how a migrated Starlight site keeps its sidebar without any Starlight.
  */
-import { Link } from '@tanstack/react-router'
 
 export interface DocPage {
   id: string
@@ -87,9 +86,10 @@ export function DocsLayout({
                   const active = p.id === currentId
                   return (
                     <li key={p.id}>
-                      <Link
-                        to="/p/$id"
-                        params={{ id: p.id }}
+                      {/* Plain anchor: this chrome is shared by apps that may not
+                          mount the public routes, where a typed Link would not compile. */}
+                      <a
+                        href={`/p/${p.id}`}
                         className={`-ml-px block border-l px-3 py-1 ${
                           active
                             ? 'border-[var(--cms-accent)] font-medium text-[var(--cms-accent)]'
@@ -102,7 +102,7 @@ export function DocsLayout({
                             ·draft
                           </span>
                         )}
-                      </Link>
+                      </a>
                     </li>
                   )
                 })}

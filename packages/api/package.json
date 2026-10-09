@@ -23,6 +23,7 @@
     ".": "./src/index.ts",
     "./start": "./src/start.ts",
     "./http": "./src/http.ts",
+    "./markdown": "./src/markdown.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -46,6 +47,10 @@
       "./http": {
         "types": "./dist/http.d.ts",
         "import": "./dist/http.js"
+      },
+      "./markdown": {
+        "types": "./dist/markdown.d.ts",
+        "import": "./dist/markdown.js"
       },
       "./package.json": "./package.json"
     },

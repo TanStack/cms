@@ -21,6 +21,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./db": "./src/db.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -36,6 +37,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
+      },
+      "./db": {
+        "types": "./dist/db.d.ts",
+        "import": "./dist/db.js"
       },
       "./package.json": "./package.json"
     },
@@ -53,7 +58,10 @@
   },
   "peerDependencies": {
     "@tanstack/cms-api": "workspace:*",
-    "@tanstack/cms-core": "workspace:*"
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/db": "0.12.3",
+    "@tanstack/query-core": "^5.90.2",
+    "@tanstack/query-db-collection": "1.4.2"
   },
   "peerDependenciesMeta": {
     "@tanstack/cms-api": {
@@ -61,11 +69,22 @@
     },
     "@tanstack/cms-core": {
       "optional": true
+    },
+    "@tanstack/db": {
+      "optional": true
+    },
+    "@tanstack/query-core": {
+      "optional": true
+    },
+    "@tanstack/query-db-collection": {
+      "optional": true
     }
   },
   "devDependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
+    "@tanstack/query-core": "^5.90.2",
+    "@tanstack/query-db-collection": "1.4.2",
     "typescript": "5.9.3"
   }
 }
