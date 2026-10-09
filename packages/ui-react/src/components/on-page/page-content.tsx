@@ -39,7 +39,7 @@ export function InteractivePageContent({
   collection?: string
 }) {
   const { ai } = useCmsAuth()
-  const canWrite = useCan('content.write')
+  const canWrite = useCan('update', collection)
   const canUseAgent = useCan('agent.use')
   const hasTextAi = Boolean(ai?.text)
   const router = useRouter()

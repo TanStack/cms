@@ -22,7 +22,8 @@ import {
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto'
-import { getCmsConfig } from '../config'
+import { getCmsConfig, registerAsyncConfigStorage } from '../config'
+import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { rateLimit } from './security'
 import { canAccessCollection, hasPermission } from '../lib/access'
@@ -37,6 +38,12 @@ import type { CmsSession } from '../lib/auth'
 import type { ApiKeyRecord } from '../storage/types'
 
 export const API_KEY_PREFIX = 'tscms_'
+
+const configContext = new AsyncLocalStorage<CmsConfig>()
+registerAsyncConfigStorage({
+  getStore: () => configContext.getStore(),
+  run: (config, fn) => configContext.run(config, fn),
+})
 
 const sessionContext = new AsyncLocalStorage<CmsSession>()
 const sessionCache = new WeakMap<Request, Promise<CmsSession>>()

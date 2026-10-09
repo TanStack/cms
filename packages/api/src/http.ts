@@ -31,7 +31,8 @@
  * The individual `handle*` functions are also exported so TanStack Start
  * route files (in `@tanstack/cms-ui-react`) can delegate to them.
  */
-import { getCmsConfig, opSchemas } from '@tanstack/cms-core'
+import { getCmsConfig, opSchemas, runWithCmsConfig } from '@tanstack/cms-core'
+import type { CmsConfig } from '@tanstack/cms-core'
 import {
   buildRobots,
   buildSitemap,
@@ -52,6 +53,7 @@ import {
   runWithSession,
   saveMedia,
   snapWidth,
+  subscribeCmsEvents,
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
 import type {
@@ -356,6 +358,75 @@ export interface CmsApiHandlerOptions {
    * serves `/cms/api/cms/v1/…`, `/cms/api/media/…`, and so on.
    */
   prefix?: string
+  /**
+   * Explicit `CmsConfig` scoped to this handler via `runWithCmsConfig`.
+   * Allows multiple isolated CMS instances in the same server process.
+   */
+  config?: CmsConfig
+}
+
+/**
+ * `GET /api/cms/v1/events` — Server-Sent Events stream of CMS content
+ * lifecycle changes (`publish`, `unpublish`, `delete`, `change`).
+ * Supports `?collection=<name>` filtering.
+ */
+export function handleEventsApi(request: Request): Response {
+  const url = new URL(request.url)
+  const collectionFilter = url.searchParams.get('collection')
+  const encoder = new TextEncoder()
+  let unsubscribe: (() => void) | null = null
+
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(
+        encoder.encode(
+          `event: connected\ndata: ${JSON.stringify({ ok: true, collection: collectionFilter })}\n\n`,
+        ),
+      )
+      unsubscribe = subscribeCmsEvents((payload) => {
+        if (collectionFilter && payload.collection !== collectionFilter) return
+        const msg = JSON.stringify({
+          event: payload.event,
+          collection: payload.collection,
+          id: payload.id,
+          at: payload.at,
+        })
+        try {
+          controller.enqueue(encoder.encode(`data: ${msg}\n\n`))
+        } catch {
+          unsubscribe?.()
+          unsubscribe = null
+        }
+      })
+
+      request.signal.addEventListener(
+        'abort',
+        () => {
+          unsubscribe?.()
+          unsubscribe = null
+          try {
+            controller.close()
+          } catch {
+            // already closed
+          }
+        },
+        { once: true },
+      )
+    },
+    cancel() {
+      unsubscribe?.()
+      unsubscribe = null
+    },
+  })
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+    },
+  })
 }
 
 /** `GET /sitemap.xml` — published documents of collections with a `path`. */
@@ -412,7 +483,7 @@ export function createCmsApiHandler(
   options: CmsApiHandlerOptions = {},
 ): (request: Request) => Promise<Response> {
   const prefix = options.prefix ?? ''
-  return async (request: Request): Promise<Response> => {
+  const dispatch = async (request: Request): Promise<Response> => {
     const url = new URL(request.url)
     let path = url.pathname
     if (prefix && path.startsWith(prefix)) {
@@ -449,6 +520,11 @@ export function createCmsApiHandler(
     }
     return errorJson('NOT_FOUND', `Not found: ${path}`)
   }
+
+  return (request: Request): Promise<Response> =>
+    options.config
+      ? runWithCmsConfig(options.config, () => dispatch(request))
+      : dispatch(request)
 }
 
 async function handleVersionedApi(
@@ -472,6 +548,9 @@ async function handleVersionedApi(
     return json(
       buildOpenApiDocument({ serverUrl: new URL(request.url).origin }),
     )
+  }
+  if (rest === '/events' && request.method === 'GET') {
+    return handleEventsApi(request)
   }
   const opName = /^\/ops\/([A-Za-z0-9_]+)$/.exec(rest)?.[1]
   if (opName) return handleOpApi(request, opName)

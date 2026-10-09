@@ -9,7 +9,13 @@
  */
 
 // Config seam — how an app injects its content model.
-export { adminBasePath, adminPath, defineCms, getCmsConfig } from './config'
+export {
+  adminBasePath,
+  adminPath,
+  defineCms,
+  getCmsConfig,
+  runWithCmsConfig,
+} from './config'
 export type {
   CmsConfig,
   CmsAdminConfig,
@@ -72,6 +78,7 @@ export {
   getBlocksField,
   getImageField,
   getSlugField,
+  isCollectionReadOnly,
 } from './schema'
 export type {
   FieldType,
@@ -137,3 +144,27 @@ export type {
 // Structured errors (client-safe; thrown by the server, parsed by clients).
 export { CMS_ERROR_CODES, CmsError, isCmsError, statusForCode } from './errors'
 export type { CmsErrorCode, CmsErrorJson } from './errors'
+
+// Framework-agnostic UI helpers shared by React, Svelte, and custom view layers.
+export {
+  isCmsMediaUrl,
+  withMediaParams,
+  mediaSrcSet,
+  mediaImgAttrs,
+  buildDocsSidebarTree,
+  escapeHtml,
+  renderMarkdownToHtml,
+  renderBlockToHtml,
+  renderBlocksToHtml,
+  canWithSession,
+  createCmsAuthStore,
+} from './lib/ui'
+export type {
+  MediaImgOptions,
+  MediaImgAttributes,
+  NavItem,
+  DocPage,
+  DocsSidebarGroup,
+  CmsAuthStore,
+} from './lib/ui'
+

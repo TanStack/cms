@@ -33,6 +33,7 @@ export const defaultAdminMessages = {
   'content.scheduledOn': 'scheduled ({date})',
   'content.awaitingReview': 'awaiting review',
   'content.singleton': 'singleton',
+  'content.readOnly': 'read-only',
   'content.editSingleton': 'Edit {label} →',
   'content.new': '+ New {label}',
   'content.cancel': 'Cancel',

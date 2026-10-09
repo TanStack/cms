@@ -26,17 +26,26 @@ export { MediaImg } from './lib/media-img'
 export { adminT, defaultAdminMessages } from './lib/i18n'
 export type { AdminMessageId } from './lib/i18n'
 
-// Experimental: the on-page visual/AI editor and the in-page WebMCP server
-// (WebMCP is itself a draft browser API). These may change in a minor release.
+// On-page visual/AI editor and in-page WebMCP server (stable + backwards-compatible `unstable_` aliases).
 export {
+  InteractiveDocument,
+  InteractiveDocument as unstable_InteractiveDocument,
+  InteractivePageContent,
   InteractivePageContent as unstable_InteractivePageContent,
+  InteractivePostContent,
   InteractivePostContent as unstable_InteractivePostContent,
 } from './components/on-page-editor'
 export type {
+  InteractiveDocumentProps,
+  SelectedPageObject,
   SelectedPageObject as unstable_SelectedPageObject,
+  SelectedPostObject,
   SelectedPostObject as unstable_SelectedPostObject,
 } from './components/on-page-editor'
-export { WebMcpBadge as unstable_WebMcpBadge } from './lib/webmcp'
+export {
+  WebMcpBadge,
+  WebMcpBadge as unstable_WebMcpBadge,
+} from './lib/webmcp'
 
 // React bindings for authorization (context, hooks, mock auth switcher).
 // The framework-agnostic contract is re-exported from `@tanstack/cms-core`.

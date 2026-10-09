@@ -4,7 +4,12 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { adminPath, emptyDoc, getSlugField } from '@tanstack/cms-core'
+import {
+  adminPath,
+  emptyDoc,
+  getSlugField,
+  isCollectionReadOnly,
+} from '@tanstack/cms-core'
 import { bulkDocuments, createDoc } from '@tanstack/cms-api/start'
 import { useCan } from '../lib/auth'
 import { adminLocale, adminT } from '../lib/i18n'
@@ -431,6 +436,11 @@ export function CollectionSection({
           {collection.isSingleton && (
             <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-600">
               {adminT('content.singleton')}
+            </span>
+          )}
+          {isCollectionReadOnly(collection) && (
+            <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-600">
+              {adminT('content.readOnly')}
             </span>
           )}
         </div>

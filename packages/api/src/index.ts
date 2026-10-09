@@ -33,6 +33,7 @@ export {
 export {
   createCmsApiHandler,
   handleCmsApi,
+  handleEventsApi,
   handleMcpApi,
   handleMediaApi,
   handleMediaUploadApi,

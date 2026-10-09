@@ -12,7 +12,12 @@ import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import type { CmsWebhookEvent } from '../config'
 import { CmsError } from '../errors'
-import { emptyDoc, fillDerivedFields, schemaFor } from '../schema'
+import {
+  emptyDoc,
+  fillDerivedFields,
+  isCollectionReadOnly,
+  schemaFor,
+} from '../schema'
 import { defaultSqlitePath } from '../storage/node-sqlite'
 import { denormalize } from './indexing'
 import { dispatchWebhooks } from './webhooks'
@@ -71,6 +76,17 @@ function requireCollection(name: string): Collection {
   const collection = collections()[name]
   if (!collection)
     throw new CmsError(`Unknown collection: ${name}`, 'NOT_FOUND')
+  return collection
+}
+
+function requireWritableCollection(name: string): Collection {
+  const collection = requireCollection(name)
+  if (isCollectionReadOnly(collection)) {
+    throw new CmsError(
+      `Collection "${collection.name}" is read-only.`,
+      'FORBIDDEN',
+    )
+  }
   return collection
 }
 
@@ -519,6 +535,7 @@ export function listCollectionsMeta() {
     name: c.name,
     label: c.label,
     fields: c.fields,
+    ...(isCollectionReadOnly(c) ? { readOnly: true } : {}),
   }))
 }
 
@@ -1012,6 +1029,7 @@ export async function reindexDocuments(): Promise<number> {
   const storage = await getStorage()
   let count = 0
   for (const name of Object.keys(collections())) {
+    if (isCollectionReadOnly(name)) continue
     const { items } = await storage.queryDocuments({ collections: [name] })
     await storage.transaction(async (tx) => {
       for (const row of items) {
@@ -1049,7 +1067,7 @@ export interface StageWriteArgs {
  * document coalesces into the existing pending entry.
  */
 export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
-  const collection = requireCollection(args.collection)
+  const collection = requireWritableCollection(args.collection)
   const storage = await getStorage()
   const beforeRow = await storage.getDocument(args.collection, args.docId)
   const before = beforeRow
@@ -1336,7 +1354,7 @@ export async function commitDocument(
   doc: Record<string, unknown>,
   options?: CommitOptions,
 ): Promise<Doc> {
-  const collection = requireCollection(collectionName)
+  const collection = requireWritableCollection(collectionName)
   const storage = await getStorage()
   const existingRow = await storage.getDocument(collectionName, id)
   const existing = existingRow?.doc ?? null
@@ -1437,7 +1455,7 @@ export async function deleteDocument(
   id: string,
   options?: DeleteOptions,
 ): Promise<boolean | Pending> {
-  const collection = requireCollection(collectionName)
+  const collection = requireWritableCollection(collectionName)
   if (options?.stage) {
     const existing = await readDocument(collectionName, id)
     return stageWrite({

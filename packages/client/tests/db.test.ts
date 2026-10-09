@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
 import { createCollection } from '@tanstack/db'
 import { defineCms } from '@tanstack/cms-core'
@@ -9,7 +9,10 @@ import { closeStore, commitDocument } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { createCmsClient } from '../src/index'
 import type { CmsClient } from '../src/index'
-import { createCmsCollectionOptions } from '../src/db'
+import {
+  createCmsCollectionOptions,
+  subscribeCmsCollectionEvents,
+} from '../src/db'
 
 let dataDir = ''
 const handler = createCmsApiHandler()
@@ -111,6 +114,41 @@ describe('createCmsCollectionOptions options', () => {
     })
     expect(String(create?.input.id)).toMatch(/^[0-9a-f-]{36}$/)
   })
+
+  it('omits mutation handlers for read-only collections', () => {
+    const { cms } = fakeCms(1)
+    const explicitReadOnly = createCmsCollectionOptions(
+      cms,
+      new QueryClient(),
+      'post',
+      { readOnly: true },
+    )
+    expect(explicitReadOnly.onInsert).toBeUndefined()
+    expect(explicitReadOnly.onUpdate).toBeUndefined()
+    expect(explicitReadOnly.onDelete).toBeUndefined()
+
+    defineCms({
+      dataDir,
+      blockTypes: [],
+      collections: {
+        docs: {
+          name: 'docs',
+          label: 'Docs',
+          titleField: 'title',
+          readOnly: true,
+          fields: [{ name: 'title', label: 'Title', type: 'text' }],
+        },
+      },
+    })
+    const autoReadOnly = createCmsCollectionOptions(
+      cms,
+      new QueryClient(),
+      'docs',
+    )
+    expect(autoReadOnly.onInsert).toBeUndefined()
+    expect(autoReadOnly.onUpdate).toBeUndefined()
+    expect(autoReadOnly.onDelete).toBeUndefined()
+  })
 })
 
 describe('createCmsCollectionOptions', () => {
@@ -153,5 +191,41 @@ describe('createCmsCollectionOptions', () => {
 
     await collection.delete('c').isPersisted.promise
     expect(await cms.op('getPublicDocument', { slugOrId: 'c' })).toBeNull()
+  })
+
+  it('streams SSE events from /api/cms/v1/events and invalidates queryClient in live mode', async () => {
+    const queryClient = new QueryClient()
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+    const cms = createCmsClient({
+      baseUrl: 'http://cms.test/',
+      fetch: (input, init) =>
+        handler(new Request(input as string, init as RequestInit)),
+    })
+
+    const received: Array<{ event: string; collection: string; id: string }> = []
+    const unsub = subscribeCmsCollectionEvents(cms, queryClient, 'post', {
+      onEvent: (ev) => received.push(ev),
+    })
+
+    // Allow the SSE stream reader to start
+    await new Promise((r) => setTimeout(r, 20))
+
+    await commitDocument('post', 'live-1', {
+      title: 'Live Post',
+      published: true,
+    })
+
+    // Wait for the event frame to flush through the ReadableStream
+    await new Promise((r) => setTimeout(r, 30))
+    unsub()
+
+    expect(received.length).toBeGreaterThanOrEqual(1)
+    expect(received[0]).toMatchObject({
+      collection: 'post',
+      id: 'live-1',
+    })
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: ['cms', 'post'],
+    })
   })
 })

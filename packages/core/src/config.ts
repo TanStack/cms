@@ -288,7 +288,40 @@ type GlobalWithCms = typeof globalThis & {
   [GLOBAL_CONFIG_KEY]?: CmsConfig
 }
 
+export interface AsyncConfigStorageHook {
+  getStore: () => CmsConfig | undefined
+  run: <T>(config: CmsConfig, fn: () => T) => T
+}
+
 let current: CmsConfig | null = null
+let asyncConfigHook: AsyncConfigStorageHook | null = null
+const syncConfigStack: Array<CmsConfig> = []
+
+/**
+ * Register an `AsyncLocalStorage`-backed hook (called automatically when
+ * `@tanstack/cms-core/server` is imported) so `runWithCmsConfig` isolates
+ * concurrent async requests on the server.
+ */
+export function registerAsyncConfigStorage(hook: AsyncConfigStorageHook): void {
+  asyncConfigHook = hook
+}
+
+/**
+ * Run `fn` scoped to `config` without mutating the global `defineCms` singleton.
+ * Useful when mounting multiple CMS instances in the same process or running
+ * isolated tests in parallel.
+ */
+export function runWithCmsConfig<T>(config: CmsConfig, fn: () => T): T {
+  if (asyncConfigHook) {
+    return asyncConfigHook.run(config, fn)
+  }
+  syncConfigStack.push(config)
+  try {
+    return fn()
+  } finally {
+    syncConfigStack.pop()
+  }
+}
 
 /** Register the CMS content model. Call once, at app startup. */
 export function defineCms<const TConfig extends CmsConfig>(
@@ -326,6 +359,11 @@ export function adminPath<TPath extends string>(
 
 /** Read the registered config. Throws if `defineCms` has not run yet. */
 export function getCmsConfig(): CmsConfig {
+  const scoped =
+    asyncConfigHook?.getStore() ??
+    syncConfigStack[syncConfigStack.length - 1]
+  if (scoped) return scoped
+
   const resolved = current ?? (globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY]
   if (!resolved) {
     throw new Error(

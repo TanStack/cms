@@ -12,6 +12,7 @@
  * action per collection with `collection.access` / per field with
  * `field.access`.
  */
+import { isCollectionReadOnly } from '../schema'
 import type { CmsSession } from './auth'
 
 export const PERMISSIONS = [
@@ -133,11 +134,21 @@ export function checkRule(
  */
 export function canAccessCollection(
   session: CmsSession,
-  collection: { name: string; access?: CollectionAccess } | undefined,
+  collection:
+    | {
+        name: string
+        access?: CollectionAccess
+        readOnly?: boolean
+        storage?: { readOnly?: boolean }
+      }
+    | undefined,
   action: CollectionAction,
   doc?: Record<string, unknown> | null,
 ): boolean {
   if (!hasPermission(session, ACTION_PERMISSION[action])) return false
+  if (action !== 'read' && isCollectionReadOnly(collection)) {
+    return false
+  }
   if (!collection) return true
   if (
     session.scope?.collections &&

@@ -16,6 +16,42 @@
  *    bottom AI bar, which automatically scopes to the selected object) or clear
  *    selection to ask AI to edit the entire page/post.
  */
-export { InteractivePageContent } from './on-page/page-content'
-export { InteractivePostContent } from './on-page/post-content'
+import { getBlocksField, getCmsConfig } from '@tanstack/cms-core'
+import { InteractivePageContent } from './on-page/page-content'
+import { InteractivePostContent } from './on-page/post-content'
+import type { Doc } from '@tanstack/cms-core'
+
+export { InteractivePageContent, InteractivePostContent }
 export type { SelectedPageObject, SelectedPostObject } from './on-page/shared'
+
+export interface InteractiveDocumentProps {
+  id: string
+  doc: Doc
+  collection: string
+}
+
+/**
+ * Collection-agnostic on-page interactive editor.
+ * Automatically dispatches to the block-based page editor when the collection
+ * defines a `blocks` field (`getBlocksField(collection)`), or the field-level
+ * document editor otherwise. Automatically disables inline editing for
+ * read-only collections (e.g. `markdownStorage`).
+ */
+export function InteractiveDocument({
+  id,
+  doc,
+  collection,
+}: InteractiveDocumentProps) {
+  let hasBlocks = false
+  try {
+    const col = getCmsConfig().collections[collection]
+    hasBlocks = Boolean(col && getBlocksField(col))
+  } catch {
+    hasBlocks = Array.isArray(doc.blocks)
+  }
+
+  if (hasBlocks) {
+    return <InteractivePageContent id={id} doc={doc} collection={collection} />
+  }
+  return <InteractivePostContent id={id} doc={doc} collection={collection} />
+}

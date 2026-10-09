@@ -46,9 +46,14 @@ export {
   deliverWebhook,
   flushWebhooks,
   signWebhook,
+  subscribeCmsEvents,
   verifyWebhookSignature,
 } from './server/webhooks'
-export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
+export type {
+  CmsEventListener,
+  WebhookDelivery,
+  WebhookPayload,
+} from './server/webhooks'
 export {
   CMS_EXPORT_FORMAT,
   CMS_EXPORT_VERSION,

@@ -7,6 +7,20 @@
  */
 export { sqliteStorage, nodeSqliteDriver } from './storage/node-sqlite'
 export type { SqliteStorageOptions } from './storage/node-sqlite'
+export { d1Storage, d1Driver } from './storage/d1'
+export type {
+  D1BindingSource,
+  D1DatabaseLike,
+  D1PreparedStatementLike,
+  D1StorageOptions,
+} from './storage/d1'
+export {
+  markdownStorage,
+  parseFrontmatter,
+  parseMarkdownFile,
+  evaluateStorageQuery,
+} from './storage/markdown'
+export type { MarkdownDoc, MarkdownStorageOptions } from './storage/markdown'
 export { createSqlStorage } from './storage/sql-storage'
 export { createMutex } from './storage/sql-driver'
 export type { SqlDriver, SqlExecutor, SqlValue } from './storage/sql-driver'

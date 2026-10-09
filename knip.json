@@ -17,11 +17,14 @@
         "src/routes/**/*.{ts,tsx}"
       ]
     },
+    "packages/ui-svelte": {
+      "entry": ["src/{index,vite}.ts"]
+    },
     "packages/cli": {
       "ignore": ["tests/fixtures/**"]
     },
     "packages/api": {
-      "entry": ["src/{index,start,http}.ts"]
+      "entry": ["src/{index,start,http,markdown}.ts"]
     }
   }
 }

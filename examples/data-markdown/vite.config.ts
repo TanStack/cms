@@ -18,6 +18,6 @@ export default defineConfig({
     target: 'es2022',
   },
   ssr: {
-    noExternal: ['@tanstack/cms-api'],
+    noExternal: ['@tanstack/cms-api', '@tanstack/cms-core'],
   },
 })

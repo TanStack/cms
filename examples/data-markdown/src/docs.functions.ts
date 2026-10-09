@@ -1,12 +1,11 @@
 /**
- * Server side of the markdown example: files in `content/posts` become
- * documents via `@tanstack/cms-api/markdown`, served to the client through
- * a TanStack Start server function. TanStack DB's `queryFn` calls it —
- * no REST route hand-wiring needed.
+ * Server side of the markdown example: files in `content/posts` become a
+ * read-only CMS collection via `markdownStorage()`, served to the client
+ * through a TanStack Start server function.
  */
 import { createServerFn } from '@tanstack/react-start'
-import { join } from 'node:path'
-import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
+import { queryDocuments } from '@tanstack/cms-core/server'
+import './cms.config'
 
 type Json =
   | string
@@ -17,8 +16,12 @@ type Json =
   | { [k: string]: Json }
 
 export const listMarkdownDocs = createServerFn({ method: 'GET' }).handler(
-  (): Array<Record<string, Json> & { id: string; body: string }> =>
-    Object.values(
-      loadMarkdownDir(join(process.cwd(), 'content', 'posts')),
-    ) as Array<Record<string, Json> & { id: string; body: string }>,
+  async (): Promise<Array<Record<string, Json> & { id: string; body: string }>> => {
+    const { items } = await queryDocuments({ collection: 'post' })
+    return items.map((item) => ({
+      ...(item.doc as Record<string, Json>),
+      id: item.id,
+      body: String(item.doc.body ?? ''),
+    }))
+  },
 )

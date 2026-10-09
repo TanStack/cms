@@ -19,6 +19,7 @@
 import { z } from 'zod'
 import { getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
+import type { StorageAdapter } from './storage/types'
 
 export type FieldType =
   | 'text'
@@ -178,6 +179,17 @@ export interface Collection {
   imageField?: string
   /** If true, this collection represents a single global document. */
   isSingleton?: boolean
+  /**
+   * If true, documents in this collection are read-only (cannot be created,
+   * updated, staged, or deleted). Automatically true when backed by a
+   * read-only storage adapter such as `markdownStorage()`.
+   */
+  readOnly?: boolean
+  /**
+   * Optional per-collection storage adapter (e.g. `markdownStorage({ dir })`).
+   * Overrides the global `defineCms({ storage })` for this collection.
+   */
+  storage?: StorageAdapter
   /** Optional lifecycle hooks triggered on document operations. */
   hooks?: CollectionHooks
   /** Narrow read / write / publish / delete for this collection by role. */
@@ -342,6 +354,37 @@ export function blockTypeMap(): Record<string, BlockType> {
 /** The app's collections (from `defineCms`). */
 export function collections(): Record<string, Collection> {
   return getCmsConfig().collections
+}
+
+/**
+ * Whether a collection is read-only (via `collection.readOnly`, a read-only
+ * per-collection `collection.storage`, or a read-only global `defineCms({ storage })`).
+ */
+export function isCollectionReadOnly(
+  collection:
+    | {
+        name?: string
+        readOnly?: boolean
+        storage?: { readOnly?: boolean }
+      }
+    | string
+    | undefined,
+): boolean {
+  let col = typeof collection === 'string' ? undefined : collection
+  let globalReadOnly = false
+  try {
+    const cfg = getCmsConfig()
+    if (typeof collection === 'string') {
+      col = cfg.collections[collection]
+    }
+    globalReadOnly = Boolean(cfg.storage?.readOnly)
+  } catch {
+    // config not registered
+  }
+  if (!col) return globalReadOnly
+  if (col.readOnly === true) return true
+  if (col.storage) return Boolean(col.storage.readOnly)
+  return globalReadOnly
 }
 
 function describeField(base: string, field: Field): string {

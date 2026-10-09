@@ -10,12 +10,16 @@
       "@tanstack/cms-api": ["./packages/api/src/index.ts"],
       "@tanstack/cms-api/http": ["./packages/api/src/http.ts"],
       "@tanstack/cms-api/start": ["./packages/api/src/start.ts"],
+      "@tanstack/cms-api/markdown": ["./packages/api/src/markdown.ts"],
       "@tanstack/cms-client": ["./packages/client/src/index.ts"],
+      "@tanstack/cms-client/db": ["./packages/client/src/db.ts"],
       "@tanstack/cms-ui-react": ["./packages/ui-react/src/index.ts"],
       "@tanstack/cms-ui-react/virtual-routes": [
         "./packages/ui-react/src/virtual-routes.ts"
       ],
       "@tanstack/cms-ui-react/vite": ["./packages/ui-react/src/vite.ts"],
+      "@tanstack/cms-ui-svelte": ["./packages/ui-svelte/src/index.ts"],
+      "@tanstack/cms-ui-svelte/vite": ["./packages/ui-svelte/src/vite.ts"],
       "@tanstack/cms-store-libsql": ["./packages/store-libsql/src/index.ts"],
       "@tanstack/cms-media-s3": ["./packages/media-s3/src/index.ts"],
       "@tanstack/cms-cli": ["./packages/cli/src/index.ts"],

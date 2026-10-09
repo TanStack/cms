@@ -23,9 +23,17 @@ import {
 } from './shared'
 import type { SelectedPostObject } from './shared'
 
-export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
+export function InteractivePostContent({
+  id,
+  doc,
+  collection = 'post',
+}: {
+  id: string
+  doc: Doc
+  collection?: string
+}) {
   const { ai } = useCmsAuth()
-  const canWrite = useCan('content.write')
+  const canWrite = useCan('update', collection)
   const canUseAgent = useCan('agent.use')
   const hasTextAi = Boolean(ai?.text)
   const hasImageAi = Boolean(ai?.image)
@@ -69,7 +77,7 @@ export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
     try {
       const nextDoc = { ...activeDoc, [field]: value }
       await saveDoc({
-        data: { collection: 'post', id, doc: nextDoc, publish: true },
+        data: { collection, id, doc: nextDoc, publish: true },
       })
       setProposedDoc(null)
       setSelected(null)
@@ -122,7 +130,7 @@ export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
       } else {
         const next = await proposeEdit({
           data: {
-            collection: 'post',
+            collection,
             id,
             instruction: prompt,
             current: activeDoc,
@@ -146,7 +154,7 @@ export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
     setError(null)
     try {
       await saveDoc({
-        data: { collection: 'post', id, doc: proposedDoc, publish: true },
+        data: { collection, id, doc: proposedDoc, publish: true },
       })
       setProposedDoc(null)
       setInstruction('')
@@ -205,7 +213,7 @@ export function InteractivePostContent({ id, doc }: { id: string; doc: Doc }) {
             <div className="flex items-center gap-3">
               <Link
                 to={adminPath('/edit/$collection/$id')}
-                params={{ collection: 'post', id }}
+                params={{ collection, id }}
                 className="hover:underline"
               >
                 Open in admin →

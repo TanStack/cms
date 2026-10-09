@@ -142,11 +142,42 @@ export async function deliverWebhook(
   return last
 }
 
-/** Fan a lifecycle event out to every matching configured webhook. */
+export type CmsEventListener = (payload: WebhookPayload) => void
+
+const eventListeners = new Set<CmsEventListener>()
+
+/**
+ * Subscribe to in-process CMS content lifecycle events (`publish`, `unpublish`,
+ * `delete`, `change`). Used by the `/api/cms/v1/events` SSE endpoint to push
+ * real-time invalidations to `@tanstack/cms-client/db` and live UI clients.
+ */
+export function subscribeCmsEvents(listener: CmsEventListener): () => void {
+  eventListeners.add(listener)
+  return () => {
+    eventListeners.delete(listener)
+  }
+}
+
+/** Fan a lifecycle event out to in-process SSE subscribers and configured webhooks. */
 export function dispatchWebhooks(
   event: CmsWebhookEvent,
   payload: Omit<WebhookPayload, 'event' | 'at'>,
 ): void {
+  const full: WebhookPayload = {
+    event,
+    at: new Date().toISOString(),
+    ...payload,
+  }
+  if (event === 'delete') delete full.doc
+
+  for (const listener of eventListeners) {
+    try {
+      listener(full)
+    } catch {
+      // Never let a listener break a write
+    }
+  }
+
   let hooks: Array<CmsWebhook> | undefined
   try {
     hooks = getCmsConfig().webhooks
@@ -154,12 +185,6 @@ export function dispatchWebhooks(
     return
   }
   if (!hooks?.length) return
-  const full: WebhookPayload = {
-    event,
-    at: new Date().toISOString(),
-    ...payload,
-  }
-  if (event === 'delete') delete full.doc
   for (const hook of hooks) {
     if (!(hook.events ?? DEFAULT_EVENTS).includes(event)) continue
     if (hook.collections && !hook.collections.includes(payload.collection)) {

@@ -5,6 +5,7 @@ import {
   canAccessCollection,
   collections,
   emptyDoc,
+  isCollectionReadOnly,
 } from '@tanstack/cms-core'
 import * as api from '@tanstack/cms-api/start'
 import {
@@ -309,6 +310,11 @@ function Editor() {
               {draftMode && (hasDraft || saved === 'draft') && (
                 <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-800">
                   {adminT('editor.draftBadge')}
+                </span>
+              )}
+              {isCollectionReadOnly(collection) && (
+                <span className="ml-2 rounded bg-neutral-200 px-1.5 py-0.5 text-xs font-normal uppercase text-neutral-600">
+                  {adminT('content.readOnly')}
                 </span>
               )}
             </h2>

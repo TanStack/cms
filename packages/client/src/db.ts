@@ -22,10 +22,8 @@
  * Reads go through the CMS HTTP API (`listPublishedDocuments`, which includes
  * drafts for content readers); writes go through the CMS operations
  * (`createDoc` / `saveDoc` / `deleteDoc`), so validation, revisions, and the
- * review queue keep working. Updates publish directly rather than leaving a
- * draft, so the live query reflects them. This is the
- * "serve" half of the CMS data layer: the CMS becomes one source among many
- * behind TanStack DB's collection abstraction.
+ * review queue keep working. Read-only collections (e.g. `markdownStorage()`)
+ * omit mutation handlers automatically.
  */
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
 import type { QueryClient } from '@tanstack/query-core'
@@ -37,6 +35,91 @@ export interface CmsCollectionDbOptions {
   /** Poll the API on an interval (ms). Useful when the CMS admin edits the
    * same collection — the live query picks up external changes. */
   refetchInterval?: number
+  /**
+   * If true, omit `onInsert` / `onUpdate` / `onDelete` mutation handlers so
+   * the TanStack DB collection is read-only. Defaults to the registered
+   * collection's `readOnly` / `markdownStorage` status when available.
+   */
+  readOnly?: boolean
+  /**
+   * Subscribe to the server's `/api/cms/v1/events` SSE stream and invalidate
+   * the collection query in real time when documents change.
+   */
+  live?: boolean
+}
+
+export interface CmsLiveEvent {
+  event: 'publish' | 'unpublish' | 'delete' | 'change'
+  collection: string
+  id: string
+  at: string
+}
+
+/**
+ * Subscribe to the CMS Server-Sent Events stream (`/api/cms/v1/events`) for a
+ * collection and automatically invalidate `['cms', collection]` on `queryClient`
+ * whenever a document changes. Uses `cms.fetch` so custom `fetch` and
+ * `getAuthHeader` work seamlessly in browsers, SSR, and tests.
+ */
+export function subscribeCmsCollectionEvents(
+  cms: CmsClient,
+  queryClient: QueryClient,
+  collection: string,
+  options: { onEvent?: (event: CmsLiveEvent) => void } = {},
+): () => void {
+  const controller = new AbortController()
+  const decoder = new TextDecoder()
+
+  void (async () => {
+    try {
+      const res = await cms.fetch(
+        `/api/cms/v1/events?collection=${encodeURIComponent(collection)}`,
+        {
+          headers: { Accept: 'text/event-stream' },
+          signal: controller.signal,
+        },
+      )
+      if (!res.ok || !res.body) return
+      const reader = res.body.getReader()
+      let buffer = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done || controller.signal.aborted) break
+        buffer += decoder.decode(value, { stream: true })
+        const frames = buffer.split('\n\n')
+        buffer = frames.pop() ?? ''
+        for (const frame of frames) {
+          let eventType = 'message'
+          let dataLine = ''
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) {
+              eventType = line.slice(6).trim()
+            } else if (line.startsWith('data:')) {
+              dataLine = line.slice(5).trim()
+            }
+          }
+          if (eventType === 'connected' || !dataLine) continue
+          try {
+            const parsed = JSON.parse(dataLine) as CmsLiveEvent
+            if (parsed.collection === collection) {
+              options.onEvent?.(parsed)
+              await queryClient.invalidateQueries({
+                queryKey: ['cms', collection],
+              })
+            }
+          } catch {
+            // ignore malformed frame
+          }
+        }
+      }
+    } catch {
+      // stream aborted or closed
+    }
+  })()
+
+  return () => {
+    controller.abort()
+  }
 }
 
 const PAGE_SIZE = 500
@@ -47,6 +130,24 @@ function stripId(row: Record<string, unknown>): {
 } {
   const { id, ...doc } = row
   return { id: String(id ?? crypto.randomUUID()), doc }
+}
+
+function detectReadOnly(collection: string): boolean {
+  const g = globalThis as {
+    __tanstack_cms_config__?: {
+      storage?: { readOnly?: boolean }
+      collections?: Record<
+        string,
+        { readOnly?: boolean; storage?: { readOnly?: boolean } }
+      >
+    }
+  }
+  const cfg = g.__tanstack_cms_config__
+  if (!cfg) return false
+  const col = cfg.collections?.[collection]
+  if (col?.readOnly) return true
+  if (col?.storage) return Boolean(col.storage.readOnly)
+  return Boolean(cfg.storage?.readOnly)
 }
 
 /**
@@ -66,7 +167,13 @@ export function createCmsCollectionOptions<
 ) {
   const getKey =
     opts.getKey ?? ((row: Record<string, unknown>) => String(row.id))
-  return queryCollectionOptions({
+  const readOnly = opts.readOnly ?? detectReadOnly(collection)
+
+  if (opts.live) {
+    subscribeCmsCollectionEvents(cms, queryClient, collection)
+  }
+
+  const options = queryCollectionOptions({
     queryKey: ['cms', collection],
     queryFn: async (): Promise<Array<T & { id: string }>> => {
       const rows: Array<T & { id: string }> = []
@@ -109,4 +216,12 @@ export function createCmsCollectionOptions<
       }
     },
   })
+
+  if (readOnly) {
+    delete options.onInsert
+    delete options.onUpdate
+    delete options.onDelete
+  }
+
+  return options
 }

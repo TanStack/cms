@@ -222,8 +222,10 @@ export interface StorageOps {
 }
 
 export interface StorageAdapter extends StorageOps {
-  /** Human-readable backend name, e.g. `sqlite` or `libsql`. */
+  /** Human-readable backend name, e.g. `sqlite`, `libsql`, or `markdown`. */
   readonly name: string
+  /** If true, this storage adapter only supports read operations (e.g. `markdownStorage`). */
+  readonly readOnly?: boolean
   /** Create/upgrade the schema. Idempotent; called once before first use. */
   init: () => Promise<void>
   /**
