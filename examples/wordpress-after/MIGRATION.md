@@ -38,28 +38,28 @@ handles both Gutenberg and classic-editor bodies.
 
 ### Post types → collections
 
-| WordPress (`export.wxr.xml`) | TanStack CMS (`cms.config.ts`) | Notes                                                                    |
-| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
-| `page` post type             | `page`                         | Body → one `richText` block; `path` → `/p/<id>`                          |
-| `post` post type             | `post`                         | Body → `body`; `path` → `/post/<id>`; `admin.columns: ['author', 'categories', 'published']` |
-| permalinks (`<link>`)        | `redirect` (`redirectsCollection()`) | Published items only; 301 to the new URL                          |
-| `attachment` items           | —                              | Used to resolve featured-image URLs                                      |
-| categories, tags             | `post.categories`, `post.tags` | `multiselect`; term `nicename` as value, name as label                   |
-| authors                      | `post.author`                  | Display name                                                             |
+| WordPress (`export.wxr.xml`) | TanStack CMS (`cms.config.ts`)       | Notes                                                                                        |
+| ---------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `page` post type             | `page`                               | Body → one `richText` block; `path` → `/p/<id>`                                              |
+| `post` post type             | `post`                               | Body → `body`; `path` → `/post/<id>`; `admin.columns: ['author', 'categories', 'published']` |
+| permalinks (`<link>`)        | `redirect` (`redirectsCollection()`) | Published items only; 301 to the new URL                                                     |
+| `attachment` items           | —                                    | Used to resolve featured-image URLs                                                          |
+| categories, tags             | `post.categories`, `post.tags`       | `multiselect`; term `nicename` as value, name as label                                       |
+| authors                      | `post.author`                        | Display name                                                                                 |
 
 ### Fields
 
-| WordPress                          | Core field                                     | Notes                                                    |
-| ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------- |
-| `post_title`                       | `title` (`text`, required)                     |                                                          |
-| `post_name`                        | `slug` (`text`, unique)                        | Stored as `/<post_name>`; the id is the bare `post_name` |
-| featured image (`_thumbnail_id`)   | `hero` (`image`)                               | Resolved to the attachment URL                           |
-| `dc:creator`                       | `author` (`text`)                              | `rowan` → `Rowan Fields`                                 |
-| `excerpt:encoded`                  | `excerpt` (`textarea`)                         |                                                          |
-| `content:encoded` (HTML/Gutenberg) | pages → `blocks`; posts → `body` (`richtext`)  |                                                          |
-| `<category domain="category">`     | `categories` (`multiselect`: growing, soil)    |                                                          |
-| `<category domain="post_tag">`     | `tags` (`multiselect`: beginner, tomatoes)     |                                                          |
-| `wp:status`                        | `published`                                    | `status === 'publish'`                                   |
+| WordPress                          | Core field                                    | Notes                                                    |
+| ---------------------------------- | --------------------------------------------- | -------------------------------------------------------- |
+| `post_title`                       | `title` (`text`, required)                    |                                                          |
+| `post_name`                        | `slug` (`text`, unique)                       | Stored as `/<post_name>`; the id is the bare `post_name` |
+| featured image (`_thumbnail_id`)   | `hero` (`image`)                              | Resolved to the attachment URL                           |
+| `dc:creator`                       | `author` (`text`)                             | `rowan` → `Rowan Fields`                                 |
+| `excerpt:encoded`                  | `excerpt` (`textarea`)                        |                                                          |
+| `content:encoded` (HTML/Gutenberg) | pages → `blocks`; posts → `body` (`richtext`) |                                                          |
+| `<category domain="category">`     | `categories` (`multiselect`: growing, soil)   |                                                          |
+| `<category domain="post_tag">`     | `tags` (`multiselect`: beginner, tomatoes)    |                                                          |
+| `wp:status`                        | `published`                                   | `status === 'publish'`                                   |
 
 ### HTML / Gutenberg → Markdown
 

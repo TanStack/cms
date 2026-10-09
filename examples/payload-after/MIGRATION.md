@@ -33,36 +33,36 @@ Imports skip hooks and validation, which is what the parity test below covers.
 
 ### Collections
 
-| Payload (`payload-before`)       | TanStack CMS (`cms.config.ts`)       | Notes                                                        |
-| -------------------------------- | ------------------------------------ | ------------------------------------------------------------ |
-| `pages`                          | `page`                               | `useAsTitle` → `titleField`; `path` → `/` or `/p/<id>`       |
-| `posts`                          | `post`                               | `path` → `/post/<id>`                                        |
-| `admin.defaultColumns`           | `admin.columns`                      | `['slug', 'published']`, `['author', 'published']`           |
-| `access.read: () => true`        | (default)                            | Published content is public; drafts need `content.read`      |
-| `media` upload collection        | media library + `image` fields       | Not a content collection                                     |
-| `users` auth collection          | `auth.getUser` (not configured here) | Without `auth`, dev runs as a local admin; see gaps          |
-| admin at `/admin`                | `adminBasePath: '/admin'`            | `cmsVirtualRoutes()` + `defineCms({ admin: { basePath } })`  |
+| Payload (`payload-before`) | TanStack CMS (`cms.config.ts`)       | Notes                                                       |
+| -------------------------- | ------------------------------------ | ----------------------------------------------------------- |
+| `pages`                    | `page`                               | `useAsTitle` → `titleField`; `path` → `/` or `/p/<id>`      |
+| `posts`                    | `post`                               | `path` → `/post/<id>`                                       |
+| `admin.defaultColumns`     | `admin.columns`                      | `['slug', 'published']`, `['author', 'published']`          |
+| `access.read: () => true`  | (default)                            | Published content is public; drafts need `content.read`     |
+| `media` upload collection  | media library + `image` fields       | Not a content collection                                    |
+| `users` auth collection    | `auth.getUser` (not configured here) | Without `auth`, dev runs as a local admin; see gaps         |
+| admin at `/admin`          | `adminBasePath: '/admin'`            | `cmsVirtualRoutes()` + `defineCms({ admin: { basePath } })` |
 
 ### Fields
 
-| Payload field                      | Core field                    | Notes                                           |
-| ---------------------------------- | ----------------------------- | ----------------------------------------------- |
-| `text` (`required`, `unique`)      | `text` (`required`, `unique`) | `pages.slug` keeps `required`, `unique`, and its description |
-| `textarea`                         | `textarea`                    |                                                 |
-| `checkbox` (`defaultValue: false`) | `boolean` (`defaultValue: false`) |                                             |
-| `upload` (`relationTo: 'media'`)   | `image`                       | Media URL string; `''` when unset               |
-| `richText` (flat, `posts.body`)    | `richtext`                    | Stores Markdown                                 |
-| `richText` (in a block)            | `richText` block, `markdown`  | `required` carries over                         |
-| `blocks`                           | `blocks`                      |                                                 |
+| Payload field                      | Core field                        | Notes                                                        |
+| ---------------------------------- | --------------------------------- | ------------------------------------------------------------ |
+| `text` (`required`, `unique`)      | `text` (`required`, `unique`)     | `pages.slug` keeps `required`, `unique`, and its description |
+| `textarea`                         | `textarea`                        |                                                              |
+| `checkbox` (`defaultValue: false`) | `boolean` (`defaultValue: false`) |                                                              |
+| `upload` (`relationTo: 'media'`)   | `image`                           | Media URL string; `''` when unset                            |
+| `richText` (flat, `posts.body`)    | `richtext`                        | Stores Markdown                                              |
+| `richText` (in a block)            | `richText` block, `markdown`      | `required` carries over                                      |
+| `blocks`                           | `blocks`                          |                                                              |
 
 ### Blocks (`pages.layout` → `page.blocks`)
 
-| Payload block | Core block | Fields                                              |
-| ------------- | ---------- | --------------------------------------------------- |
-| `hero`        | `hero`     | `heading` (required), `subheading`, `image`         |
-| `richText`    | `richText` | Lexical `content` → `markdown` (required)           |
-| `image`       | `image`    | `image` (required), `caption`                       |
-| `cta`         | `cta`      | `heading`, `label`, `href`                          |
+| Payload block | Core block | Fields                                      |
+| ------------- | ---------- | ------------------------------------------- |
+| `hero`        | `hero`     | `heading` (required), `subheading`, `image` |
+| `richText`    | `richText` | Lexical `content` → `markdown` (required)   |
+| `image`       | `image`    | `image` (required), `caption`               |
+| `cta`         | `cta`      | `heading`, `label`, `href`                  |
 
 ### Lexical → Markdown
 

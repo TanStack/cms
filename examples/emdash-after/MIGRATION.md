@@ -38,29 +38,29 @@ covers.
 
 ### Collections
 
-| EmDash (`seed.json`)      | TanStack CMS (`cms.config.ts`) | Notes                                                                       |
-| ------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
-| `pages`                   | `page`                         | `content` → one `richText` block; `path` → `/p/<id>`                        |
-| `posts`                   | `post`                         | `content` → `body`; `featured_image` → `hero`; `path` → `/post/<id>`; `admin.columns: ['categories', 'published']` |
-| `bylines`                 | `author`                       | `{ name, slug, guest }`, keyed by byline slug                               |
-| `taxonomies.category`     | `post.categories`              | `multiselect`; term slugs as values, labels as option labels                |
-| `taxonomies.tag`          | `post.tags`                    | `multiselect`                                                               |
-| `supports: drafts, revisions, scheduling, search` | built in | `publishAt`/`unpublishAt` for scheduling                                     |
-| `menus`, `widgetAreas`, `sections`, `settings` | —         | Gap report                                                                  |
+| EmDash (`seed.json`)                              | TanStack CMS (`cms.config.ts`) | Notes                                                                                                              |
+| ------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `pages`                                           | `page`                         | `content` → one `richText` block; `path` → `/p/<id>`                                                               |
+| `posts`                                           | `post`                         | `content` → `body`; `featured_image` → `hero`; `path` → `/post/<id>`; `admin.columns: ['categories', 'published']` |
+| `bylines`                                         | `author`                       | `{ name, slug, guest }`, keyed by byline slug                                                                      |
+| `taxonomies.category`                             | `post.categories`              | `multiselect`; term slugs as values, labels as option labels                                                       |
+| `taxonomies.tag`                                  | `post.tags`                    | `multiselect`                                                                                                      |
+| `supports: drafts, revisions, scheduling, search` | built in                       | `publishAt`/`unpublishAt` for scheduling                                                                           |
+| `menus`, `widgetAreas`, `sections`, `settings`    | —                              | Gap report                                                                                                         |
 
 ### Fields
 
-| EmDash field                     | Core field                                      | Notes                                         |
-| -------------------------------- | ----------------------------------------------- | --------------------------------------------- |
-| `string` (`title`, required)     | `text`, `required: true`                        |                                               |
-| entry `slug`                     | `slug` (`type: 'slug'`, `unique: true`)         | Also the document id                          |
-| `text` (`excerpt`)               | `textarea`                                      |                                               |
-| `image` (`featured_image`)       | `image`                                         | `$media.url` → URL string                     |
-| `portableText` (pages `content`) | `blocks` → `richText` block (`markdown`)        |                                               |
-| `portableText` (posts `content`) | `richtext`                                      | Stores Markdown                               |
-| entry `status`                   | `published`                                     | `status === 'published'`                      |
+| EmDash field                     | Core field                                      | Notes                                                            |
+| -------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
+| `string` (`title`, required)     | `text`, `required: true`                        |                                                                  |
+| entry `slug`                     | `slug` (`type: 'slug'`, `unique: true`)         | Also the document id                                             |
+| `text` (`excerpt`)               | `textarea`                                      |                                                                  |
+| `image` (`featured_image`)       | `image`                                         | `$media.url` → URL string                                        |
+| `portableText` (pages `content`) | `blocks` → `richText` block (`markdown`)        |                                                                  |
+| `portableText` (posts `content`) | `richtext`                                      | Stores Markdown                                                  |
+| entry `status`                   | `published`                                     | `status === 'published'`                                         |
 | entry `bylines`                  | `authors` (`relation` → `author`, `many: true`) | Plus `author` (`text`): the names joined, shown on the post page |
-| entry `taxonomies`               | `categories`, `tags` (`multiselect`)            |                                               |
+| entry `taxonomies`               | `categories`, `tags` (`multiselect`)            |                                                                  |
 
 ### Portable Text → Markdown
 

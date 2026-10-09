@@ -1,16 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignoreDependencies": [
-    "sharp",
-    "@tanstack/router-core"
-  ],
-  "ignoreWorkspaces": [
-    "examples/**"
-  ],
-  "ignore": [
-    "kiira.config.ts",
-    ".claude/skills/**"
-  ],
+  "ignoreDependencies": ["sharp", "@tanstack/router-core"],
+  "ignoreWorkspaces": ["examples/**"],
+  "ignore": ["kiira.config.ts", ".claude/skills/**"],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     "packages/core": {
@@ -29,9 +21,7 @@
       "ignore": ["tests/fixtures/**"]
     },
     "packages/api": {
-      "entry": [
-        "src/{index,start,http}.ts"
-      ]
+      "entry": ["src/{index,start,http}.ts"]
     }
   }
 }

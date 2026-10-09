@@ -207,7 +207,9 @@ function main() {
   if (EXPORT_FILE) {
     const file = resolve(EXPORT_FILE)
     writeFileSync(file, JSON.stringify(toCmsExport(documents), null, 2) + '\n')
-    console.log(`Wrote ${file} (load it with: tanstack-cms import ${EXPORT_FILE})`)
+    console.log(
+      `Wrote ${file} (load it with: tanstack-cms import ${EXPORT_FILE})`,
+    )
   }
 }
 

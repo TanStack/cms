@@ -113,7 +113,9 @@ function main() {
     it.creator = site.authors?.[it.creator] ?? it.creator
     const id = it.slug || it.id
     documents[spec.target][id] = spec.row(it, featured[it.id])
-    it.categorySlugs.forEach((s, i) => terms.categories.set(s, it.categories[i]))
+    it.categorySlugs.forEach((s, i) =>
+      terms.categories.set(s, it.categories[i]),
+    )
     it.tagSlugs.forEach((s, i) => terms.tags.set(s, it.tags[i]))
 
     const from = permalinkPath(it.link)
@@ -163,7 +165,9 @@ function main() {
   if (EXPORT_FILE) {
     const file = resolve(EXPORT_FILE)
     writeFileSync(file, JSON.stringify(toCmsExport(documents), null, 2) + '\n')
-    console.log(`Wrote ${file} (load it with: tanstack-cms import ${EXPORT_FILE})`)
+    console.log(
+      `Wrote ${file} (load it with: tanstack-cms import ${EXPORT_FILE})`,
+    )
   }
 }
 

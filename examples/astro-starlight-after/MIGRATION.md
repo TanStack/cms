@@ -38,11 +38,11 @@ and Starlight-specific frontmatter.
 
 ### Collections
 
-| Starlight                 | TanStack CMS                     | Notes                                                                   |
-| ------------------------- | -------------------------------- | ----------------------------------------------------------------------- |
-| `docs` content collection | `page`                           | Named `page` so `/p/$id`, the docs layout, and the on-page editor work  |
-| (old URLs)                | `redirect` (`redirectsCollection()`) | `/start/installation/` → `/p/start-installation`, 301               |
-| `autogenerate` sidebar    | `theme: { variant: 'docs' }`     | The docs layout groups pages by first slug segment                      |
+| Starlight                 | TanStack CMS                         | Notes                                                                  |
+| ------------------------- | ------------------------------------ | ---------------------------------------------------------------------- |
+| `docs` content collection | `page`                               | Named `page` so `/p/$id`, the docs layout, and the on-page editor work |
+| (old URLs)                | `redirect` (`redirectsCollection()`) | `/start/installation/` → `/p/start-installation`, 301                  |
+| `autogenerate` sidebar    | `theme: { variant: 'docs' }`         | The docs layout groups pages by first slug segment                     |
 
 `page` has `path` (`/` for the home page, `/p/<id>` otherwise) for the
 sitemap, and `admin.columns: ['slug', 'sidebarOrder', 'published']` sorted by
@@ -50,15 +50,15 @@ slug.
 
 ### Frontmatter → fields
 
-| Starlight frontmatter | Core field     | Type                          | Notes                                                    |
-| --------------------- | -------------- | ----------------------------- | -------------------------------------------------------- |
-| `title`               | `title`        | `text`, required              | `titleField: 'title'`                                    |
-| `description`         | `description`  | `textarea`                    |                                                          |
-| (file path)           | `slug`         | `text`, required, unique      | `start/installation.md` → `/start/installation`; `index.mdx` → `/` |
-| `sidebar.label`       | `sidebarLabel` | `text`                        | Used by the docs sidebar                                 |
-| `sidebar.order`       | `sidebarOrder` | `number`                      | Used by the docs sidebar                                 |
-| `draft: true`         | `published`    | `boolean`                     | `published = draft !== true`                             |
-| body (Markdown/MDX)   | `blocks`       | `blocks`                      | One `richText` block (`markdown` field)                  |
+| Starlight frontmatter | Core field     | Type                     | Notes                                                              |
+| --------------------- | -------------- | ------------------------ | ------------------------------------------------------------------ |
+| `title`               | `title`        | `text`, required         | `titleField: 'title'`                                              |
+| `description`         | `description`  | `textarea`               |                                                                    |
+| (file path)           | `slug`         | `text`, required, unique | `start/installation.md` → `/start/installation`; `index.mdx` → `/` |
+| `sidebar.label`       | `sidebarLabel` | `text`                   | Used by the docs sidebar                                           |
+| `sidebar.order`       | `sidebarOrder` | `number`                 | Used by the docs sidebar                                           |
+| `draft: true`         | `published`    | `boolean`                | `published = draft !== true`                                       |
+| body (Markdown/MDX)   | `blocks`       | `blocks`                 | One `richText` block (`markdown` field)                            |
 
 Document ids derive from the path: root `index` → `home`; nested files →
 `start-installation`, `guides-widgets`, and so on (stable across re-runs).
