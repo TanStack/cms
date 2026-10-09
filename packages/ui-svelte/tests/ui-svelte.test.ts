@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  defineBlock,
-  defineCms,
-  defineCollection,
-} from '@tanstack/cms-core'
+import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { markdownStorage } from '@tanstack/cms-core/storage'
 import type { Block } from '@tanstack/cms-core'
 import {
@@ -113,7 +109,9 @@ describe('@tanstack/cms-ui-svelte', () => {
         headers: new Headers([['cookie', 'cms_mock_role=editor']]),
       } as unknown as Request
       const resolved = await mock.getUser({ request: req })
-      expect(resolved && 'user' in resolved ? resolved.user?.role : undefined).toBe('editor')
+      expect(
+        resolved && 'user' in resolved ? resolved.user?.role : undefined,
+      ).toBe('editor')
 
       const selected = mock.selectPersona('author', store)
       expect(selected.key).toBe('author')
@@ -149,10 +147,14 @@ describe('@tanstack/cms-ui-svelte', () => {
       expect(html).toContain('<del>strike</del>')
       expect(html).toContain('<code>code</code>')
       expect(html).toContain('<a href="https://tanstack.com">link</a>')
-      expect(html).toContain('<blockquote><p>A blockquote line</p></blockquote>')
+      expect(html).toContain(
+        '<blockquote><p>A blockquote line</p></blockquote>',
+      )
       expect(html).toContain('<ul><li>Item A</li><li>Item B</li></ul>')
       expect(html).toContain('<ol><li>First</li><li>Second</li></ol>')
-      expect(html).toContain('<code class="language-ts">const x = 1 &lt; 2</code>')
+      expect(html).toContain(
+        '<code class="language-ts">const x = 1 &lt; 2</code>',
+      )
     })
 
     it('renders all built-in and custom schema block types', () => {
@@ -222,7 +224,12 @@ describe('@tanstack/cms-ui-svelte', () => {
       expect(html).toContain('<strong>Uptime</strong>')
 
       const single = BlockView({
-        block: { _type: 'cta', label: 'Secondary', href: '#', variant: 'secondary' },
+        block: {
+          _type: 'cta',
+          label: 'Secondary',
+          href: '#',
+          variant: 'secondary',
+        },
         blockIndex: 3,
       })
       expect(single).toContain('data-cms-block-index="3"')
@@ -262,7 +269,9 @@ describe('@tanstack/cms-ui-svelte', () => {
         width: 600,
         priority: true,
       })
-      expect(attrs.srcset).toContain('/api/media/banner.png?w=384&format=auto 384w')
+      expect(attrs.srcset).toContain(
+        '/api/media/banner.png?w=384&format=auto 384w',
+      )
       expect(attrs.loading).toBe('eager')
       expect(attrs.fetchpriority).toBe('high')
 

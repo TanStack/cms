@@ -32,7 +32,9 @@ export interface D1PreparedStatementLike {
 export interface D1DatabaseLike {
   prepare: (query: string) => D1PreparedStatementLike
   exec: (query: string) => Promise<unknown>
-  batch?: (statements: Array<D1PreparedStatementLike>) => Promise<Array<unknown>>
+  batch?: (
+    statements: Array<D1PreparedStatementLike>,
+  ) => Promise<Array<unknown>>
 }
 
 export type D1BindingSource =
@@ -116,12 +118,8 @@ export function d1Driver(
           await exec.run('RELEASE SAVEPOINT cms_d1_tx')
           return result
         } catch (err) {
-          await exec
-            .run('ROLLBACK TO SAVEPOINT cms_d1_tx')
-            .catch(() => {})
-          await exec
-            .run('RELEASE SAVEPOINT cms_d1_tx')
-            .catch(() => {})
+          await exec.run('ROLLBACK TO SAVEPOINT cms_d1_tx').catch(() => {})
+          await exec.run('RELEASE SAVEPOINT cms_d1_tx').catch(() => {})
           throw err
         }
       })

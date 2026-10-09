@@ -257,8 +257,7 @@ export function createMockAuth(
   const personas = options.personas ?? DEFAULT_MOCK_PERSONAS
   const defaultRole: MockRoleKey = options.defaultRole ?? 'admin'
   const byKey = new Map<string, MockPersona>(personas.map((p) => [p.key, p]))
-  const fallback: MockPersona =
-    byKey.get(defaultRole) ??
+  const fallback: MockPersona = byKey.get(defaultRole) ??
     personas[personas.length - 1] ?? {
       key: 'unauthenticated',
       label: 'Unauthenticated',

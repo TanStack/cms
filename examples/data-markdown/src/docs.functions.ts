@@ -16,7 +16,9 @@ type Json =
   | { [k: string]: Json }
 
 export const listMarkdownDocs = createServerFn({ method: 'GET' }).handler(
-  async (): Promise<Array<Record<string, Json> & { id: string; body: string }>> => {
+  async (): Promise<
+    Array<Record<string, Json> & { id: string; body: string }>
+  > => {
     const { items } = await queryDocuments({ collection: 'post' })
     return items.map((item) => ({
       ...(item.doc as Record<string, Json>),

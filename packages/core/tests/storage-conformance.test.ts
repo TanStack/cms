@@ -322,14 +322,20 @@ describe('markdownStorage & read-only collections', () => {
 
     const [resA, resB] = await Promise.all([
       runWithCmsConfig(cfgA, async () => {
-        await commitDocument('post', '1', { title: 'From Alpha', published: true })
+        await commitDocument('post', '1', {
+          title: 'From Alpha',
+          published: true,
+        })
         return {
           site: getCmsConfig().theme?.name,
           doc: await readDocument('post', '1'),
         }
       }),
       runWithCmsConfig(cfgB, async () => {
-        await commitDocument('post', '1', { title: 'From Beta', published: true })
+        await commitDocument('post', '1', {
+          title: 'From Beta',
+          published: true,
+        })
         return {
           site: getCmsConfig().theme?.name,
           doc: await readDocument('post', '1'),
