@@ -2,7 +2,7 @@
 title: Build a Blog & Page CMS
 id: blog-cms
 order: 1
-description: "Build a full-featured blog and block-page CMS on TanStack Start with @tanstack/cms-core using a single cms.config.ts file."
+description: "Build a full-featured blog and block-page CMS on TanStack Start with TanStack CMS using a single cms.config.ts file."
 keywords:
   - tanstack cms
   - tutorial
@@ -14,34 +14,46 @@ keywords:
   - tanstack start
 ---
 
-You want a site with block-built landing pages, Markdown blog posts, an admin editor, an AI content agent, and a review queue — without writing a single route file.
+You want a site with block-built landing pages, Markdown blog posts, an admin editor, roles, an AI content agent, and a review queue — without writing a single route file.
 
-This tutorial builds [`examples/blog`](https://github.com/TanStack/tanstack-cms/tree/main/examples/blog): a thin consumer of `@tanstack/cms-core` whose only app-specific CMS file is `src/cms.config.ts`.
+This tutorial builds [`examples/blog`](https://github.com/TanStack/tanstack-cms/tree/main/examples/blog): a TanStack Start app whose only app-specific CMS file is `src/cms.config.ts`. The engine comes from `@tanstack/cms-core`, the operations and API from `@tanstack/cms-api`, and the admin, public pages, and routes from `@tanstack/cms-ui-react`.
 
-## 1. Create the project files
+## 1. Install the dependencies
 
-Create a new directory `examples/blog` (or a standalone TanStack Start app) and install the dependencies:
+Start from a TanStack Start app (or a new directory) and install the CMS packages, TanStack Start, and the AI adapters this example uses:
 
 <!-- ::start:tabs variant="package-manager" mode="install" -->
 
-react: @tanstack/cms-core @tanstack/react-router @tanstack/react-start nitro react react-dom @tailwindcss/vite @vitejs/plugin-react tailwindcss vite typescript @types/react @types/react-dom
+react: @tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react @tanstack/react-router @tanstack/react-start nitro react react-dom @tanstack/ai @tanstack/ai-anthropic @tanstack/ai-gemini sharp
 
 <!-- ::end:tabs -->
 
-## 2. Configure Vite to mount `@tanstack/cms-core` virtual routes
+`sharp` is optional; with it installed, `/api/media/<id>?w=640&format=auto` serves resized WebP/AVIF variants.
 
-Create `vite.config.ts`. Configure `tanstackStart`'s `virtualRouteConfig` using `cmsVirtualRoutes()`:
+Install the build tooling and the CLI as dev dependencies:
 
-```typescript
+```bash
+pnpm add -D @tanstack/cms-cli @tailwindcss/vite @vitejs/plugin-react tailwindcss vite typescript @types/node @types/react @types/react-dom
+```
+
+You can run `npx tanstack-cms init` to generate a starter config and patch the files below automatically (see [Quick Start](../getting-started/quick-start)). This tutorial writes each file by hand so you can see every piece.
+
+## 2. Configure Vite
+
+Create `vite.config.ts`. Add the `tanstackCms()` plugin and pass `cmsVirtualRoutes()` to TanStack Start's `virtualRouteConfig`:
+
+```ts validate=type
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 
 export default defineConfig({
   plugins: [
+    tanstackCms(),
     tailwindcss(),
     tanstackStart({
       router: {
@@ -61,30 +73,24 @@ export default defineConfig({
   build: {
     target: 'es2022',
   },
-  ssr: {
-    noExternal: [
-      '@tanstack/cms-core',
-      '@tanstack/ai',
-      '@tanstack/ai-anthropic',
-      '@tanstack/ai-gemini',
-      '@tanstack/ai-mcp',
-    ],
-  },
-  nitro: {},
 })
 ```
 
+`tanstackCms()` keeps the CMS packages and `@tanstack/ai*` out of Vite's SSR externals so TanStack Start can compile the server functions they ship. `cmsVirtualRoutes()` mounts the public, admin, and API routes from `@tanstack/cms-ui-react` next to any routes in your own `src/routes`.
+
 ## 3. Define the block palette and collections
 
-Create `src/cms.config.ts`. Define four block types (`hero`, `richText`, `image`, `cta`) with `defineBlock()`, two collections (`page` and `post`) with `defineCollection()`, a first-run `seed`, and `createMockAuth()`:
+Create `src/cms.config.ts`. It defines six block types with `defineBlock()`, three collections with `defineCollection()` (`page`, `post`, and a `redirect` collection from `redirectsCollection()`), a first-run `seed`, AI adapters, and `createMockAuth()`:
 
-```typescript
+```ts
 import {
-  createMockAuth,
   defineBlock,
   defineCms,
   defineCollection,
+  redirectsCollection,
+  seoField,
 } from '@tanstack/cms-core'
+import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 
 const blockTypes = [
@@ -119,6 +125,29 @@ const blockTypes = [
       { name: 'href', label: 'Button link', type: 'text' },
     ],
   }),
+  defineBlock({
+    type: 'callout',
+    label: 'Callout',
+    fields: [
+      {
+        name: 'tone',
+        label: 'Tone',
+        type: 'select',
+        options: ['note', 'tip', 'important', 'warning', 'caution'],
+      },
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'markdown', label: 'Body (markdown)', type: 'markdown' },
+    ],
+  }),
+  defineBlock({
+    type: 'code',
+    label: 'Code block',
+    fields: [
+      { name: 'language', label: 'Language', type: 'text' },
+      { name: 'filename', label: 'Filename', type: 'text' },
+      { name: 'code', label: 'Code', type: 'textarea' },
+    ],
+  }),
 ]
 
 const collections = {
@@ -126,26 +155,52 @@ const collections = {
     name: 'page',
     label: 'Pages',
     titleField: 'title',
+    path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
-      { name: 'slug', label: 'Slug', type: 'text', description: 'URL path' },
+      { name: 'slug', label: 'Slug', type: 'text' },
       { name: 'hero', label: 'Featured image', type: 'image' },
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
+      seoField(),
     ],
   }),
   post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    path: (_doc, id) => `/post/${id}`,
+    admin: { columns: ['author', 'category'] },
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'author', label: 'Author', type: 'text' },
+      {
+        name: 'category',
+        label: 'Category',
+        type: 'select',
+        options: ['announcement', 'tutorial', 'architecture', 'release'],
+      },
+      {
+        name: 'tags',
+        label: 'Tags',
+        type: 'multiselect',
+        options: ['tanstack', 'sqlite', 'mcp', 'ai', 'migrations'],
+      },
+      { name: 'publishedDate', label: 'Published date', type: 'date' },
+      {
+        name: 'relatedPosts',
+        label: 'Related posts',
+        type: 'relation',
+        collection: 'post',
+        many: true,
+      },
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
       { name: 'body', label: 'Body', type: 'markdown' },
       { name: 'published', label: 'Published', type: 'boolean' },
+      seoField(),
     ],
   }),
+  redirect: redirectsCollection(),
 }
 
 const seed: SeedStore = {
@@ -187,6 +242,10 @@ const seed: SeedStore = {
       'hello-world': {
         title: 'Hello world',
         author: 'Jane',
+        category: 'announcement',
+        tags: ['tanstack', 'sqlite', 'mcp'],
+        publishedDate: '2026-10-07',
+        relatedPosts: [],
         excerpt: 'Our first post.',
         body: 'There is not much here yet.',
         published: true,
@@ -195,19 +254,49 @@ const seed: SeedStore = {
   },
 }
 
+const ai = {
+  textAdapter: async () => {
+    if (!process.env.ANTHROPIC_API_KEY) return null
+    const { anthropicText } = await import('@tanstack/ai-anthropic')
+    return anthropicText('claude-sonnet-4-6')
+  },
+  imageAdapter: async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) return null
+    const { geminiImage } = await import('@tanstack/ai-gemini')
+    return geminiImage('gemini-3.1-flash-image')
+  },
+}
+
 export const cms = defineCms({
   collections,
   blockTypes,
+  ai,
   seed,
   auth: createMockAuth(),
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
 ```
+
+A few things to notice:
+
+- **`path`** gives each collection a public URL. The sitemap at `/sitemap.xml` and the admin's "View" links use it.
+- **`seoField()`** adds an SEO group (title, description, image, noindex, canonical) that the public routes turn into `<head>` tags.
+- **`redirectsCollection()`** adds a `redirect` collection; the public catch-all route follows matching redirects.
+- **`admin.columns`** chooses the extra columns shown for posts in the content list.
+- **`ai`** is opt-in. The CMS never reads `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` itself; this app's factories do, and return `null` when the key is missing so the AI features stay hidden. The dynamic `import()` keeps the provider SDKs on the server.
+- **`createMockAuth()`** adds a persona switcher for trying roles in development. It signs no one in when `NODE_ENV` is `production`.
+- **`Register`** makes `RegisteredDoc<'post'>`, the typed client, and `adminPath()` aware of these collections.
 
 ## 4. Wire the router
 
-Create `src/router.tsx`. Import `./cms.config` before `./routeTree.gen` so `defineCms()` executes before any route loader or server function calls `getCmsConfig()`:
+Create `src/router.tsx`. Import `./cms.config` before `./routeTree.gen` so `defineCms()` executes before any route loader or server function reads the config:
 
-```typescript
+```tsx
 import { createRouter } from '@tanstack/react-router'
 import './cms.config'
 import { routeTree } from './routeTree.gen'
@@ -221,18 +310,37 @@ export const getRouter = () => {
 }
 ```
 
+Because the router loads on the client too, `cms.config.ts` must not contain secrets at module level. Read them inside functions, as the `ai` factories above do.
+
 ## 5. Run the app
 
-1. Add `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` to `.env.local`.
+1. (Optional) Add `ANTHROPIC_API_KEY` and `GEMINI_API_KEY` to `.env.local` to turn on the AI features through the factories above.
 2. Run `pnpm dev`.
 3. Open `http://localhost:3003`.
 
-Try the four surfaces:
+On first run the CMS creates `.data/cms.db`, writes the seed, and stores uploads under `.data/uploads`. Add `.data/` to `.gitignore`.
 
-- **Public site (`/`, `/p/home`, `/post/hello-world`)** — Lists published documents and renders block pages and Markdown posts. Use the header pill (`Admin · Jane Doe ▾`) to test Guest, Customer, and Administrator personas.
-- **Admin editor (`/content` → `/edit/page/home`)** — Edit fields, reorder blocks, or type an instruction into the **Editing agent** sidebar to preview a field-by-field diff before saving.
-- **Content agent (`/agent`)** — Ask the conversational agent to draft a new page or post. It calls `create_document` or `update_document` and stages the change.
-- **Review queue (`/review`)** — Inspect the diff of staged agent writes and click **Approve & publish** or **Reject**.
+Try the surfaces:
+
+- **Public site (`/`, `/p/home`, `/post/hello-world`)** - Renders block pages and Markdown posts. Use the persona switcher in the header to act as a Guest, Customer, Viewer, Author, Editor, or Administrator; the default persona is Administrator.
+- **Admin content list (`/content`)** - Search, filter by status, sort columns, and run bulk publish, unpublish, or delete.
+- **Admin editor (`/edit/page/home`)** - Edit fields and reorder blocks, then save with `Ctrl` / `Cmd` + `S`. On a published document, saves become a draft until you click **Publish changes**. Restore any earlier revision. With a text adapter configured, the **Editing agent** sidebar previews a field-by-field diff before you save.
+- **Content agent (`/agent`)** - Appears when a text adapter is configured. Ask it to draft a new page or post; it calls `create_document` or `update_document`, and every write is staged.
+- **Review queue (`/review`)** - Inspect staged agent writes and author saves, then click **Approve & publish**, **Approve as draft**, or **Reject**.
+- **Settings (`/settings`)** - As an Administrator, mint API keys for the HTTP API and MCP.
+- **SEO files (`/sitemap.xml`, `/robots.txt`)** - Generated from collections with a `path`.
+
+Switch to the **Author** persona and edit a post: the save goes to `/review` instead of going live. Switch back to **Editor** or **Administrator** to approve it.
+
+## 6. Manage content from the terminal
+
+Add a script such as `"cms": "tanstack-cms"` to `package.json`, then:
+
+```bash
+pnpm cms export --out content.json   # JSON export of every collection
+pnpm cms backup --out backups/today  # snapshot the database and media
+pnpm cms seed --force                # re-apply the seed documents
+```
 
 ## Next Steps
 
@@ -240,3 +348,4 @@ Try the four surfaces:
 - [On-Page AI Editing & Images](./on-page-ai-editing) - Edit blocks and generate images directly on `/p/home`
 - [Connect MCP & WebMCP Agents](./mcp-and-webmcp) - Drive the same CMS from Claude Desktop or a browser agent
 - [Theming & Layout Variants](../schema/theming-and-variants) - Switch the public shell to `blog` or `docs` mode
+- [Production Deployment](../deployment/production.md) - Real auth, storage, media, and security settings for going live

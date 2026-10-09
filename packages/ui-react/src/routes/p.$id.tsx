@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { cmsHead, collections, getSlugField, getTheme } from '@tanstack/cms-core'
-import { listPublicDocs } from '@tanstack/cms-api/start'
-import { useCmsAuth } from '../lib/auth'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { cmsHead, getTheme } from '@tanstack/cms-core'
+import { getPublicDocument, resolveRedirect } from '@tanstack/cms-api/start'
+import { loadNavPages } from '../lib/public-data'
+import { useCan } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
 import { InteractivePageContent } from '../components/on-page-editor'
@@ -9,54 +10,28 @@ import type { DocPage } from '../components/docs-nav'
 import type { NavItem } from '../components/site-shell'
 import type { Doc } from '@tanstack/cms-core'
 
-function matchSlug(candidateSlug: unknown, paramId: string): boolean {
-  if (typeof candidateSlug !== 'string' || !candidateSlug) return false
-  return (
-    candidateSlug === paramId ||
-    candidateSlug === '/' + paramId ||
-    candidateSlug.replace(/^\/+/, '') === paramId.replace(/^\/+/, '')
-  )
-}
-
-function findPageDoc(
-  store: Record<string, Record<string, Doc>>,
-  paramId: string,
-): { doc: Doc | null; resolvedId: string } {
-  const allCols = collections()
-  const pageSlugField =
-    (allCols.page ? getSlugField(allCols.page) : undefined) ?? 'slug'
-  const pages = store.page ?? {}
-  if (pages[paramId]) {
-    return { doc: pages[paramId], resolvedId: paramId }
-  }
-  for (const [docId, d] of Object.entries(pages)) {
-    if (matchSlug(d[pageSlugField] ?? d.slug, paramId)) {
-      return { doc: d, resolvedId: docId }
-    }
-  }
-  for (const [colName, colDocs] of Object.entries(store)) {
-    if (colName === 'page') continue
-    const col = allCols[colName]
-    const slugField = (col ? getSlugField(col) : undefined) ?? 'slug'
-    if (colDocs[paramId]) {
-      return { doc: colDocs[paramId], resolvedId: paramId }
-    }
-    for (const [docId, d] of Object.entries(colDocs)) {
-      if (matchSlug(d[slugField] ?? d.slug, paramId)) {
-        return { doc: d, resolvedId: docId }
-      }
-    }
-  }
-  return { doc: null, resolvedId: paramId }
-}
-
 export const Route = createFileRoute('/p/$id')({
-  loader: async ({ params }) => {
-    const store = await listPublicDocs()
-    const { doc, resolvedId } = findPageDoc(store, params.id)
-    return { doc, resolvedId, pages: store.page ?? {} }
+  loader: async ({ params, location }) => {
+    const [found, pages] = await Promise.all([
+      getPublicDocument({
+        data: { slugOrId: params.id, preferred: ['page'] },
+      }),
+      loadNavPages(),
+    ])
+    if (!found) {
+      const match = await resolveRedirect({
+        data: { path: location.pathname },
+      })
+      if (match) throw redirect({ href: match.to, statusCode: match.status })
+    }
+    return {
+      doc: (found?.doc ?? null) as Doc | null,
+      resolvedId: found?.id ?? params.id,
+      pages,
+    }
   },
-  head: ({ loaderData }) => cmsHead(loaderData?.doc, { collection: 'page' }),
+  head: ({ loaderData }) =>
+    cmsHead(loaderData?.doc, { collection: 'page', jsonLd: true }),
   component: RenderedPage,
 })
 
@@ -85,7 +60,8 @@ function RenderedPage() {
   const { id } = Route.useParams()
   const { doc, resolvedId, pages } = Route.useLoaderData()
   const { variant } = getTheme()
-  const { isAdmin } = useCmsAuth()
+  const canSeeDrafts = useCan('content.read')
+  const canEdit = useCan('content.write')
 
   if (!doc) {
     return (
@@ -95,7 +71,7 @@ function RenderedPage() {
     )
   }
 
-  if (!doc.published && !isAdmin) {
+  if (!doc.published && !canSeeDrafts) {
     return (
       <SiteShell nav={pageNav(pages)}>
         <p className="text-[var(--cms-muted)]">
@@ -111,7 +87,7 @@ function RenderedPage() {
 
   return (
     <SiteShell nav={pageNav(pages)}>
-      <div className={isAdmin ? 'pb-28' : undefined}>
+      <div className={canEdit ? 'pb-28' : undefined}>
         {variant === 'docs' ? (
           <DocsLayout pages={docPages(pages)} currentId={resolvedId}>
             {content}

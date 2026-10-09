@@ -9,7 +9,9 @@
  *
  * `parseWxr(xml)` returns `{ site, items }`. Each item:
  *   { id, type, status, title, slug, link, date, creator,
- *     content, excerpt, attachmentUrl, categories[], tags[], meta{} }
+ *     content, excerpt, attachmentUrl, categories[], tags[],
+ *     categorySlugs[], tagSlugs[], meta{} }
+ * (`categories`/`tags` are term labels; `*Slugs` are the term nicenames.)
  * and `resolveFeaturedImages(items)` returns an `id → attachment URL` map built
  * from each post's `_thumbnail_id` meta.
  *
@@ -70,13 +72,21 @@ export function parseWxr(xml) {
 
     const categories = []
     const tags = []
-    const catRe =
-      /<category\b[^>]*domain=["']([^"']+)["'][^>]*>([\s\S]*?)<\/category>/gi
+    const categorySlugs = []
+    const tagSlugs = []
+    const catRe = /<category\b([^>]*)>([\s\S]*?)<\/category>/gi
     let c
     while ((c = catRe.exec(b)) !== null) {
+      const domain = /domain=["']([^"']+)["']/.exec(c[1])?.[1]
       const label = stripCdata(c[2])
-      if (c[1] === 'category') categories.push(label)
-      else if (c[1] === 'post_tag') tags.push(label)
+      const slug = /nicename=["']([^"']+)["']/.exec(c[1])?.[1] ?? label
+      if (domain === 'category') {
+        categories.push(label)
+        categorySlugs.push(slug)
+      } else if (domain === 'post_tag') {
+        tags.push(label)
+        tagSlugs.push(slug)
+      }
     }
 
     const meta = {}
@@ -101,6 +111,8 @@ export function parseWxr(xml) {
       attachmentUrl: tag(b, 'wp:attachment_url'),
       categories,
       tags,
+      categorySlugs,
+      tagSlugs,
       meta,
     })
   }
@@ -161,6 +173,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     post.content.includes('<strong>there</strong>') &&
     post.categories.join() === 'News' &&
     post.tags.join() === 'Hi' &&
+    post.categorySlugs.join() === 'news' &&
+    post.tagSlugs.join() === 'hi' &&
     post.meta._thumbnail_id === '99' &&
     featured['10'] === 'http://x/img.jpg'
   console.log(

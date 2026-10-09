@@ -8,19 +8,23 @@ the worked reference for the [`voting` skill](../../.claude/skills/voting/SKILL.
 - **Votes are CMS documents** (`vote` collection in `src/cms.config.ts`), not a
   side table. They get revisions, relations, admin UI, and audit for free.
 - **One vote per user** enforced by the deterministic id
-  `vote:<postId>:<voterId>` — the store's `(collection, id)` primary key is
-  the uniqueness constraint.
+  `vote:<postId>:<voterId>` — the store's `(collection, id)` key makes a
+  double-submit overwrite instead of double-counting.
 - **Toggle semantics**: same vote retracts, opposite vote flips
   (`src/voting/votes.ts`).
 - **Cached tallies** (`upvotes`/`downvotes`/`score` on `post`), recomputed
   from the vote collection after every write — never trusted from the client.
-- **Indexed reads**: `getTopPosts` sorts by the `score` number field through
-  the core's indexed `queryDocuments`.
+- **Indexed reads**: `getTopPosts` sorts published posts by the `score`
+  number field through `queryDocuments`.
 - **Extension without forking**: the `/top` page (`src/routes/top.tsx`) is
-  added via `cmsVirtualRoutes({ children })` in `vite.config.ts`. No core
+  added via `cmsVirtualRoutes({ children })` in `vite.config.ts`. No package
   route was modified.
-- **Auth**: `castVote` requires authentication; the voter id comes from the
-  session, never from client input.
+- **Auth**: `castVote` requires authentication (`requireAuthenticated()`);
+  the voter id comes from the session, never from client input. The demo uses
+  `createMockAuth()` from `@tanstack/cms-ui-react`.
+
+All store calls (`readDocument`, `queryDocuments`, `commitDocument`,
+`deleteDocument`) are async in 1.0 and awaited.
 
 ## Run it
 
@@ -31,40 +35,42 @@ pnpm --filter blog-voting test  # 8 voting tests
 
 ## Putting voting on the post page
 
-The core's `/post/$id` route is package-owned. Options, in order of
-preference:
+The built-in `/post/$id` route comes from `@tanstack/cms-ui-react`. Options,
+in order of preference:
 
-1. **Render `VoteButtons` in your own post UI** (list cards, `/top`, custom
-   pages) — no core changes needed. This is what `/top` does.
-2. **Replace the core post route** with an app-owned `/post/$id` that adds
-   voting. There is currently no supported "override one core route"
-   mechanism (see gap report) — you would stop using the core's route entry
-   and supply your own.
+1. **Render `VoteButtons` in your own pages** (list cards, `/top`, custom
+   pages) — no package changes needed. This is what `/top` does.
+2. **Replace the built-in post route** with
+   `cmsVirtualRoutes({ routes: { post: './post.$id.tsx' } })`. The file is
+   relative to `src/routes` and must call `createFileRoute('/post/$id')`;
+   start from the package's `routes/post.$id.tsx` and add the buttons.
 
 ## Gap report (from building this)
 
-Things the core doesn't have yet, found by following the skill:
+Things TanStack CMS 1.0 doesn't provide, found by following the skill:
 
-1. **No `transact()` primitive.** The vote write and the tally write are
-   separate transactions — a crash between them leaves counts stale until
-   the next vote. Workaround used: deterministic ids (idempotent writes) +
-   recount-from-source (self-healing). Strict atomicity needs a core
-   transaction API.
-2. **No unique constraints beyond the PK.** One-vote-per-user works via the
-   id trick, but "unique slug" / "unique email" style constraints can't be
-   expressed. Same class of gap.
-3. **No aggregation queries.** "Total votes today", "top voters", "votes per
-   post histogram" all require scanning via `queryDocuments`. The cached
-   `score` field covers per-doc ranking; global aggregates don't scale.
-4. **No rate limiting.** Throttling `castVote` per voter is app/route-layer
-   work; the core offers no primitive.
-5. **No core-route override mechanism.** `cmsVirtualRoutes({ children })`
-   only appends. Replacing `/post/$id` with a voting-enabled version has no
-   clean path — real apps will hit this for any feature that lives on a
-   core-owned page.
-6. **Deep imports aren't exported.** `@tanstack/cms-core/components/*` is
-   not in the exports map; UI primitives must come from the main entry.
-   (Worked around; the skill now says so.)
-7. **Virtual child-route paths are relative to `src/routes`.**
-   `route('/top', './routes/top.tsx')` resolves to `src/routes/routes/top.tsx`;
-   it must be `./top.tsx`. A docs papercut, not a code gap.
+1. **No composable transactions across document writes.** `commitDocument`
+   and `deleteDocument` each run their own storage transaction, so the vote
+   write and the tally write are separate — a crash between them leaves counts
+   stale until the next vote. `getStorage().transaction()` exists, but the
+   document primitives can't join it. Workaround: deterministic ids
+   (idempotent writes) + recount-from-source (self-healing).
+2. **No composite uniqueness.** Field `unique: true` covers single fields
+   (slugs, emails); "one vote per (post, voter)" still relies on the id.
+3. **No aggregation queries.** "Total votes today", "top voters", or a
+   histogram mean scanning with `queryDocuments`. The cached `score` field
+   covers per-post ranking.
+4. **No app-defined rate-limit buckets.** `rateLimit()` from
+   `@tanstack/cms-core/server` has fixed buckets (`ai`, `upload`, `mcp`,
+   `auth`); throttling `castVote` per voter is app or proxy work.
+5. **No app-defined MCP tools.** The built-in MCP server exposes the CMS's
+   own operations; agents can't cast votes without a separate endpoint.
+6. **Concurrent tallies race.** Two votes on one post can each recount before
+   the other's write; `commitDocument`'s `expectedRevision` option can turn
+   that into a retryable conflict (not used here).
+7. **Child-route paths are relative to `src/routes`.**
+   `route('/top', './top.tsx')` — not `./routes/top.tsx`. A docs papercut.
+
+Resolved since the first version of this example: field-level `unique`
+constraints, a core rate limiter (for its own buckets), and route overrides
+(`cmsVirtualRoutes({ routes })`).

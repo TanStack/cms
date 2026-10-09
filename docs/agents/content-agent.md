@@ -2,104 +2,133 @@
 title: Conversational Content Agent
 id: content-agent
 order: 2
-description: "Use the conversational content agent at /agent and the inline editing agent at /edit/$collection/$id to draft and revise documents with @tanstack/ai and Anthropic Claude."
+description: "Configure AI models for TanStack CMS with defineCms({ ai }), then draft and revise content with the conversational agent at /agent and the editing agent in the document editor."
 keywords:
   - tanstack cms
   - content agent
+  - ai adapters
+  - textAdapter
   - agentChat
   - proposeEdit
   - cmsTools
-  - anthropicText
-  - structured output
+  - "@tanstack/ai"
 ---
 
-Beyond the [On-Page Visual & AI Editor](./on-page-editor), `@tanstack/cms-core` ships two admin authoring surfaces powered by `@tanstack/ai` and `@tanstack/ai-anthropic` (`claude-sonnet-4-6`):
+TanStack CMS has two text-AI authoring surfaces, both built on [`@tanstack/ai`](https://tanstack.com/ai):
 
-1. **The Conversational Content Agent (`/agent`)** — A multi-turn, tool-calling chat agent (`agentChat`) that inspects your collections, reads existing documents, and stages new or updated documents into the `/review` queue.
-2. **The Admin Inline Editor (`/edit/$collection/$id`)** — A side-by-side form and block editor paired with a single-document **Editing agent** (`proposeEdit`) that previews field diffs inline.
+1. **The content agent (`/agent`)**: a multi-turn, tool-calling chat that inspects your collections, reads and searches documents, and stages new or updated documents in the review queue.
+2. **The editing agent (`/edit/$collection/$id`)**: a prompt box in the document editor that proposes field changes for the open document and shows them as a diff before anything is applied.
 
-Both require `ANTHROPIC_API_KEY` in the server environment and administrator permissions (`requireAdmin()`).
+## Configuring AI Models
 
-## 1. Conversational Content Agent (`/agent`)
+The CMS has **no built-in AI provider**. Your app supplies `@tanstack/ai` adapters in `defineCms({ ai })`, so you choose the provider and model (Anthropic, OpenAI, Gemini, Ollama, or any other `@tanstack/ai` adapter). Setting an environment variable such as `ANTHROPIC_API_KEY` does nothing by itself.
 
-The `/agent` route calls the `agentChat` server function (`packages/core/src/server/api.ts`), which runs `chat()` from `@tanstack/ai` with `cmsTools('content-agent')` and `maxIterations(10)`:
+```ts
+import { defineCms } from '@tanstack/cms-core'
 
-```typescript
+export const cms = defineCms({
+  collections,
+  blockTypes,
+  ai: {
+    // Text model: content agent, editing agent, on-page AI.
+    textAdapter: async () => {
+      if (!process.env.ANTHROPIC_API_KEY) return null
+      const { anthropicText } = await import('@tanstack/ai-anthropic')
+      return anthropicText('claude-sonnet-4-6')
+    },
+    // Image model: AI image generation and editing (see Media & AI Images).
+    imageAdapter: async () => {
+      if (!process.env.GEMINI_API_KEY) return null
+      const { geminiImage } = await import('@tanstack/ai-gemini')
+      return geminiImage('gemini-3.1-flash-image')
+    },
+  },
+})
+```
+
+- `textAdapter` and `imageAdapter` are **factories**, sync or async, called on the server only. Returning `null` (for example when an API key is missing) means "not configured".
+- `cms.config.ts` is bundled for the browser too, so read secrets and load provider SDKs **inside** the factory (with `import()`), as above. That keeps keys and SDK code out of the client bundle.
+
+### Without an Adapter
+
+When no text adapter is configured:
+
+- The admin hides AI controls: the **Agent** navigation link, the editing agent, and the on-page AI bars. `/agent` explains how to configure `ai.textAdapter`.
+- The AI operations (`agentChat`, `proposeEdit`, `editPageBlocks`, `editBlockWithAi`, `editFieldWithAi`) fail with `NOT_CONFIGURED` (HTTP 501).
+
+The UI learns what is available from the session: `getAuthSession()` returns `ai: { text, image }`, and components read it with `useCmsAi()` (or `useCmsAuth().ai`) from `@tanstack/cms-ui-react`.
+
+### Who Can Use AI
+
+AI features require the `agent.use` permission (built-in roles `author`, `editor`, and `admin`), and AI operations count against the `ai` rate limit (30 requests per minute per client by default). See [Authentication & Access Control](../architecture/authentication).
+
+## The Content Agent (`/agent`)
+
+The `/agent` page calls the `agentChat` operation, which runs `chat()` from `@tanstack/ai` with your text adapter, the CMS agent tools, and up to ten tool-calling iterations:
+
+```ts
 import { chat, maxIterations } from '@tanstack/ai'
-import { anthropicText } from '@tanstack/ai-anthropic'
 import { cmsTools } from '@tanstack/cms-core/server'
 
 const reply = await chat({
-  adapter: anthropicText('claude-sonnet-4-6'),
+  adapter, // from defineCms({ ai: { textAdapter } })
   tools: cmsTools('content-agent'),
   systemPrompts: [contentAgentSystem()],
   agentLoopStrategy: maxIterations(10),
-  messages: data.messages,
+  messages: input.messages,
   stream: false,
 })
 ```
 
-### Dynamic Schema-Driven System Prompt
+### Tools and Permissions
 
-`contentAgentSystem()` is built lazily at request time from `getCmsConfig()` so the model always sees your exact registered collections and block palette:
+The agent uses the twelve [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas): `list_collections`, `list_documents`, `read_document`, `search_documents`, `list_revisions`, `list_translations`, and the write tools `create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, and `schedule_document`.
 
-- Every collection's `name`, `label`, and `field:type` list (`collectionsBrief()`)
-- Every block type's `_type` and field shape (`blocksBrief()`)
-- Explicit operational rules:
-  - Call `create_document` with a URL-safe ID (`lowercase-hyphenated`) and every field for new documents.
-  - Call `read_document` first before calling `update_document` with the complete updated document.
-  - Leave `image` fields as `""` unless given an explicit URL (never invent image URLs).
-  - Write real, specific copy — never lorem ipsum or placeholders.
-  - Inform the user that every write is **staged** in the review queue awaiting human approval.
+The tools run with the signed-in user's session, so the agent sees only the collections and fields that user may read, and preserves fields they may not write. Every write is **staged** in the [review queue](./review-queue) with `actor: 'content-agent'`, even when an admin is chatting. When the agent stages something, the page shows a **Review changes** link to `/review`.
 
-### Tools Available to the Content Agent
+### The System Prompt
 
-`cmsTools('content-agent')` exposes all 12 operations from `opSchemas` (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) with the actor set to `'content-agent'`.
+The system prompt is built at request time from your registered config, so the model always sees your actual content model:
 
-When the agent stages a document, the `/agent` UI displays a **Review changes →** button linking directly to `/review`.
+- every collection's name, label, and fields (`name:type`, plus each field's `description`),
+- every block type and its fields,
+- rules: create documents with a URL-safe id and every field; read before updating and send the complete document; leave image fields empty unless given a URL; write real copy rather than placeholders; tell the user that writes are staged for approval.
 
-## 2. Admin Inline Editor (`/edit/$collection/$id`)
+Field `description`s are the best way to steer the agent toward your conventions.
 
-The `/edit/$collection/$id` route provides a traditional two-column CMS editor:
+## The Editing Agent (`/edit/$collection/$id`)
 
-- **Left column**: Schema-generated form inputs for every field in the collection (`FieldInput`), including `BlockEditor` for `blocks` fields, `MarkdownEditor` for `textarea` fields, and `ImageField` for `image` fields.
-- **Right column (`Editing agent`)**: A prompt box that calls `proposeEdit` against the current in-memory document state.
+The document editor shows the collection's form (generated from its fields) next to an **Editing agent** prompt box. Submitting an instruction calls `proposeEdit` with the current, unsaved form state:
 
-### How `proposeEdit` Works
-
-```typescript
+```ts
 import { chat } from '@tanstack/ai'
-import { anthropicText } from '@tanstack/ai-anthropic'
 import { scalarSchemaFor } from '@tanstack/cms-core'
 
 const proposed = await chat({
-  adapter: anthropicText('claude-sonnet-4-6'),
+  adapter,
   outputSchema: scalarSchemaFor(collection),
   systemPrompts: [
     `You edit the fields of a "${collection.label}" document in a CMS. ` +
-      `Return the COMPLETE set of fields, not just the changed ones. Keep ` +
-      `fields the instruction does not mention unchanged. Preserve existing ` +
-      `voice unless asked to change it. Slugs are URL-safe, lowercase, hyphenated.`,
+      `Return the COMPLETE set of fields, not just the changed ones. ...`,
   ],
   messages: [
     {
       role: 'user',
-      content:
-        `Current document:\n${JSON.stringify(current, null, 2)}\n\n` +
-        `Instruction:\n${data.instruction}`,
+      content: `Current document:\n${JSON.stringify(current, null, 2)}\n\nInstruction:\n${instruction}`,
     },
   ],
 })
 ```
 
-When `proposeEdit` returns:
+`proposeEdit` uses structured output over the collection's scalar fields (blocks are edited by the [on-page editor](./on-page-editor)) and merges the result over the current document. It requires `agent.use` and write access to the collection, and it **never saves**:
 
-1. Modified fields highlight with an indigo ring in the form.
-2. A **Proposed changes** diff card appears below the prompt box showing old values (struck through in red) and new values (in green).
-3. Clicking **Approve** applies `proposed` into the editor's form state; clicking **Save** in the header commits the document via `saveDoc`.
+1. Changed fields are highlighted in the form, and a **Proposed changes** card shows old and new values.
+2. **Approve** applies the proposal to the form; **Reject** drops it.
+3. Saving then follows the normal workflow: a publisher's save commits (or becomes a draft of a published document), and an author's save is staged for review. See [Review Queue & Drafts](./review-queue).
 
 ## Next Steps
 
-- [Review Queue & Governance](./review-queue) - Approve or reject staged changes from `/agent`, MCP, and WebMCP
-- [Shared Operation Registry](../mcp/operations-registry) - See how `cmsTools` wraps `opSchemas`
-- [Media & AI Images](./ai-images) - Generate and edit images inside `/edit/$collection/$id`
+- [Review Queue & Drafts](./review-queue) - Approve or reject what the agent staged
+- [On-Page Visual & AI Editor](./on-page-editor) - AI editing on the rendered page
+- [Media & AI Images](./ai-images) - Configure an image model
+- [Operations Registry](../mcp/operations-registry) - How `cmsTools` wraps the agent tools

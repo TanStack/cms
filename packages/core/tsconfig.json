@@ -1,6 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "tests/**/*.tsx"],
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "bench/**/*.ts"
+  ],
   // The route files use `createFileRoute('/path')`, whose path types come from
   // the route tree generated in the *consuming* app (e.g. examples/blog). In
   // isolation that augmentation is absent, so routes are type-checked by each

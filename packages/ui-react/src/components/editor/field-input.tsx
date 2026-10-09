@@ -1,0 +1,702 @@
+/**
+ * Form inputs for every field type in the document editor, including the
+ * nested `group`, `array`, and `blocks` editors.
+ */
+import { useEffect, useId, useRef, useState } from 'react'
+import {
+  blockTypeMap,
+  blockTypes,
+  collections,
+  emptyArrayItem,
+  emptyBlock,
+  normalizeFieldOptions,
+} from '@tanstack/cms-core'
+import { MarkdownEditor } from '../markdown-editor'
+import type { Block, Doc, Field, JsonValue } from '@tanstack/cms-core'
+import { ImageField } from './image-field'
+
+function FieldHeader({ field, id }: { field: Field; id?: string }) {
+  const required = (field as { required?: boolean }).required
+  const description = (field as { description?: string }).description
+  return (
+    <div className="mb-1">
+      <span id={id} className="block text-sm font-medium text-neutral-700">
+        {field.label}
+        {required && <span className="ml-0.5 text-red-500">*</span>}
+      </span>
+      {description && <p className="text-xs text-neutral-500">{description}</p>}
+    </div>
+  )
+}
+
+function JsonFieldInput({
+  value,
+  ring,
+  onChange,
+}: {
+  value: JsonValue
+  ring: string
+  onChange: (v: JsonValue) => void
+}) {
+  const formatJsonValue = (val: JsonValue): string => {
+    if (val === undefined || val === null || val === '') return ''
+    if (typeof val === 'string') {
+      try {
+        return JSON.stringify(JSON.parse(val), null, 2)
+      } catch {
+        return val
+      }
+    }
+    return JSON.stringify(val, null, 2)
+  }
+
+  const [text, setText] = useState<string>(() => formatJsonValue(value))
+  const [jsonError, setJsonError] = useState<string | null>(null)
+  const lastCommittedRef = useRef<string>(JSON.stringify(value))
+
+  useEffect(() => {
+    const serialized = JSON.stringify(value)
+    if (serialized !== lastCommittedRef.current) {
+      lastCommittedRef.current = serialized
+      setText(formatJsonValue(value))
+      setJsonError(null)
+    }
+  }, [value])
+
+  const handleChange = (nextText: string) => {
+    setText(nextText)
+    if (nextText.trim() === '') {
+      setJsonError(null)
+      lastCommittedRef.current = JSON.stringify({})
+      onChange({})
+      return
+    }
+    try {
+      const parsed = JSON.parse(nextText) as JsonValue
+      setJsonError(null)
+      lastCommittedRef.current = JSON.stringify(parsed)
+      onChange(parsed)
+    } catch (e) {
+      setJsonError(e instanceof Error ? e.message : 'Invalid JSON syntax.')
+    }
+  }
+
+  const handleBlur = () => {
+    if (!jsonError && text.trim() !== '') {
+      try {
+        const parsed = JSON.parse(text)
+        setText(JSON.stringify(parsed, null, 2))
+      } catch {
+        // leave as-is if invalid
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <textarea
+        rows={6}
+        value={text}
+        onChange={(e) => handleChange(e.target.value)}
+        onBlur={handleBlur}
+        placeholder="{}"
+        className={`w-full rounded-md border bg-neutral-50 p-2.5 font-mono text-xs ${
+          jsonError ? 'border-red-400 ring-1 ring-red-200' : ring
+        }`}
+      />
+      {jsonError && (
+        <p className="text-xs text-red-600">Invalid JSON: {jsonError}</p>
+      )}
+    </div>
+  )
+}
+
+export function FieldInput({
+  field,
+  value,
+  store,
+  changed,
+  onChange,
+}: {
+  field: Field
+  value: JsonValue
+  store?: Record<string, Record<string, Doc>>
+  changed: boolean
+  onChange: (v: JsonValue) => void
+}) {
+  const labelId = useId()
+  const ring = changed
+    ? 'border-indigo-400 ring-1 ring-indigo-200'
+    : 'border-neutral-300'
+
+  const fieldType = field.type as string
+
+  if (fieldType === 'blocks') {
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <BlockEditor
+          value={Array.isArray(value) ? (value as Array<Block>) : []}
+          store={store}
+          onChange={onChange}
+        />
+      </div>
+    )
+  }
+
+  if (fieldType === 'image') {
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <ImageField value={String(value ?? '')} onChange={(v) => onChange(v)} />
+      </div>
+    )
+  }
+
+  if (fieldType === 'group') {
+    const obj =
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Doc)
+        : {}
+    return (
+      <fieldset
+        className={`space-y-3 rounded-md border bg-neutral-50/50 p-3 ${ring}`}
+      >
+        <legend className="px-1 text-sm font-medium text-neutral-700">
+          {field.label}
+        </legend>
+        {(field.fields ?? []).map((sub) => (
+          <FieldInput
+            key={sub.name}
+            field={sub}
+            value={obj[sub.name] ?? null}
+            store={store}
+            changed={false}
+            onChange={(v) => onChange({ ...obj, [sub.name]: v })}
+          />
+        ))}
+      </fieldset>
+    )
+  }
+
+  if (fieldType === 'array') {
+    return (
+      <ArrayFieldInput
+        field={field}
+        value={Array.isArray(value) ? (value as Array<Doc>) : []}
+        store={store}
+        ring={ring}
+        onChange={onChange}
+      />
+    )
+  }
+
+  if (
+    fieldType === 'textarea' ||
+    fieldType === 'markdown' ||
+    fieldType === 'richtext'
+  ) {
+    const isShortExcerpt =
+      fieldType === 'textarea' &&
+      (field.name === 'excerpt' || field.name === 'description')
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <MarkdownEditor
+          value={String(value ?? '')}
+          onChange={(v) => onChange(v)}
+          label={field.label}
+          fieldName={field.name}
+          rows={isShortExcerpt ? 4 : 10}
+          defaultMode={isShortExcerpt ? 'write' : 'split'}
+          changed={changed}
+        />
+      </div>
+    )
+  }
+
+  if (fieldType === 'json') {
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <JsonFieldInput value={value} ring={ring} onChange={onChange} />
+      </div>
+    )
+  }
+
+  if (fieldType === 'select') {
+    const opts = normalizeFieldOptions(field.options)
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <select
+          value={String(value ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border bg-white p-2 ${ring}`}
+        >
+          <option value="">— Select —</option>
+          {opts.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+
+  if (fieldType === 'multiselect') {
+    const opts = normalizeFieldOptions(field.options)
+    const selected = Array.isArray(value) ? value.map(String) : []
+    const toggle = (item: string) => {
+      if (selected.includes(item)) {
+        onChange(selected.filter((x) => x !== item))
+      } else {
+        onChange([...selected, item])
+      }
+    }
+    return (
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <div
+          className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
+        >
+          {opts.map((opt) => {
+            const active = selected.includes(opt.value)
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggle(opt.value)}
+                aria-pressed={active}
+                className={
+                  active
+                    ? 'rounded-full bg-indigo-600 px-3 py-1 text-xs font-medium text-white'
+                    : 'rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
+                }
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+          {opts.length === 0 && (
+            <input
+              type="text"
+              value={selected.join(', ')}
+              placeholder="Comma-separated tags…"
+              onChange={(e) =>
+                onChange(
+                  e.target.value
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean),
+                )
+              }
+              className="w-full text-sm outline-none"
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (fieldType === 'relation') {
+    const targetColName = field.collection ?? ''
+    const targetCol = collections()[targetColName]
+    const targetDocs = store?.[targetColName] ?? {}
+    const entries = Object.entries(targetDocs).map(([docId, d]) => ({
+      id: docId,
+      label: String(targetCol ? (d[targetCol.titleField] ?? docId) : docId),
+    }))
+
+    if (field.many) {
+      const selected = Array.isArray(value) ? value.map(String) : []
+      const toggle = (docId: string) => {
+        if (selected.includes(docId)) {
+          onChange(selected.filter((x) => x !== docId))
+        } else {
+          onChange([...selected, docId])
+        }
+      }
+      return (
+        <div role="group" aria-labelledby={labelId} className="block">
+          <FieldHeader field={field} id={labelId} />
+          <div
+            className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
+          >
+            {entries.map((entry) => {
+              const active = selected.includes(entry.id)
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => toggle(entry.id)}
+                  aria-pressed={active}
+                  className={
+                    active
+                      ? 'rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white'
+                      : 'rounded-md bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
+                  }
+                >
+                  {entry.label}
+                </button>
+              )
+            })}
+            {entries.length === 0 && (
+              <span className="text-xs text-neutral-400">
+                No {targetCol?.label ?? targetColName} documents available
+              </span>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <select
+          value={String(value ?? '')}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border bg-white p-2 ${ring}`}
+        >
+          <option value="">— None —</option>
+          {entries.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.label} ({entry.id})
+            </option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+
+  if (fieldType === 'color') {
+    const strVal = String(value ?? '')
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            value={/^#[0-9a-f]{6}$/i.test(strVal) ? strVal : '#000000'}
+            onChange={(e) => onChange(e.target.value)}
+            aria-label={`${field.label} picker`}
+            className="h-9 w-12 cursor-pointer rounded border border-neutral-300"
+          />
+          <input
+            type="text"
+            value={strVal}
+            placeholder="#1d4ed8"
+            onChange={(e) => onChange(e.target.value)}
+            className={`w-40 rounded-md border p-2 font-mono text-sm ${ring}`}
+          />
+        </div>
+      </label>
+    )
+  }
+
+  if (fieldType === 'slug' || fieldType === 'email' || fieldType === 'url') {
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <input
+          type={
+            fieldType === 'email'
+              ? 'email'
+              : fieldType === 'url'
+                ? 'url'
+                : 'text'
+          }
+          value={String(value ?? '')}
+          placeholder={
+            fieldType === 'slug'
+              ? 'Generated from the title when empty'
+              : fieldType === 'url'
+                ? 'https://… or /path'
+                : undefined
+          }
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border p-2 ${fieldType === 'slug' ? 'font-mono text-sm' : ''} ${ring}`}
+        />
+      </label>
+    )
+  }
+
+  if (fieldType === 'date' || fieldType === 'datetime') {
+    const strVal = String(value ?? '')
+    const inputVal =
+      fieldType === 'datetime' ? strVal.slice(0, 16) : strVal.slice(0, 10)
+    return (
+      <label className="block">
+        <FieldHeader field={field} />
+        <input
+          type={fieldType === 'datetime' ? 'datetime-local' : 'date'}
+          value={inputVal}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full rounded-md border p-2 ${ring}`}
+        />
+      </label>
+    )
+  }
+
+  return (
+    <label className="block">
+      <FieldHeader field={field} />
+      {fieldType === 'boolean' ? (
+        <input
+          type="checkbox"
+          checked={Boolean(value)}
+          onChange={(e) => onChange(e.target.checked)}
+          className="h-4 w-4"
+        />
+      ) : (
+        <input
+          type={fieldType === 'number' ? 'number' : 'text'}
+          value={
+            fieldType === 'number' ? Number(value ?? 0) : String(value ?? '')
+          }
+          onChange={(e) =>
+            onChange(
+              fieldType === 'number' ? Number(e.target.value) : e.target.value,
+            )
+          }
+          className={`w-full rounded-md border p-2 ${ring}`}
+        />
+      )}
+    </label>
+  )
+}
+
+function ArrayFieldInput({
+  field,
+  value,
+  store,
+  ring,
+  onChange,
+}: {
+  field: Field
+  value: Array<Doc>
+  store?: Record<string, Record<string, Doc>>
+  ring: string
+  onChange: (v: JsonValue) => void
+}) {
+  const labelId = useId()
+  const atMax = field.max !== undefined && value.length >= field.max
+  const update = (i: number, item: Doc) =>
+    onChange(value.map((x, idx) => (idx === i ? item : x)))
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir
+    if (j < 0 || j >= value.length) return
+    const next = [...value]
+    ;[next[i], next[j]] = [next[j] as Doc, next[i] as Doc]
+    onChange(next)
+  }
+  return (
+    <div role="group" aria-labelledby={labelId} className="block">
+      <FieldHeader field={field} id={labelId} />
+      <ol className={`space-y-2 rounded-md border bg-white p-2.5 ${ring}`}>
+        {value.map((item, i) => (
+          <li
+            key={i}
+            className="space-y-2 rounded border border-neutral-200 p-2.5"
+          >
+            <div className="flex items-center justify-between text-xs text-neutral-500">
+              <span>
+                {field.label} {i + 1}
+              </span>
+              <span className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => move(i, -1)}
+                  disabled={i === 0}
+                  aria-label={`Move item ${i + 1} up`}
+                  className="rounded px-1.5 hover:bg-neutral-100 disabled:opacity-30"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(i, 1)}
+                  disabled={i === value.length - 1}
+                  aria-label={`Move item ${i + 1} down`}
+                  className="rounded px-1.5 hover:bg-neutral-100 disabled:opacity-30"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange(value.filter((_, idx) => idx !== i))}
+                  aria-label={`Remove item ${i + 1}`}
+                  className="rounded px-1.5 text-red-600 hover:bg-red-50"
+                >
+                  ✕
+                </button>
+              </span>
+            </div>
+            {(field.fields ?? []).map((sub) => (
+              <FieldInput
+                key={sub.name}
+                field={sub}
+                value={item[sub.name] ?? null}
+                store={store}
+                changed={false}
+                onChange={(v) => update(i, { ...item, [sub.name]: v })}
+              />
+            ))}
+          </li>
+        ))}
+        <li>
+          <button
+            type="button"
+            disabled={atMax}
+            onClick={() => onChange([...value, emptyArrayItem(field)])}
+            className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
+          >
+            + Add {field.label.toLowerCase()}
+          </button>
+        </li>
+      </ol>
+    </div>
+  )
+}
+
+function BlockEditor({
+  value,
+  store,
+  onChange,
+}: {
+  value: Array<Block>
+  store?: Record<string, Record<string, Doc>>
+  onChange: (v: Array<Block>) => void
+}) {
+  const [adding, setAdding] = useState(false)
+  const update = (i: number, block: Block) =>
+    onChange(value.map((b, idx) => (idx === i ? block : b)))
+  const remove = (i: number) => onChange(value.filter((_, idx) => idx !== i))
+  const move = (i: number, dir: -1 | 1) => {
+    const j = i + dir
+    if (j < 0 || j >= value.length) return
+    const next = [...value]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    onChange(next)
+  }
+  const add = (type: string) => {
+    onChange([...value, emptyBlock(type)])
+    setAdding(false)
+  }
+  return (
+    <div className="space-y-3">
+      {value.length === 0 && (
+        <p className="rounded-md border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-400">
+          No blocks yet. Add one below.
+        </p>
+      )}
+      {value.map((block, i) => (
+        <BlockCard
+          key={i}
+          block={block}
+          index={i}
+          count={value.length}
+          store={store}
+          onChange={(b) => update(i, b)}
+          onRemove={() => remove(i)}
+          onMove={(d) => move(i, d)}
+        />
+      ))}
+      <div>
+        <button
+          type="button"
+          onClick={() => setAdding((a) => !a)}
+          aria-expanded={adding}
+          className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+        >
+          + Add block
+        </button>
+        {adding && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {blockTypes().map((bt) => (
+              <button
+                key={bt.type}
+                type="button"
+                onClick={() => add(bt.type)}
+                className="rounded-md bg-neutral-100 px-2.5 py-1 text-xs hover:bg-neutral-200"
+              >
+                {bt.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function BlockCard({
+  block,
+  index,
+  count,
+  store,
+  onChange,
+  onRemove,
+  onMove,
+}: {
+  block: Block
+  index: number
+  count: number
+  store?: Record<string, Record<string, Doc>>
+  onChange: (b: Block) => void
+  onRemove: () => void
+  onMove: (dir: -1 | 1) => void
+}) {
+  const bt = blockTypeMap()[block._type]
+  return (
+    <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="rounded bg-neutral-200 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-neutral-600">
+          {bt?.label ?? block._type}
+        </span>
+        <div className="flex gap-1 text-neutral-400">
+          <button
+            type="button"
+            onClick={() => onMove(-1)}
+            disabled={index === 0}
+            aria-label={`Move ${bt?.label ?? block._type} block up`}
+            className="px-1 disabled:opacity-30"
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(1)}
+            disabled={index === count - 1}
+            aria-label={`Move ${bt?.label ?? block._type} block down`}
+            className="px-1 disabled:opacity-30"
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            onClick={onRemove}
+            aria-label={`Remove ${bt?.label ?? block._type} block`}
+            className="px-1 hover:text-red-600"
+          >
+            ✕
+          </button>
+        </div>
+      </div>
+      <div className="space-y-3">
+        {bt?.fields.map((f) => (
+          <FieldInput
+            key={f.name}
+            field={f}
+            value={block[f.name]}
+            store={store}
+            changed={false}
+            onChange={(v) => onChange({ ...block, [f.name]: v })}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -1,101 +1,134 @@
 ---
-title: Review Queue & Governance
+title: Review Queue & Drafts
 id: review-queue
 order: 3
-description: "Govern every AI agent write in @tanstack/cms-core through a single review queue (/review) with Zod validation, before/after diffs, actor attribution, and an audit trail."
+description: "How TanStack CMS stages author and agent writes in a review queue, keeps drafts of published documents, guards saves with optimistic concurrency, and records revisions and an audit trail."
 keywords:
   - tanstack cms
   - review queue
+  - drafts
   - governance
   - stageWrite
   - approve
   - reject
-  - listPending
-  - listAudit
+  - revisions
+  - optimistic concurrency
   - audit trail
 ---
 
-In TanStack CMS, **no autonomous or tool-calling agent can publish directly to production**.
+TanStack CMS has one workflow for every kind of change, whether a person or an agent makes it:
 
-Whether a write is proposed by:
+- **Unpublished documents** are saved directly by anyone who may publish.
+- **Published documents** get a **draft**: the live version stays as it is until someone publishes the changes.
+- **Authors and agents** never commit. Their changes are **staged** in the review queue at `/review`, where an editor approves or rejects them.
 
-- the in-app **Content agent** (`/agent`, `actor: 'content-agent'`),
-- an external **HTTP MCP client** (`/api/mcp`, `actor: 'mcp'`), or
-- an in-browser **WebMCP agent** (`WebMcpBadge` → `/api/cms`, `actor: 'webmcp'`),
+Every commit records a **revision**, and every review decision lands in the **audit trail**.
 
-the tool handler calls `runOp()`, which funnels `create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, and `schedule_document` through `stageWrite()` in `packages/core/src/server/store.ts`.
+## Who Commits, Who Drafts, Who Is Reviewed
 
-## The Write Lifecycle
+When someone saves in the editor (the `saveDoc` operation), the outcome depends on whether they may publish in that collection (the `content.publish` permission plus the collection's `access.publish` rule):
+
+| Saver | Document is unpublished or new | Document is published |
+| --- | --- | --- |
+| Can publish (`editor`, `admin`) | Committed immediately | Saved as a **draft**; live version unchanged |
+| Can publish, with **Publish changes** (`saveDoc({ publish: true })`) | Committed | Committed; the draft is folded in and goes live |
+| Cannot publish (`author`) | **Staged** for review | **Staged** for review |
+| Any agent (content agent, MCP, WebMCP) | **Staged** for review | **Staged** for review |
+
+- **Drafts** are private working copies of a published document. They don't appear in the review queue. The editor shows the draft over the live version; **Publish changes** commits it, and **Discard draft** (`discardDraft`, publishers only) throws it away.
+- **Staged changes** appear in `/review`, attributed to their author: `human` for an author's save, or `content-agent`, `mcp`, or `webmcp` for agent writes.
+
+The rules come from the session's role, so custom roles and collection `access` rules change them too. See [Authentication & Access Control](../architecture/authentication).
+
+## Agent Writes Are Always Staged
+
+Agents work through the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas). The write tools (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) all call `stageWrite()`. No agent tool commits, publishes, or deletes, whatever the role of the user or API key behind it.
 
 ```text
-Agent Tool Call (create / update / delete / unpublish / restore / schedule)
+Agent tool call (create / update / delete / unpublish / restore / schedule)
   │
   ▼
-runOp(name, input, actor)
+runOp(name, input, actor)              permission, collection, and field rules
   │
   ▼
 stageWrite({ collection, docId, type, doc, actor, instruction })
-  ├─ Validates `doc` against `schemaFor(collection)` (Zod) for create/update
-  ├─ Captures `before` snapshot from `documents` (or preserves initial `before` when coalescing)
-  └─ Inserts or coalesces a `Pending` record in the `pending` table
+  ├─ runs beforeValidate hooks and validates against the collection schema
+  ├─ checks field rules (unique, min/max, validate)
+  ├─ records the `before` snapshot and the document's current revision
+  └─ inserts or coalesces one pending change per document
   │
   ▼
-Human Administrator opens `/review`
-  ├─ Clicks "Approve & publish" (or "Approve & delete") → `approve(pendingId)`
-  │    ├─ Writes `pending.after` to `documents` (or deletes row when `type === 'delete'`)
-  │    ├─ Records a new `Revision` in `revisions` (with `_deleted: true` on delete)
-  │    ├─ Deletes the `pending` entry
-  │    └─ Inserts `{ decision: 'approved', ... }` into `audit`
-  │
-  └─ Clicks "Reject" → `reject(pendingId)`
-       ├─ Deletes the `pending` entry
-       └─ Inserts `{ decision: 'rejected', ... }` into `audit`
+Reviewer opens /review
+  ├─ Approve & publish / Approve as draft / Approve & delete → approve()
+  │    commits the document (or deletes it), records a revision and an audit entry
+  └─ Reject → reject()
+       drops the pending change and records an audit entry
 ```
 
-## Staging Writes (`stageWrite`)
+If validation fails, `stageWrite` throws a `CmsError` with code `VALIDATION_FAILED` naming the field and problem. Agents receive it as a tool error and can correct themselves and retry.
 
-`stageWrite()` merges the proposed document over `emptyDoc(collection)` and validates it against `schemaFor(collection)` before anything enters `pending`:
+### Coalescing and Refinement
 
-```typescript
-import { stageWrite } from '@tanstack/cms-core/server'
+An agent often makes several edits to the same document before anyone reviews them. `stageWrite` keeps **one pending change per document**: later writes replace the proposed `after` state but keep the original `before` snapshot, so the reviewer sees a single net diff.
 
-const pending = stageWrite({
-  collection: 'post',
-  docId: 'launch-notes',
-  type: 'create',
-  doc: {
-    title: 'Launch Notes',
-    author: 'Jane',
-    excerpt: 'What shipped in 0.1.',
-    body: 'Full release notes in Markdown.',
-    published: true,
-  },
-  actor: 'mcp',
-  instruction: 'Create launch notes post',
-})
+Agents can read their own staged work. `read_document` and `update_document` fall back to the pending version when a document hasn't been committed yet, and `list_documents` includes pending creates. An agent can create a document, read it back, and refine it before anyone approves.
+
+## Reviewing Changes
+
+The `/review` page lists pending changes with a field-level diff, the proposer, and any instruction note the agent attached. Deletions are highlighted in red and list the fields that will be removed.
+
+Anyone with `content.read` can view the queue (limited to collections they may read, with unreadable fields redacted). Deciding requires `review.decide`, plus the right to publish (or, for deletions, delete) in that collection:
+
+- **Approve & publish** commits the change and publishes it. For a proposal that already sets `published: true`, the document goes live as proposed.
+- **Approve as draft** (offered for proposals that don't publish) commits the content with `published: false`.
+- **Approve & delete** deletes the document, leaving a tombstone revision.
+- **Reject** discards the change.
+
+The audit entry records both parties, for example `mcp (approved by Jane Doe)`. The underlying operations are `approveChange({ id, publish? })` and `rejectChange({ id })`.
+
+## Optimistic Concurrency
+
+Saves can carry the `_revision` the editor loaded as `expectedRevision`. If the stored document has moved on (someone else saved in the meantime), the save fails with `CONFLICT` and `details: { expectedRevision, actualRevision }` instead of overwriting their work. The admin editor sends it automatically and asks you to reload. HTTP clients pass it the same way:
+
+```ts validate=type
+import { CmsApiError, createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
+
+export async function rename(id: string, title: string, loadedRevision: number) {
+  try {
+    return await cms.collection('post').save(
+      id,
+      { title },
+      { expectedRevision: loadedRevision },
+    )
+  } catch (e) {
+    if (e instanceof CmsApiError && e.code === 'CONFLICT') {
+      return { conflict: true as const }
+    }
+    throw e
+  }
+}
 ```
 
-If validation fails, `stageWrite` throws a `CmsError` listing the exact field path and Zod issue message, which the calling agent receives as a tool error so it can self-correct and retry.
+## Revisions
 
-### Staging Deletions (`delete_document`) and Unpublishes (`unpublish_document`)
+Every commit stores a full snapshot of the document as a numbered revision: direct saves, approvals, revision restores, scheduled publishing, and deletions (as a tombstone with `_deleted: true`). The editor lists them, and anyone with `content.publish` can restore one (`restoreDocRevision`); restoring is itself a new revision. An agent's `restore_revision` is staged like any other agent write.
 
-- **`delete_document`** calls `deleteDocument(collection, id, { actor, stage: true, instruction })`, which delegates to `stageWrite({ collection, docId: id, type: 'delete', ... })`. When approved in `/review`, `approve(pendingId)` runs `collection.hooks?.beforeDelete`, deletes the row from `documents`, writes a tombstone `Revision` (`_deleted: true`), and logs an `'approved'` `'delete'` entry in `audit`.
-- **`unpublish_document`** calls `unpublishDocument(collection, id, { actor, stage: true, instruction })`, which stages an `'update'` setting `published: false` and clearing any `publishAt` schedule.
+## Scheduling
 
-### Pending Write Coalescing & Multi-Step Agent Refinement
+Documents carry `publishAt` and `unpublishAt` system fields. When a time passes, the scheduler publishes (or unpublishes) the document, records a revision, and logs an audit entry with actor `scheduler`. The sweep runs automatically as the store is used (at most once per second); on idle sites, call `runScheduledPublishing()` from `@tanstack/cms-core/server` in a cron job for exact timing. An agent's `schedule_document` is staged for review.
 
-When an agent proposes multiple sequential edits to the same `(collection, docId)` before a human reviews the queue:
+## Deleting Referenced Documents
 
-1. **Coalescing in `stageWrite()`**: Instead of inserting duplicate conflicting rows in `pending`, `stageWrite()` updates the existing `pending` row for `(collection, docId)` in place. It preserves the original `before` snapshot (`existingPending.before_doc ?? before`) and replaces `after` with the latest proposed state, so the human reviewer sees one clean net diff.
-2. **Reading staged drafts via `readDocumentWithPending()`**: Both `read_document` and `update_document` in `runOp()` resolve documents using `readDocument(collection, id) ?? readDocumentWithPending(collection, id).doc`. This allows an agent to stage a new document with `create_document`, immediately read it back with `read_document`, and refine it with `update_document` or `unpublish_document`—all before a human approves the initial create.
-3. **Surfacing pending creates in `listDocuments()`**: When `listDocuments()` runs, it returns all committed documents (`pending: false`) **plus** any `create` entries in `pending` whose `docId` does not yet exist in `documents` (`pending: true`).
+Deleting a document that other documents reference through a `relation` field fails with `CONFLICT` and lists the references, unless the delete passes `force: true`. The editor shows inbound references before you delete.
 
-## Data Shapes (`Pending` & `AuditEntry`)
+## Data Shapes
 
-```typescript
-export type WriteType = 'create' | 'update' | 'delete'
+```ts
+type WriteType = 'create' | 'update' | 'delete'
 
-export interface Pending {
+interface Pending {
   id: string
   collection: string
   docId: string
@@ -105,9 +138,13 @@ export interface Pending {
   actor: string
   instruction?: string
   createdAt: string
+  /** `agent`, `review` (an author's save), or `draft` (a publisher's draft). */
+  source: 'agent' | 'draft' | 'review'
+  /** The document's `_revision` when the change was staged. */
+  baseRevision?: number
 }
 
-export interface AuditEntry {
+interface AuditEntry {
   id: string
   collection: string
   docId: string
@@ -118,56 +155,46 @@ export interface AuditEntry {
 }
 ```
 
-## Approving, Rejecting, and Auditing
+## Using the Workflow from Server Code
 
-The `/review` route loads `reviewSnapshot()` (`{ pending: listPending(), audit: listAudit() }`) and calls `approveChange` or `rejectChange` (both guarded by `requireAdmin()`):
+The store functions in `@tanstack/cms-core/server` are what the operations call. They are async and do not check permissions themselves; guard them with `requirePermission` when you expose them.
 
-```typescript
+```ts validate=type
 import {
   approve,
   listAudit,
   listPending,
   reject,
+  stageWrite,
 } from '@tanstack/cms-core/server'
 
-// Pending changes sorted newest-first
-const queue = listPending()
+export async function importDraftPost() {
+  // Stage a change for review, attributed to this script.
+  const pending = await stageWrite({
+    collection: 'post',
+    docId: 'launch-notes',
+    type: 'create',
+    doc: { title: 'Launch notes', body: 'What shipped this week.' },
+    actor: 'import-script',
+    instruction: 'Imported from the changelog',
+  })
 
-// Approve and commit to documents (or delete if type === 'delete')
-const committed = approve(queue[0].id)
+  const queue = await listPending()
+  const history = await listAudit()
+  return { pending, queue, history }
+}
 
-// Or reject and discard
-const discarded = reject(queue[0].id)
-
-// Last 50 audit entries (newest-first)
-const history = listAudit()
+export async function decide(pendingId: string, ok: boolean, reviewer: string) {
+  return ok
+    ? approve(pendingId, { publish: false, approver: reviewer })
+    : reject(pendingId, { rejecter: reviewer })
+}
 ```
 
-### How `/review` Renders `'delete'` Proposals
-
-In `/review` (`packages/core/src/routes/review.tsx`), staged `'delete'` entries are visually distinguished from `'create'` and `'update'` proposals:
-
-- The card is highlighted with a red border (`border-red-200`) and a red `DELETE` badge.
-- A warning banner states: *"Approving this change will permanently delete `<Collection>/<docId>`. The fields below will be removed:"*
-- `<PendingDiff />` lists every non-empty field from `pending.before` with red strikethrough text (`text-red-700 line-through`), and the primary action button reads **Approve & delete** (`bg-red-600`).
-
-### Actor Labels in `/review`
-
-The `/review` UI maps built-in actor identifiers to human-readable labels and displays custom actor strings verbatim:
-
-| `actor` Value | Displayed Label in `/review` |
-|---|---|
-| `'content-agent'` | `Content agent` |
-| `'mcp'` | `MCP (external agent)` |
-| `'webmcp'` | `WebMCP (browser agent)` |
-
-## Direct Human Commits (`commitDocument`)
-
-When a human administrator creates or edits a document directly in `/content` or `/edit/$collection/$id`, or approves a live visual edit on `/p/$id` or `/post/$id`, `createDoc`, `saveDoc`, and `savePageBlocks` call `commitDocument(collectionName, id, doc)`.
-
-`commitDocument` validates the document with `schemaFor(collection).parse(doc)`, runs `collection.hooks?.beforeChange` / `afterChange`, and writes directly to `documents` and `revisions`, bypassing `pending`. Similarly, clicking **Delete** in `/edit/$collection/$id` calls `deleteDoc`, which invokes `deleteDocument(collection, id, { actor: 'human', stage: false })` to delete immediately.
+`commitDocument(collection, id, doc, { expectedRevision })` commits directly (folding in any draft), `saveDraft(...)` stores a draft, and `discardDraft(collection, id)` drops it.
 
 ## Next Steps
 
-- [Shared Operation Registry](../mcp/operations-registry) - See how `runOp` tags every staged write with its `actor`
-- [Authentication & Authorization](../architecture/authentication) - Configure `requireAdmin()` to control who can approve changes
+- [Conversational Content Agent](./content-agent) - The in-app agent that stages changes
+- [HTTP MCP Server](../mcp/http-mcp-server) - External agents that stage changes
+- [Authentication & Access Control](../architecture/authentication) - Who may approve, publish, and delete

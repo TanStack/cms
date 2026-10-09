@@ -2,87 +2,109 @@
 title: On-Page AI Editing & Images
 id: on-page-ai-editing
 order: 2
-description: "Edit titles, Markdown bodies, and blocks directly on the rendered page, scope AI instructions to a single element or the whole page, and generate or edit images in place with Google Gemini."
+description: "Edit titles, Markdown bodies, and blocks directly on the rendered page, scope AI instructions to a single element or the whole page, and generate or edit images in place."
 keywords:
   - tanstack cms
   - tutorial
   - on-page editor
   - visual editing
   - ai image generation
-  - gemini nano banana
-  - InteractivePageContent
-  - InteractivePostContent
+  - unstable_InteractivePageContent
+  - unstable_InteractivePostContent
 ---
 
 You want editors and marketers to update a live page without hunting through form fields — or to point at one block, type a sentence, preview the AI rewrite in place, and approve it.
 
-When signed in as an administrator (`isAdmin: true`), `/p/$id`, `/post/$id`, and the `docs`-variant `/` home page mount `InteractivePageContent` or `InteractivePostContent`.
+The public `/p/$id`, `/post/$id`, and `docs`-variant `/` routes render pages through the on-page editor. Readers see a normal page. Users whose role has the `content.write` permission (`author`, `editor`, and `admin` by default) can edit in place.
 
-## 1. Reveal editing marks with `Ctrl` or `⌥ Option`
+> [!NOTE]
+> The on-page editor is experimental. In your own routes, import it as `unstable_InteractivePageContent` and `unstable_InteractivePostContent` from `@tanstack/cms-ui-react`; its API may change in a minor release.
+
+This tutorial uses the [blog example](./blog-cms). In development with `createMockAuth()`, the default persona is Administrator, so editing works out of the box.
+
+## 1. Reveal editing marks with `Ctrl` or `Option`
 
 Normal clicks on a rendered page navigate links and interact with the page as a reader would.
 
-Hold `Ctrl` or `⌥ Option` (`Alt`):
+Hold `Ctrl` or `Option` (`Alt`):
 
-- The header badge changes to **✦ Editing marks active — click any highlighted element**.
-- Every editable element on the page (the page title, each block on `/p/$id`, or the title, author, excerpt, featured image, and Markdown body on `/post/$id`) shows a dashed accent ring and a floating label pill (`✎ Hero · Click to edit`).
-- While holding `Ctrl` or `⌥ Option`, click any highlighted element to select it.
+- The header badge changes to **Editing marks active — click any highlighted element**.
+- Every editable element (the page title and each block on `/p/$id`; the title, author, excerpt, featured image, and Markdown body on `/post/$id`) shows a dashed accent ring and a label such as **Hero · Click to edit**.
+- While holding the key, click a highlighted element to select it.
 
-## 2. Edit in place (WYSIWYG, Markdown, and block controls)
+## 2. Edit in place
 
-Selecting an element opens its contextual toolbar directly on the page:
+Selecting an element opens its controls directly on the page:
 
-- **Plain-text fields** (`title`, `heading`, `subheading`, `author`, `caption`, CTA `label` and `href`) open inline inputs styled with the page's exact heading and body typography. Press `Enter` to save or `Escape` to cancel.
-- **Markdown fields** (`richText` blocks and `post.body`) open the full `MarkdownEditor` in place — complete with formatting buttons, **Write / Split / Preview** tabs, keyboard shortcuts (`Cmd/Ctrl+B`, `Cmd/Ctrl+I`, `Cmd/Ctrl+K`, `Cmd/Ctrl+Enter`), smart list continuation, and quick AI prompts.
-- **Block controls** let you move a block up (`↑`), move it down (`↓`), insert a new block below (`+`), or delete it (`🗑`) without leaving `/p/$id`.
+- **Plain-text fields** (`title`, `heading`, `subheading`, `author`, `caption`, CTA `label` and `href`) open inline inputs styled with the page's own typography. Press `Enter` to save (`Escape` cancels a title edit).
+- **Markdown fields** (`richText` blocks and `post.body`) open the full `MarkdownEditor` in place, with formatting buttons, **Write / Split / Preview** tabs, keyboard shortcuts (`Cmd/Ctrl+B`, `Cmd/Ctrl+I`, `Cmd/Ctrl+K`, `Cmd/Ctrl+Enter`), and list continuation.
+- **Block controls** move a block up or down, insert a new block below, or delete it without leaving `/p/$id`.
 
-## 3. Scope AI rewrites to one object or the whole page
+### What a save does
 
-You can invoke the on-page AI assistant at two levels:
+You are editing the page your visitors see, so on-page saves go live:
 
-### Whole-page AI bar (bottom of the screen)
+- If your role cannot publish in this collection (an `author`, for example), the change is staged in `/review` for an editor to approve.
+- Otherwise the change is committed directly and a revision is recorded. On a published page, the new version is live immediately (unlike the admin editor, which saves a draft until you click **Publish changes**). Restore an earlier revision from `/edit/page/<id>` to undo it.
 
-When no object is selected, the floating bottom bar targets the **entire page or post**:
+## 3. Scope AI rewrites to one element or the whole page
+
+AI controls appear only when the app configures a text adapter with `defineCms({ ai: { textAdapter } })` and your role has the `agent.use` permission. Setting `ANTHROPIC_API_KEY` alone does nothing; in the blog example, the app's own `textAdapter` factory reads that key. See [Quick Start](../getting-started/quick-start) for the adapter setup.
+
+### Whole-page AI bar
+
+When nothing is selected, the bottom bar shows **Target: Entire page** and applies your instruction to the whole page or post:
 
 ```text
 Add a customer testimonial block before the call to action and tighten the hero subheading.
 ```
 
-Submitting calls `editPageBlocks` (on `/p/$id`) or `proposeEdit` (on `/post/$id`). Changed blocks and fields highlight with an **✨ AI Proposed** badge directly on the rendered page. Click **Approve & save** to commit or **Discard** to revert.
+Submitting calls `editPageBlocks` on `/p/$id` or `proposeEdit` on `/post/$id`. Neither saves anything: changed blocks and fields are marked **AI Proposed** on the rendered page. Click **Approve & publish** to save the proposal (following the save rules above) or **Reject** to discard it.
 
-### Object-scoped AI (`✨ Ask AI`)
+### Element-scoped AI
 
-When a specific block or field is selected:
+When a block or field is selected:
 
-1. The bottom AI bar automatically scopes to that selection (for example, `✦ Target: Hero (#1)`), or you can click **✨ Ask AI** in the selected element's inline toolbar.
+1. The bottom bar scopes to that selection (for example, **Hero (#1)**), or click **Ask AI** in the element's inline toolbar.
 2. Type a focused instruction:
 
 ```text
 Make this heading punchier and under 6 words.
 ```
 
-3. `@tanstack/cms-core` calls `editBlockWithAi` (for a single block) or `editFieldWithAi` (for a single field), passing the page title as context while keeping every other block on the page untouched.
+3. The editor calls `editBlockWithAi` for a single block or `editFieldWithAi` for a single field, passing the page title as context and leaving every other block untouched. Review the proposal in place, then save or discard it.
 
-## 4. Generate and edit images in place with Gemini
+## 4. Generate and edit images in place
 
-Image fields (`hero.image`, `image.image`, and `post.hero`) support both file uploads and AI generation/editing powered by Google Gemini (`gemini-3.1-flash-image`, "Nano Banana") via `@tanstack/ai-gemini`.
+Image fields (`hero.image`, `image.image`, and `post.hero` in the blog example) always support file uploads. AI generation and editing appear when the app configures an image adapter, for example:
 
-Make sure `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) is set in `.env.local`.
+```ts
+// src/cms.config.ts
+ai: {
+  imageAdapter: async () => {
+    if (!process.env.GEMINI_API_KEY) return null
+    const { geminiImage } = await import('@tanstack/ai-gemini')
+    return geminiImage('gemini-3.1-flash-image')
+  },
+}
+```
+
+Generating an image requires both the `media.upload` and `agent.use` permissions.
 
 ### Generate a new image from text
 
-1. Hold `Ctrl` or `⌥ Option` and click a `Hero` or `Image` block (or a post's featured image area).
+1. Hold `Ctrl` or `Option` and click a `Hero` or `Image` block, or a post's featured image.
 2. In the image control's AI input, enter a prompt:
 
 ```text
 A minimalist warm-lit homelab server rack on a wooden desk, editorial illustration
 ```
 
-3. Click **Generate**. The `aiImage` server function calls `generateImage({ adapter: geminiImage('gemini-3.1-flash-image'), prompt })`, stores the PNG under `.data/uploads/<uuid>.png`, and previews the proposed image with **Approve** and **Discard** buttons.
+3. Click **Generate image**. The `aiImage` server function calls `generateImage()` with your configured adapter, stores the result through the configured media adapter (`.data/uploads` by default, or S3/R2 with `@tanstack/cms-media-s3`), and sets the field to the new `/api/media/<id>` URL. Save the block or field to keep it.
 
-### Edit an existing image in place
+### Edit an existing image
 
-When an image field already has a stored `/api/media/<id>` URL, the same input switches to **Edit with AI**:
+When the field already holds a stored `/api/media/<id>` URL, the same input switches to editing:
 
 1. Type an edit instruction:
 
@@ -90,10 +112,25 @@ When an image field already has a stored `/api/media/<id>` URL, the same input s
 Change the lighting to golden hour sunset and add soft fog
 ```
 
-2. Click **Edit**. `aiImage` reads the existing image bytes from `.data/uploads`, sends both the base64 image part and your text instruction to `gemini-3.1-flash-image`, and saves the newly generated image as a fresh `/api/media/<new-uuid>` URL so you can preview and approve or discard it non-destructively.
+2. Click **Edit image**. `aiImage` reads the existing image bytes, sends them with your instruction to the image model, and saves the output as a new media item with a new URL. The original stays in the media library, so the edit is non-destructive.
+
+## 5. Use the editor in your own routes
+
+If you replace a CMS route (for example `cmsVirtualRoutes({ routes: { page: './my-page.tsx' } })`), render the editor yourself:
+
+```tsx validate=type
+import { unstable_InteractivePageContent as InteractivePageContent } from '@tanstack/cms-ui-react'
+import type { Doc } from '@tanstack/cms-core'
+
+export function EditablePage({ id, doc }: { id: string; doc: Doc }) {
+  return <InteractivePageContent id={id} doc={doc} collection="page" />
+}
+```
+
+`collection` defaults to `page` and can be any collection with a `blocks` field. `unstable_InteractivePostContent` takes `id` and `doc` and edits documents in the `post` collection.
 
 ## Next Steps
 
-- [On-Page Visual & AI Editor](../agents/on-page-editor) - Deep dive into `InteractivePageContent` and `InteractivePostContent`
-- [Media & AI Images](../agents/ai-images) - How `/api/media/$name`, `MediaImg`, and `aiImage` work
+- [On-Page Visual & AI Editor](../agents/on-page-editor) - Deep dive into the on-page editor components
+- [Media & AI Images](../agents/ai-images) - How `/api/media`, `MediaImg`, transforms, and `aiImage` work
 - [Connect MCP & WebMCP Agents](./mcp-and-webmcp) - Expose CMS operations to external and browser agents

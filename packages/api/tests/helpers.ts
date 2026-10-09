@@ -1,0 +1,62 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { defineCms } from '@tanstack/cms-core'
+import { closeStore } from '@tanstack/cms-core/server'
+import type { CmsConfig } from '@tanstack/cms-core'
+
+const dirs: Array<string> = []
+
+/** Cookie-driven test auth: `cms_mock_role=admin|editor|viewer`. */
+export const cookieAuth: NonNullable<CmsConfig['auth']> = {
+  getUser: ({ request }) => {
+    const role = /cms_mock_role=(\w+)/.exec(
+      request.headers.get('cookie') ?? '',
+    )?.[1]
+    return role ? { id: `u-${role}`, name: role, role } : null
+  },
+}
+
+export function setupCms(extra: Partial<CmsConfig> = {}): string {
+  const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-api-'))
+  dirs.push(dataDir)
+  defineCms({
+    dataDir,
+    collections: {
+      post: {
+        name: 'post',
+        label: 'Posts',
+        titleField: 'title',
+        fields: [
+          { name: 'title', label: 'Title', type: 'text' },
+          { name: 'cover', label: 'Cover', type: 'image' },
+        ],
+      },
+    },
+    blockTypes: [],
+    auth: cookieAuth,
+    ...extra,
+  })
+  return dataDir
+}
+
+export async function cleanup(): Promise<void> {
+  await closeStore()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+}
+
+export function req(
+  path: string,
+  init: RequestInit & { role?: string } = {},
+): Request {
+  const { role, headers, ...rest } = init
+  const h = new Headers(headers)
+  if (role) h.set('cookie', `cms_mock_role=${role}`)
+  return new Request(`http://localhost${path}`, { ...rest, headers: h })
+}
+
+export const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x08, 0x06,
+  0x00, 0x00, 0x00,
+])

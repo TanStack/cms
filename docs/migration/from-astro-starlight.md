@@ -2,7 +2,7 @@
 title: From Astro Starlight
 id: from-astro-starlight
 order: 3
-description: "Migrate an Astro Starlight documentation site to @tanstack/cms-core: compare architectural approaches, pros and cons, supported vs. unsupported features, and convert .md/.mdx files and frontmatter."
+description: "Migrate an Astro Starlight documentation site to TanStack CMS: architectural differences, the frontmatter mapping, the docs layout and sidebar, MDX flattening, redirects for old URLs, loading content with tanstack-cms import, parity tests, and the remaining gaps."
 keywords:
   - tanstack cms
   - astro starlight migration
@@ -12,158 +12,137 @@ keywords:
   - starlight vs tanstack cms
 ---
 
-This guide ports an **Astro Starlight** documentation site onto `@tanstack/cms-core`.
+This guide ports an **Astro Starlight** documentation site onto TanStack CMS (`@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`).
 
-- **Claude Code skill**: [`.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md)
-- **Worked example**: `examples/astro-starlight-before` (`:3012`) → `examples/astro-starlight-after` (`:3013`)
+- **Agent skill**: [`.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md)
+- **Worked example**: [`examples/astro-starlight-before`](https://github.com/TanStack/tanstack-cms/blob/main/examples/astro-starlight-before) (`:3012`) → [`examples/astro-starlight-after`](https://github.com/TanStack/tanstack-cms/blob/main/examples/astro-starlight-after) (`:3013`), with its [`MIGRATION.md`](https://github.com/TanStack/tanstack-cms/blob/main/examples/astro-starlight-after/MIGRATION.md) and parity test `src/migration.test.ts`
 
-## Architectural Differences: Astro Starlight vs. TanStack CMS
+## Architectural Differences
 
-Where the [Payload migration](./from-payload) reads a live REST API and converts Lexical JSON trees into Markdown, Starlight is the exact opposite: content is already Markdown on disk (`src/content/docs/**/*.{md,mdx}`). However, moving from a static file-based documentation generator to a live, agent-native CMS introduces important architectural shifts:
+Where the [Payload migration](./from-payload) converts Lexical JSON, Starlight content is already Markdown on disk (`src/content/docs/**/*.{md,mdx}`). The shift is from a static site generator to a live CMS:
 
-| Architectural Layer | Astro Starlight | TanStack CMS (`@tanstack/cms-core`) |
+| Layer | Astro Starlight | TanStack CMS |
 |---|---|---|
-| **Runtime Model** | **Build-time static site generator (SSG)** on Astro; every content edit requires a git commit and full rebuild | **Live full-stack application** on TanStack Start + TanStack Router; edits publish immediately (or via `/review`) without rebuilding the app |
-| **Content Storage** | `.md` / `.mdx` files in `src/content/docs/` indexed at build time into `.astro/data-store.json` | **`node:sqlite` (`DatabaseSync` WAL)** at `<dataDir>/cms.db` seeded on first boot from `src/seed-data.ts` |
-| **Schema Definition** | Astro Content Collections (`src/content.config.ts`) with `docsSchema()` validating YAML frontmatter | `defineCms({ collections, blockTypes })` with `theme: { variant: 'docs' }` driving Zod schemas, `DocsLayout` sidebar navigation, inline forms, and MCP tools |
-| **Rich-Text & Components** | Markdown + **MDX** (compile-time JSX imports like `<Card>`, `<CardGrid>`, `<Aside>`, `<Tabs>`) | **GitHub-Flavored Markdown** (with GFM tables and callout alerts) + runtime typed `blocks` (`richText`, `callout`, `code`, `columns`, `image`, `cta`) |
-| **Navigation & Layout** | File-tree or `astro.config.mjs` `sidebar` config compiled into Starlight's Astro layout | Built-in **`DocsLayout`** (`theme.variant: 'docs'`) that groups published `page` documents by URL path prefix and orders them by `sidebarOrder` and `sidebarLabel` |
-| **Authoring UX** | Code editor + git PR workflow only (no browser editor) | **Browser admin (`/edit/page/$id`) + On-Page Visual/AI Editor** (`Ctrl`/`⌥`+click any section on `/p/$id`) + conversational `/agent` |
-| **AI & Agent Governance** | External repo agents opening git PRs | Built-in **HTTP MCP (`/api/mcp`)**, **in-page WebMCP (`WebMcpBadge`)**, and **`/review` approval queue** with numbered SQLite revisions |
+| **Runtime** | Build-time static site; every edit is a commit and a rebuild | A TanStack Start server; edits publish immediately, or through the review queue |
+| **Storage** | `.md`/`.mdx` files in git | A `StorageAdapter` (`sqliteStorage()` by default, `libsqlStorage()` for Turso), with a revision per commit |
+| **Schema** | Content collections with `docsSchema()` frontmatter | `defineCms({ collections, blockTypes })` with `theme: { variant: 'docs' }` |
+| **Components** | MDX with compile-time JSX (`<Card>`, `<Aside>`, `<Tabs>`) | Markdown plus typed blocks; custom blocks take a React `component` |
+| **Navigation** | `sidebar` config or `autogenerate` | The docs layout builds the sidebar from the `page` collection: grouped by the first slug segment, ordered by `sidebarOrder`, labelled by `sidebarLabel` |
+| **Authoring** | A code editor and pull requests | The admin (`/content`, `/edit/page/$id`), on-page editing, and agents through MCP, all staged for review where needed |
+| **URLs** | `/start/installation/` | `/p/start-installation`, with a `redirect` document for every old URL |
 
-## Pros & Cons of Migrating from Astro Starlight
+## Pros & Cons of Migrating
 
 ### Pros
 
-- **Live browser & on-page editing for non-engineering contributors**: Technical writers, PMs, and support engineers can hold `Ctrl`/`⌥` and click any paragraph or callout directly on `/p/$id` to edit inline or ask AI to update docs without cloning a git repo or waiting for CI builds.
-- **Agent-native documentation maintenance**: External MCP clients (`/api/mcp`), browser agents (`WebMcpBadge`), and the built-in `/agent` can audit and update stale documentation, with every proposed change staged safely in `/review` with a side-by-side diff.
-- **No rich-text impedance mismatch**: Because Starlight content is already Markdown, prose bodies, code blocks, and GFM tables carry over 1:1 without lossy AST conversion.
-- **Built-in revision history & scheduled docs**: Every doc update records an immutable numbered revision in SQLite (`list_revisions`, `restore_revision`) and supports scheduled release dates (`publishAt` / `schedule_document`) for product launches.
+- **Editing without git.** Writers, PMs, and support engineers edit in the browser, with drafts, revisions, and a review queue.
+- **No rich-text conversion.** Markdown bodies, code fences, and GFM tables carry over unchanged.
+- **The sidebar survives.** An `autogenerate` sidebar maps onto the docs layout's slug grouping and `sidebarOrder`.
+- **Old links keep working.** The migrator writes a `redirect` per page; the catch-all route answers with a 301.
+- **Agent maintenance.** MCP clients can audit and update docs, and their writes wait in `/review`.
 
 ### Cons & Tradeoffs
 
-- **Compile-time MDX JSX components vs. runtime CMS blocks**: Starlight allows arbitrary Astro/React JSX components and JavaScript expressions inside `.mdx` files. Because `@tanstack/cms-core` stores content as safe data in SQLite rather than executable code, MDX components are converted into GFM alerts/headings or typed `blocks` (`callout`, `code`, `columns`), or unwrapped to their inner Markdown.
-- **Static CDN hosting vs. Node/SQLite server**: A static Starlight build can be dropped onto any static file bucket. TanStack CMS runs a TanStack Start server backed by `node:sqlite` (`<dataDir>/cms.db`) to power live editing, MCP tools, and the review queue.
-- **Built-in Pagefind static search**: Starlight bundles Pagefind for build-time static search indexing; in TanStack CMS, search and querying run through `list_documents` / Algolia DocSearch or custom server routes.
+- **MDX components become data.** Components are flattened to Markdown (Aside → GFM alert, Card → titled section) or need a custom block type.
+- **A server instead of static hosting.** The site runs as a Node server with storage, not a folder on a CDN.
+- **No public search page.** Full-text search is available in the admin, the API, and MCP, but Starlight's Pagefind search UI has no built-in public equivalent.
 
-## What Is Supported vs. What Is Not Supported
+## The 1.0 Mapping
 
-### Supported (Automatic via Skill & Converter)
-
-- **Filesystem Discovery (`src/content/docs/**/*.{md,mdx}`)**: Reads nested directories off disk without booting an Astro server and derives deterministic document IDs (`index.mdx` → `home`, `start/installation.md` → `start-installation`).
-- **YAML Frontmatter (`scripts/read-frontmatter.mjs`)**:
-  - `title` → `title` (`'text'`)
-  - `description` → `description` (`'textarea'`)
-  - `sidebar.label` → `sidebarLabel` (`'text'`)
-  - `sidebar.order` → `sidebarOrder` (`'number'`)
-  - `draft` → `published` (`'boolean'`, inverted: `published = draft !== true`)
-  - `publishAt` / `date` → `'date'` or `'datetime'`
-- **Code-Fence-Aware MDX Conversion (`scripts/mdx-to-markdown.mjs`)**:
-  - Preserves fenced code blocks (```` ```ts ````) and inline code spans (`` `<Card>` ``) verbatim so code examples in documentation are never altered.
-  - Strips top-level `import` and `export` statements outside code fences.
-  - Converts `<Aside type="tip|note|caution|danger" title="...">` and `<Callout>` into **GitHub-Flavored Markdown alerts** (`> [!TIP]`, `> [!CAUTION]`) *and* typed `callout` CMS blocks via `mdxToBlocks()`.
-  - Converts `<Card title="...">` into titled `###` Markdown sections and `<TabItem label="...">` into `####` subsections.
-  - Returns the sorted list of all encountered JSX component names (`components`) so `MIGRATION.md` can report every transformed tag.
-- **`DocsLayout` Left Sidebar Navigation**: Setting `theme: { variant: 'docs' }` in `src/cms.config.ts` automatically renders a grouped documentation sidebar ordered by `sidebarOrder` and labeled by `sidebarLabel` (or `title`).
-
-### Partially Supported (Requires Configuration or Manual Adaptation)
-
-- **Internal Cross-Page Links**: Starlight links like `[Widgets](/guides/widgets/)` use trailing-slash directory paths; under `@tanstack/cms-core`, documentation pages render at `/p/guides-widgets`. You can rewrite internal links in `migrate-starlight.mjs` or add route redirects.
-- **Custom Interactive MDX Components**: Standard Starlight components (`<Aside>`, `<Card>`, `<CardGrid>`, `<Tabs>`, `<TabItem>`, `<Steps>`) convert cleanly into GFM and core blocks. If your docs use custom interactive JSX widgets, register a matching block type in `blockTypes` and render it in `BlockView`.
-
-### Not Supported (Flagged in `MIGRATION.md` Gap Report)
-
-- **Executable JavaScript Expressions in MDX (`{variable}`, inline `export const`)**: Dynamic JS expressions outside JSX tags are not evaluated at runtime by `react-markdown`.
-- **Starlight Landing-Page Frontmatter (`template: splash`, `hero.actions`, `banner`)**: Splash-page-specific frontmatter keys are not modeled by default; map landing pages to a `hero` + `cta` block in the `page` collection if desired.
-- **Starlight `astro.config.mjs` Manual Sidebar Arrays & Autogenerate Rules**: `DocsLayout` derives navigation directly from published `page` documents' `slug`, `sidebarLabel`, and `sidebarOrder` fields rather than parsing `astro.config.mjs`.
-
-## Quick Reference: Starlight → TanStack CMS Mapping
-
-| Starlight Source | TanStack CMS (`cms.config.ts`) | Notes |
+| Starlight | TanStack CMS | Notes |
 |---|---|---|
-| `docs` content collection | `page` collection | Named `page` so `/p/$id`, `DocsLayout`, and `InteractivePageContent` work unchanged |
-| `title` frontmatter | `title` (`'text'`) | `titleField: 'title'` |
-| `description` frontmatter | `description` (`'textarea'`) | Compact 4-row editor |
-| File path (`start/installation.md`) | `slug` (`'text'`) | Derived path (`/start/installation`; `index.mdx` → `/`) |
-| `sidebar.label` frontmatter | `sidebarLabel` (`'text'`) | Used by `DocsLayout` left sidebar |
-| `sidebar.order` frontmatter | `sidebarOrder` (`'number'`) | Used by `DocsLayout` to sort pages within a section |
-| `draft: true` frontmatter | `published` (`'boolean'`) | Inverted: `published = draft !== true` |
-| Markdown / MDX body | `blocks` (`'blocks'`) | `richText` + extracted `callout` blocks via `mdxToMarkdown` / `mdxToBlocks` |
+| `docs` collection | `page` collection with `blocks` | Named `page` so `/p/$id`, the docs layout, and the on-page editor work |
+| `title` | `title` (`text`, `required: true`) | `titleField: 'title'` |
+| `description` | `description` (`textarea`) | Or a `seoField()` group |
+| File path | `slug` (`text`, `unique: true`) | `index.mdx` → `/`; `start/installation.md` → `/start/installation` |
+| `sidebar.label` / `sidebar.order` | `sidebarLabel` (`text`) / `sidebarOrder` (`number`) | Read by the docs sidebar |
+| `sidebar.badge` | `text` or `select` | Stored, not rendered by the built-in sidebar |
+| `draft: true` | `published: false` | `published = draft !== true` |
+| `lastUpdated` | `date` | Optional |
+| Extended frontmatter | `select`, `multiselect`, `date`, `url`, `json`, … | Zod `enum` → `select` |
+| Body | `blocks: [{ _type: 'richText', markdown }]` | Or typed blocks from `mdxToBlocks()` |
+| Old URL | `redirect` doc `{ from, to, permanent: true }` | `redirectsCollection()` |
+| (public URL) | `path: (doc, id) => string` | Feeds `/sitemap.xml` |
 
-Document IDs derive deterministically from the file path: root `index.{md,mdx}` becomes `home` (`slug: '/'`); nested `start/installation.md` becomes `start-installation` (`slug: '/start/installation'`).
+Document ids derive from the file path: root `index.{md,mdx}` becomes `home` (slug `/`), and `start/installation.md` becomes `start-installation`.
 
-## 1. Configure `page` and the `'docs'` Theme Variant
+## 1. Configure the `page` Collection and the Docs Theme
 
-In `src/cms.config.ts`, set `theme.variant: 'docs'` so `@tanstack/cms-core` renders `DocsLayout` with the grouped left sidebar navigation tree on `/` and `/p/$id`:
-
-```typescript
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
-import { seedDocuments } from './seed-data'
+```typescript validate=type
+import { defineCms, defineCollection, redirectsCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
   collections: {
-    page: {
+    page: defineCollection({
       name: 'page',
-      label: 'Docs pages',
+      label: 'Docs',
       titleField: 'title',
+      path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
+      admin: {
+        columns: ['slug', 'sidebarOrder', 'published'],
+        defaultSort: { field: 'slug' },
+      },
       fields: [
-        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'description', label: 'Description', type: 'textarea' },
-        { name: 'slug', label: 'Slug', type: 'text' },
+        { name: 'slug', label: 'Slug', type: 'text', required: true, unique: true },
         { name: 'sidebarLabel', label: 'Sidebar label', type: 'text' },
         { name: 'sidebarOrder', label: 'Sidebar order', type: 'number' },
         { name: 'blocks', label: 'Content', type: 'blocks' },
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
-    },
+    }),
+    redirect: redirectsCollection(),
   },
   blockTypes: [
     {
       type: 'richText',
       label: 'Rich text',
-      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
-    },
-    {
-      type: 'callout',
-      label: 'Callout',
-      fields: [
-        {
-          name: 'tone',
-          label: 'Tone',
-          type: 'select',
-          options: ['note', 'tip', 'important', 'warning', 'caution'],
-        },
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'markdown', label: 'Body (markdown)', type: 'textarea' },
-      ],
+      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
     },
   ],
-  seed: { documents: seedDocuments },
-  theme: {
-    name: 'Acme Docs',
-    variant: 'docs',
-  },
-  auth: createMockAuth(),
+  theme: { name: 'Acme Docs', variant: 'docs' },
 })
 ```
 
-## 2. Convert MDX & Migrate Files Off Disk
+## 2. Convert MDX and Load the Content
 
-The skill ships two zero-dependency scripts:
+The skill ships three zero-dependency scripts:
 
-- **`scripts/read-frontmatter.mjs`** — Parses YAML frontmatter (`title`, `description`, nested `sidebar.label` / `sidebar.order`, `draft`) and separates the Markdown body.
-- **`scripts/mdx-to-markdown.mjs`** — Code-fence-aware MDX converter (`mdxToMarkdown` and `mdxToBlocks`). Drops top-level `import`/`export` lines outside ```` ``` ```` code blocks, converts `<Aside>` / `<Callout>` into GFM alerts and `callout` blocks, formats `<Card title="...">` and `<TabItem label="...">` into Markdown headings, unwraps remaining JSX wrapper tags while preserving `<Tag>` syntax inside inline code and fenced code blocks, and returns the list of flattened component names for your gap report.
+- **`read-frontmatter.mjs`** parses YAML frontmatter (including nested `sidebar.label`/`sidebar.order`) and separates the body.
+- **`mdx-to-markdown.mjs`** is a code-aware MDX converter. It drops `import`/`export` lines, turns `<Aside>` into GFM alerts (`> [!TIP]`), `<Card title>` into titled sections, and unwraps other JSX (`CardGrid`, `Tabs`, `Steps`), while leaving fenced code and inline code alone. `mdxToBlocks()` emits `richText`, `callout`, `code`, and `columns` blocks instead. It reports every component it flattened.
+- **`migrate-starlight.mjs`** walks `src/content/docs`, writes one `page` per file and one `redirect` per published non-root page.
 
-Run the migrator against the Starlight repo directory (no server needed):
+No Starlight server is needed:
 
 ```bash
-pnpm --filter astro-starlight-after migrate:data
-# runs: node scripts/migrate-starlight.mjs ../astro-starlight-before
+node scripts/migrate-starlight.mjs ../astro-starlight-before --export cms-export.json
+npx tanstack-cms import cms-export.json
 ```
+
+`tanstack-cms import` writes the documents into the configured storage with a revision each and keeps them out of the client bundle; `--mode replace --yes` also removes pages deleted at the source. Imports skip hooks and validation, so run the parity test first.
+
+The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: seedDocuments } })` loads it into an empty store (or on `tanstack-cms seed --force`). The worked example ships that way so it runs with no setup.
+
+## 3. Verify
+
+1. `pnpm --filter astro-starlight-after test:types` and `build`.
+2. `pnpm --filter astro-starlight-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that there are 6 pages (5 published; `guides/theming.md` is a draft) and 4 redirects, matching the 6 files in `astro-starlight-before/src/content/docs`; that frontmatter, sidebar fields, and bodies survived with the home page's Cards flattened; that `seedContent()` and `importContent()` load queryable documents; and that `resolveRedirect('/start/installation/')` returns `/p/start-installation` with status 301.
+3. Live: `pnpm --filter astro-starlight-after dev`, then compare the sidebar with Starlight's, open `/p/start-installation`, request `/start/installation/` (301), and check `/sitemap.xml`.
+
+## Remaining Gaps
+
+- **MDX components**: flattened to Markdown; restoring interactive behavior needs a block type with a `component`.
+- **MDX expressions**: `{expressions}` and `export const` values aren't evaluated.
+- **Hand-written sidebars**: groups come from slug segments, so external links, custom group labels, `sidebar.badge`, and `sidebar.hidden` need app work. Group labels are the title-cased first slug segment (`start` shows as "Start here"), not the `label` from `astro.config.mjs`.
+- **Splash pages**: `template: splash`, `hero`, `banner`, `prev`/`next`, and `tableOfContents` aren't mapped; the home page becomes an ordinary page (a `hero` block can stand in).
+- **i18n**: Starlight `locales` need migrating as documents with `locale` and `translationOf`.
+- **Public search**: no Pagefind-style search page.
+- **Auth**: decide who edits (`auth.getUser` and roles) before production.
 
 ## Next Steps
 
-- [Theming & Layout Variants](../schema/theming-and-variants) - Customize `DocsLayout` and `--cms-*` tokens
-- [From EmDash](./from-emdash) - Migrate EmDash `seed.json` and Portable Text
-- [From WordPress](./from-wordpress) - Migrate a WordPress WXR export
-- [From Sanity](./from-sanity) - Migrate Sanity Portable Text and datasets
+- [Migration overview](./overview)
+- [Theming and variants](../schema/theming-and-variants)
+- [Collections and fields](../schema/collections-and-fields)
+- [Production deployment](../deployment/production)

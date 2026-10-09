@@ -2,7 +2,7 @@
 title: From Sanity
 id: from-sanity
 order: 6
-description: "Migrate a Sanity Studio & Content Lake project to @tanstack/cms-core: compare architectural approaches, pros and cons, supported vs. unsupported features, and convert Portable Text and NDJSON dataset exports."
+description: "Migrate a Sanity Studio and Content Lake project to TanStack CMS: architectural differences, the schema mapping, converting Portable Text from an NDJSON dataset export, loading content with tanstack-cms import, verification, and the remaining gaps."
 keywords:
   - tanstack cms
   - sanity migration
@@ -11,216 +11,192 @@ keywords:
   - sanity vs tanstack cms
 ---
 
-This guide ports a **Sanity** project (Sanity Studio + hosted Content Lake) onto `@tanstack/cms-core`.
+This guide ports a **Sanity** project (Sanity Studio + hosted Content Lake) onto TanStack CMS (`@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`).
+
+There is no dedicated Sanity skill or worked example. Sanity stores rich text as Portable Text, the same format as EmDash, so this guide reuses the EmDash skill's converter:
 
 - **Portable Text converter**: [`.claude/skills/emdash-to-tanstack-cms/scripts/portable-text-to-markdown.mjs`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/emdash-to-tanstack-cms/scripts/portable-text-to-markdown.mjs)
+- **Closest worked example**: [From EmDash](./from-emdash) and [`examples/emdash-after`](https://github.com/TanStack/tanstack-cms/blob/main/examples/emdash-after), including its parity test
 
-## Architectural Differences: Sanity vs. TanStack CMS
+## Architectural Differences
 
-Sanity and TanStack CMS both define schemas in TypeScript and emphasize marketer-friendly editing, but they differ fundamentally in data ownership, query languages, rich-text storage, and AI governance:
+Both define schemas in TypeScript. They differ in who hosts the data, how it's queried, and how rich text is stored:
 
-| Architectural Layer | Sanity (Studio v3 + Content Lake) | TanStack CMS (`@tanstack/cms-core`) |
+| Layer | Sanity | TanStack CMS |
 |---|---|---|
-| **Storage & Data Ownership** | **Proprietary hosted Content Lake** accessed over HTTP APIs (`apicdn.sanity.io`); content lives in Sanity's cloud | **Self-hosted `node:sqlite` (`DatabaseSync` WAL)** at `<dataDir>/cms.db` (or seeded from git via `src/seed-data.ts`) — zero vendor lock-in |
-| **Query Language & Data Fetching** | Proprietary **GROQ** (or GraphQL) queries + manual TypeGen (`sanity typegen`) + client SDK fetches | **Standard TanStack Start server functions + `opSchemas`** (`list_documents`, `read_document`) with end-to-end Zod schemas derived automatically from `defineCms()` |
-| **Studio vs. Package Routes** | Separate React SPA (`SanityStudio`) mounted at `/studio` or deployed separately, plus Presentation tool iframe | **Unified routes in a package**: public pages (`/p/$id`, `/post/$id`), inline forms (`/edit/$collection/$id`), `/agent`, and `/review` are served directly from `@tanstack/cms-core` |
-| **Rich-Text Format** | **Portable Text** JSON array (`_type: 'block'`, `children` spans, `markDefs` annotations) | **GitHub-Flavored Markdown** (with GFM tables and callout alerts) + flat typed `blocks` (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`) |
-| **Visual Editing UX** | Presentation plugin (`@sanity/visual-editing`) using stega-encoded strings and iframe overlays | **Zero-stega On-Page Visual + AI Editor**: hold `Ctrl`/`⌥` and click any block or field directly on the rendered page to edit inline or rewrite with AI |
-| **Media & Image Pipeline** | Sanity Image CDN (`sanity.imageAsset` documents referenced via `asset._ref`) | Direct URL-valued `'image'` fields backed by `/api/media/$name` + built-in Gemini ("Nano Banana") text-to-image and in-place image editing |
-| **AI & Agent Governance** | Sanity AI Assist (field-level generation) + Content Releases; per-seat/usage cloud tiers | **Single `opSchemas` tool bus** (`/agent`, HTTP `/api/mcp`, browser `WebMcpBadge`) with a **mandatory store-level `/review` approval gate** and SQLite revision history |
+| **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: `sqliteStorage()` by default, `libsqlStorage()` for Turso |
+| **Querying** | GROQ (or GraphQL) + `sanity typegen` | `queryDocuments`/`readDocument` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
+| **Studio** | A separate React app at `/studio` or hosted | Admin and public routes from `@tanstack/cms-ui-react`, mounted with `cmsVirtualRoutes()` |
+| **Rich text** | Portable Text | GitHub-Flavored Markdown plus typed blocks |
+| **Visual editing** | Presentation tool with stega-encoded strings | On-page editing of the rendered blocks and fields |
+| **Images** | Image CDN with `asset._ref` and URL transforms | A media library (local or `s3Media()`) with `?w=` / `format=` transforms on `/api/media/<id>` |
+| **Drafts & releases** | `drafts.` documents, Content Releases | Drafts on published documents, revisions, `publishAt`/`unpublishAt`, and a review queue that covers agent writes |
 
-## Pros & Cons of Migrating from Sanity
+## Pros & Cons of Migrating
 
 ### Pros
 
-- **Own your database with zero per-seat or API-bandwidth pricing**: Move off a proprietary hosted Content Lake to a single-file `node:sqlite` WAL database (`<dataDir>/cms.db`) that runs anywhere Node runs.
-- **Drop GROQ and stega encoding complexity**: Replace GROQ projections, `@portabletext/react` serializers, and invisible Unicode stega characters with plain TypeScript loaders, GitHub-Flavored Markdown, and native `Ctrl`/`⌥`+click on-page editing.
-- **Deterministic Portable Text conversion**: Because Sanity and EmDash share the Portable Text specification, `@tanstack/cms-core`'s zero-dependency `portable-text-to-markdown.mjs` converter transforms Sanity Portable Text arrays into GFM (`portableTextToMarkdown`) and typed CMS blocks (`portableTextToBlocks`) out of the box.
-- **Unified AI review queue across every agent**: Every change proposed by the in-app `/agent`, an external MCP client (`/api/mcp`), or an in-browser WebMCP agent (`WebMcpBadge`) lands in `/review` for human approval before touching live documents.
+- **Own the database.** No per-seat or API bandwidth pricing; SQLite or Turso run wherever Node runs.
+- **No GROQ or stega.** Plain TypeScript server functions and Markdown.
+- **Same rich-text model.** The Portable Text converter is shared with the EmDash migration.
+- **Governed agents.** MCP, WebMCP, and the in-app agent stage their writes in `/review`.
 
 ### Cons & Tradeoffs
 
-- **Ad-hoc GROQ graph projections & reverse references**: Sanity's Content Lake lets you write arbitrary GROQ joins (`*[_type == "author"]{ "posts": *[_type == "post" && references(^._id)] }`). In TanStack CMS, cross-document links use explicit `'relation'` fields (single ID or `many: true` ID array) resolved in your loader or server function.
-- **Real-time multiplayer cursor presence**: Sanity Studio syncs character-by-character collaborative cursors across editors via its hosted backend. TanStack CMS uses optimistic inline/on-page saves, numbered SQLite document revisions (`_revision`), and the `/review` staging queue.
-- **Global Image CDN transforms (`?w=800&auto=format`)**: Sanity's hosted asset pipeline performs on-the-fly URL query transformations; when self-hosting with `@tanstack/cms-core`, images are served from `/api/media/$name` (or your own CDN/Cloudflare Images front door).
+- **No GROQ projections or reverse references.** Use `relation` fields with `populate: true`, and `queryDocuments({ where })` for reverse lookups.
+- **No real-time multiplayer editing.** Saves use optimistic concurrency (`expectedRevision`) and revisions.
+- **No hotspot/crop.** Image transforms resize and re-encode, but don't crop to a focal point.
+- **Studio customizations don't transfer.** Custom inputs and desk structure need rebuilding or dropping.
 
-## What Is Supported vs. What Is Not Supported
+## The 1.0 Mapping
 
-### Supported (Automatic via Converter & Core Schema)
+| Sanity | Core `type` | Notes |
+|---|---|---|
+| `defineType({ type: 'document' })` | A collection | `page` (with `blocks`) and `post` match the built-in routes |
+| singleton documents | `isSingleton: true` | Read with `readSingleton()` |
+| `string`, `text`, `number`, `boolean` | `text`, `textarea`, `number`, `boolean` | `validation: Rule.required()` → `required: true` |
+| `string` with `options.list` | `select` | |
+| `array` of `string` with `options.list` | `multiselect` | |
+| `slug` | `slug` (store `slug.current`) | Validated kebab-case; `options.source` → `from` |
+| `url`, `email` | `url`, `email` | |
+| `date`, `datetime` | `date`, `datetime` | |
+| `image` | `image` | Store the asset URL |
+| `reference` / `array` of `reference` | `relation` / `relation` with `many: true` | Single target collection |
+| `object` | `group` with `fields` | Or `json` |
+| `array` of objects | `array` with `fields` | |
+| `array` of `block` (Portable Text) | `richtext`/`markdown`, or `blocks` | `portableTextToMarkdown` / `portableTextToBlocks` |
+| `geopoint` | `json` or a `group` of numbers | |
+| `drafts.<id>` | `published: false` | See below |
+| `language` (document i18n) | `locale` + `translationOf` | System fields on every document |
 
-- **Document Types (`defineType({ type: 'document' })`)**: Map directly to `@tanstack/cms-core` `Collection` definitions in `src/cms.config.ts`.
-- **13 Core Field Types**:
-  - `string`, `slug` (`slug.current`), `url` → `'text'`
-  - `text` → `'textarea'`
-  - `markdown` → `'markdown'`
-  - `number` → `'number'`
-  - `boolean` → `'boolean'`
-  - `image` (`asset._ref` or resolved `asset.url`) → `'image'`
-  - `string` with `options.list` → `'select'`
-  - `array` of `string` with `options.list` → `'multiselect'`
-  - `reference` (`to: [{ type: '...' }]`) → `'relation'` (`many: false`, with `populateRelations`)
-  - `array` of `reference` → `'relation'` (`many: true`, with `populateRelations`)
-  - `date` → `'date'`
-  - `datetime` → `'datetime'`
-  - `object` (arbitrary metadata) → `'json'`
-  - `array` of `block` / custom objects → `'blocks'` or `'markdown'`
-- **Portable Text → GFM & Blocks (`portable-text-to-markdown.mjs`)**:
-  - **Prose (`portableTextToMarkdown`)**: Converts `_type: 'block'` styles (`normal`, `h1`–`h6`, `blockquote`), nested lists (`listItem: 'bullet' | 'number'` with `level`), span marks (`strong`, `em`, `code`, `strike-through`), `markDefs` link annotations (`_type: 'link'`), inline `image` blocks (`asset.url` / `asset._ref` + `caption`), `code` blocks, `gallery` blocks, **GFM tables** (`_type: 'table'`), and **GitHub callout alerts** (`_type: 'callout' | 'note' | 'alert'`).
-  - **Structured Blocks (`portableTextToBlocks`)**: Converts mixed Portable Text arrays into typed `@tanstack/cms-core` blocks (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`).
-- **Drafts, Revisions, Scheduling & i18n**:
-  - Sanity draft documents (`_id: "drafts.<id>"`) map to `published: false` (or staged `Pending` writes).
-  - Document-level localization (`language` / `@sanity/document-internationalization`) maps to `@tanstack/cms-core`'s built-in `locale`, `translationOf`, and `translations` metadata (`list_translations`).
-
-### Partially Supported (Requires Configuration or Manual Adaptation)
-
-- **Sanity Image Asset References (`image-abc123-1200x800-jpg`)**: When exporting via `sanity dataset export`, extract the uploaded asset files from the `.tar.gz` archive into `<dataDir>/uploads/` (or map `sanity.imageAsset` documents' `url` fields during conversion).
-- **Custom Portable Text Annotations (Internal Document Links)**: Standard `markDefs` with `_type: 'link'` and `href` convert automatically; internal `reference` annotations in `markDefs` should be resolved to `/p/<slug>` or `/post/<slug>` before calling `portableTextToMarkdown()`.
-
-### Not Supported (Flagged in `MIGRATION.md` Gap Report)
-
-- **GROQ Queries in Frontend Components**: Replace `sanityClient.fetch(groqQuery)` calls with TanStack Start loaders or `@tanstack/cms-core` operations (`list_documents`, `read_document`).
-- **Custom Sanity Studio Input Components & Desk Structure (`StructureBuilder`)**: Custom React input widgets for Sanity Studio do not transfer; `@tanstack/cms-core` renders forms and on-page editors automatically from your `FieldType` declarations.
-- **Geopoint (`geopoint`) & Hotspot/Crop Rectangles**: Image hotspot/crop metadata and lat/lng geopoint objects are not modeled as built-in field primitives; store them as text/number fields if needed.
-
-## 1. Export Your Sanity Dataset & Convert Portable Text
-
-Export your Sanity dataset to NDJSON (or fetch via GROQ with resolved asset URLs):
+## 1. Export the Dataset and Build a CMS Export
 
 ```bash
 npx sanity dataset export production production.tar.gz
-tar -xzf production.tar.gz
-# produces data.ndjson + images/
+tar -xzf production.tar.gz   # data.ndjson + images/
 ```
 
-In a conversion script (using `portableTextToMarkdown` and `portableTextToBlocks` from `.claude/skills/emdash-to-tanstack-cms/scripts/portable-text-to-markdown.mjs`), parse `data.ndjson`, resolve `sanity.imageAsset` `_id` → `url` mappings, and write `src/seed-data.ts`:
+Then convert `data.ndjson` into a CMS export (`format: 'tanstack-cms-export'`, `version: 1`). A starting point for `scripts/migrate-sanity.mjs`, with the converter copied next to it:
 
-```typescript ignore
+```js
 import { readFileSync, writeFileSync } from 'node:fs'
-import {
-  portableTextToBlocks,
-  portableTextToMarkdown,
-} from '../.claude/skills/emdash-to-tanstack-cms/scripts/portable-text-to-markdown.mjs'
+import { portableTextToMarkdown } from './portable-text-to-markdown.mjs'
 
 const rows = readFileSync('data.ndjson', 'utf8')
   .trim()
   .split('\n')
   .map((line) => JSON.parse(line))
 
-const assets = new Map(
-  rows
-    .filter((r) => r._type === 'sanity.imageAsset')
-    .map((a) => [a._id, a.url]),
+const assetUrl = new Map(
+  rows.filter((r) => r._type === 'sanity.imageAsset').map((a) => [a._id, a.url]),
 )
-
-const posts: Record<string, Record<string, unknown>> = {}
-const pages: Record<string, Record<string, unknown>> = {}
-
+// A published document and its `drafts.` copy share an id; prefer the published one.
+const byId = new Map()
 for (const doc of rows) {
-  const isDraft = String(doc._id).startsWith('drafts.')
-  const cleanId = String(doc._id).replace(/^drafts\./, '')
-  const slug = doc.slug?.current ?? cleanId
+  const isDraft = doc._id.startsWith('drafts.')
+  const id = doc._id.replace(/^drafts\./, '')
+  if (isDraft && byId.has(id)) continue
+  byId.set(id, { doc, published: !isDraft })
+}
 
-  if (doc._type === 'post') {
-    posts[slug] = {
+const documents = []
+for (const { doc, published } of byId.values()) {
+  if (doc._type !== 'post') continue
+  const id = doc.slug?.current ?? doc._id.replace(/^drafts\./, '')
+  documents.push({
+    collection: 'post',
+    id,
+    doc: {
       title: doc.title ?? '',
-      slug,
-      author: doc.author?.name ?? 'Editorial Team',
+      slug: id,
       excerpt: doc.excerpt ?? '',
-      hero: assets.get(doc.mainImage?.asset?._ref) ?? doc.mainImage?.asset?.url ?? '',
+      hero: assetUrl.get(doc.mainImage?.asset?._ref) ?? '',
       body: portableTextToMarkdown(doc.body ?? []),
-      published: !isDraft,
-    }
-  } else if (doc._type === 'page') {
-    pages[slug] = {
-      title: doc.title ?? '',
-      slug: `/${slug}`,
-      blocks: portableTextToBlocks(doc.content ?? []),
-      published: !isDraft,
-    }
-  }
+      published,
+    },
+  })
 }
 
 writeFileSync(
-  'src/seed-data.ts',
-  `export const seedDocuments = ${JSON.stringify({ page: pages, post: posts }, null, 2)}\n`,
+  'cms-export.json',
+  JSON.stringify(
+    { format: 'tanstack-cms-export', version: 1, exportedAt: new Date().toISOString(), documents },
+    null,
+    2,
+  ),
 )
 ```
 
-## 2. Configure `src/cms.config.ts`
+Add a branch per document type. Convert `reference` fields by mapping `_ref` to the target document's id, and resolve internal-link `markDefs` to the new URLs before converting. `portableTextToBlocks()` returns typed blocks (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`) for `blocks` fields; declare a block type for each one you keep.
 
-```typescript
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
+Load it:
+
+```bash
+npx tanstack-cms import cms-export.json
+```
+
+`tanstack-cms import` writes the documents with a revision each; `--mode replace --yes` makes re-runs exact. Imports skip hooks and validation, so validate first (below). For small sites or fixtures, write the same documents to `src/seed-data.ts` and pass `defineCms({ seed: { documents } })` instead.
+
+## 2. Configure `cms.config.ts`
+
+```typescript validate=type
+import { defineCms, defineCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
   collections: {
-    page: {
-      name: 'page',
-      label: 'Pages',
-      titleField: 'title',
-      fields: [
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'slug', label: 'Slug', type: 'text' },
-        { name: 'blocks', label: 'Content', type: 'blocks' },
-        { name: 'published', label: 'Published', type: 'boolean' },
-      ],
-    },
-    post: {
+    post: defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      path: (_doc, id) => `/post/${id}`,
       fields: [
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'slug', label: 'Slug', type: 'text' },
-        { name: 'author', label: 'Author', type: 'text' },
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'slug', label: 'Slug', type: 'slug', from: 'title', unique: true },
         { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-        { name: 'hero', label: 'Featured image', type: 'image' },
+        { name: 'hero', label: 'Main image', type: 'image' },
+        { name: 'author', label: 'Author', type: 'relation', collection: 'author' },
         {
           name: 'categories',
           label: 'Categories',
           type: 'multiselect',
           options: ['engineering', 'design', 'announcements'],
         },
-        { name: 'body', label: 'Body (Markdown)', type: 'textarea' },
+        { name: 'body', label: 'Body', type: 'richtext' },
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
-    },
+    }),
+    author: defineCollection({
+      name: 'author',
+      label: 'Authors',
+      titleField: 'name',
+      fields: [
+        { name: 'name', label: 'Name', type: 'text', required: true },
+        { name: 'slug', label: 'Slug', type: 'slug', from: 'name', unique: true },
+      ],
+    }),
   },
-  blockTypes: [
-    {
-      type: 'richText',
-      label: 'Rich text',
-      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
-    },
-    {
-      type: 'callout',
-      label: 'Callout',
-      fields: [
-        {
-          name: 'tone',
-          label: 'Tone',
-          type: 'select',
-          options: ['note', 'tip', 'important', 'warning', 'caution'],
-        },
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'markdown', label: 'Body (markdown)', type: 'textarea' },
-      ],
-    },
-    {
-      type: 'code',
-      label: 'Code block',
-      fields: [
-        { name: 'language', label: 'Language', type: 'text' },
-        { name: 'filename', label: 'Filename', type: 'text' },
-        { name: 'code', label: 'Code', type: 'textarea' },
-      ],
-    },
-  ],
-  auth: createMockAuth(),
+  blockTypes: [],
 })
 ```
 
+## 3. Verify
+
+Copy the parity test from [`examples/emdash-after/src/migration.test.ts`](https://github.com/TanStack/tanstack-cms/blob/main/examples/emdash-after/src/migration.test.ts) and adapt its expected counts to your dataset (count each `_type`, and the documents whose only copy is a draft). It checks that every document passes `schemaFor(collection)` from `@tanstack/cms-core`, that `importContent()` loads them into a temp store, and that `populate: true` resolves relations. Then run the app and compare `total` from `POST /api/cms/v1/ops/listDocumentSummaries` with `count(*[_type == "post"])` in GROQ.
+
+## Remaining Gaps
+
+- **Frontend queries**: replace `client.fetch(groq)` with server functions using `queryDocuments`, or with `@tanstack/cms-client`.
+- **Image assets**: upload the files from `images/` into the media library and rewrite URLs to `/api/media/<id>`; hotspot and crop data is lost.
+- **Pending drafts on published documents**: the sketch above keeps the published version; import pending drafts separately if you need them.
+- **Polymorphic references** (`to: [a, b]`): split per target collection.
+- **Custom Portable Text types and annotations** beyond the converter's set.
+- **Studio customizations**: custom inputs, desk structure, document actions, and plugins.
+- **Content Releases, real-time collaboration, and webhooks with GROQ filters**: TanStack CMS has `publishAt` scheduling and webhooks filtered by collection and event.
+- **Users and roles**: configure `auth.getUser` and roles.
+
 ## Next Steps
 
-- [From EmDash](./from-emdash) - See how EmDash Portable Text + `seed.json` migrates
-- [From Payload CMS](./from-payload) - Migrate Payload v3 collections and Lexical rich text
-- [Migration Overview](./overview) - Compare all five product migration guides
+- [Migration overview](./overview)
+- [From EmDash](./from-emdash)
+- [Collections and fields](../schema/collections-and-fields)
+- [Production deployment](../deployment/production)

@@ -1,0 +1,146 @@
+/**
+ * Request hardening shared by every transport: a CSRF origin check for
+ * cookie-authenticated writes, and per-client rate limits.
+ *
+ * Server-only.
+ */
+import { getCmsConfig } from '../config'
+import { CmsError } from '../errors'
+import type { CmsConfig, CmsRateLimit, RateLimitStore } from '../config'
+import type { CmsSession } from '../lib/auth'
+
+export type RateLimitBucket = 'ai' | 'upload' | 'mcp' | 'auth'
+
+const MINUTE = 60_000
+
+export const DEFAULT_RATE_LIMITS: Record<RateLimitBucket, CmsRateLimit> = {
+  ai: { limit: 30, windowMs: MINUTE },
+  upload: { limit: 60, windowMs: MINUTE },
+  mcp: { limit: 300, windowMs: MINUTE },
+  auth: { limit: 20, windowMs: MINUTE },
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+function requestHosts(request: Request): Array<string> {
+  const hosts = [new URL(request.url).host]
+  const forwarded = request.headers.get('x-forwarded-host')?.split(',')[0]
+  if (forwarded) hosts.push(forwarded.trim())
+  const host = request.headers.get('host')
+  if (host) hosts.push(host)
+  return hosts
+}
+
+function originAllowed(origin: string, request: Request): boolean {
+  let host: string
+  try {
+    host = new URL(origin).host
+  } catch {
+    return false
+  }
+  if (requestHosts(request).includes(host)) return true
+  const extra = getCmsConfig().security?.allowedOrigins ?? []
+  return extra.some((o) => o.replace(/\/$/, '') === origin)
+}
+
+/**
+ * Reject cross-site writes that ride on ambient credentials (cookies).
+ * Requests carrying an `Authorization` or API key header are exempt, since
+ * browsers never attach those automatically. Throws `FORBIDDEN`.
+ */
+export function assertTrustedOrigin(request: Request | undefined): void {
+  if (!request || SAFE_METHODS.has(request.method.toUpperCase())) return
+  if (getCmsConfig().security?.disableCsrfCheck) return
+  if (
+    request.headers.has('authorization') ||
+    request.headers.has('x-cms-api-key')
+  ) {
+    return
+  }
+  const origin = request.headers.get('origin')
+  if (origin) {
+    if (origin !== 'null' && originAllowed(origin, request)) return
+    throw new CmsError(
+      `Cross-origin request from ${origin} blocked. Add it to security.allowedOrigins if it's trusted.`,
+      'FORBIDDEN',
+    )
+  }
+  const site = request.headers.get('sec-fetch-site')
+  if (site === 'cross-site' || site === 'same-site') {
+    throw new CmsError('Cross-site request blocked.', 'FORBIDDEN')
+  }
+}
+
+function memoryStore(): RateLimitStore {
+  const windows = new Map<string, { start: number; count: number }>()
+  return {
+    hit(key, windowMs) {
+      const now = Date.now()
+      let w = windows.get(key)
+      if (!w || now - w.start >= windowMs) {
+        if (windows.size > 10_000) {
+          for (const [k, v] of windows) {
+            if (now - v.start >= windowMs) windows.delete(k)
+          }
+        }
+        w = { start: now, count: 0 }
+        windows.set(key, w)
+      }
+      w.count += 1
+      return w.count
+    },
+  }
+}
+
+const stores = new WeakMap<CmsConfig, RateLimitStore>()
+
+function storeFor(config: CmsConfig): RateLimitStore {
+  if (config.security?.rateLimitStore) return config.security.rateLimitStore
+  let store = stores.get(config)
+  if (!store) {
+    store = memoryStore()
+    stores.set(config, store)
+  }
+  return store
+}
+
+/** The identity a rate limit counts against: API key, user, then client IP. */
+export function clientKey(request?: Request, session?: CmsSession): string {
+  if (session?.scope?.apiKeyId) return `key:${session.scope.apiKeyId}`
+  if (session?.isAuthenticated && session.user?.id) {
+    return `user:${session.user.id}`
+  }
+  const ip =
+    request?.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    request?.headers.get('x-real-ip') ||
+    request?.headers.get('cf-connecting-ip')
+  return ip ? `ip:${ip}` : 'anon'
+}
+
+/** Count a hit against `bucket`; throws `RATE_LIMITED` once over the limit. */
+export async function rateLimit(
+  bucket: RateLimitBucket,
+  request?: Request,
+  session?: CmsSession,
+): Promise<void> {
+  const config = getCmsConfig()
+  const configured = config.security?.rateLimits?.[bucket]
+  if (configured === false) return
+  const { limit, windowMs } = configured ?? DEFAULT_RATE_LIMITS[bucket]
+  const count = await storeFor(config).hit(
+    `${bucket}:${clientKey(request, session)}`,
+    windowMs,
+  )
+  if (count > limit) {
+    throw new CmsError(
+      `Too many requests (${bucket}). Try again shortly.`,
+      'RATE_LIMITED',
+      {
+        bucket,
+        limit,
+        windowMs,
+        retryAfterSeconds: Math.ceil(windowMs / 1000),
+      },
+    )
+  }
+}

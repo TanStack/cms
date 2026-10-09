@@ -9,7 +9,107 @@
  */
 import { collections, getImageField } from '../schema'
 import { getTheme } from './theme'
-import type { Collection, Doc } from '../schema'
+import type { Collection, Doc, Field } from '../schema'
+
+/**
+ * A `seo` group field for collections: per-document title, description,
+ * social image, canonical URL, and `noindex` overrides. `cmsHead` and the
+ * sitemap read it when present.
+ */
+export function seoField(): Field {
+  return {
+    name: 'seo',
+    label: 'SEO',
+    type: 'group',
+    fields: [
+      {
+        name: 'title',
+        label: 'Meta title',
+        type: 'text',
+        required: false,
+        max: 70,
+      },
+      {
+        name: 'description',
+        label: 'Meta description',
+        type: 'textarea',
+        required: false,
+        max: 160,
+      },
+      { name: 'image', label: 'Social image', type: 'image', required: false },
+      {
+        name: 'canonical',
+        label: 'Canonical URL',
+        type: 'url',
+        required: false,
+      },
+      {
+        name: 'noindex',
+        label: 'Hide from search engines',
+        type: 'boolean',
+        required: false,
+      },
+    ],
+  }
+}
+
+/**
+ * A collection of redirects (`from` path → `to` path or URL). Add it to
+ * `defineCms({ collections })`; the public catch-all route and
+ * `handleRedirect` consult it for unmatched paths.
+ */
+export function redirectsCollection(name = 'redirect'): Collection {
+  return {
+    name,
+    label: 'Redirects',
+    titleField: 'from',
+    fields: [
+      {
+        name: 'from',
+        label: 'From path',
+        type: 'text',
+        required: true,
+        unique: true,
+        index: true,
+        validate: (v) =>
+          typeof v === 'string' && v.startsWith('/')
+            ? undefined
+            : 'Must be a path starting with /',
+      },
+      { name: 'to', label: 'To (path or URL)', type: 'text', required: true },
+      {
+        name: 'permanent',
+        label: 'Permanent (301)',
+        type: 'boolean',
+        defaultValue: true,
+      },
+    ],
+  }
+}
+
+/** Values of a document's `seo` group, if it has one. */
+export interface SeoOverrides {
+  title?: string
+  description?: string
+  image?: string
+  canonical?: string
+  noindex?: boolean
+}
+
+export function seoOverrides(doc: object | null | undefined): SeoOverrides {
+  const seo = (doc as Record<string, unknown> | null | undefined)?.seo
+  if (!seo || typeof seo !== 'object' || Array.isArray(seo)) return {}
+  const s = seo as Record<string, unknown>
+  const text = (v: unknown) =>
+    typeof v === 'string' && v.trim() ? v.trim() : undefined
+  return {
+    title: text(s.title),
+    description: text(s.description),
+    image: text(s.image),
+    canonical: text(s.canonical),
+    noindex: s.noindex === true,
+  }
+}
 
 export interface CmsHeadOptions {
   /** Collection name or definition used to resolve `titleField` and `imageField`. */
@@ -28,11 +128,88 @@ export interface CmsHeadOptions {
   type?: 'website' | 'article'
   /** When true (default), unpublished drafts emit `noindex, nofollow`. */
   noIndexDrafts?: boolean
+  /**
+   * Emit a JSON-LD `<script>`: `true` derives one with `cmsJsonLd`, an
+   * object is used as-is.
+   */
+  jsonLd?: boolean | Record<string, unknown>
 }
 
 export interface CmsHeadResult {
   meta: Array<Record<string, string>>
   links: Array<Record<string, string>>
+  scripts: Array<{ type: string; children: string }>
+}
+
+export interface CmsJsonLdOptions {
+  collection?: string | Collection
+  /** Absolute URL of the page. */
+  url?: string
+  siteName?: string
+  /** schema.org type. Defaults to `BlogPosting` for `post`, else `WebPage`. */
+  type?: string
+}
+
+/**
+ * schema.org structured data for a document (`BlogPosting` / `WebPage`).
+ * Pass the result to `cmsHead({ jsonLd })` or render it yourself.
+ */
+export function cmsJsonLd<TDoc extends object = Doc>(
+  doc: TDoc | null | undefined,
+  options?: CmsJsonLdOptions,
+): Record<string, unknown> {
+  const rec = (doc ?? {}) as Record<string, unknown>
+  const collection = resolveCollection(options?.collection)
+  const seo = seoOverrides(rec)
+  const titleField = collection?.titleField ?? 'title'
+  const type =
+    options?.type ?? (collection?.name === 'post' ? 'BlogPosting' : 'WebPage')
+  const isArticle = /Posting|Article/.test(type)
+  const image = absoluteUrl(
+    seo.image ?? resolveImage(rec, collection),
+    options?.url,
+  )
+  const out: Record<string, unknown> = {
+    '@context': 'https://schema.org',
+    '@type': type,
+    [isArticle ? 'headline' : 'name']:
+      seo.title ?? (str(rec[titleField]) || str(rec.title)),
+  }
+  const description = seo.description ?? resolveDescription(rec)
+  if (description) out.description = description
+  if (image) out.image = image
+  if (options?.url) {
+    out.url = options.url
+    if (isArticle) out.mainEntityOfPage = options.url
+  }
+  const published =
+    str(rec.publishedDate) || str(rec.publishAt) || str(rec.date)
+  if (published) out.datePublished = published
+  const modified = str(rec._updatedAt)
+  if (modified) out.dateModified = modified
+  const author = str(rec.author)
+  if (author && isArticle) out.author = { '@type': 'Person', name: author }
+  if (options?.siteName && isArticle) {
+    out.publisher = { '@type': 'Organization', name: options.siteName }
+  }
+  return out
+}
+
+/** `<` is escaped so document text can never close the `<script>` early. */
+function jsonLdScript(data: Record<string, unknown>) {
+  return {
+    type: 'application/ld+json',
+    children: JSON.stringify(data).replace(/</g, '\\u003c'),
+  }
+}
+
+function absoluteUrl(src: string, base?: string): string {
+  if (!src || !base || !src.startsWith('/')) return src
+  try {
+    return new URL(src, base).toString()
+  } catch {
+    return src
+  }
 }
 
 function str(val: unknown): string {
@@ -112,17 +289,24 @@ export function cmsHead<TDoc extends object = Doc>(
   }
 
   const collection = resolveCollection(options?.collection)
+  const seo = seoOverrides(rec)
   const titleField = collection?.titleField ?? 'title'
   const rawDocTitle = rec ? str(rec[titleField]) || str(rec.title) : ''
-  const pageTitle = options?.title ?? rawDocTitle
+  const pageTitle = options?.title ?? seo.title ?? rawDocTitle
+  const canonicalUrl = options?.canonicalUrl ?? seo.canonical
   const fullTitle =
     pageTitle && siteName && pageTitle !== siteName
       ? `${pageTitle} · ${siteName}`
       : pageTitle || siteName
 
   const description =
-    options?.description ?? (rec ? resolveDescription(rec) : '')
-  const image = options?.image ?? (rec ? resolveImage(rec, collection) : '')
+    options?.description ??
+    seo.description ??
+    (rec ? resolveDescription(rec) : '')
+  const image = absoluteUrl(
+    options?.image ?? seo.image ?? (rec ? resolveImage(rec, collection) : ''),
+    canonicalUrl,
+  )
   const ogType =
     options?.type ?? (collection?.name === 'post' ? 'article' : 'website')
 
@@ -151,19 +335,34 @@ export function cmsHead<TDoc extends object = Doc>(
   if (description) {
     meta.push({ name: 'twitter:description', content: description })
   }
-  if (options?.canonicalUrl) {
-    meta.push({ property: 'og:url', content: options.canonicalUrl })
+  if (canonicalUrl) {
+    meta.push({ property: 'og:url', content: canonicalUrl })
   }
 
   const noIndexDrafts = options?.noIndexDrafts ?? true
-  if (noIndexDrafts && rec && !rec.published) {
+  if ((noIndexDrafts && rec && !rec.published) || seo.noindex) {
     meta.push({ name: 'robots', content: 'noindex, nofollow' })
   }
 
   const links: Array<Record<string, string>> = []
-  if (options?.canonicalUrl) {
-    links.push({ rel: 'canonical', href: options.canonicalUrl })
+  if (canonicalUrl) {
+    links.push({ rel: 'canonical', href: canonicalUrl })
   }
 
-  return { meta, links }
+  const scripts: CmsHeadResult['scripts'] = []
+  if (options?.jsonLd && rec) {
+    scripts.push(
+      jsonLdScript(
+        options.jsonLd === true
+          ? cmsJsonLd(rec, {
+              collection,
+              url: canonicalUrl,
+              siteName,
+            })
+          : options.jsonLd,
+      ),
+    )
+  }
+
+  return { meta, links, scripts }
 }

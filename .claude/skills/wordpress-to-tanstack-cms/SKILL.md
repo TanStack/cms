@@ -1,21 +1,23 @@
 ---
 name: wordpress-to-tanstack-cms
-description: Migrate a WordPress site to TanStack CMS (@tanstack/cms-core). Use when the user asks to port/migrate/convert a WordPress site, its posts/pages, or a WXR export to TanStack CMS, or mentions the "WordPress migration", WXR, or Gutenberg. Produces a thin core-consumer app with mapped collections/blocks, migrated content (Gutenberg/HTML → markdown, featured images resolved), verification, and a gap report.
+description: Migrate a WordPress site to TanStack CMS 1.0 (@tanstack/cms-core + @tanstack/cms-ui-react). Use when the user asks to port/migrate/convert a WordPress site, its posts/pages, categories/tags, permalinks, or a WXR export to TanStack CMS, or mentions the "WordPress migration", WXR, or Gutenberg. Produces a TanStack Start app with mapped collections/blocks, categories/tags as multiselect fields, redirects for the old permalinks, migrated content (Gutenberg/HTML → markdown, featured images resolved) loaded with `tanstack-cms import`, a parity test, and a gap report.
 ---
 
 # WordPress → TanStack CMS migration
 
-Port a [WordPress](https://wordpress.org) site onto
-[`@tanstack/cms-core`](../../../packages/core): the source becomes a _thin
-consumer_ app whose only app-specific code is a `cms.config.ts` (the mapped
-schema) and a `seed-data.ts` (the migrated content). Everything else — admin UI,
-block editor, public renderer, review queue, MCP/WebMCP — comes from the package.
+Port a [WordPress](https://wordpress.org) site onto TanStack CMS: the target is
+a TanStack Start app whose app-specific code is a `cms.config.ts` (the mapped
+schema) plus the migrated content. The admin UI, block editor, public renderer,
+drafts, revisions, review queue, redirects, sitemap, HTTP API, and MCP/WebMCP
+come from `@tanstack/cms-core`, `@tanstack/cms-api`, and
+`@tanstack/cms-ui-react`.
 
 The worked reference is
 [`examples/wordpress-before`](../../../examples/wordpress-before) (a WordPress
 **WXR export**) and
-[`examples/wordpress-after`](../../../examples/wordpress-after) (the result +
-`MIGRATION.md`). When in doubt, read those.
+[`examples/wordpress-after`](../../../examples/wordpress-after) (the result,
+`MIGRATION.md`, and the parity test `src/migration.test.ts`). When in doubt,
+read those.
 
 ## Input: a WXR export (no running WordPress needed)
 
@@ -37,8 +39,7 @@ Lexical and EmDash's Portable Text). A migration has two halves, done in order:
 
 ## 0. Prerequisites
 
-- A TanStack CMS monorepo exposing `@tanstack/cms-core` (this repo). The target
-  app is created under `examples/<name>-after` (or wherever the user wants).
+- Node >= 22.13 (the default storage is `node:sqlite`).
 - A WordPress **WXR export** (`*.xml`). You do **not** need to run WordPress.
 
 ## 1. Discover the source
@@ -47,122 +48,177 @@ Read the WXR. Inventory:
 
 - **`<wp:author>`** blocks (channel level) — `author_login` → `author_display_name`
   (items reference the login in `<dc:creator>`).
-- **`<wp:category>` / `<wp:tag>`** — the taxonomy terms.
+- **`<wp:category>` / `<wp:tag>`** — the taxonomy terms (`nicename` is the slug).
 - **`<item>`s** by `<wp:post_type>`: `post`, `page`, `attachment` (media),
   `nav_menu_item` (menus), plus any custom post types. For content items note
-  `<wp:status>` (publish/draft/private), `<wp:post_name>` (slug),
+  `<wp:status>` (publish/draft/private), `<wp:post_name>` (slug), `<link>` (the
+  permalink), `<category domain="category|post_tag">` terms,
   `<content:encoded>` (the HTML body — Gutenberg if it has `<!-- wp:… -->`
   comments), `<excerpt:encoded>`, and `<wp:postmeta>` (esp. `_thumbnail_id`, the
   featured-image attachment id).
 - Whether bodies are Gutenberg or classic, and which custom fields / plugins
-  (ACF, shortcodes) appear — these drive the gap report.
+  (ACF, Yoast, shortcodes) appear — these drive the gap report.
 
 ## 2. Scaffold the target app
 
-Copy the shape of [`examples/blog`](../../../examples/blog) — the canonical thin
-consumer (identical to the other migration skills' §2). Create in
-`examples/<name>-after`: `package.json` (deps `@tanstack/cms-core`
-(`workspace:*`), `@tanstack/cms-ui-react` (`workspace:*`),
-`@tanstack/react-router`, `@tanstack/react-start`, `nitro`,
-`react`, `react-dom`; devDeps vite, `@vitejs/plugin-react`, `@tailwindcss/vite`,
-`tailwindcss`, `@tanstack/router-plugin`, typescript, node/react types; a free
-port + a `migrate:data` script), `vite.config.ts` (`cmsVirtualRoutes()` from
-`@tanstack/cms-ui-react/virtual-routes`, `@tanstack/cms-core` and
-`@tanstack/cms-ui-react` in `ssr.noExternal`),
-`tsconfig.json` (extends `../../tsconfig.base.json`), and `src/router.tsx`
-(`import './cms.config'` then build the router). The WXR source (`<name>-before`)
-is just the export file + a README — not a workspace app.
+Outside this repo, start from a TanStack Start app and run
+`npx tanstack-cms init` (from `@tanstack/cms-cli`). In this repo, copy the
+shape of [`examples/blog`](../../../examples/blog) (same as the other
+migration skills' §2):
+
+- `package.json` — deps `@tanstack/cms-core` and `@tanstack/cms-ui-react`
+  (`workspace:*` here, the published versions elsewhere; the UI package brings
+  `@tanstack/cms-api`), `@tanstack/react-router`, `@tanstack/react-start`,
+  `nitro`, `react`, `react-dom`; devDeps `@tanstack/cms-cli`, `vite`,
+  `@vitejs/plugin-react`, `@tailwindcss/vite`, `tailwindcss`,
+  `@tanstack/router-plugin`, `typescript`, node/react types, `vitest`.
+  Scripts: `dev`, `build`, `test:types`, `test:lib` (`vitest run`),
+  `migrate:data`. Pick a free dev port.
+- `vite.config.ts` — `plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }), nitro(), viteReact()]`
+  with `tanstackCms` from `@tanstack/cms-ui-react/vite` and `cmsVirtualRoutes`
+  from `@tanstack/cms-ui-react/virtual-routes`.
+- `vitest.config.ts` — plain `defineConfig({ test: { environment: 'node', include: ['src/**/*.test.ts'] } })`
+  from `vitest/config`.
+- `tsconfig.json` — extends `../../tsconfig.base.json`; `src/router.tsx` —
+  `import './cms.config'` then build the router.
+
+The WXR source (`<name>-before`) is just the export file + a README — not a
+workspace app.
 
 ## 3. Map the schema → `src/cms.config.ts`
 
-Write `cms.config.ts` calling `defineCms({ collections, blockTypes, seed })`.
+Write `cms.config.ts` calling `defineCms({ collections, blockTypes, … })`.
 
 **Post types → collections.** Map the `page` post type to a core collection
-**named `page` with a `blocks` field** (so the public renderer `/p/:id` + on-page
-agent, wired to that convention, work). Map `post` to a core `post` collection.
-Custom post types → their own collections.
+**named `page` with a `blocks` field** and `post` to a core **`post`**
+collection: the built-in public routes (`/p/$id`, `/post/$id`) and the
+on-page editor are wired to those conventions. Give each a `path` (`/p/<id>`,
+`/post/<id>`) so `/sitemap.xml` lists them. Custom post types → their own
+collections. Add `redirect: redirectsCollection()` for the old permalinks.
 
 **Fields** (WordPress → core):
 
-| WordPress                          | core field                                                                            | Notes                                                      |
-| ---------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `post_title`                       | `title` (`text`)                                                                      | `titleField: 'title'`                                      |
-| `post_name`                        | `slug` (`text`)                                                                       |                                                            |
-| featured image (`_thumbnail_id`)   | `hero` (`image`)                                                                      | resolved to the attachment URL (shows in list view)        |
-| `dc:creator`                       | `author` (`text`)                                                                     | login resolved to display name                             |
-| `excerpt:encoded`                  | `excerpt` (`textarea`)                                                                |                                                            |
-| `content:encoded` (HTML/Gutenberg) | `body` (`textarea`, markdown) for posts; a `richText` block inside `blocks` for pages | see §5                                                     |
-| `wp:status`                        | `published` (`boolean`)                                                               | `published = status === 'publish'` (draft/private → false) |
-| categories / tags                  | —                                                                                     | no core taxonomy → gap (or flatten to a text field)        |
+| WordPress                          | core field                                                       | Notes                                                       |
+| ---------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------------- |
+| `post_title`                       | `title` (`text`, `required: true`)                               | `titleField: 'title'`                                       |
+| `post_name`                        | `slug` (`text`, `unique: true`)                                  | stored as `/<post_name>`; use `type: 'slug'` for bare names |
+| featured image (`_thumbnail_id`)   | `hero` (`image`)                                                 | resolved to the attachment URL                              |
+| `dc:creator`                       | `author` (`text`)                                                | login resolved to display name; rendered by the post page   |
+| `excerpt:encoded`                  | `excerpt` (`textarea`)                                           |                                                             |
+| `content:encoded` (HTML/Gutenberg) | `body` (`richtext`) for posts; a `richText` block for pages      | both store Markdown; see §5                                 |
+| `wp:status`                        | `published` (`boolean`)                                          | `published = status === 'publish'` (draft/private → false)  |
+| `post_date` + `future` status      | `publishAt` system field                                         | scheduled posts; not in the shipped script — add to `row()` |
+| categories                         | `categories` (`multiselect`, terms as `options`)                 | hierarchy flattened                                         |
+| tags                               | `tags` (`multiselect`, terms as `options`)                       | or a `tag` collection + `relation` for large vocabularies   |
+| `<link>` permalink                 | a `redirect` doc `{ from, to, permanent: true }`                 | the catch-all route 301s the old URL                        |
+| Yoast/RankMath meta                | `seoField()`                                                     | fill from `postmeta` if you need it                         |
+| ACF fields                         | by type: `text`, `number`, `select`, `group`, `array`, `relation` | per field group                                            |
 
-## 4. Migrate the data → `src/seed-data.ts`
+Post body block palette: `richText` (`markdown` field type) covers converted
+bodies. The renderer also has built-in `hero`, `image`, `cta`, `callout`,
+`code`, `columns`, and `embed` components; use `htmlToBlocks` (§5) to emit
+them, or `defineBlock({ component })` for custom Gutenberg blocks.
+
+## 4. Migrate the data
 
 Copy `scripts/html-to-markdown.mjs`, `scripts/parse-wxr.mjs`, and
 `scripts/migrate-wordpress.mjs` from this skill into the target app's `scripts/`.
 Edit the `CONFIG` map in `migrate-wordpress.mjs` to match the source post types
-(each maps a WXR `post_type` to a core collection + a `row()` field builder).
-Then:
+(each maps a WXR `post_type` to a core collection, a `url(id)`, and a `row()`
+field builder) and `REDIRECTS` (the redirects collection, or `null`). Then:
 
 ```bash
-node scripts/migrate-wordpress.mjs ../<name>-before/export.wxr.xml
+node scripts/migrate-wordpress.mjs ../<name>-before/export.wxr.xml --export cms-export.json
+npx tanstack-cms import cms-export.json
 ```
 
 It parses the WXR, resolves featured images (`_thumbnail_id` → attachment URL),
-converts each body, and writes `src/seed-data.ts` exporting `seedDocuments`. Wire
-it in: `defineCms({ collections, blockTypes, seed: { documents: seedDocuments } })`.
-Shipping content as the committed `seed` means it regenerates into `.data/` on
-first run — no database in the target app.
+converts each body, maps category/tag terms to their slugs, creates a
+`redirect` for every published item's pretty permalink, writes
+`src/seed-data.ts` (exporting `seedDocuments`) and, with `--export`, a CMS
+export (`format: 'tanstack-cms-export'`, `version: 1`; see `parseCmsExport` in
+`packages/core/src/server/transfer.ts`). It prints the category and tag
+terms — paste them into the `multiselect` `options`, since a value outside the
+options fails validation. Load the content either way:
 
-Document id choice: the migrator keys each core doc off the WordPress slug
-(`post_name`). Keep it stable so re-runs don't duplicate.
+- **`tanstack-cms import <file>`** (recommended for real sites): writes into
+  the configured storage with a revision per document and keeps the content
+  out of the client bundle. Imports skip hooks and validation, so run the
+  parity test first. `--mode replace --yes` makes re-runs exact;
+  `--mode skip-existing` only adds missing docs.
+- **`defineCms({ seed: { documents: seedDocuments } })`**: written when the
+  store is empty (or by `tanstack-cms seed [--force]`). The worked example
+  ships this way so it runs with zero setup.
+
+Document id choice: the migrator keys each doc off the WordPress slug
+(`post_name`), and redirects off `<type>-<slug>`. Keep it stable so re-runs
+don't duplicate.
 
 ## 5. HTML / Gutenberg → Markdown
 
 `scripts/html-to-markdown.mjs` (shipped here) is the reusable converter — the
 WordPress counterpart to the Payload/EmDash rich-text walkers. It strips Gutenberg
-block-delimiter comments (`<!-- wp:… -->`) and converts the common HTML tag set:
-`h1`–`h6`, `p`, `br`, `hr`, `strong`/`b`, `em`/`i`, `code`, `pre>code` (fenced),
-`a[href]`, `ul`/`ol`/`li` (one level), `blockquote`, `img` — handling **both**
-Gutenberg and classic-editor bodies, and decoding HTML entities. It is lossy by
-design: deeply nested lists, tables, columns, embeds, and shortcodes degrade (note
-them in the gap report). `scripts/parse-wxr.mjs` is the zero-dep WXR reader
-(`parseWxr`, `resolveFeaturedImages`). Run either directly for a self-test:
+block-delimiter comments (`<!-- wp:… -->`) and converts `h1`–`h6`, `p`, `br`,
+`hr`, `strong`/`b`, `em`/`i`, `del`/`s`, `code`, `pre>code` (fenced, with the
+language class), `a[href]`, nested `ul`/`ol`/`li`, `blockquote`,
+`figure`/`img`/`figcaption`, and `<table>` (GFM) — handling **both** Gutenberg
+and classic-editor bodies, and decoding HTML entities. `htmlToBlocks(html)`
+emits typed core blocks (`richText`, `image`, `code`, `callout`, `columns`,
+`embed`) from Gutenberg block comments instead of one Markdown string. It is
+lossy by design: shortcodes, galleries, reusable blocks, and plugin blocks
+degrade (note them in the gap report). `scripts/parse-wxr.mjs` is the zero-dep
+WXR reader (`parseWxr`, `resolveFeaturedImages`). Self-tests:
 `node scripts/html-to-markdown.mjs`, `node scripts/parse-wxr.mjs`.
 
 ## 6. Verify
 
-- `pnpm install` at the repo root (links the new workspace app).
-- `pnpm --filter <name>-after test:types` — green. (`routeTree.gen.ts` exists only
-  after a first `pnpm dev`; generate it then re-check.)
-- `pnpm --filter <name>-after dev`, then **parity-check against the WXR**:
-  - `POST /api/cms {"op":"list_documents"}` returns one doc per published/draft
-    `post`/`page` item (not attachments), with matching titles and `published`
-    flags (`status` other than `publish` → `published:false`).
-  - Spot-check a Gutenberg post, a classic-editor post, and the page's `blocks`
-    (`read_document`) to confirm headings, lists, quotes, code, links, and images
-    survived, and that featured images resolved to URLs.
-  - `/p/<id>` renders.
+- `pnpm install`, then `pnpm --filter <app> test:types` and `build`.
+- **Parity test** (`src/migration.test.ts`, run by `test:lib`; copy the one in
+  `examples/wordpress-after`). With a temp `dataDir` and the app's
+  `cms.config` imported, assert: every migrated document passes
+  `schemaFor(collection)` from `@tanstack/cms-core` (this catches terms
+  missing from the options); one doc per `post`/`page` item (not attachments)
+  and the right drafts, with counts hardcoded and a comment naming the WXR;
+  titles, slugs, authors, terms, featured images, and a Gutenberg and a
+  classic body survived; loading through the engine works
+  (`seedContent({ force: true })` or `parseCmsExport` + `importContent`, then
+  `queryDocuments({ where: { categories: '<term>' } })` and `readDocument`);
+  and `resolveRedirect('/<old-permalink>/')` from `@tanstack/cms-core/server`
+  returns the new URL. `closeStore()` after each test.
+- Live check: `pnpm --filter <app> dev`, then
+  `curl -X POST localhost:<port>/api/cms/v1/ops/listDocumentSummaries -H 'content-type: application/json' -d '{"collection":"post","status":"all"}'`
+  (dev without `auth` runs as a local admin) and compare `total`;
+  `curl -I localhost:<port>/<old-permalink>/` answers 301; open `/`,
+  `/post/<id>`, and `/sitemap.xml`.
 - Report counts, not just "done".
 
 ## 7. Gap report → `MIGRATION.md`
 
 Write `MIGRATION.md` in the target app with the post-type + field conversion
-tables you used, the HTML/Gutenberg coverage, and a **gap report**. Always
-consider:
+tables you used, the HTML/Gutenberg coverage, how the content was loaded, and a
+**gap report**. Always consider:
 
-- **Taxonomies** — categories/tags have no core model; dropped (or flatten into a
-  text field). Hierarchical categories especially.
+- **Taxonomy archives and hierarchy** — categories/tags are `multiselect`
+  values (parents flattened); `/category/<slug>` and `/tag/<slug>` archive
+  pages need app routes (`queryDocuments({ where })`).
 - **Media bytes** — `hero`/inline images migrate as URLs pointing at the old
-  `wp-content/uploads` (or CDN). Self-hosted media must be re-homed through the
-  core media pipeline (`/api/media`) and references rewritten.
+  `wp-content/uploads` (or CDN). Re-home them into the media library
+  (`/api/media`, local or `s3Media()`) and rewrite references before the old
+  host goes away.
+- **Users and authors** — WordPress users, roles, and passwords don't migrate;
+  `author` is a display-name string. Configure `auth.getUser` + roles.
 - **Menus / widgets / options** — `nav_menu_item`s, widgets, and `wp_options`
   (site title, theme settings) have no core analogue.
 - **Custom fields / ACF / shortcodes** — `postmeta` beyond `_thumbnail_id`, ACF
   field groups, and `[shortcodes]` in content are not interpreted; decide per field.
-- **Richer HTML** — tables, columns/groups, embeds (`wp:embed`), galleries, and
-  reusable blocks degrade; extend the converter as needed.
-- **Comments / users / revisions / redirects** — not modeled; the review queue is
-  the only governance surface.
+- **Richer Gutenberg** — galleries, reusable blocks, and plugin blocks
+  degrade; extend the converter as needed.
+- **Comments** — not modeled; use a comment service or app collection.
+- **Revision history** — only the current content migrates; history starts at
+  the import.
+- **Permalink structures** — the migrator redirects the exact exported
+  permalinks; date-based structures or category bases with other URL shapes
+  need extra `redirect` docs.
 
 Report honestly: if something was dropped or stubbed, say so here rather than
 letting "migrated" imply completeness.

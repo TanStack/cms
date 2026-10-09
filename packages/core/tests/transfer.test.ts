@@ -1,0 +1,173 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import { defineCms } from '../src/index'
+import {
+  backupCms,
+  closeStore,
+  commitDocument,
+  exportContent,
+  importContent,
+  listRevisions,
+  migrateStorage,
+  parseCmsExport,
+  readDocument,
+  saveMedia,
+  seedContent,
+  storageStatus,
+} from '../src/server'
+import type { CmsConfig } from '../src/index'
+
+const dirs: Array<string> = []
+
+afterEach(async () => {
+  await closeStore()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+function tmp() {
+  const d = mkdtempSync(join(tmpdir(), 'tanstack-cms-transfer-'))
+  dirs.push(d)
+  return d
+}
+
+function setup(extra: Partial<CmsConfig> = {}) {
+  defineCms({
+    dataDir: tmp(),
+    collections: {
+      post: {
+        name: 'post',
+        label: 'Posts',
+        titleField: 'title',
+        fields: [{ name: 'title', label: 'Title', type: 'text' }],
+      },
+      page: {
+        name: 'page',
+        label: 'Pages',
+        titleField: 'title',
+        fields: [{ name: 'title', label: 'Title', type: 'text' }],
+      },
+    },
+    blockTypes: [],
+    ...extra,
+  })
+}
+
+describe('export / import', () => {
+  it('round-trips documents and revisions into a fresh store', async () => {
+    setup()
+    await commitDocument('post', 'a', { title: 'A1', published: true })
+    await commitDocument('post', 'a', { title: 'A2', published: true })
+    await commitDocument('page', 'home', { title: 'Home', published: false })
+    const snapshot = await exportContent({ revisions: true })
+    expect(snapshot.documents.map((d) => `${d.collection}/${d.id}`)).toEqual([
+      'post/a',
+      'page/home',
+    ])
+    expect(snapshot.revisions?.filter((r) => r.docId === 'a')).toHaveLength(2)
+
+    await closeStore()
+    setup()
+    const result = await importContent(
+      parseCmsExport(JSON.parse(JSON.stringify(snapshot))),
+    )
+    expect(result).toMatchObject({ created: 2, updated: 0, revisions: 3 })
+    expect((await readDocument('post', 'a'))?.title).toBe('A2')
+    expect((await readDocument('post', 'a'))?._revision).toBe(2)
+    expect((await listRevisions('post', 'a')).map((r) => r.revision)).toEqual([
+      2, 1,
+    ])
+  })
+
+  it('skip-existing keeps stored documents; replace deletes missing ones', async () => {
+    setup()
+    await commitDocument('post', 'a', { title: 'Stored', published: true })
+    await commitDocument('post', 'b', { title: 'B', published: true })
+    const file = parseCmsExport({
+      format: 'tanstack-cms-export',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      documents: [{ collection: 'post', id: 'a', doc: { title: 'From file' } }],
+    })
+    const skip = await importContent(file, { mode: 'skip-existing' })
+    expect(skip).toMatchObject({ skipped: 1, created: 0 })
+    expect((await readDocument('post', 'a'))?.title).toBe('Stored')
+
+    const replace = await importContent(file, { mode: 'replace' })
+    expect(replace).toMatchObject({ updated: 1, deleted: 1 })
+    expect((await readDocument('post', 'a'))?.title).toBe('From file')
+    expect((await readDocument('post', 'a'))?._revision).toBe(2)
+    expect(await readDocument('post', 'b')).toBeNull()
+  })
+
+  it('rejects files that are not CMS exports or name unknown collections', async () => {
+    setup()
+    expect(() => parseCmsExport({ documents: [] })).toThrow(/Not a TanStack/)
+    await expect(
+      importContent(
+        parseCmsExport({
+          format: 'tanstack-cms-export',
+          version: 1,
+          exportedAt: '',
+          documents: [{ collection: 'nope', id: 'x', doc: {} }],
+        }),
+      ),
+    ).rejects.toThrow(/unknown collection "nope"/)
+  })
+})
+
+describe('seed, migrate, backup', () => {
+  it('seeds once, and force re-applies seed documents', async () => {
+    setup({
+      seed: {
+        documents: { post: { hello: { title: 'Hello', published: true } } },
+      },
+    })
+    await commitDocument('post', 'hello', { title: 'Edited', published: true })
+    expect(await seedContent()).toEqual({ seeded: 0, skipped: true })
+    expect((await readDocument('post', 'hello'))?.title).toBe('Edited')
+    expect(await seedContent({ force: true })).toEqual({
+      seeded: 1,
+      skipped: false,
+    })
+    expect((await readDocument('post', 'hello'))?.title).toBe('Hello')
+  })
+
+  it('reports and applies schema migrations', async () => {
+    setup()
+    const before = await storageStatus()
+    expect(before).toMatchObject({ storage: 'sqlite', current: 0 })
+    const migrated = await migrateStorage()
+    expect(migrated.current).toBe(migrated.latest)
+    expect(migrated.applied.length).toBe(migrated.latest)
+    expect((await migrateStorage()).applied).toEqual([])
+  })
+
+  it('backs up the database file and media bytes', async () => {
+    setup()
+    await commitDocument('post', 'a', { title: 'A', published: true })
+    const png = new Uint8Array([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+    ])
+    const media = await saveMedia(png, { filename: 'dot.png' })
+    const out = join(tmp(), 'backup')
+    const result = await backupCms(out)
+    expect(result.media).toBe(1)
+    expect(result.database.endsWith('database.sqlite')).toBe(true)
+    const db = new DatabaseSync(result.database)
+    const row = db
+      .prepare(`SELECT count(*) AS n FROM documents WHERE id = 'a'`)
+      .get() as { n: number }
+    db.close()
+    expect(row.n).toBe(1)
+    expect(existsSync(join(out, 'media', `${media.id}.png`))).toBe(true)
+    const manifest = JSON.parse(
+      readFileSync(join(out, 'manifest.json'), 'utf8'),
+    ) as { storage: string; mediaFiles: number }
+    expect(manifest).toMatchObject({ storage: 'sqlite', mediaFiles: 1 })
+  })
+})

@@ -4,63 +4,38 @@
  * object-scoped AI editing (title, author, excerpt, featured image, and full
  * Markdown editor for body) when signed in as an admin.
  */
-import { createFileRoute } from '@tanstack/react-router'
-import { cmsHead, collections, getSlugField } from '@tanstack/cms-core'
-import { listPublicDocs } from '@tanstack/cms-api/start'
-import { useCmsAuth } from '../lib/auth'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { cmsHead } from '@tanstack/cms-core'
+import { getPublicDocument, resolveRedirect } from '@tanstack/cms-api/start'
+import { loadNavPages } from '../lib/public-data'
+import { useCan } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { InteractivePostContent } from '../components/on-page-editor'
 import type { NavItem } from '../components/site-shell'
 import type { Doc } from '@tanstack/cms-core'
 
-function matchSlug(candidateSlug: unknown, paramId: string): boolean {
-  if (typeof candidateSlug !== 'string' || !candidateSlug) return false
-  return (
-    candidateSlug === paramId ||
-    candidateSlug === '/' + paramId ||
-    candidateSlug.replace(/^\/+/, '') === paramId.replace(/^\/+/, '')
-  )
-}
-
-function findPostDoc(
-  store: Record<string, Record<string, Doc>>,
-  paramId: string,
-): { doc: Doc | null; resolvedId: string } {
-  const allCols = collections()
-  const postSlugField =
-    (allCols.post ? getSlugField(allCols.post) : undefined) ?? 'slug'
-  const posts = store.post ?? {}
-  if (posts[paramId]) {
-    return { doc: posts[paramId], resolvedId: paramId }
-  }
-  for (const [docId, d] of Object.entries(posts)) {
-    if (matchSlug(d[postSlugField] ?? d.slug, paramId)) {
-      return { doc: d, resolvedId: docId }
-    }
-  }
-  for (const [colName, colDocs] of Object.entries(store)) {
-    if (colName === 'page' || colName === 'post') continue
-    const col = allCols[colName]
-    const slugField = (col ? getSlugField(col) : undefined) ?? 'slug'
-    if (colDocs[paramId]) {
-      return { doc: colDocs[paramId], resolvedId: paramId }
-    }
-    for (const [docId, d] of Object.entries(colDocs)) {
-      if (matchSlug(d[slugField] ?? d.slug, paramId)) {
-        return { doc: d, resolvedId: docId }
-      }
-    }
-  }
-  return { doc: null, resolvedId: paramId }
-}
-
 export const Route = createFileRoute('/post/$id')({
-  loader: async ({ params }) => {
-    const store = await listPublicDocs()
-    const { doc, resolvedId } = findPostDoc(store, params.id)
-    return { doc, resolvedId, pages: store.page ?? {} }
+  loader: async ({ params, location }) => {
+    const [found, pages] = await Promise.all([
+      getPublicDocument({
+        data: { slugOrId: params.id, preferred: ['post'] },
+      }),
+      loadNavPages(),
+    ])
+    if (!found) {
+      const match = await resolveRedirect({
+        data: { path: location.pathname },
+      })
+      if (match) throw redirect({ href: match.to, statusCode: match.status })
+    }
+    return {
+      doc: (found?.doc ?? null) as Doc | null,
+      resolvedId: found?.id ?? params.id,
+      pages,
+    }
   },
-  head: ({ loaderData }) => cmsHead(loaderData?.doc, { collection: 'post' }),
+  head: ({ loaderData }) =>
+    cmsHead(loaderData?.doc, { collection: 'post', jsonLd: true }),
   component: PostPage,
 })
 
@@ -84,7 +59,7 @@ function pageNav(pages: Pages): Array<NavItem> {
 function PostPage() {
   const { id } = Route.useParams()
   const { doc, resolvedId, pages } = Route.useLoaderData()
-  const { isAdmin } = useCmsAuth()
+  const canSeeDrafts = useCan('content.read')
   const nav = pageNav(pages)
 
   if (!doc) {
@@ -95,7 +70,7 @@ function PostPage() {
     )
   }
 
-  if (!doc.published && !isAdmin) {
+  if (!doc.published && !canSeeDrafts) {
     return (
       <SiteShell nav={nav}>
         <p className="text-[var(--cms-muted)]">

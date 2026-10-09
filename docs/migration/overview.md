@@ -2,7 +2,7 @@
 title: Migration Overview
 id: overview
 order: 1
-description: "Migrate Payload CMS, Astro Starlight, Cloudflare EmDash, WordPress, and Sanity projects to @tanstack/cms-core with automated skills, deterministic rich-text and block converters, architectural comparisons, and honest support matrices."
+description: "Migrate Payload CMS, Astro Starlight, Cloudflare EmDash, WordPress, and Sanity projects to TanStack CMS with agent skills, rich-text converters, CMS exports loaded by tanstack-cms import, parity tests, and honest gap reports."
 keywords:
   - tanstack cms
   - migration
@@ -16,72 +16,83 @@ keywords:
   - wxr to markdown
 ---
 
-Migrating off an incumbent CMS usually fails for one of two reasons:
+Migrating off an existing CMS usually stalls for one of two reasons: importers choke on custom schemas and rich-text formats (Lexical JSON, Portable Text, MDX, Gutenberg HTML), or a manual rewrite copies admin routes and templates until it runs out of steam.
 
-1. **One-click importers choke on custom schemas and rich-text ASTs** (Lexical JSON, Portable Text JSON, MDX components, or Gutenberg HTML comments).
-2. **Manual rewrites copy-paste admin routes and templates** until the migration stalls halfway through.
+TanStack CMS keeps the app-specific part of a migration small:
 
-TanStack CMS solves both:
+- **The target is a TanStack Start app** whose app-specific code is `src/cms.config.ts` (the mapped collections, blocks, access rules, hooks, and theme). The admin, block editor, public renderer, drafts, revisions, review queue, redirects, sitemap, HTTP API, and MCP come from `@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`.
+- **Content moves as a CMS export** loaded with `tanstack-cms import`, so it goes straight into the configured storage.
+- **Each migration is an agent skill** (`.claude/skills/*-to-tanstack-cms`) with zero-dependency converter scripts, plus a worked `examples/*-before` → `examples/*-after` pair whose `MIGRATION.md` lists the mapping and the remaining gaps, and whose parity test proves the content survived.
 
-- **The target is a thin `@tanstack/cms-core` consumer.** Every migrated app needs only two app-specific files: `src/cms.config.ts` (the mapped collections, blocks, and theme) and `src/seed-data.ts` (the converted content). The admin UI, block editor, on-page visual + AI editor, review queue, and MCP/WebMCP servers are served directly from `@tanstack/cms-core`.
-- **Each migration is packaged as a Claude Code skill** (`.claude/skills/*-to-tanstack-cms`) paired with deterministic, zero-dependency converter scripts (`*ToMarkdown` and `*ToBlocks`) and a worked `examples/*-before` → `examples/*-after` reference pair.
+## Per-Product Guides
 
-## Per-Product Migration Guides
-
-Each product guide covers the **architectural differences**, **pros and cons of migrating**, **what is supported vs. not supported**, and a step-by-step schema and data conversion walkthrough:
-
-| Source Product | Data Source | Rich-Text & Block Format | Converter Script (`*ToMarkdown` & `*ToBlocks`) | Target Layout Variant | Worked Reference |
+| Source | Data source | Rich text | Converter | Theme variant | Worked reference |
 |---|---|---|---|---|---|
-| **[From Payload CMS v3](./from-payload)** | Live REST API (`/api/<collection>?depth=2`) | **Lexical** JSON editor state + layout blocks | `lexical-to-markdown.mjs` (`lexicalToMarkdown`, `lexicalToBlocks`) | `'default'` / `'blog'` | `examples/payload-before` → `examples/payload-after` |
-| **[From Astro Starlight](./from-astro-starlight)** | `.md` / `.mdx` files on disk (`src/content/docs/`) | **Markdown / MDX** + YAML frontmatter | `mdx-to-markdown.mjs` (`mdxToMarkdown`, `mdxToBlocks`) + `read-frontmatter.mjs` | `'docs'` (`DocsLayout` sidebar) | `examples/astro-starlight-before` → `examples/astro-starlight-after` |
-| **[From Cloudflare EmDash](./from-emdash)** | `seed/seed.json` on disk | **Portable Text** JSON array | `portable-text-to-markdown.mjs` (`portableTextToMarkdown`, `portableTextToBlocks`) | `'blog'` | `examples/emdash-before` → `examples/emdash-after` |
-| **[From WordPress](./from-wordpress)** | **WXR** XML export (`export.wxr.xml`) | **Gutenberg / Classic HTML** | `html-to-markdown.mjs` (`htmlToMarkdown`, `htmlToBlocks`) + `parse-wxr.mjs` | `'blog'` | `examples/wordpress-before` → `examples/wordpress-after` |
-| **[From Sanity](./from-sanity)** | Dataset NDJSON export (`production.ndjson`) or GROQ | **Portable Text** JSON array | `portable-text-to-markdown.mjs` (`portableTextToMarkdown`, `portableTextToBlocks`) | `'default'` / `'blog'` | Portable Text + dataset export pipeline |
+| **[Payload CMS v3](./from-payload)** | Live REST API | Lexical JSON | `lexical-to-markdown.mjs` | `blog` | `payload-before` → `payload-after` |
+| **[Astro Starlight](./from-astro-starlight)** | `.md`/`.mdx` files | Markdown/MDX + frontmatter | `mdx-to-markdown.mjs`, `read-frontmatter.mjs` | `docs` | `astro-starlight-before` → `astro-starlight-after` |
+| **[EmDash](./from-emdash)** | `seed/seed.json` | Portable Text | `portable-text-to-markdown.mjs` | `blog` | `emdash-before` → `emdash-after` |
+| **[WordPress](./from-wordpress)** | WXR export | Gutenberg/classic HTML | `html-to-markdown.mjs`, `parse-wxr.mjs` | `blog` | `wordpress-before` → `wordpress-after` |
+| **[Sanity](./from-sanity)** | NDJSON dataset export | Portable Text | `portable-text-to-markdown.mjs` (shared with EmDash) | `default`/`blog` | No worked example |
 
-## Architectural Shift at a Glance
+Every converter exports a `*ToMarkdown` function and a `*ToBlocks` function that emits typed core blocks instead of one Markdown string.
 
-Moving from an incumbent CMS to `@tanstack/cms-core` changes several architectural primitives:
+## What Changes Architecturally
 
-| Layer | Traditional / Incumbent CMS | TanStack CMS (`@tanstack/cms-core`) |
+| Layer | Typical incumbent | TanStack CMS |
 |---|---|---|
-| **Routing & Admin UI** | Scaffolds route files into your app (`/app/(payload)`, Studio route) or runs as a separate monolith | **Routes in a package**: `routesDirectory` points directly at `node_modules/@tanstack/cms-core/src/routes` |
-| **Storage Engine** | External DB cluster (Postgres, MongoDB, MySQL), hosted SaaS Content Lake, or static git files | **Built-in `node:sqlite` (`DatabaseSync` WAL)** in `<dataDir>/cms.db` with zero native C++ build deps |
-| **Schema Definition** | Framework-coupled config, PHP post types, or Studio objects | **`defineCms({ collections, blockTypes })`**: 13 field types + 8 block types driving Zod, forms, renderer, and MCP tools |
-| **Rich Text & Blocks** | Proprietary/nested JSON ASTs (Lexical, Portable Text) or Gutenberg HTML comments | **GitHub-Flavored Markdown** (incl. GFM tables & callout alerts) + typed `blocks` array |
-| **Authoring & Visual Editing** | Separate admin forms, iframe preview, or IDE-only Markdown editing | **On-page visual + AI editing**: hold `Ctrl` / `⌥` and click any block or field on the live page |
-| **AI & Agent Surfaces** | Bolted-on field assistants or separate plugins | **Single `opSchemas` registry** exposed simultaneously to `/agent`, HTTP MCP (`/api/mcp`), and browser WebMCP (`WebMcpBadge`) |
-| **Governance** | Direct writes or enterprise-gated workflows | **Store-level review gate (`/review`)**: every agent tool call stages a `Pending` diff requiring human approval |
+| **Routes & admin** | Route files scaffolded into your app, or a separate admin app | Routes from `@tanstack/cms-ui-react`, mounted with `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`; any route can be replaced (`routes: { post: './my-post.tsx' }`) or dropped (`false`), and the admin can move (`adminBasePath`) |
+| **Storage** | Postgres/MySQL/MongoDB, a hosted content lake, or git files | A `StorageAdapter`: `sqliteStorage()` (`node:sqlite`) by default, `libsqlStorage()` from `@tanstack/cms-store-libsql` for Turso; media in `localMedia()` or `s3Media()` from `@tanstack/cms-media-s3` |
+| **Schema** | Framework config, PHP post types, or Studio schemas | `defineCms({ collections, blockTypes })` with field types from `text` to `relation`, `group`, and `array`, plus `required`, `unique`, `index`, `defaultValue`, `validate`, and field access |
+| **Rich text** | Lexical, Portable Text, or Gutenberg HTML | GitHub-Flavored Markdown plus typed `blocks` |
+| **Access** | Per-product rules | Roles (`viewer`, `author`, `editor`, `admin`, or custom) narrowed by collection and field rules; published content is public |
+| **Workflow** | Varies | Drafts on published documents, revisions, scheduling, and a review queue (`/review`) for authors and every agent write |
+| **APIs & agents** | REST/GraphQL, plugins | `/api/cms/v1` (OpenAPI 3.1), `@tanstack/cms-client`, MCP at `/api/mcp`, and WebMCP through `unstable_WebMcpBadge` |
 
-## The Three-Phase Migration Pattern
+## The Migration Pattern
 
-Every migration follows the same repeatable sequence:
+### 1. Scaffold
 
-### 1. Schema Mapping (`src/cms.config.ts`)
+Run `npx tanstack-cms init` in a TanStack Start app (from `@tanstack/cms-cli`), or copy [`examples/blog`](https://github.com/TanStack/tanstack-cms/blob/main/examples/blog). Dependencies are `@tanstack/cms-core` and `@tanstack/cms-ui-react` (which brings `@tanstack/cms-api`); `vite.config.ts` adds `tanstackCms()` from `@tanstack/cms-ui-react/vite` and passes `cmsVirtualRoutes()` to `tanstackStart({ router: { virtualRouteConfig } })`.
 
-Map source collections or post types to `@tanstack/cms-core` `Collection` definitions:
+### 2. Map the schema (`src/cms.config.ts`)
 
-- Map block-based or documentation pages to the **`page`** collection (with a `blocks` field) so `/p/$id`, `DocsLayout`, and `InteractivePageContent` work out of the box.
-- Map blog posts or articles to the **`post`** collection (with `title`, `author`, `excerpt`, `hero`, `body`, `published`, plus optional `select`, `multiselect`, `relation`, `date`, or `datetime` fields) so `/post/$id`, `BlogHome`, and `InteractivePostContent` work out of the box.
-- Configure `theme: { name, tagline, variant, tokens, fontLinks, footer }` so the public site preserves the visual identity of the source CMS.
+- Map block-based or docs pages to a **`page`** collection with a `blocks` field, so `/p/$id`, the docs layout, and the on-page editor work.
+- Map articles to a **`post`** collection, so `/post/$id` and the blog home work.
+- Give public collections a `path` so they appear in `/sitemap.xml`, and add `redirectsCollection()` for old URLs.
+- Set `theme: { name, tagline, variant, tokens, fontLinks, footer }` to keep the site's look.
 
-### 2. Data & Rich-Text Conversion (`src/seed-data.ts`)
+### 3. Convert and load the content
 
-Run the skill's data migrator (`pnpm migrate:data`) to read the source content, convert rich text to GitHub-Flavored Markdown (`*ToMarkdown`) or typed CMS blocks (`*ToBlocks`), and emit `src/seed-data.ts` exporting `seedDocuments`.
+Run the skill's migrator with `--export cms-export.json`, then:
 
-Pass `seed: { documents: seedDocuments }` into `defineCms()`. On first boot, `@tanstack/cms-core` populates `<dataDir>/cms.db` (and imports any legacy `<dataDir>/cms.json` in a single transaction) — no external database server required.
+```bash
+npx tanstack-cms import cms-export.json                 # merge (default)
+npx tanstack-cms import cms-export.json --mode replace --yes
+```
 
-### 3. Parity Verification & Gap Report (`MIGRATION.md`)
+`tanstack-cms import` writes into the configured storage with a revision per document and keeps the content out of the client bundle. Imports are a restore path: they skip hooks, validation, and the review queue, which is why the parity test (next step) runs first. `--mode skip-existing` adds only missing documents.
 
-Every migration finishes by:
+The migrators also write `src/seed-data.ts`. Passing it as `defineCms({ seed: { documents: seedDocuments } })` loads it into an empty store, or on `tanstack-cms seed --force`. The worked examples ship this way so they run with no setup; because `cms.config.ts` is also loaded in the browser, prefer import for real sites.
 
-1. Running `pnpm --filter <app> test:types` (`tsc --noEmit`).
-2. Comparing document counts, titles, and `published` flags via `POST /api/cms {"op":"list_documents"}` against the source.
-3. Writing `MIGRATION.md` with the exact collection/field mapping tables and an explicit **gap report** of anything dropped, flattened, or requiring human judgment (such as re-homing self-hosted media files, custom AST nodes, or custom server hooks).
+### 4. Verify and report
+
+1. `test:types` (`tsc --noEmit`) and `build`.
+2. A **parity test** (`src/migration.test.ts`, run by `test:lib`) in each worked example. Against a temp `dataDir`, it checks that every migrated document passes `schemaFor(collection)` from `@tanstack/cms-core`, that per-collection counts match the source (hardcoded with a comment naming where they came from), that key fields survived, and that `seedContent()` or `importContent()` from `@tanstack/cms-core/server` loads documents that `queryDocuments()` and `readDocument()` can read, with relations and redirects resolving.
+3. A live check: `POST /api/cms/v1/ops/listDocumentSummaries` with `{"collection":"post","status":"all"}` returns `total` to compare with the source; then open the pages, old URLs, and `/sitemap.xml`.
+4. `MIGRATION.md` with the mapping tables and a **gap report** of everything dropped, flattened, or left for a person to decide.
+
+## Gaps Common to Every Migration
+
+- **Users and passwords** don't migrate. Configure `auth: { getUser }` against your identity provider and map roles; without `auth`, the admin only works outside production.
+- **Media bytes** migrate as URLs to the old host until they are uploaded into the media library and references are rewritten.
+- **Revision history** starts at the import.
+- **Custom admin UI** (Payload components, Sanity inputs, WordPress plugins) doesn't carry over; the admin renders from field types.
 
 ## Next Steps
 
-- [From Payload CMS](./from-payload) - Architectural comparison, pros/cons, support matrix, and Lexical migration guide
-- [From Astro Starlight](./from-astro-starlight) - Architectural comparison, pros/cons, support matrix, and MDX docs migration guide
-- [From EmDash](./from-emdash) - Architectural comparison, pros/cons, support matrix, and Portable Text migration guide
-- [From WordPress](./from-wordpress) - Architectural comparison, pros/cons, support matrix, and WXR/Gutenberg migration guide
-- [From Sanity](./from-sanity) - Architectural comparison, pros/cons, support matrix, and Portable Text/GROQ migration guide
+- [From Payload CMS](./from-payload)
+- [From Astro Starlight](./from-astro-starlight)
+- [From EmDash](./from-emdash)
+- [From WordPress](./from-wordpress)
+- [From Sanity](./from-sanity)
+- [Agent skills](../getting-started/agent-skills)

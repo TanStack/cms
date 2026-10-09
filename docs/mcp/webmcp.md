@@ -2,62 +2,67 @@
 title: In-Page WebMCP
 id: webmcp
 order: 3
-description: "Expose TanStack CMS tools to in-browser AI agents with WebMcpBadge, @mcp-b/transports TabServerTransport, and the /api/cms JSON-RPC endpoint."
+description: "Experimental: expose TanStack CMS agent tools to in-browser AI agents with unstable_WebMcpBadge, an in-page MCP server bridged over postMessage, and the /api/cms dispatcher."
 keywords:
   - tanstack cms
   - webmcp
-  - WebMcpBadge
+  - unstable_WebMcpBadge
   - "@mcp-b/transports"
   - TabServerTransport
   - "/api/cms"
   - browser agents
 ---
 
-While `/api/mcp` serves external desktop and server agents over HTTP, `WebMcpBadge` (`packages/core/src/lib/webmcp.tsx`) exposes the exact same `opSchemas` tools to **in-browser AI agents** (such as browser extensions or page assistants) over an in-page MCP server bridged via `postMessage` (`@mcp-b/transports`).
+> [!WARNING]
+> WebMCP support is **experimental**. It builds on WebMCP, a draft browser API, and is exported with an `unstable_` prefix. Its behavior and exports may change in a minor release.
 
-## How `WebMcpBadge` Works
+While [`/api/mcp`](./http-mcp-server) serves desktop and server-side agents over HTTP, WebMCP exposes the same agent tools to **in-browser AI agents**, such as a browser extension or page assistant, through an MCP server that runs inside the page and talks to the agent over `postMessage` (MCP-B, via `@mcp-b/transports`).
 
-`__root.tsx` mounts `<WebMcpBadge />` inside `<CmsAuthProvider>`:
+The agent acts as the signed-in user, inside that user's browser tab, and every write it makes is staged in the [review queue](../agents/review-queue) with `actor: 'webmcp'`.
 
-1. **Admin-only activation**: `WebMcpBadge` reads `const { isAdmin } = useCmsAuth()`. When the visitor is unauthenticated or a non-admin customer (`isAdmin === false`), the effect does not run, no MCP libraries are loaded, and no badge is rendered.
-2. **SSR-safe dynamic imports**: When `isAdmin` is `true`, a client-side `useEffect` dynamically imports `@modelcontextprotocol/sdk/server/mcp.js` (`McpServer`) and `@mcp-b/transports` (`TabServerTransport`) so they never enter the SSR execution path.
-3. **Tool registration from `opSchemas`**: It iterates `opSchemas`, registers each tool on the `McpServer` instance, and wires the handler to `POST /api/cms`:
+## How It Works
 
-```typescript
-for (const op of opSchemas) {
-  const shape = (op.inputSchema as z.ZodObject).shape ?? {}
-  server.registerTool(
-    op.name,
-    { description: op.description, inputSchema: shape },
-    async (args: unknown) => {
-      const { ok, body } = await callCms(op.name, args)
-      return {
-        content: [
-          {
-            type: 'text' as const,
-            text: JSON.stringify(ok ? body.result : body.error),
-          },
-        ],
-        isError: !ok,
-      }
-    },
+The CMS root route renders the WebMCP badge inside `<CmsAuthProvider>`, so apps using the default root get WebMCP without extra setup. The component is exported from `@tanstack/cms-ui-react` as `unstable_WebMcpBadge`:
+
+1. **Only for users who may use agents.** It checks `useCan('agent.use')`. For visitors without that permission (anonymous users, viewers, users with no CMS role), nothing loads and nothing renders.
+2. **Client-only loading.** In a client effect it dynamically imports `McpServer` from `@modelcontextprotocol/sdk` and `TabServerTransport` from `@mcp-b/transports`, so neither enters the server render.
+3. **Tool registration.** It registers every entry of `opSchemas` (the twelve [agent tools](./operations-registry#the-agent-tool-registry-opschemas)) on the in-page server. Each tool handler sends `POST /api/cms` with `{ op, input }` and returns the result, or the error object with `isError: true`.
+4. **Status badge.** Once connected it shows a small "WebMCP · 12 tools" pill in the bottom-right corner.
+
+If you replace the root route (`cmsVirtualRoutes({ rootFile })`), render the badge yourself inside your `CmsAuthProvider`:
+
+```tsx validate=type
+import type { ReactNode } from 'react'
+import {
+  CmsAuthProvider,
+  unstable_WebMcpBadge as McpBadge,
+} from '@tanstack/cms-ui-react'
+import type { CmsSession } from '@tanstack/cms-ui-react'
+
+// Rendered by your root route with the session from getAuthSession().
+export function CmsProviders({
+  session,
+  children,
+}: {
+  session: CmsSession
+  children: ReactNode
+}) {
+  return (
+    <CmsAuthProvider initialSession={session}>
+      {children}
+      <McpBadge />
+    </CmsAuthProvider>
   )
 }
 ```
 
-4. **Visual status pill**: Once connected, `WebMcpBadge` renders a floating status indicator in the bottom-right corner of the viewport:
+## The `/api/cms` Dispatcher
 
-```text
-● WebMCP active · 12 tools
-```
-
-## The `/api/cms` JSON-RPC Endpoint
-
-Because browser tool handlers cannot read or write `.data/cms.db` on the server filesystem directly, `WebMcpBadge` calls `/api/cms` (`packages/core/src/routes/api.cms.ts`).
+Browser tool handlers cannot reach the store directly, so they call `/api/cms` (`handleCmsApi` in `@tanstack/cms-api/http`).
 
 ### `GET /api/cms`
 
-Returns the list of registered operations and their descriptions:
+Lists the available tools:
 
 ```json
 {
@@ -65,10 +70,6 @@ Returns the list of registered operations and their descriptions:
     {
       "name": "list_collections",
       "description": "List the content collections (e.g. page, post) and the fields each one has."
-    },
-    {
-      "name": "list_documents",
-      "description": "List documents. Optionally filter to one collection..."
     }
   ]
 }
@@ -76,19 +77,24 @@ Returns the list of registered operations and their descriptions:
 
 ### `POST /api/cms`
 
-Accepts `{ op: string, input?: unknown }`:
+Accepts `{ op: string, input?: unknown }` and:
 
-1. Looks up `op` in `opSchemas` (returns `400` if unknown).
-2. If `op.name` is one of the 6 mutating operations (`'create_document'`, `'update_document'`, `'delete_document'`, `'unpublish_document'`, `'restore_revision'`, or `'schedule_document'`), enforces `await requireAdmin(request)` (returns `403` if unauthorized).
-3. Validates `input` against `op.inputSchema` with `.safeParse()` (returns `400` on validation error).
-4. Executes `runOp(op.name, parsed.data, 'webmcp')` and returns `{ result }` (or `{ error }` with status `400` if `runOp` throws a `CmsError`).
+1. Looks `op` up in `opSchemas`; an unknown name fails with `BAD_REQUEST`.
+2. Validates `input` against the tool's schema; invalid input fails with `BAD_REQUEST` and the validation issues in `details`.
+3. Checks the request origin (CSRF), since the call rides on the user's cookies.
+4. Resolves the session and requires **`agent.use`** for every tool, read or write (`UNAUTHORIZED` or `FORBIDDEN` otherwise).
+5. Applies the `mcp` rate limit.
+6. Runs `runOp(op, input, 'webmcp')` with the session bound, so collection rules and field redaction apply exactly as they do for that user elsewhere.
 
-Every write executed through `/api/cms` stages into `/review` with `actor: 'webmcp'`.
+Success returns `{ result }`; failures return `{ error: { code, message, details? } }` with the matching HTTP status. Write tools return `{ staged: true, pendingId, status }`.
 
-> [!NOTE]
-> `TabServerTransport` in `packages/core/src/lib/webmcp.tsx` uses `allowedOrigins: ['*']` for local development convenience. Pin `allowedOrigins` to your production origin before deploying to a public domain, and rely on `requireAdmin(request)` on `/api/cms` as the authoritative server-side security boundary.
+## Security Notes
+
+- The server is the security boundary. `/api/cms` enforces the session, `agent.use`, the origin check, and rate limits on every call, and write tools can only stage changes for review.
+- The in-page transport only accepts messages from the page's own origin, but any agent or browser extension running in the tab can call the tools with the signed-in user's permissions. Grant `agent.use` only to roles that should have it (see [custom roles](../architecture/authentication#custom-roles)).
 
 ## Next Steps
 
-- [Shared Operation Registry](./operations-registry) - Add custom operations to `opSchemas`
-- [Authentication & Authorization](../architecture/authentication) - See how `useCmsAuth()` and `requireAdmin()` guard WebMCP and `/api/cms`
+- [Operations Registry](./operations-registry) - The agent tools WebMCP registers
+- [HTTP MCP Server](./http-mcp-server) - Serve the same tools to external agents
+- [Authentication & Access Control](../architecture/authentication) - How `useCan()` and `agent.use` gate WebMCP

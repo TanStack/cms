@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
+import { adminPath } from '@tanstack/cms-core'
 import { agentChat } from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
 import { useCmsAuth } from '../lib/auth'
@@ -59,7 +60,10 @@ function AgentPage() {
             <h2 className="text-lg font-semibold">Content agent</h2>
             <p className="text-sm text-neutral-500">
               Ask it to create or edit content. Every write is staged to the{' '}
-              <Link to="/review" className="text-indigo-600 underline">
+              <Link
+                to={adminPath('/review')}
+                className="text-indigo-600 underline"
+              >
                 review queue
               </Link>{' '}
               for your approval — nothing publishes on its own.
@@ -67,7 +71,7 @@ function AgentPage() {
           </div>
           {staged && (
             <Link
-              to="/review"
+              to={adminPath('/review')}
               className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white"
             >
               Review changes →
@@ -84,11 +88,11 @@ function AgentPage() {
               AI Content Agent Not Configured
             </h3>
             <p className="mx-auto mt-2 max-w-lg text-sm text-neutral-600">
-              To use the conversational content agent, provide an{' '}
+              To use the conversational content agent, pass a{' '}
               <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-mono text-neutral-800">
-                ANTHROPIC_API_KEY
+                @tanstack/ai
               </code>{' '}
-              in your server environment or configure a custom{' '}
+              text adapter as{' '}
               <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-mono text-neutral-800">
                 ai.textAdapter
               </code>{' '}
@@ -96,7 +100,7 @@ function AgentPage() {
             </p>
             <div className="mt-6 flex justify-center gap-3">
               <Link
-                to="/content"
+                to={adminPath('/content')}
                 className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
               >
                 Go to Content Manager

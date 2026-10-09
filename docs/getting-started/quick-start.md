@@ -2,17 +2,18 @@
 title: Quick Start
 id: quick-start
 order: 2
-description: "Create a TanStack Start app backed by @tanstack/cms-core. Point the router at the core routes directory, define your collections in cms.config.ts, and run."
+description: "Add TanStack CMS to a TanStack Start app: install the packages, run tanstack-cms init, mount the CMS routes with the Vite plugins, and open the admin."
 keywords:
   - tanstack cms
   - quick start
   - "@tanstack/cms-core"
+  - "@tanstack/cms-ui-react"
+  - tanstack-cms init
   - defineCms
   - tanstack start
-  - routesDirectory
 ---
 
-You want a schema-driven, agent-native CMS in your TanStack Start app. `@tanstack/cms-core` ships the store, the admin UI, the AI agents, the MCP server, and the routes. Your app supplies `cms.config.ts`.
+You want a schema-driven, agent-native CMS in your TanStack Start app. The TanStack CMS packages ship the store, the admin UI, the review queue, the HTTP and MCP APIs, and the routes. Your app supplies `cms.config.ts`.
 
 For a full walkthrough of the blog example, open [Build a Blog & Page CMS](../tutorials/blog-cms).
 
@@ -22,45 +23,59 @@ For connecting Claude Desktop or a browser agent, open [Connect MCP & WebMCP Age
 
 For porting an existing Payload, Starlight, EmDash, or WordPress site, open [Migration Overview](../migration/overview).
 
+## Prerequisites
+
+- An existing TanStack Start app (React) with a `vite.config.ts` and a `src/router.tsx`.
+- Node.js 22.13 or newer. The default storage adapter uses the built-in `node:sqlite` module.
+
 ## 1. Install
 
-Install `@tanstack/cms-core` alongside TanStack Start, TanStack Router, Nitro, Vite, and Tailwind CSS:
+Install the three runtime packages:
 
 <!-- ::start:tabs variant="package-manager" mode="install" -->
 
-react: @tanstack/cms-core @tanstack/react-router @tanstack/react-start nitro react react-dom @tailwindcss/vite @vitejs/plugin-react tailwindcss vite typescript @types/react @types/react-dom
+react: @tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react
 
 <!-- ::end:tabs -->
 
-Add the standard TanStack Start scripts to your `package.json`:
+Install the CLI as a dev dependency:
 
-```json
-{
-  "name": "my-cms-app",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "vite dev",
-    "build": "vite build",
-    "start": "node .output/server/index.mjs"
-  }
-}
+```bash
+pnpm add -D @tanstack/cms-cli
+# or: npm install -D @tanstack/cms-cli
 ```
 
-## 2. Mount CMS routes via `virtualRouteConfig`
+## 2. Run `tanstack-cms init`
 
-In `vite.config.ts`, configure TanStack Start's `virtualRouteConfig` using `cmsVirtualRoutes()` and add the CMS and AI packages to `ssr.noExternal`:
+From the app's root directory:
 
-```typescript
+```bash
+npx tanstack-cms init
+```
+
+`init` makes four changes and prints what it did:
+
+1. **Creates `src/cms.config.ts`** (or `cms.config.ts` when there is no `src/` directory) with a starter `post` collection, one seeded `hello-world` post, and the `Register` declaration that types the rest of the CMS. An existing config is left alone unless you pass `--force`.
+2. **Patches `vite.config.ts`** (also `.mts` / `.js`). If the file calls `tanstackStart()` with no arguments, `init` adds the `tanstackCms()` plugin and `cmsVirtualRoutes()`. If `tanstackStart` already has options, it prints the snippet for you to add by hand.
+3. **Patches `src/router.tsx`** (or `router.ts`) to import `./cms.config` for its side effect. If there is no router module, it prints the import line instead.
+4. **Adds `.data/` to `.gitignore`**, where the database and uploads live in development.
+
+## 3. Check the Vite config
+
+After `init`, your `vite.config.ts` should include `tanstackCms()` and pass `cmsVirtualRoutes()` to TanStack Start:
+
+```ts validate=type
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 
 export default defineConfig({
   plugins: [
+    tanstackCms(),
     tailwindcss(),
     tanstackStart({
       router: {
@@ -70,116 +85,29 @@ export default defineConfig({
     nitro(),
     viteReact(),
   ],
-  resolve: {
-    tsconfigPaths: true,
-  },
-  ssr: {
-    noExternal: [
-      '@tanstack/cms-core',
-      '@tanstack/ai',
-      '@tanstack/ai-anthropic',
-      '@tanstack/ai-gemini',
-      '@tanstack/ai-mcp',
-    ],
-  },
-  nitro: {},
 })
 ```
 
-`cmsVirtualRoutes()` registers all CMS public, admin, and API routes via `@tanstack/virtual-file-routes` without overriding your app's `routesDirectory`. You can also pass custom child routes or physical route subtrees to `cmsVirtualRoutes({ children: [...] })`. See [Routes in a Package](../architecture/routes-in-a-package) for details on virtual route configuration and type-checking across package boundaries.
+- `tanstackCms()` keeps the CMS packages (and `@tanstack/ai*`) out of Vite's SSR externals and dependency pre-bundling. The packages ship TanStack Start server functions and route files that your app's Start compiler must transform, so this plugin is required.
+- `cmsVirtualRoutes()` registers the CMS public, admin, and API routes without taking over your app's `routesDirectory`. Your own routes in `src/routes` keep working alongside them.
 
-## 3. Define your content model
+`cmsVirtualRoutes()` also accepts `adminBasePath` to move the admin under a prefix, `routes` to replace or drop individual CMS routes, `include` to mount only some route groups, and `children` for extra routes. To serve the admin at `/admin/content`, set the prefix in both places:
 
-Create `src/cms.config.ts` and call `defineCms()` using `defineBlock()` and `defineCollection()` for full literal TypeScript inference:
+```ts
+// vite.config.ts
+virtualRouteConfig: cmsVirtualRoutes({ adminBasePath: '/admin' })
 
-```typescript
-import {
-  createMockAuth,
-  defineBlock,
-  defineCms,
-  defineCollection,
-} from '@tanstack/cms-core'
-import type { SeedStore } from '@tanstack/cms-core'
-
-const blockTypes = [
-  defineBlock({
-    type: 'hero',
-    label: 'Hero',
-    fields: [
-      { name: 'heading', label: 'Heading', type: 'text' },
-      { name: 'subheading', label: 'Subheading', type: 'text' },
-      { name: 'image', label: 'Background image', type: 'image' },
-    ],
-  }),
-  defineBlock({
-    type: 'richText',
-    label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  }),
-]
-
-const collections = {
-  page: defineCollection({
-    name: 'page',
-    label: 'Pages',
-    titleField: 'title',
-    fields: [
-      { name: 'title', label: 'Title', type: 'text' },
-      { name: 'slug', label: 'Slug', type: 'text' },
-      { name: 'hero', label: 'Featured image', type: 'image' },
-      { name: 'blocks', label: 'Content', type: 'blocks' },
-      { name: 'published', label: 'Published', type: 'boolean' },
-    ],
-  }),
-  post: defineCollection({
-    name: 'post',
-    label: 'Blog posts',
-    titleField: 'title',
-    fields: [
-      { name: 'title', label: 'Title', type: 'text' },
-      { name: 'author', label: 'Author', type: 'text' },
-      { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-      { name: 'body', label: 'Body', type: 'markdown' },
-      { name: 'published', label: 'Published', type: 'boolean' },
-    ],
-  }),
-}
-
-const seed: SeedStore = {
-  documents: {
-    page: {
-      home: {
-        title: 'Welcome',
-        slug: '/',
-        hero: '',
-        blocks: [
-          {
-            _type: 'hero',
-            heading: 'Welcome',
-            subheading: 'Edit this page — or ask the agent to.',
-            image: '',
-          },
-        ],
-        published: true,
-      },
-    },
-    post: {},
-  },
-}
-
-export const cms = defineCms({
-  collections,
-  blockTypes,
-  seed,
-  auth: createMockAuth(),
-})
+// src/cms.config.ts
+defineCms({ /* ... */ admin: { basePath: '/admin' } })
 ```
 
-## 4. Register the config in `src/router.tsx`
+See [Routes in a Package](../architecture/routes-in-a-package) for every route key and option.
 
-Import `./cms.config` for its side effect before importing `./routeTree.gen` so the content model is registered before any route loader or server function runs:
+## 4. Check the router
 
-```typescript
+`src/router.tsx` must import `./cms.config` before `./routeTree.gen`, so `defineCms()` runs before any route loader or server function reads the config:
+
+```tsx
 import { createRouter } from '@tanstack/react-router'
 import './cms.config'
 import { routeTree } from './routeTree.gen'
@@ -193,48 +121,149 @@ export const getRouter = () => {
 }
 ```
 
-## 5. (Optional) Add AI provider keys and run
+Because the router runs on both the client and the server, `cms.config.ts` is part of the browser bundle. Never put secrets in it directly; read them lazily inside functions such as AI adapter factories or webhook `secret: () => process.env.WEBHOOK_SECRET`.
 
-TanStack CMS is fully functional without any AI keys configured — you can create, edit, organize, publish, and visually manage content out of the box. Adding AI provider keys is optional and unlocks agentic capabilities:
+## 5. Look at the content model
 
-Put your API keys in `.env.local` on the server:
+This is the starter config `init` writes:
 
-```bash
-ANTHROPIC_API_KEY=your-anthropic-api-key
-GEMINI_API_KEY=your-gemini-api-key
+```ts
+import { defineCms } from '@tanstack/cms-core'
+
+export const cms = defineCms({
+  collections: {
+    post: {
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      path: (_doc, id) => `/post/${id}`,
+      admin: { columns: ['author'] },
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', max: 120 },
+        { name: 'slug', label: 'Slug', type: 'slug', required: false },
+        { name: 'author', label: 'Author', type: 'text', required: false },
+        { name: 'excerpt', label: 'Excerpt', type: 'textarea', required: false },
+        { name: 'body', label: 'Body', type: 'markdown', required: false },
+      ],
+    },
+  },
+  blockTypes: [],
+  seed: {
+    documents: {
+      post: {
+        'hello-world': {
+          title: 'Hello world',
+          slug: 'hello-world',
+          body: 'Your first post. Edit it at /content.',
+          published: true,
+        },
+      },
+    },
+  },
+})
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
 ```
 
-**Why configure AI keys?**
+- `path` gives each document its public URL, used by the sitemap and the admin's "View" links.
+- `admin.columns` picks the extra columns shown in the content list.
+- `seed` is written the first time the store is empty (or on demand with `tanstack-cms seed`).
+- The `Register` declaration types `RegisteredDoc<'post'>`, the typed client, and `adminPath()` across your app.
 
-- `ANTHROPIC_API_KEY` (or a custom `ai.textAdapter` in `defineCms`) powers:
-  - **Conversational Content Agent (`/agent`)**: Prompt an AI agent to draft entire pages, create blog posts, or batch-edit content staged into the human review queue.
-  - **Document Editing Agent**: Request scoped structural rewrites in the document editor (`/edit/...`) with interactive diff comparison.
-  - **On-Page AI Rewriter & Block Assistant**: Highlight blocks or headings on live pages to rewrite copy, generate variations, or refine markdown in place with AI Assist.
-- `GEMINI_API_KEY` or `GOOGLE_API_KEY` (or a custom `ai.imageAdapter` in `defineCms`) powers:
-  - **AI Image Generation & In-Place Editing**: Generate hero/card images directly from text prompts or transform existing images with natural language instructions (`gemini-3.1-flash-image`).
+Add collections with `defineCollection()` and block types with `defineBlock()`; see [Collections & Fields](../schema/collections-and-fields).
 
-> [!NOTE]
-> If AI keys are omitted, TanStack CMS automatically adapts: AI chat, rewriter buttons, prompt bars, and image generation UI controls are gracefully omitted from the interface, leaving a clean, distraction-free CMS experience.
-
-Start the dev server:
+## 6. Run the dev server
 
 ```bash
 pnpm dev
 ```
 
-On first run, the store initializes the SQLite database at `.data/cms.db` from `seed` and serves:
+On first run the store creates a SQLite database at `.data/cms.db`, writes the seed, and serves:
 
-- `/` — Public home page
-- `/p/home` — Rendered block page (hold `Ctrl` or `⌥ Option` + click to edit in place)
-- `/content` — Admin collection and document list
-- `/edit/page/home` — Admin form, block editor, revisions, and publishing
-- `/agent` — Conversational content agent (when text AI is enabled)
-- `/review` — Human approval queue and audit trail
-- `/api/mcp` — Streamable HTTP MCP server (accessible to external agents)
+- `/` - Public home page
+- `/post/hello-world` - The seeded post
+- `/content` - Admin content list with search, filters, sorting, and bulk actions
+- `/edit/post/hello-world` - Admin editor with drafts, revisions, and publishing
+- `/review` - Review queue and audit trail
+- `/settings` - API key management (admins only)
+- `/agent` - Conversational content agent (only when a text AI adapter is configured)
+- `/api/cms/v1` - HTTP API catalog (`/api/cms/v1/openapi.json` for the OpenAPI document)
+- `/api/mcp` - Streamable HTTP MCP server for external agents
 
-## Later
+## 7. Log in
 
-- [Collections & Fields](../schema/collections-and-fields) for field types, singletons, relations, and derived Zod schemas
+In development there is nothing to log in to. With no `auth` in `defineCms()`, every request is treated as a local admin as long as `NODE_ENV` is not `production`. Open `/content` and start editing.
+
+To try the other roles (`viewer`, `author`, `editor`, `admin`) before wiring real auth, add `createMockAuth()`. It renders a persona switcher in the header, backed by a `cms_mock_role` cookie:
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { createMockAuth } from '@tanstack/cms-ui-react'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  auth: createMockAuth(),
+})
+```
+
+An `author`, for example, can edit content but cannot publish or delete; their saves land in `/review` for an `editor` or `admin` to approve.
+
+Auth is secure by default. In production, `createMockAuth()` signs no one in, and an app with no `auth` disables admin access entirely. Before deploying, pass `auth: { getUser: async ({ request }) => ... }` backed by your auth provider; see [Authentication & Authorization](../architecture/authentication).
+
+## 8. (Optional) Turn on AI
+
+TanStack CMS is fully functional without AI. AI features are opt-in: setting an environment variable such as `ANTHROPIC_API_KEY` does nothing on its own. You pass `@tanstack/ai` adapter factories to `defineCms()`, and those factories decide which keys to read:
+
+```ts
+// src/cms.config.ts
+export const cms = defineCms({
+  // ...
+  ai: {
+    textAdapter: async () => {
+      if (!process.env.ANTHROPIC_API_KEY) return null
+      const { anthropicText } = await import('@tanstack/ai-anthropic')
+      return anthropicText('claude-sonnet-4-6')
+    },
+    imageAdapter: async () => {
+      if (!process.env.GEMINI_API_KEY) return null
+      const { geminiImage } = await import('@tanstack/ai-gemini')
+      return geminiImage('gemini-3.1-flash-image')
+    },
+  },
+})
+```
+
+Install `@tanstack/ai-anthropic` and `@tanstack/ai-gemini` (or any other `@tanstack/ai` adapters) yourself. Factories run on the server only, and the dynamic `import()` keeps provider SDKs out of the browser bundle. A factory that returns `null` means "not configured".
+
+- **A text adapter** powers the content agent (`/agent`), the editing agent in the document editor, and the on-page AI rewriter.
+- **An image adapter** powers AI image generation and in-place image editing.
+
+When an adapter is missing, the matching AI controls are hidden from the UI and the AI operations respond with `NOT_CONFIGURED`.
+
+## 9. Manage data with the CLI
+
+The `tanstack-cms` CLI finds `src/cms.config.ts` and loads `.env`:
+
+```bash
+npx tanstack-cms migrate --status   # show storage migrations (migrate applies them)
+npx tanstack-cms seed               # write defineCms({ seed }) documents (--force to re-apply)
+npx tanstack-cms export --out content.json
+npx tanstack-cms import content.json --mode merge
+npx tanstack-cms backup --out backups/today
+```
+
+## Going to Production
+
+Before deploying, configure real `auth`, pick a storage adapter (`node:sqlite` on a persistent disk, or libSQL/Turso) and a media adapter (local disk or S3/R2), and review the security settings. The [Production Deployment](../deployment/production.md) guide walks through each step. If you are moving from an earlier version, read [Upgrading](../deployment/upgrading.md).
+
+## Next Steps
+
+- [Collections & Fields](../schema/collections-and-fields) for field types, singletons, relations, and access rules
 - [Building Pages & Custom Routes](../schema/building-pages) for custom routes, `BlocksView`, `cmsHead`, and server loaders
 - [On-Page Visual & AI Editor](../agents/on-page-editor) for inline selection and scoped AI rewrites
 - [Authentication & Authorization](../architecture/authentication) to replace `createMockAuth()` with Better Auth, Clerk, or OAuth

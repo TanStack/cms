@@ -3,8 +3,8 @@
  * over Streamable HTTP at /api/mcp and manage content with the same tools the
  * in-app agent uses. Writes stage into the review queue like every other agent.
  *
- * ponytail: no auth — local single-user demo. Add a bearer-token gate
- * (createMCPServer supports `auth`) before exposing beyond localhost.
+ * Access is enforced by `handleMcpApi`: callers need a CMS API key or a session
+ * with `agent.use`, and tools run under that session's role and scope.
  *
  * Server-only.
  */

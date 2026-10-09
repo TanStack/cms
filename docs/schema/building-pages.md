@@ -2,97 +2,73 @@
 title: Building Pages & Custom Routes
 id: building-pages
 order: 3
-description: "Build public pages and custom TanStack Router routes powered by @tanstack/cms-core — query collections and singletons, populate relations, render blocks with BlocksView, add SEO metadata with cmsHead, and enable on-page AI editing."
+description: "Render CMS content in TanStack Start: the built-in public routes, loading documents with @tanstack/cms-api/start server functions or @tanstack/cms-core/server queries, adding custom routes next to cmsVirtualRoutes(), overriding or dropping package routes, SEO with cmsHead, and moving the admin under a base path."
 keywords:
   - tanstack cms
   - building pages
   - custom routes
+  - cmsVirtualRoutes
   - BlocksView
-  - BlockView
   - cmsHead
-  - SiteShell
-  - DocsLayout
-  - InteractivePageContent
-  - InteractivePostContent
-  - readDocumentBySlug
+  - cmsJsonLd
+  - getPublicDocument
+  - listPublishedDocuments
   - queryDocuments
+  - readDocumentBySlug
   - readSingleton
-  - populateRelations
+  - adminBasePath
 ---
 
-`@tanstack/cms-core` gives you two ways to render public pages in your TanStack Start application:
+TanStack CMS runs inside your TanStack Start app. You can use the public routes it ships, replace any of them, and add your own routes that read CMS content.
 
-1. **Built-in Public Routes** — Out of the box, mounting `@tanstack/cms-ui-react/routes` gives you `/`, `/p/$id`, and `/post/$id` with automatic layout adaptation (`default`, `blog`, or `docs`), SEO metadata (`cmsHead`), and live on-page editing (`Ctrl` / `⌥ Option` + click).
-2. **Custom TanStack Router Routes** — Because `@tanstack/cms-core` is a library inside your app, you can add any custom route in `src/routes/` (such as `/pricing`, `/changelog`, `/docs/$slug`, or `/products/$id`), load CMS documents via server functions, and render them with `<BlocksView />`, `<SiteShell />`, `<InteractivePageContent />`, and `cmsHead()`.
+## The built-in public routes
 
-## 1. How Built-In Public Routes Work
+`cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes` mounts these public routes (the full list, including admin and API routes, is in [Routes & HTTP Endpoints](../api/routes-and-endpoints)):
 
-When you mount `@tanstack/cms-ui-react/routes` in `vite.config.ts`, three public reader routes are registered automatically:
+| Key | Path | Renders |
+| --- | --- | --- |
+| `index` | `/` | Home page for the theme variant: published documents (`default`), a post grid (`blog`), or the page with slug `/` in the docs layout (`docs`). |
+| `page` | `/p/$id` | A document by id or slug, preferring the `page` collection, rendered with its blocks. |
+| `post` | `/post/$id` | A document by id or slug, preferring the `post` collection, rendered as an article. |
+| `sitemap` | `/sitemap.xml` | Published documents of collections that define `path`. |
+| `robots` | `/robots.txt` | Allows everything except admin and API paths; links the sitemap. |
+| `notFound` | `/$` | Follows the redirects collection, else renders a 404. |
 
-| Route | Collection | What It Renders |
-|---|---|---|
-| `/` | `page`, `post`, and any custom collections | Adapts to `theme.variant`: `'docs'` renders the page with `slug: '/'` inside `DocsLayout`; `'blog'` renders a magazine hero + post grid; `'default'` renders published cards across all collections |
-| `/p/$id` | `page` | Resolves a page by ID or `slug` (`getDoc({ data: { collection: 'page', id } })`), renders blocks via `InteractivePageContent`, and wraps in `DocsLayout` when `theme.variant === 'docs'` |
-| `/post/$id` | `post` | Resolves a post by ID or `slug` (`getDoc({ data: { collection: 'post', id } })`), renders hero image, author/excerpt, and GFM body via `InteractivePostContent` |
+Readers see published documents only. Sessions with `content.read` (viewers and up) also see drafts, with a draft notice, and editors get on-page editing. `/p/$id` and `/post/$id` fall back to the redirects collection when nothing matches, and every page sets its `<head>` with `cmsHead()`.
 
-> [!TIP]
-> Published status is respected automatically on public routes: unauthenticated visitors and non-admin users only see documents with `published: true` (via `listPublicDocs`), while signed-in administrators and editors can preview drafts and see a `Draft` badge.
+## Loading content
 
-## 2. Querying Content in Custom Route Loaders
+There are three ways to read content from a route loader. All of them respect drafts, field access rules, and `afterRead` hooks.
 
-When building custom routes in `src/routes/`, use TanStack Start's `createServerFn` together with `@tanstack/cms-core/server` helpers (or the pre-built server functions exported from `@tanstack/cms-core`) to fetch documents in your route's `loader`.
+### 1. The CMS server functions
 
-### Using Built-In Server Functions (`getDoc`, `listPublicDocs`)
+`@tanstack/cms-api/start` exports one TanStack Start server function per CMS operation. Call them with `{ data }`; they run in-process on the server and over RPC from the client, and resolve the caller's session from the request. The public ones are:
 
-For quick routes that read a single document (by ID or slug) or list visible documents across collections, you can call `getDoc` and `listPublicDocs` directly in your route `loader`:
+- `getPublicDocument({ data: { slugOrId, preferred? } })` → `{ collection, id, doc } | null` — find a document by id or slug across collections, trying `preferred` collections first.
+- `listPublishedDocuments({ data: { collection, sort?, limit?, offset? } })` → `{ items: Array<{ id, doc }>, total }` — one collection, paginated (`limit` default 100, max 500).
+- `resolveRedirect({ data: { path } })` → `{ to, status } | null`.
 
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { BlocksView, SiteShell, cmsHead, getDoc, listPublicDocs } from '@tanstack/cms-core'
+```ts validate=type
+import { getPublicDocument, listPublishedDocuments } from '@tanstack/cms-api/start'
 
-export const Route = createFileRoute('/landing/$slug')({
-  loader: async ({ params }) => {
-    const [page, docsByCollection] = await Promise.all([
-      getDoc({ data: { collection: 'page', id: params.slug } }),
-      listPublicDocs(),
-    ])
-    return { page, pages: docsByCollection.page ?? [] }
-  },
-  head: ({ loaderData }) =>
-    cmsHead(loaderData?.page, { collection: 'page' }),
-  component: LandingPage,
-})
-
-function LandingPage() {
-  const { page, pages } = Route.useLoaderData()
-  const nav = pages.map((p) => ({
-    to: '/p/$id',
-    params: { id: String(p.slug || p.id) },
-    label: String(p.title ?? p.id),
-  }))
-
-  if (!page) {
-    return (
-      <SiteShell nav={nav}>
-        <p>Page not found.</p>
-      </SiteShell>
-    )
-  }
-
-  return (
-    <SiteShell nav={nav}>
-      <h1 className="mb-6 text-4xl font-bold">{String(page.title ?? '')}</h1>
-      <BlocksView blocks={Array.isArray(page.blocks) ? page.blocks : []} />
-    </SiteShell>
-  )
+export async function loadLanding(slug: string) {
+  const [page, posts] = await Promise.all([
+    getPublicDocument({ data: { slugOrId: slug, preferred: ['page'] } }),
+    listPublishedDocuments({
+      data: { collection: 'post', sort: { field: 'updatedAt', dir: 'desc' }, limit: 5 },
+    }),
+  ])
+  return { page, posts: posts.items }
 }
 ```
 
-### Writing Custom Server Functions with `queryDocuments`, `readDocumentBySlug`, `readSingleton`, and `populateRelations`
+See [`@tanstack/cms-api`](../api/cms-api#tanstackcms-apistart) for every server function.
 
-For filtering, sorting, pagination, relation population, or reading a singleton settings collection (`isSingleton: true`), wrap `@tanstack/cms-core/server` functions in `createServerFn`:
+### 2. Your own server function over the store
 
-```typescript
+For filters, relations, singletons, or anything the built-in operations don't cover, wrap the `@tanstack/cms-core/server` queries in your own `createServerFn`. All store functions are async.
+
+```ts validate=type
 import { createServerFn } from '@tanstack/react-start'
 import {
   queryDocuments,
@@ -100,154 +76,209 @@ import {
   readSingleton,
 } from '@tanstack/cms-core/server'
 
-export const getChangelogPageData = createServerFn({ method: 'GET' })
-  .inputValidator((data: { category?: string; page?: number }) => data)
-  .handler(({ data }) => {
-    // 1. Read a singleton collection (e.g. global site settings)
-    const settings = readSingleton('settings')
-
-    // 2. Query, filter, sort, paginate, and populate relation fields
-    const releases = queryDocuments('post', {
-      status: 'published',
+export const getChangelog = createServerFn({ method: 'GET' })
+  .validator((data: { category?: string; page?: number }) => data)
+  .handler(async ({ data }) => {
+    const settings = await readSingleton('settings', { publishedOnly: true })
+    const releases = await queryDocuments({
+      collection: 'post',
+      publishedOnly: true,
       where: data.category ? { category: data.category } : undefined,
-      sortBy: '_updatedAt',
-      sortDir: 'desc',
+      sort: { field: 'publishedDate', dir: 'desc' },
       limit: 10,
       offset: ((data.page ?? 1) - 1) * 10,
-      populate: true, // Resolves relation fields into target Doc objects (e.g. doc._populated.author)
-    })
-
-    return { settings, releases }
-  })
-
-export const getArticleBySlug = createServerFn({ method: 'GET' })
-  .inputValidator((data: { slug: string; locale?: string }) => data)
-  .handler(({ data }) => {
-    // Resolves by the collection's configured slugField (or ID fallback) and populates relations
-    return readDocumentBySlug('post', data.slug, {
-      publishedOnly: true,
-      locale: data.locale,
       populate: true,
     })
+    return { settings: settings?.doc ?? null, releases }
   })
+
+export const getArticle = createServerFn({ method: 'GET' })
+  .validator((data: { slug: string }) => data)
+  .handler(({ data }) =>
+    readDocumentBySlug('post', data.slug, { publishedOnly: true, populate: true }),
+  )
 ```
 
-### Relation Population (`populate: true` & `populateRelations`)
+These functions talk to the store directly and do **not** check the caller's session, so pass `publishedOnly: true` for public pages. Use `assertCollectionAccess()` and `redactDoc()` from `@tanstack/cms-core/server` if you expose non-public data.
 
-When a collection defines a `'relation'` field (single ID or `many: true` array of IDs), passing `{ populate: true }` to `readDocumentBySlug` or `queryDocuments` (or calling `populateRelations(collectionName, doc)` directly) attaches a `_populated` map to the returned document:
+With `populate: true`, each result carries `relations`: a map from each `relation` field name to the target document (or array of documents for `many: true`). The stored IDs are left as they are. `populateRelations(collection, doc)` does the same for a document you already have.
 
-```typescript
-// Given a 'post' collection with:
-//   { name: 'author', label: 'Author', type: 'relation', collection: 'author' }
-//   { name: 'relatedPosts', label: 'Related', type: 'relation', collection: 'post', many: true }
+### 3. The HTTP client
 
-const post = readDocumentBySlug('post', 'hello-world', { populate: true })
+From another app, a script, or a mobile client, use [`@tanstack/cms-client`](../api/cms-client), which calls the same operations over `/api/cms/v1`:
 
-// post.author -> 'jane-doe' (original ID is preserved)
-// post._populated?.author -> { id: 'jane-doe', name: 'Jane Doe', bio: '...' }
-// post._populated?.relatedPosts -> [{ id: 'intro', title: 'Intro', ... }]
+```ts validate=type
+import { createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
+const { items } = await cms.collection('post').published({ limit: 10 })
 ```
 
-## 3. Rendering Blocks (`<BlocksView />` and `<BlockView />`)
+## Adding custom routes
 
-For any collection with a `'blocks'` field, use `<BlocksView />` to render an entire block array or `<BlockView />` to render individual blocks:
+`cmsVirtualRoutes()` produces the whole virtual route tree, so route files in `src/routes` are not discovered on their own. Add your routes with `children`, using the builders from `@tanstack/virtual-file-routes` (paths are relative to `src/routes`):
+
+```ts validate=type
+// vite.config.ts
+import { defineConfig } from 'vite'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { nitro } from 'nitro/vite'
+import viteReact from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { physical, route } from '@tanstack/virtual-file-routes'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+
+export default defineConfig({
+  plugins: [
+    tanstackCms(),
+    tailwindcss(),
+    tanstackStart({
+      router: {
+        virtualRouteConfig: cmsVirtualRoutes({
+          children: [
+            route('/pricing', './pricing.tsx'),
+            route('/blog/$slug', './blog.$slug.tsx'),
+            physical('/shop', 'shop'), // every file in src/routes/shop
+          ],
+        }),
+      },
+    }),
+    nitro(),
+    viteReact(),
+  ],
+})
+```
+
+A custom route is an ordinary TanStack Router file. This one renders a page's blocks inside the site shell, with SEO tags:
 
 ```tsx
-import { BlocksView, BlockView } from '@tanstack/cms-core'
+// src/routes/blog.$slug.tsx
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { cmsHead } from '@tanstack/cms-core'
+import { getPublicDocument } from '@tanstack/cms-api/start'
+import { BlocksView, SiteShell } from '@tanstack/cms-ui-react'
 import type { Block } from '@tanstack/cms-core'
 
-export function ArticleBlocks({ blocks }: { blocks: Array<Block> }) {
-  return (
-    <BlocksView
-      blocks={blocks}
-      className="space-y-8"
-      emptyFallback={<p className="text-neutral-500">No content blocks yet.</p>}
-    />
-  )
-}
-```
-
-Every block in `blocks` is rendered using:
-1. Your custom React component if `component` is defined on the matching `BlockType` in `defineCms({ blockTypes })`, or
-2. One of the 8 built-in block renderers (`hero`, `richText`, `image`, `cta`, `callout`, `code`, `columns`, `embed`), or
-3. `GenericBlockView`, which automatically renders any custom block schema based on its field types.
-
-## 4. Enabling Live On-Page Editing on Custom Routes
-
-Want your custom route to support the same `Ctrl` / `⌥ Option` + click inline visual & AI editor as `/p/$id` and `/post/$id`? Render `<InteractivePageContent />` (for block-based documents) or `<InteractivePostContent />` (for markdown/article documents):
-
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import {
-  InteractivePageContent,
-  SiteShell,
-  cmsHead,
-  getDoc,
-} from '@tanstack/cms-core'
-
-export const Route = createFileRoute('/solutions/$slug')({
+export const Route = createFileRoute('/blog/$slug')({
   loader: async ({ params }) => {
-    const page = await getDoc({
-      data: { collection: 'page', id: params.slug },
+    const found = await getPublicDocument({
+      data: { slugOrId: params.slug, preferred: ['post'] },
     })
-    return { page }
+    if (!found) throw notFound()
+    return found
   },
-  head: ({ loaderData }) =>
-    cmsHead(loaderData?.page, { collection: 'page' }),
-  component: SolutionPage,
+  head: ({ loaderData, params }) =>
+    cmsHead(loaderData?.doc, {
+      collection: 'post',
+      canonicalUrl: `https://example.com/blog/${params.slug}`,
+      jsonLd: true,
+    }),
+  component: BlogPost,
 })
 
-function SolutionPage() {
-  const { page } = Route.useLoaderData()
-  if (!page) return <SiteShell><p>Not found</p></SiteShell>
-
+function BlogPost() {
+  const { doc } = Route.useLoaderData()
+  const blocks = Array.isArray(doc.blocks) ? (doc.blocks as Array<Block>) : []
   return (
     <SiteShell>
-      {/* Renders the page title, blocks, and Ctrl/Alt+click inline drawer for admins */}
-      <InteractivePageContent page={page} collection="page" />
+      <h1 className="mb-6 text-4xl font-bold">{String(doc.title ?? '')}</h1>
+      <BlocksView blocks={blocks} />
     </SiteShell>
   )
 }
 ```
 
-When an authenticated admin views `/solutions/$slug` and holds `Ctrl` or `⌥ Option`, every block and field highlights in place. Clicking opens the slide-over editor drawer with AI block rewriting, Gemini image generation, and direct save/propose actions.
+## Overriding or dropping package routes
 
-## 5. SEO & OpenGraph Metadata (`cmsHead`)
+Replace any built-in route with your own file, or leave it out, with `routes`. Keys are listed in [Routes & HTTP Endpoints](../api/routes-and-endpoints#route-table). A replacement path is relative to `src/routes` (or absolute), and the file must call `createFileRoute` with the same path:
 
-Use `cmsHead(doc, options)` inside any TanStack Router route's `head()` function to generate `<title>`, `<meta name="description">`, OpenGraph (`og:title`, `og:description`, `og:type`, `og: site_name`, `og:image`, `og:url`), Twitter Card (`twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`), canonical `<link rel="canonical">`, and automatic `noindex, nofollow` protection for unpublished drafts:
+```ts validate=type
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 
-```tsx
-import { createFileRoute } from '@tanstack/react-router'
-import { cmsHead, getDoc } from '@tanstack/cms-core'
-
-export const Route = createFileRoute('/blog/$slug')({
-  loader: async ({ params }) => ({
-    post: await getDoc({ data: { collection: 'post', id: params.slug } }),
-  }),
-  head: ({ loaderData, params }) =>
-    cmsHead(loaderData?.post, {
-      collection: 'post',
-      type: 'article',
-      canonicalUrl: `https://example.com/blog/${params.slug}`,
-    }),
+export const routeConfig = cmsVirtualRoutes({
+  routes: {
+    index: './home.tsx', // your own home page at '/'
+    post: './my-post.tsx', // must be createFileRoute('/post/$id')
+    agent: false, // no content agent page
+  },
 })
 ```
 
-`cmsHead` automatically inspects:
-- `collection.titleField` (or `doc.title`) and appends your `theme.name` (`"<Page Title> · <Site Name>"`)
-- `doc.excerpt`, `doc.description`, `doc.summary`, or the first block `subheading` for the meta description
-- `collection.imageField` (or `hero`, `image`, `coverImage`, `featuredImage`, or first block `image`) for `og:image` and `twitter:image` (`summary_large_image`)
-- `doc.published === false` to emit `<meta name="robots" content="noindex, nofollow">` unless `noIndexDrafts: false` is set
+To leave out a whole group, use `include`: `cmsVirtualRoutes({ include: { public: false } })` mounts only the admin and API routes, for example when your site has its own public routes.
 
-## 6. Layouts & Navigation (`SiteShell` and `DocsLayout`)
+## Moving the admin under a base path
 
-`@tanstack/cms-core` exports its layout shells so custom routes share the same header, theme CSS variables, auth persona switcher, and admin toolbar links as built-in routes:
+Mount the admin at `/admin/content`, `/admin/edit/…`, and so on by setting the same prefix in both places:
 
-- **`<SiteShell nav={navItems} actions={...}>`** — Renders the sticky site header (`theme.name`, `theme.tagline`, navigation links, auth `HeaderControl`, and `Content`/`Review`/`Agent` links for admins), injects `themeCss()`, and wraps children in a themed `<main>` container.
-- **`<DocsLayout pages={pages} activeId={page.id}>`** — Renders a 3-column documentation layout inside `SiteShell`: left sidebar ordered by `sidebarOrder` and `sidebarLabel`, center content column, and right-hand `"On this page"` table of contents extracted from block headings and markdown `##` / `###` headings.
+```ts
+// vite.config.ts
+cmsVirtualRoutes({ adminBasePath: '/admin' })
 
-## Next Steps
+// src/cms.config.ts
+defineCms({ collections, blockTypes, admin: { basePath: '/admin' } })
+```
 
-- [Blocks & Rendering](./blocks-and-rendering) - Create custom block types and custom React block components
-- [Theming & Layout Variants](./theming-and-variants) - Customize colors, typography, and layout variants
-- [On-Page Visual & AI Editor](../agents/on-page-editor) - Deep dive into `InteractivePageContent` and `InteractivePostContent`
+Package components build admin links with `adminPath('/content')`, which reads `admin.basePath` (and is typed from it when you register your config). `/robots.txt` disallows the prefix. Public and API routes do not move.
+
+## SEO: `cmsHead()` and `cmsJsonLd()`
+
+`cmsHead(doc, options)` returns `{ meta, links, scripts }` for a route's `head()`:
+
+- `<title>` as `"<title> · <site name>"`, from the collection's `titleField`.
+- `description`, from `excerpt`, `description`, `summary`, `subheading`, or the first block's `subheading`.
+- OpenGraph and Twitter tags, with the image from the collection's `imageField` (or `hero`, `image`, `coverImage`, `featuredImage`, `cover`, or the first block image). Root-relative images become absolute against `canonicalUrl`.
+- `<link rel="canonical">` and `og:url` from `canonicalUrl`.
+- `noindex, nofollow` for unpublished documents (disable with `noIndexDrafts: false`) and for `seo.noindex`.
+- A JSON-LD `<script>` with `jsonLd: true` (derived with `cmsJsonLd`) or `jsonLd: { … }` (used as-is).
+
+A document's `seo` group (from `seoField()`) overrides the title, description, image, and canonical URL. Options: `collection`, `siteName`, `title`, `description`, `image`, `canonicalUrl`, `type` (`'website' | 'article'`), `noIndexDrafts`, `jsonLd`.
+
+```ts validate=type
+import { cmsHead, cmsJsonLd } from '@tanstack/cms-core'
+
+const doc = { title: 'Launch day', excerpt: 'We shipped.', published: true }
+
+const head = cmsHead(doc, {
+  collection: 'post',
+  canonicalUrl: 'https://example.com/blog/launch-day',
+  jsonLd: true,
+})
+
+const structured = cmsJsonLd(doc, { type: 'NewsArticle', url: 'https://example.com/blog/launch-day' })
+```
+
+## Layout components
+
+`@tanstack/cms-ui-react` exports the shells the built-in routes use, so custom routes look the same:
+
+- **`SiteShell`** — header with the site name, tagline, page nav, the auth header control, and an "Admin" link for sessions with `content.read`; theme-aware `<main>` and footer. Props: `nav?: Array<{ id, label }>` (links to `/p/$id`), `children`.
+- **`DocsLayout`** — the docs variant's three columns: a sidebar grouped by the first slug segment and ordered by `sidebarOrder`, the content, and an "On this page" outline. Props: `pages: Array<DocPage>` (`{ id, title, slug, sidebarLabel, sidebarOrder, published }`), `currentId?`, `children`.
+
+## On-page editing in custom routes
+
+The built-in `/p/$id` and `/post/$id` routes let editors Ctrl/Option-click any field to edit it in place, with AI assistance. The same components are exported as experimental APIs:
+
+```tsx
+import {
+  SiteShell,
+  unstable_InteractivePageContent as InteractivePageContent,
+} from '@tanstack/cms-ui-react'
+
+function SolutionPage() {
+  const { id, doc } = Route.useLoaderData()
+  return (
+    <SiteShell>
+      <InteractivePageContent id={id} doc={doc} collection="page" />
+    </SiteShell>
+  )
+}
+```
+
+`unstable_InteractivePageContent` takes `{ id, doc, collection? }` (default `'page'`) and edits the document's `blocks` field; `unstable_InteractivePostContent` takes `{ id, doc }`. Editing requires `content.write`; changes from users without publish rights go to the review queue. The `unstable_` prefix means the props may change in a minor release. See [On-Page Visual & AI Editor](../agents/on-page-editor).
+
+## Next steps
+
+- [Blocks & Rendering](./blocks-and-rendering) — custom block components.
+- [Theming & Layout Variants](./theming-and-variants) — colors, fonts, and layout variants.
+- [Routes & HTTP Endpoints](../api/routes-and-endpoints) — every route key and API endpoint.

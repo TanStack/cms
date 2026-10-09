@@ -1,0 +1,23 @@
+import { defineConfig } from 'vitest/config'
+import packageJson from './package.json' with { type: 'json' }
+
+export default defineConfig({
+  test: {
+    name: packageJson.name,
+    dir: './',
+    watch: false,
+    environment: 'node',
+    include: ['tests/**/*.test.ts'],
+    coverage: {
+      provider: 'v8',
+      // Start server functions need a request context; the E2E suite covers them.
+      exclude: ['src/start.ts', 'src/images.ts'],
+      thresholds: {
+        statements: 88,
+        branches: 73,
+        functions: 90,
+        lines: 88,
+      },
+    },
+  },
+})

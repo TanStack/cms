@@ -2,7 +2,7 @@
 title: From Payload CMS
 id: from-payload
 order: 2
-description: "Migrate a Payload CMS v3 application to @tanstack/cms-core: compare architectural approaches, pros and cons, supported vs. unsupported features, and convert collections, blocks, and Lexical rich-text JSON."
+description: "Migrate a Payload CMS v3 application to TanStack CMS: architectural differences, the collection, field, access, and hook mapping, Lexical rich text to Markdown, loading content with tanstack-cms import, parity tests, and the remaining gaps."
 keywords:
   - tanstack cms
   - payload cms migration
@@ -12,235 +12,249 @@ keywords:
   - payload vs tanstack cms
 ---
 
-This guide ports a **Payload CMS v3** project onto `@tanstack/cms-core`.
+This guide ports a **Payload CMS v3** project onto TanStack CMS (`@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`).
 
-- **Claude Code skill**: [`.claude/skills/payload-to-tanstack-cms/SKILL.md`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/payload-to-tanstack-cms/SKILL.md)
-- **Worked example**: `examples/payload-before` (`:3010`) → `examples/payload-after` (`:3011`)
+- **Agent skill**: [`.claude/skills/payload-to-tanstack-cms/SKILL.md`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/payload-to-tanstack-cms/SKILL.md)
+- **Worked example**: [`examples/payload-before`](https://github.com/TanStack/tanstack-cms/blob/main/examples/payload-before) (`:3010`) → [`examples/payload-after`](https://github.com/TanStack/tanstack-cms/blob/main/examples/payload-after) (`:3011`), with its [`MIGRATION.md`](https://github.com/TanStack/tanstack-cms/blob/main/examples/payload-after/MIGRATION.md) and parity test `src/migration.test.ts`
 
-## Architectural Differences: Payload v3 vs. TanStack CMS
+## Architectural Differences
 
-Payload v3 and TanStack CMS are both **code-first TypeScript CMSs**, which makes Payload uniquely migratable. However, they take fundamentally different architectural approaches to routing, storage, rich text, visual editing, and AI governance:
+Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema in config, so most of a Payload config maps field-for-field. The differences are in where things run and how content is stored:
 
-| Architectural Layer | Payload CMS (v3) | TanStack CMS (`@tanstack/cms-core`) |
+| Layer | Payload CMS (v3) | TanStack CMS |
 |---|---|---|
-| **Framework & Routing** | Tightly coupled to **Next.js App Router**; installs route files directly into your app (`src/app/(payload)/...`) | Built on **TanStack Start + TanStack Router**; routes live inside `@tanstack/cms-core` and are mounted via `routesDirectory` with zero route files copied into your repo |
-| **Database & Persistence** | External database adapter (`@payloadcms/db-postgres`, `db-mongodb`, `db-sqlite` via Drizzle) plus schema migration files | Built-in **`node:sqlite` (`DatabaseSync` in WAL mode)** at `<dataDir>/cms.db` with zero native C++ build dependencies and automatic seed/JSON import |
-| **Schema Model** | Imperative collection/global config objects (`payload.config.ts`) + CLI codegen (`payload generate:types`) | Single declarative `defineCms({ collections, blockTypes })` that derives runtime Zod schemas, admin forms, public block renderers, and AI/MCP tool schemas simultaneously |
-| **Rich-Text Representation** | Deeply nested **Lexical** JSON editor-state AST (`root → children → text bitmasks`) | **GitHub-Flavored Markdown** (with GFM tables and callout alerts) for prose + flat, typed `blocks` arrays (`hero`, `richText`, `callout`, `code`, `image`, `columns`, `embed`, `cta`) |
-| **Media Pipeline** | Dedicated `media` upload collection with relational foreign keys (`relationTo: 'media'`) | Direct URL-valued `'image'` fields backed by `/api/media/$name` (local `.data/uploads` storage + built-in Gemini AI image generation/editing) |
-| **Visual Editing UX** | Split-screen iframe **Live Preview** alongside traditional `/admin` forms | **Direct on-page visual + AI editing**: hold `Ctrl` / `⌥` and click any rendered block or field on `/p/$id` or `/post/$id` to edit inline or prompt AI in place |
-| **AI & Agent Architecture** | Community plugins or custom endpoints; no unified agent tool bus | **Single `opSchemas` registry** exposed to the in-app `/agent`, HTTP MCP server (`/api/mcp`), and in-page browser WebMCP (`WebMcpBadge`) |
-| **Governance & Approval** | Drafts/versions per collection; multi-step approval workflows gated behind Enterprise licensing | **Store-level review queue (`/review`)**: every agent tool write stages a `Pending` diff that cannot touch `documents` until a human approves it |
+| **Framework & routing** | Next.js App Router; admin route files live in your app (`src/app/(payload)/...`) | TanStack Start; the admin, public, and API routes come from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()`, and you can replace or drop any of them |
+| **Database** | Adapters for Postgres, MongoDB, or SQLite (Drizzle) plus migration files | A `StorageAdapter`: `sqliteStorage()` (`node:sqlite`) by default, `libsqlStorage()` for Turso/libSQL; versioned migrations run automatically |
+| **Schema** | Collection and global config objects + `payload generate:types` | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools; types flow through the `Register` interface |
+| **Rich text** | Lexical JSON editor state | GitHub-Flavored Markdown in `markdown`/`richtext` fields, plus typed `blocks` |
+| **Media** | An `upload` collection referenced by id | A media library (local or `s3Media()`) and URL-valued `image` fields (`/api/media/<id>`) with responsive transforms |
+| **Access** | Access functions per collection and field, which may return `Where` queries | Role permissions (`viewer`, `author`, `editor`, `admin`, or custom) narrowed by per-collection and per-field rules that return booleans |
+| **Editorial workflow** | Versions and drafts per collection | Built-in drafts, revisions, scheduling, and a review queue (`/review`) for authors and every agent write |
+| **API** | REST, GraphQL, and the Local API | Versioned REST (`/api/cms/v1`, OpenAPI 3.1), a typed client (`@tanstack/cms-client`), MCP (`/api/mcp`), and server functions in `@tanstack/cms-core/server` |
 
-## Pros & Cons of Migrating from Payload CMS
+## Pros & Cons of Migrating
 
 ### Pros
 
-- **Escape Next.js lock-in and heavy build pipelines**: Move from Next.js App Router + Drizzle/Postgres adapter plumbing to a fast Vite + TanStack Start stack with zero-dependency `node:sqlite` WAL storage.
-- **Zero-boilerplate route upgrades**: Because routes are served from `node_modules/@tanstack/cms-core/src/routes`, your app only maintains `src/cms.config.ts` and `src/seed-data.ts`. Upgrading `@tanstack/cms-core` upgrades the admin UI, editor, and API endpoints automatically.
-- **Marketer-friendly on-page editing + AI**: Replace form-heavy admin editing with `Ctrl`/`⌥`+click inline and AI editing directly on the live rendered page, plus built-in Nano Banana (Gemini) image generation and editing.
-- **Human-in-the-loop AI governance included**: Get a unified review queue (`/review`), numbered revision history (`revisions` table), scheduled publishing (`publishAt`), and MCP/WebMCP endpoints out of the box without enterprise license gates.
-- **Human- and LLM-readable content**: Converting Lexical JSON ASTs into GitHub-Flavored Markdown and typed blocks makes your content dramatically easier for both humans and AI agents to read, diff, and update.
+- **No Next.js coupling.** The CMS runs inside a Vite + TanStack Start app, and upgrading the packages upgrades the admin, editor, and API.
+- **Familiar schema.** Field types, `required`, `unique`, `index`, `defaultValue`, `validate`, field access, collection access, and hooks all have direct equivalents.
+- **Editorial workflow included.** Drafts, revisions, scheduled publishing, a review queue, redirects, a sitemap, and webhooks ship in the core.
+- **Readable content.** Lexical JSON becomes Markdown and typed blocks that people and agents can read and diff.
 
 ### Cons & Tradeoffs
 
-- **Complex relational graph queries**: Payload's Local API supports deep relational joins (`depth`, `where` clauses across polymorphic collections) backed by Postgres or MongoDB. TanStack CMS is optimized for document/collection lookup, single or multi-document `relation` IDs, and fast SQLite reads rather than arbitrary SQL/NoSQL graph queries.
-- **Granular field-level access control & lifecycle hooks**: Payload allows per-field `access` functions and dozens of collection lifecycle hooks (`beforeValidate`, `beforeChange`, `afterRead`, etc.). In TanStack CMS, authorization is handled at the route/operation boundary (`defineCms({ auth })` + `requireAdmin` / `requireAuthenticated`), and custom side effects belong in TanStack Start server functions.
-- **Deeply nested layout primitives**: Payload allows arbitrary nesting of `tabs`, `group`, `row`, `collapsible`, and recursive `blocks`. TanStack CMS intentionally keeps collection fields and `blockTypes` flat so every block can be edited inline on the page and generated reliably by AI structured outputs.
+- **No GraphQL and no deep `depth` joins.** Relations are ids resolved one level with `populate: true` / `populateRelations`.
+- **Field-level localization.** TanStack CMS localizes whole documents (`locale`, `translationOf`), not individual fields.
+- **Access rules return booleans.** Payload access functions that return `Where` queries need rewriting, and rules can only narrow a role's permissions.
+- **Custom admin components don't carry over.** The admin renders from field types; Payload React field and view overrides need rebuilding or dropping.
+- **Fewer databases.** Postgres and MongoDB adapters have no built-in equivalent.
 
-## What Is Supported vs. What Is Not Supported
-
-### Supported (Automatic via Skill & Converter)
-
-- **Collections (`pages`, `posts`, custom collections)**: Mapped to `@tanstack/cms-core` collections (`page`, `post`, or custom collection keys) with `admin.useAsTitle` mapped to `titleField`.
-- **13 Core Field Types**:
-  - `text`, `email`, `slug` → `'text'`
-  - `textarea`, `code` → `'textarea'` or `'markdown'`
-  - `richText` → `'markdown'` (flat GFM) or `'blocks'`
-  - `number` → `'number'`
-  - `checkbox` → `'boolean'`
-  - `upload` (`relationTo: 'media'`) → `'image'` (stores resolved `.url` string)
-  - `select` (single) → `'select'` with `options`
-  - `select` (`hasMany: true`) → `'multiselect'` with `options`
-  - `relationship` → `'relation'` (single target ID or `many: true` array of IDs, with `populateRelations`)
-  - `date` → `'date'` or `'datetime'`
-  - `json` → `'json'`
-  - `blocks` → `'blocks'`
-- **8 Built-In Block Types**: `hero`, `richText`, `image`, `cta`, `callout` (mapped from Payload `banner` / `callout` blocks), `code`, `columns`, and `embed`.
-- **Lexical Rich Text → GFM & Blocks (`lexical-to-markdown.mjs`)**:
-  - **Prose (`lexicalToMarkdown`)**: Headings (`h1`–`h6`), paragraphs, blockquotes, horizontal rules, ordered/unordered nested lists, inline formatting bitmasks (`bold`, `italic`, `strikethrough`, `code`), links/autolinks, inline uploads/images, **GFM tables** (`table` → `tablerow` → `tablecell`), and **GitHub callout alerts** (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, `> [!CAUTION]`).
-  - **Structured Blocks (`lexicalToBlocks`)**: Splits Lexical ASTs containing embedded `code`, `upload`, `banner`/`callout`, `columns`, or `cta` nodes into an ordered array of typed `@tanstack/cms-core` blocks without flattening them to plain text.
-- **System Metadata**: Draft/publish status (`_status` / `published`), document revisions (`list_revisions`, `restore_revision`), scheduled publishing (`publishAt` / `schedule_document`), and multi-locale document variants (`locale`, `translationOf`, `list_translations`).
-
-### Partially Supported (Requires Configuration or Manual Adaptation)
-
-- **Uploaded Media Bytes**: The converter automatically extracts resolved `.url` strings from Payload's REST API (`depth=2`). To decommission the old Payload server, copy uploaded files from Payload's static directory into `<dataDir>/uploads` and rewrite URLs to `/api/media/<filename>`.
-- **Authentication (`users` collection)**: Payload's built-in `users` collection does not migrate credentials automatically; wire `defineCms({ auth })` to Better Auth, Clerk, Auth.js, or `createMockAuth()`.
-- **Collection Hooks (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`)**: `@tanstack/cms-core` supports `collection.hooks` (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`), though Payload-specific hook arguments (`req.payload`) should be adapted to `@tanstack/cms-core/server` helpers.
-- **Payload Globals (`globals: [...]`)**: Can be mapped to `defineCms({ theme })` for branding or a singleton collection (`isSingleton: true`, read via `readSingleton()`).
-- **UI-Only Layout Wrappers (`tabs`, `row`, `collapsible`, `ui`)**: Presentational admin wrappers have no equivalent in `@tanstack/cms-core` and are flattened into top-level collection or block fields.
-- **Polymorphic Relationships (`relationTo: ['pages', 'posts']`)**: `@tanstack/cms-core`'s `'relation'` field targets a single `collection` name; polymorphic relations should be split into per-collection relation fields or stored as URL/slug `'text'` fields.
-- **Custom Third-Party Lexical Plugins**: Unrecognized custom Lexical node types degrade gracefully to their inner text content and are listed in `MIGRATION.md`.
-
-## Quick Reference: Payload → TanStack CMS Mapping
+## The 1.0 Mapping
 
 ### Collections
 
-| Payload (`payload.config.ts`) | TanStack CMS (`cms.config.ts`) | Notes |
+| Payload | TanStack CMS | Notes |
 |---|---|---|
-| `pages` collection | `page` collection | `admin.useAsTitle: 'title'` → `titleField: 'title'` |
-| `posts` collection | `post` collection | Flat Markdown `body` or `blocks` |
-| `media` upload collection | `'image'` field type + `/api/media/$name` | No separate collection needed; images are URL-valued fields |
-| `users` auth collection | `defineCms({ auth })` | Plug in Better Auth, Clerk, or `createMockAuth()` |
+| `slug` | collection key + `name` | Singular `page`/`post` match the built-in `/p/$id` and `/post/$id` routes |
+| `admin.useAsTitle` | `titleField` | |
+| `admin.defaultColumns` | `admin.columns` | Scalar fields after the title column |
+| `defaultSort: '-field'` | `admin.defaultSort: { field, dir: 'desc' }` | |
+| `access.{read,create,update,delete}` | `access.{read,create,update,delete}` (+ `publish`, `write`) | Role arrays or `({ session, doc }) => boolean` |
+| `hooks.*` | `hooks.*` | `beforeValidate`, `beforeChange`, `afterChange`, `afterRead`, `beforeDelete`, `afterDelete` |
+| `versions.drafts` | Built in | Saving a published doc stores a draft; `_status` → `published` |
+| `schedulePublish` | `publishAt` / `unpublishAt` | System fields on every document |
+| `upload: true` collection | Media library + `image` fields | Not a content collection |
+| `auth: true` collection | `defineCms({ auth: { getUser } })` + roles | Users live in your identity provider |
+| globals | `isSingleton: true` collection (`readSingleton()`) or `theme` | |
+| (public URL) | `path: (doc, id) => string` | Feeds the sitemap and "View" links |
+| `plugin-seo` / `plugin-redirects` / `plugin-search` | `seoField()` / `redirectsCollection()` / built-in full-text search | |
+| `storage-s3` / `db-sqlite` | `s3Media()` / `sqliteStorage()` or `libsqlStorage()` | |
 
 ### Field Types
 
-| Payload Field Type | Core `FieldType` | Notes |
+| Payload field | Core `type` | Notes |
 |---|---|---|
-| `text` | `'text'` | Direct 1:1 mapping |
-| `textarea` | `'textarea'` | Direct 1:1 mapping |
-| `number` | `'number'` | Direct 1:1 mapping |
-| `checkbox` | `'boolean'` | Direct 1:1 mapping |
-| `upload` (`relationTo: 'media'`) | `'image'` | Stores resolved media `.url` string (`''` if unresolved) |
-| `select` (`hasMany: false`) | `'select'` | Preserves allowed `options` |
-| `select` (`hasMany: true`) | `'multiselect'` | Preserves allowed `options` as string array |
-| `relationship` | `'relation'` | Sets `collection` and optional `many: true` |
-| `date` | `'date'` / `'datetime'` | ISO date or datetime string |
-| `richText` (Lexical), flat | `'textarea'` | Converted from Lexical JSON to GFM Markdown via `lexicalToMarkdown` |
-| `richText` (Lexical), in a block | `'blocks'` | Converted via `lexicalToBlocks` or into a `richText` block's `markdown` |
-| `blocks` | `'blocks'` | Each Payload `blockType` maps to a core `_type` |
-| `array`, `group`, `tabs`, `row` | Flattened / Gap | Unwrapped to fields or flagged in `MIGRATION.md` |
+| `text`, `textarea`, `email`, `number`, `checkbox` | `text`, `textarea`, `email`, `number`, `boolean` | |
+| `select`, `radio` | `select` with `options` | |
+| `select` with `hasMany` | `multiselect` | |
+| `date` | `datetime` or `date` | |
+| `json`, `code` | `json`, `textarea` | |
+| `point` | `json` or a `group` of numbers | No geo queries |
+| `upload` | `image` | Stores the media URL |
+| `relationship` | `relation` (`collection`, `many`) | Stores ids |
+| polymorphic `relationship` | Split per target, or `json` | Gap |
+| `richText` (flat) | `richtext` or `markdown` | Lexical → Markdown |
+| `richText` (in a block) | `richText` block, `markdown` field | |
+| `blocks` | `blocks` | One `defineBlock` per `blockType` |
+| `group`, `array` | `group`, `array` | `minRows`/`maxRows` → `min`/`max` |
+| `tabs`, `row`, `collapsible` | Flatten (named tabs → `group`) | Layout only |
+| `join`, `ui` | — | `join` becomes a `queryDocuments({ where })` call |
+
+Field options carry over by name: `required`, `unique`, `index`, `defaultValue`, `admin.description` → `description`, length and row limits → `min`/`max`, `validate` → `validate(value, { doc, id, collection })` (or a Standard Schema), field `access.read` → `access.read`, and field `access.create`/`update` → `access.write`.
+
+### Access & Hooks
+
+- `({ req: { user } }) => Boolean(user)` becomes `({ session }) => session.isAuthenticated`; a role check becomes a role array such as `['editor', 'admin']`.
+- Published documents are always publicly readable, so Payload's common `read: () => true` needs no rule. `access.read` governs drafts and admin reads.
+- Public writes (form submissions) belong in an app server function that calls `commitDocument` from `@tanstack/cms-core/server`.
+- Hook arguments change from `{ data, originalDoc, req, operation }` to `{ doc, id, operation, actor }`. Return the transformed doc from `before*` hooks and throw to abort. Replace `req.payload.find()` with `queryDocuments()` or `readDocument()`. Fan-out hooks (cache purges, search sync) often become `defineCms({ webhooks })`.
 
 ### Blocks (`pages.layout` → `page.blocks`)
 
-| Payload Block (`blockType`) | Core Block (`_type`) | Field Mapping |
+| Payload block | Core block | Fields |
 |---|---|---|
-| `hero` | `hero` | `heading`, `subheading`, `image` (upload → URL) |
+| `hero` | `hero` | `heading` (required), `subheading`, `image` |
 | `richText` | `richText` | Lexical `content` → `markdown` |
-| `image` / `mediaBlock` | `image` | `image` (upload → URL), `caption` |
+| `image` / `mediaBlock` | `image` | `image`, `caption` |
 | `cta` | `cta` | `heading`, `label`, `href` |
-| `banner` / `callout` | `callout` | `tone` (`note` / `tip` / `warning` / `caution`), `title`, `markdown` |
+| `banner` / `callout` | `callout` | `tone`, `title`, `markdown` |
 | `code` | `code` | `language`, `filename`, `code` |
-| `columns` | `columns` | `left` (Markdown), `right` (Markdown) |
 
-## 1. Map the Schema (`src/cms.config.ts`)
+The renderer in `@tanstack/cms-ui-react` has components for `hero`, `richText`, `image`, `cta`, `callout`, `code`, `columns`, and `embed`. Other block types render with a generic field renderer, or with the `component` you pass to `defineBlock`.
 
-### Before (`payload.config.ts` in Payload v3)
+## 1. Map the Schema
+
+### Before (`payload-before/src/collections/Pages.ts`)
 
 ```typescript ignore
-import { buildConfig } from 'payload'
-import { lexicalEditor } from '@payloadcms/richtext-lexical'
+import type { CollectionConfig } from 'payload'
 
-export default buildConfig({
-  editor: lexicalEditor(),
-  collections: [
+export const Pages: CollectionConfig = {
+  slug: 'pages',
+  admin: {
+    useAsTitle: 'title',
+    defaultColumns: ['title', 'slug', 'published', 'updatedAt'],
+  },
+  access: { read: () => true },
+  fields: [
+    { name: 'title', type: 'text', required: true },
     {
-      slug: 'pages',
-      admin: { useAsTitle: 'title' },
-      fields: [
-        { name: 'title', type: 'text', required: true },
-        { name: 'slug', type: 'text', required: true },
-        {
-          name: 'layout',
-          type: 'blocks',
-          blocks: [
-            {
-              slug: 'hero',
-              fields: [
-                { name: 'heading', type: 'text' },
-                { name: 'subheading', type: 'text' },
-                { name: 'image', type: 'upload', relationTo: 'media' },
-              ],
-            },
-            {
-              slug: 'richText',
-              fields: [{ name: 'content', type: 'richText' }],
-            },
-          ],
-        },
-        { name: 'published', type: 'checkbox', defaultValue: false },
-      ],
+      name: 'slug',
+      type: 'text',
+      required: true,
+      unique: true,
+      admin: { description: 'URL-safe path, e.g. /about' },
     },
+    { name: 'hero', type: 'upload', relationTo: 'media' },
+    { name: 'layout', type: 'blocks', blocks: [Hero, RichText, ImageBlock, CallToAction] },
+    { name: 'published', type: 'checkbox', defaultValue: false },
   ],
-})
+}
 ```
 
-### After (`src/cms.config.ts` in TanStack CMS)
+### After (`src/cms.config.ts`)
 
-```typescript
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
-import { seedDocuments } from './seed-data'
+```typescript validate=type
+import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
+  admin: { basePath: '/admin' },
   collections: {
-    page: {
+    page: defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
+      path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
+      admin: { columns: ['slug', 'published'] },
       fields: [
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'slug', label: 'Slug', type: 'text' },
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        {
+          name: 'slug',
+          label: 'Slug',
+          type: 'text',
+          required: true,
+          unique: true,
+          description: 'URL-safe path, e.g. /about',
+        },
         { name: 'hero', label: 'Featured image', type: 'image' },
         { name: 'blocks', label: 'Content', type: 'blocks' },
-        { name: 'published', label: 'Published', type: 'boolean' },
+        { name: 'published', label: 'Published', type: 'boolean', defaultValue: false },
       ],
-    },
-    post: {
+    }),
+    post: defineCollection({
       name: 'post',
       label: 'Blog posts',
       titleField: 'title',
+      path: (_doc, id) => `/post/${id}`,
+      admin: { columns: ['author', 'published'] },
       fields: [
-        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'author', label: 'Author', type: 'text' },
         { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-        { name: 'body', label: 'Body', type: 'textarea' },
-        { name: 'published', label: 'Published', type: 'boolean' },
+        { name: 'body', label: 'Body', type: 'richtext' },
+        { name: 'published', label: 'Published', type: 'boolean', defaultValue: false },
       ],
-    },
+    }),
   },
   blockTypes: [
-    {
+    defineBlock({
       type: 'hero',
       label: 'Hero',
       fields: [
-        { name: 'heading', label: 'Heading', type: 'text' },
+        { name: 'heading', label: 'Heading', type: 'text', required: true },
         { name: 'subheading', label: 'Subheading', type: 'text' },
         { name: 'image', label: 'Background image', type: 'image' },
       ],
-    },
-    {
+    }),
+    defineBlock({
       type: 'richText',
       label: 'Rich text',
-      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
-    },
+      fields: [
+        { name: 'markdown', label: 'Text (markdown)', type: 'markdown', required: true },
+      ],
+    }),
   ],
-  seed: { documents: seedDocuments },
-  auth: createMockAuth(),
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
 ```
 
-## 2. Convert Lexical Rich Text & Migrate Data
+Mount the routes in `vite.config.ts` with `tanstackCms()` from `@tanstack/cms-ui-react/vite` and `cmsVirtualRoutes({ adminBasePath: '/admin' })` from `@tanstack/cms-ui-react/virtual-routes`, so the admin stays at Payload's `/admin` URL.
 
-Payload v3 stores rich text as a **Lexical** JSON AST (`{ root: { children: [...] } }`).
+## 2. Convert Lexical and Load the Content
 
-The skill's converter (`scripts/lexical-to-markdown.mjs`) exports both `lexicalToMarkdown(state)` and `lexicalToBlocks(state)`:
+The skill's `scripts/lexical-to-markdown.mjs` exports `lexicalToMarkdown(state)` and `lexicalToBlocks(state)`:
 
-- **Block nodes**: `paragraph`, `heading` (`h1`–`h6` → `#`–`######`), `quote` (`>`), `horizontalrule` (`---`), `list` (`bullet` / `number`, including nested lists) + `listitem`, `table` (`tablerow` / `tablecell` → GFM pipe tables), `code` (fenced code blocks with language), `upload` (Markdown images or `'image'` blocks), and custom `block` nodes (`banner`/`callout`, `columns`, `cta`).
-- **Inline nodes**: `text` with Lexical's format bitmask (`1` bold → `**`, `2` italic → `*`, `4` strikethrough → `~~`, `16` code → `` ` ``), `linebreak`, and `link` / `autolink` (`[text](url)`).
-- **Unknown nodes**: Degrade gracefully to their inner text content rather than dropping text.
+- **Block nodes**: `paragraph`, `heading`, `quote`, `horizontalrule`, `list`/`listitem` (nested), `table` (GFM), `code` (fenced), `upload` (Markdown image or `image` block), and Payload block nodes (`banner`/`callout`, `code`, `mediaBlock`, `columns`, `cta`).
+- **Inline nodes**: text format bitmasks (bold, italic, strikethrough, code), `linebreak`, `link`, and `autolink`.
+- **Unknown nodes** degrade to their text and should be listed in the gap report.
 
-With the source Payload instance running (e.g., on `http://localhost:3010`), run the data migrator:
+With the Payload app running, copy the skill's `scripts/migrate-data.mjs` (edit its `CONFIG` block to match your collections), generate a CMS export, and import it:
 
 ```bash
-pnpm --filter payload-after migrate:data
-# runs: node scripts/migrate-from-payload.mjs http://localhost:3010
+node scripts/migrate-data.mjs http://localhost:3010 --export cms-export.json
+npx tanstack-cms import cms-export.json
 ```
 
-The script fetches `/api/<collection>?limit=100&depth=2`, converts Lexical fields and blocks, and writes `src/seed-data.ts`.
+`tanstack-cms import` writes the documents into the configured storage with a revision each, and keeps the content out of the client bundle. `--mode skip-existing` only adds missing documents; `--mode replace --yes` makes re-runs exact. Imports are a restore path and skip hooks and validation, so run the parity test (below) first.
+
+The migrator also writes `src/seed-data.ts`. Passing it as `defineCms({ seed: { documents: seedDocuments } })` loads it when the store is empty (or on `tanstack-cms seed --force`). That's how the worked example ships, so it runs with no setup, but the seed is part of `cms.config.ts`, which the router also loads in the browser — use import for real sites.
+
+## 3. Verify
+
+1. `pnpm --filter payload-after test:types` and `pnpm --filter payload-after build`.
+2. `pnpm --filter payload-after test:lib` runs `src/migration.test.ts`. With a temp `dataDir`, it checks that every migrated document passes `schemaFor(collection)`, that the counts match the source (2 pages and 2 posts, 1 of each published, from `payload-before/src/seed.ts`), that titles, slugs, and Lexical-converted bodies survived, and that `seedContent()` and `importContent()` load documents the engine can query.
+3. Live: compare `total` from `POST /api/cms/v1/ops/listDocumentSummaries` (`{"collection":"post","status":"all"}`) with Payload's REST `totalDocs`, then open `/admin/content`, `/p/<id>`, and `/sitemap.xml`.
+
+## Remaining Gaps
+
+- **Users and passwords**: identity moves to `auth.getUser`; password hashes and Payload API keys don't migrate. Mint new API keys in the admin Settings page.
+- **Media bytes**: uploads migrate as Payload URLs until the files are uploaded into the media library and references rewritten to `/api/media/<id>`.
+- **Field-level localization**: no per-field `localized`; use document translations.
+- **Polymorphic relationships, `join` fields, and nested blocks inside blocks**: split, replace with queries, or flatten.
+- **`Where`-returning access functions**: rewrite as boolean rules.
+- **Unported hooks and endpoints**: `beforeOperation`, `afterOperation`, `afterError`, auth hooks, and custom `endpoints` (re-home as TanStack Start server routes).
+- **GraphQL consumers**: move to the REST API or `@tanstack/cms-client`.
+- **Custom admin components** and **custom Lexical nodes** beyond the converter's set.
+- **Postgres/MongoDB**: no built-in adapter; use SQLite, libSQL/Turso, or a custom `StorageAdapter`.
 
 ## Next Steps
 
-- [From Astro Starlight](./from-astro-starlight) - File-based Markdown/MDX docs migration
-- [From EmDash](./from-emdash) - Portable Text + `seed.json` migration
-- [From WordPress](./from-wordpress) - WXR XML + Gutenberg/HTML migration
-- [From Sanity](./from-sanity) - Portable Text + Sanity dataset migration
+- [Migration overview](./overview)
+- [Collections and fields](../schema/collections-and-fields)
+- [Authentication](../architecture/authentication)
+- [Production deployment](../deployment/production)

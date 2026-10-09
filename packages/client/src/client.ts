@@ -3,26 +3,39 @@
  *
  * Zero runtime dependencies: just `fetch`. This is the shared foundation
  * every UI framework builds on (`@tanstack/cms-ui-react` uses server
- * functions in-process, but `@tanstack/cms-ui-vue` — or a mobile app, or a
- * script — uses this over HTTP).
+ * functions in-process, but other frameworks, mobile apps, and scripts use
+ * this over HTTP).
  *
  * ```ts
  * import { createCmsClient } from '@tanstack/cms-client'
  *
- * const cms = createCmsClient({ baseUrl: 'https://cms.example.com/api' })
- * const { result } = await cms.op('listPublicDocs', {})
+ * const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
+ * const { items } = await cms.collection('post').published({ limit: 10 })
+ * const raw = await cms.op('listPublishedDocuments', { collection: 'post' })
  * ```
+ *
+ * Document types come from the `Register` augmentation of
+ * `@tanstack/cms-core` (`interface Register { cms: typeof cms }`).
  */
 import type { CmsOpName, OpInput, OpOutput } from '@tanstack/cms-api'
+import type {
+  CmsErrorCode,
+  RegisteredCollectionName,
+  RegisteredDoc,
+} from '@tanstack/cms-core'
+
+/** Path of the versioned HTTP API this client speaks. */
+export const CMS_API_PATH = '/api/cms/v1'
 
 export interface CmsClientOptions {
-  /** Base URL of the mounted API handler, e.g. `https://cms.example.com/api`. */
+  /** Origin (plus any mount prefix) of the API handler, e.g. `https://cms.example.com`. */
   baseUrl: string
   /** fetch implementation (defaults to global fetch). */
   fetch?: typeof fetch
   /**
-   * Return an `Authorization` header value for the request, or undefined for
-   * anonymous calls. Called per request so tokens can rotate.
+   * Return an `Authorization` header value for the request (e.g.
+   * `Bearer tscms_…` for an API key), or undefined for anonymous calls. Called
+   * per request so tokens can rotate.
    */
   getAuthHeader?: () => string | undefined | Promise<string | undefined>
 }
@@ -31,21 +44,65 @@ export interface CmsApiResponse<T> {
   result: T
 }
 
+/** A failed API call: the server's error `code`, `message`, and `details`. */
 export class CmsApiError extends Error {
-  status: number
-  constructor(message: string, status: number) {
+  readonly status: number
+  readonly code: CmsErrorCode
+  readonly details?: unknown
+  constructor(
+    message: string,
+    status: number,
+    code: CmsErrorCode = 'INTERNAL',
+    details?: unknown,
+  ) {
     super(message)
     this.name = 'CmsApiError'
     this.status = status
+    this.code = code
+    this.details = details
   }
+}
+
+type Without<T, K extends PropertyKey> = Omit<T, K & keyof T>
+
+/** Typed helpers for one collection (document types from `Register`). */
+export interface CmsCollectionClient<TDoc> {
+  /** Published documents (drafts too for CMS readers). */
+  published: (
+    options?: Without<OpInput<'listPublishedDocuments'>, 'collection'>,
+  ) => Promise<{ items: Array<{ id: string; doc: TDoc }>; total: number }>
+  /** Admin listing with search, status, and locale filters. */
+  list: (
+    options?: Without<OpInput<'listDocumentSummaries'>, 'collection'>,
+  ) => Promise<OpOutput<'listDocumentSummaries'>>
+  /** One document for editing, with any pending draft overlaid. */
+  get: (id: string) => Promise<TDoc | null>
+  /**
+   * Save a document. For a published one, changes are a draft until
+   * `publish: true`; without publish rights they go to the review queue.
+   */
+  save: (
+    id: string,
+    doc: Partial<TDoc>,
+    options?: { expectedRevision?: number; publish?: boolean },
+  ) => Promise<OpOutput<'saveDoc'>>
+  create: (id: string, doc?: Partial<TDoc>) => Promise<OpOutput<'createDoc'>>
+  delete: (
+    id: string,
+    options?: { force?: boolean },
+  ) => Promise<OpOutput<'deleteDoc'>>
+  discardDraft: (id: string) => Promise<OpOutput<'discardDraft'>>
 }
 
 export interface CmsClient {
   /**
-   * Call a CMS operation by name. POSTs a JSON body to `/api/ops/:name`.
-   * Fully typed per operation.
+   * Call a CMS operation by name. POSTs a JSON body to
+   * `/api/cms/v1/ops/:name`. Fully typed per operation.
    */
   op: <N extends CmsOpName>(name: N, input: OpInput<N>) => Promise<OpOutput<N>>
+  collection: <C extends RegisteredCollectionName>(
+    name: C,
+  ) => CmsCollectionClient<RegisteredDoc<C>>
   /** Raw fetch against the API base (for media URLs etc.). */
   fetch: (path: string, init?: RequestInit) => Promise<Response>
 }
@@ -61,25 +118,62 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     return doFetch(`${baseUrl}${path}`, { ...init, headers })
   }
 
-  return {
-    fetch: authedFetch,
-
-    async op(name, input) {
-      // POST with a JSON body works for every operation; the handler also
-      // accepts GET with query params for GET-method operations.
-      const res = await authedFetch(`/api/ops/${name}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input ?? {}),
-      })
-      const body = (await res.json().catch(() => ({}))) as {
-        result?: unknown
-        error?: string
-      }
-      if (!res.ok) {
-        throw new CmsApiError(body.error ?? `Request failed`, res.status)
-      }
-      return body.result as never
-    },
+  async function op<N extends CmsOpName>(
+    name: N,
+    input: OpInput<N>,
+  ): Promise<OpOutput<N>> {
+    const res = await authedFetch(`${CMS_API_PATH}/ops/${name}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input ?? {}),
+    })
+    const body = (await res.json().catch(() => ({}))) as {
+      result?: unknown
+      error?: { code?: CmsErrorCode; message?: string; details?: unknown }
+    }
+    if (!res.ok) {
+      throw new CmsApiError(
+        body.error?.message ?? `Request failed (${res.status})`,
+        res.status,
+        body.error?.code,
+        body.error?.details,
+      )
+    }
+    return body.result as OpOutput<N>
   }
+
+  function collection<C extends RegisteredCollectionName>(
+    name: C,
+  ): CmsCollectionClient<RegisteredDoc<C>> {
+    type TDoc = RegisteredDoc<C>
+    return {
+      published: async (opts) =>
+        (await op('listPublishedDocuments', {
+          ...opts,
+          collection: name,
+        })) as { items: Array<{ id: string; doc: TDoc }>; total: number },
+      list: (opts) =>
+        op('listDocumentSummaries', { ...opts, collection: name }),
+      get: async (id) =>
+        ((await op('getDocument', { collection: name, id })).doc ??
+          null) as TDoc | null,
+      save: (id, doc, opts) =>
+        op('saveDoc', {
+          collection: name,
+          id,
+          doc: doc as Record<string, unknown>,
+          ...opts,
+        }),
+      create: (id, doc) =>
+        op('createDoc', {
+          collection: name,
+          id,
+          doc: doc as Record<string, unknown> | undefined,
+        }),
+      delete: (id, opts) => op('deleteDoc', { collection: name, id, ...opts }),
+      discardDraft: (id) => op('discardDraft', { collection: name, id }),
+    }
+  }
+
+  return { fetch: authedFetch, op, collection }
 }

@@ -7,20 +7,30 @@
  *
  *   node scripts/migrate-data.mjs            # defaults to http://localhost:3010
  *   node scripts/migrate-data.mjs http://localhost:3010
+ *   node scripts/migrate-data.mjs http://localhost:3010 --export cms-export.json
  *
  * It fetches each source collection, maps fields (converting Lexical rich text
  * to markdown and upload relations to media URLs), and writes the TanStack CMS
- * core store shape to OUT as a committed seed (src/seed-data.ts).
+ * core store shape to OUT as a committed seed (src/seed-data.ts). With
+ * `--export <file>` it also writes a CMS export (`tanstack-cms-export` v1) to
+ * load with `tanstack-cms import <file>`.
  *
  * This is the data half. The schema half is the hand-written src/cms.config.ts
  * (see SKILL.md's field/block mapping tables).
  */
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { lexicalToMarkdown } from './lexical-to-markdown.mjs'
 
-const SRC = process.argv[2] || 'http://localhost:3010'
+const args = process.argv.slice(2)
+const exportFlag = args.indexOf('--export')
+const EXPORT_FILE = exportFlag === -1 ? null : args[exportFlag + 1]
+const positional =
+  exportFlag === -1
+    ? args
+    : args.filter((_, i) => i !== exportFlag && i !== exportFlag + 1)
+const SRC = positional[0] || 'http://localhost:3010'
 const here = dirname(fileURLToPath(import.meta.url))
 const OUT = join(here, '..', 'src', 'seed-data.ts')
 
@@ -28,10 +38,15 @@ const OUT = join(here, '..', 'src', 'seed-data.ts')
 // CONFIG — EDIT THIS to match the source Payload app.
 //
 // `kind` tells the mapper how to convert each field:
-//   'scalar'   copy as-is (text, textarea, number, boolean/checkbox, select)
+//   'scalar'   copy as-is (text, textarea, number, checkbox, select, date,
+//              email, json, point…; `select` with hasMany stays an array)
 //   'image'    upload relation → media URL string ('' if unresolved)
 //   'markdown' Lexical richText → markdown string
 //   'blocks'   Payload blocks array → core blocks (uses `blocks` below)
+//   'relation' relationship/upload-to-a-collection → target id (or array of
+//              ids with hasMany). Polymorphic `{ relationTo, value }` → value.
+//   'group'    group → nested object (uses `fields` below, same kinds)
+//   'array'    array → list of nested objects (uses `fields` below)
 //
 // For a 'blocks' field, map each Payload blockType to a core block `_type` and
 // its fields (same `kind` options; richText block content is usually 'markdown').
@@ -112,6 +127,26 @@ function convertField(doc, field) {
       return mediaUrl(raw)
     case 'markdown':
       return lexicalToMarkdown(raw)
+    case 'relation': {
+      const idOf = (v) =>
+        v && typeof v === 'object'
+          ? String(v.value?.id ?? v.value ?? v.id ?? '')
+          : v == null
+            ? ''
+            : String(v)
+      return Array.isArray(raw) ? raw.map(idOf).filter(Boolean) : idOf(raw)
+    }
+    case 'group': {
+      const out = {}
+      for (const f of field.fields) out[f.name] = convertField(raw ?? {}, f)
+      return out
+    }
+    case 'array':
+      return (raw ?? []).map((item) => {
+        const out = {}
+        for (const f of field.fields) out[f.name] = convertField(item, f)
+        return out
+      })
     case 'blocks':
       return (raw ?? [])
         .map((b) => {
@@ -140,6 +175,18 @@ async function fetchAll(collection) {
   return (await res.json()).docs ?? []
 }
 
+/** The documents as a CMS export (`tanstack-cms import` input). */
+function toCmsExport(documents) {
+  return {
+    format: 'tanstack-cms-export',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    documents: Object.entries(documents).flatMap(([collection, docs]) =>
+      Object.entries(docs).map(([id, doc]) => ({ collection, id, doc })),
+    ),
+  }
+}
+
 async function main() {
   const documents = {}
   for (const spec of CONFIG) {
@@ -149,6 +196,9 @@ async function main() {
       const row = {}
       for (const field of spec.fields)
         row[field.name] = convertField(doc, field)
+      // Payload drafts (versions.drafts) carry `_status`
+      if (doc._status && !('published' in row))
+        row.published = doc._status === 'published'
       documents[spec.target][spec.id(doc)] = row
     }
     console.log(
@@ -165,6 +215,12 @@ async function main() {
     `${JSON.stringify(documents, null, 2)}\n`
   writeFileSync(OUT, banner + '\n' + body)
   console.log(`Wrote ${OUT}`)
+
+  if (EXPORT_FILE) {
+    const file = resolve(EXPORT_FILE)
+    writeFileSync(file, JSON.stringify(toCmsExport(documents), null, 2) + '\n')
+    console.log(`Wrote ${file} (load it with: tanstack-cms import ${EXPORT_FILE})`)
+  }
 }
 
 main().catch((e) => {

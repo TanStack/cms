@@ -8,10 +8,11 @@ import { WebMcpBadge } from '../lib/webmcp'
 import { CmsAuthProvider } from '../lib/auth'
 import { getTheme, themeCss } from '@tanstack/cms-core'
 import { getAuthSession } from '@tanstack/cms-api/start'
-import appCss from '@tanstack/cms-core/styles.css?url'
+import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
-  loader: () => getAuthSession(),
+  beforeLoad: async () => ({ session: await getAuthSession() }),
+  loader: ({ context }) => context.session,
   head: () => {
     const theme = getTheme()
     return {

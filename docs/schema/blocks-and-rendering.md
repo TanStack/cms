@@ -2,31 +2,32 @@
 title: Blocks & Rendering
 id: blocks-and-rendering
 order: 2
-description: "Model structured page layouts with BlockType, validate blocks with blocksSchema() and aiBlocksSchema(), and render them with BlockView and MarkdownEditor."
+description: "Model structured page layouts with block types, render them with BlocksView and BlockView from @tanstack/cms-ui-react, add custom block components, and generate blocks with AI using aiBlocksSchema() and normalizeBlocks()."
 keywords:
   - tanstack cms
   - blocks
   - BlockType
   - BlockView
+  - BlocksView
   - blocksSchema
   - aiBlocksSchema
   - normalizeBlocks
   - MarkdownEditor
 ---
 
-A `blocks` field stores an ordered array of typed block objects (`Array<Block>`). Every block is a plain JSON object with a `_type` discriminant and the fields declared for that `BlockType`:
+A `blocks` field stores an ordered array of typed blocks. Each block is a plain JSON object with a `_type` discriminant plus the fields its block type declares:
 
-```typescript
-export type Block = { _type: string } & { [key: string]: JsonValue }
+```ts
+type Block = { _type: string } & { [key: string]: JsonValue }
 ```
 
-Because a `BlockType` uses the exact same `Field` descriptors as a `Collection`, the same form engine, Zod generator, TypeScript inference (`InferBlock`), and AI rewriter work on both documents and blocks.
+A block type uses the same `Field` descriptors as a collection, so the same form engine, validation, type inference (`InferBlock`), and AI tooling work for both.
 
-## Defining the Block Palette
+## Defining the block palette
 
-Pass `blockTypes` to `defineCms()` in `src/cms.config.ts` using `defineBlock()` for literal type inference:
+Pass `blockTypes` to `defineCms()`. `defineBlock()` keeps literal types for `InferBlock`:
 
-```typescript
+```ts validate=type
 import { defineBlock } from '@tanstack/cms-core'
 
 export const blockTypes = [
@@ -42,15 +43,7 @@ export const blockTypes = [
   defineBlock({
     type: 'richText',
     label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  }),
-  defineBlock({
-    type: 'image',
-    label: 'Image',
-    fields: [
-      { name: 'image', label: 'Image', type: 'image' },
-      { name: 'caption', label: 'Caption', type: 'text' },
-    ],
+    fields: [{ name: 'markdown', label: 'Text', type: 'markdown' }],
   }),
   defineBlock({
     type: 'cta',
@@ -58,134 +51,116 @@ export const blockTypes = [
     fields: [
       { name: 'heading', label: 'Heading', type: 'text' },
       { name: 'label', label: 'Button label', type: 'text' },
-      { name: 'href', label: 'Button link', type: 'text' },
+      { name: 'href', label: 'Button link', type: 'url' },
     ],
   }),
 ]
 ```
 
-Read the registered block palette anywhere in client or server code:
+Read the palette anywhere, client or server:
 
-```typescript
+```ts validate=type
 import { blockTypeMap, blockTypes, emptyBlock } from '@tanstack/cms-core'
 
-const palette = blockTypes()        // Array<BlockType>
-const map = blockTypeMap()          // Record<string, BlockType>
-const hero = emptyBlock('hero')     // { _type: 'hero', heading: '', subheading: '', image: '' }
+const palette = blockTypes() // Array<BlockType>
+const byType = blockTypeMap() // Record<string, BlockType>
+const hero = emptyBlock('hero') // { _type: 'hero', heading: '', subheading: '', image: '' }
 ```
 
-## Public Rendering (`BlocksView` & `BlockView`)
+A collection's page body is its first `blocks` field, or the one named by `blocksField`.
 
-`BlocksView` and `BlockView` (`packages/core/src/components/blocks-view.tsx`) render `Block` arrays and individual blocks on public routes (`/p/$id`, the `docs` home page, and custom routes) as well as inside the interactive on-page editor:
+## Rendering blocks
 
-```tsx
-import { BlockView, BlocksView } from '@tanstack/cms-core'
+`BlocksView` and `BlockView` come from `@tanstack/cms-ui-react`. The built-in public routes use them, and so can your own routes.
+
+```tsx validate=type
+import { BlockView, BlocksView } from '@tanstack/cms-ui-react'
 import type { Block } from '@tanstack/cms-core'
 
 export function PageBody({ blocks }: { blocks: Array<Block> }) {
-  // Render an entire array of blocks with <BlocksView />:
   return <BlocksView blocks={blocks} className="space-y-6" />
+}
+
+export function FirstBlock({ blocks }: { blocks: Array<Block> }) {
+  const first = blocks[0]
+  return first ? <BlockView block={first} /> : null
 }
 ```
 
-### Built-In Block Renderers
+| Component | Props |
+| --- | --- |
+| `BlocksView` | `blocks: ReadonlyArray<Block>`, `className?` (default `'space-y-8'`), `onSelectBlockField?: (blockIndex, fieldName) => void`. Renders nothing for an empty array. |
+| `BlockView` | `block: Block`, `onSelectField?: (fieldName) => void`. |
 
-`BlockView` ships **8 built-in block components**, styled with `--cms-*` CSS variables:
+`onSelectField` / `onSelectBlockField` make fields clickable; the on-page editor uses them to select the field an editor clicked.
 
-| `_type` | Fields | Rendered Output |
-|---|---|---|
-| `'hero'` | `heading`, `subheading`, `image` | Full-width banner (`background: var(--cms-heading)`, `color: var(--cms-bg)`) with optional `MediaImg` background cover |
-| `'richText'` | `markdown` | `.prose-cms` container rendered via `react-markdown` + `remark-gfm` |
-| `'image'` | `image`, `caption` | `<figure>` with `MediaImg` (`borderRadius: var(--cms-radius)`) and `<figcaption>` |
-| `'cta'` | `heading`, `label`, `href` | Callout section (`background: var(--cms-accent-soft)`) with heading and accent button |
-| `'callout'` | `tone`, `title`, `markdown` (or `body`) | Left-bordered `<aside>` (`borderColor: var(--cms-accent)`) with uppercase title/tone badge and rendered GFM body |
-| `'code'` | `code`, `language`, `filename` | Dark syntax container (`bg-neutral-950`) with optional filename/language header bar |
-| `'columns'` | `left`, `right` | Two-column responsive grid (`sm:grid-cols-2`) rendering `left` and `right` as GFM prose cards |
-| `'embed'` | `url`, `title`, `caption` | `<figure>` card displaying embedded link title, external URL, and optional `<figcaption>` |
+### Resolution order
 
-When `onSelectField?: (fieldName: string) => void` is passed to `BlockView` (used by `InteractivePageContent` when `Ctrl` or `⌥ Option` is held), clicking a specific element inside the block selects that block and focuses the clicked field immediately.
+For each block, `BlockView` renders:
 
-### Custom Block Components (`BlockType.component`) & Schema-Driven Fallback (`GenericBlockView`)
+1. the `component` on the matching block type, when there is one;
+2. otherwise one of the built-in renderers below, matched by `_type`;
+3. otherwise a schema-driven fallback that renders the block type's fields in order: `image` fields as `MediaImg`, `markdown`/`textarea` as GFM prose, `boolean` as Yes/No, heading-like fields (`heading`, `title`, `quote`) as headings, and everything else as text.
 
-You can define any custom block type in `defineCms({ blockTypes })`. `BlockView` resolves custom blocks in two ways:
+### Built-in renderers
 
-1. **Custom React Component (`component` on `BlockType`)** — Attach a custom renderer function directly to a `BlockType` definition. When present, `BlockView` delegates rendering to your component (even if the block's `type` matches one of the built-in names):
+All built-ins are styled with the `--cms-*` theme tokens (see [Theming](./theming-and-variants)).
 
-```tsx
-import type { BlockType } from '@tanstack/cms-core'
+| `_type` | Fields read | Output |
+| --- | --- | --- |
+| `hero` | `heading`, `subheading`, `image` | Full-width banner with an optional background image. |
+| `richText` | `markdown` | GFM prose. |
+| `image` | `image`, `caption` | Figure with caption. |
+| `cta` | `heading`, `label`, `href` | Call-to-action panel with an accent button. |
+| `callout` | `tone`, `title`, `markdown` (or `body`) | Bordered aside with a tone badge. |
+| `code` | `code`, `language`, `filename` | Code panel with a filename/language header. |
+| `columns` | `left`, `right` | Two responsive Markdown columns. |
+| `embed` | `url`, `title`, `caption` | Link card for external content. |
 
-export const testimonialBlock: BlockType = {
+The built-in renderers only apply when your palette defines a block type with that name; the field names above are what they read.
+
+### Custom block components
+
+Attach a React component to a block type with `component`. It receives `{ block, onSelectField? }` and takes precedence over the built-ins:
+
+```tsx validate=type
+import { defineBlock } from '@tanstack/cms-core'
+
+export const testimonial = defineBlock({
   type: 'testimonial',
   label: 'Testimonial',
   fields: [
     { name: 'quote', label: 'Quote', type: 'textarea' },
     { name: 'author', label: 'Author', type: 'text' },
-    { name: 'role', label: 'Role', type: 'text' },
   ],
   component: ({ block, onSelectField }) => (
-    <blockquote className="rounded-xl border border-[var(--cms-border)] bg-[var(--cms-surface)] p-6">
+    <blockquote className="rounded-[var(--cms-radius)] border border-[var(--cms-border)] p-6">
       <p
-        onClick={
-          onSelectField
-            ? (e) => {
-                e.stopPropagation()
-                onSelectField('quote')
-              }
-            : undefined
-        }
         className="text-lg italic"
+        onClick={onSelectField ? () => onSelectField('quote') : undefined}
       >
-        “{String(block.quote ?? '')}”
+        {String(block.quote ?? '')}
       </p>
       <footer
-        onClick={
-          onSelectField
-            ? (e) => {
-                e.stopPropagation()
-                onSelectField('author')
-              }
-            : undefined
-        }
-        className="mt-3 text-sm font-medium text-[var(--cms-muted)]"
+        className="mt-3 text-sm text-[var(--cms-muted)]"
+        onClick={onSelectField ? () => onSelectField('author') : undefined}
       >
-        — {String(block.author ?? '')}, {String(block.role ?? '')}
+        {String(block.author ?? '')}
       </footer>
     </blockquote>
   ),
-}
+})
 ```
 
-2. **Automatic Schema-Driven Fallback (`GenericBlockView`)** — If a custom block type does not specify a `component` and is not one of the 8 built-in types, `BlockView` automatically renders it with `GenericBlockView`. `GenericBlockView` inspects `blockType.fields` in order and renders:
-   - `'image'` fields with `<MediaImg />` (or an interactive upload placeholder when `onSelectField` is active)
-   - `'markdown'` and `'textarea'` fields with `ReactMarkdown` + `remark-gfm` inside `.prose-cms`
-   - `'boolean'` fields as `<label>: Yes | No`
-   - Heading-like fields (`heading`, `title`, `quote`) with `text-xl font-semibold` and `var(--cms-heading)`
-   - All other scalar and array fields with click-to-edit field selection wired to `onSelectField(field.name)`
+Because `cms.config.ts` is bundled for the browser, keep block components free of server-only imports.
 
-## `blocksSchema()` vs `aiBlocksSchema()`
+## Validating blocks: `blocksSchema()` and `aiBlocksSchema()`
 
-`@tanstack/cms-core` provides two Zod schemas for validating `blocks` arrays:
+`blocksSchema()` is the strict schema the store uses: `z.array(z.discriminatedUnion('_type', …))`, one variant per block type with its exact fields. `schemaFor(collection)` uses it for `blocks` fields.
 
-### 1. `blocksSchema()` (Store & Form Validation)
+A discriminated union compiles to JSON Schema `oneOf`, which some providers' structured output rejects. For AI generation use `aiBlocksSchema()` instead: a flat array of objects with `_type` as an enum and every field from every block type optional. When two block types share a field name, `select`/`multiselect` options are merged; different field types become a union. Then reshape the model's output with `normalizeBlocks()`, which drops unknown types and extra keys, coerces values, and fills defaults:
 
-Builds a strict `z.array(z.discriminatedUnion('_type', [...]))` where each block variant requires its exact fields. `schemaFor(collection)` uses `blocksSchema()` when `stageWrite()` or `commitDocument()` validates a document before writing to the SQLite store.
-
-### 2. `aiBlocksSchema()` + `normalizeBlocks()` (LLM Structured Output)
-
-Anthropic's structured output API rejects top-level JSON Schemas that rely on `oneOf` discriminated unions.
-
-To let `chat({ outputSchema })` generate and rewrite block arrays reliably across providers, `aiBlocksSchema()` builds a union-free flat object schema (`z.array(z.object(shape))`) with `_type: z.enum(types)` and every block field across the palette marked `.optional()`.
-
-#### Handling Field Name Collisions Across Block Types
-
-Multiple block types in a palette often share field names (for example, two blocks both defining a `variant` or `tone` select field with different options, or one block defining `content` as `'text'` and another defining `content` as `'json'`). `aiBlocksSchema()` resolves collisions automatically:
-
-- **Same field type (`select` / `multiselect`)**: Deduplicates and merges all `options` across every block type that declares that field name so the enum accepts valid options for any block variant.
-- **Different field types**: Groups the colliding fields by `FieldType` (distinguishing single vs `many: true` relations) and emits a property-level `z.union([...typeSchemas]).optional()`.
-
-After the model returns, `normalizeBlocks(raw)` reshapes the flat output into strict typed `Block` objects — stripping extraneous keys, coercing field values (`number`, `boolean`, `select`, `multiselect`, strings), and filling in missing defaults for each block's actual `_type`:
-
-```typescript
+```ts
 import { chat } from '@tanstack/ai'
 import { anthropicText } from '@tanstack/ai-anthropic'
 import { aiBlocksSchema, normalizeBlocks } from '@tanstack/cms-core'
@@ -194,36 +169,30 @@ import { z } from 'zod'
 const result = await chat({
   adapter: anthropicText('claude-sonnet-4-6'),
   outputSchema: z.object({ blocks: aiBlocksSchema() }),
-  messages: [
-    {
-      role: 'user',
-      content: 'Create a hero block and a richText introduction block.',
-    },
-  ],
+  messages: [{ role: 'user', content: 'A hero and two paragraphs about our launch.' }],
 })
 
-// Reshape flat AI output into strict typed Block objects
 const blocks = normalizeBlocks(result.blocks)
 ```
 
-## Full-Featured `MarkdownEditor`
+The built-in on-page agent (`editPageBlocks`) does exactly this with the app's configured `ai.textAdapter`.
 
-Both the admin editor (`/edit/$collection/$id`) and the on-page editor (`InteractivePageContent`, `InteractivePostContent`) use `MarkdownEditor` for `'markdown'` and `'textarea'` fields.
+## `MarkdownEditor`
 
-```tsx
+The admin editor and the on-page editor use `MarkdownEditor` (from `@tanstack/cms-ui-react`) for `markdown` and `textarea` fields. You can use it in your own UI:
+
+```tsx validate=type
 import { useState } from 'react'
-import { MarkdownEditor } from '@tanstack/cms-core'
+import { MarkdownEditor } from '@tanstack/cms-ui-react'
 
 export function BodyEditor() {
   const [markdown, setMarkdown] = useState('# Hello\n\nWrite **GFM** here.')
-
   return (
     <MarkdownEditor
       value={markdown}
       onChange={setMarkdown}
-      label="Article Body"
+      label="Body"
       fieldName="body"
-      contextTitle="Hello"
       defaultMode="split"
       rows={12}
     />
@@ -231,15 +200,10 @@ export function BodyEditor() {
 }
 ```
 
-### Capabilities
+It has a formatting toolbar (headings, bold, italic, lists, task lists, quotes, code, links, images, tables), `write` / `split` / `preview` modes, list continuation on Enter, and an "Ask AI" bar backed by `editFieldWithAi` when the session has `agent.use` and a text adapter is configured. See the [`@tanstack/cms-ui-react` reference](../api/cms-ui-react#markdowneditor) for every prop.
 
-- **Formatting Toolbar** — `H1`, `H2`, `H3`, Bold (`Cmd/Ctrl+B`), Italic (`Cmd/Ctrl+I`), Strikethrough, Bullet list, Numbered list, Task list (`- [ ] `), Blockquote, Inline code, Code block, Link (`Cmd/Ctrl+K`), Image, GFM Table, and Horizontal divider
-- **Three View Modes** — `write` (editor only), `split` (side-by-side editor and live `.prose-cms` preview), and `preview` (rendered GFM only)
-- **Smart List Continuation** — Pressing `Enter` on a bullet, numbered, or task-list line automatically continues the list or exits on an empty item
-- **Built-in AI Assistant (`✨ Ask AI`)** — Includes one-click quick prompts (*"Improve clarity and flow"*, *"Make it more concise"*, *"Expand with concrete examples"*, *"Format key points as a bullet list"*, *"Add a comparison table"*) and custom instructions backed by `editFieldWithAi`, with an inline diff preview before applying
+## Next steps
 
-## Next Steps
-
-- [Building Pages & Custom Routes](./building-pages) - Render blocks and documents in custom TanStack Router routes
-- [Theming & Layout Variants](./theming-and-variants) - Customize `--cms-*` tokens and `default`, `blog`, and `docs` layouts
-- [On-Page Visual & AI Editor](../agents/on-page-editor) - See how `BlockView` and `MarkdownEditor` power live in-place editing
+- [Building Pages & Custom Routes](./building-pages) — render blocks in your own routes.
+- [Theming & Layout Variants](./theming-and-variants) — the `--cms-*` tokens the renderers use.
+- [On-Page Visual & AI Editor](../agents/on-page-editor) — click-to-edit on public pages.

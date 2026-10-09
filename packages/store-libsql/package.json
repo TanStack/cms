@@ -1,0 +1,72 @@
+{
+  "name": "@tanstack/cms-store-libsql",
+  "version": "0.1.0",
+  "description": "libSQL / Turso storage adapter for TanStack CMS — local files, embedded replicas, or remote Turso databases.",
+  "author": "Tanner Linsley",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/TanStack/cms/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/tannerlinsley"
+  },
+  "homepage": "https://tanstack.com/cms",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanStack/cms.git",
+    "directory": "packages/store-libsql"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts"
+  },
+  "scripts": {
+    "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
+    "test:lib": "vitest run",
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware",
+    "build": "tsdown",
+    "test:build": "publint --strict --pack pnpm",
+    "clean": "premove ./dist ./coverage"
+  },
+  "keywords": [
+    "cms",
+    "tanstack",
+    "libsql",
+    "turso",
+    "sqlite"
+  ],
+  "dependencies": {
+    "@tanstack/cms-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@libsql/client": ">=0.14.0"
+  },
+  "devDependencies": {
+    "@libsql/client": "^0.15.0",
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3"
+  }
+}

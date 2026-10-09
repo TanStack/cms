@@ -1,0 +1,15 @@
+{
+  "mode": "pre",
+  "tag": "alpha",
+  "initialVersions": {
+    "payload-before": "1.0.0",
+    "@tanstack/cms-api": "0.1.0",
+    "@tanstack/cms-cli": "0.1.0",
+    "@tanstack/cms-client": "0.1.0",
+    "@tanstack/cms-core": "0.1.0",
+    "@tanstack/cms-media-s3": "0.1.0",
+    "@tanstack/cms-store-libsql": "0.1.0",
+    "@tanstack/cms-ui-react": "0.1.0"
+  },
+  "changesets": []
+}

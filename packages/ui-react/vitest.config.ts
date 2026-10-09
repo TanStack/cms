@@ -1,0 +1,23 @@
+import { defineConfig } from 'vitest/config'
+import packageJson from './package.json' with { type: 'json' }
+
+export default defineConfig({
+  test: {
+    name: packageJson.name,
+    dir: './',
+    watch: false,
+    environment: 'node',
+    include: ['tests/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      // Routes run inside a Start app; the E2E suite covers them.
+      exclude: ['src/routes/**', 'src/virtual-routes.ts'],
+      thresholds: {
+        statements: 18,
+        branches: 17,
+        functions: 18,
+        lines: 18,
+      },
+    },
+  },
+})

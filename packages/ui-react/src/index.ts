@@ -7,10 +7,6 @@
  * `@tanstack/cms-client`).
  */
 
-// Route composition helper (also available at `@tanstack/cms-ui-react/virtual-routes`).
-export { cmsVirtualRoutes } from './virtual-routes'
-export type { CmsVirtualRoutesOptions } from './virtual-routes'
-
 // Shared UI & layout shells.
 export { BlockView, BlocksView } from './components/blocks-view'
 export type { BlockViewProps, BlocksViewProps } from './components/blocks-view'
@@ -24,16 +20,23 @@ export type {
   MarkdownEditorProps,
   MarkdownEditorMode,
 } from './components/markdown-editor'
+export { MediaImg } from './lib/media-img'
+
+// Admin UI strings (override via `defineCms({ admin: { messages } })`).
+export { adminT, defaultAdminMessages } from './lib/i18n'
+export type { AdminMessageId } from './lib/i18n'
+
+// Experimental: the on-page visual/AI editor and the in-page WebMCP server
+// (WebMCP is itself a draft browser API). These may change in a minor release.
 export {
-  InteractivePageContent,
-  InteractivePostContent,
+  InteractivePageContent as unstable_InteractivePageContent,
+  InteractivePostContent as unstable_InteractivePostContent,
 } from './components/on-page-editor'
 export type {
-  SelectedPageObject,
-  SelectedPostObject,
+  SelectedPageObject as unstable_SelectedPageObject,
+  SelectedPostObject as unstable_SelectedPostObject,
 } from './components/on-page-editor'
-export { MediaImg } from './lib/media-img'
-export { WebMcpBadge } from './lib/webmcp'
+export { WebMcpBadge as unstable_WebMcpBadge } from './lib/webmcp'
 
 // React bindings for authorization (context, hooks, mock auth switcher).
 // The framework-agnostic contract is re-exported from `@tanstack/cms-core`.
@@ -41,6 +44,7 @@ export {
   CmsAuthProvider,
   useCmsAuth,
   useCmsAi,
+  useCan,
   AuthHeaderSlot,
   createMockAuth,
   normalizeSession,
@@ -53,6 +57,7 @@ export type {
   CmsSession,
   CmsAiCapabilities,
   CmsAuthConfig,
+  Permission,
   MockRoleKey,
   MockPersona,
   CreateMockAuthOptions,

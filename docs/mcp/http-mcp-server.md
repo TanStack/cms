@@ -2,29 +2,27 @@
 title: HTTP MCP Server
 id: http-mcp-server
 order: 2
-description: "Serve TanStack CMS content operations over Streamable HTTP at /api/mcp using @tanstack/ai-mcp/server so external agents like Claude Desktop and Cursor can read and stage content."
+description: "Connect external agents such as Claude Desktop and Cursor to TanStack CMS over Streamable HTTP at /api/mcp, authenticated with a CMS API key or session, with every write staged for human review."
 keywords:
   - tanstack cms
   - mcp server
   - "@tanstack/ai-mcp"
-  - createMCPServer
   - cmsMcp
   - "/api/mcp"
+  - api keys
 ---
 
-`@tanstack/cms-core` exposes a built-in Model Context Protocol (MCP) server over Streamable HTTP at `/api/mcp`.
+TanStack CMS includes a Model Context Protocol (MCP) server over Streamable HTTP at `/api/mcp`. External MCP hosts, such as Claude Desktop, Cursor, or a `@tanstack/ai-mcp` client, can connect to it, inspect your collections, read and search documents, and propose changes with the same tools as the in-app content agent.
 
-External MCP hosts — such as Claude Desktop, Cursor, or custom `@tanstack/ai-mcp` clients — can connect to `/api/mcp`, inspect your collections, read documents, and propose new or updated content using the exact same tools as the in-app content agent.
+Every write an MCP client makes is **staged** in the [review queue](../agents/review-queue) with `actor: 'mcp'`. Nothing is published until a person with `review.decide` approves it.
 
-Every write proposed over `/api/mcp` is tagged with `actor: 'mcp'` and staged in `/review` for human approval.
+## How It Is Built
 
-## How `cmsMcp` Is Built
+`cmsMcp` (exported from `@tanstack/cms-api`) is created with `createMCPServer` from `@tanstack/ai-mcp/server` and the CMS agent tools:
 
-In `packages/core/src/server/mcp.ts`, `cmsMcp` is created with `createMCPServer` from `@tanstack/ai-mcp/server` and `cmsTools('mcp')`:
-
-```typescript
+```ts
 import { createMCPServer } from '@tanstack/ai-mcp/server'
-import { cmsTools } from './cms-tools'
+import { cmsTools } from '@tanstack/cms-core/server'
 
 export const cmsMcp = createMCPServer({
   name: 'tanstack-cms',
@@ -33,123 +31,90 @@ export const cmsMcp = createMCPServer({
 })
 ```
 
-The route `packages/core/src/routes/api.mcp.ts` mounts `cmsMcp.fetch` on `GET`, `POST`, and `DELETE`, enforcing optional API-key or admin-session authentication before forwarding the request:
-
-```typescript
-import { createFileRoute } from '@tanstack/react-router'
-import { getCmsConfig } from '../config'
-import { resolveSession } from '../server/auth'
-import { cmsMcp } from '../server/mcp'
-
-const handle = async ({ request }: { request: Request }) => {
-  const mcpConfig = getCmsConfig().mcp
-  const expectedKey = mcpConfig?.apiKey || process.env.CMS_MCP_API_KEY
-  const requireAuth = Boolean(expectedKey || mcpConfig?.requireAuth)
-
-  if (requireAuth) {
-    const authHeader = request.headers.get('authorization') ?? ''
-    const bearerToken = authHeader.toLowerCase().startsWith('bearer ')
-      ? authHeader.slice(7).trim()
-      : ''
-    const apiKeyHeader = request.headers.get('x-cms-api-key')?.trim() ?? ''
-    const providedKey = bearerToken || apiKeyHeader
-
-    const keyMatched = Boolean(expectedKey && providedKey === expectedKey)
-    if (!keyMatched) {
-      const session = await resolveSession(request)
-      if (!session.isAdmin) {
-        return new Response(
-          JSON.stringify({ error: 'Unauthorized MCP request' }),
-          {
-            status: 401,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        )
-      }
-    }
-  }
-
-  return cmsMcp.fetch(request)
-}
-
-export const Route = createFileRoute('/api/mcp')({
-  server: {
-    handlers: {
-      GET: handle,
-      POST: handle,
-      DELETE: handle,
-    },
-  },
-})
-```
+`handleMcpApi(request)` from `@tanstack/cms-api/http` authorizes the request, applies the `mcp` rate limit, binds the caller's session, and forwards to `cmsMcp.fetch`. In a TanStack Start app, the CMS route `/api/mcp` calls it for you; in any other server, `createCmsApiHandler()` serves `/api/mcp` along with the rest of the API.
 
 - `POST /api/mcp` handles JSON-RPC messages (`initialize`, `tools/list`, `tools/call`).
-- `GET /api/mcp` opens the Streamable HTTP server-to-client SSE stream.
-- `DELETE /api/mcp` terminates an active session.
+- `GET /api/mcp` opens the server-to-client stream.
+- `DELETE /api/mcp` ends a session.
 
-## Calling `/api/mcp` from a TanStack AI Client
+The tools are the twelve agent tools listed in the [Operations Registry](./operations-registry#the-agent-tool-registry-opschemas): six read tools (`list_collections`, `list_documents`, `read_document`, `search_documents`, `list_revisions`, `list_translations`) and six write tools that stage changes (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`).
 
-You can connect to a running TanStack CMS instance over HTTP or pass `cmsMcp` directly in-process to `createMCPClient`:
+## Who Can Connect
 
-```typescript
-import { createMCPClient } from '@tanstack/ai-mcp'
+`/api/mcp` requires authentication by default, in production and in development. A request is allowed when any of these is true:
 
-// Over HTTP from an external process
-const remoteClient = await createMCPClient({
-  transport: {
-    type: 'http',
-    url: 'http://localhost:3003/api/mcp',
-  },
-})
+1. **A CMS API key whose role has `agent.use`** (`Authorization: Bearer tscms_…` or `x-cms-api-key`). This is the recommended option. Tools run with the key's role and collection scope, so a key scoped to `post` only sees and stages posts, and field `access` rules apply.
+2. **A signed-in session with `agent.use`**, resolved by your `defineCms({ auth })` adapter (for example a same-origin browser client). Without an `auth` adapter outside production, the local dev admin qualifies.
+3. **The shared key** `defineCms({ mcp: { apiKey } })` or the `CMS_MCP_API_KEY` environment variable. A request presenting it acts as an admin.
+4. **`mcp: { requireAuth: false }`**, which opens the endpoint to anyone. Anonymous clients can read and stage writes (as a restricted `author`-like session) but cannot publish. Not recommended outside local experiments.
 
-const collections = await remoteClient.callTool('list_collections', {})
-```
+Otherwise the request fails with `UNAUTHORIZED` (401) when no credentials were presented, or `FORBIDDEN` (403) when the session lacks `agent.use`, using the standard `{ error: { code, message } }` body.
 
-Or in the same server process with zero network overhead:
+Prefer per-client API keys over the shared key: they can be scoped to a role and collections, are revocable individually from the admin **Settings** page, and are rate limited separately.
 
-```typescript
-import { createMCPClient } from '@tanstack/ai-mcp'
-import { cmsMcp } from '@tanstack/cms-core/server'
-
-const localClient = await createMCPClient({ server: cmsMcp })
-const docs = await localClient.callTool('list_documents', { collection: 'page' })
-```
-
-## Securing `/api/mcp` in Production
-
-`/api/mcp` has built-in authentication controlled via `defineCms({ mcp })` or the `CMS_MCP_API_KEY` environment variable (and exposed programmatically via `verifyMcpAccess(request)` in `@tanstack/cms-core/server`):
-
-```typescript
+```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections,
-  blockTypes,
+  collections: {},
+  blockTypes: [],
   mcp: {
-    // Require a Bearer token (`Authorization: Bearer <key>`) or `x-cms-api-key: <key>`
-    // (falls back to process.env.CMS_MCP_API_KEY if omitted):
+    // Legacy shared key that acts as an admin. Read on the server only.
     apiKey: process.env.CMS_MCP_API_KEY,
-    // Or require an authenticated administrator session (via `defineCms({ auth })`)
-    // when no API key is provided:
-    requireAuth: true,
   },
 })
 ```
 
-When neither `mcp.apiKey`, `mcp.requireAuth`, nor `CMS_MCP_API_KEY` is set, `/api/mcp` defaults to open access so local MCP clients can connect out of the box during development. In production, set `CMS_MCP_API_KEY` (or `mcp: { requireAuth: true }`) so unauthorized requests receive `401 Unauthorized`.
+Requests are also subject to the CSRF origin check (clients sending an `Authorization` or `x-cms-api-key` header are exempt) and the `mcp` rate limit (300 requests per minute per client by default; see [Rate Limits](../architecture/authentication#rate-limits)). Failed shared-key attempts count against the `auth` limit.
 
-You can also call `verifyMcpAccess(request)` directly in custom server routes or middleware:
+## Connecting a Client
 
-```typescript
-import { verifyMcpAccess } from '@tanstack/cms-core/server'
+1. In the admin **Settings** page, create an API key with a role that has `agent.use` (`author`, `editor`, or `admin`, or a custom role), optionally limited to some collections. Copy the key; it is shown once.
+2. Point your MCP host at `https://<your-site>/api/mcp` and send the key as a bearer token.
 
-const { allowed, reason } = await verifyMcpAccess(request)
-if (!allowed) {
-  return new Response(JSON.stringify({ error: reason }), { status: 401 })
+For a host that supports remote Streamable HTTP servers with custom headers, the configuration typically looks like this:
+
+```json
+{
+  "mcpServers": {
+    "tanstack-cms": {
+      "url": "https://cms.example.com/api/mcp",
+      "headers": {
+        "Authorization": "Bearer tscms_your_key_here"
+      }
+    }
+  }
 }
 ```
 
+From TypeScript with `@tanstack/ai-mcp`:
+
+```ts
+import { createMCPClient } from '@tanstack/ai-mcp'
+
+const client = await createMCPClient({
+  transport: {
+    type: 'http',
+    url: 'https://cms.example.com/api/mcp',
+    headers: { Authorization: `Bearer ${process.env.CMS_API_KEY}` },
+  },
+})
+
+const result = await client.callTool('search_documents', {
+  collection: 'post',
+  query: 'release notes',
+})
+```
+
+## What Agents Can and Cannot Do
+
+- Agents read through the same access rules as people with the same role: collections they cannot read are hidden from `list_collections` and listings, and unreadable fields are redacted.
+- Write tools return `{ staged: true, pendingId, status }` (create and update also return `resultingDocument`). An agent can read back and refine its own staged document before anyone approves it; repeated writes to the same document coalesce into one pending change.
+- No MCP tool commits, publishes, or deletes directly, regardless of the key's role. A reviewer approves or rejects each change in `/review`.
+
 ## Next Steps
 
-- [In-Page WebMCP](./webmcp) - Expose the same tools to in-browser agents over `postMessage`
-- [Review Queue & Governance](../agents/review-queue) - Approve changes staged by MCP clients
+- [Operations Registry](./operations-registry) - How the agent tools and HTTP operations are defined
+- [In-Page WebMCP](./webmcp) - Expose the same tools to in-browser agents
+- [Review Queue & Drafts](../agents/review-queue) - Approve changes staged by MCP clients
+- [Production Deployment](../deployment/production) - Secrets and rate limits in production

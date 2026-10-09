@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { collections, getImageField, getTheme } from '@tanstack/cms-core'
-import { listPublicDocs } from '@tanstack/cms-api/start'
+import { loadCollectionDocs, loadNavPages } from '../lib/public-data'
 import { MediaImg } from '../lib/media-img'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
@@ -10,7 +10,24 @@ import type { DocPage } from '../components/docs-nav'
 import type { Doc } from '@tanstack/cms-core'
 
 export const Route = createFileRoute('/')({
-  loader: () => listPublicDocs(),
+  loader: async (): Promise<Store> => {
+    const { variant } = getTheme()
+    if (variant === 'docs') return { page: await loadNavPages() }
+    if (variant === 'blog') {
+      const [page, post] = await Promise.all([
+        loadNavPages(),
+        loadCollectionDocs('post', 50),
+      ])
+      return { page, post }
+    }
+    const names = Object.keys(collections())
+    const lists = await Promise.all(
+      names.map((name) =>
+        name === 'page' ? loadNavPages() : loadCollectionDocs(name, 50),
+      ),
+    )
+    return Object.fromEntries(names.map((name, i) => [name, lists[i] ?? {}]))
+  },
   component: Home,
 })
 

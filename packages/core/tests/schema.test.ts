@@ -522,7 +522,7 @@ describe('schema and config', () => {
     })
     expect(headPublished.meta).toContainEqual({
       property: 'og:image',
-      content: '/api/media/hero-1',
+      content: 'https://example.com/api/media/hero-1',
     })
     expect(headPublished.meta).toContainEqual({
       property: 'og:type',

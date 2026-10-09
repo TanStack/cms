@@ -1,0 +1,373 @@
+---
+title: "@tanstack/cms-ui-react"
+id: api-cms-ui-react
+order: 6
+description: "API reference for @tanstack/cms-ui-react: block rendering, layout shells, MarkdownEditor, MediaImg, auth bindings and mock auth, admin i18n, experimental on-page editing, the virtual route set, the Vite plugin, and styles."
+keywords:
+  - tanstack cms
+  - api reference
+  - "@tanstack/cms-ui-react"
+  - BlocksView
+  - MarkdownEditor
+  - useCan
+  - createMockAuth
+  - cmsVirtualRoutes
+  - tanstackCms vite plugin
+  - admin i18n
+---
+
+`@tanstack/cms-ui-react` is the React UI for TanStack CMS on TanStack Start: the public pages, the admin, the API route files, and the components and hooks they are built from. Data comes from [`@tanstack/cms-api/start`](./cms-api#tanstackcms-apistart) server functions, in-process.
+
+```bash
+pnpm add @tanstack/cms-ui-react @tanstack/cms-api @tanstack/cms-core
+```
+
+Peer dependencies: `react` and `react-dom` 19, `@tanstack/react-router`, `@tanstack/router-core`, `@tanstack/react-start`, and `tailwindcss` 4.
+
+| Import | Contents |
+| --- | --- |
+| `@tanstack/cms-ui-react` | Components, auth bindings, admin i18n, experimental on-page editing. |
+| [`@tanstack/cms-ui-react/virtual-routes`](#tanstackcms-ui-reactvirtual-routes) | `cmsVirtualRoutes()`. |
+| [`@tanstack/cms-ui-react/vite`](#tanstackcms-ui-reactvite) | `tanstackCms()` Vite plugin. |
+| [`@tanstack/cms-ui-react/styles.css`](#tanstackcms-ui-reactstylescss) | Tailwind entry with the theme token fallbacks. |
+| `@tanstack/cms-ui-react/routes/*` | The route files `cmsVirtualRoutes()` mounts. Not meant to be imported directly. |
+
+---
+
+## Block rendering
+
+### `BlocksView`
+
+```ts
+function BlocksView(props: BlocksViewProps): JSX.Element
+
+interface BlocksViewProps {
+  blocks: ReadonlyArray<Block>
+  className?: string // default 'space-y-8'
+  onSelectBlockField?: (blockIndex: number, fieldName: string) => void
+}
+```
+
+Renders an ordered array of blocks with your `defineCms({ blockTypes })` components, falling back to the built-in renderers. See [Blocks & Rendering](../schema/blocks-and-rendering).
+
+### `BlockView`
+
+```ts
+function BlockView(props: BlockViewProps): JSX.Element
+
+interface BlockViewProps {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}
+```
+
+Renders a single block.
+
+```tsx validate=type
+import { BlocksView } from '@tanstack/cms-ui-react'
+import type { Block } from '@tanstack/cms-core'
+
+export function PageBody({ blocks }: { blocks: Array<Block> }) {
+  return <BlocksView blocks={blocks} className="mx-auto max-w-3xl space-y-12" />
+}
+```
+
+---
+
+## Layout
+
+### `SiteShell`
+
+```ts
+function SiteShell(props: { nav?: Array<NavItem>; children: ReactNode }): JSX.Element
+
+interface NavItem {
+  id: string // page slug or id; links to /p/$id
+  label: string
+}
+```
+
+The public site frame: header with the theme name and navigation, the auth header control, and the content column, styled from the theme tokens.
+
+### `AdminShell`
+
+```ts
+function AdminShell(props: { children: ReactNode }): JSX.Element
+```
+
+The admin frame: navigation (Content, Content agent, Review queue, Settings, shown by permission), the auth header control, and an access screen for sessions without a CMS role. Use it for custom admin pages so they match the built-in ones.
+
+### `DocsLayout`
+
+```ts
+function DocsLayout(props: { pages: Array<DocPage>; currentId?: string; children: ReactNode }): JSX.Element
+
+interface DocPage {
+  id: string
+  title: string
+  slug: string
+  sidebarLabel: string
+  sidebarOrder: number
+  published: boolean
+}
+```
+
+The `docs` theme variant's layout: a sidebar tree built from pages (grouped by the first slug segment, ordered by `sidebarOrder`, labeled by `sidebarLabel` or the title) next to the article column.
+
+---
+
+## `MarkdownEditor`
+
+```ts
+function MarkdownEditor(props: MarkdownEditorProps): JSX.Element
+
+type MarkdownEditorMode = 'write' | 'split' | 'preview'
+
+interface MarkdownEditorProps {
+  value: string
+  onChange: (next: string) => void
+  label?: string
+  fieldName?: string // used for AI field edits
+  contextTitle?: string // document title passed to AI as context
+  rows?: number
+  placeholder?: string
+  defaultMode?: MarkdownEditorMode
+  onSave?: (finalValue: string) => void // shows Save / Cancel controls
+  onCancel?: () => void
+  saving?: boolean
+  changed?: boolean
+  autoFocus?: boolean
+  initialShowAi?: boolean
+}
+```
+
+The Markdown editor used for `markdown` fields: a toolbar, Write / Split / Preview modes, keyboard shortcuts, image upload, and an "ask AI" bar (when a text adapter is configured and the session has `agent.use`).
+
+```tsx validate=type
+import { useState } from 'react'
+import { MarkdownEditor } from '@tanstack/cms-ui-react'
+
+export function NotesField() {
+  const [value, setValue] = useState('# Notes\n')
+  return <MarkdownEditor label="Notes" fieldName="notes" value={value} onChange={setValue} defaultMode="split" />
+}
+```
+
+---
+
+## `MediaImg`
+
+```ts
+function MediaImg(props: {
+  src: string
+  className?: string
+  alt?: string
+  style?: CSSProperties
+  width?: number // display width in CSS px; caps the srcSet
+  sizes?: string
+  priority?: boolean // eager loading, high fetch priority
+}): JSX.Element
+```
+
+Renders a stored image. For `/api/media/<id>` URLs it adds a responsive `srcSet` of resized, `format=auto` variants (served when `sharp` is installed); other URLs render as a plain `<img>`.
+
+```tsx validate=type
+import { MediaImg } from '@tanstack/cms-ui-react'
+
+export function Hero({ src, alt }: { src: string; alt: string }) {
+  return <MediaImg src={src} alt={alt} width={1200} sizes="100vw" priority className="w-full rounded-xl" />
+}
+```
+
+---
+
+## Auth bindings
+
+The package root route resolves the session with `getAuthSession()` and wraps the app in `CmsAuthProvider`; custom root routes should do the same. These hooks gate UI only; the server enforces the same rules.
+
+### `CmsAuthProvider`
+
+```ts
+function CmsAuthProvider(props: { initialSession: CmsSession; children: ReactNode }): JSX.Element
+```
+
+### `useCmsAuth()`
+
+```ts
+function useCmsAuth(): CmsSession & { setSession: (next: CmsSession | CmsSessionInput) => void }
+```
+
+The current session (`isAuthenticated`, `isAdmin`, `user`, `role`, `permissions`, …) and a setter for optimistic updates after sign-in or sign-out.
+
+### `useCan(permission | action, collection?)`
+
+```ts
+function useCan(what: Permission | CollectionAction, collection?: string): boolean
+```
+
+Whether the session holds a permission (`useCan('content.write')`) or may perform a collection action, including the collection's `access` rules (`useCan('publish', 'post')`).
+
+### `useCmsAi()`
+
+```ts
+function useCmsAi(): CmsAiCapabilities // { text: boolean; image: boolean }
+```
+
+Which AI features are configured, for hiding AI controls.
+
+### `AuthHeaderSlot`
+
+Renders the configured `auth.HeaderControl` (a sign-in / account control) with the current session. `SiteShell` and `AdminShell` include it.
+
+```tsx validate=type
+import { adminPath } from '@tanstack/cms-core'
+import { useCan, useCmsAuth } from '@tanstack/cms-ui-react'
+
+export function EditLink({ collection, id }: { collection: string; id: string }) {
+  const { user } = useCmsAuth()
+  const canEdit = useCan('update', collection)
+  if (!canEdit) return null
+  return <a href={adminPath(`/edit/${collection}/${id}`)}>Edit as {user?.name ?? 'editor'}</a>
+}
+```
+
+### Mock auth
+
+```ts
+function createMockAuth(options?: CreateMockAuthOptions): CmsAuthConfig
+
+interface CreateMockAuthOptions {
+  defaultRole?: MockRoleKey // default 'admin'
+  cookieName?: string // default 'cms_mock_role'
+  personas?: Array<MockPersona> // default DEFAULT_MOCK_PERSONAS
+  allowInProduction?: boolean // default false
+}
+
+type MockRoleKey = 'unauthenticated' | 'customer' | 'viewer' | 'author' | 'editor' | 'admin'
+
+interface MockPersona {
+  key: MockRoleKey
+  label: string
+  badge: string
+  description: string
+  session: CmsSessionInput
+}
+```
+
+A demo `auth` config: a header control that switches between personas (stored in a cookie) so you can try every role. Because anyone can pick any persona, it signs nobody in when `NODE_ENV` is `production` unless `allowInProduction` is set (for public demos).
+
+```ts validate=type
+import { createMockAuth } from '@tanstack/cms-ui-react'
+
+export const auth = createMockAuth({ defaultRole: 'editor' })
+// defineCms({ auth, ... })
+```
+
+### Re-exports
+
+From `@tanstack/cms-core`: `normalizeSession`, `DEFAULT_UNCONFIGURED_SESSION`, `UNAUTHENTICATED_SESSION`, and the types `CmsUser`, `CmsSession`, `CmsAiCapabilities`, `CmsAuthConfig`, and `Permission`. See [Authentication contract](./cms-core#authentication-contract).
+
+---
+
+## Admin i18n
+
+The admin UI's strings are message ids with English defaults. Translate them with `defineCms({ admin: { locale, messages } })`; missing ids fall back to English.
+
+```ts
+function adminT(id: AdminMessageId, vars?: Record<string, string | number>): string
+const defaultAdminMessages: Record<AdminMessageId, string>
+type AdminMessageId = keyof typeof defaultAdminMessages
+```
+
+`adminT` returns the configured message (or the default) with `{name}` placeholders filled from `vars`. Use it in custom admin pages so they follow the same translations.
+
+```ts validate=type
+import { adminT, defaultAdminMessages } from '@tanstack/cms-ui-react'
+
+export const messages: Partial<Record<keyof typeof defaultAdminMessages, string>> = {
+  'nav.content': 'Inhalte',
+  'nav.review': 'Prüfung',
+  'content.new': '+ Neu: {label}',
+}
+
+export const heading = adminT('content.pageOf', { page: 2, count: 5 })
+```
+
+Browse `defaultAdminMessages` for the full list of ids.
+
+---
+
+## Experimental exports
+
+These are exported with an `unstable_` prefix and **may change in a minor release**.
+
+| Export | Description |
+| --- | --- |
+| `unstable_InteractivePageContent` | `({ id, doc, collection? = 'page' })`. Renders a page's blocks with on-page editing for sessions with `content.write`: hold Ctrl or Option and click a title or block to edit inline, reorder, add, or remove blocks, or ask AI to edit the selection or the whole page. Reads and writes the collection's blocks field (`blocksField`, or its first `blocks` field). |
+| `unstable_InteractivePostContent` | `({ id, doc })`. The same for posts: title, author, excerpt, hero image, and body. |
+| `unstable_SelectedPageObject` | `{ kind: 'title' } \| { kind: 'block'; index; focusField? } \| null` |
+| `unstable_SelectedPostObject` | `{ kind: 'field'; field: 'title' \| 'author' \| 'excerpt' \| 'hero' \| 'body' } \| null` |
+| `unstable_WebMcpBadge` | Exposes the agent tools to in-browser agents through WebMCP (MCP-B), for sessions with `agent.use`. Tool calls go to `POST /api/cms` and their writes are staged for review. The package root route renders it. |
+
+Visitors without edit rights see the plain rendered content.
+
+---
+
+## `@tanstack/cms-ui-react/virtual-routes`
+
+```ts
+function cmsVirtualRoutes(options?: CmsVirtualRoutesOptions): VirtualRootRoute
+
+type CmsRouteKey =
+  | 'index' | 'page' | 'post' | 'sitemap' | 'robots' | 'notFound'
+  | 'content' | 'edit' | 'agent' | 'review' | 'settings'
+  | 'apiWebMcp' | 'apiV1' | 'apiMcp' | 'apiMedia' | 'apiMediaFile'
+```
+
+The virtual route tree for the TanStack Router plugin: the public pages, the admin, and the API routes, plus your own `children`. Options, keys, and paths are listed in the [route table](./routes-and-endpoints#route-table); overriding and adding routes is covered in [Building Pages](../schema/building-pages).
+
+---
+
+## `@tanstack/cms-ui-react/vite`
+
+```ts
+function tanstackCms(options?: { packages?: Array<string> }): CmsVitePlugin
+
+interface CmsVitePlugin {
+  name: string // 'tanstack-cms'
+  enforce: 'pre'
+  config: () => {
+    ssr: { noExternal: Array<string | RegExp> }
+    optimizeDeps: { exclude: Array<string> }
+  }
+}
+```
+
+The CMS packages ship TanStack Start server functions and route files that your app's Start compiler must transform. The plugin keeps `@tanstack/cms-core`, `@tanstack/cms-api`, `@tanstack/cms-ui-react`, and `@tanstack/cms-client` (plus any `packages` you add) out of Vite's SSR externals and dependency pre-bundling, and bundles `@tanstack/ai*` into SSR alongside them. Add it before `tanstackStart()`.
+
+```ts validate=type
+import { defineConfig } from 'vite'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+
+export default defineConfig({
+  plugins: [tanstackCms(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } })],
+})
+```
+
+---
+
+## `@tanstack/cms-ui-react/styles.css`
+
+The stylesheet for the CMS routes: Tailwind CSS 4 (`@import 'tailwindcss'`), an `@source` so Tailwind scans the package's own files under `node_modules`, and `:root` fallbacks for the `--cms-*` theme tokens. The package root route links it and injects `themeCss(getTheme())` to apply your `theme.tokens`. A custom `rootFile` should do both:
+
+```tsx
+import appCss from '@tanstack/cms-ui-react/styles.css?url'
+import { getTheme, themeCss } from '@tanstack/cms-core'
+
+// head: () => ({ links: [{ rel: 'stylesheet', href: appCss }] })
+// <style dangerouslySetInnerHTML={{ __html: themeCss(getTheme()) }} />
+```
+
+See [Theming & Variants](../schema/theming-and-variants).

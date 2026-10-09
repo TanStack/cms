@@ -1,113 +1,380 @@
 ---
-title: Storage & Persistence
+title: Storage & Media
 id: storage
 order: 3
-description: "How @tanstack/cms-core persists documents, pending review items, audit logs, revisions, and media files under .data/ using Node's built-in node:sqlite."
+description: "How TanStack CMS persists content through pluggable StorageAdapter and MediaAdapter backends: SQLite by default, libSQL/Turso, S3/R2 media, versioned migrations, full-text search, indexes, benchmarks, and backups."
 keywords:
   - tanstack cms
   - storage
-  - persistence
-  - dataDir
-  - cms.db
-  - cms.json
-  - uploads
-  - sqlite
-  - revisions
+  - StorageAdapter
+  - sqliteStorage
+  - libsqlStorage
+  - turso
+  - MediaAdapter
+  - localMedia
+  - s3Media
+  - cloudflare r2
+  - migrations
+  - backups
 ---
 
-By default, `@tanstack/cms-core` stores all content, revision history, review queue items, audit logs, and uploaded media on the local filesystem under `<dataDir>` (which defaults to `./.data` in the current working directory of the running app).
+TanStack CMS separates the content engine from where bytes live:
 
-## Directory Layout
+- A **`StorageAdapter`** persists documents, the review queue, revisions, the audit log, media metadata, and API keys.
+- A **`MediaAdapter`** stores uploaded image bytes.
+
+The engine in `@tanstack/cms-core/server` owns all domain logic (validation, hooks, the review gate, scheduling, access control), so an adapter only implements plain reads and writes. Swapping adapters never changes CMS behavior, and documents always reference media by the portable URL `/api/media/<id>`.
+
+## Defaults
+
+With no `storage` or `media` configured, everything lives under one data directory:
 
 ```text
-<app-root>/
-  .data/
-    cms.db              # SQLite database (WAL mode): documents, pending, audit, revisions
-    uploads/
-      <uuid>.png        # Uploaded and AI-generated images served at /api/media/<uuid>
-      <uuid>.jpg
+<dataDir>/
+  cms.db          # SQLite database (WAL mode)
+  uploads/
+    <uuid>.png    # media bytes, served at /api/media/<uuid>
 ```
 
-You can override the directory location in `defineCms()`:
+`dataDir` resolves to `defineCms({ dataDir })`, then the `CMS_DATA_DIR` environment variable, then `<cwd>/.data`. The default SQLite store uses Node's built-in `node:sqlite` (Node 22.13 or later), so there is no native addon to install.
 
-```typescript
+```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections,
-  blockTypes,
-  dataDir: '/var/lib/my-cms/data',
+  collections: {},
+  blockTypes: [],
+  dataDir: '/var/lib/my-cms',
 })
 ```
 
-## The SQLite Store (`.data/cms.db`)
-
-`packages/core/src/server/store.ts` uses Node's built-in `node:sqlite` (`DatabaseSync`) with WAL (`PRAGMA journal_mode = WAL`) enabled, requiring zero native C++ addon dependencies:
-
-- **`documents` table**: Keyed by `(collection, id)`, holding the JSON document alongside `updated_at` and system metadata (`_revision`, `_updatedAt`, `publishAt`, `locale`, `translationOf`, `translations`).
-- **`pending` table**: Keyed by `id` (UUID). Holds agent-proposed creates, updates, deletes, revision restores, and schedule changes awaiting human review at `/review`. Sequential writes targeting the same `(collection, docId)` automatically coalesce into a single `pending` record while preserving the original `before` snapshot.
-- **`audit` table**: Immutable, newest-first log of approved and rejected changes (`listAudit()` returns the most recent 50 entries).
-- **`revisions` table**: Stores a full historical snapshot (`Revision`) for every committed document change (`commitDocument`, `approve`, `deleteDocument`, and scheduled auto-publishing), indexed by `(collection, doc_id, revision DESC)`.
-
-### First-Run Seeding & Automatic Legacy JSON Import
-
-1. **Legacy `.data/cms.json` auto-import**: When `<dataDir>/cms.db` is initialized for the first time, the store checks if `<dataDir>/cms.json` exists. If present, its `documents`, `pending`, and `audit` records are imported into SQLite in a single transaction.
-2. **Seed fallback**: If no legacy `.data/cms.json` exists, `documents` and initial `v1` revisions are populated from `getCmsConfig().seed?.documents ?? {}` in a transaction.
-3. **Scheduled auto-publishing (`json_extract`)**: Whenever the store is accessed (or when `runScheduledPublishing()` is called), a targeted SQLite query (`WHERE json_extract(doc, '$.publishAt') <= ? AND COALESCE(json_extract(doc, '$.published'), 0) = 0`) finds any draft document whose `publishAt` ISO timestamp has passed and automatically publishes it, incrementing its `_revision` and recording an audit entry (`actor: 'scheduler'`).
-
-### Collection Lifecycle Hooks
-
-Each `Collection` in `defineCms({ collections })` can declare optional `hooks` (`CollectionHooks`) invoked by `store.ts`:
-
-- **`beforeChange({ doc, id, operation, actor })`** — Runs before `commitDocument()` or `approve()` writes a `'create'` or `'update'` to SQLite. May return a modified `Doc` to persist.
-- **`afterChange({ doc, id, operation, actor })`** — Runs after a `'create'` or `'update'` transaction commits.
-- **`afterRead({ doc, id })`** — Runs in `readDocument()` and `readDocumentWithPending()` before returning a document. May return a transformed `Doc`.
-- **`beforeDelete({ id, actor })`** — Runs inside the transaction before `deleteDocument()` or `approve()` (for a `'delete'` proposal) removes a document row.
+On first start, the store runs its migrations and writes `defineCms({ seed })` if the database has never been seeded. If no `storage` is configured and a legacy `<dataDir>/cms.json` exists, its documents and review queue are imported once instead.
 
 > [!TIP]
-> To reset an example app back to its initial `seed` state during development, delete `<app>/.data/cms.db` (and `.data/cms.json` if present) and refresh the page.
+> To reset a development app to its seed content, stop the server and delete `<dataDir>/cms.db` (plus its `-wal` and `-shm` files), or run `tanstack-cms seed --force`.
 
-## Storage API Reference
+## Storage Adapters
 
-The functions exported by `packages/core/src/server/store.ts` form the complete server storage contract:
+Pass an adapter as `defineCms({ storage })`. Adapters are safe to construct in `cms.config.ts` (which is also bundled for the browser): they open connections lazily, on the server, on first use.
 
-| Function | Signature | Role |
-|---|---|---|
-| `listCollectionsMeta()` | `() => Array<{ name, label, fields }>` | Reads collection metadata from `getCmsConfig()` |
-| `listDocuments(collectionName?, options?)` | `(collectionName?: string, options?: { locale?: string }) => Array<DocSummary>` | Lists committed docs + pending creates (with optional locale filter) |
-| `readDocument(collectionName, id)` | `(collectionName: string, id: string) => Doc \| null` | Reads one committed document (running `hooks.afterRead` if configured) |
-| `readDocumentWithPending(collectionName, id)` | `(collectionName: string, id: string) => { doc: Doc \| null; isPending: boolean; pendingId?: string }` | Reads a document, overlaying any staged `'create'` or `'update'` in `pending` so agents and previews can inspect uncommitted drafts |
-| `readDocumentBySlug(collectionName, slugOrId, options?)` | `(collectionName: string, slugOrId: string, options?: { publishedOnly?: boolean }) => { id: string; doc: Doc } \| null` | Resolves a document by direct ID or by matching its `slug` field (with or without leading `/`), optionally filtering to published documents |
-| `listPublicDocuments(collectionName?)` | `(collectionName?: string) => Record<string, Record<string, Doc>>` | Returns only published documents (`Boolean(doc.published) === true`), grouped by collection and ID |
-| `queryDocuments(options?)` | `(options?: QueryDocumentsOptions) => QueryDocumentsResult` | Queries, filters, searches (`query`), filters by `publishedOnly`, `locale`, and field-level `where`, sorts (`sort: { field, dir }`), and paginates (`limit`, `offset`) documents across one or all collections |
-| `getStore()` | `() => Store` | Returns `{ documents, pending, audit }` snapshot |
-| `stageWrite(args)` | `(args: { collection, docId, type: 'create' \| 'update' \| 'delete', doc, actor, instruction? }) => Pending` | Validates with `schemaFor(collection)` (for creates/updates) and inserts or coalesces into `pending` |
-| `listPending()` | `() => Array<Pending>` | Lists pending changes sorted newest-first |
-| `approve(pendingId)` | `(pendingId: string) => Pending` | Commits `pending.after` to `documents` (or deletes the row when `type === 'delete'`), creates a new `Revision`, and logs `'approved'` in `audit` |
-| `reject(pendingId)` | `(pendingId: string) => Pending` | Deletes `pending` and records `'rejected'` in `audit` |
-| `commitDocument(collectionName, id, doc, options?)` | `(collectionName: string, id: string, doc: Record<string, unknown>, options?) => Doc` | Direct human save to `documents` + records a new `Revision` |
-| `deleteDocument(collectionName, id, options?)` | `(collectionName: string, id: string, options?: { actor?: string; stage?: boolean; instruction?: string }) => boolean \| Pending` | Stages a `'delete'` in the review queue when `options.stage` is `true`, or deletes immediately with a `_deleted: true` revision and audit entry |
-| `unpublishDocument(collectionName, id, options?)` | `(collectionName: string, id: string, options?: { actor?: string; stage?: boolean; instruction?: string }) => Doc \| Pending` | Sets `published: false` and clears `publishAt` (staged in `pending` when `options.stage` is `true`, or committed immediately) |
-| `listAudit()` | `() => Array<AuditEntry>` | Returns the 50 most recent audit entries |
-| `listRevisions(collectionName, docId)` | `(collectionName: string, docId: string) => Array<Revision>` | Lists historical revisions for a document, newest first |
-| `restoreRevision(collectionName, docId, rev, options?)` | `(collectionName: string, docId: string, rev: string \| number, options?) => Doc \| Pending` | Restores a prior revision (directly or staged in the review queue) |
-| `scheduleDocument(collectionName, docId, publishAt, options?)` | `(collectionName: string, docId: string, publishAt: string \| null, options?) => Doc \| Pending` | Sets or clears a scheduled `publishAt` timestamp |
-| `runScheduledPublishing(nowIso?)` | `(nowIso?: string) => Array<{ collection, id, publishedAt }>` | Publishes any scheduled drafts whose `publishAt <= nowIso` |
-| `listTranslations(collectionName, docId)` | `(collectionName: string, docId: string) => Array<TranslationSummary>` | Lists canonical document and all linked locale variants |
-| `closeStore()` | `() => void` | Closes all cached SQLite connections |
+### SQLite (default)
 
-### Media Storage (`packages/core/src/server/media.ts`)
+`sqliteStorage({ path? })` from `@tanstack/cms-core/storage`. `path` defaults to `<dataDir>/cms.db`; use `':memory:'` for throwaway test databases.
 
-`packages/core/src/server/media.ts` manages binary uploads under `<dataDir>/uploads` and exports four functions:
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { sqliteStorage } from '@tanstack/cms-core/storage'
 
-- **`saveImage(bytes, hintMime?)`** — Sniffs magic bytes (`png`, `jpg`, `webp`, `gif`), writes `<uuid>.<ext>` to `<dataDir>/uploads`, and returns `/api/media/<uuid>`.
-- **`readImage(urlOrId)`** — Reads `{ bytes, mime }` for a stored media URL or bare UUID (rejecting non-UUIDs to prevent path traversal).
-- **`listMedia()`** — Lists all uploaded media items (`MediaItem[]` with `id`, `url`, `filename`, `ext`, `mime`, `sizeBytes`, `createdAt`), sorted newest-first.
-- **`deleteMedia(urlOrId)`** — Safely deletes an uploaded media file by `/api/media/<id>` URL or bare UUID and returns a boolean.
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: sqliteStorage({ path: '/var/lib/my-cms/content.db' }),
+})
+```
 
-Keeping media operations isolated in these four helpers makes it straightforward to swap local `.data/uploads` disk storage for S3 or Cloudflare R2 while keeping `/api/media/<id>` URLs unchanged.
+A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use libSQL/Turso.
+
+### libSQL and Turso
+
+`@tanstack/cms-store-libsql` runs the same SQL schema on [libSQL](https://github.com/tursodatabase/libsql). Install it with its peer dependency:
+
+```bash
+pnpm add @tanstack/cms-store-libsql @libsql/client
+```
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { libsqlStorage } from '@tanstack/cms-store-libsql'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: libsqlStorage({
+    url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
+    authToken: process.env.TURSO_AUTH_TOKEN,
+  }),
+})
+```
+
+`libsqlStorage(options)` accepts:
+
+| Option | Description |
+| --- | --- |
+| `url` | `libsql://…` or `https://…` for Turso, `file:path/to/cms.db` for a local file |
+| `authToken` | Turso auth token |
+| `syncUrl`, `syncInterval` | Embedded replica: `url` is a local `file:` database kept in sync with the remote `syncUrl` |
+| `config` | Extra `createClient` options |
+| `client` | Bring your own `@libsql/client` instance (the adapter won't close it) |
+
+An embedded replica reads from a local file and syncs with Turso:
+
+```ts validate=type
+import { libsqlStorage } from '@tanstack/cms-store-libsql'
+
+export const storage = libsqlStorage({
+  url: 'file:.data/replica.db',
+  syncUrl: process.env.TURSO_DATABASE_URL,
+  authToken: process.env.TURSO_AUTH_TOKEN,
+  syncInterval: 60,
+})
+```
+
+### Writing a Custom Adapter
+
+Any backend can implement the `StorageAdapter` interface (exported from `@tanstack/cms-core/storage`). It is fully async and covers documents, a single query shape (`queryDocuments` with collection, published, locale, search, equality filters, sort, and pagination), pending changes, revisions, audit entries, media metadata, API keys, and key/value metadata, plus `init`, `transaction`, and `close`. Optional members add features: `ensureIndexes`, `schemaStatus` and `migrate` (for `tanstack-cms migrate`), and `backup` (for `tanstack-cms backup`).
+
+For a SQLite-dialect database, you don't implement the interface by hand. Implement the small `SqlDriver` contract (`all`, `get`, `run`, `exec`, `transaction`, `close`) and pass it to `createSqlStorage(driver)`, which provides the schema, migrations, search, and indexes:
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { createMutex, createSqlStorage } from '@tanstack/cms-core/storage'
+import type {
+  SqlDriver,
+  SqlExecutor,
+  SqlValue,
+} from '@tanstack/cms-core/storage'
+
+// A synchronous SQLite handle, such as one from better-sqlite3 or bun:sqlite.
+interface SyncStatement {
+  all: (...params: Array<SqlValue>) => Array<unknown>
+  get: (...params: Array<SqlValue>) => unknown
+  run: (...params: Array<SqlValue>) => unknown
+}
+interface SyncDatabase {
+  prepare: (sql: string) => SyncStatement
+  exec: (sql: string) => void
+  close: () => void
+}
+declare function openDatabase(path: string): SyncDatabase
+
+function syncSqliteDriver(path: string): SqlDriver {
+  const db = openDatabase(path)
+  // One connection: serialize transactions and keep plain statements out of them.
+  const lock = createMutex()
+  const executor: SqlExecutor = {
+    all: async <T>(sql: string, params: Array<SqlValue> = []) =>
+      db.prepare(sql).all(...params) as Array<T>,
+    get: async <T>(sql: string, params: Array<SqlValue> = []) =>
+      db.prepare(sql).get(...params) as T | undefined,
+    run: async (sql, params = []) => {
+      db.prepare(sql).run(...params)
+    },
+    exec: async (sql) => {
+      db.exec(sql)
+    },
+  }
+  return {
+    name: 'my-sqlite',
+    all: (sql, params) => lock(() => executor.all(sql, params)),
+    get: (sql, params) => lock(() => executor.get(sql, params)),
+    run: (sql, params) => lock(() => executor.run(sql, params)),
+    exec: (sql) => lock(() => executor.exec(sql)),
+    transaction: (fn) =>
+      lock(async () => {
+        db.exec('BEGIN IMMEDIATE')
+        try {
+          const result = await fn(executor)
+          db.exec('COMMIT')
+          return result
+        } catch (err) {
+          db.exec('ROLLBACK')
+          throw err
+        }
+      }),
+    close: async () => db.close(),
+  }
+}
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: createSqlStorage(syncSqliteDriver('.data/cms.db')),
+})
+```
+
+Every adapter should pass the shared conformance suite. It takes your test runner as an argument, so it works with Vitest, Jest, or anything with `describe` / `it` / `expect`:
+
+```ts
+import { describe, expect, it } from 'vitest'
+import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
+import { myStorage } from '../src'
+
+runStorageConformance('my-storage', () => myStorage({ url: 'file::memory:' }), {
+  describe,
+  it,
+  expect,
+})
+```
+
+## Migrations
+
+SQL adapters (`sqliteStorage`, `libsqlStorage`, and anything built with `createSqlStorage`) track a schema version in a `meta` table and apply versioned migrations (`SQL_MIGRATIONS`, currently up to version 4) automatically when the store opens. Each migration runs in its own transaction, so an interrupted upgrade resumes where it stopped.
+
+To migrate explicitly, for example in a deploy step before new instances start, use the CLI:
+
+```bash
+npx tanstack-cms migrate --status   # e.g. "sqlite: schema v3 of v4 (1 pending)"
+npx tanstack-cms migrate            # apply pending migrations and field indexes
+```
+
+The CLI finds `src/cms.config.ts` (also `.tsx`/`.js`, `cms.config.ts`, or `app/cms.config.ts`), loads `.env`, and accepts `--config <file>` and `--cwd <dir>`.
+
+## Search and Indexes
+
+The engine denormalizes `published`, `locale`, `slug`, `title`, `publishAt`, and `unpublishAt` into indexed columns on every write, so admin lists, public queries, and slug lookups don't parse JSON.
+
+- **Full-text search** uses a SQLite FTS5 index with the `trigram` tokenizer over each document's title and body. It keeps substring semantics (searching `ack` finds `TanStack`) while staying indexed. Terms shorter than three characters fall back to a `LIKE` scan.
+- **Field indexes**: mark a top-level field with `index: true` (or `unique: true`) and the adapter creates a JSON expression index on it, which speeds up `where` filters and sorting on that field.
+
+```ts validate=type
+import { defineCollection } from '@tanstack/cms-core'
+
+export const product = defineCollection({
+  name: 'product',
+  label: 'Products',
+  titleField: 'name',
+  fields: [
+    { name: 'name', label: 'Name', type: 'text' },
+    { name: 'sku', label: 'SKU', type: 'text', unique: true },
+    { name: 'category', label: 'Category', type: 'text', index: true },
+  ],
+})
+```
+
+Indexes are created when the store opens and by `tanstack-cms migrate`.
+
+## Benchmarks
+
+Median (p50) timings for the default `node:sqlite` adapter on an Apple Silicon laptop:
+
+| Operation | 100k documents |
+| --- | --- |
+| Read by id | 0.01 ms |
+| Commit (update) | 0.3 ms |
+| Admin list, first page (sorted by updated) | 1.3 ms |
+| Admin list sorted by title | 32 ms |
+| Full-text search | 62 ms |
+| Public published query | 1.2 ms |
+| Slug lookup | 0.02 ms |
+| Sitemap | 0.48 s |
+| Full export | 0.78 s |
+
+At 10k documents, every list, search, and query operation is under 4 ms.
+
+Reproduce them, or measure a different document count, with:
+
+```bash
+pnpm --filter @tanstack/cms-core bench                       # 10k and 100k documents
+pnpm --filter @tanstack/cms-core bench --docs 50000 --check  # fail if a p95 exceeds its budget
+```
+
+## Media Adapters
+
+Media metadata (filename, MIME type, size, dimensions, alt text) is stored by the `StorageAdapter` in a `media` table. The `MediaAdapter` only stores bytes by key:
+
+```ts
+interface MediaAdapter {
+  readonly name: string
+  put(key: string, bytes: Uint8Array, options: { contentType: string }): Promise<void>
+  get(key: string): Promise<{ bytes: Uint8Array; contentType?: string } | null>
+  delete(key: string): Promise<void>
+  list?(): AsyncIterable<{ key: string; size: number; lastModified?: Date }>
+  publicUrl?(key: string): string | null
+}
+```
+
+`list` lets the CMS index files that were copied in from elsewhere (for example a pre-1.0 `uploads` directory) and is used by backups. When `publicUrl` returns a URL, `/api/media/<id>` redirects there instead of proxying the bytes.
+
+### Local Disk (default)
+
+`localMedia({ dir? })` from `@tanstack/cms-core/media` writes to `<dataDir>/uploads` unless you pass `dir`:
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { localMedia } from '@tanstack/cms-core/media'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  media: localMedia({ dir: '/var/lib/my-cms/uploads' }),
+})
+```
+
+### S3, Cloudflare R2, and Other S3-Compatible Stores
+
+`@tanstack/cms-media-s3` works with AWS S3, Cloudflare R2, MinIO, Backblaze B2, and other S3-compatible stores. It signs requests with SigV4 over `fetch` (no AWS SDK), so it runs on Node, Workers, Bun, and Deno.
+
+```bash
+pnpm add @tanstack/cms-media-s3
+```
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { s3Media } from '@tanstack/cms-media-s3'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  media: s3Media({
+    bucket: 'cms-media',
+    endpoint: () => process.env.R2_ENDPOINT, // https://<account>.r2.cloudflarestorage.com
+    prefix: 'uploads/',
+    // Serve images straight from a public bucket or CDN.
+    publicUrl: 'https://media.example.com',
+  }),
+})
+```
+
+| Option | Description |
+| --- | --- |
+| `bucket` | Bucket name |
+| `region` | Defaults to `S3_REGION`, then `AWS_REGION`, then `auto` (correct for R2) |
+| `endpoint` | Custom endpoint for R2, MinIO, B2, and others; omit for AWS S3 |
+| `accessKeyId`, `secretAccessKey`, `sessionToken` | Default to `S3_ACCESS_KEY_ID` / `AWS_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` / `AWS_SECRET_ACCESS_KEY` |
+| `prefix` | Key prefix inside the bucket |
+| `publicUrl` | Base URL, or `(key) => url`, for direct delivery; `/api/media/<id>` then answers with a redirect |
+| `forcePathStyle` | Path-style URLs; defaults to `true` when `endpoint` is set |
+| `fetch` | Custom `fetch` (tests, proxies) |
+
+Every option except `prefix`, `publicUrl`, `forcePathStyle`, and `fetch` may be a function. Functions and environment fallbacks are read lazily on the server, so credentials never end up in the browser bundle even though `cms.config.ts` is bundled for the client.
+
+With `publicUrl`, original files redirect to the CDN; resized or re-encoded variants are still produced and served by the CMS.
+
+Custom media adapters can be checked with `runMediaConformance(name, create, { describe, it, expect })` from `@tanstack/cms-core/media/conformance`.
+
+### Uploads, Transforms, and the Media Library
+
+- **Uploads** go through `POST /api/media` (multipart `file` plus optional `alt`, or a raw image body) or the `uploadImage` server function, and require `media.upload`. The CMS sniffs the file's magic bytes (PNG, JPEG, GIF, WebP, AVIF, SVG), enforces `uploads.maxBytes` (default 10 MiB), sanitizes SVGs (scripts, event handlers, and external references are removed; disable SVG uploads with `uploads.allowSvg: false`), and applies the `upload` rate limit.
+- **Serving**: `GET /api/media/<id>` returns the bytes with `Cache-Control: public, max-age=31536000, immutable` and an `ETag`. URLs never carry a file extension, so the request always reaches the CMS route instead of a static file handler.
+- **Transforms**: `?w=<width>` resizes and `?format=webp|avif|jpeg|png` re-encodes; `format=auto` picks AVIF or WebP from the `Accept` header. Widths snap to `IMAGE_WIDTHS` (64 to 3840) so arbitrary widths can't fill the cache. Transforms use the optional `sharp` peer dependency; without it, the original image is served. `MediaImg` from `@tanstack/cms-ui-react` renders a responsive `srcSet` from these URLs.
+- **Library**: the editor's image field has a media library for picking existing images. Deleting media that documents (or pending changes) still reference fails with `CONFLICT` unless forced; the library asks for confirmation first. The server functions `listUploadedMedia`, `updateUploadedMedia` (alt text, filename), `getMediaUsage`, and `deleteUploadedMedia` are exported from `@tanstack/cms-api` and `@tanstack/cms-api/start`.
+
+See [Media & AI Images](../agents/ai-images) for AI image generation and editing.
+
+## Backups, Export, and Import
+
+The CLI (`@tanstack/cms-cli`, binary `tanstack-cms`) works against whatever storage and media adapters your config uses:
+
+```bash
+# Database snapshot + every media file, into backups/<timestamp>/ by default
+npx tanstack-cms backup --out backups/nightly
+
+# Portable JSON export (documents and media metadata; add revision history with --revisions)
+npx tanstack-cms export --out content.json --collections post,page --revisions
+
+# Import an export: merge (default), skip-existing, or replace
+npx tanstack-cms import content.json --mode skip-existing
+npx tanstack-cms import content.json --mode replace --yes
+```
+
+- **`backup`** writes `database.sqlite` (a consistent `VACUUM INTO` snapshot) when the adapter supports `backup`, or falls back to `content.json` (a full export with revisions) for adapters that can't, such as a remote Turso database. It also copies every media object into `media/` and writes a `manifest.json`.
+- **`export`** writes a `tanstack-cms-export` JSON file to `--out`, or to stdout without it.
+- **`import`** with `merge` creates or overwrites each document, `skip-existing` only creates missing ones, and `replace` also deletes documents of the imported collections that aren't in the file (it requires `--yes`).
+
+The same functions are available in code from `@tanstack/cms-core/server`: `backupCms(dir)`, `exportContent(options)`, `importContent(data, options)`, `migrateStorage()`, and `storageStatus()`.
 
 ## Next Steps
 
-- [Migration Overview](../migration/overview) - See how migrated content is written as a reproducible `seed-data.ts`
+- [Authentication & Access Control](./authentication) - Roles, API keys, and rate limits
+- [Production Deployment](../deployment/production) - Choosing storage and media for your host
 - [@tanstack/cms-core/server API](../api/cms-core-server) - Full server API reference

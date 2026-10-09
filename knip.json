@@ -1,12 +1,37 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
-  "ignoreDependencies": ["publint"],
-  "ignoreWorkspaces": ["examples/**"],
-  "ignore": ["kiira.config.ts", ".claude/skills/**"],
+  "ignoreDependencies": [
+    "sharp",
+    "@tanstack/router-core"
+  ],
+  "ignoreWorkspaces": [
+    "examples/**"
+  ],
+  "ignore": [
+    "kiira.config.ts",
+    ".claude/skills/**"
+  ],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     "packages/core": {
-      "entry": ["src/routes/**/*.{ts,tsx}"]
+      "entry": [
+        "src/{index,server,storage,media}.ts",
+        "src/{storage,media}/conformance.ts"
+      ]
+    },
+    "packages/ui-react": {
+      "entry": [
+        "src/{index,virtual-routes,vite}.ts",
+        "src/routes/**/*.{ts,tsx}"
+      ]
+    },
+    "packages/cli": {
+      "ignore": ["tests/fixtures/**"]
+    },
+    "packages/api": {
+      "entry": [
+        "src/{index,start,http}.ts"
+      ]
     }
   }
 }

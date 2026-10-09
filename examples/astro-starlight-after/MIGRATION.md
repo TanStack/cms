@@ -1,91 +1,117 @@
 # Astro Starlight → TanStack CMS — migration report
 
 This app is [`../astro-starlight-before`](../astro-starlight-before) (an Astro
-[Starlight](https://starlight.astro.build) docs site) ported to a thin
-[`@tanstack/cms-core`](../../packages/core) consumer. The migration has two
+[Starlight](https://starlight.astro.build) docs site) ported to TanStack CMS
+1.0 (`@tanstack/cms-core` + `@tanstack/cms-ui-react`). The migration has two
 halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
-  [`scripts/migrate-starlight.mjs`](./scripts/migrate-starlight.mjs), which reads
-  the Starlight content **files off disk** and converts them to the core store
-  shape.
+  [`scripts/migrate-starlight.mjs`](./scripts/migrate-starlight.mjs), which
+  reads the Starlight content **files off disk** (no server needed).
 
-Re-run the data step any time (no server needed — Starlight content is files):
+The general-purpose version of this workflow is the
+[`astro-starlight-to-tanstack-cms` skill](../../.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md).
+
+## Loading the content
 
 ```bash
-pnpm migrate:data        # = node scripts/migrate-starlight.mjs ../astro-starlight-before
+pnpm --filter astro-starlight-after migrate:data   # regenerates src/seed-data.ts
+node scripts/migrate-starlight.mjs ../astro-starlight-before --export cms-export.json
 ```
+
+The example ships the documents as `defineCms({ seed })`, written into
+`.data/cms.db` when the store is empty, so it runs with zero setup. For a
+real site, load the export with `tanstack-cms import cms-export.json` (from
+`@tanstack/cms-cli`, run in the app directory) so the content lives only in
+storage. Imports skip hooks and validation, which is what the parity test
+covers.
 
 ## The easy inverse of the Payload migration
 
-The [Payload migration](../payload-after/MIGRATION.md) fights **Lexical**: rich
-text stored as a JSON editor-state tree, read from a live REST API, converted by
-a Lexical→Markdown walker. Starlight is the opposite on both axes:
-
-- Content is **already Markdown**, stored as `.md`/`.mdx` **files** — no database,
-  no running server, no rich-text conversion. The body carries over 1:1.
-- The only thing the core's Markdown renderer can't take is **MDX** (JSX
-  components + `import`/`export`). That, plus the sidebar/nav tree, is the whole
-  gap surface.
+The [Payload migration](../payload-after/MIGRATION.md) converts **Lexical**
+JSON read from a live REST API. Starlight content is **already Markdown** in
+files, so bodies carry over unchanged. The gap surface is **MDX** components
+and Starlight-specific frontmatter.
 
 ## Conversion map
 
 ### Collections
 
-| Starlight (`astro-starlight-before`) | TanStack CMS (`cms.config.ts`) | Notes                                                                                                                                      |
-| ------------------------------------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `docs` content collection            | `page` collection              | named `page` so the core's public renderer (`/p/:id`) and on-page agent — both wired to the page-with-`blocks` convention — work unchanged |
+| Starlight                 | TanStack CMS                     | Notes                                                                   |
+| ------------------------- | -------------------------------- | ----------------------------------------------------------------------- |
+| `docs` content collection | `page`                           | Named `page` so `/p/$id`, the docs layout, and the on-page editor work  |
+| (old URLs)                | `redirect` (`redirectsCollection()`) | `/start/installation/` → `/p/start-installation`, 301               |
+| `autogenerate` sidebar    | `theme: { variant: 'docs' }`     | The docs layout groups pages by first slug segment                      |
+
+`page` has `path` (`/` for the home page, `/p/<id>` otherwise) for the
+sitemap, and `admin.columns: ['slug', 'sidebarOrder', 'published']` sorted by
+slug.
 
 ### Frontmatter → fields
 
-| Starlight frontmatter | Core field     | Type       | Notes                                                                            |
-| --------------------- | -------------- | ---------- | -------------------------------------------------------------------------------- |
-| `title`               | `title`        | `text`     | `titleField: 'title'`                                                            |
-| `description`         | `description`  | `textarea` |                                                                                  |
-| (file path)           | `slug`         | `text`     | derived, e.g. `start/installation.md` → `/start/installation`, `index.mdx` → `/` |
-| `sidebar.label`       | `sidebarLabel` | `text`     | preserved as data; the core builds no nav (gap)                                  |
-| `sidebar.order`       | `sidebarOrder` | `number`   | same                                                                             |
-| `draft: true`         | `published`    | `boolean`  | inverted — `published = draft !== true`                                          |
-| body (Markdown/MDX)   | `blocks`       | `blocks`   | one `richText` block, `markdown` = the flattened body                            |
+| Starlight frontmatter | Core field     | Type                          | Notes                                                    |
+| --------------------- | -------------- | ----------------------------- | -------------------------------------------------------- |
+| `title`               | `title`        | `text`, required              | `titleField: 'title'`                                    |
+| `description`         | `description`  | `textarea`                    |                                                          |
+| (file path)           | `slug`         | `text`, required, unique      | `start/installation.md` → `/start/installation`; `index.mdx` → `/` |
+| `sidebar.label`       | `sidebarLabel` | `text`                        | Used by the docs sidebar                                 |
+| `sidebar.order`       | `sidebarOrder` | `number`                      | Used by the docs sidebar                                 |
+| `draft: true`         | `published`    | `boolean`                     | `published = draft !== true`                             |
+| body (Markdown/MDX)   | `blocks`       | `blocks`                      | One `richText` block (`markdown` field)                  |
 
-Document ids are derived from the slug: root `index` → `home`; nested files →
-`start-installation`, `guides-widgets`, etc. (stable across re-runs).
+Document ids derive from the path: root `index` → `home`; nested files →
+`start-installation`, `guides-widgets`, and so on (stable across re-runs).
+Redirects use the same ids.
 
 ### MDX → Markdown
 
-`scripts/mdx-to-markdown.mjs` flattens MDX to Markdown — the counterpart to the
-Payload skill's Lexical walker, but much simpler: it drops top-level
-`import`/`export` lines and unwraps JSX component tags (`<Card>…</Card>` → its
-inner text). It is **code-aware** — `import` lines inside ` ``` ` fences and
-`<Tag>` text inside inline-code spans are preserved, so code samples (the point
-of docs) are never corrupted. The migrator prints the set of components it
-flattened.
+`scripts/mdx-to-markdown.mjs` drops `import`/`export` lines, turns `<Card
+title>` into a `###` section and `<Aside>` into a GFM alert, and unwraps other
+JSX. It is code-aware: fences and inline code (like the `` `<Card>` `` in the
+home page's prose) are left alone. This source uses `Card` and `CardGrid`.
 
-## Gap report (needs human judgment)
+## Changes in the 1.0 revalidation
 
-- **MDX components** — the migrator flattened `<Card>` and `<CardGrid>`
-  (`index.mdx`). Their tags are removed and only child text survives (and it keeps
-  the components' source indentation — visible on `/p/home`). To restore them,
-  add a core block type + a renderer case in
-  `packages/core/src/components/blocks-view.tsx`.
-- **Sidebar / navigation** — Starlight derives nav from the file tree + the
-  `sidebar` config in `astro.config.mjs`. The POC core has no nav builder;
-  `sidebarLabel`/`sidebarOrder` are carried as fields but unused. Building a docs
-  nav is app work.
-- **Cross-page links** — Markdown links like `/guides/widgets/` point at
-  Starlight routes; under the core the rendered page lives at `/p/guides-widgets`.
-  Links are left verbatim — rewrite them if you want them live.
-- **Splash / hero / banners** — `template: splash`, `hero`, `banner`, `prev`/
-  `next`, `tableOfContents` frontmatter have no POC-core equivalent (none used in
-  this sample beyond the plain pages).
-- **i18n** — Starlight's multi-locale content trees are not modeled.
-- **Auth** — no POC-core equivalent; the review queue is the only governance
-  surface.
+- `cms.config.ts`: added `path`, `admin.columns`/`defaultSort`, `required` on
+  `title`/`slug`, `unique` on `slug`, a `markdown` field type for the richText
+  block, and `redirect: redirectsCollection()`.
+- `scripts/migrate-starlight.mjs`: writes a `redirect` per published non-root
+  page and takes `--export <file>`.
+- `src/seed-data.ts`: regenerated — 4 redirects added, and the home page's
+  Cards are now `### Get started` / `### Guides` sections instead of
+  indented loose text.
+- Added the parity test [`src/migration.test.ts`](./src/migration.test.ts)
+  (`pnpm --filter astro-starlight-after test:lib`) with a plain
+  [`vitest.config.ts`](./vitest.config.ts).
 
-## What carried over for free
+## Parity test
 
-Everything the core ships and Starlight doesn't: the admin list/editor, the block
-editor + public renderer (`/p/:id`), the review queue, the content agent, and the
-MCP / WebMCP surfaces. The docs content itself is now editable — including by the
-on-page agent — rather than being a static build.
+Against a temp `dataDir`, `src/migration.test.ts` checks:
+
+- every document passes `schemaFor(collection)`;
+- counts match the 6 files in `astro-starlight-before/src/content/docs`:
+  **6 pages** (5 published; `guides/theming.md` is `draft: true`) and
+  **4 redirects** (published pages except the home page);
+- frontmatter, slugs, sidebar fields, and bodies survived, with no `<Card>`
+  tags left in the home page's Markdown;
+- `seedContent({ force: true })` and `importContent()` load 10 documents that
+  `queryDocuments`/`readDocument` return, and
+  `resolveRedirect('/start/installation/')` gives `/p/start-installation`
+  with status 301, while the draft's old URL has no redirect.
+
+## Gap report
+
+- **MDX components** — `Card` and `CardGrid` are flattened to Markdown. To
+  restore cards, add a block type with a `component` (`defineBlock`).
+- **Sidebar labels** — groups take the title-cased slug segment (`start`
+  shows as "Start here", `guides` as "Guides"), not the `label`s written in
+  `astro.config.mjs`; external links and badges aren't modeled.
+- **Splash / hero / banners** — `template: splash`, `hero`, `banner`,
+  `prev`/`next`, and `tableOfContents` aren't mapped (this source uses none).
+- **Search** — Starlight's Pagefind search page has no public equivalent;
+  full-text search is available in the admin, API, and MCP.
+- **i18n** — not used by this source; locales would become documents with
+  `locale` + `translationOf`.
+- **Auth** — no `auth` is configured, so the admin works only outside
+  production. Add `auth: { getUser }` before deploying.

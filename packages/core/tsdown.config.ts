@@ -1,0 +1,19 @@
+import { defineConfig } from 'tsdown'
+
+export default defineConfig({
+  entry: [
+    'src/index.ts',
+    'src/server.ts',
+    'src/storage.ts',
+    'src/storage/conformance.ts',
+    'src/media.ts',
+    'src/media/conformance.ts',
+  ],
+  format: 'esm',
+  platform: 'neutral',
+  unbundle: true,
+  dts: true,
+  sourcemap: true,
+  clean: true,
+  deps: { neverBundle: [/^node:/] },
+})

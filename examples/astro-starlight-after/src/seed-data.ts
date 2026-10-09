@@ -46,7 +46,7 @@ export const seedDocuments: SeedStore['documents'] = {
         {
           _type: 'richText',
           markdown:
-            "Welcome to the **Acme Widgets** documentation. Acme is a small toolkit for\nbuilding and theming widgets. These docs are the _source_ side of a migration\nexample — the same content rendered by [TanStack CMS](https://tanstack.com)\nlives next door in `astro-starlight-after`.\n\n  \n    Install the toolkit and ship your first widget in five minutes.\n  \n  \n    Task-oriented walkthroughs for the common things you'll do.\n  \n\nThe two `<Card>` components above are MDX — they render in Starlight but have no\nMarkdown equivalent, so they're the migration's main *gap surface*.",
+            "Welcome to the **Acme Widgets** documentation. Acme is a small toolkit for\nbuilding and theming widgets. These docs are the _source_ side of a migration\nexample — the same content rendered by [TanStack CMS](https://tanstack.com)\nlives next door in `astro-starlight-after`.\n\n### Get started\n\nInstall the toolkit and ship your first widget in five minutes.\n\n### Guides\n\nTask-oriented walkthroughs for the common things you'll do.\n\nThe two `<Card>` components above are MDX — they render in Starlight but have no\nMarkdown equivalent, so they're the migration's main *gap surface*.",
         },
       ],
       published: true,
@@ -95,6 +95,28 @@ export const seedDocuments: SeedStore['documents'] = {
         },
       ],
       published: true,
+    },
+  },
+  redirect: {
+    'guides-widgets': {
+      from: '/guides/widgets',
+      to: '/p/guides-widgets',
+      permanent: true,
+    },
+    'reference-configuration': {
+      from: '/reference/configuration',
+      to: '/p/reference-configuration',
+      permanent: true,
+    },
+    'start-getting-started': {
+      from: '/start/getting-started',
+      to: '/p/start-getting-started',
+      permanent: true,
+    },
+    'start-installation': {
+      from: '/start/installation',
+      to: '/p/start-installation',
+      permanent: true,
     },
   },
 }

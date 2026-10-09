@@ -1,0 +1,231 @@
+/**
+ * Versioned schema migrations for SQLite-dialect storage.
+ *
+ * The applied version lives in `meta.schema_version`. Each migration runs in
+ * its own transaction and bumps the version on success, so an interrupted
+ * upgrade resumes where it stopped. Migration 1 is idempotent on purpose:
+ * databases created before versioning existed (no `schema_version` row) are
+ * adopted in place.
+ */
+import type { SqlDriver, SqlExecutor } from './sql-driver'
+
+export interface SqlMigration {
+  version: number
+  name: string
+  up: (db: SqlExecutor) => Promise<void>
+}
+
+async function columnNames(
+  db: SqlExecutor,
+  table: string,
+): Promise<Set<string>> {
+  const rows = await db.all<{ name: string }>(`PRAGMA table_info(${table})`)
+  return new Set(rows.map((r) => r.name))
+}
+
+async function addColumns(
+  db: SqlExecutor,
+  table: string,
+  columns: Array<[string, string]>,
+): Promise<void> {
+  const existing = await columnNames(db, table)
+  for (const [name, def] of columns) {
+    if (!existing.has(name)) {
+      await db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${def}`)
+    }
+  }
+}
+
+export const SQL_MIGRATIONS: Array<SqlMigration> = [
+  {
+    version: 1,
+    name: 'core tables, denormalized document columns, FTS5 index',
+    up: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS documents (
+          collection TEXT NOT NULL,
+          id TEXT NOT NULL,
+          doc TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          published INTEGER NOT NULL DEFAULT 0,
+          locale TEXT NOT NULL DEFAULT 'en',
+          slug TEXT,
+          title TEXT,
+          publish_at TEXT,
+          PRIMARY KEY (collection, id)
+        );
+        CREATE TABLE IF NOT EXISTS pending (
+          id TEXT PRIMARY KEY,
+          collection TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          type TEXT NOT NULL,
+          before_doc TEXT,
+          after_doc TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          instruction TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS audit (
+          id TEXT PRIMARY KEY,
+          collection TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          type TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          decision TEXT NOT NULL,
+          at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS revisions (
+          id TEXT PRIMARY KEY,
+          collection TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          revision INTEGER NOT NULL,
+          doc TEXT NOT NULL,
+          actor TEXT NOT NULL,
+          summary TEXT,
+          created_at TEXT NOT NULL
+        );
+      `)
+      // Pre-versioning databases may predate the denormalized columns.
+      await addColumns(db, 'documents', [
+        ['published', `INTEGER NOT NULL DEFAULT 0`],
+        ['locale', `TEXT NOT NULL DEFAULT 'en'`],
+        ['slug', 'TEXT'],
+        ['title', 'TEXT'],
+        ['publish_at', 'TEXT'],
+      ])
+      await db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_documents_collection ON documents (collection);
+        CREATE INDEX IF NOT EXISTS idx_documents_published ON documents (collection, published);
+        CREATE INDEX IF NOT EXISTS idx_documents_locale ON documents (collection, locale);
+        CREATE INDEX IF NOT EXISTS idx_documents_slug ON documents (collection, slug);
+        CREATE INDEX IF NOT EXISTS idx_documents_publish_at ON documents (publish_at);
+        CREATE INDEX IF NOT EXISTS idx_pending_lookup ON pending (collection, doc_id);
+        CREATE INDEX IF NOT EXISTS idx_revisions_lookup ON revisions (collection, doc_id, revision DESC);
+      `)
+      // Trigram FTS5 keeps substring-search semantics while staying indexed.
+      // Plain DELETEs (not the FTS5 'delete' command) keep the triggers
+      // portable across SQLite builds.
+      await db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts
+          USING fts5(title, body, collection UNINDEXED, tokenize='trigram');
+        CREATE TRIGGER IF NOT EXISTS documents_fts_ai AFTER INSERT ON documents BEGIN
+          INSERT INTO documents_fts (rowid, title, body, collection)
+          VALUES (new.rowid, new.title, new.doc, new.collection);
+        END;
+        CREATE TRIGGER IF NOT EXISTS documents_fts_ad AFTER DELETE ON documents BEGIN
+          DELETE FROM documents_fts WHERE rowid = old.rowid;
+        END;
+        CREATE TRIGGER IF NOT EXISTS documents_fts_au AFTER UPDATE ON documents BEGIN
+          DELETE FROM documents_fts WHERE rowid = old.rowid;
+          INSERT INTO documents_fts (rowid, title, body, collection)
+          VALUES (new.rowid, new.title, new.doc, new.collection);
+        END;
+      `)
+      // Backfill rows written before the denormalized columns existed. The
+      // engine's `reindexDocuments()` recomputes these exactly (title/slug
+      // field names are per-collection config the database doesn't know).
+      await db.exec(`
+        UPDATE documents SET
+          published = COALESCE(json_extract(doc, '$.published'), 0) != 0,
+          locale = COALESCE(NULLIF(json_extract(doc, '$.locale'), ''), 'en'),
+          slug = NULLIF(ltrim(COALESCE(json_extract(doc, '$.slug'), ''), '/'), ''),
+          title = COALESCE(json_extract(doc, '$.title'), id),
+          publish_at = NULLIF(json_extract(doc, '$.publishAt'), '')
+        WHERE title IS NULL;
+      `)
+    },
+  },
+  {
+    version: 2,
+    name: 'pending source + base revision, media metadata, API keys',
+    up: async (db) => {
+      await addColumns(db, 'pending', [
+        ['source', `TEXT NOT NULL DEFAULT 'agent'`],
+        ['base_revision', 'INTEGER'],
+      ])
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS media (
+          id TEXT PRIMARY KEY,
+          key TEXT NOT NULL,
+          filename TEXT NOT NULL,
+          ext TEXT NOT NULL,
+          mime TEXT NOT NULL,
+          size_bytes INTEGER NOT NULL,
+          width INTEGER,
+          height INTEGER,
+          alt TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_media_created ON media (created_at DESC);
+        CREATE TABLE IF NOT EXISTS api_keys (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          prefix TEXT NOT NULL,
+          hash TEXT NOT NULL UNIQUE,
+          role TEXT NOT NULL,
+          collections TEXT,
+          created_at TEXT NOT NULL,
+          last_used_at TEXT,
+          revoked_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_at ON audit (at DESC);
+      `)
+    },
+  },
+  {
+    version: 3,
+    name: 'scheduled unpublish',
+    up: async (db) => {
+      await addColumns(db, 'documents', [['unpublish_at', 'TEXT']])
+      await db.exec(`
+        UPDATE documents
+          SET unpublish_at = NULLIF(json_extract(doc, '$.unpublishAt'), '');
+        CREATE INDEX IF NOT EXISTS idx_documents_unpublish_at
+          ON documents (unpublish_at) WHERE unpublish_at IS NOT NULL;
+      `)
+    },
+  },
+  {
+    version: 4,
+    name: 'index for the admin list default sort',
+    up: async (db) => {
+      await db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_documents_updated ON documents (collection, updated_at)`,
+      )
+    },
+  },
+]
+
+export const LATEST_SCHEMA_VERSION =
+  SQL_MIGRATIONS[SQL_MIGRATIONS.length - 1]?.version ?? 0
+
+export async function currentSchemaVersion(db: SqlExecutor): Promise<number> {
+  await db.exec(
+    `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  )
+  const row = await db.get<{ value: string }>(
+    `SELECT value FROM meta WHERE key = 'schema_version'`,
+  )
+  return row ? Number(row.value) || 0 : 0
+}
+
+/** Apply every pending migration in order. Returns the versions applied. */
+export async function runSqlMigrations(
+  driver: SqlDriver,
+  migrations: Array<SqlMigration> = SQL_MIGRATIONS,
+): Promise<Array<number>> {
+  const applied: Array<number> = []
+  const from = await currentSchemaVersion(driver)
+  for (const migration of migrations) {
+    if (migration.version <= from) continue
+    await driver.transaction(async (tx) => {
+      await migration.up(tx)
+      await tx.run(
+        `INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)`,
+        [String(migration.version)],
+      )
+    })
+    applied.push(migration.version)
+  }
+  return applied
+}

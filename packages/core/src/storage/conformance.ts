@@ -1,0 +1,513 @@
+/**
+ * The `StorageAdapter` conformance suite. Every backend runs it so swapping
+ * storage never changes CMS behavior:
+ *
+ * ```ts
+ * import { describe, expect, it } from 'vitest'
+ * import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
+ * runStorageConformance('libsql', () => libsqlStorage({ url }), { describe, it, expect })
+ * ```
+ *
+ * The test runner is injected so this module has no test-framework dependency.
+ */
+import type { StorageAdapter, StorageOps } from './types'
+
+/* oxlint-disable typescript/no-explicit-any -- minimal structural typing for an injected test runner */
+export interface ConformanceRunner {
+  describe: (name: string, fn: () => void) => void
+  it: (name: string, fn: () => Promise<void>) => void
+  expect: (value: unknown) => any
+}
+/* oxlint-enable typescript/no-explicit-any */
+
+const now = '2026-01-01T00:00:00.000Z'
+
+function index(
+  title: string,
+  extra: Partial<{
+    published: boolean
+    locale: string
+    slug: string | null
+    publishAt: string | null
+    unpublishAt: string | null
+  }> = {},
+) {
+  return {
+    published: extra.published ?? false,
+    locale: extra.locale ?? 'en',
+    slug: extra.slug ?? null,
+    title,
+    publishAt: extra.publishAt ?? null,
+    unpublishAt: extra.unpublishAt ?? null,
+  }
+}
+
+async function seedPosts(s: StorageOps) {
+  const docs: Array<
+    [string, Record<string, unknown>, ReturnType<typeof index>]
+  > = [
+    [
+      'a',
+      { title: 'Hello world', tags: ['news'], rank: 2, published: true },
+      index('Hello world', { published: true, slug: 'hello' }),
+    ],
+    [
+      'b',
+      { title: 'Second post', tags: ['release'], rank: 1, published: false },
+      index('Second post', { slug: 'second' }),
+    ],
+    [
+      'c',
+      { title: 'Hallo Welt', tags: ['news', 'release'], published: true },
+      index('Hallo Welt', { published: true, locale: 'de', slug: 'hallo' }),
+    ],
+  ]
+  for (const [id, doc, idx] of docs) {
+    await s.putDocument(
+      { collection: 'post', id, doc: doc as never, updatedAt: now },
+      idx,
+    )
+  }
+}
+
+export function runStorageConformance(
+  name: string,
+  create: () => StorageAdapter | Promise<StorageAdapter>,
+  { describe, it, expect }: ConformanceRunner,
+): void {
+  async function withStorage(fn: (s: StorageAdapter) => Promise<void>) {
+    const s = await create()
+    await s.init()
+    try {
+      await fn(s)
+    } finally {
+      await s.close()
+    }
+  }
+
+  describe(`StorageAdapter conformance: ${name}`, () => {
+    it('init is idempotent', () =>
+      withStorage(async (s) => {
+        await s.init()
+        await s.init()
+        expect(await s.getMeta('nope')).toBeNull()
+      }))
+
+    it('puts, reads, overwrites, and deletes documents', () =>
+      withStorage(async (s) => {
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'x',
+            doc: { title: 'One' },
+            updatedAt: now,
+          },
+          index('One'),
+        )
+        const one = await s.getDocument('post', 'x')
+        expect(one?.doc).toEqual({ title: 'One' })
+        expect(one?.title).toBe('One')
+        expect(one?.published).toBe(false)
+        expect(one?.locale).toBe('en')
+
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'x',
+            doc: { title: 'Two' },
+            updatedAt: now,
+          },
+          index('Two', { published: true }),
+        )
+        const two = await s.getDocument('post', 'x')
+        expect(two?.doc.title).toBe('Two')
+        expect(two?.published).toBe(true)
+        expect(await s.getDocument('page', 'x')).toBeNull()
+
+        await s.deleteDocument('post', 'x')
+        expect(await s.getDocument('post', 'x')).toBeNull()
+      }))
+
+    it('batch-reads documents in the requested order', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        const rows = await s.getDocuments('post', ['c', 'missing', 'a'])
+        expect(rows.map((r) => r.id)).toEqual(['c', 'a'])
+        expect(await s.getDocuments('post', [])).toEqual([])
+      }))
+
+    it('finds documents by slug (leading slashes ignored)', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        expect((await s.findDocumentsBySlug('post', '/hello'))[0]?.id).toBe('a')
+        expect((await s.findDocumentsBySlug('post', 'hello'))[0]?.id).toBe('a')
+        expect(await s.findDocumentsBySlug('post', 'nope')).toEqual([])
+      }))
+
+    it('queries with filters, search, sort, and pagination', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        const all = await s.queryDocuments({ collections: ['post'] })
+        expect(all.total).toBe(3)
+        expect(all.items.map((i) => i.id)).toEqual(['a', 'b', 'c'])
+
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              publishedOnly: true,
+            })
+          ).total,
+        ).toBe(2)
+        expect(
+          (
+            await s.queryDocuments({ collections: ['post'], locale: 'de' })
+          ).items.map((i) => i.id),
+        ).toEqual(['c'])
+        // scalar equality and array-contains
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              where: [{ field: 'tags', value: 'release' }],
+            })
+          ).items.map((i) => i.id),
+        ).toEqual(['b', 'c'])
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              where: [{ field: 'published', value: true }],
+            })
+          ).total,
+        ).toBe(2)
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              where: [{ field: 'slug', value: '/second' }],
+            })
+          ).items[0]?.id,
+        ).toBe('b')
+        // substring search (long and short terms)
+        expect(
+          (
+            await s.queryDocuments({ collections: ['post'], search: 'world' })
+          ).items.map((i) => i.id),
+        ).toEqual(['a'])
+        expect(
+          (
+            await s.queryDocuments({ collections: ['post'], search: 'we' })
+          ).items.map((i) => i.id),
+        ).toEqual(['c'])
+        // sort: missing values last regardless of direction
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              sort: { field: 'rank', dir: 'asc' },
+            })
+          ).items.map((i) => i.id),
+        ).toEqual(['b', 'a', 'c'])
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              sort: { field: 'rank', dir: 'desc' },
+            })
+          ).items.map((i) => i.id),
+        ).toEqual(['a', 'b', 'c'])
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['post'],
+              sort: { field: 'title', dir: 'asc' },
+            })
+          ).items.map((i) => i.id),
+        ).toEqual(['c', 'a', 'b'])
+        // pagination keeps the full total
+        const page = await s.queryDocuments({
+          collections: ['post'],
+          sort: { field: 'id' },
+          limit: 1,
+          offset: 1,
+        })
+        expect(page.total).toBe(3)
+        expect(page.items.map((i) => i.id)).toEqual(['b'])
+        expect((await s.queryDocuments({ collections: [] })).total).toBe(0)
+      }))
+
+    it('queries across collections in collection order', () =>
+      withStorage(async (s) => {
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'p',
+            doc: { title: 'Post' },
+            updatedAt: now,
+          },
+          index('Post'),
+        )
+        await s.putDocument(
+          {
+            collection: 'page',
+            id: 'g',
+            doc: { title: 'Page' },
+            updatedAt: now,
+          },
+          index('Page'),
+        )
+        const r = await s.queryDocuments({ collections: ['page', 'post'] })
+        expect(r.items.map((i) => `${i.collection}/${i.id}`)).toEqual([
+          'page/g',
+          'post/p',
+        ])
+      }))
+
+    it('finds due scheduled drafts', () =>
+      withStorage(async (s) => {
+        await s.putDocument(
+          { collection: 'post', id: 's', doc: { title: 'S' }, updatedAt: now },
+          index('S', { publishAt: '2026-02-01T00:00:00.000Z' }),
+        )
+        await s.putDocument(
+          { collection: 'post', id: 'p', doc: { title: 'P' }, updatedAt: now },
+          index('P', {
+            publishAt: '2026-01-15T00:00:00.000Z',
+            published: true,
+          }),
+        )
+        expect(await s.findDueScheduled('2026-01-31T00:00:00.000Z')).toEqual([])
+        const due = await s.findDueScheduled('2026-02-02T00:00:00.000Z')
+        expect(due.map((d) => d.id)).toEqual(['s'])
+      }))
+
+    it('finds published documents due to unpublish', () =>
+      withStorage(async (s) => {
+        await s.putDocument(
+          { collection: 'post', id: 'u', doc: { title: 'U' }, updatedAt: now },
+          index('U', {
+            published: true,
+            unpublishAt: '2026-03-01T00:00:00.000Z',
+          }),
+        )
+        await s.putDocument(
+          { collection: 'post', id: 'd', doc: { title: 'D' }, updatedAt: now },
+          index('D', { unpublishAt: '2026-03-01T00:00:00.000Z' }),
+        )
+        expect(await s.findDueUnpublish('2026-02-28T00:00:00.000Z')).toEqual([])
+        const due = await s.findDueUnpublish('2026-03-02T00:00:00.000Z')
+        expect(due.map((d) => [d.id, d.unpublishAt])).toEqual([
+          ['u', '2026-03-01T00:00:00.000Z'],
+        ])
+      }))
+
+    it('stores pending changes and lists pending creates', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        await s.putPending({
+          id: 'p1',
+          collection: 'post',
+          docId: 'new',
+          type: 'create',
+          before: null,
+          after: { title: 'New', locale: 'es' },
+          actor: 'mcp',
+          createdAt: '2026-01-01T00:00:01.000Z',
+          source: 'agent',
+        })
+        await s.putPending({
+          id: 'p2',
+          collection: 'post',
+          docId: 'a',
+          type: 'update',
+          before: { title: 'Hello world' },
+          after: { title: 'Hello again' },
+          actor: 'editor',
+          instruction: 'tweak',
+          createdAt: '2026-01-01T00:00:02.000Z',
+          source: 'draft',
+          baseRevision: 3,
+        })
+        const p2 = await s.getPending('p2')
+        if (!p2) throw new Error('pending p2 missing')
+        expect(p2?.source).toBe('draft')
+        expect(p2?.baseRevision).toBe(3)
+        expect(p2?.instruction).toBe('tweak')
+        expect((await s.getPendingFor('post', 'a'))?.id).toBe('p2')
+        expect((await s.listPending()).map((p) => p.id)).toEqual(['p2', 'p1'])
+        expect((await s.listPending({ limit: 1 })).map((p) => p.id)).toEqual([
+          'p2',
+        ])
+        expect(
+          (await s.listPendingCreates('post')).map((p) => p.docId),
+        ).toEqual(['new'])
+        expect(await s.listPendingCreates('post', 'en')).toEqual([])
+
+        await s.putPending({ ...p2, after: { title: 'Updated' } })
+        expect((await s.getPending('p2'))?.after.title).toBe('Updated')
+        await s.deletePending('p2')
+        expect(await s.getPending('p2')).toBeNull()
+        await s.deletePendingFor('post', 'new')
+        expect(await s.listPending()).toEqual([])
+      }))
+
+    it('records revisions and audit entries', () =>
+      withStorage(async (s) => {
+        expect(await s.maxRevision('post', 'a')).toBe(0)
+        for (const revision of [1, 2]) {
+          await s.insertRevision({
+            id: `r${revision}`,
+            collection: 'post',
+            docId: 'a',
+            revision,
+            doc: { title: `v${revision}` },
+            actor: 'human',
+            createdAt: now,
+          })
+        }
+        expect(await s.maxRevision('post', 'a')).toBe(2)
+        const revs = await s.listRevisions('post', 'a')
+        expect(revs.map((r) => r.revision)).toEqual([2, 1])
+        expect(revs[0]?.doc.title).toBe('v2')
+
+        await s.insertAudit({
+          id: 'a1',
+          collection: 'post',
+          docId: 'a',
+          type: 'update',
+          actor: 'x',
+          decision: 'approved',
+          at: '2026-01-01T00:00:00.000Z',
+        })
+        await s.insertAudit({
+          id: 'a2',
+          collection: 'post',
+          docId: 'a',
+          type: 'delete',
+          actor: 'y',
+          decision: 'rejected',
+          at: '2026-01-02T00:00:00.000Z',
+        })
+        expect((await s.listAudit()).map((a) => a.id)).toEqual(['a2', 'a1'])
+        expect((await s.listAudit({ limit: 1 })).map((a) => a.id)).toEqual([
+          'a2',
+        ])
+      }))
+
+    it('stores media metadata', () =>
+      withStorage(async (s) => {
+        await s.putMedia({
+          id: 'm1',
+          key: 'm1.png',
+          filename: 'cat.png',
+          ext: 'png',
+          mime: 'image/png',
+          sizeBytes: 10,
+          width: 4,
+          height: 3,
+          createdAt: '2026-01-01T00:00:00.000Z',
+        })
+        await s.putMedia({
+          id: 'm2',
+          key: 'm2.jpg',
+          filename: 'dog.jpg',
+          ext: 'jpg',
+          mime: 'image/jpeg',
+          sizeBytes: 20,
+          alt: 'A dog',
+          createdAt: '2026-01-02T00:00:00.000Z',
+        })
+        expect((await s.getMedia('m1'))?.width).toBe(4)
+        const list = await s.listMedia()
+        expect(list.total).toBe(2)
+        expect(list.items.map((m) => m.id)).toEqual(['m2', 'm1'])
+        const m1 = await s.getMedia('m1')
+        if (!m1) throw new Error('media m1 missing')
+        await s.putMedia({ ...m1, alt: 'A cat' })
+        expect((await s.getMedia('m1'))?.alt).toBe('A cat')
+        await s.deleteMedia('m1')
+        expect(await s.getMedia('m1')).toBeNull()
+      }))
+
+    it('finds documents containing a string', () =>
+      withStorage(async (s) => {
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'img',
+            doc: { title: 'Pic', cover: '/api/media/abc-123' },
+            updatedAt: now,
+          },
+          index('Pic'),
+        )
+        await seedPosts(s)
+        expect(await s.findDocumentsContaining('/api/media/abc-123')).toEqual([
+          { collection: 'post', id: 'img' },
+        ])
+        expect(await s.findDocumentsContaining('/api/media/zzz')).toEqual([])
+        expect(await s.findDocumentsContaining('')).toEqual([])
+      }))
+
+    it('stores API keys by hash', () =>
+      withStorage(async (s) => {
+        await s.putApiKey({
+          id: 'k1',
+          name: 'Claude Desktop',
+          prefix: 'tscms_abc',
+          hash: 'deadbeef',
+          role: 'author',
+          collections: ['post'],
+          createdAt: now,
+        })
+        const key = await s.getApiKeyByHash('deadbeef')
+        if (!key) throw new Error('api key missing')
+        expect(key?.collections).toEqual(['post'])
+        await s.putApiKey({ ...key, revokedAt: now })
+        expect((await s.getApiKeyByHash('deadbeef'))?.revokedAt).toBe(now)
+        expect(await s.listApiKeys()).toHaveLength(1)
+        expect(await s.getApiKeyByHash('nope')).toBeNull()
+      }))
+
+    it('commits transactions atomically and rolls back on error', () =>
+      withStorage(async (s) => {
+        await s.transaction(async (tx) => {
+          await tx.setMeta('k', '1')
+          await tx.putDocument(
+            {
+              collection: 'post',
+              id: 't',
+              doc: { title: 'T' },
+              updatedAt: now,
+            },
+            index('T'),
+          )
+        })
+        expect(await s.getMeta('k')).toBe('1')
+        await expect(
+          s.transaction(async (tx) => {
+            await tx.setMeta('k', '2')
+            await tx.deleteDocument('post', 't')
+            throw new Error('boom')
+          }),
+        ).rejects.toThrow('boom')
+        expect(await s.getMeta('k')).toBe('1')
+        expect(await s.getDocument('post', 't')).not.toBeNull()
+      }))
+
+    it('serializes concurrent transactions', () =>
+      withStorage(async (s) => {
+        await s.setMeta('n', '0')
+        await Promise.all(
+          Array.from({ length: 10 }, () =>
+            s.transaction(async (tx) => {
+              const n = Number(await tx.getMeta('n'))
+              await Promise.resolve()
+              await tx.setMeta('n', String(n + 1))
+            }),
+          ),
+        )
+        expect(await s.getMeta('n')).toBe('10')
+      }))
+  })
+}

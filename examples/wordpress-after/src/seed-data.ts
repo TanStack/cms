@@ -27,6 +27,8 @@ export const seedDocuments: SeedStore['documents'] = {
       excerpt:
         'Why I started writing things down, and what goes in the journal.',
       body: 'I kept forgetting what I planted and when. A **garden journal** fixed that. It is the single most useful thing I have done as a *beginner* gardener.\n\n## What goes in it\n\n- Planting dates and varieties\n- What the weather did\n- What worked and what rotted\n\n> The best time to start a journal was last spring. The second best time is today.\n\nRead more about soil over in [Composting Basics](https://gardenpath.example/composting-basics).',
+      categories: ['growing'],
+      tags: ['beginner'],
       published: true,
     },
     'composting-basics': {
@@ -35,7 +37,9 @@ export const seedDocuments: SeedStore['documents'] = {
       hero: '',
       author: 'Mina Alvarez',
       excerpt: 'A simple ratio and a lot of patience.',
-      body: 'Composting is mostly about the ratio of *browns* to *greens*. A rough rule, by volume:\n\n```\nbrowns : greens = 3 : 1\n# browns = dry leaves, cardboard\n# greens = kitchen scraps, grass\n```\n\n## Turning the pile\n\n1. Turn it every couple of weeks\n1. Keep it as damp as a wrung-out sponge\n1. Wait',
+      body: 'Composting is mostly about the ratio of *browns* to *greens*. A rough rule, by volume:\n\n```\nbrowns : greens = 3 : 1\n# browns = dry leaves, cardboard\n# greens = kitchen scraps, grass\n```\n\n## Turning the pile\n\n1. Turn it every couple of weeks\n2. Keep it as damp as a wrung-out sponge\n3. Wait',
+      categories: ['soil'],
+      tags: [],
       published: true,
     },
     'raised-beds': {
@@ -45,6 +49,8 @@ export const seedDocuments: SeedStore['documents'] = {
       author: 'Rowan Fields',
       excerpt: 'Better drainage, warmer soil, fewer weeds.',
       body: 'This post was written in the **classic editor**, so there are no block comments — just HTML. The migration has to handle both.\n\n### The three reasons\n\n- Drainage: the soil never sits waterlogged.\n- Warmth: raised soil heats up earlier in spring.\n- Weeds: a defined edge is easy to keep clear.\n\nThe downside is cost — and that you have to fill them. See [Composting Basics](https://gardenpath.example/composting-basics) for cheap fill.',
+      categories: ['growing'],
+      tags: [],
       published: true,
     },
     'tomatoes-field-guide': {
@@ -54,6 +60,8 @@ export const seedDocuments: SeedStore['documents'] = {
       author: 'Mina Alvarez',
       excerpt: 'Determinate, indeterminate, and which to grow in a pot.',
       body: 'Tomatoes come in two broad habits, and the label matters more than the variety name when you are short on space.\n\n## Determinate vs. indeterminate\n\n**Determinate** types stop growing at a set height and fruit all at once — good for containers. **Indeterminate** types keep going until frost.\n\n![A hand holding ripe red tomatoes](https://images.unsplash.com/photo-1592841200221-a6898f307baa?w=1000&h=600&fit=crop)',
+      categories: ['growing'],
+      tags: ['tomatoes'],
       published: true,
     },
     'winter-cover-crops': {
@@ -63,7 +71,36 @@ export const seedDocuments: SeedStore['documents'] = {
       author: 'Rowan Fields',
       excerpt: '',
       body: 'Still a draft. Clover vs. rye vs. vetch — need to try each before writing this up.',
+      categories: [],
+      tags: [],
       published: false,
+    },
+  },
+  redirect: {
+    'page-about': {
+      from: '/about',
+      to: '/p/about',
+      permanent: true,
+    },
+    'post-starting-a-garden-journal': {
+      from: '/starting-a-garden-journal',
+      to: '/post/starting-a-garden-journal',
+      permanent: true,
+    },
+    'post-composting-basics': {
+      from: '/composting-basics',
+      to: '/post/composting-basics',
+      permanent: true,
+    },
+    'post-raised-beds': {
+      from: '/raised-beds',
+      to: '/post/raised-beds',
+      permanent: true,
+    },
+    'post-tomatoes-field-guide': {
+      from: '/tomatoes-field-guide',
+      to: '/post/tomatoes-field-guide',
+      permanent: true,
     },
   },
 }

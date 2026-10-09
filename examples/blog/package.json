@@ -8,19 +8,27 @@
     "build": "vite build",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",
-    "test:types": "tsc --noEmit"
+    "test:types": "tsc --noEmit",
+    "cms": "tanstack-cms",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@tanstack/ai": "^0.64.0",
+    "@tanstack/ai-anthropic": "^0.19.4",
+    "@tanstack/ai-gemini": "^0.34.2",
     "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/react-router": "^1.158.4",
     "@tanstack/react-start": "^1.159.0",
     "nitro": "3.0.260610-beta",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "@tanstack/cms-ui-react": "workspace:*"
+    "sharp": "^0.34.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.0",
     "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/cms-cli": "workspace:*",
     "@tanstack/router-plugin": "^1.158.4",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",

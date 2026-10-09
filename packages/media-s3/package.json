@@ -1,0 +1,69 @@
+{
+  "name": "@tanstack/cms-media-s3",
+  "version": "0.1.0",
+  "description": "S3-compatible media storage for TanStack CMS — AWS S3, Cloudflare R2, MinIO, Backblaze B2, Tigris.",
+  "author": "Tanner Linsley",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/TanStack/cms/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/tannerlinsley"
+  },
+  "homepage": "https://tanstack.com/cms",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanStack/cms.git",
+    "directory": "packages/media-s3"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts"
+  },
+  "scripts": {
+    "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
+    "test:lib": "vitest run",
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware",
+    "build": "tsdown",
+    "test:build": "publint --strict --pack pnpm",
+    "clean": "premove ./dist ./coverage"
+  },
+  "keywords": [
+    "cms",
+    "tanstack",
+    "s3",
+    "r2",
+    "media"
+  ],
+  "dependencies": {
+    "@tanstack/cms-core": "workspace:*",
+    "aws4fetch": "^1.0.20"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "5.9.3"
+  }
+}

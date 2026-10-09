@@ -5,66 +5,136 @@
  * zod input schema and a logical method. Transports adapt them:
  * - `@tanstack/cms-api/start` wraps each in a TanStack Start server function
  *   (type-safe, same-process — what `@tanstack/cms-ui-react` uses).
- * - `@tanstack/cms-api/http` exposes them as `POST|GET /api/ops/:name`
- *   (what `@tanstack/cms-client` and `@tanstack/cms-ui-vue` use).
+ * - `@tanstack/cms-api/http` exposes them as `POST|GET /api/cms/v1/ops/:name`
+ *   (what `@tanstack/cms-client` uses).
  *
  * Operations:
- *   - inline single-document editor (listDocs, saveDoc, proposeEdit…)
+ *   - inline single-document editor (getDocument, saveDoc, proposeEdit…)
  *   - the review queue (reviewSnapshot, approveChange, rejectChange)
  *   - the conversational content agent (agentChat)
  *
- * Server-only: imports the SQLite store via `@tanstack/cms-core/server`.
+ * Server-only: imports the store via `@tanstack/cms-core/server`.
  */
 import { chat, maxIterations } from '@tanstack/ai'
-import { anthropicText } from '@tanstack/ai-anthropic'
 import { z } from 'zod'
 import {
   aiBlocksSchema,
   blockTypeMap,
   blockTypes,
+  canAccessCollection,
   emptyDoc,
   getCmsConfig,
+  hasPermission,
   normalizeBlocks,
   scalarSchemaFor,
   schemaFor,
 } from '@tanstack/cms-core'
 import {
   approve,
+  assertTrustedOrigin,
   cmsTools,
   commitDocument,
+  resolveRedirect,
+  discardDraft,
+  saveDraft,
   deleteDocument,
-  getStore,
+  findDocumentBySlug,
+  findReferences,
   listAudit,
   listPending,
   listRevisions,
   listTranslations,
+  queryDocumentSummaries,
+  queryDocuments,
   readDocument,
+  readDocumentWithPending,
+  redactDoc,
+  protectWrite,
+  accessibleCollections,
+  assertCollectionAccess,
+  createApiKey,
+  listApiKeys,
+  revokeApiKey,
+  getPending,
+  stageWrite,
+  CmsError,
+  rateLimit,
   reject,
-  requireAdmin,
+  requirePermission,
   resolveSession,
   restoreRevision,
+  runWithSession,
 } from '@tanstack/cms-core/server'
-import { hasImageAi } from './images'
-import type { AnyTextAdapter } from '@tanstack/ai'
-import type { Block, Doc } from '@tanstack/cms-core'
+import { aiCapabilities, requireTextAdapter } from './ai'
+import type { Block, CmsSession, Doc, Permission } from '@tanstack/cms-core'
 
 /** What a transport passes in: the incoming request, when there is one. */
 export interface CmsContext {
   request?: Request
 }
 
+/** What an operation runs with: the transport context plus the resolved session. */
+export interface CmsOpContext extends CmsContext {
+  session: CmsSession
+}
+
+/**
+ * Who may call an operation: anyone (`public`), or sessions holding the
+ * permission. Ops narrow further per collection inside `run`.
+ */
+export type OpAccess = 'public' | Permission
+
 export interface CmsOperation<TInput = unknown, TOutput = unknown> {
   /** Logical method: GET ops accept query params, POST ops a JSON body. */
   method: 'GET' | 'POST'
+  access: OpAccess
   description: string
   input: z.ZodType<TInput>
-  run: (input: TInput, ctx: CmsContext) => Promise<TOutput>
+  run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
 }
 
 const noInput = z.object({}).default({})
 const docRef = z.object({ collection: z.string(), id: z.string() })
 const restoreDocRevisionInput = docRef.extend({ revisionId: z.string() })
-const saveDocInput = docRef.extend({ doc: z.record(z.string(), z.unknown()) })
+const saveDocInput = docRef.extend({
+  doc: z.record(z.string(), z.unknown()),
+  /** Optimistic concurrency: the `_revision` the editor loaded. */
+  expectedRevision: z.number().int().min(0).optional(),
+  /**
+   * For a published document: `true` publishes the changes, otherwise they
+   * are saved as a draft and the live version stays as it is.
+   */
+  publish: z.boolean().optional(),
+})
+const listDocumentSummariesInput = z.object({
+  collection: z.string(),
+  search: z.string().optional(),
+  status: z.enum(['all', 'published', 'draft', 'scheduled']).optional(),
+  locale: z.string().optional(),
+  sort: z
+    .object({ field: z.string(), dir: z.enum(['asc', 'desc']).optional() })
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+  columns: z.array(z.string()).max(20).optional(),
+})
+const bulkDocumentsInput = z.object({
+  collection: z.string(),
+  ids: z.array(z.string().min(1)).min(1).max(100),
+  action: z.enum(['publish', 'unpublish', 'delete']),
+})
+const getPublicDocumentInput = z.object({
+  slugOrId: z.string(),
+  preferred: z.array(z.string()).optional(),
+})
+const listPublishedInput = z.object({
+  collection: z.string(),
+  sort: z
+    .object({ field: z.string(), dir: z.enum(['asc', 'desc']).optional() })
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0),
+})
 const createDocInput = docRef.extend({
   doc: z.record(z.string(), z.unknown()).optional(),
 })
@@ -77,9 +147,12 @@ const approveChangeInput = z.object({
   publish: z.boolean().optional(),
 })
 const rejectChangeInput = z.object({ id: z.string() })
+const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
 const agentChatInput = z.object({
   messages: z
-    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string() }))
+    .array(
+      z.object({ role: z.enum(['user', 'assistant']), content: z.string() }),
+    )
     .min(1),
 })
 const editPageBlocksInput = z.object({
@@ -110,176 +183,438 @@ const savePageBlocksInput = z.object({
 
 // --- Auth session & AI capabilities ----------------------------------------
 
-export function textAdapter(model: 'claude-sonnet-4-6'): AnyTextAdapter | null {
-  try {
-    const custom = (
-      getCmsConfig() as {
-        ai?: { textAdapter?: () => AnyTextAdapter | null }
-      }
-    ).ai?.textAdapter?.()
-    if (custom) return custom
-  } catch {
-    // getCmsConfig() might not be registered yet
-  }
-  if (!process.env.ANTHROPIC_API_KEY) return null
-  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- widen concrete Anthropic adapter to AnyTextAdapter
-  return anthropicText(model) as unknown as AnyTextAdapter
-}
-
-export function hasTextAi(): boolean {
-  try {
-    const custom = (
-      getCmsConfig() as {
-        ai?: { textAdapter?: () => AnyTextAdapter | null }
-      }
-    ).ai?.textAdapter?.()
-    if (custom) return true
-  } catch {
-    // ignore
-  }
-  return Boolean(process.env.ANTHROPIC_API_KEY)
-}
-
 export async function resolveAuthSession(request?: Request) {
   const session = await resolveSession(request)
   return {
     ...session,
-    ai: {
-      text: hasTextAi(),
-      image: hasImageAi(),
-    },
+    ai: await aiCapabilities(),
   }
 }
 
 // --- Operation definitions --------------------------------------------------
 
+const createApiKeyInput = z.object({
+  name: z.string().min(1).max(100),
+  role: z.string().min(1),
+  collections: z.array(z.string()).optional(),
+})
+const revokeApiKeyInput = z.object({ id: z.string() })
+
+function canPublish(session: CmsSession, collection: string): boolean {
+  return canAccessCollection(
+    session,
+    getCmsConfig().collections[collection],
+    'publish',
+  )
+}
+
+/**
+ * Save on behalf of a human. With publish rights it commits; otherwise it is
+ * staged for review (an author's edit).
+ */
+async function saveAsHuman(
+  session: CmsSession,
+  collection: string,
+  id: string,
+  doc: Record<string, unknown>,
+  opts: {
+    expectedRevision?: number
+    summary?: string
+    create?: boolean
+    publish?: boolean
+  },
+) {
+  const existing = opts.create ? null : await readDocument(collection, id)
+  assertCollectionAccess(
+    session,
+    collection,
+    existing ? 'update' : 'create',
+    existing ?? doc,
+  )
+  const safe = protectWrite(collection, doc as Doc, existing, session)
+  if (!canPublish(session, collection)) {
+    const pending = await stageWrite({
+      collection,
+      docId: id,
+      type: existing || !opts.create ? 'update' : 'create',
+      doc: safe,
+      actor: 'human',
+      source: 'review',
+      instruction: opts.summary,
+    })
+    return {
+      ok: true,
+      staged: true,
+      pendingId: pending.id,
+      doc: pending.after as Doc,
+    }
+  }
+  const isDraft =
+    existing?.published === true && safe.published !== false && !opts.publish
+  if (isDraft) {
+    const pending = await saveDraft(collection, id, safe, {
+      actor: 'human',
+      expectedRevision: opts.expectedRevision,
+      summary: opts.summary,
+    })
+    return {
+      ok: true,
+      staged: false,
+      draft: true,
+      pendingId: pending.id,
+      doc: pending.after as Doc,
+    }
+  }
+  const committed = await commitDocument(collection, id, safe, {
+    actor: 'human',
+    expectedRevision: opts.expectedRevision,
+    summary: opts.summary,
+  })
+  return { ok: true, staged: false, doc: committed }
+}
+
 const _ops = {
   getAuthSession: {
     method: 'GET',
+    access: 'public',
     description: 'Current auth session plus AI capabilities.',
     input: noInput,
-    run: async (_input: z.infer<typeof noInput>, ctx: CmsContext) =>
+    run: async (_input: z.infer<typeof noInput>, ctx: CmsOpContext) =>
       resolveAuthSession(ctx.request),
   },
 
-  listDocs: {
+  listDocumentSummaries: {
     method: 'GET',
-    description: 'Full document store (admin).',
-    input: noInput,
-    run: async (_input: z.infer<typeof noInput>, _ctx: CmsContext) =>
-      getStore().documents,
+    access: 'content.read',
+    description:
+      'Paginated document summaries for one collection, with search and status filters (admin list view).',
+    input: listDocumentSummariesInput,
+    run: async (
+      input: z.infer<typeof listDocumentSummariesInput>,
+      ctx: CmsOpContext,
+    ) => {
+      assertCollectionAccess(ctx.session, input.collection, 'read')
+      const result = await queryDocumentSummaries(input)
+      if (!input.columns?.length) return result
+      return {
+        ...result,
+        items: result.items.map((item) =>
+          item.values
+            ? {
+                ...item,
+                values: redactDoc(
+                  input.collection,
+                  item.values as Doc,
+                  ctx.session,
+                ),
+              }
+            : item,
+        ),
+      }
+    },
   },
 
-  listPublicDocs: {
+  getDocument: {
     method: 'GET',
-    description: 'Published documents (admins see everything).',
-    input: noInput,
-    run: async (_input: z.infer<typeof noInput>, ctx: CmsContext) => {
-      const session = await resolveSession(ctx.request)
-      if (session.isAdmin) return getStore().documents
-      const all = getStore().documents
-      const filtered: Record<string, Record<string, Doc>> = {}
-      for (const [col, docs] of Object.entries(all)) {
-        filtered[col] = {}
-        for (const [id, doc] of Object.entries(docs)) {
-          if (doc.published) filtered[col][id] = doc
-        }
+    access: 'content.read',
+    description:
+      'One document for editing, overlaying any staged (pending) version (admin).',
+    input: docRef,
+    run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
+      assertCollectionAccess(ctx.session, input.collection, 'read')
+      const result = await readDocumentWithPending(input.collection, input.id)
+      return {
+        ...result,
+        doc: redactDoc(input.collection, result.doc, ctx.session),
       }
-      return filtered
+    },
+  },
+
+  resolveRedirect: {
+    method: 'GET',
+    access: 'public',
+    description: 'Look a path up in the redirects collection.',
+    input: z.object({ path: z.string().max(2048) }),
+    run: async (input: { path: string }) => resolveRedirect(input.path),
+  },
+
+  getPublicDocument: {
+    method: 'GET',
+    access: 'public',
+    description:
+      'Resolve a public document by id or slug across collections (drafts visible to content readers only).',
+    input: getPublicDocumentInput,
+    run: async (
+      input: z.infer<typeof getPublicDocumentInput>,
+      ctx: CmsOpContext,
+    ) => {
+      const found = await findDocumentBySlug(input.slugOrId, {
+        preferred: input.preferred,
+        publishedOnly: !hasPermission(ctx.session, 'content.read'),
+      })
+      if (
+        found &&
+        found.doc.published !== true &&
+        !canAccessCollection(
+          ctx.session,
+          getCmsConfig().collections[found.collection],
+          'read',
+        )
+      ) {
+        return null
+      }
+      return found
+        ? {
+            ...found,
+            doc: redactDoc(found.collection, found.doc, ctx.session),
+          }
+        : null
+    },
+  },
+
+  listPublishedDocuments: {
+    method: 'GET',
+    access: 'public',
+    description:
+      'Paginated documents of one collection for public rendering (drafts included for content readers only).',
+    input: listPublishedInput,
+    run: async (
+      input: z.infer<typeof listPublishedInput>,
+      ctx: CmsOpContext,
+    ) => {
+      const seeDrafts = canAccessCollection(
+        ctx.session,
+        getCmsConfig().collections[input.collection],
+        'read',
+      )
+      const result = await queryDocuments({
+        collection: input.collection,
+        publishedOnly: !seeDrafts,
+        sort: input.sort,
+        limit: input.limit,
+        offset: input.offset,
+      })
+      return {
+        items: result.items.map((i) => ({
+          id: i.id,
+          doc: redactDoc(input.collection, i.doc, ctx.session),
+        })),
+        total: result.total,
+      }
     },
   },
 
   getDocEditorMeta: {
     method: 'GET',
-    description: 'Revisions and translations for the document editor.',
+    access: 'content.read',
+    description:
+      'Revisions, translations, and inbound references for the document editor (admin).',
     input: docRef,
-    run: async (input: z.infer<typeof docRef>, _ctx: CmsContext) => ({
-      revisions: listRevisions(input.collection, input.id),
-      translations: listTranslations(input.collection, input.id),
-    }),
+    run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
+      assertCollectionAccess(ctx.session, input.collection, 'read')
+      const [revisions, translations, references] = await Promise.all([
+        listRevisions(input.collection, input.id),
+        listTranslations(input.collection, input.id),
+        findReferences(input.collection, input.id),
+      ])
+      return {
+        revisions: revisions.map((r) => ({
+          ...r,
+          doc: redactDoc(input.collection, r.doc, ctx.session),
+        })),
+        translations,
+        references,
+      }
+    },
   },
 
   restoreDocRevision: {
     method: 'POST',
-    description: 'Restore a document revision (admin).',
+    access: 'content.publish',
+    description: 'Restore a document revision.',
     input: restoreDocRevisionInput,
-    run: async (input: z.infer<typeof restoreDocRevisionInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      const doc = restoreRevision(input.collection, input.id, input.revisionId, {
-        actor: 'human',
-        stage: false,
-      })
+    run: async (
+      input: z.infer<typeof restoreDocRevisionInput>,
+      ctx: CmsOpContext,
+    ) => {
+      assertCollectionAccess(ctx.session, input.collection, 'publish')
+      const doc = await restoreRevision(
+        input.collection,
+        input.id,
+        input.revisionId,
+        {
+          actor: 'human',
+          stage: false,
+        },
+      )
       return { ok: true, doc }
     },
   },
 
   saveDoc: {
     method: 'POST',
-    description: 'Save a document directly (admin; human inline edit).',
+    access: 'content.write',
+    description:
+      'Save a document (human inline edit). Commits with publish rights; otherwise stages it for review.',
     input: saveDocInput,
-    run: async (input: z.infer<typeof saveDocInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      // Human-driven inline save commits directly — the review queue is for
-      // agent-proposed writes, not a person editing a document in front of them.
-      commitDocument(input.collection, input.id, input.doc)
-      return { ok: true }
+    run: async (input: z.infer<typeof saveDocInput>, ctx: CmsOpContext) =>
+      saveAsHuman(ctx.session, input.collection, input.id, input.doc, {
+        expectedRevision: input.expectedRevision,
+        publish: input.publish,
+      }),
+  },
+
+  discardDraft: {
+    method: 'POST',
+    access: 'content.write',
+    description:
+      'Throw away the unpublished draft of a published document, keeping the live version.',
+    input: docRef,
+    run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(ctx.session, input.collection, 'update', live)
+      if (!canPublish(ctx.session, input.collection)) {
+        throw new CmsError('Only publishers can discard drafts.', 'FORBIDDEN')
+      }
+      return {
+        ok: await discardDraft(input.collection, input.id, {
+          actor: ctx.session.user?.name ?? 'human',
+        }),
+      }
     },
   },
 
   createDoc: {
     method: 'POST',
-    description: 'Create a document (admin).',
+    access: 'content.write',
+    description: 'Create a document.',
     input: createDocInput,
-    run: async (input: z.infer<typeof createDocInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
+    run: async (input: z.infer<typeof createDocInput>, ctx: CmsOpContext) => {
       const collection = getCmsConfig().collections[input.collection]
-      if (!collection) throw new Error(`Unknown collection: ${input.collection}`)
-      const existing = readDocument(input.collection, input.id)
-      if (existing) {
-        throw new Error(
-          `Document "${input.id}" already exists in ${input.collection}.`,
+      if (!collection) {
+        throw new CmsError(
+          `Unknown collection: ${input.collection}`,
+          'NOT_FOUND',
         )
       }
-      const initial = {
-        ...emptyDoc(collection),
-        ...(input.doc ?? {}),
+      const existing = await readDocument(input.collection, input.id)
+      if (existing) {
+        throw new CmsError(
+          `Document "${input.id}" already exists in ${input.collection}.`,
+          'CONFLICT',
+        )
       }
-      const committed = commitDocument(input.collection, input.id, initial, {
-        actor: 'human',
-        summary: 'Created document',
-      })
-      return { ok: true, doc: committed }
+      return saveAsHuman(
+        ctx.session,
+        input.collection,
+        input.id,
+        { ...emptyDoc(collection), ...(input.doc ?? {}) },
+        { summary: 'Created document', create: true },
+      )
     },
   },
 
   deleteDoc: {
     method: 'POST',
-    description: 'Delete a document (admin).',
-    input: docRef,
-    run: async (input: z.infer<typeof docRef>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      deleteDocument(input.collection, input.id, {
+    access: 'content.delete',
+    description:
+      'Delete a document. Fails while other documents reference it unless `force`.',
+    input: deleteDocInput,
+    run: async (input: z.infer<typeof deleteDocInput>, ctx: CmsOpContext) => {
+      assertCollectionAccess(ctx.session, input.collection, 'delete')
+      await deleteDocument(input.collection, input.id, {
         actor: 'human',
         stage: false,
+        force: input.force,
       })
       return { ok: true }
     },
   },
 
-  proposeEdit: {
+  bulkDocuments: {
     method: 'POST',
-    description: 'Propose an AI field edit (admin; returns, does not save).',
-    input: proposeEditInput,
-    run: async (input: z.infer<typeof proposeEditInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      const collection = getCmsConfig().collections[input.collection]
-      if (!collection) throw new Error(`Unknown collection: ${input.collection}`)
-      const adapter = textAdapter('claude-sonnet-4-6')
-      if (!adapter) {
-        throw new Error(
-          'Editing agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
+    access: 'content.write',
+    description:
+      'Publish, unpublish, or delete up to 100 documents of one collection. Returns a result per id; one failure does not stop the rest.',
+    input: bulkDocumentsInput,
+    run: async (
+      input: z.infer<typeof bulkDocumentsInput>,
+      ctx: CmsOpContext,
+    ) => {
+      const { collection, action } = input
+      if (action === 'delete') {
+        await requirePermission('content.delete', ctx.session)
+        assertCollectionAccess(ctx.session, collection, 'delete')
+      } else if (!canPublish(ctx.session, collection)) {
+        throw new CmsError(
+          `Only publishers can ${action} documents.`,
+          'FORBIDDEN',
         )
       }
+      const results: Array<{
+        id: string
+        ok: boolean
+        error?: { code: string; message: string }
+      }> = []
+      for (const id of [...new Set(input.ids)]) {
+        try {
+          if (action === 'delete') {
+            await deleteDocument(collection, id, {
+              actor: 'human',
+              stage: false,
+            })
+          } else {
+            // Publishing takes the latest draft; unpublishing keeps the live content.
+            const current =
+              action === 'publish'
+                ? (await readDocumentWithPending(collection, id)).doc
+                : await readDocument(collection, id)
+            if (!current) {
+              throw new CmsError(`Document not found: ${id}`, 'NOT_FOUND')
+            }
+            await saveAsHuman(
+              ctx.session,
+              collection,
+              id,
+              { ...current, published: action === 'publish' },
+              { publish: true, summary: `Bulk ${action}` },
+            )
+          }
+          results.push({ id, ok: true })
+        } catch (e) {
+          if (!(e instanceof CmsError)) console.error(e)
+          results.push({
+            id,
+            ok: false,
+            error:
+              e instanceof CmsError
+                ? { code: e.code, message: e.message }
+                : { code: 'INTERNAL', message: 'Unexpected error.' },
+          })
+        }
+      }
+      return {
+        ok: results.every((r) => r.ok),
+        results,
+      }
+    },
+  },
+
+  proposeEdit: {
+    method: 'POST',
+    access: 'agent.use',
+    description: 'Propose an AI field edit (returns, does not save).',
+    input: proposeEditInput,
+    run: async (input: z.infer<typeof proposeEditInput>, ctx: CmsOpContext) => {
+      assertCollectionAccess(ctx.session, input.collection, 'write')
+      const collection = getCmsConfig().collections[input.collection]
+      if (!collection) {
+        throw new CmsError(
+          `Unknown collection: ${input.collection}`,
+          'NOT_FOUND',
+        )
+      }
+      const adapter = await requireTextAdapter('The editing agent')
       const current = (schemaFor(collection).safeParse(input.current).data ??
         emptyDoc(collection)) as Doc
 
@@ -310,46 +645,76 @@ const _ops = {
 
   reviewSnapshot: {
     method: 'GET',
+    access: 'content.read',
     description: 'Review queue: pending writes and audit trail.',
     input: noInput,
-    run: async (_input: z.infer<typeof noInput>, _ctx: CmsContext) => ({
-      pending: listPending(),
-      audit: listAudit(),
-    }),
+    run: async (_input: z.infer<typeof noInput>, ctx: CmsOpContext) => {
+      const allowed = new Set(accessibleCollections(ctx.session, 'read'))
+      const [pending, audit] = await Promise.all([listPending(), listAudit()])
+      return {
+        pending: pending
+          .filter((p) => p.source !== 'draft' && allowed.has(p.collection))
+          .map((p) => ({
+            ...p,
+            before: redactDoc(p.collection, p.before, ctx.session),
+            after: redactDoc(p.collection, p.after, ctx.session),
+          })),
+        audit: audit.filter((a) => allowed.has(a.collection)),
+      }
+    },
   },
 
   approveChange: {
     method: 'POST',
-    description: 'Approve a staged write (admin).',
+    access: 'review.decide',
+    description: 'Approve a staged write.',
     input: approveChangeInput,
-    run: async (input: z.infer<typeof approveChangeInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      return approve(input.id, { publish: input.publish })
+    run: async (
+      input: z.infer<typeof approveChangeInput>,
+      ctx: CmsOpContext,
+    ) => {
+      const pending = await getPending(input.id)
+      if (!pending)
+        throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
+      assertCollectionAccess(
+        ctx.session,
+        pending.collection,
+        pending.type === 'delete' ? 'delete' : 'publish',
+      )
+      return approve(input.id, {
+        publish: input.publish,
+        approver: ctx.session.user?.name ?? ctx.session.user?.id,
+      })
     },
   },
 
   rejectChange: {
     method: 'POST',
-    description: 'Reject a staged write (admin).',
+    access: 'review.decide',
+    description: 'Reject a staged write.',
     input: rejectChangeInput,
-    run: async (input: z.infer<typeof rejectChangeInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      return reject(input.id)
+    run: async (
+      input: z.infer<typeof rejectChangeInput>,
+      ctx: CmsOpContext,
+    ) => {
+      const pending = await getPending(input.id)
+      if (!pending)
+        throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
+      assertCollectionAccess(ctx.session, pending.collection, 'read')
+      return reject(input.id, {
+        rejecter: ctx.session.user?.name ?? ctx.session.user?.id,
+      })
     },
   },
 
   agentChat: {
     method: 'POST',
-    description: 'Conversational content agent (admin).',
+    access: 'agent.use',
+    description:
+      'Conversational content agent. Its writes are staged for review.',
     input: agentChatInput,
-    run: async (input: z.infer<typeof agentChatInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      const adapter = textAdapter('claude-sonnet-4-6')
-      if (!adapter) {
-        throw new Error(
-          'Content agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
-        )
-      }
+    run: async (input: z.infer<typeof agentChatInput>) => {
+      const adapter = await requireTextAdapter('The content agent')
       const reply = await chat({
         adapter,
         tools: cmsTools('content-agent'),
@@ -364,20 +729,21 @@ const _ops = {
 
   editPageBlocks: {
     method: 'POST',
-    description: 'Propose new blocks for a page via AI (admin).',
+    access: 'agent.use',
+    description:
+      'Propose new blocks for a page via AI (returns, does not save).',
     input: editPageBlocksInput,
-    run: async (input: z.infer<typeof editPageBlocksInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      const adapter = textAdapter('claude-sonnet-4-6')
-      if (!adapter) {
-        throw new Error(
-          'On-page agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
-        )
-      }
+    run: async (
+      input: z.infer<typeof editPageBlocksInput>,
+      ctx: CmsOpContext,
+    ) => {
       const colName = input.collection ?? 'page'
+      assertCollectionAccess(ctx.session, colName, 'write')
+      const adapter = await requireTextAdapter('The on-page agent')
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)
-      const doc = readDocument(colName, input.id)
-      if (!doc) throw new Error(`No ${colName} with id "${input.id}".`)
+      const doc = await readDocument(colName, input.id)
+      if (!doc)
+        throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
       const rawBlocks = doc[blocksFieldName]
       const current = Array.isArray(rawBlocks) ? rawBlocks : []
 
@@ -400,19 +766,15 @@ const _ops = {
 
   editBlockWithAi: {
     method: 'POST',
-    description: 'Edit a single block with AI (admin).',
+    access: 'agent.use',
+    description: 'Edit a single block with AI (returns, does not save).',
     input: editBlockWithAiInput,
-    run: async (input: z.infer<typeof editBlockWithAiInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      const adapter = textAdapter('claude-sonnet-4-6')
-      if (!adapter) {
-        throw new Error(
-          'On-page agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
-        )
-      }
+    run: async (input: z.infer<typeof editBlockWithAiInput>) => {
+      const adapter = await requireTextAdapter('The on-page agent')
       const typeName = String(input.block._type ?? '')
       const bt = blockTypeMap()[typeName]
-      if (!bt) throw new Error(`Unknown block type: "${typeName}".`)
+      if (!bt)
+        throw new CmsError(`Unknown block type: "${typeName}".`, 'BAD_REQUEST')
 
       const shape: Record<string, z.ZodTypeAny> = {}
       for (const f of bt.fields) {
@@ -457,16 +819,11 @@ const _ops = {
 
   editFieldWithAi: {
     method: 'POST',
-    description: 'Edit a single field with AI (admin).',
+    access: 'agent.use',
+    description: 'Edit a single field with AI (returns, does not save).',
     input: editFieldWithAiInput,
-    run: async (input: z.infer<typeof editFieldWithAiInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
-      const adapter = textAdapter('claude-sonnet-4-6')
-      if (!adapter) {
-        throw new Error(
-          'On-page agent needs a real LLM. Set ANTHROPIC_API_KEY and restart (see README).',
-        )
-      }
+    run: async (input: z.infer<typeof editFieldWithAiInput>) => {
+      const adapter = await requireTextAdapter('The on-page agent')
       const isMarkdown =
         input.fieldType === 'markdown' ||
         input.fieldType === 'textarea' ||
@@ -478,7 +835,9 @@ const _ops = {
         outputSchema: z.object({
           value: z
             .string()
-            .describe(`Updated value for ${input.fieldLabel} (${input.fieldName})`),
+            .describe(
+              `Updated value for ${input.fieldLabel} (${input.fieldName})`,
+            ),
         }),
         systemPrompts: [
           `You edit a single field ("${input.fieldLabel}") on a CMS page` +
@@ -503,20 +862,56 @@ const _ops = {
 
   savePageBlocks: {
     method: 'POST',
-    description: 'Save human-approved edited blocks for a page (admin).',
+    access: 'content.write',
+    description:
+      'Save human-approved edited blocks for a page, live (staged for review without publish rights).',
     input: savePageBlocksInput,
-    run: async (input: z.infer<typeof savePageBlocksInput>, ctx: CmsContext) => {
-      await requireAdmin(ctx.request)
+    run: async (
+      input: z.infer<typeof savePageBlocksInput>,
+      ctx: CmsOpContext,
+    ) => {
       const colName = input.collection ?? 'page'
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)
-      const doc = readDocument(colName, input.id)
-      if (!doc) throw new Error(`No ${colName} with id "${input.id}".`)
-      commitDocument(colName, input.id, {
-        ...doc,
-        [blocksFieldName]: input.blocks,
-      })
-      return { ok: true }
+      const doc = await readDocument(colName, input.id)
+      if (!doc)
+        throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
+      const saved = await saveAsHuman(
+        ctx.session,
+        colName,
+        input.id,
+        { ...doc, [blocksFieldName]: input.blocks },
+        { publish: true },
+      )
+      return { ok: true, staged: saved.staged }
     },
+  },
+
+  listApiKeys: {
+    method: 'GET',
+    access: 'settings.manage',
+    description: 'List CMS API keys (hashes are never returned).',
+    input: noInput,
+    run: async () => listApiKeys(),
+  },
+
+  createApiKey: {
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Create an API key for an agent or integration, optionally limited to collections. The key is shown once.',
+    input: createApiKeyInput,
+    run: async (input: z.infer<typeof createApiKeyInput>) =>
+      createApiKey(input),
+  },
+
+  revokeApiKey: {
+    method: 'POST',
+    access: 'settings.manage',
+    description: 'Revoke an API key.',
+    input: revokeApiKeyInput,
+    run: async (input: z.infer<typeof revokeApiKeyInput>) => ({
+      ok: await revokeApiKey(input.id),
+    }),
   },
   // oxlint-disable-next-line no-explicit-any -- registry is intentionally heterogenous; per-op types are preserved via typeof ops
 } satisfies Record<string, CmsOperation<any, any>>
@@ -524,6 +919,25 @@ const _ops = {
 export const ops = _ops
 
 export type CmsOpName = keyof typeof ops
+
+/**
+ * Run an operation the way every transport must: resolve the session,
+ * enforce the op's declared access, and bind the session for `runOp`
+ * (agents, MCP) underneath. `input` must already match the op's schema.
+ */
+export async function invokeOp<N extends CmsOpName>(
+  name: N,
+  input: z.output<(typeof ops)[N]['input']>,
+  ctx: CmsContext = {},
+): Promise<OpOutput<N>> {
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- ops[N] is a union TS can't correlate with OpOutput<N>
+  const op = ops[name] as unknown as CmsOperation<unknown, OpOutput<N>>
+  assertTrustedOrigin(ctx.request)
+  const session = await resolveSession(ctx.request)
+  if (op.access !== 'public') await requirePermission(op.access, session)
+  if (op.access === 'agent.use') await rateLimit('ai', ctx.request, session)
+  return runWithSession(session, () => op.run(input, { ...ctx, session }))
+}
 
 export type OpInput<N extends CmsOpName> = z.input<(typeof ops)[N]['input']>
 

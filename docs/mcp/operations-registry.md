@@ -1,81 +1,203 @@
 ---
-title: Shared Operation Registry
+title: Operations Registry
 id: operations-registry
 order: 1
-description: "Define CMS operations once in opSchemas and expose them to the in-app content agent, the HTTP MCP server, and in-page WebMCP via runOp and cmsTools."
+description: "How TanStack CMS defines every operation once, with a declared access level, and serves it through TanStack Start server functions, the versioned HTTP API, the typed client, and every agent surface."
 keywords:
   - tanstack cms
+  - ops
+  - invokeOp
   - opSchemas
   - runOp
   - cmsTools
-  - toolDefinition
-  - isomorphic tools
-  - mcp
-  - webmcp
+  - openapi
+  - http api
 ---
 
-`@tanstack/cms-core` follows a single rule for agent integration: **define the operation once, expose it to every agent surface, and funnel every write through the same review gate.**
+TanStack CMS follows one rule for its API: **define each operation once, then let every transport serve it with the same access checks.** There are two registries:
 
-Three modules implement this architecture:
+1. **The operations registry (`ops`)** in `@tanstack/cms-api`: every operation the admin UI, the HTTP API, and `@tanstack/cms-client` call, each with a declared `access` level.
+2. **The agent tool registry (`opSchemas`)** in `@tanstack/cms-core`: the tools AI agents get (the content agent, the MCP server, and WebMCP). Every write through these tools is staged for human review.
 
-1. **`packages/core/src/ops.ts` (`opSchemas`)** — Client-safe array of `OpSchema` objects (`{ name, description, inputSchema }`). Contains no server imports, so both the browser bundle (for WebMCP) and the server runtime read the exact same tool definitions.
-2. **`packages/core/src/server/cms-ops.ts` (`runOp`)** — Server-only dispatcher `runOp(name, input, actor)` that executes the operation against `server/store.ts` and tags staged writes with `actor`.
-3. **`packages/core/src/server/cms-tools.ts` (`cmsTools`)** — Wraps `opSchemas` in `@tanstack/ai` `toolDefinition().server()` tools bound to a specific `actor` string.
+## The Operations Registry (`ops`)
 
-## The Twelve Built-In Operations (`opSchemas`)
+Each entry in `ops` (`packages/api/src/ops.ts`) is a plain object:
 
-| Operation Name | Input Schema | Behavior (`runOp`) |
-|---|---|---|
-| `list_collections` | `z.object({})` | Returns `listCollectionsMeta()` — every collection's `name`, `label`, and `fields` |
-| `list_documents` | `z.object({ collection: z.string().optional(), locale: z.string().optional() })` | Returns `listDocuments(collection, { locale })` — `{ id, collection, title, published, pending, revision, locale, publishAt }[]` |
-| `read_document` | `z.object({ collection: z.string(), id: z.string() })` | Returns `readDocument(collection, id)` or falls back to `readDocumentWithPending(collection, id).doc` so agents can read staged creates/updates; throws `CmsError` if not found |
-| `create_document` | `z.object({ collection: z.string(), id: z.string(), doc: z.record(z.string(), z.unknown()), instruction: z.string().optional() })` | Calls `stageWrite({ ..., type: 'create', actor })` and returns `{ staged: true, pendingId, status, resultingDocument }` |
-| `update_document` | `z.object({ collection: z.string(), id: z.string(), doc: z.record(z.string(), z.unknown()), instruction: z.string().optional() })` | Resolves the existing document via `readDocument(collection, id) ?? readDocumentWithPending(collection, id).doc`, merges `input.doc`, calls `stageWrite({ ..., type: 'update', actor })`, and returns `{ staged: true, pendingId, status, resultingDocument }` |
-| `delete_document` | `z.object({ collection: z.string(), id: z.string(), instruction: z.string().optional() })` | Stages a deletion via `deleteDocument(collection, id, { actor, stage: true, instruction })` and returns `{ staged: true, pendingId, status }` |
-| `unpublish_document` | `z.object({ collection: z.string(), id: z.string(), instruction: z.string().optional() })` | Stages unpublishing (`published: false`, clearing `publishAt`) via `unpublishDocument(collection, id, { actor, stage: true, instruction })` and returns `{ staged: true, pendingId, status }` |
-| `search_documents` | `z.object({ collection: z.string().optional(), query: z.string().optional(), locale: z.string().optional(), publishedOnly: z.boolean().optional(), limit: z.number().optional(), offset: z.number().optional() })` | Calls `queryDocuments(...)` to search and filter documents by text query, collection, locale, and published status with pagination |
-| `list_revisions` | `z.object({ collection: z.string(), id: z.string() })` | Returns `listRevisions(collection, id)` — historical revisions ordered newest first |
-| `restore_revision` | `z.object({ collection: z.string(), id: z.string(), revision: z.string() })` | Stages restoring a historical revision (`restoreRevision(..., { actor, stage: true })`) |
-| `schedule_document` | `z.object({ collection: z.string(), id: z.string(), publishAt: z.string() })` | Stages setting or clearing `publishAt` (`scheduleDocument(..., { actor, stage: true })`) |
-| `list_translations` | `z.object({ collection: z.string(), id: z.string() })` | Returns `listTranslations(collection, id)` — canonical document and all linked locale variants |
-
-## Wrapping Operations as TanStack AI Tools (`cmsTools`)
-
-`cmsTools(actor)` maps over `opSchemas` and creates server tools with `toolDefinition()` from `@tanstack/ai`:
-
-```typescript
-import { toolDefinition } from '@tanstack/ai'
-import { opSchemas } from '@tanstack/cms-core'
-import { runOp } from '@tanstack/cms-core/server'
-
-export function cmsTools(actor: string) {
-  return opSchemas.map((op) =>
-    toolDefinition({
-      name: op.name,
-      description: op.description,
-      inputSchema: op.inputSchema,
-    }).server((input) => runOp(op.name, input, actor)),
-  )
+```ts
+interface CmsOperation<TInput, TOutput> {
+  method: 'GET' | 'POST' // GET ops also accept query params over HTTP
+  access: 'public' | Permission // who may call it
+  description: string
+  input: z.ZodType<TInput> // validated before `run`
+  run: (input: TInput, ctx: { request?: Request; session: CmsSession }) => Promise<TOutput>
 }
 ```
 
-Because both `chat()` in `@tanstack/ai` and `createMCPServer()` in `@tanstack/ai-mcp/server` accept `toolDefinition().server()` tools directly:
+`access` is either `public` or one of the [permissions](../architecture/authentication#roles-and-permissions). Operations narrow further inside `run`: collection `access` rules, API key collection scope, field redaction, and write protection all apply there.
 
-- `agentChat` passes `tools: cmsTools('content-agent')` to `chat()`.
-- `cmsMcp` passes `tools: cmsTools('mcp')` to `createMCPServer()`.
-- `WebMcpBadge` iterates `opSchemas` in the browser and forwards tool execution to `POST /api/cms`, which calls `runOp(op.name, parsed.data, 'webmcp')`.
+| Operation | Method | Access | Purpose |
+| --- | --- | --- | --- |
+| `getAuthSession` | GET | public | Current session and AI capabilities |
+| `getPublicDocument` | GET | public | Resolve a document by slug or id (drafts only for readers) |
+| `listPublishedDocuments` | GET | public | Paginated published documents of a collection |
+| `resolveRedirect` | GET | public | Look up a path in the redirects collection |
+| `listDocumentSummaries` | GET | `content.read` | Admin list with search, status filter, sort, and pagination |
+| `getDocument` | GET | `content.read` | One document for editing, with any pending version overlaid |
+| `getDocEditorMeta` | GET | `content.read` | Revisions, translations, and inbound references |
+| `reviewSnapshot` | GET | `content.read` | Pending changes and audit trail |
+| `saveDoc` | POST | `content.write` | Save a document (commit, draft, or stage for review) |
+| `createDoc` | POST | `content.write` | Create a document |
+| `discardDraft` | POST | `content.write` | Drop the draft of a published document (publishers only) |
+| `bulkDocuments` | POST | `content.write` | Publish, unpublish, or delete up to 100 documents |
+| `savePageBlocks` | POST | `content.write` | Save a page's blocks from the on-page editor |
+| `restoreDocRevision` | POST | `content.publish` | Restore a revision |
+| `deleteDoc` | POST | `content.delete` | Delete a document (`force` to ignore references) |
+| `approveChange` | POST | `review.decide` | Approve a staged change (optionally as a draft) |
+| `rejectChange` | POST | `review.decide` | Reject a staged change |
+| `agentChat` | POST | `agent.use` | Conversational content agent |
+| `proposeEdit` | POST | `agent.use` | AI proposal for a document's fields (does not save) |
+| `editPageBlocks` | POST | `agent.use` | AI proposal for a page's blocks (does not save) |
+| `editBlockWithAi` | POST | `agent.use` | AI proposal for one block (does not save) |
+| `editFieldWithAi` | POST | `agent.use` | AI proposal for one text field (does not save) |
+| `listApiKeys` | GET | `settings.manage` | List API keys (never the keys themselves) |
+| `createApiKey` | POST | `settings.manage` | Create an API key (returned once) |
+| `revokeApiKey` | POST | `settings.manage` | Revoke an API key |
 
-## Adding a New Operation
+Media upload and AI image generation are served separately (`POST /api/media`, and the `uploadImage` / `aiImage` server functions), with the same permission checks.
 
-To add a new operation to every agent surface at once:
+### `invokeOp`
 
-1. Append its `{ name, description, inputSchema }` descriptor to `opSchemas` in `packages/core/src/ops.ts`.
-2. Add a `case` for `name` in `runOp()` inside `packages/core/src/server/cms-ops.ts`.
-3. If the operation mutates data, guard it with `requireAdmin(request)` in `packages/core/src/routes/api.cms.ts` and stage the write via `stageWrite()`.
+Every transport runs an operation through `invokeOp(name, input, { request })` from `@tanstack/cms-api`. It:
 
-The new tool immediately appears in `/agent`, `/api/mcp`, and `<WebMcpBadge />`.
+1. checks the request origin for cookie-authenticated writes (CSRF),
+2. resolves the session from the request (API key, your auth adapter, or the dev fallback),
+3. enforces the operation's `access` and, for `agent.use` operations, the `ai` rate limit,
+4. binds the session for the duration of the call (so agent tools invoked underneath enforce the same rules), and runs the operation.
+
+`input` must already match the operation's schema; transports validate it with `ops[name].input` first. You can call `invokeOp` from your own server code:
+
+```ts validate=type
+import { invokeOp } from '@tanstack/cms-api'
+
+export async function latestPosts(request: Request) {
+  const { items } = await invokeOp(
+    'listPublishedDocuments',
+    { collection: 'post', limit: 5, offset: 0 },
+    { request },
+  )
+  return items.map((item) => ({ id: item.id, title: item.doc.title }))
+}
+```
+
+### Transports
+
+The same registry is served three ways:
+
+- **`@tanstack/cms-api/start`** exports one TanStack Start server function per operation, with the same name (`saveDoc`, `reviewSnapshot`, ...). `@tanstack/cms-ui-react` uses these in-process, with no HTTP hop.
+- **`@tanstack/cms-api/http`** exports `createCmsApiHandler()`, a `(request: Request) => Promise<Response>` handler for any WinterTC-compatible server (Nitro, Hono, Bun, Workers). In a Start app the CMS route `/api/cms/v1/$` mounts it for you.
+- **`@tanstack/cms-client`** calls the HTTP API with types inferred from the `ops` table.
+
+## The Versioned HTTP API
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/cms/v1` | Catalog: `{ version, ops: [{ name, description, method, access }] }` |
+| `GET /api/cms/v1/openapi.json` | OpenAPI 3.1 document generated from the operation schemas |
+| `POST /api/cms/v1/ops/:name` | Run any operation with a JSON body |
+| `GET /api/cms/v1/ops/:name?input=<json>` | Run a `GET` operation with its input as URL-encoded JSON (or flat query params) |
+
+Responses are `{ result }` on success and `{ error: { code, message, details? } }` on failure, with the HTTP status that matches `code` (`BAD_REQUEST` 400, `UNAUTHORIZED` 401, `FORBIDDEN` 403, `NOT_FOUND` 404, `CONFLICT` 409, `VALIDATION_FAILED` 422, `RATE_LIMITED` 429, `NOT_CONFIGURED` 501, and so on). Every response carries an `x-cms-api-version: v1` header. The `v1` segment changes only for breaking changes.
+
+```bash
+# Public: no credentials needed
+curl 'https://cms.example.com/api/cms/v1/ops/listPublishedDocuments?input=%7B%22collection%22%3A%22post%22%7D'
+
+# Authenticated with an API key
+curl -X POST https://cms.example.com/api/cms/v1/ops/saveDoc \
+  -H "Authorization: Bearer $CMS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"collection":"post","id":"hello-world","doc":{"title":"Hello"},"expectedRevision":3}'
+```
+
+Or with the typed client:
+
+```ts validate=type
+import { CmsApiError, createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({
+  baseUrl: 'https://cms.example.com',
+  getAuthHeader: () => `Bearer ${process.env.CMS_API_KEY}`,
+})
+
+export async function publishPost(id: string) {
+  try {
+    return await cms.op('bulkDocuments', {
+      collection: 'post',
+      ids: [id],
+      action: 'publish',
+    })
+  } catch (e) {
+    if (e instanceof CmsApiError && e.code === 'FORBIDDEN') return null
+    throw e
+  }
+}
+```
+
+## The Agent Tool Registry (`opSchemas`)
+
+Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/ops.ts`) is client-safe: it holds only `{ name, description, inputSchema, kind }`, so the browser (WebMCP) and the server read the same definitions.
+
+| Tool | Kind | Behavior |
+| --- | --- | --- |
+| `list_collections` | read | Collections and their fields |
+| `list_documents` | read | Document summaries, filtered by collection and locale, paginated |
+| `read_document` | read | One document, including staged creates and updates |
+| `search_documents` | read | Full-text search with collection, locale, and published filters |
+| `list_revisions` | read | Revision history, newest first |
+| `list_translations` | read | A document's locale variants |
+| `create_document` | write | Stage a new document |
+| `update_document` | write | Stage an update (merged over the current document) |
+| `delete_document` | write | Stage a deletion |
+| `unpublish_document` | write | Stage unpublishing |
+| `restore_revision` | write | Stage restoring a revision |
+| `schedule_document` | write | Stage setting or clearing `publishAt` |
+
+Two server-side pieces in `@tanstack/cms-core/server` attach behavior:
+
+- **`runOp(name, input, actor)`** executes a tool. When a session is bound (every transport binds one), it requires `content.read` for read tools and `content.write` for write tools, checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
+- **`cmsTools(actor)`** wraps every `opSchemas` entry as a `@tanstack/ai` server tool bound to an actor.
+
+| Surface | How it uses the tools | Actor |
+| --- | --- | --- |
+| Content agent (`/agent`) | `chat({ tools: cmsTools('content-agent') })` | `content-agent` |
+| HTTP MCP server (`/api/mcp`) | `createMCPServer({ tools: cmsTools('mcp') })` | `mcp` |
+| WebMCP (`unstable_WebMcpBadge`) | Registers each `opSchemas` entry in the browser; calls `POST /api/cms`, which runs `runOp(name, input, 'webmcp')` | `webmcp` |
+
+You can hand the same tools to your own agent:
+
+```ts
+import { chat } from '@tanstack/ai'
+import { cmsTools, resolveSession, runWithSession } from '@tanstack/cms-core/server'
+
+const session = await resolveSession(request)
+const reply = await runWithSession(session, () =>
+  chat({
+    adapter,
+    tools: cmsTools('my-agent'),
+    messages,
+    stream: false,
+  }),
+)
+```
+
+Bind a session with `runWithSession` so the tools enforce that user's permissions. Without a bound session, `runOp` skips the permission and redaction checks (writes are still staged).
+
+## Adding Your Own Endpoints
+
+The `ops` and `opSchemas` registries are part of the CMS packages and are not extended at runtime. For app-specific endpoints, write a normal TanStack Start server route or server function and reuse the guards from `@tanstack/cms-core/server` (`requirePermission`, `assertCollectionAccess`, `redactDoc`) and the store functions (`queryDocuments`, `readDocument`, `stageWrite`). For app-specific agent tools, pass your own `toolDefinition()` tools alongside `cmsTools(actor)` to `chat()`.
 
 ## Next Steps
 
-- [HTTP MCP Server](./http-mcp-server) - Expose `cmsTools('mcp')` over Streamable HTTP at `/api/mcp`
-- [In-Page WebMCP](./webmcp) - Expose `opSchemas` to browser agents with `WebMcpBadge` and `/api/cms`
+- [HTTP MCP Server](./http-mcp-server) - Serve the agent tools to external agents
+- [In-Page WebMCP](./webmcp) - Expose the agent tools to in-browser agents
+- [Authentication & Access Control](../architecture/authentication) - Roles, permissions, and API keys

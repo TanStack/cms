@@ -1,0 +1,37 @@
+/**
+ * `@tanstack/cms-core/storage` — the storage adapter contract plus the
+ * built-in SQLite implementation.
+ *
+ * Isomorphic-safe: adapters can be constructed in `cms.config.ts`; Node
+ * built-ins load lazily on first use (server-side only).
+ */
+export { sqliteStorage, nodeSqliteDriver } from './storage/node-sqlite'
+export type { SqliteStorageOptions } from './storage/node-sqlite'
+export { createSqlStorage } from './storage/sql-storage'
+export { createMutex } from './storage/sql-driver'
+export type { SqlDriver, SqlExecutor, SqlValue } from './storage/sql-driver'
+export {
+  SQL_MIGRATIONS,
+  LATEST_SCHEMA_VERSION,
+  runSqlMigrations,
+  currentSchemaVersion,
+} from './storage/migrations'
+export type { SqlMigration } from './storage/migrations'
+export type {
+  ApiKeyRecord,
+  AuditRecord,
+  DocumentIndex,
+  DocumentRecord,
+  IndexedDocumentRecord,
+  MediaRecord,
+  Page,
+  PendingRecord,
+  PendingSource,
+  RevisionRecord,
+  StorageAdapter,
+  StorageOps,
+  StorageQuery,
+  StorageQueryResult,
+  WhereEq,
+  WriteType,
+} from './storage/types'

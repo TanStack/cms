@@ -1,0 +1,35 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
+import { libsqlStorage } from '../src'
+
+const dirs: Array<string> = []
+afterAll(() => {
+  for (const d of dirs) rmSync(d, { recursive: true, force: true })
+})
+
+runStorageConformance(
+  'libsql (local file)',
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cms-libsql-'))
+    dirs.push(dir)
+    return libsqlStorage({ url: `file:${join(dir, 'cms.db')}` })
+  },
+  { describe, it, expect },
+)
+
+// Opt-in remote run: TURSO_TEST_URL=libsql://… TURSO_TEST_TOKEN=… pnpm test:lib
+const remoteUrl = process.env.TURSO_TEST_URL
+if (remoteUrl) {
+  runStorageConformance(
+    'libsql (remote)',
+    () =>
+      libsqlStorage({
+        url: remoteUrl,
+        authToken: process.env.TURSO_TEST_TOKEN,
+      }),
+    { describe, it, expect },
+  )
+}

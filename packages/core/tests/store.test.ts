@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer'
 import {
   existsSync,
   mkdirSync,
@@ -10,16 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '../src/index'
-import { createMockAuth } from '@tanstack/cms-ui-react'
-import {
-  deleteMedia,
-  hasImageAi,
-  hasTextAi,
-  listMedia,
-  readImage,
-  resolveAuthSession,
-  saveImage,
-} from '@tanstack/cms-api'
+import type { CmsAuthConfig } from '../src/index'
 import {
   approve,
   closeStore,
@@ -61,8 +51,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     return dir
   }
 
-  afterEach(() => {
-    closeStore()
+  afterEach(async () => {
+    await closeStore()
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -105,7 +95,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
   }
 
-  it('persists documents to SQLite (.data/cms.db) and tracks revision history', () => {
+  it('persists documents to SQLite (.data/cms.db) and tracks revision history', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {
@@ -113,20 +103,20 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
     })
 
-    const initial = readDocument('post', 'hello')
+    const initial = await readDocument('post', 'hello')
     expect(existsSync(dbFile())).toBe(true)
     expect(initial?.title).toBe('Hello v1')
     expect(initial?._revision).toBe(1)
 
     // Commit a second revision
-    const v2 = commitDocument('post', 'hello', {
+    const v2 = await commitDocument('post', 'hello', {
       title: 'Hello v2',
       tags: ['news', 'release'],
       published: true,
     })
     expect(v2._revision).toBe(2)
 
-    const revisions = listRevisions('post', 'hello')
+    const revisions = await listRevisions('post', 'hello')
     expect(revisions).toHaveLength(2)
     expect(revisions[0]?.revision).toBe(2)
     expect(revisions[0]?.doc.title).toBe('Hello v2')
@@ -134,13 +124,13 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(revisions[1]?.doc.title).toBe('Hello v1')
 
     // Restore revision 1 directly (human)
-    const restored = restoreRevision('post', 'hello', 1)
+    const restored = await restoreRevision('post', 'hello', 1)
     expect((restored as any).title).toBe('Hello v1')
     expect((restored as any)._revision).toBe(3)
-    expect(listRevisions('post', 'hello')).toHaveLength(3)
+    expect(await listRevisions('post', 'hello')).toHaveLength(3)
   })
 
-  it('automatically imports legacy cms.json on first SQLite initialization', () => {
+  it('automatically imports legacy cms.json on first SQLite initialization', async () => {
     const dir = makeTempDir()
     mkdirSync(dir, { recursive: true })
     writeFileSync(
@@ -161,16 +151,16 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     )
 
     setupTestCms(dir)
-    const doc = readDocument('post', 'from-json')
+    const doc = await readDocument('post', 'from-json')
     expect(doc?.title).toBe('Migrated from JSON')
     expect(doc?._revision).toBe(1)
   })
 
-  it('stages agent writes, approves/rejects them, and logs audit & revisions', () => {
+  it('stages agent writes, approves/rejects them, and logs audit & revisions', async () => {
     const dir = makeTempDir()
     setupTestCms(dir)
 
-    const staged = stageWrite({
+    const staged = await stageWrite({
       collection: 'post',
       docId: 'agent-post',
       type: 'create',
@@ -179,30 +169,32 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       instruction: 'Write an AI announcement',
     })
 
-    expect(listPending()).toHaveLength(1)
-    expect(readDocument('post', 'agent-post')).toBeNull()
+    expect(await listPending()).toHaveLength(1)
+    expect(await readDocument('post', 'agent-post')).toBeNull()
 
-    approve(staged.id)
-    expect(listPending()).toHaveLength(0)
-    const committed = readDocument('post', 'agent-post')
+    await approve(staged.id)
+    expect(await listPending()).toHaveLength(0)
+    const committed = await readDocument('post', 'agent-post')
     expect(committed?.title).toBe('Draft by Agent')
     expect(committed?._revision).toBe(1)
-    expect(listAudit()[0]?.decision).toBe('approved')
+    expect((await listAudit())[0]?.decision).toBe('approved')
 
     // Stage an update and reject it
-    const stagedUpdate = stageWrite({
+    const stagedUpdate = await stageWrite({
       collection: 'post',
       docId: 'agent-post',
       type: 'update',
       doc: { title: 'Bad Update', tags: [], published: false },
       actor: 'webmcp',
     })
-    reject(stagedUpdate.id)
-    expect(readDocument('post', 'agent-post')?.title).toBe('Draft by Agent')
-    expect(listAudit()[0]?.decision).toBe('rejected')
+    await reject(stagedUpdate.id)
+    expect((await readDocument('post', 'agent-post'))?.title).toBe(
+      'Draft by Agent',
+    )
+    expect((await listAudit())[0]?.decision).toBe('rejected')
   })
 
-  it('supports scheduled publishing and auto-publishes when publishAt is reached', () => {
+  it('supports scheduled publishing and auto-publishes when publishAt is reached', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {
@@ -211,22 +203,26 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     // Schedule in the future
-    scheduleDocument('post', 'launch', '2099-01-01T00:00:00.000Z')
-    const summaryBefore = listDocuments('post').find((d) => d.id === 'launch')
+    await scheduleDocument('post', 'launch', '2099-01-01T00:00:00.000Z')
+    const summaryBefore = (await listDocuments('post')).find(
+      (d) => d.id === 'launch',
+    )
     expect(summaryBefore?.published).toBe(false)
     expect(summaryBefore?.scheduled).toBe(true)
     expect(summaryBefore?.publishAt).toBe('2099-01-01T00:00:00.000Z')
 
     // Simulate clock reaching 2099-01-02
-    const autoPublished = runScheduledPublishing('2099-01-02T00:00:00.000Z')
+    const autoPublished = await runScheduledPublishing(
+      '2099-01-02T00:00:00.000Z',
+    )
     expect(autoPublished).toHaveLength(1)
     expect(autoPublished[0]?.id).toBe('launch')
 
-    const afterDoc = readDocument('post', 'launch')
+    const afterDoc = await readDocument('post', 'launch')
     expect(afterDoc?.published).toBe(true)
   })
 
-  it('tracks multi-locale document variants and exposes new ops via runOp', () => {
+  it('tracks multi-locale document variants and exposes new ops via runOp', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {
@@ -246,30 +242,30 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
     })
 
-    const esDocs = listDocuments('post', { locale: 'es' })
+    const esDocs = await listDocuments('post', { locale: 'es' })
     expect(esDocs).toHaveLength(1)
     expect(esDocs[0]?.id).toBe('welcome-es')
 
-    const translations = listTranslations('post', 'welcome')
+    const translations = await listTranslations('post', 'welcome')
     expect(translations).toHaveLength(2)
     expect(translations.map((t) => t.locale).sort()).toEqual(['en', 'es'])
 
     // Test runOp for new agent/MCP operations
-    const revsViaOp = runOp(
+    const revsViaOp = (await runOp(
       'list_revisions',
       { collection: 'post', id: 'welcome' },
       'mcp',
-    ) as Array<any>
+    )) as Array<any>
     expect(revsViaOp).toHaveLength(1)
 
-    const translationsViaOp = runOp(
+    const translationsViaOp = (await runOp(
       'list_translations',
       { collection: 'post', id: 'welcome-es' },
       'mcp',
-    ) as Array<any>
+    )) as Array<any>
     expect(translationsViaOp).toHaveLength(2)
 
-    const scheduleViaOp = runOp(
+    const scheduleViaOp = (await runOp(
       'schedule_document',
       {
         collection: 'post',
@@ -277,23 +273,23 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         publishAt: '2099-05-01T12:00:00.000Z',
       },
       'content-agent',
-    ) as { staged: boolean }
+    )) as { staged: boolean }
     expect(scheduleViaOp.staged).toBe(true)
 
-    const restoreViaOp = runOp(
+    const restoreViaOp = (await runOp(
       'restore_revision',
       { collection: 'post', id: 'welcome', revision: '1' },
       'content-agent',
-    ) as { staged: boolean }
+    )) as { staged: boolean }
     expect(restoreViaOp.staged).toBe(true)
   })
 
-  it('coalesces pending writes and supports readDocumentWithPending across agent tool calls', () => {
+  it('coalesces pending writes and supports readDocumentWithPending across agent tool calls', async () => {
     const dir = makeTempDir()
     setupTestCms(dir)
 
     // Agent creates a new document (staged in pending)
-    const created = runOp(
+    const created = (await runOp(
       'create_document',
       {
         collection: 'post',
@@ -302,25 +298,25 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         instruction: 'Create draft',
       },
       'content-agent',
-    ) as { staged: boolean; pendingId: string }
+    )) as { staged: boolean; pendingId: string }
     expect(created.staged).toBe(true)
-    expect(listPending()).toHaveLength(1)
+    expect(await listPending()).toHaveLength(1)
 
     // Agent reads the document it just staged
-    const withPending = readDocumentWithPending('post', 'staged-draft')
+    const withPending = await readDocumentWithPending('post', 'staged-draft')
     expect(withPending.isPending).toBe(true)
     expect(withPending.pendingId).toBe(created.pendingId)
     expect(withPending.doc?.title).toBe('Initial Draft')
 
-    const viaReadOp = runOp(
+    const viaReadOp = (await runOp(
       'read_document',
       { collection: 'post', id: 'staged-draft' },
       'content-agent',
-    ) as any
+    )) as any
     expect(viaReadOp.title).toBe('Initial Draft')
 
     // Agent updates the staged document before human approval -> coalesces into single pending row
-    const updated = runOp(
+    const updated = (await runOp(
       'update_document',
       {
         collection: 'post',
@@ -329,14 +325,14 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         instruction: 'Refine draft',
       },
       'content-agent',
-    ) as { staged: boolean; pendingId: string; resultingDocument: any }
+    )) as { staged: boolean; pendingId: string; resultingDocument: any }
     expect(updated.staged).toBe(true)
     expect(updated.pendingId).toBe(created.pendingId)
-    expect(listPending()).toHaveLength(1)
-    expect(listPending()[0]?.after.title).toBe('Refined Draft')
+    expect(await listPending()).toHaveLength(1)
+    expect((await listPending())[0]?.after.title).toBe('Refined Draft')
   })
 
-  it('supports deleteDocument (staged & direct) and unpublishDocument', () => {
+  it('supports deleteDocument (staged & direct) and unpublishDocument', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {
@@ -351,41 +347,41 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     // Unpublish directly
-    const unpublished = unpublishDocument('post', 'first') as any
+    const unpublished = (await unpublishDocument('post', 'first')) as any
     expect(unpublished.published).toBe(false)
     expect(unpublished.publishAt).toBeUndefined()
-    expect(readDocument('post', 'first')?.published).toBe(false)
+    expect((await readDocument('post', 'first'))?.published).toBe(false)
 
     // Stage unpublish via runOp
-    const stagedUnpub = runOp(
+    const stagedUnpub = (await runOp(
       'unpublish_document',
       { collection: 'post', id: 'second', instruction: 'Take offline' },
       'mcp',
-    ) as { staged: boolean; pendingId: string }
+    )) as { staged: boolean; pendingId: string }
     expect(stagedUnpub.staged).toBe(true)
-    approve(stagedUnpub.pendingId)
-    expect(readDocument('post', 'second')?.published).toBe(false)
+    await approve(stagedUnpub.pendingId)
+    expect((await readDocument('post', 'second'))?.published).toBe(false)
 
     // Stage deletion via runOp and approve it
-    const stagedDel = runOp(
+    const stagedDel = (await runOp(
       'delete_document',
       { collection: 'post', id: 'first', instruction: 'Remove obsolete post' },
       'mcp',
-    ) as { staged: boolean; pendingId: string }
+    )) as { staged: boolean; pendingId: string }
     expect(stagedDel.staged).toBe(true)
-    expect(readDocument('post', 'first')).not.toBeNull()
-    approve(stagedDel.pendingId)
-    expect(readDocument('post', 'first')).toBeNull()
-    expect(listAudit()[0]?.type).toBe('delete')
-    expect(listAudit()[0]?.decision).toBe('approved')
+    expect(await readDocument('post', 'first')).not.toBeNull()
+    await approve(stagedDel.pendingId)
+    expect(await readDocument('post', 'first')).toBeNull()
+    expect((await listAudit())[0]?.type).toBe('delete')
+    expect((await listAudit())[0]?.decision).toBe('approved')
 
     // Direct deletion by human
-    const deletedDirect = deleteDocument('post', 'second')
+    const deletedDirect = await deleteDocument('post', 'second')
     expect(deletedDirect).toBe(true)
-    expect(readDocument('post', 'second')).toBeNull()
+    expect(await readDocument('post', 'second')).toBeNull()
   })
 
-  it('supports queryDocuments, readDocumentBySlug, and listPublicDocuments', () => {
+  it('supports queryDocuments, readDocumentBySlug, and listPublicDocuments', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {
@@ -411,26 +407,26 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     // readDocumentBySlug (with and without leading slash, and publishedOnly filter)
-    expect(readDocumentBySlug('post', 'blog/alpha')?.id).toBe('alpha')
-    expect(readDocumentBySlug('post', '/blog/alpha')?.id).toBe('alpha')
-    expect(readDocumentBySlug('post', 'blog/beta')?.id).toBe('beta')
+    expect((await readDocumentBySlug('post', 'blog/alpha'))?.id).toBe('alpha')
+    expect((await readDocumentBySlug('post', '/blog/alpha'))?.id).toBe('alpha')
+    expect((await readDocumentBySlug('post', 'blog/beta'))?.id).toBe('beta')
     expect(
-      readDocumentBySlug('post', 'blog/beta', { publishedOnly: true }),
+      await readDocumentBySlug('post', 'blog/beta', { publishedOnly: true }),
     ).toBeNull()
 
     // listPublicDocuments excludes unpublished drafts
-    const pub = listPublicDocuments('post')
+    const pub = await listPublicDocuments('post')
     expect(Object.keys(pub.post ?? {}).sort()).toEqual(['alpha', 'gamma'])
 
     // queryDocuments with search query, publishedOnly, where, sort, limit/offset
-    const searchAi = queryDocuments({
+    const searchAi = await queryDocuments({
       collection: 'post',
       query: 'deep dive',
     })
     expect(searchAi.total).toBe(1)
     expect(searchAi.items[0]?.id).toBe('gamma')
 
-    const pubOnly = queryDocuments({
+    const pubOnly = await queryDocuments({
       collection: 'post',
       publishedOnly: true,
       sort: { field: 'title', dir: 'desc' },
@@ -438,7 +434,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(pubOnly.total).toBe(2)
     expect(pubOnly.items.map((i) => i.id)).toEqual(['gamma', 'alpha'])
 
-    const byTag = queryDocuments({
+    const byTag = await queryDocuments({
       collection: 'post',
       where: { tags: 'release' },
       sort: { field: 'id', dir: 'asc' },
@@ -450,7 +446,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(byTag.items[0]?.id).toBe('beta')
   })
 
-  it('invokes collection lifecycle hooks (beforeChange, afterChange, afterRead, beforeDelete)', () => {
+  it('invokes collection lifecycle hooks (beforeChange, afterChange, afterRead, beforeDelete)', async () => {
     const dir = makeTempDir()
     const events: Array<string> = []
     setupTestCms(
@@ -476,17 +472,17 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
     )
 
-    const committed = commitDocument('post', 'hooked', {
+    const committed = await commitDocument('post', 'hooked', {
       title: 'Hooked',
       tags: ['news'],
       published: true,
     })
     expect(committed.slug).toBe('/auto/hooked')
 
-    const loaded = readDocument('post', 'hooked') as any
+    const loaded = (await readDocument('post', 'hooked')) as any
     expect(loaded.readHookTag).toBe('enriched')
 
-    deleteDocument('post', 'hooked', { actor: 'editor' })
+    await deleteDocument('post', 'hooked', { actor: 'editor' })
     expect(events).toEqual([
       'beforeChange:create',
       'afterChange:create:hooked',
@@ -494,49 +490,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     ])
   })
 
-  it('lists and deletes uploaded media items and verifies MCP access guards', async () => {
-    const dir = makeTempDir()
-    setupTestCms(dir)
-
-    // Minimal PNG header bytes
-    const pngBytes = Buffer.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
-    ])
-    const url = saveImage(pngBytes)
-    expect(readImage(url)?.mime).toBe('image/png')
-
-    const items = listMedia()
-    expect(items).toHaveLength(1)
-    expect(items[0]?.url).toBe(url)
-    expect(items[0]?.ext).toBe('png')
-    expect(items[0]?.sizeBytes).toBe(pngBytes.length)
-
-    // Path traversal attempt is rejected
-    expect(deleteMedia('../../etc/passwd')).toBe(false)
-
-    // Valid delete removes the file
-    expect(deleteMedia(url)).toBe(true)
-    expect(listMedia()).toHaveLength(0)
-
-    // SVG and AVIF media sniffing
-    const svgBytes = Buffer.from(
-      '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
-    )
-    const svgUrl = saveImage(svgBytes, 'image/svg+xml')
-    expect(readImage(svgUrl)?.mime).toBe('image/svg+xml')
-
-    const avifBytes = Buffer.from([
-      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
-    ])
-    const avifUrl = saveImage(avifBytes)
-    expect(readImage(avifUrl)?.mime).toBe('image/avif')
-
-    // Default unconfigured MCP access is allowed
-    const openReq = new Request('http://localhost/api/mcp')
-    expect((await verifyMcpAccess(openReq)).allowed).toBe(true)
-  })
-
-  it('supports singleton collections, relation population, custom slugField, and approve({ publish: true })', () => {
+  it('supports singleton collections, relation population, custom slugField, and await approve({ publish: true })', async () => {
     const dir = makeTempDir()
     defineCms({
       dataDir: dir,
@@ -623,26 +577,28 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     // Singleton reading and single-document constraint
-    const singleton = readSingleton('settings')
+    const singleton = await readSingleton('settings')
     expect(singleton?.id).toBe('settings')
     expect(singleton?.doc.siteTitle).toBe('Acme Blog')
 
     // Updating the existing singleton ID succeeds
-    const updatedSingleton = commitDocument('settings', 'settings', {
+    const updatedSingleton = await commitDocument('settings', 'settings', {
       siteTitle: 'Acme Blog v2',
       published: true,
     })
     expect(updatedSingleton.siteTitle).toBe('Acme Blog v2')
 
     // Creating a second document with a different ID in a singleton collection throws
-    expect(() =>
+    await expect(
       commitDocument('settings', 'second-settings', {
         siteTitle: 'Duplicate',
         published: true,
       }),
-    ).toThrow(/Singleton collection "settings" only allows a single document/)
+    ).rejects.toThrow(
+      /Singleton collection "settings" only allows a single document/,
+    )
 
-    expect(() =>
+    await expect(
       stageWrite({
         collection: 'settings',
         docId: 'second-settings',
@@ -650,13 +606,19 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         doc: { siteTitle: 'Duplicate' },
         actor: 'mcp',
       }),
-    ).toThrow(/Singleton collection "settings" only allows a single document/)
+    ).rejects.toThrow(
+      /Singleton collection "settings" only allows a single document/,
+    )
 
     // Custom slugField resolution + relation population
-    const foundByCustomSlug = readDocumentBySlug('post', 'articles/intro', {
-      publishedOnly: true,
-      populate: true,
-    })
+    const foundByCustomSlug = await readDocumentBySlug(
+      'post',
+      'articles/intro',
+      {
+        publishedOnly: true,
+        populate: true,
+      },
+    )
     expect(foundByCustomSlug?.id).toBe('intro')
     expect((foundByCustomSlug?.relations?.author as any)?.name).toBe('Jane Doe')
     // publishedOnly filters out 'draft-post' from relatedPosts!
@@ -667,14 +629,14 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     ).toEqual(['Deep Dive'])
 
     // Direct populateRelations without publishedOnly includes draft relations
-    const allRels = populateRelations('post', foundByCustomSlug!.doc)
+    const allRels = await populateRelations('post', foundByCustomSlug!.doc)
     expect((allRels.relatedPosts as Array<any>).map((d) => d.title)).toEqual([
       'Deep Dive',
       'Draft Post',
     ])
 
     // queryDocuments with populate: true
-    const queried = queryDocuments({
+    const queried = await queryDocuments({
       collection: 'post',
       publishedOnly: true,
       populate: true,
@@ -682,8 +644,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(queried.items).toHaveLength(2)
     expect((queried.items[0]?.relations?.author as any)?.name).toBe('Jane Doe')
 
-    // approve(pendingId, { publish: true }) sets published: true on draft proposals
-    const stagedDraft = stageWrite({
+    // await approve(pendingId, { publish: true }) sets published: true on draft proposals
+    const stagedDraft = await stageWrite({
       collection: 'post',
       docId: 'agent-created',
       type: 'create',
@@ -696,14 +658,22 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
       actor: 'content-agent',
     })
-    const approvedPublished = approve(stagedDraft.id, { publish: true })
+    const approvedPublished = await approve(stagedDraft.id, { publish: true })
     expect(approvedPublished.after.published).toBe(true)
-    expect(readDocument('post', 'agent-created')?.published).toBe(true)
+    expect((await readDocument('post', 'agent-created'))?.published).toBe(true)
   })
 
   it('enforces authentication, role guards, and MCP API keys when configured', async () => {
     const dir = makeTempDir()
-    const mockAuth = createMockAuth({ defaultRole: 'unauthenticated' })
+    const mockAuth: CmsAuthConfig = {
+      getUser: ({ request }) => {
+        const role = /cms_mock_role=(\w+)/.exec(
+          request.headers.get('cookie') ?? '',
+        )?.[1]
+        if (!role) return null
+        return { id: role, name: role, role, isAdmin: role === 'admin' }
+      },
+    }
     defineCms({
       dataDir: dir,
       collections: {},
@@ -721,8 +691,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(anonSession.isAuthenticated).toBe(false)
     expect(anonSession.isAdmin).toBe(false)
     await expect(requireAuthenticated(anonReq)).rejects.toThrow(/Unauthorized/)
-    await expect(requireAdmin(anonReq)).rejects.toThrow(/Forbidden/)
-    await expect(requireEditor(anonReq)).rejects.toThrow(/Forbidden/)
+    await expect(requireAdmin(anonReq)).rejects.toThrow(/Unauthorized/)
+    await expect(requireEditor(anonReq)).rejects.toThrow(/Unauthorized/)
 
     // Customer request (authenticated, non-admin, non-editor)
     const customerReq = new Request('http://localhost/admin', {
@@ -762,74 +732,5 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect((await verifyMcpAccess(headerKeyReq)).allowed).toBe(true)
     // Admin session fallback when requireAuth is true
     expect((await verifyMcpAccess(adminReq)).allowed).toBe(true)
-  })
-
-  it('detects AI capabilities and reflects them in session resolution', async () => {
-    // With environment variables unset and no custom adapter:
-    const origAnthropic = process.env.ANTHROPIC_API_KEY
-    const origGemini = process.env.GEMINI_API_KEY
-    const origGoogle = process.env.GOOGLE_API_KEY
-
-    try {
-      delete process.env.ANTHROPIC_API_KEY
-      delete process.env.GEMINI_API_KEY
-      delete process.env.GOOGLE_API_KEY
-
-      defineCms({
-        collections: {},
-        blockTypes: [],
-      })
-
-      expect(hasTextAi()).toBe(false)
-      expect(hasImageAi()).toBe(false)
-
-      const session = await resolveAuthSession()
-      expect(session.ai).toEqual({
-        text: false,
-        image: false,
-      })
-
-      // When Anthropic and Gemini keys are provided:
-      process.env.ANTHROPIC_API_KEY = 'test-anthropic-key'
-      process.env.GEMINI_API_KEY = 'test-gemini-key'
-
-      expect(hasTextAi()).toBe(true)
-      expect(hasImageAi()).toBe(true)
-
-      const activeSession = await resolveAuthSession()
-      expect(activeSession.ai).toEqual({
-        text: true,
-        image: true,
-      })
-
-      // When custom adapters are configured in defineCms:
-      delete process.env.ANTHROPIC_API_KEY
-      delete process.env.GEMINI_API_KEY
-
-      defineCms({
-        collections: {},
-        blockTypes: [],
-        ai: {
-          textAdapter: () => ({ custom: true }),
-          imageAdapter: () => ({ custom: true }),
-        },
-      })
-
-      expect(hasTextAi()).toBe(true)
-      expect(hasImageAi()).toBe(true)
-
-      const customSession = await resolveAuthSession()
-      expect(customSession.ai).toEqual({
-        text: true,
-        image: true,
-      })
-    } finally {
-      if (origAnthropic) process.env.ANTHROPIC_API_KEY = origAnthropic
-      else delete process.env.ANTHROPIC_API_KEY
-      if (origGemini) process.env.GEMINI_API_KEY = origGemini
-      else delete process.env.GEMINI_API_KEY
-      if (origGoogle) process.env.GOOGLE_API_KEY = origGoogle
-      else delete process.env.GOOGLE_API_KEY
-    }
   })
 })

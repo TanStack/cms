@@ -18,6 +18,7 @@ const SECTION_ORDER = [
   'agents',
   'mcp',
   'architecture',
+  'deployment',
   'migration',
   'api',
 ]

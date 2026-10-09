@@ -2,16 +2,20 @@
   "$schema": "https://unpkg.com/@changesets/config@3.1.2/schema.json",
   "changelog": [
     "@changesets/changelog-github",
-    { "repo": "TanStack/cms", "disableThanks": true }
+    {
+      "repo": "TanStack/cms",
+      "disableThanks": true
+    }
   ],
   "commit": false,
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "fixed": [],
+  "fixed": [["@tanstack/cms-*"]],
   "linked": [],
   "ignore": [
     "blog",
+    "blog-voting",
     "astro-starlight-*",
     "emdash-*",
     "payload-*",

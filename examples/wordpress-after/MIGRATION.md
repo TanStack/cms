@@ -1,93 +1,124 @@
 # WordPress → TanStack CMS — migration report
 
 This app is [`../wordpress-before/export.wxr.xml`](../wordpress-before/export.wxr.xml)
-(a WordPress WXR export) ported to a thin
-[`@tanstack/cms-core`](../../packages/core) consumer. The migration has two halves:
+(a WordPress WXR export) ported to TanStack CMS 1.0 (`@tanstack/cms-core` +
+`@tanstack/cms-ui-react`). The migration has two halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
-  [`scripts/migrate-wordpress.mjs`](./scripts/migrate-wordpress.mjs), which parses
-  the WXR and converts it to the core store shape.
+  [`scripts/migrate-wordpress.mjs`](./scripts/migrate-wordpress.mjs), which
+  parses the WXR (no running WordPress needed).
 
-Re-run the data step any time (no server needed — the WXR file is the source):
+The general-purpose version of this workflow is the
+[`wordpress-to-tanstack-cms` skill](../../.claude/skills/wordpress-to-tanstack-cms/SKILL.md).
+
+## Loading the content
 
 ```bash
-pnpm migrate:data     # = node scripts/migrate-wordpress.mjs ../wordpress-before/export.wxr.xml
+pnpm --filter wordpress-after migrate:data   # regenerates src/seed-data.ts
+node scripts/migrate-wordpress.mjs ../wordpress-before/export.wxr.xml --export cms-export.json
 ```
+
+The example ships the documents as `defineCms({ seed })`, written into
+`.data/cms.db` when the store is empty, so it runs with zero setup. For a
+real site, load the export with `tanstack-cms import cms-export.json` (from
+`@tanstack/cms-cli`, run in the app directory) so the content lives only in
+storage. Imports skip hooks and validation, which is what the parity test
+covers.
 
 ## Where this sits among the migrations
 
-WordPress's **WXR export** is read off disk (like Starlight and EmDash — no
-running server), but its bodies are **HTML / Gutenberg block markup**, so the heart
-of the port is an HTML → Markdown converter
-([`scripts/html-to-markdown.mjs`](./scripts/html-to-markdown.mjs)) — the WordPress
-analogue of Payload's Lexical walker and EmDash's Portable Text converter. The
-converter handles **both** Gutenberg (block-comment-wrapped HTML) and classic-editor
-(raw HTML) bodies.
+The WXR export is read off disk (like Starlight and EmDash), but bodies are
+**HTML / Gutenberg block markup**, converted by
+[`scripts/html-to-markdown.mjs`](./scripts/html-to-markdown.mjs) — the
+analogue of Payload's Lexical walker and EmDash's Portable Text converter. It
+handles both Gutenberg and classic-editor bodies.
 
 ## Conversion map
 
 ### Post types → collections
 
-| WordPress (`export.wxr.xml`)               | TanStack CMS (`cms.config.ts`) | Notes                                                                                                            |
-| ------------------------------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `page` post type                           | `page` collection              | named `page` so the core's `/p/:id` renderer + on-page agent work; body (HTML) → `blocks` (one `richText` block) |
-| `post` post type                           | `post` collection              | body → flat markdown `body`; `_thumbnail_id` → `hero`                                                            |
-| `attachment` items                         | —                              | used only to resolve featured-image URLs                                                                         |
-| `nav_menu_item`, categories, tags, authors | —                              | no core equivalent → gap report                                                                                  |
+| WordPress (`export.wxr.xml`) | TanStack CMS (`cms.config.ts`) | Notes                                                                    |
+| ---------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| `page` post type             | `page`                         | Body → one `richText` block; `path` → `/p/<id>`                          |
+| `post` post type             | `post`                         | Body → `body`; `path` → `/post/<id>`; `admin.columns: ['author', 'categories', 'published']` |
+| permalinks (`<link>`)        | `redirect` (`redirectsCollection()`) | Published items only; 301 to the new URL                          |
+| `attachment` items           | —                              | Used to resolve featured-image URLs                                      |
+| categories, tags             | `post.categories`, `post.tags` | `multiselect`; term `nicename` as value, name as label                   |
+| authors                      | `post.author`                  | Display name                                                             |
 
 ### Fields
 
-| WordPress                          | Core field                                  | Notes                                                                  |
-| ---------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
-| `post_title`                       | `title` (`text`)                            |                                                                        |
-| `post_name`                        | `slug` (`text`)                             | `/<slug>`                                                              |
-| featured image (`_thumbnail_id`)   | `hero` (`image`)                            | resolved to the attachment URL; shows in the list view                 |
-| `dc:creator`                       | `author` (`text`)                           | login resolved to channel display name (e.g. `rowan` → `Rowan Fields`) |
-| `excerpt:encoded`                  | `excerpt` (`textarea`)                      |                                                                        |
-| `content:encoded` (HTML/Gutenberg) | pages → `blocks`; posts → `body` (markdown) | see below                                                              |
-| `wp:status`                        | `published` (`boolean`)                     | `published = status === 'publish'`                                     |
+| WordPress                          | Core field                                     | Notes                                                    |
+| ---------------------------------- | ---------------------------------------------- | -------------------------------------------------------- |
+| `post_title`                       | `title` (`text`, required)                     |                                                          |
+| `post_name`                        | `slug` (`text`, unique)                        | Stored as `/<post_name>`; the id is the bare `post_name` |
+| featured image (`_thumbnail_id`)   | `hero` (`image`)                               | Resolved to the attachment URL                           |
+| `dc:creator`                       | `author` (`text`)                              | `rowan` → `Rowan Fields`                                 |
+| `excerpt:encoded`                  | `excerpt` (`textarea`)                         |                                                          |
+| `content:encoded` (HTML/Gutenberg) | pages → `blocks`; posts → `body` (`richtext`)  |                                                          |
+| `<category domain="category">`     | `categories` (`multiselect`: growing, soil)    |                                                          |
+| `<category domain="post_tag">`     | `tags` (`multiselect`: beginner, tomatoes)     |                                                          |
+| `wp:status`                        | `published`                                    | `status === 'publish'`                                   |
 
 ### HTML / Gutenberg → Markdown
 
-The converter strips Gutenberg `<!-- wp:… -->` delimiters and converts the common
-HTML tag set: headings `h1`–`h6`, `p`, `br`, `hr`, `strong`/`b` → `**`, `em`/`i` →
-`*`, `code` → `` ` ``, `pre>code` → fenced block, `a[href]` → `[text](href)`,
-`ul`/`ol`/`li` (one level), `blockquote` → `>`, `img` → `![alt](src)`. HTML
-entities are decoded (both in CDATA bodies and in XML-escaped attribute values like
-attachment URLs). Lossy by design; the core `richText` block renders markdown via
-react-markdown + remark-gfm.
+The converter strips Gutenberg comments and converts headings, paragraphs,
+line breaks, rules, bold/italic/strikethrough, inline code, fenced code (with
+the language class), links, nested lists, blockquotes, figures/images, and
+tables (GFM). Entities are decoded in bodies and in XML-escaped attributes
+such as attachment URLs.
 
-## Results (parity with the export)
+## Changes in the 1.0 revalidation
 
-- `pages`: **1** (`about`). `posts`: **5** (4 published + 1 draft
-  `winter-cover-crops` → `published:false`). Attachments are not content docs.
-- **2** posts resolved a featured image via `_thumbnail_id` → `hero` URL.
-- Authors resolved to display names (`Rowan Fields`, `Mina Alvarez`). The
-  Gutenberg post (`starting-a-garden-journal`), the code-block post
-  (`composting-basics`), and the **classic-editor** post (`raised-beds`) all
-  converted cleanly (headings, lists, quote, fenced code, links, inline image).
+- `cms.config.ts`: `required` titles, `unique` slugs, `richtext` post body,
+  `markdown` richText block field, `path` on both collections,
+  `admin.columns`, the `categories` and `tags` multiselects, and
+  `redirect: redirectsCollection()`.
+- `scripts/parse-wxr.mjs`: items now carry `categorySlugs` and `tagSlugs`.
+- `scripts/migrate-wordpress.mjs`: maps terms, writes a `redirect` per
+  published permalink, takes `--export <file>`, and prints the term lists.
+- `src/seed-data.ts`: regenerated — posts gained `categories`/`tags`, 5
+  redirects were added, and ordered lists are now numbered 1, 2, 3 (the old
+  seed predated the converter's ordered-list fix and had 1, 1, 1).
+- Added the parity test [`src/migration.test.ts`](./src/migration.test.ts)
+  (`pnpm --filter wordpress-after test:lib`) with a plain
+  [`vitest.config.ts`](./vitest.config.ts).
 
-## Gap report (needs human judgment)
+## Parity test
 
-- **Taxonomies** — `category` (Growing/Soil) and `post_tag` (Beginner/Tomatoes)
-  are parsed but dropped; the POC core has no taxonomy model. Flatten into a text
-  field if needed.
-- **Media bytes** — `hero`/inline images migrated as URLs (here, remote Unsplash
-  URLs that render as-is). A real site's `wp-content/uploads` media must be
-  re-homed through the core media pipeline (`/api/media`) and references rewritten.
-- **Menus / widgets / options** — nav menus, widgets, and site options (title,
-  theme) have no core analogue (none exercised here).
-- **Custom fields / ACF / shortcodes** — `postmeta` beyond `_thumbnail_id`, ACF
-  groups, and `[shortcodes]` are not interpreted.
-- **Richer HTML** — tables, columns/groups, embeds, galleries, and reusable
-  blocks degrade; extend the converter as needed.
-- **Comments / users / revisions / redirects** — not modeled; the review queue is
-  the only governance surface.
+Against a temp `dataDir`, `src/migration.test.ts` checks:
 
-## What carried over for free
+- every document passes `schemaFor(collection)` (so every term is among the
+  options);
+- counts match `wordpress-before/export.wxr.xml`: **1 page** (published),
+  **5 posts** (4 published; `winter-cover-crops` is a draft), and
+  **5 redirects** (one per published item); the 2 attachments are not
+  documents;
+- titles, slugs, authors, terms, the 2 featured images, and the Gutenberg,
+  code-block, and classic-editor bodies survived;
+- `seedContent({ force: true })` and `importContent()` load 11 documents;
+  `queryDocuments({ where: { categories: 'growing' } })` finds 3 posts; and
+  `resolveRedirect()` maps `/starting-a-garden-journal/` to
+  `/post/starting-a-garden-journal` and `/about` to `/p/about` (301), while
+  the draft has none.
 
-Everything the core ships: the admin list/editor, the block editor + public
-renderer (`/p/:id`), the review queue, the content agent, and the MCP / WebMCP
-surfaces — none of which a static WordPress export carries. The content is now
-editable (including by the on-page agent) and review-gated.
+## Gap report
+
+- **Taxonomy archives** — `/category/<slug>` and `/tag/<slug>` pages need app
+  routes; WordPress's category hierarchy would flatten (this export has none).
+- **Media bytes** — images are remote Unsplash URLs that render as-is; a real
+  site's `wp-content/uploads` must be uploaded to the media library and
+  references rewritten.
+- **Users** — WordPress users and passwords don't migrate; `author` is a
+  display name. No `auth` is configured, so the admin works only outside
+  production.
+- **Menus / widgets / options** — not migrated (none in this export).
+- **Custom fields / ACF / SEO plugins / shortcodes** — not interpreted.
+- **Richer Gutenberg** — galleries, reusable blocks, and plugin blocks degrade.
+- **Comments and revision history** — not imported.
+- **Scheduled posts** — `future` status isn't mapped to `publishAt`.
+- **Absolute internal links** — body links such as
+  `https://gardenpath.example/composting-basics` keep the old host; the
+  redirects only help once that domain points at this app, so rewrite them
+  to `/post/<id>` for a domain change.

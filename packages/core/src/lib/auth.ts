@@ -29,6 +29,10 @@
  * No React here — UI bindings (context, hooks, header controls) live in
  * `@tanstack/cms-ui-react`.
  */
+import { getCmsConfig } from '../config'
+import { ROLE_PERMISSIONS, permissionsForRole } from './access'
+import type { Permission } from './access'
+
 export interface CmsUser {
   id: string
   name?: string
@@ -44,10 +48,26 @@ export interface CmsAiCapabilities {
 
 export interface CmsSession {
   isAuthenticated: boolean
+  /** Shorthand for `role === 'admin'`. */
   isAdmin: boolean
   user: CmsUser | null
+  /** CMS role (`viewer`, `author`, `editor`, `admin`, or a custom role); null for no CMS access. */
+  role: string | null
+  /** Effective permissions for `role`. */
+  permissions: Array<Permission>
+  /** Narrowed access, e.g. an API key limited to some collections. */
+  scope?: CmsSessionScope
   ai?: CmsAiCapabilities
 }
+
+export interface CmsSessionScope {
+  collections?: Array<string>
+  apiKeyId?: string
+}
+
+/** What `auth.getUser` may return: a session without the derived fields. */
+export type CmsSessionInput = Omit<CmsSession, 'role' | 'permissions'> &
+  Partial<Pick<CmsSession, 'role' | 'permissions'>>
 
 /**
  * Structural component type — deliberately not React's. Any framework's
@@ -67,7 +87,17 @@ export interface CmsAuthConfig {
    */
   getUser: (ctx: {
     request: Request
-  }) => CmsSession | CmsUser | null | Promise<CmsSession | CmsUser | null>
+  }) =>
+    | CmsSessionInput
+    | CmsUser
+    | null
+    | Promise<CmsSessionInput | CmsUser | null>
+
+  /**
+   * Role for authenticated users whose `role` isn't a CMS role (built-in or
+   * from `defineCms({ roles })`). Default: none — they get no CMS access.
+   */
+  defaultRole?: string
 
   /**
    * Optional component rendered in the header (`SiteShell` and `AdminShell`)
@@ -77,12 +107,15 @@ export interface CmsAuthConfig {
 }
 
 /**
- * Default session used when an app does not configure `auth` in `defineCms`.
- * Keeps unconfigured examples open in admin mode out of the box.
+ * Session used when an app does not configure `auth` and is not running in
+ * production (or opts in with `defineCms({ dev: true })`): a local admin so
+ * examples work out of the box.
  */
 export const DEFAULT_UNCONFIGURED_SESSION: CmsSession = {
   isAuthenticated: true,
   isAdmin: true,
+  role: 'admin',
+  permissions: [...ROLE_PERMISSIONS.admin],
   user: {
     id: 'admin',
     name: 'Admin',
@@ -98,6 +131,8 @@ export const DEFAULT_UNCONFIGURED_SESSION: CmsSession = {
 export const UNAUTHENTICATED_SESSION: CmsSession = {
   isAuthenticated: false,
   isAdmin: false,
+  role: null,
+  permissions: [],
   user: null,
   ai: {
     text: false,
@@ -105,25 +140,67 @@ export const UNAUTHENTICATED_SESSION: CmsSession = {
   },
 }
 
-/** Normalize a `CmsSession | CmsUser | null | undefined` into a `CmsSession`. */
+function registeredConfig(): {
+  roles?: Record<string, ReadonlyArray<Permission>>
+  defaultRole?: string
+} {
+  try {
+    const config = getCmsConfig()
+    return { roles: config.roles, defaultRole: config.auth?.defaultRole }
+  } catch {
+    return {}
+  }
+}
+
+function isKnownRole(
+  role: string,
+  roles?: Record<string, ReadonlyArray<Permission>>,
+): boolean {
+  return role in ROLE_PERMISSIONS || Boolean(roles && role in roles)
+}
+
+/**
+ * Normalize what `auth.getUser` returned into a `CmsSession`, deriving the
+ * CMS role (`isAdmin: true` implies `admin`) and its permissions.
+ */
 export function normalizeSession(
-  input: CmsSession | CmsUser | null | undefined,
+  input: CmsSessionInput | CmsSession | CmsUser | null | undefined,
 ): CmsSession {
   if (!input) return UNAUTHENTICATED_SESSION
+  const { roles, defaultRole } = registeredConfig()
+  let isAuthenticated: boolean
+  let user: CmsUser | null
+  let declaredRole: string | null | undefined
+  let declaredAdmin: boolean
+  let scope: CmsSessionScope | undefined
+  let ai: CmsAiCapabilities | undefined
   if ('isAuthenticated' in input) {
-    const isAuthenticated = Boolean(input.isAuthenticated)
-    const isAdmin = isAuthenticated && Boolean(input.isAdmin)
-    return {
-      isAuthenticated,
-      isAdmin,
-      user: isAuthenticated ? (input.user ?? null) : null,
-      ai: input.ai,
-    }
+    isAuthenticated = Boolean(input.isAuthenticated)
+    user = isAuthenticated ? (input.user ?? null) : null
+    declaredRole = input.role ?? input.user?.role
+    declaredAdmin = Boolean(input.isAdmin || input.user?.isAdmin)
+    scope = input.scope
+    ai = input.ai
+  } else {
+    isAuthenticated = true
+    user = input
+    declaredRole = input.role
+    declaredAdmin = Boolean(input.isAdmin)
   }
-  const isAdmin = Boolean(input.isAdmin ?? input.role === 'admin')
+  if (!isAuthenticated) return { ...UNAUTHENTICATED_SESSION, ai }
+
+  let role: string | null = declaredAdmin ? 'admin' : (declaredRole ?? null)
+  if (role && !isKnownRole(role, roles)) role = null
+  role ??= defaultRole && isKnownRole(defaultRole, roles) ? defaultRole : null
+  const permissions = permissionsForRole(role, roles)
+  const isAdmin = role === 'admin'
   return {
-    isAuthenticated: true,
+    isAuthenticated,
     isAdmin,
-    user: { ...input, isAdmin },
+    role,
+    permissions,
+    user: user ? { ...user, isAdmin } : null,
+    ...(scope ? { scope } : {}),
+    ...(ai ? { ai } : {}),
   }
 }

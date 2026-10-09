@@ -11,20 +11,20 @@ keywords:
   - claude desktop
   - review queue
   - cmsMcp
-  - WebMcpBadge
+  - unstable_WebMcpBadge
 ---
 
-Every TanStack CMS app exposes its 12 content operations (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
+Every TanStack CMS app exposes the same 12 content tools (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
 
-1. **In-app content agent** at `/agent` (`actor: 'content-agent'`)
-2. **HTTP MCP server** at `/api/mcp` (`actor: 'mcp'`)
-3. **In-page WebMCP** via `WebMcpBadge` + `/api/cms` (`actor: 'webmcp'`)
+1. **In-app content agent** at `/agent` (actor `content-agent`; needs a text adapter in `defineCms({ ai })`)
+2. **HTTP MCP server** at `/api/mcp` (actor `mcp`)
+3. **In-page WebMCP** via `unstable_WebMcpBadge` and the `/api/cms` endpoint (actor `webmcp`)
 
-All three funnel through `runOp(name, input, actor)` on the server, and every mutating write stages into `/review` for human approval.
+The tools are defined once in `opSchemas` (`@tanstack/cms-core`) and executed by `runOp()` on the server. Every tool that writes — create, update, delete, unpublish, restore, schedule — is staged in `/review` for a human to approve, whatever the agent's role.
 
 ## 1. Start the CMS
 
-Run the `blog` example (or your own `@tanstack/cms-core` app):
+Run the [blog example](./blog-cms) (or your own TanStack CMS app):
 
 ```bash
 pnpm dev
@@ -32,13 +32,38 @@ pnpm dev
 
 The app listens on `http://localhost:3003`.
 
-## 2. Connect an external MCP client (`/api/mcp`)
+## 2. Understand MCP access
 
-`@tanstack/cms-core` mounts a Streamable HTTP MCP server at `/api/mcp` powered by `@tanstack/ai-mcp/server`.
+`/api/mcp` is a Streamable HTTP MCP server built with `createMCPServer()` from `@tanstack/ai-mcp/server` (exported as `cmsMcp` from `@tanstack/cms-api`). A caller is allowed in when it presents one of:
 
-### Test with `curl` or an MCP Inspector
+- **A CMS API key** whose role has the `agent.use` permission (`author`, `editor`, and `admin` by default), sent as `Authorization: Bearer tscms_...` or `x-cms-api-key: tscms_...`. Tools run with that key's role and optional collection scope.
+- **A signed-in session** whose role has `agent.use`.
+- **The shared MCP key** from `defineCms({ mcp: { apiKey } })` or the `CMS_MCP_API_KEY` environment variable. It acts as an admin, so prefer per-agent API keys.
 
-Send a JSON-RPC `tools/list` or `tools/call` request to `http://localhost:3003/api/mcp`, or connect with `@tanstack/ai-mcp`:
+In development, the blog example's `createMockAuth()` treats a request with no cookie as the Administrator persona, and an app with no `auth` treats every request as a local admin, so local clients connect without a key. In production neither applies: create an API key.
+
+### Create an API key
+
+1. Open `http://localhost:3003/settings` as an Administrator.
+2. Under **API keys**, enter a name, pick a role (for example `author`), and optionally limit the key to some collections.
+3. Copy the `tscms_...` key. It is shown once and stored hashed; revoke it from the same page.
+
+## 3. Connect an external MCP client
+
+Point any MCP client that supports Streamable HTTP and custom headers at `/api/mcp`. For example, in Cursor's `mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tanstack-cms": {
+      "url": "http://localhost:3003/api/mcp",
+      "headers": { "Authorization": "Bearer tscms_your_key_here" }
+    }
+  }
+}
+```
+
+Or connect from code with `@tanstack/ai-mcp`:
 
 ```typescript
 import { createMCPClient } from '@tanstack/ai-mcp'
@@ -47,6 +72,7 @@ const client = await createMCPClient({
   transport: {
     type: 'http',
     url: 'http://localhost:3003/api/mcp',
+    headers: { Authorization: `Bearer ${process.env.CMS_API_KEY}` },
   },
 })
 
@@ -90,24 +116,22 @@ The tool returns:
 }
 ```
 
-The live `documents` store is untouched until a human approves the pending change.
+Nothing is committed until a human approves the pending change.
 
-## 3. Use in-page WebMCP (`WebMcpBadge`)
+## 4. Use in-page WebMCP
 
-When signed in as an administrator (`isAdmin: true`), the root route (`__root.tsx`) renders `<WebMcpBadge />` in the bottom-right corner:
+[WebMCP](https://github.com/webmachinelearning/webmcp) is a draft browser API, so the component is exported as `unstable_WebMcpBadge` from `@tanstack/cms-ui-react` and may change in a minor release. The CMS root route renders it on every page. When the current user's role has `agent.use`, it shows a badge in the bottom-right corner:
 
 ```text
-● WebMCP active · 12 tools
+WebMCP · 12 tools
 ```
 
-`WebMcpBadge` dynamically imports `@modelcontextprotocol/sdk` and `@mcp-b/transports`, registers every operation in `opSchemas` on a `TabServerTransport`, and forwards tool calls to `/api/cms`.
+The badge dynamically imports `@modelcontextprotocol/sdk` and `@mcp-b/transports`, registers every tool in `opSchemas` on a `TabServerTransport`, and forwards tool calls to `/api/cms` with the user's session. Any browser extension or in-page agent that speaks MCP-B (`postMessage` transport) can discover those tools on the active tab, read content, and propose edits. Users without `agent.use` get no badge and no tools.
 
-Any browser extension or in-page agent that speaks MCP-B (`postMessage` transport) can discover those 12 tools on the active tab, read the current page, and propose edits.
-
-You can also call the underlying `/api/cms` JSON-RPC endpoint directly:
+You can call the `/api/cms` dispatcher directly. It requires `agent.use`, which the local admin has in development:
 
 ```bash
-# List available operations
+# List available tools
 curl http://localhost:3003/api/cms
 
 # Read a document
@@ -116,19 +140,22 @@ curl -X POST http://localhost:3003/api/cms \
   -d '{"op":"read_document","input":{"collection":"page","id":"home"}}'
 ```
 
-## 4. Approve or reject in `/review`
+For integrations that are not agents, use the versioned HTTP API instead: `GET /api/cms/v1` lists its operations, `GET /api/cms/v1/openapi.json` describes them, and `POST /api/cms/v1/ops/:name` runs one (for example `/api/cms/v1/ops/getDocument` with `{"collection":"page","id":"home"}`). `@tanstack/cms-client` wraps it with types.
+
+## 5. Approve or reject in `/review`
 
 1. Open `http://localhost:3003/review`.
 2. Every staged write appears with:
-   - Operation badge (`CREATE` or `UPDATE`)
-   - Collection label and document ID (`Blog posts / sqlite-self-hosting`)
+   - The operation (create, update, delete, and so on)
+   - The collection label and document ID (`Blog posts / sqlite-self-hosting`)
    - Actor attribution (`Content agent`, `MCP (external agent)`, or `WebMCP (browser agent)`)
    - The agent's `instruction` note
-   - A field-by-field diff showing old values (struck through in red) and new values (in green)
-3. Click **Approve & publish** to commit the change to `store.documents` and append an `'approved'` entry to the **Audit trail**, or click **Reject** to discard the draft and record `'rejected'` in the audit log.
+   - A field-by-field diff of old and new values
+3. A user with the `review.decide` permission (`editor` or `admin` by default) clicks **Approve & publish** to commit and publish the change, **Approve as draft** (offered when the proposal is unpublished) to commit it without publishing, or **Reject** to discard it. Each decision is recorded in the **Audit trail**.
 
 ## Next Steps
 
 - [Shared Operation Registry](../mcp/operations-registry) - How `opSchemas`, `runOp`, and `cmsTools` fit together
-- [HTTP MCP Server](../mcp/http-mcp-server) - Securing `/api/mcp` before exposing beyond localhost
-- [Review Queue & Governance](../agents/review-queue) - Full lifecycle of `stageWrite`, `approve`, and `reject`
+- [HTTP MCP Server](../mcp/http-mcp-server) - Securing `/api/mcp` before exposing it beyond localhost
+- [Review Queue & Governance](../agents/review-queue) - The full lifecycle of staged writes
+- [Production Deployment](../deployment/production.md) - Auth, API keys, rate limits, and allowed origins in production

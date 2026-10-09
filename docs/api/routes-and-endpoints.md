@@ -1,139 +1,335 @@
 ---
-title: Built-In Routes & HTTP Endpoints
+title: "Built-In Routes & HTTP Endpoints"
 id: api-routes-and-endpoints
 order: 3
-description: "Reference for every UI route and HTTP API endpoint mounted by @tanstack/cms-ui-react/routes."
+description: "Every route TanStack CMS adds to your app and the full HTTP API: the versioned operations API, error codes, authentication, CSRF, rate limits, OpenAPI, MCP, media, sitemap, robots, redirects, and signed webhooks."
 keywords:
   - tanstack cms
-  - routes
-  - endpoints
-  - "/api/cms"
-  - "/api/mcp"
-  - "/api/media"
+  - http api
+  - rest api
+  - openapi
+  - api keys
+  - cmsVirtualRoutes
+  - webhooks
+  - x-cms-signature
+  - mcp endpoint
+  - media endpoint
 ---
 
-When you point `@tanstack/router-plugin` at `@tanstack/cms-ui-react/routes`, TanStack Start mounts 8 UI routes and 3 HTTP API endpoints directly into your application.
+TanStack CMS adds pages, admin screens, and API endpoints to your app through `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`. The API routes are thin wrappers over [`createCmsApiHandler()`](./cms-api#tanstackcms-apihttp), which you can also mount on any server that speaks Web `Request`/`Response`.
 
-```ts
-// vite.config.ts
-import { createRequire } from 'node:module'
-import path from 'node:path'
+---
+
+## Route table
+
+`cmsVirtualRoutes()` returns the whole virtual route tree for the TanStack Router plugin. Each route has a key you can use to [override or drop it](../schema/building-pages).
+
+| Key | Group | Path | Package file | What it is |
+| --- | --- | --- | --- | --- |
+| `index` | public | `/` | `index.tsx` | Home page, rendered by `theme.variant`. |
+| `page` | public | `/p/$id` | `p.$id.tsx` | Page by slug or id, with `BlocksView`. |
+| `post` | public | `/post/$id` | `post.$id.tsx` | Post by slug or id. |
+| `sitemap` | public | `/sitemap.xml` | `sitemap.xml.ts` | Generated sitemap. |
+| `robots` | public | `/robots.txt` | `robots.txt.ts` | Generated robots.txt. |
+| `notFound` | public | `/$` | `$.tsx` | Follows the redirects collection, else renders a 404. |
+| `content` | admin | `/content` | `content.tsx` | Content list. |
+| `edit` | admin | `/edit/$collection/$id` | `edit.$collection.$id.tsx` | Document editor. |
+| `agent` | admin | `/agent` | `agent.tsx` | Content agent chat. |
+| `review` | admin | `/review` | `review.tsx` | Review queue and audit log. |
+| `settings` | admin | `/settings` | `settings.tsx` | API keys and other settings. |
+| `apiWebMcp` | api | `/api/cms` | `api.cms.ts` | WebMCP tool endpoint. |
+| `apiV1` | api | `/api/cms/v1/$` | `api.cms.v1.$.ts` | Versioned HTTP API and OpenAPI document. |
+| `apiMcp` | api | `/api/mcp` | `api.mcp.ts` | MCP server (Streamable HTTP). |
+| `apiMedia` | api | `/api/media` | `api.media.ts` | Media upload. |
+| `apiMediaFile` | api | `/api/media/$name` | `api.media.$name.ts` | Media file serving and transforms. |
+
+Admin paths move under `adminBasePath` when one is set (for example `/admin/content`); public and API paths never move.
+
+### `cmsVirtualRoutes(options?)`
+
+| Option | Type | Default | Description |
+| --- | --- | --- | --- |
+| `routesDirectory` | `string` | `<cwd>/src/routes` | Your router's `routesDirectory`; package and override paths are resolved against it. |
+| `rootFile` | `string` | package `__root.tsx` | Your own root route file. |
+| `include` | `{ public?: boolean; admin?: boolean; api?: boolean }` | all `true` | Drop whole route groups. |
+| `adminBasePath` | `string` | none | Mount the admin routes under a prefix such as `'/admin'`. Match `defineCms({ admin: { basePath } })`. |
+| `generatedDirectory` | `string` | `<routesDirectory>/../.tanstack-cms` | Where prefixed admin route files are generated when `adminBasePath` is set. |
+| `routes` | `Partial<Record<CmsRouteKey, string \| false>>` | none | Replace a route with your own file (relative to `routesDirectory`, or absolute; it must call `createFileRoute` with the same path) or drop it with `false`. |
+| `children` | `Array<VirtualRouteNode>` | none | Your own routes, built with `route()` / `physical()` from `@tanstack/virtual-file-routes`. |
+
+```ts validate=type
+import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { physical, route } from '@tanstack/virtual-file-routes'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 
-const require = createRequire(import.meta.url)
-const cmsRoutesDir = path.dirname(
-  require.resolve('@tanstack/cms-ui-react/routes/__root.tsx'),
-)
-
-export default {
+export default defineConfig({
   plugins: [
+    tanstackCms(),
     tanstackStart({
-      router: { routesDirectory: cmsRoutesDir },
+      router: {
+        virtualRouteConfig: cmsVirtualRoutes({
+          adminBasePath: '/admin',
+          routes: { post: 'blog-post.tsx', agent: false },
+          children: [route('/pricing', 'pricing.tsx'), physical('/shop', 'shop')],
+        }),
+      },
     }),
   ],
-}
+})
 ```
 
 ---
 
-## UI Routes
+## Authentication
 
-| Route Pattern | File in `@tanstack/cms-ui-react/routes` | Purpose |
-| :--- | :--- | :--- |
-| `__root` | `__root.tsx` | Injects theme CSS tokens (`themeCss(getTheme())`), loads the current `CmsSession`, wraps the app in `<CmsAuthProvider>`, and renders the shell header, `<WebMcpBadge />`, and `<AuthHeaderSlot />`. |
-| `/` | `index.tsx` | Variant-aware home page (`default`, `docs`, or `blog`). Displays published pages and posts along with an architecture overview. |
-| `/p/$id` | `p.$id.tsx` | Renders a block-based page document using `<InteractivePageContent />`. Supports **slug resolution** (resolving `$id` against either the document `id` or `doc.slug`, with or without a leading `/`, across `page` or custom collections) and **draft isolation** (unpublished drafts return `"Not found or unpublished draft."` for non-admin visitors, while admins can preview and edit them in place). |
-| `/post/$id` | `post.$id.tsx` | Renders a blog post using `<InteractivePostContent />`. Supports **slug resolution** (matching `$id` against either the document `id` or `doc.slug` across `post` or custom collections) and **draft isolation** (hiding unpublished drafts from non-admin visitors while allowing admins to preview and edit them on-page). |
-| `/content` | `content.tsx` | Admin collection browser featuring live **search** across titles/IDs/slugs, **status filter tabs** (`All`, `Published`, `Draft`, `Scheduled`), **inline `+ New` document creation** with automatic URL-safe ID slugification, locale/revision badges, and thumbnail previews. |
-| `/edit/$collection/$id` | `edit.$collection.$id.tsx` | Schema-driven document editor supporting all 13 field types (including `<MarkdownEditor />` for `'markdown'` and `'textarea'`, structured JSON validation for `'json'`, relation pickers, select/multiselect, image upload + Media Library picker + Gemini AI studio, and block palette editor), scheduled publishing (`publishAt`), i18n locale/translation metadata, revision history with one-click restore, inline **`Delete` confirmation**, direct **`Save`**, and AI rewrite proposals. |
-| `/agent` | `agent.tsx` | Conversational Content Agent UI powered by `agentChat` and `cmsTools('content-agent')`, displaying tool invocations and staged proposals inline. |
-| `/review` | `review.tsx` | Side-by-side field diff viewer for the pending review queue (`Approve`, `Approve & Publish`, and `Reject` actions for `'create'`, `'update'`, and `'delete'` proposals) and chronological audit log. |
+Every endpoint resolves the caller's session the same way, in this order:
+
+1. **API key**: `Authorization: Bearer tscms_…` or `x-cms-api-key: tscms_…`. Admins create keys on the admin Settings page (or with [`createApiKey`](./cms-core-server#api-keys)). A key acts with its role and, optionally, only on its listed collections.
+2. **App session**: your `auth.getUser(request)` from `defineCms({ auth })`, usually reading a cookie.
+3. **Development**: with no `auth` configured, a local admin outside production (or when `dev: true`). Otherwise the caller is anonymous.
+
+Each operation declares the [permission](./cms-core#roles-and-permissions) it needs. Anonymous callers get `401 UNAUTHORIZED`; authenticated callers without the permission get `403 FORBIDDEN`. Collection `access` rules and field access rules apply on top.
+
+### CSRF
+
+Cookie-authenticated writes must be same-origin: non-GET requests whose `Origin` (or `Sec-Fetch-Site`) doesn't match the request host or `security.allowedOrigins` fail with `403 FORBIDDEN`. Requests with an `Authorization` or `x-cms-api-key` header are exempt, since browsers never attach those on their own. `security.disableCsrfCheck` turns the check off.
+
+### Rate limits
+
+Limits count per API key, else per user, else per client IP (`x-forwarded-for`, `x-real-ip`, or `cf-connecting-ip`).
+
+| Bucket | Default | Applies to |
+| --- | --- | --- |
+| `ai` | 30 per minute | Operations that need `agent.use`, AI image generation. |
+| `upload` | 60 per minute | Media uploads. |
+| `mcp` | 300 per minute | `/api/mcp` and `POST /api/cms`. |
+| `auth` | 20 per minute | Available to app auth endpoints through `rateLimit('auth')`. |
+
+Change them with `defineCms({ security: { rateLimits } })`; plug in a shared counter store with `security.rateLimitStore` when running several instances. Over the limit, the response is `429 RATE_LIMITED` with a `retry-after` header.
 
 ---
 
-## HTTP API Endpoints
+## Responses and errors
 
-### `GET /api/cms`
+Successful API responses are JSON `{ "result": … }`. Responses under `/api/cms/v1` carry `x-cms-api-version: v1`.
 
-Returns the JSON list of all 12 `opSchemas` (`Array<{ name, description }>`). Useful for health checks and inspecting registered operations.
-
-```bash
-curl http://localhost:3000/api/cms
-```
-
-#### Response (`200 OK`)
+Errors share one envelope:
 
 ```json
 {
-  "ops": [
-    {
-      "name": "list_collections",
-      "description": "List the content collections (e.g. page, post) and the fields each one has."
-    }
-  ]
-}
-```
-
----
-
-### `POST /api/cms`
-
-Executes a single CMS operation via `runOp(op.name, parsed.data, 'webmcp')`. Used by the browser WebMCP bridge (`navigator.modelContext`) and custom HTTP clients.
-
-#### Request Body
-
-```json
-{
-  "op": "list_documents",
-  "input": { "collection": "post" }
-}
-```
-
-#### Authentication Rules
-
-- **Read & search operations** (`list_collections`, `list_documents`, `read_document`, `search_documents`, `list_revisions`, `list_translations`) are public.
-- **Mutating operations** (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) enforce `requireAdmin(request)` (`403 Forbidden` if the caller is not an administrator) and stage changes in the review queue with actor `'webmcp'`.
-
-#### Responses
-
-- `200 OK`: `{ "result": <op output> }`
-- `400 Bad Request` / `403 Forbidden`:
-  ```json
-  {
-    "error": "Forbidden: administrator access required."
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Forbidden: requires content.publish."
   }
-  ```
-
----
-
-### `GET | POST | DELETE /api/mcp`
-
-Streamable HTTP Model Context Protocol (MCP) server endpoint powered by `cmsMcp` (`@tanstack/ai-mcp-server`).
-
-- **`POST /api/mcp`**: Handles JSON-RPC 2.0 MCP requests (`initialize`, `tools/list`, `tools/call` across all 12 CMS operations).
-- **`GET /api/mcp`**: Opens a Server-Sent Events (SSE) stream or returns server metadata.
-- **`DELETE /api/mcp`**: Terminates an active MCP session.
-
-#### Authentication Rules
-
-Access to `/api/mcp` is controlled by `defineCms({ mcp })` and the `CMS_MCP_API_KEY` environment variable:
-
-- **Default (unconfigured)**: When neither `mcp.apiKey`, `CMS_MCP_API_KEY`, nor `mcp.requireAuth` is set, `/api/mcp` is open so local development and Claude Desktop / Cursor demos work zero-config.
-- **API Key (`mcp.apiKey` or `CMS_MCP_API_KEY`)**: Requests must supply a matching `Authorization: Bearer <key>` header or `x-cms-api-key: <key>` header, or have an active administrator session (`session.isAdmin === true`).
-- **Session Auth (`mcp.requireAuth: true`)**: When enabled without a matching API key, requests must resolve to an authenticated administrator session via `resolveSession(request)`.
-- Unauthorized requests receive `401 Unauthorized` with `{ "error": "Unauthorized MCP request" }`.
-
----
-
-### `GET /api/media/$name`
-
-Serves uploaded or AI-generated binary images stored in `<dataDir>/uploads/<name>.<ext>` with immutable caching headers (`Cache-Control: public, max-age=31536000, immutable`).
-
-```bash
-curl -I http://localhost:3000/api/media/3f9d2a1b-8c4e-4f1a-9b2d-1e5f6a7b8c9d
+}
 ```
 
-#### Responses
+| Code | Status | When |
+| --- | --- | --- |
+| `BAD_REQUEST` | 400 | Malformed JSON, or input that fails the operation's schema (`details.issues` lists the Zod issues). |
+| `UNAUTHORIZED` | 401 | No valid session or key. |
+| `FORBIDDEN` | 403 | Missing permission or collection access, or a blocked cross-site request. |
+| `NOT_FOUND` | 404 | Unknown operation, document, media, or path. |
+| `METHOD_NOT_ALLOWED` | 405 | A `POST`-only operation called with `GET`, or an unsupported method. |
+| `CONFLICT` | 409 | Stale `expectedRevision`, a document that already exists, or deleting something still referenced (`details.references` / `details.usage`). |
+| `PAYLOAD_TOO_LARGE` | 413 | JSON body over `security.maxJsonBytes` (default 4 MiB) or an upload over `uploads.maxBytes` (default 10 MiB). |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | An upload that isn't PNG, JPEG, GIF, WebP, AVIF, or (allowed) SVG. |
+| `VALIDATION_FAILED` | 422 | A document fails field `validate` or `unique` rules (`details` names the fields). |
+| `RATE_LIMITED` | 429 | Over a rate limit (`details.retryAfterSeconds`, plus `retry-after`). |
+| `NOT_CONFIGURED` | 501 | A feature isn't configured, for example AI without an adapter. |
+| `INTERNAL` | 500 | Anything else. The message is hidden in production. |
 
-- `200 OK`: Binary image body with sniffed `Content-Type` (`image/png`, `image/jpeg`, `image/webp`, `image/gif`, `image/avif`, or `image/svg+xml`).
-- `404 Not Found`: Returned if `<name>` does not exist in `<dataDir>/uploads/`.
+---
+
+## Versioned HTTP API
+
+Base path: `/api/cms/v1`.
+
+### `GET /api/cms/v1`
+
+The operation catalog. No authentication required.
+
+```json
+{
+  "result": {
+    "version": "v1",
+    "ops": [
+      { "name": "listPublishedDocuments", "description": "…", "method": "GET", "access": "public" }
+    ]
+  }
+}
+```
+
+### `GET /api/cms/v1/openapi.json`
+
+An OpenAPI 3.1 document describing every operation, generated from the operation schemas, with the request origin as its server URL. Operations are tagged by permission area, carry `x-cms-access`, and declare the `bearerAuth`, `x-cms-api-key`, and session cookie security schemes. Load it into Swagger UI, Postman, or a client generator; build it yourself with [`buildOpenApiDocument()`](./cms-api#openapi).
+
+### `POST /api/cms/v1/ops/:name`
+
+Runs any operation. Send the input as a JSON body with `Content-Type: application/json` (other content types are treated as empty input).
+
+```bash
+curl -X POST https://example.com/api/cms/v1/ops/saveDoc \
+  -H "Authorization: Bearer $CMS_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"collection":"post","id":"hello","doc":{"title":"Hello"},"publish":true}'
+```
+
+### `GET /api/cms/v1/ops/:name`
+
+Runs a `GET` operation (and only those). Pass the input as JSON in `?input=`, or as flat query parameters for string-only inputs.
+
+```bash
+curl 'https://example.com/api/cms/v1/ops/listPublishedDocuments?input={"collection":"post","limit":10}'
+curl 'https://example.com/api/cms/v1/ops/getPublicDocument?slugOrId=about'
+```
+
+### Operations
+
+Every operation is also a TanStack Start server function in [`@tanstack/cms-api/start`](./cms-api#tanstackcms-apistart) and a method of [`createCmsClient().op()`](./cms-client). Access `public` means anonymous callers may run it.
+
+| Operation | Method | Access | Input | Result |
+| --- | --- | --- | --- | --- |
+| `getAuthSession` | GET | public | `{}` | The caller's `CmsSession` plus `ai: { text, image }` capabilities. |
+| `listDocumentSummaries` | GET | `content.read` | `{ collection, search?, status?: 'all' \| 'published' \| 'draft' \| 'scheduled', locale?, sort?: { field, dir? }, limit? (1–500, default 50), offset?, columns? (≤ 20) }` | `{ items: DocSummary[], total }` |
+| `getDocument` | GET | `content.read` | `{ collection, id }` | `{ doc, isPending, pendingId?, pendingSource?, livePublished }`, including any staged change. |
+| `resolveRedirect` | GET | public | `{ path }` | `{ to, status }` or `null` |
+| `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Published only, except for callers with `content.read`. |
+| `listPublishedDocuments` | GET | public | `{ collection, sort?: { field, dir? }, limit? (≤ 500, default 100), offset? }` | `{ items: [{ id, doc }], total }` |
+| `getDocEditorMeta` | GET | `content.read` | `{ collection, id }` | `{ revisions, translations, references }` |
+| `restoreDocRevision` | POST | `content.publish` | `{ collection, id, revisionId }` | `{ ok, doc }` |
+| `saveDoc` | POST | `content.write` | `{ collection, id, doc, expectedRevision?, publish? }` | `{ ok, staged, draft?, pendingId?, doc }`. Staged for review without publish rights; a draft when the document is published and `publish` is not set. |
+| `createDoc` | POST | `content.write` | `{ collection, id, doc? }` | As `saveDoc`. `CONFLICT` when the id exists. |
+| `discardDraft` | POST | `content.write` | `{ collection, id }` | `{ ok }`. Also needs publish rights. |
+| `deleteDoc` | POST | `content.delete` | `{ collection, id, force? }` | `{ ok }` |
+| `bulkDocuments` | POST | `content.write` | `{ collection, ids (1–100), action: 'publish' \| 'unpublish' \| 'delete' }` | `{ ok, results: [{ id, ok, error?: { code, message } }] }`. `delete` also needs `content.delete`; `publish` and `unpublish` need publish rights. One failed item doesn't stop the rest. |
+| `reviewSnapshot` | GET | `content.read` | `{}` | `{ pending, audit }` (drafts excluded) |
+| `approveChange` | POST | `review.decide` | `{ id, publish? }` | The approved pending change. |
+| `rejectChange` | POST | `review.decide` | `{ id }` | The rejected pending change. |
+| `proposeEdit` | POST | `agent.use` | `{ collection, id, instruction, current }` | The AI-proposed document (not saved). |
+| `agentChat` | POST | `agent.use` | `{ messages: [{ role: 'user' \| 'assistant', content }] }` | `{ reply }`. Tool writes are staged. |
+| `editPageBlocks` | POST | `agent.use` | `{ id, collection?, blocksField?, instruction }` | `{ blocks }` (not saved) |
+| `editBlockWithAi` | POST | `agent.use` | `{ block, instruction, pageTitle? }` | `{ block }` |
+| `editFieldWithAi` | POST | `agent.use` | `{ fieldName, fieldLabel, fieldType: 'text' \| 'textarea' \| 'markdown', currentValue, instruction, contextTitle? }` | `{ value }` |
+| `savePageBlocks` | POST | `content.write` | `{ id, collection?, blocksField?, blocks }` | `{ ok, staged }` |
+| `listApiKeys` | GET | `settings.manage` | `{}` | `ApiKeySummary[]` |
+| `createApiKey` | POST | `settings.manage` | `{ name, role, collections? }` | `{ key, record }`. The plaintext key is returned once. |
+| `revokeApiKey` | POST | `settings.manage` | `{ id }` | `{ ok }` |
+
+Operations that need `agent.use` also count against the `ai` rate limit and return `501 NOT_CONFIGURED` when no AI adapter is configured.
+
+---
+
+## Agent endpoints
+
+### `/api/mcp`
+
+A [Model Context Protocol](../mcp/http-mcp-server) server over Streamable HTTP (`GET`, `POST`, `DELETE`), exposing the agent tools (`list_documents`, `read_document`, `create_document`, …). Write tools stage their changes for review.
+
+Access is granted to:
+
+- a CMS API key or session with `agent.use` (tools run with that role and collection scope);
+- the shared secret in `mcp.apiKey` or `CMS_MCP_API_KEY`, sent as a bearer token (acts as an admin);
+- anyone, when `mcp.requireAuth` is `false` (read and staged writes only).
+
+Otherwise it responds `401` or `403`. Requests count against the `mcp` rate limit.
+
+### `/api/cms`
+
+The endpoint behind the in-page WebMCP tools.
+
+- `GET` returns `{ ops: [{ name, description }] }`, the agent tool list, without authentication.
+- `POST { "op": "list_documents", "input": { … } }` runs one tool and returns `{ result }`. It requires `agent.use`, a same-origin request (CSRF check), and counts against the `mcp` limit.
+
+---
+
+## Media endpoints
+
+### `POST /api/media`
+
+Uploads an image. Requires `media.upload` and counts against the `upload` limit.
+
+- **Multipart**: a `file` field plus an optional `alt` field.
+- **Raw body**: the bytes as the body, with `?filename=` and `?alt=` in the query.
+
+Responds `201` with `{ "result": MediaItem }`, where `result.url` is the portable `/api/media/<id>` URL to store in documents.
+
+```bash
+curl -X POST https://example.com/api/media \
+  -H "Authorization: Bearer $CMS_API_KEY" \
+  -F file=@hero.png -F alt="Team photo"
+```
+
+### `GET /api/media/:name`
+
+Serves a stored image by id (an extension is optional). Query parameters:
+
+| Parameter | Description |
+| --- | --- |
+| `w` / `width` | Resize to this width, rounded up to the next of 64, 128, 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048, 3840. |
+| `format` | `auto` (AVIF or WebP from the `Accept` header), `webp`, `avif`, `png`, or `jpeg`. |
+| `q` | Quality, 30–100 (default 80). |
+
+Transforms need the optional `sharp` package; without it the original is served. Responses are cached as immutable with an `ETag` (`304` on `If-None-Match`), sent with `nosniff`, and SVGs get a sandboxing CSP. When the media adapter has a `publicUrl` and no transform is requested, the response is a `302` to the public object URL. `createCmsApiHandler` also answers `HEAD`.
+
+---
+
+## Sitemap, robots, and redirects
+
+- **`GET /sitemap.xml`** lists published documents of collections that define `path`, skipping `seo.noindex` documents and documents canonicalized elsewhere. Returns `404` when `seo.sitemap` is `false`. Cached for 5 minutes.
+- **`GET /robots.txt`** allows everything except the API and admin paths and `seo.robots.disallow`, and links the sitemap. A string `seo.robots` replaces the body. Cached for an hour.
+- **Redirects** come from the redirects collection (`redirectsCollection()`). In a Start app, the `notFound`, `page`, and `post` routes follow them with a `301` or `302`. Outside Start, call [`handleRedirect(request)`](./cms-api#tanstackcms-apihttp) before your own routing; it handles `GET` and `HEAD`, keeps the query string for path targets, and returns `null` when nothing matches.
+
+All URLs use `seo.siteUrl`, or the request origin when it isn't set.
+
+---
+
+## Webhooks
+
+`defineCms({ webhooks })` POSTs a JSON payload to each hook after commits (`publish`, `unpublish`, `delete`, `change`), filtered by the hook's `events` and `collections`.
+
+```json
+{
+  "event": "publish",
+  "collection": "post",
+  "id": "hello-world",
+  "actor": "editor@example.com",
+  "at": "2026-10-08T12:00:00.000Z",
+  "doc": { "title": "Hello, world", "published": true }
+}
+```
+
+`doc` is omitted for `delete`.
+
+| Header | Value |
+| --- | --- |
+| `content-type` | `application/json` |
+| `user-agent` | `tanstack-cms-webhook` |
+| `x-cms-event` | The event name. |
+| `x-cms-delivery` | A UUID, the same across retries of one delivery. |
+| `x-cms-timestamp` | Unix time in seconds. |
+| `x-cms-signature` | `sha256=<hex>`: HMAC-SHA256 of `<timestamp>.<body>` with the hook's `secret` (only when a secret is set). |
+
+The hook's own `headers` are added too. Deliveries time out after 10 seconds and are retried twice (after 0.5 s and 2 s) on network errors, `429`, and `5xx`. A failed delivery logs a warning and never fails the write.
+
+### Verifying signatures
+
+Recompute the HMAC over the raw body, compare in constant time, and reject old timestamps to stop replays. JavaScript receivers can use [`verifyWebhookSignature`](./cms-core-server#webhooks); any other runtime follows the same steps:
+
+```ts validate=type
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+export function verifyCmsWebhook(
+  secret: string,
+  rawBody: string,
+  timestamp: string | null,
+  signature: string | null,
+): boolean {
+  if (!timestamp || !signature) return false
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false
+  const expected = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')}`
+  return expected.length === signature.length && timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
+}
+```

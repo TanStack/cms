@@ -1,80 +1,59 @@
 /**
- * Shared SQLite content store + domain operations for the CMS.
+ * The CMS content engine: documents, the review gate, revisions, scheduling,
+ * i18n, and relations — all async, over a pluggable `StorageAdapter`
+ * (`defineCms({ storage })`, defaulting to SQLite at `<dataDir>/cms.db`).
  *
- * Persists to `<dataDir>/cms.db` using Node's built-in `node:sqlite`
- * (`DatabaseSync`) with WAL mode enabled:
- *   - documents: committed content per collection (including scheduling & i18n metadata)
- *   - pending:   agent-proposed writes awaiting human approval (the review gate)
- *   - audit:     immutable log of approved/rejected changes and scheduled publishes
- *   - revisions: full historical revision tree for every committed document change
- *
- * If a legacy `<dataDir>/cms.json` file exists when `<dataDir>/cms.db` is first
- * created, it is automatically imported in a single transaction before falling
- * back to `defineCms({ seed })`.
+ * This module owns the domain rules (validation, hooks, coalescing staged
+ * writes, revision numbering); the adapter only persists records.
  *
  * Server-only.
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { dirname, join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { getCmsConfig } from '../config'
-import { emptyDoc, getSlugField, schemaFor } from '../schema'
-import type { Doc } from '../schema'
+import type { CmsWebhookEvent } from '../config'
+import { CmsError } from '../errors'
+import { emptyDoc, fillDerivedFields, schemaFor } from '../schema'
+import { defaultSqlitePath } from '../storage/node-sqlite'
+import { denormalize } from './indexing'
+import { dispatchWebhooks } from './webhooks'
+import { closeAllStorage, getStorage, registerScheduledSweep } from './storage'
+import type {
+  Collection,
+  Doc,
+  Field,
+  FieldValidator,
+  JsonValue,
+} from '../schema'
+import type {
+  AuditRecord,
+  IndexedDocumentRecord,
+  PendingRecord,
+  PendingSource,
+  RevisionRecord,
+  StorageAdapter,
+  StorageOps,
+  WhereEq,
+  WriteType,
+} from '../storage/types'
 
-/** Resolve the active data directory, defaulting to `./.data`. */
-function resolveDataDir(): string {
-  return getCmsConfig().dataDir ?? join(process.cwd(), '.data')
-}
-
-/** The SQLite database path: `<dataDir>/cms.db`. */
-export function dbFile(): string {
-  return join(resolveDataDir(), 'cms.db')
-}
-
-/** Legacy JSON store path (`<dataDir>/cms.json`) for one-time auto-import. */
-function legacyJsonFile(): string {
-  return join(resolveDataDir(), 'cms.json')
-}
-
-function collections() {
-  return getCmsConfig().collections
-}
-
-export type WriteType = 'create' | 'update' | 'delete'
-
-export interface Pending {
-  id: string
-  collection: string
-  docId: string
-  type: WriteType
-  before: Doc | null
-  after: Doc
-  actor: string
-  instruction?: string
-  createdAt: string
-}
-
-export interface AuditEntry {
-  id: string
-  collection: string
-  docId: string
-  type: WriteType
-  actor: string
-  decision: 'approved' | 'rejected'
-  at: string
-}
-
-export interface Revision {
-  id: string
-  collection: string
-  docId: string
-  revision: number
-  doc: Doc
-  actor: string
-  summary?: string
-  createdAt: string
-}
+export { CmsError, isCmsError, toCmsError, statusForCode } from '../errors'
+export type { CmsErrorCode, CmsErrorJson } from '../errors'
+export { getStorage } from './storage'
+export type {
+  WriteType,
+  PendingRecord,
+  PendingSource,
+  AuditRecord,
+  RevisionRecord,
+  MediaRecord,
+  ApiKeyRecord,
+  DocumentRecord,
+  DocumentIndex,
+  StorageAdapter,
+} from '../storage/types'
+export type Pending = PendingRecord
+export type AuditEntry = AuditRecord
+export type Revision = RevisionRecord
 
 export interface TranslationSummary {
   locale: string
@@ -84,543 +63,420 @@ export interface TranslationSummary {
   isCanonical: boolean
 }
 
-export interface Store {
-  documents: Record<string, Record<string, Doc>>
-  pending: Record<string, Pending>
-  audit: Array<AuditEntry>
+function collections(): Record<string, Collection> {
+  return getCmsConfig().collections
 }
 
-const dbCache = new Map<string, DatabaseSync>()
-
-/** Close all cached SQLite connections (useful in tests cleaning up temp dirs). */
-export function closeStore(): void {
-  for (const db of dbCache.values()) {
-    try {
-      db.close()
-    } catch {
-      // ignore already-closed handles
-    }
-  }
-  dbCache.clear()
+function requireCollection(name: string): Collection {
+  const collection = collections()[name]
+  if (!collection)
+    throw new CmsError(`Unknown collection: ${name}`, 'NOT_FOUND')
+  return collection
 }
 
-function openDb(): DatabaseSync {
-  const path = dbFile()
-  let db = dbCache.get(path)
-  if (!db) {
-    mkdirSync(dirname(path), { recursive: true })
-    db = new DatabaseSync(path)
-    db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL;
-
-      CREATE TABLE IF NOT EXISTS meta (
-        key TEXT PRIMARY KEY,
-        value TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS documents (
-        collection TEXT NOT NULL,
-        id TEXT NOT NULL,
-        doc TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        -- Denormalized hot-path columns (kept in sync on every write).
-        -- Filtering/sorting in SQL instead of full-table JS scans.
-        published INTEGER NOT NULL DEFAULT 0,
-        locale TEXT NOT NULL DEFAULT 'en',
-        slug TEXT,
-        title TEXT,
-        publish_at TEXT,
-        PRIMARY KEY (collection, id)
-      );
-
-      CREATE TABLE IF NOT EXISTS pending (
-        id TEXT PRIMARY KEY,
-        collection TEXT NOT NULL,
-        doc_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        before_doc TEXT,
-        after_doc TEXT NOT NULL,
-        actor TEXT NOT NULL,
-        instruction TEXT,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS audit (
-        id TEXT PRIMARY KEY,
-        collection TEXT NOT NULL,
-        doc_id TEXT NOT NULL,
-        type TEXT NOT NULL,
-        actor TEXT NOT NULL,
-        decision TEXT NOT NULL,
-        at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS revisions (
-        id TEXT PRIMARY KEY,
-        collection TEXT NOT NULL,
-        doc_id TEXT NOT NULL,
-        revision INTEGER NOT NULL,
-        doc TEXT NOT NULL,
-        actor TEXT NOT NULL,
-        summary TEXT,
-        created_at TEXT NOT NULL
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_documents_collection
-        ON documents (collection);
-      CREATE INDEX IF NOT EXISTS idx_pending_lookup
-        ON pending (collection, doc_id);
-      CREATE INDEX IF NOT EXISTS idx_revisions_lookup
-        ON revisions (collection, doc_id, revision DESC);
-    `)
-    ensureDocumentSearchSchema(db)
-    dbCache.set(path, db)
-    initializeStoreIfNeeded(db)
-  }
-  runScheduledPublishingInternal(db)
-  return db
+/** Path of the default SQLite database (`<dataDir>/cms.db`). */
+export function dbFile(): string {
+  return defaultSqlitePath()
 }
 
-/**
- * Denormalized hot-path columns + FTS5 index for the `documents` table.
- *
- * Reads used to `SELECT` the entire table and filter in JS (the exact
- * read-path collapse this CMS wedges against in Payload). Now:
- * - `published`, `locale`, `slug`, `title`, `publish_at` are maintained as
- *   real columns on every write, with indexes on the filtered shapes.
- * - `documents_fts` is an FTS5 trigram index over title + full document JSON
- *   (trigram preserves the old substring-match search semantics, indexed),
- *   kept in sync by triggers so no write path can forget it.
- *
- * Existing databases are migrated in place: missing columns are added and
- * backfilled from the stored JSON, then the FTS index is rebuilt for them.
- */
-function ensureDocumentSearchSchema(db: DatabaseSync): void {
-  const existing = new Set(
-    (
-      db.prepare(`PRAGMA table_info(documents)`).all() as Array<{
-        name: string
-      }>
-    ).map((c) => c.name),
-  )
-  const additions: Array<[string, string]> = [
-    ['published', `INTEGER NOT NULL DEFAULT 0`],
-    ['locale', `TEXT NOT NULL DEFAULT 'en'`],
-    ['slug', 'TEXT'],
-    ['title', 'TEXT'],
-    ['publish_at', 'TEXT'],
-  ]
-  for (const [name, def] of additions) {
-    if (!existing.has(name)) {
-      db.exec(`ALTER TABLE documents ADD COLUMN ${name} ${def}`)
-    }
-  }
-
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_published
-    ON documents (collection, published)`)
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_locale
-    ON documents (collection, locale)`)
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_slug
-    ON documents (collection, slug)`)
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_documents_publish_at
-    ON documents (publish_at)`)
-
-  db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts
-    USING fts5(title, body, collection UNINDEXED, tokenize='trigram')`)
-  db.exec(`CREATE TRIGGER IF NOT EXISTS documents_fts_ai
-    AFTER INSERT ON documents BEGIN
-      INSERT INTO documents_fts (rowid, title, body, collection)
-      VALUES (new.rowid, new.title, new.doc, new.collection);
-    END`)
-  // NOTE: the FTS5 special 'delete' command (INSERT INTO ft(ft, rowid)
-  // VALUES ('delete', …)) raises "SQL logic error" on this SQLite build
-  // (3.53.x via node:sqlite), so the triggers use plain DELETEs instead.
-  db.exec(`CREATE TRIGGER IF NOT EXISTS documents_fts_ad
-    AFTER DELETE ON documents BEGIN
-      DELETE FROM documents_fts WHERE rowid = old.rowid;
-    END`)
-  db.exec(`CREATE TRIGGER IF NOT EXISTS documents_fts_au
-    AFTER UPDATE ON documents BEGIN
-      DELETE FROM documents_fts WHERE rowid = old.rowid;
-      INSERT INTO documents_fts (rowid, title, body, collection)
-      VALUES (new.rowid, new.title, new.doc, new.collection);
-    END`)
-
-  // Backfill denormalized columns for rows written before they existed.
-  // The UPDATE fires the FTS trigger, so the index follows automatically.
-  const stale = db
-    .prepare(
-      `SELECT rowid, collection, id, doc FROM documents WHERE title IS NULL`,
-    )
-    .all() as Array<{
-    rowid: number
-    collection: string
-    id: string
-    doc: string
-  }>
-  if (stale.length > 0) {
-    const update = db.prepare(
-      `UPDATE documents
-       SET published = ?, locale = ?, slug = ?, title = ?, publish_at = ?
-       WHERE rowid = ?`,
-    )
-    db.exec('BEGIN TRANSACTION')
-    try {
-      for (const row of stale) {
-        const doc = JSON.parse(row.doc) as Doc
-        const d = denormalizeDoc(row.collection, row.id, doc)
-        update.run(
-          d.published,
-          d.locale,
-          d.slug,
-          d.title,
-          d.publishAt,
-          row.rowid,
-        )
-      }
-      db.exec('COMMIT')
-    } catch (err) {
-      db.exec('ROLLBACK')
-      throw err
-    }
-  }
+/** Close all open storage connections (tests, graceful shutdown). */
+export async function closeStore(): Promise<void> {
+  await closeAllStorage()
 }
 
-interface DenormalizedDoc {
-  published: number
-  locale: string
-  slug: string | null
-  title: string
-  publishAt: string | null
-}
-
-/**
- * Compute the denormalized search columns for a document, mirroring the
- * exact semantics the old JS filters used:
- * - published: Boolean(doc.published)
- * - locale: doc.locale or 'en'
- * - slug: the collection's slug field, leading slashes stripped
- * - title: String(doc[titleField] ?? id)
- * - publishAt: non-empty doc.publishAt string, else null
- */
-function denormalizeDoc(
+async function applyAfterRead(
   collectionName: string,
   id: string,
   doc: Doc,
-): DenormalizedDoc {
-  const collection = collections()[collectionName]
-  const titleField = collection?.titleField ?? 'title'
-  const slugFieldName =
-    (collection ? getSlugField(collection) : undefined) ?? 'slug'
-  const rawSlug =
-    (doc as Record<string, unknown>)[slugFieldName] ??
-    (doc as Record<string, unknown>).slug
-  const slugStr =
-    typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
-  const rawPublishAt = (doc as Record<string, unknown>).publishAt
-  return {
-    published: (doc as Record<string, unknown>).published ? 1 : 0,
-    locale:
-      typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
-    slug: slugStr ? slugStr : null,
-    title: String((doc as Record<string, unknown>)[titleField] ?? id),
-    publishAt:
-      typeof rawPublishAt === 'string' && rawPublishAt ? rawPublishAt : null,
-  }
-}
-
-/**
- * Single write path for the `documents` table. Every insert keeps the
- * denormalized columns in sync; the FTS triggers handle the search index.
- */
-function upsertDocumentRow(
-  db: DatabaseSync,
-  collectionName: string,
-  id: string,
-  doc: Doc,
-  updatedAt: string,
-): void {
-  const d = denormalizeDoc(collectionName, id, doc)
-  db.prepare(
-    `INSERT OR REPLACE INTO documents
-       (collection, id, doc, updated_at, published, locale, slug, title, publish_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    collectionName,
-    id,
-    JSON.stringify(doc),
-    updatedAt,
-    d.published,
-    d.locale,
-    d.slug,
-    d.title,
-    d.publishAt,
-  )
-}
-
-/** Apply a collection's afterRead hook, if any (shared by single + batch reads). */
-function applyAfterReadHook(
-  collectionName: string,
-  id: string,
-  doc: Doc,
-): Doc {
-  const hookRes = collections()[collectionName]?.hooks?.afterRead?.({
+): Promise<Doc> {
+  const result = await collections()[collectionName]?.hooks?.afterRead?.({
     doc,
     id,
   })
-  if (hookRes && typeof hookRes === 'object') {
-    return hookRes as Doc
-  }
-  return doc
+  return result && typeof result === 'object' ? (result as Doc) : doc
 }
 
-function initializeStoreIfNeeded(db: DatabaseSync): void {
-  const row = db
-    .prepare(`SELECT value FROM meta WHERE key = 'seeded'`)
-    .get() as { value?: string } | undefined
-  if (row?.value === '1') return
-
-  const now = new Date().toISOString()
-  let initialDocs: Record<string, Record<string, Doc>> = getCmsConfig().seed
-    ?.documents ?? {}
-  let initialPending: Record<string, Pending> = {}
-  let initialAudit: Array<AuditEntry> = []
-
-  const jsonPath = legacyJsonFile()
-  if (existsSync(jsonPath)) {
-    try {
-      const parsed = JSON.parse(
-        readFileSync(jsonPath, 'utf8'),
-      ) as Partial<Store>
-      if (parsed.documents) initialDocs = parsed.documents
-      if (parsed.pending) initialPending = parsed.pending
-      if (parsed.audit) initialAudit = parsed.audit
-    } catch {
-      // Fall back to config seed if legacy JSON is malformed
-    }
+function stripUndefined(obj: Record<string, unknown>): Doc {
+  const clean: Doc = {}
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) clean[k] = v as Doc[string]
   }
+  return clean
+}
 
-  db.exec('BEGIN TRANSACTION')
-  try {
-    const insertRev = db.prepare(
-      `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+async function runBeforeValidate(
+  collection: Collection,
+  doc: Record<string, unknown>,
+  id: string,
+  operation: 'create' | 'update',
+  actor: string,
+): Promise<Record<string, unknown>> {
+  const result = await collection.hooks?.beforeValidate?.({
+    doc: doc as Doc,
+    id,
+    operation,
+    actor,
+  })
+  return result && typeof result === 'object' ? { ...doc, ...result } : doc
+}
+
+function validate(collection: Collection, doc: Record<string, unknown>): Doc {
+  const parsed = schemaFor(collection).safeParse(
+    fillDerivedFields(collection, doc),
+  )
+  if (!parsed.success) {
+    throw new CmsError(
+      `Invalid ${collection.name} document: ${parsed.error.issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ')}`,
+      'VALIDATION_FAILED',
+      parsed.error.issues.map((i) => ({
+        path: i.path.map(String),
+        message: i.message,
+      })),
     )
-    for (const [col, docs] of Object.entries(initialDocs)) {
-      for (const [id, rawDoc] of Object.entries(docs)) {
-        const revNum =
-          typeof rawDoc._revision === 'number' ? rawDoc._revision : 1
-        const updatedAt =
-          typeof rawDoc._updatedAt === 'string' ? rawDoc._updatedAt : now
-        const enriched: Doc = {
-          ...rawDoc,
-          _revision: revNum,
-          _updatedAt: updatedAt,
-        }
-        const serialized = JSON.stringify(enriched)
-        upsertDocumentRow(db, col, id, enriched, updatedAt)
-        insertRev.run(
-          randomUUID(),
-          col,
-          id,
-          revNum,
-          serialized,
-          'seed',
-          'Initial revision',
-          updatedAt,
-        )
-      }
-    }
-
-    const insertPending = db.prepare(
-      `INSERT OR REPLACE INTO pending (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    for (const p of Object.values(initialPending)) {
-      insertPending.run(
-        p.id,
-        p.collection,
-        p.docId,
-        p.type,
-        p.before ? JSON.stringify(p.before) : null,
-        JSON.stringify(p.after),
-        p.actor,
-        p.instruction ?? null,
-        p.createdAt,
-      )
-    }
-
-    const insertAudit = db.prepare(
-      `INSERT OR REPLACE INTO audit (id, collection, doc_id, type, actor, decision, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    for (const a of initialAudit) {
-      insertAudit.run(
-        a.id,
-        a.collection,
-        a.docId,
-        a.type,
-        a.actor,
-        a.decision,
-        a.at,
-      )
-    }
-
-    db.prepare(
-      `INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`,
-    ).run()
-    db.exec('COMMIT')
-  } catch (err) {
-    db.exec('ROLLBACK')
-    throw err
   }
+  return stripUndefined(parsed.data as Record<string, unknown>)
+}
+
+interface FieldIssue {
+  path: Array<string>
+  message: string
+}
+
+async function runValidator(
+  validator: FieldValidator,
+  value: JsonValue | undefined,
+  ctx: { doc: Doc; id: string; collection: string },
+): Promise<string | null> {
+  if (typeof validator === 'function') {
+    const result = await validator(value, ctx)
+    return typeof result === 'string' && result ? result : null
+  }
+  const result = await validator['~standard'].validate(value)
+  return result.issues?.length
+    ? result.issues.map((i) => i.message).join('; ')
+    : null
+}
+
+const SCALAR_TYPES = new Set([
+  'text',
+  'textarea',
+  'slug',
+  'email',
+  'url',
+  'color',
+  'number',
+  'boolean',
+  'select',
+  'date',
+  'datetime',
+  'image',
+])
+
+/** Whether a field always stores one scalar (so equality can use an index). */
+export function isScalarField(field: Field | undefined): boolean {
+  if (!field) return false
+  if (field.type === 'relation') return !field.many
+  return SCALAR_TYPES.has(field.type)
 }
 
 /**
- * Check all documents with a `publishAt` timestamp <= `now` that are not yet
- * `published: true`, and automatically publish them with a revision + audit entry.
+ * Server-side field rules the Zod schema can't express: custom `validate`
+ * functions / Standard Schemas (at any depth) and top-level `unique`.
  */
-function runScheduledPublishingInternal(
-  db: DatabaseSync,
-  nowIso: string = new Date().toISOString(),
-): Array<{ collection: string; id: string; publishedAt: string }> {
-  const rows = db
-    .prepare(
-      `SELECT collection, id, doc FROM documents
-       WHERE publish_at IS NOT NULL
-         AND publish_at <= ?
-         AND published = 0`,
-    )
-    .all(nowIso) as Array<{ collection: string; id: string; doc: string }>
-
-  const published: Array<{
-    collection: string
-    id: string
-    publishedAt: string
-  }> = []
-  for (const row of rows) {
-    const doc = JSON.parse(row.doc) as Doc
-    const publishAt = typeof doc.publishAt === 'string' ? doc.publishAt : ''
-    if (publishAt && !doc.published && publishAt <= nowIso) {
-      const nextRev =
-        (typeof doc._revision === 'number' ? doc._revision : 1) + 1
-      const updated: Doc = {
-        ...doc,
-        published: true,
-        _revision: nextRev,
-        _updatedAt: nowIso,
+async function checkFieldRules(
+  storage: StorageOps,
+  collection: Collection,
+  id: string,
+  doc: Doc,
+): Promise<void> {
+  const issues: Array<FieldIssue> = []
+  const ctx = { doc, id, collection: collection.name }
+  const walk = async (
+    fields: ReadonlyArray<Field>,
+    value: Record<string, unknown> | undefined,
+    path: Array<string>,
+  ): Promise<void> => {
+    for (const f of fields) {
+      const v = value?.[f.name] as JsonValue | undefined
+      const at = [...path, f.name]
+      if (f.validate) {
+        const message = await runValidator(f.validate, v, ctx)
+        if (message) issues.push({ path: at, message })
       }
-      const serialized = JSON.stringify(updated)
-      upsertDocumentRow(db, row.collection, row.id, updated, nowIso)
-      db.prepare(
-        `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        randomUUID(),
-        row.collection,
-        row.id,
-        nextRev,
-        serialized,
-        'scheduler',
-        `Auto-published on schedule (${publishAt})`,
-        nowIso,
-      )
-      db.prepare(
-        `INSERT INTO audit (id, collection, doc_id, type, actor, decision, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        randomUUID(),
-        row.collection,
-        row.id,
-        'update',
-        'scheduler',
-        'approved',
-        nowIso,
-      )
-      published.push({
-        collection: row.collection,
-        id: row.id,
-        publishedAt: nowIso,
+      if (f.type === 'group' && f.fields && v && typeof v === 'object') {
+        await walk(f.fields, v as Record<string, unknown>, at)
+      }
+      if (f.type === 'array' && f.fields && Array.isArray(v)) {
+        for (const [i, item] of v.entries()) {
+          await walk(f.fields, item as Record<string, unknown>, [
+            ...at,
+            String(i),
+          ])
+        }
+      }
+    }
+  }
+  await walk(collection.fields, doc, [])
+
+  for (const f of collection.fields) {
+    if (!f.unique) continue
+    const v = doc[f.name]
+    if (v === '' || v === null || v === undefined) continue
+    if (
+      typeof v !== 'string' &&
+      typeof v !== 'number' &&
+      typeof v !== 'boolean'
+    )
+      continue
+    const { items } = await storage.queryDocuments({
+      collections: [collection.name],
+      where: [{ field: f.name, value: v, scalar: isScalarField(f) }],
+      limit: 2,
+    })
+    if (items.some((i) => i.id !== id)) {
+      issues.push({
+        path: [f.name],
+        message: `${f.label} must be unique; "${String(v)}" is already used.`,
       })
     }
   }
-  return published
+
+  if (issues.length) {
+    throw new CmsError(
+      `Invalid ${collection.name} document: ${issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ')}`,
+      'VALIDATION_FAILED',
+      issues,
+    )
+  }
 }
+
+async function assertSingletonSlot(
+  storage: StorageOps,
+  collection: Collection,
+  id: string,
+): Promise<void> {
+  if (!collection.isSingleton) return
+  const { items } = await storage.queryDocuments({
+    collections: [collection.name],
+    limit: 1,
+  })
+  const existing = items[0]
+  if (existing && existing.id !== id) {
+    throw new CmsError(
+      `Singleton collection "${collection.name}" only allows a single document (existing id: "${existing.id}").`,
+      'CONFLICT',
+    )
+  }
+}
+
+async function writeDocument(
+  tx: StorageOps,
+  collection: string,
+  id: string,
+  doc: Doc,
+  now: string,
+): Promise<void> {
+  await tx.putDocument(
+    { collection, id, doc, updatedAt: now },
+    denormalize(collection, id, doc),
+  )
+}
+
+async function recordRevision(
+  tx: StorageOps,
+  args: {
+    collection: string
+    docId: string
+    revision: number
+    doc: Doc
+    actor: string
+    summary?: string
+    at: string
+  },
+): Promise<void> {
+  await tx.insertRevision({
+    id: randomUUID(),
+    collection: args.collection,
+    docId: args.docId,
+    revision: args.revision,
+    doc: args.doc,
+    actor: args.actor,
+    summary: args.summary,
+    createdAt: args.at,
+  })
+}
+
+async function recordAudit(
+  tx: StorageOps,
+  args: Omit<AuditRecord, 'id'> & { id?: string },
+): Promise<void> {
+  await tx.insertAudit({ ...args, id: args.id ?? randomUUID() })
+}
+
+// --- Scheduled publishing ----------------------------------------------------
+
+export interface ScheduledPublishResult {
+  collection: string
+  id: string
+  publishedAt: string
+}
+
+async function publishDue(
+  storage: StorageAdapter,
+  nowIso: string = new Date().toISOString(),
+): Promise<Array<ScheduledPublishResult>> {
+  const due = await storage.findDueScheduled(nowIso)
+  const out: Array<ScheduledPublishResult> = []
+  for (const row of due) {
+    const publishAt =
+      typeof row.doc.publishAt === 'string' ? row.doc.publishAt : ''
+    if (!publishAt || row.doc.published || publishAt > nowIso) continue
+    await storage.transaction(async (tx) => {
+      const revision = (await tx.maxRevision(row.collection, row.id)) + 1
+      const doc: Doc = {
+        ...row.doc,
+        published: true,
+        _revision: revision,
+        _updatedAt: nowIso,
+      }
+      await writeDocument(tx, row.collection, row.id, doc, nowIso)
+      await recordRevision(tx, {
+        collection: row.collection,
+        docId: row.id,
+        revision,
+        doc,
+        actor: 'scheduler',
+        summary: `Auto-published on schedule (${publishAt})`,
+        at: nowIso,
+      })
+      await recordAudit(tx, {
+        collection: row.collection,
+        docId: row.id,
+        type: 'update',
+        actor: 'scheduler',
+        decision: 'approved',
+        at: nowIso,
+      })
+    })
+    out.push({ collection: row.collection, id: row.id, publishedAt: nowIso })
+    lifecycle.emit('publish', {
+      collection: row.collection,
+      id: row.id,
+      actor: 'scheduler',
+    })
+  }
+
+  for (const row of await storage.findDueUnpublish(nowIso)) {
+    const unpublishAt = row.unpublishAt ?? ''
+    if (!unpublishAt || unpublishAt > nowIso) continue
+    await storage.transaction(async (tx) => {
+      const revision = (await tx.maxRevision(row.collection, row.id)) + 1
+      const { unpublishAt: _done, ...rest } = row.doc
+      const doc: Doc = {
+        ...rest,
+        published: false,
+        _revision: revision,
+        _updatedAt: nowIso,
+      }
+      await writeDocument(tx, row.collection, row.id, doc, nowIso)
+      await recordRevision(tx, {
+        collection: row.collection,
+        docId: row.id,
+        revision,
+        doc,
+        actor: 'scheduler',
+        summary: `Auto-unpublished on schedule (${unpublishAt})`,
+        at: nowIso,
+      })
+      await recordAudit(tx, {
+        collection: row.collection,
+        docId: row.id,
+        type: 'update',
+        actor: 'scheduler',
+        decision: 'approved',
+        at: nowIso,
+      })
+    })
+    lifecycle.emit('unpublish', {
+      collection: row.collection,
+      id: row.id,
+      actor: 'scheduler',
+    })
+  }
+  return out
+}
+
+registerScheduledSweep(publishDue)
 
 /**
- * Run scheduled publishing check against `nowIso` (defaults to current time)
- * and return any documents that transitioned from scheduled draft to published.
+ * Publish every scheduled draft whose `publishAt <= nowIso`, and unpublish
+ * every live document whose `unpublishAt <= nowIso`. Also runs
+ * automatically (throttled to once per second) as the store is used; call it
+ * from a cron job for exact timing on idle sites.
  */
-export function runScheduledPublishing(
+export async function runScheduledPublishing(
   nowIso?: string,
-): Array<{ collection: string; id: string; publishedAt: string }> {
-  const db = openDb()
-  return runScheduledPublishingInternal(db, nowIso)
+): Promise<Array<ScheduledPublishResult>> {
+  return publishDue(await getStorage(), nowIso)
 }
 
-function loadStoreSnapshot(db: DatabaseSync): Store {
-  const docRows = db
-    .prepare(`SELECT collection, id, doc FROM documents`)
-    .all() as Array<{ collection: string; id: string; doc: string }>
-  const documents: Record<string, Record<string, Doc>> = {}
-  for (const r of docRows) {
-    documents[r.collection] ??= {}
-    documents[r.collection][r.id] = JSON.parse(r.doc) as Doc
-  }
+// --- Lifecycle events (webhooks, cache revalidation) ------------------------
 
-  const pendingRows = db
-    .prepare(
-      `SELECT id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at FROM pending`,
-    )
-    .all() as Array<{
-    id: string
-    collection: string
-    doc_id: string
-    type: WriteType
-    before_doc: string | null
-    after_doc: string
-    actor: string
-    instruction: string | null
-    created_at: string
-  }>
-  const pending: Record<string, Pending> = {}
-  for (const r of pendingRows) {
-    pending[r.id] = {
-      id: r.id,
-      collection: r.collection,
-      docId: r.doc_id,
-      type: r.type,
-      before: r.before_doc ? (JSON.parse(r.before_doc) as Doc) : null,
-      after: JSON.parse(r.after_doc) as Doc,
-      actor: r.actor,
-      instruction: r.instruction ?? undefined,
-      createdAt: r.created_at,
+export type LifecycleEvent = CmsWebhookEvent
+
+export interface LifecyclePayload {
+  collection: string
+  id: string
+  actor: string
+  doc?: Doc
+}
+
+type LifecycleListener = (
+  event: LifecycleEvent,
+  payload: LifecyclePayload,
+) => void
+
+const listeners = new Set<LifecycleListener>()
+
+export const lifecycle = {
+  on(listener: LifecycleListener): () => void {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  },
+  emit(event: LifecycleEvent, payload: LifecyclePayload): void {
+    for (const listener of listeners) {
+      try {
+        listener(event, payload)
+      } catch {
+        // listeners must never break a committed write
+      }
     }
-  }
-
-  const auditRows = db
-    .prepare(
-      `SELECT id, collection, doc_id, type, actor, decision, at FROM audit ORDER BY at DESC, rowid DESC`,
-    )
-    .all() as Array<{
-    id: string
-    collection: string
-    doc_id: string
-    type: WriteType
-    actor: string
-    decision: 'approved' | 'rejected'
-    at: string
-  }>
-  const audit: Array<AuditEntry> = auditRows.map((r) => ({
-    id: r.id,
-    collection: r.collection,
-    docId: r.doc_id,
-    type: r.type,
-    actor: r.actor,
-    decision: r.decision,
-    at: r.at,
-  }))
-
-  return { documents, pending, audit }
+    dispatchWebhooks(event, payload)
+  },
 }
 
-// --- Reads -----------------------------------------------------------------
+function emitCommit(
+  collection: string,
+  id: string,
+  actor: string,
+  before: Doc | null,
+  after: Doc,
+): void {
+  lifecycle.emit('change', { collection, id, actor, doc: after })
+  const wasPublished = Boolean(before?.published)
+  const isPublished = Boolean(after.published)
+  if (isPublished) {
+    lifecycle.emit('publish', { collection, id, actor, doc: after })
+  } else if (wasPublished) {
+    lifecycle.emit('unpublish', { collection, id, actor, doc: after })
+  }
+}
+
+// --- Reads -------------------------------------------------------------------
 
 export interface DocSummary {
   id: string
@@ -633,6 +489,29 @@ export interface DocSummary {
   locale?: string
   translationOf?: string
   revision?: number
+  updatedAt?: string
+  /** Values of the requested list columns (scalars and string lists only). */
+  values?: Record<string, JsonValue>
+}
+
+function columnValues(
+  doc: Record<string, unknown>,
+  columns: ReadonlyArray<string> | undefined,
+): { values?: Record<string, JsonValue> } {
+  if (!columns?.length) return {}
+  const values: Record<string, JsonValue> = {}
+  for (const name of columns) {
+    const v = doc[name]
+    if (
+      typeof v === 'string' ||
+      typeof v === 'number' ||
+      typeof v === 'boolean' ||
+      (Array.isArray(v) && v.every((x) => typeof x === 'string'))
+    ) {
+      values[name] = v as JsonValue
+    }
+  }
+  return { values }
 }
 
 export function listCollectionsMeta() {
@@ -643,316 +522,348 @@ export function listCollectionsMeta() {
   }))
 }
 
-export function listDocuments(
+function summarize(
+  row: IndexedDocumentRecord,
+  columns?: ReadonlyArray<string>,
+): DocSummary {
+  const translationOf = row.doc.translationOf
+  const revision = row.doc._revision
+  return {
+    id: row.id,
+    collection: row.collection,
+    title: row.title,
+    published: row.published,
+    pending: false,
+    ...(row.publishAt
+      ? { publishAt: row.publishAt, scheduled: !row.published }
+      : {}),
+    locale: row.locale,
+    ...(typeof translationOf === 'string' && translationOf
+      ? { translationOf }
+      : {}),
+    ...(typeof revision === 'number' ? { revision } : {}),
+    updatedAt: row.updatedAt,
+    ...columnValues(row.doc, columns),
+  }
+}
+
+export type DocStatus = 'published' | 'draft' | 'scheduled'
+
+export interface DocumentSummaryQuery {
+  collection: string
+  locale?: string
+  search?: string
+  status?: DocStatus | 'all'
+  sort?: { field: string; dir?: 'asc' | 'desc' }
+  limit?: number
+  offset?: number
+  /** Field names whose values to include in each summary's `values`. */
+  columns?: Array<string>
+}
+
+/**
+ * Paginated document summaries for one collection — the admin list view.
+ * Pending creates (agent drafts not yet approved) are listed first on page 1.
+ */
+export async function queryDocumentSummaries(
+  q: DocumentSummaryQuery,
+): Promise<{ items: Array<DocSummary>; total: number }> {
+  const collection = requireCollection(q.collection)
+  const storage = await getStorage()
+  const where: Array<WhereEq> = []
+  if (q.status === 'published') where.push({ field: 'published', value: true })
+  if (q.status === 'draft' || q.status === 'scheduled') {
+    where.push({ field: 'published', value: false })
+  }
+  const result = await storage.queryDocuments({
+    collections: [collection.name],
+    locale: q.locale,
+    search: q.search,
+    where,
+    sort: q.sort,
+    limit:
+      q.status === 'draft' || q.status === 'scheduled' ? undefined : q.limit,
+    offset:
+      q.status === 'draft' || q.status === 'scheduled' ? undefined : q.offset,
+  })
+  const columns = q.columns?.filter((name) =>
+    collection.fields.some((f) => f.name === name),
+  )
+  let items = result.items.map((row) => summarize(row, columns))
+  let total = result.total
+  if (q.status === 'draft' || q.status === 'scheduled') {
+    items = items.filter((s) =>
+      q.status === 'scheduled' ? s.scheduled : !s.scheduled,
+    )
+    total = items.length
+    const offset = Math.max(0, q.offset ?? 0)
+    items =
+      typeof q.limit === 'number'
+        ? items.slice(offset, offset + q.limit)
+        : items.slice(offset)
+  }
+  if ((q.offset ?? 0) === 0 && (q.status ?? 'all') !== 'published') {
+    const pendingCreates = await pendingCreateSummaries(
+      storage,
+      collection,
+      q.locale,
+      q.search,
+      columns,
+    )
+    items = [...pendingCreates, ...items]
+    total += pendingCreates.length
+  }
+  return { items, total }
+}
+
+async function pendingCreateSummaries(
+  storage: StorageOps,
+  collection: Collection,
+  locale?: string,
+  search?: string,
+  columns?: ReadonlyArray<string>,
+): Promise<Array<DocSummary>> {
+  const rows = await storage.listPendingCreates(collection.name, locale)
+  const needle = search?.trim().toLowerCase()
+  return rows
+    .map((p): DocSummary => {
+      const after = p.after as Record<string, unknown>
+      return {
+        id: p.docId,
+        collection: collection.name,
+        title: String(after[collection.titleField] ?? p.docId),
+        published: Boolean(after.published),
+        pending: true,
+        ...(typeof after.locale === 'string' ? { locale: after.locale } : {}),
+        ...columnValues(after, columns),
+      }
+    })
+    .filter(
+      (s) =>
+        !needle ||
+        s.title.toLowerCase().includes(needle) ||
+        s.id.toLowerCase().includes(needle),
+    )
+}
+
+/** All document summaries (optionally one collection / locale), including pending creates. */
+export async function listDocuments(
   collectionName?: string,
-  options?: { locale?: string },
-): Array<DocSummary> {
-  const db = openDb()
-  const all = collections()
-  const names = collectionName ? [collectionName] : Object.keys(all)
+  options?: {
+    locale?: string
+    limit?: number
+    offset?: number
+    /** Restrict an all-collections listing to these collections. */
+    collections?: Array<string>
+  },
+): Promise<Array<DocSummary>> {
+  const names = collectionName
+    ? [collectionName]
+    : (options?.collections ?? Object.keys(collections()))
   const out: Array<DocSummary> = []
   for (const name of names) {
-    const collection = all[name]
-    if (!collection) continue
-    const rows = (
-      options?.locale
-        ? db.prepare(
-            `SELECT id, title, published, locale, publish_at,
-                    json_extract(doc, '$.translationOf') AS translationOf,
-                    json_extract(doc, '$._revision') AS revision
-             FROM documents WHERE collection = ? AND locale = ?`,
-          ).all(name, options.locale)
-        : db.prepare(
-            `SELECT id, title, published, locale, publish_at,
-                    json_extract(doc, '$.translationOf') AS translationOf,
-                    json_extract(doc, '$._revision') AS revision
-             FROM documents WHERE collection = ?`,
-          ).all(name)
-    ) as Array<{
-      id: string
-      title: string | null
-      published: number
-      locale: string
-      publish_at: string | null
-      translationOf: string | null
-      revision: number | null
-    }>
-    for (const row of rows) {
-      out.push({
-        id: row.id,
-        collection: name,
-        title: row.title ?? row.id,
-        published: row.published === 1,
-        pending: false,
-        ...(row.publish_at
-          ? { publishAt: row.publish_at, scheduled: row.published !== 1 }
-          : {}),
-        ...(row.locale ? { locale: row.locale } : {}),
-        ...(typeof row.translationOf === 'string' && row.translationOf
-          ? { translationOf: row.translationOf }
-          : {}),
-        ...(typeof row.revision === 'number' ? { revision: row.revision } : {}),
-      })
-    }
-    // Surface pending creates so agents and the UI see them as drafts.
-    const pendingRows = (
-      options?.locale
-        ? db.prepare(
-            `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
-             FROM pending p
-             WHERE p.collection = ?
-               AND p.type = 'create'
-               AND NOT EXISTS (
-                 SELECT 1 FROM documents d
-                 WHERE d.collection = p.collection AND d.id = p.doc_id
-               )
-               AND COALESCE(NULLIF(json_extract(p.after_doc, '$.locale'), ''), 'en') = ?`,
-          ).all(name, options.locale)
-        : db.prepare(
-            `SELECT p.doc_id AS docId, p.after_doc AS afterDoc
-             FROM pending p
-             WHERE p.collection = ?
-               AND p.type = 'create'
-               AND NOT EXISTS (
-                 SELECT 1 FROM documents d
-                 WHERE d.collection = p.collection AND d.id = p.doc_id
-               )`,
-          ).all(name)
-    ) as Array<{ docId: string; afterDoc: string }>
-    for (const prow of pendingRows) {
-      const after = JSON.parse(prow.afterDoc) as Doc
-      const docLocale =
-        typeof after.locale === 'string' ? after.locale : undefined
-      out.push({
-        id: prow.docId,
-        collection: name,
-        title: String(
-          (after as Record<string, unknown>)[collection.titleField] ??
-            prow.docId,
-        ),
-        published: Boolean(
-          (after as Record<string, unknown>).published,
-        ),
-        pending: true,
-        ...(docLocale ? { locale: docLocale } : {}),
-      })
-    }
+    if (!collections()[name]) continue
+    const { items } = await queryDocumentSummaries({
+      collection: name,
+      locale: options?.locale,
+      limit: options?.limit,
+      offset: options?.offset,
+    })
+    // Committed docs first, then pending creates (historical order).
+    out.push(
+      ...items.filter((i) => !i.pending),
+      ...items.filter((i) => i.pending),
+    )
   }
   return out
 }
 
-export function readDocument(collectionName: string, id: string): Doc | null {
-  const db = openDb()
-  const row = db
-    .prepare(`SELECT doc FROM documents WHERE collection = ? AND id = ?`)
-    .get(collectionName, id) as { doc: string } | undefined
-  if (!row) return null
-  return applyAfterReadHook(collectionName, id, JSON.parse(row.doc) as Doc)
-}
-
-/**
- * Read a document, overlaying any staged create/update in the `pending` table
- * so agents and previews can inspect uncommitted drafts.
- */
-export function readDocumentWithPending(
+export async function readDocument(
   collectionName: string,
   id: string,
-): { doc: Doc | null; isPending: boolean; pendingId?: string } {
-  const db = openDb()
-  const pendingRow = db
-    .prepare(
-      `SELECT id, type, after_doc FROM pending WHERE collection = ? AND doc_id = ? ORDER BY created_at DESC LIMIT 1`,
-    )
-    .get(collectionName, id) as
-    | { id: string; type: WriteType; after_doc: string }
-    | undefined
-  if (
-    pendingRow &&
-    (pendingRow.type === 'create' || pendingRow.type === 'update')
-  ) {
-    const doc = applyAfterReadHook(
-      collectionName,
-      id,
-      JSON.parse(pendingRow.after_doc) as Doc,
-    )
-    return { doc, isPending: true, pendingId: pendingRow.id }
-  }
-  const doc = readDocument(collectionName, id)
-  return { doc, isPending: false }
+): Promise<Doc | null> {
+  const storage = await getStorage()
+  const row = await storage.getDocument(collectionName, id)
+  if (!row) return null
+  return applyAfterRead(collectionName, id, row.doc)
 }
 
 /**
- * Resolve all `relation` fields on a document into their target `Doc` (or
- * `Array<Doc>` when `many: true`), keyed by the relation field's `name`.
+ * Read a document, overlaying any staged create/update so agents, drafts, and
+ * previews see the latest uncommitted version.
  */
-export function populateRelations(
+export async function readDocumentWithPending(
+  collectionName: string,
+  id: string,
+): Promise<{
+  doc: Doc | null
+  isPending: boolean
+  pendingId?: string
+  pendingSource?: PendingSource
+  /** Whether the committed (live) version is published. */
+  livePublished: boolean
+}> {
+  const storage = await getStorage()
+  const [pending, live] = await Promise.all([
+    storage.getPendingFor(collectionName, id),
+    storage.getDocument(collectionName, id),
+  ])
+  const livePublished = live?.published ?? false
+  if (pending && (pending.type === 'create' || pending.type === 'update')) {
+    const doc = await applyAfterRead(collectionName, id, pending.after)
+    return {
+      doc,
+      isPending: true,
+      pendingId: pending.id,
+      pendingSource: pending.source,
+      livePublished,
+    }
+  }
+  return {
+    doc: live ? await applyAfterRead(collectionName, id, live.doc) : null,
+    isPending: false,
+    livePublished,
+  }
+}
+
+/**
+ * Resolve every `relation` field on a document into its target `Doc` (or
+ * `Array<Doc>` for `many: true`), keyed by field name. One query per field.
+ */
+export async function populateRelations(
   collectionName: string,
   doc: Doc,
   options?: { publishedOnly?: boolean },
-): Record<string, Doc | Array<Doc> | null> {
+): Promise<Record<string, Doc | Array<Doc> | null>> {
   const collection = collections()[collectionName]
   if (!collection) return {}
+  const storage = await getStorage()
   const resolved: Record<string, Doc | Array<Doc> | null> = {}
   for (const field of collection.fields) {
     if (field.type !== 'relation' || !field.collection) continue
-    const targetCol = field.collection
-    const rawVal = doc[field.name]
-    if (field.many) {
-      const ids = Array.isArray(rawVal) ? rawVal.map(String) : []
-      const items: Array<Doc> = []
-      for (const targetId of ids) {
-        if (!targetId) continue
-        const targetDoc = readDocument(targetCol, targetId)
-        if (!targetDoc) continue
-        if (options?.publishedOnly && !targetDoc.published) continue
-        items.push(targetDoc)
-      }
-      resolved[field.name] = items
-    } else {
-      const targetId = typeof rawVal === 'string' ? rawVal : ''
-      if (!targetId) {
-        resolved[field.name] = null
-        continue
-      }
-      const targetDoc = readDocument(targetCol, targetId)
-      if (!targetDoc || (options?.publishedOnly && !targetDoc.published)) {
-        resolved[field.name] = null
-      } else {
-        resolved[field.name] = targetDoc
-      }
+    const raw = doc[field.name]
+    const ids = field.many
+      ? (Array.isArray(raw) ? raw.map(String) : []).filter(Boolean)
+      : typeof raw === 'string' && raw
+        ? [raw]
+        : []
+    const rows = await storage.getDocuments(field.collection, ids)
+    const docs: Array<Doc> = []
+    for (const row of rows) {
+      if (options?.publishedOnly && !row.published) continue
+      docs.push(await applyAfterRead(field.collection, row.id, row.doc))
     }
+    resolved[field.name] = field.many ? docs : (docs[0] ?? null)
   }
   return resolved
 }
 
-/**
- * Read the single document of a singleton collection (`isSingleton: true`),
- * looking up by the collection's name first or falling back to its first stored document.
- */
-export function readSingleton(
+/** The single document of an `isSingleton` collection. */
+export async function readSingleton(
   collectionName: string,
   options?: { publishedOnly?: boolean },
-): { id: string; doc: Doc } | null {
-  const collection = collections()[collectionName]
-  if (!collection) return null
-  const direct = readDocument(collectionName, collectionName)
-  if (direct) {
-    if (options?.publishedOnly && !direct.published) return null
-    return { id: collectionName, doc: direct }
-  }
-  const db = openDb()
-  const row = (
-    options?.publishedOnly
-      ? db.prepare(
-          `SELECT id, doc FROM documents WHERE collection = ? AND published = 1 LIMIT 1`,
-        )
-      : db.prepare(
-          `SELECT id, doc FROM documents WHERE collection = ? LIMIT 1`,
-        )
-  ).get(collectionName) as { id: string; doc: string } | undefined
+): Promise<{ id: string; doc: Doc } | null> {
+  if (!collections()[collectionName]) return null
+  const storage = await getStorage()
+  const direct = await storage.getDocument(collectionName, collectionName)
+  const row =
+    direct ??
+    (
+      await storage.queryDocuments({
+        collections: [collectionName],
+        publishedOnly: options?.publishedOnly,
+        limit: 1,
+      })
+    ).items[0]
   if (!row) return null
-  const doc = applyAfterReadHook(
-    collectionName,
-    row.id,
-    JSON.parse(row.doc) as Doc,
-  )
+  if (options?.publishedOnly && !row.published) return null
+  const doc = await applyAfterRead(collectionName, row.id, row.doc)
   if (options?.publishedOnly && !doc.published) return null
   return { id: row.id, doc }
 }
 
-/**
- * Read a document by direct ID or by matching its configured `slugField` (or `slug` field, with or without leading slash).
- */
-export function readDocumentBySlug(
+/** Read by id, or by the collection's slug field (leading slashes ignored). */
+export async function readDocumentBySlug(
   collectionName: string,
   slugOrId: string,
   options?: { publishedOnly?: boolean; populate?: boolean },
-): {
+): Promise<{
   id: string
   doc: Doc
   relations?: Record<string, Doc | Array<Doc> | null>
-} | null {
-  const normalizedTarget = slugOrId.replace(/^\/+/, '')
-  const db = openDb()
-  // Direct id match first (historical precedence: an unpublished id match
-  // under publishedOnly returns null without falling through to slugs).
-  const direct = readDocument(collectionName, slugOrId)
+} | null> {
+  const storage = await getStorage()
+  const withRelations = async (id: string, doc: Doc) => ({
+    id,
+    doc,
+    ...(options?.populate
+      ? {
+          relations: await populateRelations(collectionName, doc, {
+            publishedOnly: options.publishedOnly,
+          }),
+        }
+      : {}),
+  })
+  // An id match wins (and an unpublished id match under publishedOnly
+  // returns null rather than falling through to slug matches).
+  const direct = await storage.getDocument(collectionName, slugOrId)
   if (direct) {
     if (options?.publishedOnly && !direct.published) return null
-    return {
-      id: slugOrId,
-      doc: direct,
-      ...(options?.populate
-        ? {
-            relations: populateRelations(collectionName, direct, {
-              publishedOnly: options.publishedOnly,
-            }),
-          }
-        : {}),
-    }
+    return withRelations(
+      slugOrId,
+      await applyAfterRead(collectionName, slugOrId, direct.doc),
+    )
   }
-  // The slug column stores slugs with leading slashes stripped, so the three
-  // historical slug match shapes (exact, '/'-prefixed, slash-normalized)
-  // all reduce to a single indexed lookup.
-  const rows = db
-    .prepare(
-      `SELECT id, doc FROM documents WHERE collection = ? AND slug = ?`,
-    )
-    .all(collectionName, normalizedTarget) as Array<{
-    id: string
-    doc: string
-  }>
-  for (const row of rows) {
-    if (row.id === slugOrId) continue // already handled above
-    const doc = applyAfterReadHook(
-      collectionName,
-      row.id,
-      JSON.parse(row.doc) as Doc,
-    )
+  for (const row of await storage.findDocumentsBySlug(
+    collectionName,
+    slugOrId,
+  )) {
+    if (options?.publishedOnly && !row.published) continue
+    const doc = await applyAfterRead(collectionName, row.id, row.doc)
     if (options?.publishedOnly && !doc.published) continue
-    return {
-      id: row.id,
-      doc,
-      ...(options?.populate
-        ? {
-            relations: populateRelations(collectionName, doc, {
-              publishedOnly: options.publishedOnly,
-            }),
-          }
-        : {}),
-    }
+    return withRelations(row.id, doc)
   }
   return null
 }
 
 /**
- * Return only published documents (`Boolean(doc.published) === true`), grouped by collection and ID.
+ * Find a document by id/slug across collections, trying `preferred`
+ * collections first. Used by the public `/p/:id` and `/post/:id` routes.
  */
-export function listPublicDocuments(
+export async function findDocumentBySlug(
+  slugOrId: string,
+  options?: { preferred?: Array<string>; publishedOnly?: boolean },
+): Promise<{ collection: string; id: string; doc: Doc } | null> {
+  const preferred = (options?.preferred ?? []).filter((c) => collections()[c])
+  const order = [
+    ...preferred,
+    ...Object.keys(collections()).filter((c) => !preferred.includes(c)),
+  ]
+  for (const collection of order) {
+    const found = await readDocumentBySlug(collection, slugOrId, {
+      publishedOnly: options?.publishedOnly,
+    })
+    if (found) return { collection, ...found }
+  }
+  return null
+}
+
+/** Published documents grouped by collection and id. Prefer `queryDocuments` for large sites. */
+export async function listPublicDocuments(
   collectionName?: string,
-): Record<string, Record<string, Doc>> {
-  const db = openDb()
+): Promise<Record<string, Record<string, Doc>>> {
+  const storage = await getStorage()
   const names = collectionName ? [collectionName] : Object.keys(collections())
   const out: Record<string, Record<string, Doc>> = {}
-  const hasAnyStmt = db.prepare(
-    `SELECT 1 FROM documents WHERE collection = ? LIMIT 1`,
-  )
   for (const col of names) {
     if (!collections()[col]) continue
-    // Preserve historical shape: only collections holding documents appear.
-    if (!hasAnyStmt.get(col)) continue
-    const rows = db
-      .prepare(
-        `SELECT id, doc FROM documents WHERE collection = ? AND published = 1`,
-      )
-      .all(col) as Array<{ id: string; doc: string }>
+    const { items } = await storage.queryDocuments({
+      collections: [col],
+      publishedOnly: true,
+    })
     out[col] = {}
-    for (const row of rows) {
-      out[col][row.id] = applyAfterReadHook(
-        col,
-        row.id,
-        JSON.parse(row.doc) as Doc,
-      )
+    for (const row of items) {
+      out[col][row.id] = await applyAfterRead(col, row.id, row.doc)
     }
   }
   return out
@@ -960,6 +871,8 @@ export function listPublicDocuments(
 
 export interface QueryDocumentsOptions {
   collection?: string
+  /** Restrict a cross-collection query to these collections. */
+  collections?: Array<string>
   query?: string
   locale?: string
   publishedOnly?: boolean
@@ -982,102 +895,46 @@ export interface QueryDocumentsResult {
   total: number
 }
 
-/**
- * Query, filter, search, sort, and paginate documents across one or all collections.
- */
-/**
- * Field names that may be embedded directly into generated SQL. Anything else
- * falls back to the historical JS post-filter so behavior never silently
- * changes (and no identifier injection is possible).
- */
 const SAFE_SQL_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
+const RESERVED_FIELDS = new Set(['id', 'published', 'locale', 'slug'])
 
-function jsonFieldPath(field: string): string {
-  return `'$."${field}"'`
-}
-
-type SqlBindValue = string | number | bigint | null
-
-function isBindable(value: unknown): value is string | number | boolean {
+function isScalar(value: unknown): value is string | number | boolean {
   const t = typeof value
   return t === 'string' || t === 'number' || t === 'boolean'
 }
 
-/** Normalize a bindable JS value for SQLite (JSON booleans read back as 1/0). */
-function toBindValue(value: string | number | boolean): SqlBindValue {
-  return typeof value === 'boolean' ? (value ? 1 : 0) : value
-}
-
 /**
- * Build the WHERE fragments for one collection's query. Returns SQL chunks
- * plus bound params, and any `where` entries that must be applied as JS
- * post-filters (unknown/unsafe field names, or non-scalar expected values —
- * both keep the historical strict-equality semantics exactly).
+ * Split a `where` object into storage-pushable equality filters and JS
+ * post-filters (unknown fields / non-scalar values keep strict-equality
+ * semantics exactly).
  */
-function buildWhereClauses(
-  collection: { fields: Array<{ name: string }> },
+function splitWhere(
+  collectionNames: Array<string>,
   where: Record<string, unknown> | undefined,
-): {
-  sql: Array<string>
-  params: Array<SqlBindValue>
-  jsFilters: Array<[string, unknown]>
-} {
-  const sql: Array<string> = []
-  const params: Array<SqlBindValue> = []
-  const jsFilters: Array<[string, unknown]> = []
-  if (!where) return { sql, params, jsFilters }
-  const schemaFields = new Set(collection.fields.map((f) => f.name))
-  for (const [key, expected] of Object.entries(where)) {
-    if (!SAFE_SQL_FIELD.test(key) || !isBindable(expected)) {
-      jsFilters.push([key, expected])
-      continue
-    }
-    if (key === 'id') {
-      sql.push(`d.id = ?`)
-      params.push(toBindValue(expected))
-      continue
-    }
-    if (key === 'published') {
-      sql.push(`d.published = ?`)
-      params.push(expected ? 1 : 0)
-      continue
-    }
-    if (key === 'locale') {
-      sql.push(`d.locale = ?`)
-      params.push(toBindValue(expected))
-      continue
-    }
-    if (key === 'slug') {
-      sql.push(`d.slug = ?`)
-      params.push(
-        typeof expected === 'string'
-          ? expected.replace(/^\/+/, '')
-          : toBindValue(expected),
+): { pushable: Array<WhereEq>; js: Array<[string, unknown]> } {
+  const pushable: Array<WhereEq> = []
+  const js: Array<[string, unknown]> = []
+  if (!where) return { pushable, js }
+  const fieldSets = collectionNames.map(
+    (c) => new Set(collections()[c]?.fields.map((f) => f.name) ?? []),
+  )
+  for (const [field, value] of Object.entries(where)) {
+    const known =
+      RESERVED_FIELDS.has(field) || fieldSets.every((s) => s.has(field))
+    if (SAFE_SQL_FIELD.test(field) && isScalar(value) && known) {
+      const scalar = collectionNames.every((c) =>
+        isScalarField(collections()[c]?.fields.find((f) => f.name === field)),
       )
-      continue
+      pushable.push({ field, value, ...(scalar ? { scalar } : {}) })
+    } else {
+      js.push([field, value])
     }
-    if (!schemaFields.has(key)) {
-      jsFilters.push([key, expected])
-      continue
-    }
-    const path = jsonFieldPath(key)
-    // Mirrors the historical semantics: array fields use includes(),
-    // scalar fields use strict equality. SQLite stores JSON booleans as
-    // integers, so normalize booleans for the comparison.
-    const bound = toBindValue(expected)
-    sql.push(
-      `(json_extract(d.doc, ${path}) = ? OR (json_type(d.doc, ${path}) = 'array' AND EXISTS (SELECT 1 FROM json_each(d.doc, ${path}) WHERE value = ?)))`,
-    )
-    params.push(bound, bound)
   }
-  return { sql, params, jsFilters }
+  return { pushable, js }
 }
 
-function applyJsWhereFilters(
-  doc: Doc,
-  jsFilters: Array<[string, unknown]>,
-): boolean {
-  for (const [key, expected] of jsFilters) {
+function matchesJs(doc: Doc, filters: Array<[string, unknown]>): boolean {
+  for (const [key, expected] of filters) {
     const actual = (doc as Record<string, unknown>)[key]
     if (Array.isArray(actual)) {
       if (!actual.includes(expected as never)) return false
@@ -1088,519 +945,404 @@ function applyJsWhereFilters(
   return true
 }
 
-export function queryDocuments(
+/** Query, filter, search, sort, and paginate documents across one or all collections. */
+export async function queryDocuments(
   options?: QueryDocumentsOptions,
-): QueryDocumentsResult {
-  const db = openDb()
-  const allCols = collections()
-  const colNames = options?.collection
-    ? [options.collection]
-    : Object.keys(allCols)
-  const q = options?.query?.trim() ?? ''
-
-  const matched: Array<{
-    id: string
-    collection: string
-    title: string
-    doc: Doc
-    published: boolean
-    relations?: Record<string, Doc | Array<Doc> | null>
-  }> = []
-
-  for (const colName of colNames) {
-    const collection = allCols[colName]
-    if (!collection) continue
-    const { sql: whereSql, params, jsFilters } = buildWhereClauses(
-      collection,
-      options?.where,
-    )
-    const clauses = [`d.collection = ?`]
-    const allParams: Array<SqlBindValue> = [colName]
-    if (options?.publishedOnly) clauses.push(`d.published = 1`)
-    if (options?.locale) {
-      clauses.push(`d.locale = ?`)
-      allParams.push(options.locale)
-    }
-    if (q) {
-      // FTS5 trigram index: indexed substring search with the same
-      // semantics as the old haystack.includes(q) scan. The query is
-      // phrase-quoted so FTS5 special characters can't break parsing.
-      clauses.push(
-        `d.rowid IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ? AND collection = ?)`,
-      )
-      allParams.push(JSON.stringify(q), colName)
-    }
-    for (const clause of whereSql) clauses.push(clause)
-    allParams.push(...params)
-
-    const rows = db
-      .prepare(
-        `SELECT d.id AS id, d.doc AS doc, d.title AS title, d.published AS published
-         FROM documents d WHERE ${clauses.join(' AND ')}`,
-      )
-      .all(...allParams) as Array<{
-      id: string
-      doc: string
-      title: string | null
-      published: number
-    }>
-
-    for (const row of rows) {
-      const doc = applyAfterReadHook(
-        colName,
-        row.id,
-        JSON.parse(row.doc) as Doc,
-      )
-      if (!applyJsWhereFilters(doc, jsFilters)) continue
-      matched.push({
-        id: row.id,
-        collection: colName,
-        title: row.title ?? String(doc[collection.titleField] ?? row.id),
-        doc,
-        published: row.published === 1,
-        ...(options?.populate
-          ? {
-              relations: populateRelations(colName, doc, {
-                publishedOnly: options.publishedOnly,
-              }),
-            }
-          : {}),
-      })
-    }
+): Promise<QueryDocumentsResult> {
+  const storage = await getStorage()
+  const names = (
+    options?.collection
+      ? [options.collection]
+      : (options?.collections ?? Object.keys(collections()))
+  ).filter((c) => collections()[c])
+  if (names.length === 0) return { items: [], total: 0 }
+  const { pushable, js } = splitWhere(names, options?.where)
+  const sortField = options?.sort?.field
+  if (sortField && !SAFE_SQL_FIELD.test(sortField)) {
+    throw new CmsError(`Invalid sort field: ${sortField}`, 'BAD_REQUEST')
   }
+  const paginateInStorage = js.length === 0
+  const result = await storage.queryDocuments({
+    collections: names,
+    publishedOnly: options?.publishedOnly,
+    locale: options?.locale,
+    search: options?.query,
+    where: pushable,
+    sort: options?.sort,
+    ...(paginateInStorage
+      ? { limit: options?.limit, offset: options?.offset }
+      : {}),
+  })
 
-  if (options?.sort?.field) {
-    const field = options.sort.field
-    const dir = options.sort.dir === 'desc' ? -1 : 1
-    matched.sort((a, b) => {
-      const va =
-        field === 'id' ? a.id : field === 'title' ? a.title : a.doc[field]
-      const vb =
-        field === 'id' ? b.id : field === 'title' ? b.title : b.doc[field]
-      if (va === vb) return 0
-      if (va === undefined || va === null) return 1
-      if (vb === undefined || vb === null) return -1
-      return (va < vb ? -1 : 1) * dir
+  const items: QueryDocumentsResult['items'] = []
+  for (const row of result.items) {
+    const doc = await applyAfterRead(row.collection, row.id, row.doc)
+    if (!matchesJs(doc, js)) continue
+    items.push({
+      id: row.id,
+      collection: row.collection,
+      title: row.title,
+      doc,
+      published: row.published,
     })
   }
 
-  const total = matched.length
-  const offset = Math.max(0, options?.offset ?? 0)
-  const items =
-    typeof options?.limit === 'number' && options.limit >= 0
-      ? matched.slice(offset, offset + options.limit)
-      : matched.slice(offset)
-
-  return { items, total }
-}
-
-export function getStore(): Store {
-  return loadStoreSnapshot(openDb())
-}
-
-// --- Writes (staged through the review gate) -------------------------------
-
-export class CmsError extends Error {}
-
-function stripUndefined(obj: Record<string, unknown>): Doc {
-  const clean: Doc = {}
-  for (const [k, v] of Object.entries(obj)) {
-    if (v !== undefined) clean[k] = v as Doc[string]
+  let page = items
+  let total = result.total
+  if (!paginateInStorage) {
+    total = items.length
+    const offset = Math.max(0, options?.offset ?? 0)
+    page =
+      typeof options?.limit === 'number' && options.limit >= 0
+        ? items.slice(offset, offset + options.limit)
+        : items.slice(offset)
   }
-  return clean
+  if (options?.populate) {
+    for (const item of page) {
+      item.relations = await populateRelations(item.collection, item.doc, {
+        publishedOnly: options.publishedOnly,
+      })
+    }
+  }
+  return { items: page, total }
 }
 
-/**
- * Validate and stage a write. Nothing touches `documents` until a human
- * approves. Returns the pending record (including a before/after for diffing).
- * If a pending write already exists for `(collection, docId)`, coalesces into
- * that existing pending entry rather than creating a conflicting duplicate.
- */
-export function stageWrite(args: {
+/** Recompute every document's denormalized index columns (after config changes). */
+export async function reindexDocuments(): Promise<number> {
+  const storage = await getStorage()
+  let count = 0
+  for (const name of Object.keys(collections())) {
+    const { items } = await storage.queryDocuments({ collections: [name] })
+    await storage.transaction(async (tx) => {
+      for (const row of items) {
+        await tx.putDocument(
+          {
+            collection: name,
+            id: row.id,
+            doc: row.doc,
+            updatedAt: row.updatedAt,
+          },
+          denormalize(name, row.id, row.doc),
+        )
+        count++
+      }
+    })
+  }
+  return count
+}
+
+// --- Writes ------------------------------------------------------------------
+
+export interface StageWriteArgs {
   collection: string
   docId: string
   type: WriteType
   doc: Record<string, unknown>
   actor: string
   instruction?: string
-}): Pending {
-  const collection = collections()[args.collection]
-  if (!collection) throw new CmsError(`Unknown collection: ${args.collection}`)
+  source?: PendingSource
+}
 
-  const db = openDb()
-  const before = readDocument(args.collection, args.docId)
-  const existingPending = db
-    .prepare(
-      `SELECT id, type, before_doc, after_doc FROM pending WHERE collection = ? AND doc_id = ? ORDER BY created_at DESC LIMIT 1`,
-    )
-    .get(args.collection, args.docId) as
-    | {
-        id: string
-        type: WriteType
-        before_doc: string | null
-        after_doc: string
-      }
-    | undefined
+/**
+ * Validate and stage a write in the review queue. Nothing touches committed
+ * documents until someone approves. A second staged write for the same
+ * document coalesces into the existing pending entry.
+ */
+export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
+  const collection = requireCollection(args.collection)
+  const storage = await getStorage()
+  const beforeRow = await storage.getDocument(args.collection, args.docId)
+  const before = beforeRow
+    ? await applyAfterRead(args.collection, args.docId, beforeRow.doc)
+    : null
+  const existing = await storage.getPendingFor(args.collection, args.docId)
 
   let type: WriteType
-  let afterDoc: Doc
-
+  let after: Doc
   if (args.type === 'delete') {
-    if (!before && !existingPending) {
+    if (!before && !existing) {
       throw new CmsError(
         `No ${args.collection} document with id "${args.docId}".`,
+        'NOT_FOUND',
       )
     }
     type = 'delete'
-    afterDoc =
-      before ??
-      (existingPending ? (JSON.parse(existingPending.after_doc) as Doc) : {})
+    after = before ?? existing?.after ?? {}
   } else {
-    if (collection.isSingleton && !before) {
-      const existingSingleton = db
-        .prepare(`SELECT id FROM documents WHERE collection = ? LIMIT 1`)
-        .get(args.collection) as { id: string } | undefined
-      if (existingSingleton && existingSingleton.id !== args.docId) {
-        throw new CmsError(
-          `Singleton collection "${args.collection}" only allows a single document (existing id: "${existingSingleton.id}").`,
-        )
-      }
-    }
-    const parsed = schemaFor(collection).safeParse({
-      ...emptyDoc(collection),
-      ...args.doc,
-    })
-    if (!parsed.success) {
-      throw new CmsError(
-        `Invalid ${args.collection} document: ${parsed.error.issues
-          .map((i) => `${i.path.join('.')}: ${i.message}`)
-          .join('; ')}`,
-      )
-    }
+    if (!before) await assertSingletonSlot(storage, collection, args.docId)
     type = before ? 'update' : 'create'
-    afterDoc = stripUndefined(parsed.data as Record<string, unknown>)
-  }
-
-  const now = new Date().toISOString()
-
-  if (existingPending) {
-    const coalescedBefore = existingPending.before_doc
-      ? (JSON.parse(existingPending.before_doc) as Doc)
-      : before
-    const pending: Pending = {
-      id: existingPending.id,
-      collection: args.collection,
-      docId: args.docId,
-      type,
-      before: coalescedBefore,
-      after: afterDoc,
-      actor: args.actor,
-      instruction: args.instruction,
-      createdAt: now,
-    }
-    db.prepare(
-      `UPDATE pending SET type = ?, before_doc = ?, after_doc = ?, actor = ?, instruction = ?, created_at = ? WHERE id = ?`,
-    ).run(
-      pending.type,
-      pending.before ? JSON.stringify(pending.before) : null,
-      JSON.stringify(pending.after),
-      pending.actor,
-      pending.instruction ?? null,
-      pending.createdAt,
-      pending.id,
+    after = validate(
+      collection,
+      await runBeforeValidate(
+        collection,
+        { ...emptyDoc(collection), ...args.doc },
+        args.docId,
+        type,
+        args.actor,
+      ),
     )
-    return pending
+    await checkFieldRules(storage, collection, args.docId, after)
   }
 
+  const baseRevision =
+    typeof beforeRow?.doc._revision === 'number'
+      ? beforeRow.doc._revision
+      : undefined
   const pending: Pending = {
-    id: randomUUID(),
+    id: existing?.id ?? randomUUID(),
     collection: args.collection,
     docId: args.docId,
     type,
-    before,
-    after: afterDoc,
+    before: existing ? (existing.before ?? before) : before,
+    after,
     actor: args.actor,
     instruction: args.instruction,
-    createdAt: now,
+    createdAt: new Date().toISOString(),
+    source: args.source ?? existing?.source ?? 'agent',
+    baseRevision: existing?.baseRevision ?? baseRevision,
   }
-
-  db.prepare(
-    `INSERT INTO pending (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    pending.id,
-    pending.collection,
-    pending.docId,
-    pending.type,
-    pending.before ? JSON.stringify(pending.before) : null,
-    JSON.stringify(pending.after),
-    pending.actor,
-    pending.instruction ?? null,
-    pending.createdAt,
-  )
+  await storage.putPending(pending)
   return pending
 }
 
-function rowToPending(r: {
-  id: string
-  collection: string
-  doc_id: string
-  type: WriteType
-  before_doc: string | null
-  after_doc: string
-  actor: string
-  instruction: string | null
-  created_at: string
-}): Pending {
-  return {
-    id: r.id,
-    collection: r.collection,
-    docId: r.doc_id,
-    type: r.type,
-    before: r.before_doc ? (JSON.parse(r.before_doc) as Doc) : null,
-    after: JSON.parse(r.after_doc) as Doc,
-    actor: r.actor,
-    instruction: r.instruction ?? undefined,
-    createdAt: r.created_at,
-  }
+export async function listPending(options?: {
+  limit?: number
+  offset?: number
+}): Promise<Array<Pending>> {
+  const storage = await getStorage()
+  return storage.listPending(options)
 }
 
-export function listPending(): Array<Pending> {
-  const db = openDb()
-  const rows = db
-    .prepare(
-      `SELECT id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at
-       FROM pending ORDER BY created_at DESC`,
-    )
-    .all() as Array<{
-    id: string
-    collection: string
-    doc_id: string
-    type: WriteType
-    before_doc: string | null
-    after_doc: string
-    actor: string
-    instruction: string | null
-    created_at: string
-  }>
-  return rows.map(rowToPending)
+export async function getPending(pendingId: string): Promise<Pending | null> {
+  const storage = await getStorage()
+  return storage.getPending(pendingId)
 }
 
-/** Read a single pending change by id (targeted; no full-store scan). */
-function readPendingRow(pendingId: string): Pending | null {
-  const db = openDb()
-  const row = db
-    .prepare(
-      `SELECT id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at
-       FROM pending WHERE id = ?`,
-    )
-    .get(pendingId) as {
-    id: string
-    collection: string
-    doc_id: string
-    type: WriteType
-    before_doc: string | null
-    after_doc: string
-    actor: string
-    instruction: string | null
-    created_at: string
-  } | undefined
-  return row ? rowToPending(row) : null
+export interface ApproveOptions {
+  publish?: boolean
+  /** Who approved (recorded on the audit entry). Defaults to the proposer. */
+  approver?: string
 }
 
-function getNextRevisionNumber(
-  db: DatabaseSync,
-  collection: string,
-  docId: string,
-): number {
-  const row = db
-    .prepare(
-      `SELECT MAX(revision) as maxRev FROM revisions WHERE collection = ? AND doc_id = ?`,
-    )
-    .get(collection, docId) as { maxRev: number | null } | undefined
-  return (row?.maxRev ?? 0) + 1
-}
-
-export function approve(
+/** Commit a staged change: writes the document, a revision, and an audit entry. */
+export async function approve(
   pendingId: string,
-  options?: { publish?: boolean },
-): Pending {
-  const db = openDb()
-  const pending = readPendingRow(pendingId)
-  if (!pending) throw new CmsError(`Unknown pending change: ${pendingId}`)
-
+  options?: ApproveOptions,
+): Promise<Pending> {
+  const storage = await getStorage()
+  const pending = await storage.getPending(pendingId)
+  if (!pending) {
+    throw new CmsError(`Unknown pending change: ${pendingId}`, 'NOT_FOUND')
+  }
   const collection = collections()[pending.collection]
   const now = new Date().toISOString()
-  const nextRev = getNextRevisionNumber(db, pending.collection, pending.docId)
+  const auditActor = options?.approver
+    ? `${pending.actor} (approved by ${options.approver})`
+    : pending.actor
 
   if (pending.type === 'delete') {
-    const deletedDoc: Doc = {
-      ...(pending.before ?? pending.after),
-      _deleted: true,
-      _revision: nextRev,
-      _updatedAt: now,
-    }
-    const serialized = JSON.stringify(deletedDoc)
-    db.exec('BEGIN TRANSACTION')
-    try {
-      collection?.hooks?.beforeDelete?.({
-        id: pending.docId,
+    await collection?.hooks?.beforeDelete?.({
+      id: pending.docId,
+      actor: pending.actor,
+    })
+    await storage.transaction(async (tx) => {
+      const revision =
+        (await tx.maxRevision(pending.collection, pending.docId)) + 1
+      await tx.deleteDocument(pending.collection, pending.docId)
+      await tx.deletePending(pendingId)
+      await recordRevision(tx, {
+        collection: pending.collection,
+        docId: pending.docId,
+        revision,
+        doc: {
+          ...(pending.before ?? pending.after),
+          _deleted: true,
+          _revision: revision,
+          _updatedAt: now,
+        },
         actor: pending.actor,
+        summary: pending.instruction ?? `Approved delete from ${pending.actor}`,
+        at: now,
       })
-      db.prepare(`DELETE FROM documents WHERE collection = ? AND id = ?`).run(
-        pending.collection,
-        pending.docId,
-      )
-      db.prepare(`DELETE FROM pending WHERE id = ?`).run(pendingId)
-      db.prepare(
-        `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        randomUUID(),
-        pending.collection,
-        pending.docId,
-        nextRev,
-        serialized,
-        pending.actor,
-        pending.instruction ?? `Approved delete from ${pending.actor}`,
-        now,
-      )
-      db.prepare(
-        `INSERT INTO audit (id, collection, doc_id, type, actor, decision, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        pending.id,
-        pending.collection,
-        pending.docId,
-        'delete',
-        pending.actor,
-        'approved',
-        now,
-      )
-      db.exec('COMMIT')
-    } catch (err) {
-      db.exec('ROLLBACK')
-      throw err
-    }
+      await recordAudit(tx, {
+        id: pending.id,
+        collection: pending.collection,
+        docId: pending.docId,
+        type: 'delete',
+        actor: auditActor,
+        decision: 'approved',
+        at: now,
+      })
+    })
+    await collection?.hooks?.afterDelete?.({
+      id: pending.docId,
+      actor: pending.actor,
+    })
+    lifecycle.emit('delete', {
+      collection: pending.collection,
+      id: pending.docId,
+      actor: pending.actor,
+    })
     return pending
   }
 
-  const existing = readDocument(pending.collection, pending.docId)
-  const operation: 'create' | 'update' = existing ? 'update' : 'create'
-  let committedDoc: Doc = {
+  const existingRow = await storage.getDocument(
+    pending.collection,
+    pending.docId,
+  )
+  const operation: 'create' | 'update' = existingRow ? 'update' : 'create'
+  let doc: Doc = {
     ...pending.after,
     ...(typeof options?.publish === 'boolean'
       ? { published: options.publish }
       : {}),
-    _revision: nextRev,
-    _updatedAt: now,
   }
-  const hookRes = collection?.hooks?.beforeChange?.({
-    doc: committedDoc,
+  const hooked = await collection?.hooks?.beforeChange?.({
+    doc,
     id: pending.docId,
     operation,
     actor: pending.actor,
   })
-  if (hookRes && typeof hookRes === 'object') {
-    committedDoc = {
-      ...committedDoc,
-      ...hookRes,
-      _revision: nextRev,
-      _updatedAt: now,
-    }
+  if (hooked && typeof hooked === 'object') doc = { ...doc, ...hooked }
+  if (collection) {
+    await checkFieldRules(storage, collection, pending.docId, doc)
   }
-  const serialized = JSON.stringify(committedDoc)
 
-  db.exec('BEGIN TRANSACTION')
-  try {
-    upsertDocumentRow(db, pending.collection, pending.docId, committedDoc, now)
-
-    db.prepare(`DELETE FROM pending WHERE id = ?`).run(pendingId)
-
-    db.prepare(
-      `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      randomUUID(),
-      pending.collection,
-      pending.docId,
-      nextRev,
-      serialized,
-      pending.actor,
-      pending.instruction ?? `Approved ${pending.type} from ${pending.actor}`,
-      now,
-    )
-
-    db.prepare(
-      `INSERT INTO audit (id, collection, doc_id, type, actor, decision, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      pending.id,
-      pending.collection,
-      pending.docId,
-      pending.type,
-      pending.actor,
-      'approved',
-      now,
-    )
-    db.exec('COMMIT')
-  } catch (err) {
-    db.exec('ROLLBACK')
-    throw err
-  }
-  collection?.hooks?.afterChange?.({
-    doc: committedDoc,
+  const committed = await storage.transaction(async (tx) => {
+    const revision =
+      (await tx.maxRevision(pending.collection, pending.docId)) + 1
+    const final: Doc = { ...doc, _revision: revision, _updatedAt: now }
+    await writeDocument(tx, pending.collection, pending.docId, final, now)
+    await tx.deletePending(pendingId)
+    await recordRevision(tx, {
+      collection: pending.collection,
+      docId: pending.docId,
+      revision,
+      doc: final,
+      actor: pending.actor,
+      summary:
+        pending.instruction ?? `Approved ${pending.type} from ${pending.actor}`,
+      at: now,
+    })
+    await recordAudit(tx, {
+      id: pending.id,
+      collection: pending.collection,
+      docId: pending.docId,
+      type: pending.type,
+      actor: auditActor,
+      decision: 'approved',
+      at: now,
+    })
+    return final
+  })
+  await collection?.hooks?.afterChange?.({
+    doc: committed,
     id: pending.docId,
     operation,
     actor: pending.actor,
   })
-  return { ...pending, after: committedDoc }
+  emitCommit(
+    pending.collection,
+    pending.docId,
+    pending.actor,
+    existingRow?.doc ?? null,
+    committed,
+  )
+  return { ...pending, after: committed }
 }
 
-export function reject(pendingId: string): Pending {
-  const db = openDb()
-  const pending = readPendingRow(pendingId)
-  if (!pending) throw new CmsError(`Unknown pending change: ${pendingId}`)
-
-  const now = new Date().toISOString()
-  db.exec('BEGIN TRANSACTION')
-  try {
-    db.prepare(`DELETE FROM pending WHERE id = ?`).run(pendingId)
-    db.prepare(
-      `INSERT INTO audit (id, collection, doc_id, type, actor, decision, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      pending.id,
-      pending.collection,
-      pending.docId,
-      pending.type,
-      pending.actor,
-      'rejected',
-      now,
-    )
-    db.exec('COMMIT')
-  } catch (err) {
-    db.exec('ROLLBACK')
-    throw err
-  }
-  return pending
-}
-
-/** Direct commit, bypassing the queue. Used by the human inline editor and revision restore. */
-export function commitDocument(
+/**
+ * Save changes to a published document without touching the live version.
+ * The draft is a pending change with source `draft`; publish it by
+ * committing (`commitDocument`), or throw it away with `discardDraft`.
+ */
+export async function saveDraft(
   collectionName: string,
   id: string,
   doc: Record<string, unknown>,
-  options?: { actor?: string; summary?: string },
-): Doc {
-  const collection = collections()[collectionName]
-  if (!collection) throw new CmsError(`Unknown collection: ${collectionName}`)
-  const db = openDb()
-  const existing = readDocument(collectionName, id)
-  if (collection.isSingleton && !existing) {
-    const existingSingleton = db
-      .prepare(`SELECT id FROM documents WHERE collection = ? LIMIT 1`)
-      .get(collectionName) as { id: string } | undefined
-    if (existingSingleton && existingSingleton.id !== id) {
-      throw new CmsError(
-        `Singleton collection "${collectionName}" only allows a single document (existing id: "${existingSingleton.id}").`,
-      )
-    }
+  options?: { actor?: string; expectedRevision?: number; summary?: string },
+): Promise<Pending> {
+  const live = await readDocument(collectionName, id)
+  assertExpectedRevision(live, options?.expectedRevision)
+  return stageWrite({
+    collection: collectionName,
+    docId: id,
+    type: live ? 'update' : 'create',
+    doc,
+    actor: options?.actor ?? 'human',
+    source: 'draft',
+    instruction: options?.summary,
+  })
+}
+
+/** Throw away a document's draft. Returns false when there is none. */
+export async function discardDraft(
+  collectionName: string,
+  id: string,
+  options?: { actor?: string },
+): Promise<boolean> {
+  const storage = await getStorage()
+  const pending = await storage.getPendingFor(collectionName, id)
+  if (!pending || pending.source !== 'draft') return false
+  await reject(pending.id, { rejecter: options?.actor })
+  return true
+}
+
+export async function reject(
+  pendingId: string,
+  options?: { rejecter?: string },
+): Promise<Pending> {
+  const storage = await getStorage()
+  const pending = await storage.getPending(pendingId)
+  if (!pending) {
+    throw new CmsError(`Unknown pending change: ${pendingId}`, 'NOT_FOUND')
   }
+  const now = new Date().toISOString()
+  await storage.transaction(async (tx) => {
+    await tx.deletePending(pendingId)
+    await recordAudit(tx, {
+      id: pending.id,
+      collection: pending.collection,
+      docId: pending.docId,
+      type: pending.type,
+      actor: options?.rejecter
+        ? `${pending.actor} (rejected by ${options.rejecter})`
+        : pending.actor,
+      decision: 'rejected',
+      at: now,
+    })
+  })
+  return pending
+}
+
+export interface CommitOptions {
+  actor?: string
+  summary?: string
+  /**
+   * Optimistic concurrency: the `_revision` the caller last saw. If the
+   * stored document has moved on, the commit fails with a `CONFLICT` error.
+   */
+  expectedRevision?: number
+}
+
+/**
+ * Commit directly, bypassing the review queue (human editor, revision
+ * restore). A draft of this document (pending, source `draft`) is folded in:
+ * committing it is how a draft gets published.
+ */
+export async function commitDocument(
+  collectionName: string,
+  id: string,
+  doc: Record<string, unknown>,
+  options?: CommitOptions,
+): Promise<Doc> {
+  const collection = requireCollection(collectionName)
+  const storage = await getStorage()
+  const existingRow = await storage.getDocument(collectionName, id)
+  const existing = existingRow?.doc ?? null
+  if (!existing) await assertSingletonSlot(storage, collection, id)
+  assertExpectedRevision(existing, options?.expectedRevision)
+
   const merged = {
     ...emptyDoc(collection),
     ...(existing
@@ -1613,78 +1355,91 @@ export function commitDocument(
       : {}),
     ...doc,
   }
-  const parsed = stripUndefined(
-    schemaFor(collection).parse(merged) as Record<string, unknown>,
-  )
-
-  const now = new Date().toISOString()
-  const nextRev = getNextRevisionNumber(db, collectionName, id)
   const actor = options?.actor ?? 'human'
   const operation: 'create' | 'update' = existing ? 'update' : 'create'
-  let committed: Doc = {
-    ...parsed,
-    _revision: nextRev,
-    _updatedAt: now,
-  }
-  const hookRes = collection.hooks?.beforeChange?.({
-    doc: committed,
+  const parsed = validate(
+    collection,
+    await runBeforeValidate(collection, merged, id, operation, actor),
+  )
+  await checkFieldRules(storage, collection, id, parsed)
+  let next: Doc = parsed
+  const hooked = await collection.hooks?.beforeChange?.({
+    doc: next,
     id,
     operation,
     actor,
   })
-  if (hookRes && typeof hookRes === 'object') {
-    committed = {
-      ...committed,
-      ...hookRes,
-      _revision: nextRev,
-      _updatedAt: now,
-    }
-  }
-  const serialized = JSON.stringify(committed)
+  if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
 
-  db.exec('BEGIN TRANSACTION')
-  try {
-    upsertDocumentRow(db, collectionName, id, committed, now)
-    db.prepare(
-      `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      randomUUID(),
-      collectionName,
-      id,
-      nextRev,
-      serialized,
+  const now = new Date().toISOString()
+  const committed = await storage.transaction(async (tx) => {
+    if (options?.expectedRevision !== undefined) {
+      const current = await tx.getDocument(collectionName, id)
+      assertExpectedRevision(current?.doc ?? null, options.expectedRevision)
+    }
+    const revision = (await tx.maxRevision(collectionName, id)) + 1
+    const final: Doc = { ...next, _revision: revision, _updatedAt: now }
+    await writeDocument(tx, collectionName, id, final, now)
+    const draft = await tx.getPendingFor(collectionName, id)
+    if (draft?.source === 'draft') await tx.deletePending(draft.id)
+    await recordRevision(tx, {
+      collection: collectionName,
+      docId: id,
+      revision,
+      doc: final,
       actor,
-      options?.summary ?? (existing ? 'Edited document' : 'Created document'),
-      now,
-    )
-    db.exec('COMMIT')
-  } catch (err) {
-    db.exec('ROLLBACK')
-    throw err
-  }
-  collection.hooks?.afterChange?.({
+      summary:
+        options?.summary ?? (existing ? 'Edited document' : 'Created document'),
+      at: now,
+    })
+    return final
+  })
+  await collection.hooks?.afterChange?.({
     doc: committed,
     id,
     operation,
     actor,
   })
+  emitCommit(collectionName, id, actor, existing, committed)
   return committed
 }
 
+function assertExpectedRevision(
+  current: Doc | null,
+  expected: number | undefined,
+): void {
+  if (expected === undefined) return
+  const actual = typeof current?._revision === 'number' ? current._revision : 0
+  if (actual !== expected) {
+    throw new CmsError(
+      `This document was changed by someone else (now at revision ${actual}, you edited revision ${expected}). Reload to see the latest version.`,
+      'CONFLICT',
+      { expectedRevision: expected, actualRevision: actual },
+    )
+  }
+}
+
+export interface DeleteOptions {
+  actor?: string
+  stage?: boolean
+  instruction?: string
+  /** Delete even when other documents still reference this one. */
+  force?: boolean
+}
+
 /**
- * Delete a document. When `options.stage` is true, stages a `'delete'` entry in
- * the review queue; otherwise deletes immediately and records a revision + audit entry.
+ * Delete a document. With `stage: true` a `'delete'` change goes to the
+ * review queue; otherwise it is deleted now with a revision + audit entry.
+ * Refuses (CONFLICT) while other documents reference it unless `force`.
  */
-export function deleteDocument(
+export async function deleteDocument(
   collectionName: string,
   id: string,
-  options?: { actor?: string; stage?: boolean; instruction?: string },
-): boolean | Pending {
-  const collection = collections()[collectionName]
-  if (!collection) throw new CmsError(`Unknown collection: ${collectionName}`)
-
-  const existing = readDocument(collectionName, id)
+  options?: DeleteOptions,
+): Promise<boolean | Pending> {
+  const collection = requireCollection(collectionName)
   if (options?.stage) {
+    const existing = await readDocument(collectionName, id)
     return stageWrite({
       collection: collectionName,
       docId: id,
@@ -1694,79 +1449,114 @@ export function deleteDocument(
       instruction: options.instruction ?? 'Delete document',
     })
   }
-
-  const db = openDb()
-  const pendingRow = db
-    .prepare(
-      `SELECT id, after_doc FROM pending WHERE collection = ? AND doc_id = ? LIMIT 1`,
-    )
-    .get(collectionName, id) as { id: string; after_doc: string } | undefined
-  if (!existing && !pendingRow) {
-    return false
+  const storage = await getStorage()
+  const existingRow = await storage.getDocument(collectionName, id)
+  const pendingRow = await storage.getPendingFor(collectionName, id)
+  if (!existingRow && !pendingRow) return false
+  if (existingRow && !options?.force) {
+    const refs = await findReferences(collectionName, id)
+    if (refs.length > 0) {
+      throw new CmsError(
+        `Cannot delete ${collectionName}/${id}: referenced by ${refs
+          .slice(0, 5)
+          .map((r) => `${r.collection}/${r.id}`)
+          .join(
+            ', ',
+          )}${refs.length > 5 ? ` and ${refs.length - 5} more` : ''}.`,
+        'CONFLICT',
+        { references: refs },
+      )
+    }
   }
 
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
-  const nextRev = getNextRevisionNumber(db, collectionName, id)
-  const snapshotDoc: Doc = {
-    ...(existing ??
-      (pendingRow ? (JSON.parse(pendingRow.after_doc) as Doc) : {})),
-    _deleted: true,
-    _revision: nextRev,
-    _updatedAt: now,
-  }
-  const serialized = JSON.stringify(snapshotDoc)
-
-  db.exec('BEGIN TRANSACTION')
-  try {
-    collection.hooks?.beforeDelete?.({ id, actor })
-    db.prepare(`DELETE FROM documents WHERE collection = ? AND id = ?`).run(
-      collectionName,
-      id,
-    )
-    db.prepare(`DELETE FROM pending WHERE collection = ? AND doc_id = ?`).run(
-      collectionName,
-      id,
-    )
-    db.prepare(
-      `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      randomUUID(),
-      collectionName,
-      id,
-      nextRev,
-      serialized,
+  await collection.hooks?.beforeDelete?.({ id, actor })
+  await storage.transaction(async (tx) => {
+    const revision = (await tx.maxRevision(collectionName, id)) + 1
+    await tx.deleteDocument(collectionName, id)
+    await tx.deletePendingFor(collectionName, id)
+    await recordRevision(tx, {
+      collection: collectionName,
+      docId: id,
+      revision,
+      doc: {
+        ...(existingRow?.doc ?? pendingRow?.after ?? {}),
+        _deleted: true,
+        _revision: revision,
+        _updatedAt: now,
+      },
       actor,
-      options?.instruction ?? 'Deleted document',
-      now,
-    )
-    db.prepare(
-      `INSERT INTO audit (id, collection, doc_id, type, actor, decision, at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(randomUUID(), collectionName, id, 'delete', actor, 'approved', now)
-    db.exec('COMMIT')
-  } catch (err) {
-    db.exec('ROLLBACK')
-    throw err
-  }
+      summary: options?.instruction ?? 'Deleted document',
+      at: now,
+    })
+    await recordAudit(tx, {
+      collection: collectionName,
+      docId: id,
+      type: 'delete',
+      actor,
+      decision: 'approved',
+      at: now,
+    })
+  })
+  await collection.hooks?.afterDelete?.({ id, actor })
+  lifecycle.emit('delete', { collection: collectionName, id, actor })
   return true
 }
 
-/**
- * Unpublish a document (`published: false`, clearing any `publishAt` schedule).
- * When `options.stage` is true, stages the update in the review queue; otherwise commits immediately.
- */
-export function unpublishDocument(
+export interface DocumentReference {
+  collection: string
+  id: string
+  title: string
+  field: string
+}
+
+/** Documents whose `relation` fields point at `collection/id`. */
+export async function findReferences(
+  collectionName: string,
+  id: string,
+): Promise<Array<DocumentReference>> {
+  const storage = await getStorage()
+  const out: Array<DocumentReference> = []
+  for (const source of Object.values(collections())) {
+    for (const field of source.fields) {
+      if (field.type !== 'relation' || field.collection !== collectionName) {
+        continue
+      }
+      const { items } = await storage.queryDocuments({
+        collections: [source.name],
+        where: [{ field: field.name, value: id }],
+      })
+      for (const row of items) {
+        if (source.name === collectionName && row.id === id) continue
+        out.push({
+          collection: source.name,
+          id: row.id,
+          title: row.title,
+          field: field.name,
+        })
+      }
+    }
+  }
+  return out
+}
+
+/** Unpublish (`published: false`, schedule cleared), staged or immediate. */
+export async function unpublishDocument(
   collectionName: string,
   id: string,
   options?: { actor?: string; stage?: boolean; instruction?: string },
-): Doc | Pending {
+): Promise<Doc | Pending> {
   const existing =
-    readDocument(collectionName, id) ??
-    readDocumentWithPending(collectionName, id).doc
+    (await readDocument(collectionName, id)) ??
+    (await readDocumentWithPending(collectionName, id)).doc
   if (!existing) {
-    throw new CmsError(`No ${collectionName} document with id "${id}".`)
+    throw new CmsError(
+      `No ${collectionName} document with id "${id}".`,
+      'NOT_FOUND',
+    )
   }
-  const nextDoc: Record<string, unknown> = {
+  const next: Record<string, unknown> = {
     ...existing,
     published: false,
     publishAt: undefined,
@@ -1777,93 +1567,47 @@ export function unpublishDocument(
       collection: collectionName,
       docId: id,
       type: 'update',
-      doc: nextDoc,
+      doc: next,
       actor: options.actor ?? 'agent',
       instruction,
     })
   }
-  return commitDocument(collectionName, id, nextDoc, {
+  return commitDocument(collectionName, id, next, {
     actor: options?.actor ?? 'human',
     summary: instruction,
   })
 }
 
-export function listAudit(): Array<AuditEntry> {
-  const db = openDb()
-  const rows = db
-    .prepare(
-      `SELECT id, collection, doc_id, type, actor, decision, at
-       FROM audit ORDER BY at DESC, rowid DESC LIMIT 50`,
-    )
-    .all() as Array<{
-    id: string
-    collection: string
-    doc_id: string
-    type: WriteType
-    actor: string
-    decision: 'approved' | 'rejected'
-    at: string
-  }>
-  return rows.map((r) => ({
-    id: r.id,
-    collection: r.collection,
-    docId: r.doc_id,
-    type: r.type,
-    actor: r.actor,
-    decision: r.decision,
-    at: r.at,
-  }))
+export async function listAudit(options?: {
+  limit?: number
+  offset?: number
+}): Promise<Array<AuditEntry>> {
+  const storage = await getStorage()
+  return storage.listAudit({
+    limit: options?.limit ?? 50,
+    offset: options?.offset,
+  })
 }
 
-// --- Revisions, Scheduling & Localization ----------------------------------
+// --- Revisions, scheduling & localization ------------------------------------
 
-/** Return the revision history for a document, newest revision first. */
-export function listRevisions(
+/** Revision history, newest first. */
+export async function listRevisions(
   collectionName: string,
   docId: string,
-): Array<Revision> {
-  const db = openDb()
-  const rows = db
-    .prepare(
-      `SELECT id, collection, doc_id, revision, doc, actor, summary, created_at
-       FROM revisions
-       WHERE collection = ? AND doc_id = ?
-       ORDER BY revision DESC`,
-    )
-    .all(collectionName, docId) as Array<{
-    id: string
-    collection: string
-    doc_id: string
-    revision: number
-    doc: string
-    actor: string
-    summary: string | null
-    created_at: string
-  }>
-  return rows.map((r) => ({
-    id: r.id,
-    collection: r.collection,
-    docId: r.doc_id,
-    revision: r.revision,
-    doc: JSON.parse(r.doc) as Doc,
-    actor: r.actor,
-    summary: r.summary ?? undefined,
-    createdAt: r.created_at,
-  }))
+): Promise<Array<Revision>> {
+  const storage = await getStorage()
+  return storage.listRevisions(collectionName, docId)
 }
 
-/**
- * Restore a previous revision of a document by revision ID or revision number.
- * When `options.stage` is true (e.g. called by an agent), stages the restore
- * in the review queue; otherwise commits immediately as a new revision.
- */
-export function restoreRevision(
+/** Restore a revision (by id or number), staged or as a new revision. */
+export async function restoreRevision(
   collectionName: string,
   docId: string,
   revisionIdOrNumber: string | number,
   options?: { actor?: string; stage?: boolean },
-): Doc | Pending {
-  const revisions = listRevisions(collectionName, docId)
+): Promise<Doc | Pending> {
+  const revisions = await listRevisions(collectionName, docId)
   const numeric =
     typeof revisionIdOrNumber === 'number'
       ? revisionIdOrNumber
@@ -1878,160 +1622,122 @@ export function restoreRevision(
   if (!target) {
     throw new CmsError(
       `No revision "${String(revisionIdOrNumber)}" found for ${collectionName}/${docId}.`,
+      'NOT_FOUND',
     )
   }
-
+  const { _deleted: _d, _revision: _r, _updatedAt: _u, ...doc } = target.doc
   const summary = `Restored from revision #${target.revision}`
   if (options?.stage) {
     return stageWrite({
       collection: collectionName,
       docId,
       type: 'update',
-      doc: target.doc,
+      doc,
       actor: options.actor ?? 'agent',
       instruction: summary,
     })
   }
-  return commitDocument(collectionName, docId, target.doc, {
+  return commitDocument(collectionName, docId, doc, {
     actor: options?.actor ?? 'human',
     summary,
   })
 }
 
-/**
- * Schedule a document to publish at an ISO datetime (`publishAt`), or clear
- * the schedule by passing `null` / `""`.
- */
-export function scheduleDocument(
+/** Set (or clear with `null`/`""`) a document's `publishAt` schedule. */
+export async function scheduleDocument(
   collectionName: string,
   docId: string,
   publishAt: string | null,
   options?: { actor?: string; stage?: boolean },
-): Doc | Pending {
-  const existing = readDocument(collectionName, docId)
+): Promise<Doc | Pending> {
+  const existing = await readDocument(collectionName, docId)
   if (!existing) {
-    throw new CmsError(`No ${collectionName} document with id "${docId}".`)
+    throw new CmsError(
+      `No ${collectionName} document with id "${docId}".`,
+      'NOT_FOUND',
+    )
   }
-  const cleanPublishAt =
-    publishAt && publishAt.trim() !== '' ? publishAt.trim() : ''
-  const now = new Date().toISOString()
-  const isFuture = cleanPublishAt !== '' && cleanPublishAt > now
-  const nextDoc: Record<string, unknown> = {
+  const clean = publishAt && publishAt.trim() !== '' ? publishAt.trim() : ''
+  if (clean && Number.isNaN(Date.parse(clean))) {
+    throw new CmsError(`Invalid publishAt datetime: "${clean}"`, 'BAD_REQUEST')
+  }
+  const isFuture = clean !== '' && clean > new Date().toISOString()
+  const next: Record<string, unknown> = {
     ...existing,
-    publishAt: cleanPublishAt || undefined,
+    publishAt: clean || undefined,
     ...(isFuture ? { published: false } : {}),
   }
-
-  const instruction = cleanPublishAt
-    ? `Schedule publish for ${cleanPublishAt}`
+  const instruction = clean
+    ? `Schedule publish for ${clean}`
     : 'Clear publish schedule'
-
   if (options?.stage) {
     return stageWrite({
       collection: collectionName,
       docId,
       type: 'update',
-      doc: nextDoc,
+      doc: next,
       actor: options.actor ?? 'agent',
       instruction,
     })
   }
-  return commitDocument(collectionName, docId, nextDoc, {
+  return commitDocument(collectionName, docId, next, {
     actor: options?.actor ?? 'human',
     summary: instruction,
   })
 }
 
-/**
- * List all locale variants linked to a document (including its canonical source
- * and any sibling translations).
- */
-export function listTranslations(
+/** All locale variants linked to a document (canonical source + translations). */
+export async function listTranslations(
   collectionName: string,
   docId: string,
-): Array<TranslationSummary> {
-  const collection = collections()[collectionName]
-  if (!collection) throw new CmsError(`Unknown collection: ${collectionName}`)
-  const db = openDb()
-  const current = readDocument(collectionName, docId)
+): Promise<Array<TranslationSummary>> {
+  const collection = requireCollection(collectionName)
+  const storage = await getStorage()
+  const current = await readDocument(collectionName, docId)
   if (!current) return []
-
   const canonicalId =
     typeof current.translationOf === 'string' && current.translationOf
       ? current.translationOf
       : docId
-  const canonicalDoc = readDocument(collectionName, canonicalId)
+  const canonical = await readDocument(collectionName, canonicalId)
 
-  const summarize = (
+  const summarizeVariant = (
     id: string,
     doc: Doc,
     isCanonical: boolean,
     localeFallback: string,
-  ): TranslationSummary => {
-    const loc =
+  ): TranslationSummary => ({
+    locale:
       typeof doc.locale === 'string' && doc.locale
         ? doc.locale
-        : localeFallback
-    return {
-      locale: loc,
-      id,
-      title: String(doc[collection.titleField] ?? id),
-      published: Boolean(doc.published),
-      isCanonical,
-    }
-  }
+        : localeFallback,
+    id,
+    title: String(doc[collection.titleField] ?? id),
+    published: Boolean(doc.published),
+    isCanonical,
+  })
 
   const out = new Map<string, TranslationSummary>()
-  if (canonicalDoc) {
-    out.set(
-      canonicalId,
-      summarize(canonicalId, canonicalDoc, true, 'en'),
-    )
+  if (canonical) {
+    out.set(canonicalId, summarizeVariant(canonicalId, canonical, true, 'en'))
   }
-
-  // Translations pointing at the canonical doc via `translationOf`…
-  const linkedRows = db
-    .prepare(
-      `SELECT id, doc FROM documents
-       WHERE collection = ?
-         AND json_extract(doc, '$.translationOf') = ?`,
-    )
-    .all(collectionName, canonicalId) as Array<{ id: string; doc: string }>
-
-  // …plus ids listed in the canonical doc's `translations` map.
-  const mappedIds: Array<string> =
-    canonicalDoc?.translations &&
-    typeof canonicalDoc.translations === 'object' &&
-    !Array.isArray(canonicalDoc.translations)
-      ? Object.values(
-          canonicalDoc.translations as Record<string, unknown>,
-        ).filter((v): v is string => typeof v === 'string')
+  const linked = await storage.queryDocuments({
+    collections: [collectionName],
+    where: [{ field: 'translationOf', value: canonicalId }],
+  })
+  const mappedIds =
+    canonical?.translations &&
+    typeof canonical.translations === 'object' &&
+    !Array.isArray(canonical.translations)
+      ? Object.values(canonical.translations as Record<string, unknown>).filter(
+          (v): v is string => typeof v === 'string',
+        )
       : []
-  const mappedRows =
-    mappedIds.length > 0
-      ? (db
-          .prepare(
-            `SELECT id, doc FROM documents
-             WHERE collection = ? AND id IN (${mappedIds.map(() => '?').join(',')})`,
-          )
-          .all(collectionName, ...mappedIds) as Array<{
-          id: string
-          doc: string
-        }>)
-      : []
-
-  const seen = new Set<string>()
-  for (const row of [...linkedRows, ...mappedRows]) {
-    if (row.id === canonicalId || seen.has(row.id)) continue
-    seen.add(row.id)
-    const doc = applyAfterReadHook(
-      collectionName,
-      row.id,
-      JSON.parse(row.doc) as Doc,
-    )
-    // Historical quirk preserved: untranslated docs fall back to their id.
-    out.set(row.id, summarize(row.id, doc, false, row.id))
+  const mapped = await storage.getDocuments(collectionName, mappedIds)
+  for (const row of [...linked.items, ...mapped]) {
+    if (row.id === canonicalId || out.has(row.id)) continue
+    const doc = await applyAfterRead(collectionName, row.id, row.doc)
+    out.set(row.id, summarizeVariant(row.id, doc, false, row.id))
   }
-
   return Array.from(out.values())
 }

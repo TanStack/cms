@@ -9,26 +9,30 @@
  *   title            → title         (text)
  *   description      → description   (textarea)
  *   (file path)      → slug          (text, e.g. /start/installation)
- *   sidebar.label    → sidebarLabel  (text — preserved, not used for nav)
- *   sidebar.order    → sidebarOrder  (number — same)
+ *   sidebar.label    → sidebarLabel  (text — the docs sidebar label)
+ *   sidebar.order    → sidebarOrder  (number — the docs sidebar order)
  *   draft: true      → published:false
  *   body (Markdown)  → blocks: [{ _type:'richText', markdown }]
+ *   (old URL)        → redirect doc  (/start/installation/ → /p/start-installation)
+ *
+ * The `docs` theme variant builds the sidebar from slug groups +
+ * `sidebarOrder`/`sidebarLabel`, so the Starlight nav survives the move.
  *
  * The data half (every docs file, frontmatter + body, MDX flattened) is
  * generated into ./seed-data.ts by scripts/migrate-starlight.mjs.
  */
-import { defineCms } from '@tanstack/cms-core'
+import { defineCms, redirectsCollection } from '@tanstack/cms-core'
 import type { BlockType, Collection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // A docs body is Markdown, so the palette needs only the `richText` block (the
-// core renderer already handles it). Add more block types (+ a renderer case)
-// only if you decompose bodies into something richer than one Markdown blob.
+// UI renderer already handles it). Add more block types (+ a renderer) only
+// if you decompose bodies into something richer than one Markdown blob.
 const blockTypes: Array<BlockType> = [
   {
     type: 'richText',
     label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
+    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
   },
 ]
 
@@ -38,21 +42,55 @@ const collections: Record<string, Collection> = {
     name: 'page',
     label: 'Docs',
     titleField: 'title',
+    path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
+    admin: {
+      columns: ['slug', 'sidebarOrder', 'published'],
+      defaultSort: { field: 'slug' },
+    },
     fields: [
-      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'title', label: 'Title', type: 'text', required: true },
       { name: 'description', label: 'Description', type: 'textarea' },
-      { name: 'slug', label: 'Slug', type: 'text' },
+      {
+        name: 'slug',
+        label: 'Slug',
+        type: 'text',
+        required: true,
+        unique: true,
+        description: 'Docs path, e.g. /start/installation',
+      },
       { name: 'sidebarLabel', label: 'Sidebar label', type: 'text' },
       { name: 'sidebarOrder', label: 'Sidebar order', type: 'number' },
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
   },
+  // Starlight URLs (/start/installation/) → /p/<id>, so existing links,
+  // bookmarks, and the cross-page links inside the Markdown keep working.
+  redirect: redirectsCollection(),
+}
+
+/**
+ * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled
+ * by its API key. Loaded with `import()` on the server only, so the provider
+ * SDKs stay out of the browser bundle. Swap in any `@tanstack/ai` adapter.
+ */
+const ai = {
+  textAdapter: async () => {
+    if (!process.env.ANTHROPIC_API_KEY) return null
+    const { anthropicText } = await import('@tanstack/ai-anthropic')
+    return anthropicText('claude-sonnet-4-6')
+  },
+  imageAdapter: async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) return null
+    const { geminiImage } = await import('@tanstack/ai-gemini')
+    return geminiImage('gemini-3.1-flash-image')
+  },
 }
 
 export const cms = defineCms({
   collections,
   blockTypes,
+  ai,
   seed: { documents: seedDocuments },
   // Skin the public site like the Astro Starlight docs it was migrated from:
   // sidebar nav tree + article, Starlight's blue accent and system font.

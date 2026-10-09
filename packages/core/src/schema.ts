@@ -18,6 +18,7 @@
  */
 import { z } from 'zod'
 import { getCmsConfig } from './config'
+import type { CollectionAccess, FieldAccess } from './lib/access'
 
 export type FieldType =
   | 'text'
@@ -33,6 +34,13 @@ export type FieldType =
   | 'date'
   | 'datetime'
   | 'json'
+  | 'slug'
+  | 'email'
+  | 'url'
+  | 'color'
+  | 'richtext'
+  | 'group'
+  | 'array'
 
 export type FieldOption = string | { value: string; label: string }
 
@@ -65,7 +73,53 @@ export interface Field {
   defaultValue?: JsonValue
   /** Optional description appended to the schema description for forms and AI tools. */
   description?: string
+  /** Sub-fields for `group` (one nested object) and `array` (a list of nested objects) fields. */
+  fields?: Array<Field>
+  /** Restrict who can see / change this field in the admin and API. */
+  access?: FieldAccess
+  /** `slug` fields: the field to generate from when empty (default: the collection's `titleField`). */
+  from?: string
+  /** Lower bound: the value for `number`, the length for text, the item count for lists. */
+  min?: number
+  /** Upper bound, with the same meaning as `min`. */
+  max?: number
+  /** Reject a value that another document in the collection already has. */
+  unique?: boolean
+  /** Create a database index on this top-level field for fast filtering and sorting. */
+  index?: boolean
+  /**
+   * Extra validation, run on the server before every save: any Standard
+   * Schema (zod, valibot, arktype…), or a function returning an error message
+   * (or nothing when the value is fine).
+   */
+  validate?: FieldValidator
 }
+
+type MaybePromise<T> = T | Promise<T>
+
+/** The subset of the Standard Schema v1 interface the engine uses. */
+export interface StandardSchemaV1Like {
+  readonly '~standard': {
+    readonly version: 1
+    readonly vendor: string
+    readonly validate: (value: unknown) => MaybePromise<
+      | { readonly value: unknown; readonly issues?: undefined }
+      | {
+          readonly issues: ReadonlyArray<{
+            readonly message: string
+            readonly path?: ReadonlyArray<PropertyKey | { key: PropertyKey }>
+          }>
+        }
+    >
+  }
+}
+
+export type FieldValidatorFn = (
+  value: JsonValue | undefined,
+  ctx: { doc: Doc; id: string; collection: string },
+) => MaybePromise<string | true | null | undefined | void>
+
+export type FieldValidator = StandardSchemaV1Like | FieldValidatorFn
 
 export type Block = { _type: string } & { [key: string]: JsonValue }
 
@@ -82,21 +136,33 @@ export interface BlockType {
   }) => unknown
 }
 
+/**
+ * Collection lifecycle hooks. Every hook may be async; the engine awaits it.
+ * Throwing from a `before*` hook aborts the write.
+ */
 export interface CollectionHooks {
+  /** Before field validation; may return a transformed doc. */
+  beforeValidate?: (args: {
+    doc: Doc
+    id: string
+    operation: 'create' | 'update'
+    actor: string
+  }) => MaybePromise<Doc | void>
   beforeChange?: (args: {
     doc: Doc
     id: string
     operation: 'create' | 'update'
     actor: string
-  }) => Doc | void
+  }) => MaybePromise<Doc | void>
   afterChange?: (args: {
     doc: Doc
     id: string
     operation: 'create' | 'update'
     actor: string
-  }) => void
-  afterRead?: (args: { doc: Doc; id: string }) => Doc | void
-  beforeDelete?: (args: { id: string; actor: string }) => void
+  }) => MaybePromise<void>
+  afterRead?: (args: { doc: Doc; id: string }) => MaybePromise<Doc | void>
+  beforeDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
+  afterDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
 }
 
 export interface Collection {
@@ -114,13 +180,34 @@ export interface Collection {
   isSingleton?: boolean
   /** Optional lifecycle hooks triggered on document operations. */
   hooks?: CollectionHooks
+  /** Narrow read / write / publish / delete for this collection by role. */
+  access?: CollectionAccess
+  /**
+   * Public URL path of a document (e.g. `(doc, id) => \`/post/${id}\``), or
+   * null when it has no page. Used by the sitemap; collections without it
+   * are left out.
+   */
+  path?: (doc: Doc, id: string) => string | null
+  /** Admin list-view defaults. */
+  admin?: CollectionAdmin
   fields: Array<Field>
+}
+
+export interface CollectionAdmin {
+  /**
+   * Field names shown as extra columns in the admin list (after the title).
+   * Editors can toggle columns; this is the default set.
+   */
+  columns?: Array<string>
+  /** Initial list sort. Defaults to most recently updated first. */
+  defaultSort?: { field: string; dir?: 'asc' | 'desc' }
 }
 
 export interface SystemMetadata {
   published?: boolean
   slug?: string
   publishAt?: string
+  unpublishAt?: string
   locale?: string
   translationOf?: string
   translations?: Record<string, string>
@@ -134,35 +221,49 @@ type InferSelectOption<TOpt> = TOpt extends string
     ? V
     : string
 
+type InferFields<TFields> =
+  TFields extends ReadonlyArray<Field>
+    ? { [F in TFields[number] as F['name']]: InferFieldValue<F> }
+    : Record<string, JsonValue>
+
 export type InferFieldValue<TField extends Field> = TField['type'] extends
   | 'text'
   | 'textarea'
   | 'markdown'
+  | 'richtext'
+  | 'slug'
+  | 'email'
+  | 'url'
+  | 'color'
   | 'image'
   | 'date'
   | 'datetime'
   ? string
-  : TField['type'] extends 'select'
-    ? TField['options'] extends ReadonlyArray<infer TOpt>
-      ? [InferSelectOption<TOpt>] extends [never]
-        ? string
-        : InferSelectOption<TOpt>
-      : string
-    : TField['type'] extends 'number'
-      ? number
-      : TField['type'] extends 'boolean'
-        ? boolean
-        : TField['type'] extends 'multiselect'
-          ? Array<string>
-          : TField['type'] extends 'relation'
-            ? TField['many'] extends true
+  : TField['type'] extends 'group'
+    ? InferFields<TField['fields']>
+    : TField['type'] extends 'array'
+      ? Array<InferFields<TField['fields']>>
+      : TField['type'] extends 'select'
+        ? TField['options'] extends ReadonlyArray<infer TOpt>
+          ? [InferSelectOption<TOpt>] extends [never]
+            ? string
+            : InferSelectOption<TOpt>
+          : string
+        : TField['type'] extends 'number'
+          ? number
+          : TField['type'] extends 'boolean'
+            ? boolean
+            : TField['type'] extends 'multiselect'
               ? Array<string>
-              : string
-            : TField['type'] extends 'blocks'
-              ? Array<Block>
-              : TField['type'] extends 'json'
-                ? JsonValue
-                : JsonValue
+              : TField['type'] extends 'relation'
+                ? TField['many'] extends true
+                  ? Array<string>
+                  : string
+                : TField['type'] extends 'blocks'
+                  ? Array<Block>
+                  : TField['type'] extends 'json'
+                    ? JsonValue
+                    : JsonValue
 
 export type InferDoc<TCollection extends Collection> = {
   [F in TCollection['fields'][number] as F['name']]: InferFieldValue<F>
@@ -247,19 +348,154 @@ function describeField(base: string, field: Field): string {
   return field.description ? `${base} — ${field.description}` : base
 }
 
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function isUrl(v: string): boolean {
+  if (v.startsWith('/')) return !v.startsWith('//')
+  try {
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(new URL(v).protocol)
+  } catch {
+    return false
+  }
+}
+
+const FORMATS: Partial<
+  Record<
+    FieldType,
+    { check: (v: string) => boolean; message: string; hint: string }
+  >
+> = {
+  slug: {
+    check: (v) => SLUG_RE.test(v),
+    message: 'Use lowercase letters, numbers, and single hyphens',
+    hint: 'lowercase-kebab-case',
+  },
+  email: {
+    check: (v) => EMAIL_RE.test(v),
+    message: 'Enter a valid email address',
+    hint: 'email address',
+  },
+  url: {
+    check: isUrl,
+    message: 'Enter an http(s) URL or a path starting with /',
+    hint: 'URL or /path',
+  },
+  color: {
+    check: (v) => COLOR_RE.test(v),
+    message: 'Enter a hex color like #1d4ed8',
+    hint: 'hex color',
+  },
+}
+
+/** Lowercase kebab-case for URLs: `"Héllo, World!"` → `"hello-world"`. */
+export function slugify(input: string): string {
+  return input
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 96)
+    .replace(/-+$/, '')
+}
+
+/**
+ * A string schema enforcing `required` (non-empty), `min`/`max` length, and an
+ * optional format. Empty optional values are always accepted.
+ */
+function stringRules(
+  field: Field,
+  format?: { check: (v: string) => boolean; message: string },
+) {
+  return z.string().superRefine((v, ctx) => {
+    if (v === '') {
+      if (field.required === true) {
+        ctx.addIssue({ code: 'custom', message: `${field.label} is required` })
+      }
+      return
+    }
+    const len = [...v].length
+    if (field.min !== undefined && len < field.min) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Must be at least ${field.min} characters`,
+      })
+    }
+    if (field.max !== undefined && len > field.max) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Must be at most ${field.max} characters`,
+      })
+    }
+    if (format && !format.check(v)) {
+      ctx.addIssue({ code: 'custom', message: format.message })
+    }
+  })
+}
+
+function countRules<T extends z.ZodArray<z.ZodTypeAny>>(
+  field: Field,
+  schema: T,
+): T {
+  let out = schema
+  if (field.min !== undefined) out = out.min(field.min) as T
+  if (field.max !== undefined) out = out.max(field.max) as T
+  return out
+}
+
+function fieldsShape(fields: ReadonlyArray<Field>) {
+  const shape: Record<string, z.ZodTypeAny> = {}
+  for (const f of fields) shape[f.name] = fieldZod(f)
+  return shape
+}
+
 function fieldZod(field: Field): z.ZodTypeAny {
   const isOptionalScalar =
     field.required === false || field.defaultValue !== undefined
 
   switch (field.type) {
     case 'number': {
+      let num = z.number()
+      if (field.min !== undefined) num = num.min(field.min)
+      if (field.max !== undefined) num = num.max(field.max)
       const schema = isOptionalScalar
-        ? z
-            .number()
-            .optional()
-            .default(Number(fieldDefault(field)))
-        : z.number()
+        ? num.optional().default(Number(fieldDefault(field)))
+        : num
       return schema.describe(describeField(field.label, field))
+    }
+    case 'slug':
+    case 'email':
+    case 'url':
+    case 'color': {
+      const format = FORMATS[field.type]
+      const base = stringRules(field, format)
+      const schema =
+        field.required === true
+          ? base
+          : base.optional().default(String(fieldDefault(field)))
+      return schema.describe(
+        describeField(`${field.label} (${format?.hint ?? field.type})`, field),
+      )
+    }
+    case 'group': {
+      const obj = z.object(fieldsShape(field.fields ?? []))
+      const schema =
+        field.required === true
+          ? obj
+          : obj.optional().default(fieldDefault(field) as never)
+      return schema.describe(describeField(field.label, field))
+    }
+    case 'array': {
+      const arr = countRules(
+        field,
+        z.array(z.object(fieldsShape(field.fields ?? []))),
+      )
+      return arr
+        .optional()
+        .default([])
+        .describe(describeField(`${field.label} (list)`, field))
     }
     case 'boolean': {
       const schema = isOptionalScalar
@@ -272,14 +508,20 @@ function fieldZod(field: Field): z.ZodTypeAny {
     }
     case 'text':
     case 'textarea':
-    case 'markdown': {
+    case 'markdown':
+    case 'richtext': {
+      const base = stringRules(field)
       const schema = isOptionalScalar
-        ? z
-            .string()
-            .optional()
-            .default(String(fieldDefault(field)))
-        : z.string()
-      return schema.describe(describeField(field.label, field))
+        ? base.optional().default(String(fieldDefault(field)))
+        : base
+      return schema.describe(
+        describeField(
+          field.type === 'richtext' || field.type === 'markdown'
+            ? `${field.label} (Markdown)`
+            : field.label,
+          field,
+        ),
+      )
     }
     case 'image': {
       const schema =
@@ -348,8 +590,7 @@ function fieldZod(field: Field): z.ZodTypeAny {
           ? z.enum(opts as [string, ...Array<string>])
           : z.string()
       const def = fieldDefault(field)
-      return z
-        .array(itemSchema)
+      return countRules(field, z.array(itemSchema))
         .optional()
         .default(Array.isArray(def) ? (def as Array<string>) : [])
         .describe(
@@ -365,8 +606,7 @@ function fieldZod(field: Field): z.ZodTypeAny {
       const target = field.collection ?? 'document'
       if (field.many) {
         const def = fieldDefault(field)
-        return z
-          .array(z.string())
+        return countRules(field, z.array(z.string()))
           .optional()
           .default(Array.isArray(def) ? (def as Array<string>) : [])
           .describe(
@@ -411,9 +651,7 @@ function fieldZod(field: Field): z.ZodTypeAny {
 }
 
 function blockZod(bt: BlockType) {
-  const shape: Record<string, z.ZodTypeAny> = { _type: z.literal(bt.type) }
-  for (const field of bt.fields) shape[field.name] = fieldZod(field)
-  return z.object(shape)
+  return z.object({ _type: z.literal(bt.type), ...fieldsShape(bt.fields) })
 }
 
 /** `z.array(discriminatedUnion)` over every block type, keyed on `_type`. */
@@ -549,6 +787,11 @@ function coerceBlockFieldValue(field: Field, rawVal: unknown): JsonValue {
     case 'text':
     case 'textarea':
     case 'markdown':
+    case 'richtext':
+    case 'slug':
+    case 'email':
+    case 'url':
+    case 'color':
     case 'image':
     case 'date':
     case 'datetime': {
@@ -561,6 +804,8 @@ function coerceBlockFieldValue(field: Field, rawVal: unknown): JsonValue {
     case 'relation':
     case 'blocks':
     case 'json':
+    case 'group':
+    case 'array':
       return rawVal as JsonValue
   }
 }
@@ -591,6 +836,12 @@ const systemMetadataShape: Record<string, z.ZodTypeAny> = {
     .string()
     .optional()
     .describe('Optional ISO datetime when this document should auto-publish.'),
+  unpublishAt: z
+    .string()
+    .optional()
+    .describe(
+      'Optional ISO datetime when this document should auto-unpublish.',
+    ),
   locale: z
     .string()
     .optional()
@@ -609,11 +860,10 @@ const systemMetadataShape: Record<string, z.ZodTypeAny> = {
 
 /** The Zod schema for a collection, derived from its field list + system metadata. */
 export function schemaFor(collection: Collection) {
-  const shape: Record<string, z.ZodTypeAny> = { ...systemMetadataShape }
-  for (const field of collection.fields) {
-    shape[field.name] = fieldZod(field)
-  }
-  return z.object(shape)
+  return z.object({
+    ...systemMetadataShape,
+    ...fieldsShape(collection.fields),
+  })
 }
 
 /** Schema over only the scalar fields (no blocks) — for AI structured output. */
@@ -646,20 +896,58 @@ function fieldDefault(field: Field): JsonValue {
     }
     case 'json':
       return {}
+    case 'group':
+      return emptyFields(field.fields ?? [])
+    case 'array':
+      return []
     case 'date':
     case 'datetime':
     case 'image':
     case 'text':
     case 'textarea':
     case 'markdown':
+    case 'richtext':
+    case 'slug':
+    case 'email':
+    case 'url':
+    case 'color':
       return ''
   }
 }
 
-export function emptyDoc(collection: Collection): Doc {
+function emptyFields(fields: ReadonlyArray<Field>): Doc {
   const doc: Doc = {}
-  for (const field of collection.fields) doc[field.name] = fieldDefault(field)
+  for (const field of fields) doc[field.name] = fieldDefault(field)
   return doc
+}
+
+/** A new item for an `array` field, with its sub-fields defaulted. */
+export function emptyArrayItem(field: Field): Doc {
+  return emptyFields(field.fields ?? [])
+}
+
+/**
+ * Fill values derived from other fields: empty `slug` fields are generated
+ * from their `from` field (default: the collection's `titleField`).
+ */
+export function fillDerivedFields<T extends Record<string, unknown>>(
+  collection: Collection,
+  doc: T,
+): T & Record<string, unknown> {
+  let out: T & Record<string, unknown> = doc
+  for (const field of collection.fields) {
+    if (field.type !== 'slug') continue
+    const current = doc[field.name]
+    if (typeof current === 'string' && current !== '') continue
+    const source = doc[field.from ?? collection.titleField]
+    if (typeof source !== 'string' || !source.trim()) continue
+    out = { ...out, [field.name]: slugify(source) }
+  }
+  return out
+}
+
+export function emptyDoc(collection: Collection): Doc {
+  return emptyFields(collection.fields)
 }
 
 /** A new block of the given type, with its fields defaulted. */

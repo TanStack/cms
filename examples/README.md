@@ -1,58 +1,45 @@
 # Examples
 
-Each example app is a **thin consumer of `@tanstack/cms-core`**: it supplies its
-own content model (collections + block palette) via `defineCms` in a
-`cms.config.ts`, and gets the entire engine, admin UI, and route set from the
-package. See [`blog`](./blog) for the canonical, working example.
+Each example is a TanStack Start app that uses TanStack CMS: it supplies its own
+content model (collections and block palette) through `defineCms` in
+`src/cms.config.ts`, and gets the engine, admin UI, and routes from the
+`@tanstack/cms-*` packages. Start with [`blog`](./blog).
 
-## Migration pairs (planned)
+| Example                                            | Port | What it shows                                                                                        |
+| -------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------------- |
+| [`blog`](./blog)                                   | 3003 | The reference app: posts, pages, blocks, AI editing, and the Playwright E2E suite (`pnpm test:e2e`). |
+| [`blog-voting`](./blog-voting)                     | 3004 | Adding your own collection (votes), server functions, and an extra route alongside the CMS routes.   |
+| [`payload-after`](./payload-after)                 | 3011 | A Payload v3 site migrated to TanStack CMS.                                                          |
+| [`astro-starlight-after`](./astro-starlight-after) | 3013 | An Astro Starlight docs site migrated to TanStack CMS.                                               |
+| [`emdash-after`](./emdash-after)                   | 3015 | An EmDash blog migrated to TanStack CMS.                                                             |
+| [`wordpress-after`](./wordpress-after)             | 3016 | A WordPress site (WXR export) migrated to TanStack CMS.                                              |
 
-The longer goal (see [`../CONCEPT.md`](../CONCEPT.md) §6) is to make the
-migration story concrete: for each incumbent CMS, a **before** app (the original)
-and an **after** app (the same site rebuilt as a thin TanStack CMS consumer), so
-the conversion can be demonstrated and verified end to end.
+Run one with `pnpm --filter <name> dev`.
 
-| Pair                | `-before` (source)                            | `-after` (TanStack CMS)                    | Status                                                                                    |
-| ------------------- | --------------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `blog`              | —                                             | thin consumer of core                      | ✅ working                                                                                |
-| `payload-*`         | Payload v3 + SQLite (`:3010`)                 | migrated to `@tanstack/cms-core` (`:3011`) | ✅ built — see [payload-after/MIGRATION.md](./payload-after/MIGRATION.md)                 |
-| `astro-starlight-*` | a small Astro Starlight docs site (`:3012`)   | migrated to `@tanstack/cms-core` (`:3013`) | ✅ built — see [astro-starlight-after/MIGRATION.md](./astro-starlight-after/MIGRATION.md) |
-| `emdash-*`          | a real EmDash blog — Astro + SQLite (`:3014`) | migrated to `@tanstack/cms-core` (`:3015`) | ✅ built — see [emdash-after/MIGRATION.md](./emdash-after/MIGRATION.md)                   |
-| `wordpress-*`       | a WordPress WXR export (`export.wxr.xml`)     | migrated to `@tanstack/cms-core` (`:3016`) | ✅ built — see [wordpress-after/MIGRATION.md](./wordpress-after/MIGRATION.md)             |
+## Migration pairs
 
-All four migration pairs are built, each with its own Claude Code migration skill.
-They span the spectrum of source formats — from rich-text trees that need a
-converter to Markdown-on-disk that doesn't:
+Each `*-after` app sits next to the source it was migrated from, so the
+conversion is visible side by side, and each carries a `MIGRATION.md` with its
+field map and gap report. The pairs span the range of source formats, from rich
+text that needs a converter to Markdown that doesn't:
 
-- **Payload** (`payload-before` → `payload-after`) — the hard case. `payload-before`
-  is a real, runnable Payload v3 + SQLite CMS; the port converts **Lexical**
-  editor-state to Markdown over the live REST API. Skill:
-  [`.claude/skills/payload-to-tanstack-cms`](../.claude/skills/payload-to-tanstack-cms/SKILL.md).
-- **Astro Starlight** (`astro-starlight-before` → `astro-starlight-after`) — the
-  easy inverse. `astro-starlight-before` is a real Starlight docs site; because its
-  bodies are already Markdown **files on disk**, the migrator needs no server and no
-  rich-text conversion — the gap is MDX components + the sidebar/nav tree. Skill:
-  [`.claude/skills/astro-starlight-to-tanstack-cms`](../.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md).
-- **EmDash** (`emdash-before` → `emdash-after`) — both at once. `emdash-before` is a
-  real EmDash blog (Cloudflare's Astro-native CMS) scaffolded by `npm create emdash`;
-  rich text is **Portable Text** (structured JSON, like Payload's Lexical → needs a
-  converter), but the source is read **off disk** from EmDash's `seed/seed.json`
-  (its REST API needs auth, like Starlight's file-based read). Skill:
-  [`.claude/skills/emdash-to-tanstack-cms`](../.claude/skills/emdash-to-tanstack-cms/SKILL.md).
-- **WordPress** (`wordpress-before` → `wordpress-after`) — the classic. The source
-  is a **WXR export** file (read off disk) whose bodies are **HTML / Gutenberg block
-  markup**, so the hard surface is an HTML → Markdown converter that handles both
-  Gutenberg and classic-editor content, and resolves featured images via
-  `_thumbnail_id`. Skill:
-  [`.claude/skills/wordpress-to-tanstack-cms`](../.claude/skills/wordpress-to-tanstack-cms/SKILL.md).
+- **Payload** (`payload-before` on 3010 → `payload-after`): `payload-before` is
+  a runnable Payload v3 + SQLite CMS. The migration converts **Lexical** editor
+  state to Markdown over the live REST API. Skill:
+  [`payload-to-tanstack-cms`](../.claude/skills/payload-to-tanstack-cms/SKILL.md).
+- **Astro Starlight** (`astro-starlight-before` on 3012 →
+  `astro-starlight-after`): bodies are already Markdown files on disk, so the
+  migrator needs no server and no rich-text conversion; the gaps are MDX
+  components and the sidebar tree. Skill:
+  [`astro-starlight-to-tanstack-cms`](../.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md).
+- **EmDash** (`emdash-before` on 3014 → `emdash-after`): a blog scaffolded with
+  `npm create emdash`. Rich text is **Portable Text** (structured JSON that needs
+  a converter), read from EmDash's `seed/seed.json`. Skill:
+  [`emdash-to-tanstack-cms`](../.claude/skills/emdash-to-tanstack-cms/SKILL.md).
+- **WordPress** (`wordpress-before` → `wordpress-after`): the source is a
+  **WXR export** whose bodies are HTML and Gutenberg block markup; featured
+  images resolve through `_thumbnail_id`. Skill:
+  [`wordpress-to-tanstack-cms`](../.claude/skills/wordpress-to-tanstack-cms/SKILL.md).
 
-Each `*-after` app follows the `blog` shape: a `cms.config.ts` with the
-collections mapped from the source CMS, and `routesDirectory` pointed at the core
-package. The `*-before` apps hold the original source so the migration skill has a
-real repo to convert and the diff is visible side by side. Each `*-after` carries a
-`MIGRATION.md` with its conversion map and gap report. (`emdash-before` is a
-standalone npm project outside the pnpm workspace, and `wordpress-before` is a WXR
-export file rather than a runnable app — see their READMEs.)
-
-The `wordpress-*` pair is **not built yet** — that directory is a placeholder
-describing what goes in it.
+`emdash-before` is a standalone npm project outside the pnpm workspace, and
+`wordpress-before` is an export file rather than an app; see their READMEs.

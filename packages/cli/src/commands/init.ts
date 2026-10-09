@@ -1,0 +1,175 @@
+/**
+ * `tanstack-cms init` — add TanStack CMS to an existing TanStack Start app:
+ * a starter `src/cms.config.ts`, the Vite plugins, the router import, and
+ * `.gitignore` entries. Files it can't patch safely get printed instructions.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import type { Io } from '../io'
+
+export const CONFIG_TEMPLATE = `import { defineCms } from '@tanstack/cms-core'
+
+export const cms = defineCms({
+  collections: {
+    post: {
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      path: (_doc, id) => \`/post/\${id}\`,
+      admin: { columns: ['author'] },
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', max: 120 },
+        { name: 'slug', label: 'Slug', type: 'slug', required: false },
+        { name: 'author', label: 'Author', type: 'text', required: false },
+        { name: 'excerpt', label: 'Excerpt', type: 'textarea', required: false },
+        { name: 'body', label: 'Body', type: 'markdown', required: false },
+      ],
+    },
+  },
+  blockTypes: [],
+  seed: {
+    documents: {
+      post: {
+        'hello-world': {
+          title: 'Hello world',
+          slug: 'hello-world',
+          body: 'Your first post. Edit it at /content.',
+          published: true,
+        },
+      },
+    },
+  },
+})
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
+`
+
+const VITE_SNIPPET = `import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+
+export default defineConfig({
+  plugins: [
+    tanstackCms(),
+    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
+    // …
+  ],
+})`
+
+const GITIGNORE_LINES = ['.data/']
+
+export interface InitOptions {
+  dir: string
+  force?: boolean
+}
+
+export interface InitResult {
+  created: Array<string>
+  patched: Array<string>
+  manual: Array<string>
+}
+
+/** Insert the CMS plugins into a vite config that calls `tanstackStart()` plainly. */
+export function patchViteConfig(source: string): string | null {
+  if (source.includes('cmsVirtualRoutes')) return source
+  if (!/\btanstackStart\(\s*\)/.test(source)) return null
+  let out = source.replace(
+    /\btanstackStart\(\s*\)/,
+    'tanstackCms(),\n    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } })',
+  )
+  const imports =
+    "import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'\n" +
+    "import { tanstackCms } from '@tanstack/cms-ui-react/vite'\n"
+  const lastImport = [...out.matchAll(/^import .*$/gm)].pop()
+  out = lastImport
+    ? out.slice(0, lastImport.index + lastImport[0].length) +
+      '\n' +
+      imports.trimEnd() +
+      out.slice(lastImport.index + lastImport[0].length)
+    : imports + out
+  return out
+}
+
+/** Make the router module import the CMS config for its side effect. */
+export function patchRouter(source: string, importPath: string): string {
+  if (/cms\.config/.test(source)) return source
+  const line = `// Registers the content model before any loader or server function runs.\nimport '${importPath}'\n`
+  const firstImport = /^import .*$/m.exec(source)
+  if (!firstImport) return line + source
+  const end = firstImport.index + firstImport[0].length
+  return `${source.slice(0, end)}\n${line.trimEnd()}${source.slice(end)}`
+}
+
+export function init(options: InitOptions, io: Io): InitResult {
+  const dir = path.resolve(options.dir)
+  const result: InitResult = { created: [], patched: [], manual: [] }
+  const rel = (f: string) => path.relative(dir, f) || f
+
+  const srcDir = existsSync(path.join(dir, 'src')) ? 'src' : ''
+  const configFile = path.join(dir, srcDir, 'cms.config.ts')
+  if (existsSync(configFile) && !options.force) {
+    io.log(`• ${rel(configFile)} already exists (use --force to overwrite)`)
+  } else {
+    mkdirSync(path.dirname(configFile), { recursive: true })
+    writeFileSync(configFile, CONFIG_TEMPLATE)
+    result.created.push(rel(configFile))
+  }
+
+  const viteFile = ['vite.config.ts', 'vite.config.mts', 'vite.config.js']
+    .map((f) => path.join(dir, f))
+    .find((f) => existsSync(f))
+  if (viteFile) {
+    const source = readFileSync(viteFile, 'utf8')
+    const patched = patchViteConfig(source)
+    if (patched === null) {
+      result.manual.push(
+        `Add the CMS plugins to ${rel(viteFile)}:\n\n${VITE_SNIPPET}`,
+      )
+    } else if (patched !== source) {
+      writeFileSync(viteFile, patched)
+      result.patched.push(rel(viteFile))
+    }
+  } else {
+    result.manual.push(
+      `No vite.config.ts found. Add the CMS plugins:\n\n${VITE_SNIPPET}`,
+    )
+  }
+
+  const routerFile = ['router.tsx', 'router.ts']
+    .map((f) => path.join(dir, srcDir, f))
+    .find((f) => existsSync(f))
+  if (routerFile) {
+    const source = readFileSync(routerFile, 'utf8')
+    const patched = patchRouter(source, './cms.config')
+    if (patched !== source) {
+      writeFileSync(routerFile, patched)
+      result.patched.push(rel(routerFile))
+    }
+  } else {
+    result.manual.push(
+      "Import the config from your router module: `import './cms.config'`",
+    )
+  }
+
+  const gitignore = path.join(dir, '.gitignore')
+  const current = existsSync(gitignore) ? readFileSync(gitignore, 'utf8') : ''
+  const missing = GITIGNORE_LINES.filter(
+    (l) => !current.split(/\r?\n/).includes(l),
+  )
+  if (missing.length) {
+    const sep = current && !current.endsWith('\n') ? '\n' : ''
+    writeFileSync(gitignore, `${current}${sep}${missing.join('\n')}\n`)
+    result.patched.push('.gitignore')
+  }
+
+  for (const f of result.created) io.log(`✓ created ${f}`)
+  for (const f of result.patched) io.log(`✓ updated ${f}`)
+  for (const m of result.manual) io.log(`\n! ${m}`)
+  io.log(
+    '\nInstall the packages:\n\n  pnpm add @tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react\n\nThen run your dev server and open /content.',
+  )
+  return result
+}

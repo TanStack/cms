@@ -12,22 +12,56 @@
  * ```
  *
  * Routes:
- * - `GET /api/ops` — operation catalog (name, description, method).
- * - `GET|POST /api/ops/:name` — run a UI operation (query params for GET,
- *   JSON body for POST). This is the transport `@tanstack/cms-client` uses.
+ * - `GET /api/cms/v1` — operation catalog (name, description, method, access).
+ * - `GET /api/cms/v1/openapi.json` — OpenAPI 3.1 document.
+ * - `GET|POST /api/cms/v1/ops/:name` — run an operation (JSON body for POST,
+ *   `?input=<json>` for GET read ops). This is what `@tanstack/cms-client` uses.
+ *
+ * Errors are always `{ error: { code, message, details? } }` with the
+ * matching HTTP status.
  * - `GET|POST /api/cms` — the WebMCP JSON-RPC op dispatcher
  *   (`{ op, input }`), for in-browser agent tool handlers.
  * - `GET|POST|DELETE /api/mcp` — the Streamable HTTP MCP server.
  * - `GET /api/media/:name` — uploaded media bytes.
+ * - `GET /sitemap.xml`, `GET /robots.txt` — SEO files.
+ *
+ * `handleRedirect(request)` resolves the redirects collection; call it from
+ * your server's not-found path or middleware.
  *
  * The individual `handle*` functions are also exported so TanStack Start
  * route files (in `@tanstack/cms-ui-react`) can delegate to them.
  */
-import { opSchemas } from '@tanstack/cms-core'
-import { requireAdmin, runOp, verifyMcpAccess } from '@tanstack/cms-core/server'
+import { getCmsConfig, opSchemas } from '@tanstack/cms-core'
+import {
+  buildRobots,
+  buildSitemap,
+  resolveRedirect,
+  resolveSiteUrl,
+  CmsError,
+  DEFAULT_MAX_UPLOAD_BYTES,
+  isCmsError,
+  isDevAuth,
+  statusForCode,
+  mediaResponseHeaders,
+  readMedia,
+  assertTrustedOrigin,
+  rateLimit,
+  requirePermission,
+  resolveSession,
+  runOp,
+  runWithSession,
+  saveMedia,
+  snapWidth,
+  verifyMcpAccess,
+} from '@tanstack/cms-core/server'
+import type {
+  CmsErrorCode,
+  ImageFormat,
+  ImageTransform,
+} from '@tanstack/cms-core/server'
 import { cmsMcp } from './mcp'
-import { readImage } from './media'
-import { ops } from './ops'
+import { invokeOp, ops } from './ops'
+import { CMS_API_BASE, CMS_API_VERSION, buildOpenApiDocument } from './openapi'
 import type { CmsOpName } from './ops'
 
 function json(body: unknown, status = 200): Response {
@@ -37,50 +71,105 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
-function errorStatus(message: string): number {
-  if (/^unauthorized/i.test(message)) return 401
-  if (/^forbidden/i.test(message)) return 403
-  if (/not found/i.test(message)) return 404
-  return 500
+/** Every API error body: `{ error: { code, message, details? } }`. */
+function errorJson(
+  code: CmsErrorCode,
+  message: string,
+  details?: unknown,
+): Response {
+  return json(
+    new CmsError(message, code, details).toJSON(),
+    statusForCode(code),
+  )
+}
+
+const DEFAULT_MAX_JSON_BYTES = 4 * 1024 * 1024
+
+/** Parse a JSON body, refusing anything over `security.maxJsonBytes`. */
+async function readJson(request: Request): Promise<unknown> {
+  const max = getCmsConfig().security?.maxJsonBytes ?? DEFAULT_MAX_JSON_BYTES
+  const declared = Number(request.headers.get('content-length') ?? 0)
+  if (declared > max) {
+    throw new CmsError('Request body is too large.', 'PAYLOAD_TOO_LARGE')
+  }
+  const text = await request.text()
+  if (text.length > max) {
+    throw new CmsError('Request body is too large.', 'PAYLOAD_TOO_LARGE')
+  }
+  try {
+    return text ? JSON.parse(text) : {}
+  } catch {
+    throw new CmsError('Invalid JSON body.', 'BAD_REQUEST')
+  }
 }
 
 function opError(e: unknown): Response {
+  if (isCmsError(e)) {
+    const res = json(e.toJSON(), e.status)
+    const retry = (e.details as { retryAfterSeconds?: number } | undefined)
+      ?.retryAfterSeconds
+    if (e.code === 'RATE_LIMITED' && retry) {
+      res.headers.set('retry-after', String(retry))
+    }
+    return res
+  }
+  console.error('[tanstack-cms]', e)
   const message = e instanceof Error ? e.message : 'Operation failed'
-  return json({ error: message }, errorStatus(message))
+  return errorJson('INTERNAL', isDevAuth() ? message : 'Internal error')
 }
 
-/** Run a UI operation by name: `POST /api/ops/:name` (JSON body). */
+function invalidInput(error: {
+  message: string
+  issues: ReadonlyArray<unknown>
+}): Response {
+  return errorJson('BAD_REQUEST', 'Invalid input.', { issues: error.issues })
+}
+
+/**
+ * Run an operation by name: `POST /api/cms/v1/ops/:name` with a JSON body
+ * (every op), or `GET` for read ops with the input as `?input=<json>` (or
+ * flat string params).
+ */
 export async function handleOpApi(
   request: Request,
   name: string,
 ): Promise<Response> {
-  const op = (ops as Record<string, (typeof ops)[CmsOpName]>)[name]
-  if (!op) return json({ error: `Unknown operation: ${name}` }, 404)
-  // POST with a JSON body works for every operation (this is what
-  // `@tanstack/cms-client` uses). GET ops additionally accept query params.
+  const op = Object.hasOwn(ops, name)
+    ? (ops as Record<string, (typeof ops)[CmsOpName]>)[name]
+    : undefined
+  if (!op) return errorJson('NOT_FOUND', `Unknown operation: ${name}`)
   const isGetQuery = request.method === 'GET' && op.method === 'GET'
   if (request.method !== 'POST' && !isGetQuery) {
-    return json({ error: `Use POST for operation ${name}` }, 405)
+    return errorJson('METHOD_NOT_ALLOWED', `Use POST for operation ${name}`)
   }
   let raw: unknown
   try {
     if (isGetQuery) {
-      const url = new URL(request.url)
-      raw = Object.fromEntries(url.searchParams.entries())
+      const params = new URL(request.url).searchParams
+      const input = params.get('input')
+      if (input !== null) {
+        try {
+          raw = JSON.parse(input)
+        } catch {
+          throw new CmsError('Invalid JSON in `input`.', 'BAD_REQUEST')
+        }
+      } else {
+        raw = Object.fromEntries(params.entries())
+      }
     } else {
       raw = request.headers.get('content-type')?.includes('application/json')
-        ? await request.json()
+        ? await readJson(request)
         : {}
     }
-  } catch {
-    return json({ error: 'Invalid request body' }, 400)
+  } catch (e) {
+    return opError(e)
   }
   const parsed = op.input.safeParse(raw ?? {})
-  if (!parsed.success) {
-    return json({ error: parsed.error.message }, 400)
-  }
+  if (!parsed.success) return invalidInput(parsed.error)
   try {
-    const result = await op.run(parsed.data as never, { request })
+    const result = await invokeOp(name as CmsOpName, parsed.data as never, {
+      request,
+    })
     return json({ result })
   } catch (e) {
     return opError(e)
@@ -102,85 +191,222 @@ export async function handleCmsApi(request: Request): Promise<Response> {
     })
   }
   if (request.method !== 'POST') {
-    return json({ error: 'Method not allowed' }, 405)
+    return errorJson('METHOD_NOT_ALLOWED', 'Method not allowed')
   }
   let body: { op?: string; input?: unknown }
   try {
-    body = await request.json()
-  } catch {
-    return json({ error: 'Invalid JSON body' }, 400)
+    body = (await readJson(request)) as typeof body
+  } catch (e) {
+    return opError(e)
   }
   const op = opSchemas.find((o) => o.name === body.op)
-  if (!op) return json({ error: `Unknown op: ${body.op}` }, 400)
-  if (
-    op.name === 'create_document' ||
-    op.name === 'update_document' ||
-    op.name === 'delete_document' ||
-    op.name === 'unpublish_document' ||
-    op.name === 'restore_revision' ||
-    op.name === 'schedule_document'
-  ) {
-    try {
-      await requireAdmin(request)
-    } catch (e) {
-      return json(
-        { error: e instanceof Error ? e.message : 'Forbidden' },
-        403,
-      )
-    }
-  }
+  if (!op) return errorJson('BAD_REQUEST', `Unknown op: ${String(body.op)}`)
   const parsed = op.inputSchema.safeParse(body.input ?? {})
-  if (!parsed.success) {
-    return json({ error: parsed.error.message }, 400)
-  }
+  if (!parsed.success) return invalidInput(parsed.error)
   try {
-    const result = runOp(op.name, parsed.data, 'webmcp')
+    assertTrustedOrigin(request)
+    const session = await resolveSession(request)
+    await requirePermission('agent.use', session)
+    await rateLimit('mcp', request, session)
+    const result = await runWithSession(session, () =>
+      runOp(op.name, parsed.data, 'webmcp'),
+    )
     return json({ result })
   } catch (e) {
-    return json(
-      { error: e instanceof Error ? e.message : 'Operation failed' },
-      400,
-    )
+    return opError(e)
   }
 }
 
 /** MCP endpoint: `GET|POST|DELETE /api/mcp` (Streamable HTTP). */
 export async function handleMcpApi(request: Request): Promise<Response> {
-  const access = await verifyMcpAccess(request)
+  let access: Awaited<ReturnType<typeof verifyMcpAccess>>
+  try {
+    assertTrustedOrigin(request)
+    access = await verifyMcpAccess(request)
+    if (access.allowed) await rateLimit('mcp', request, access.session)
+  } catch (e) {
+    return opError(e)
+  }
   if (!access.allowed) {
-    return json(
-      { error: access.reason ?? 'Unauthorized MCP request' },
-      401,
+    return errorJson(
+      access.reason?.startsWith('Forbidden') ? 'FORBIDDEN' : 'UNAUTHORIZED',
+      access.reason ?? 'Unauthorized MCP request',
     )
   }
-  return cmsMcp.fetch(request)
+  const session = access.session
+  return session
+    ? runWithSession(session, () => cmsMcp.fetch(request))
+    : cmsMcp.fetch(request)
 }
 
-/** Serve uploaded media: `GET /api/media/:name`. */
-export function handleMediaApi(request: Request, name: string): Response {
-  void request
-  const file = readImage(name)
-  if (!file) return new Response('Not found', { status: 404 })
-  return new Response(new Uint8Array(file.bytes), {
-    headers: {
-      'Content-Type': file.mime,
-      'Cache-Control': 'public, max-age=31536000, immutable',
-    },
-  })
+const IMAGE_FORMATS = new Set<ImageFormat>(['webp', 'avif', 'png', 'jpeg'])
+
+/**
+ * Serve media: `GET /api/media/:id[?w=640&format=webp&q=80]`. Transforms
+ * need the optional `sharp` package; widths snap to `IMAGE_WIDTHS`.
+ * `format=auto` picks AVIF/WebP from the `Accept` header.
+ */
+export async function handleMediaApi(
+  request: Request,
+  name: string,
+): Promise<Response> {
+  const url = new URL(request.url)
+  const w = Number(url.searchParams.get('w') ?? url.searchParams.get('width'))
+  let format = url.searchParams.get('format') ?? undefined
+  if (format === 'auto') {
+    const accept = request.headers.get('accept') ?? ''
+    format = accept.includes('image/avif')
+      ? 'avif'
+      : accept.includes('image/webp')
+        ? 'webp'
+        : undefined
+  }
+  const q = Number(url.searchParams.get('q'))
+  const transform: ImageTransform = {
+    ...(Number.isFinite(w) && w > 0 ? { width: snapWidth(w) } : {}),
+    ...(format && IMAGE_FORMATS.has(format as ImageFormat)
+      ? { format: format as ImageFormat }
+      : {}),
+    ...(Number.isFinite(q) && q > 0 ? { quality: q } : {}),
+  }
+  let file
+  try {
+    file = await readMedia(name, transform)
+  } catch (e) {
+    return opError(e)
+  }
+  if (!file) return errorJson('NOT_FOUND', `No media: ${name}`)
+  if (file.redirect) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: file.redirect,
+        'Cache-Control': 'public, max-age=3600',
+      },
+    })
+  }
+  const etag = `"${file.record.id}${
+    file.transformed
+      ? `-${transform.width ?? 0}-${transform.format ?? ''}-${transform.quality ?? ''}`
+      : ''
+  }"`
+  const headers = mediaResponseHeaders(file, etag)
+  if (request.headers.get('if-none-match') === etag) {
+    return new Response(null, { status: 304, headers })
+  }
+  if (request.method === 'HEAD') {
+    return new Response(null, { headers })
+  }
+  return new Response(file.bytes as BodyInit, { headers })
+}
+
+/**
+ * Upload media: `POST /api/media` with `multipart/form-data` (`file`, plus
+ * optional `alt`) or a raw image body. Returns `{ result: MediaItem }`.
+ */
+export async function handleMediaUploadApi(
+  request: Request,
+): Promise<Response> {
+  try {
+    assertTrustedOrigin(request)
+    const session = await requirePermission('media.upload', request)
+    await rateLimit('upload', request, session)
+    const maxBytes =
+      getCmsConfig().uploads?.maxBytes ?? DEFAULT_MAX_UPLOAD_BYTES
+    const declared = Number(request.headers.get('content-length') ?? 0)
+    if (declared > maxBytes + 64 * 1024) {
+      throw new CmsError('Upload is too large.', 'PAYLOAD_TOO_LARGE', {
+        maxBytes,
+      })
+    }
+    const type = request.headers.get('content-type') ?? ''
+    let bytes: Uint8Array
+    let hintMime: string | undefined
+    let filename: string | undefined
+    let alt: string | undefined
+    if (type.includes('multipart/form-data')) {
+      const form = await request.formData()
+      const file = form.get('file')
+      if (!file || typeof file === 'string') {
+        throw new CmsError('Expected a `file` field.', 'BAD_REQUEST')
+      }
+      bytes = new Uint8Array(await file.arrayBuffer())
+      hintMime = file.type
+      filename = file.name
+      const altField = form.get('alt')
+      alt = typeof altField === 'string' ? altField : undefined
+    } else {
+      bytes = new Uint8Array(await request.arrayBuffer())
+      hintMime = type.split(';')[0]
+      const params = new URL(request.url).searchParams
+      filename = params.get('filename') ?? undefined
+      alt = params.get('alt') ?? undefined
+    }
+    const item = await saveMedia(bytes, { hintMime, filename, alt })
+    return json({ result: item }, 201)
+  } catch (e) {
+    return opError(e)
+  }
 }
 
 export interface CmsApiHandlerOptions {
   /**
-   * Path prefix the handler is mounted under (default `''`). The handler
-   * strips it before routing, so `createCmsApiHandler({ prefix: '/api' })`
-   * mounted at `/api/*` behaves like the root-mounted handler.
+   * Extra path in front of the CMS endpoints (default `''`). The handler
+   * strips it before routing, so `createCmsApiHandler({ prefix: '/cms' })`
+   * serves `/cms/api/cms/v1/…`, `/cms/api/media/…`, and so on.
    */
   prefix?: string
 }
 
+/** `GET /sitemap.xml` — published documents of collections with a `path`. */
+export async function handleSitemapApi(request: Request): Promise<Response> {
+  if (getCmsConfig().seo?.sitemap === false) {
+    return new Response('Not found', { status: 404 })
+  }
+  try {
+    return new Response(await buildSitemap(resolveSiteUrl(request)), {
+      headers: {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'public, max-age=300',
+      },
+    })
+  } catch (e) {
+    return opError(e)
+  }
+}
+
+/** `GET /robots.txt`. */
+export function handleRobotsApi(request: Request): Response {
+  return new Response(buildRobots(resolveSiteUrl(request)), {
+    headers: {
+      'content-type': 'text/plain; charset=utf-8',
+      'cache-control': 'public, max-age=3600',
+    },
+  })
+}
+
+/**
+ * A redirect `Response` when the request path is in the redirects
+ * collection, else null. Only `GET` / `HEAD` are redirected.
+ */
+export async function handleRedirect(
+  request: Request,
+): Promise<Response | null> {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null
+  const url = new URL(request.url)
+  const match = await resolveRedirect(url.pathname)
+  if (!match) return null
+  const location = new URL(match.to, url)
+  if (match.to.startsWith('/') && !location.search) location.search = url.search
+  return new Response(null, {
+    status: match.status,
+    headers: { location: location.toString() },
+  })
+}
+
 /**
  * Compose every API surface into one `(request) => Response` handler.
- * Mount it at `/api/*` (or anywhere, with `prefix`).
+ * Mount it at the site root (or under a path, with `prefix`).
  */
 export function createCmsApiHandler(
   options: CmsApiHandlerOptions = {},
@@ -193,17 +419,13 @@ export function createCmsApiHandler(
       path = path.slice(prefix.length) || '/'
     }
 
-    if (path === '/api/ops' && request.method === 'GET') {
-      return json({
-        ops: (Object.entries(ops) as Array<[string, (typeof ops)[CmsOpName]]>).map(
-          ([name, op]) => ({ name, description: op.description, method: op.method }),
-        ),
-      })
-    }
-    const opMatch = /^\/api\/ops\/([A-Za-z0-9_]+)$/.exec(path)
-    const opName = opMatch?.[1]
-    if (opName) {
-      return handleOpApi(request, opName)
+    if (path === CMS_API_BASE || path.startsWith(`${CMS_API_BASE}/`)) {
+      const res = await handleVersionedApi(
+        request,
+        path.slice(CMS_API_BASE.length),
+      )
+      res.headers.set('x-cms-api-version', CMS_API_VERSION)
+      return res
     }
     if (path === '/api/cms') {
       return handleCmsApi(request)
@@ -211,11 +433,47 @@ export function createCmsApiHandler(
     if (path === '/api/mcp') {
       return handleMcpApi(request)
     }
+    if (path === '/api/media' && request.method === 'POST') {
+      return handleMediaUploadApi(request)
+    }
     const mediaMatch = /^\/api\/media\/([^/]+)$/.exec(path)
     const mediaName = mediaMatch?.[1]
-    if (mediaName && request.method === 'GET') {
+    if (mediaName && (request.method === 'GET' || request.method === 'HEAD')) {
       return handleMediaApi(request, mediaName)
     }
-    return json({ error: `Not found: ${path}` }, 404)
+    if (path === '/sitemap.xml' && request.method === 'GET') {
+      return handleSitemapApi(request)
+    }
+    if (path === '/robots.txt' && request.method === 'GET') {
+      return handleRobotsApi(request)
+    }
+    return errorJson('NOT_FOUND', `Not found: ${path}`)
   }
+}
+
+async function handleVersionedApi(
+  request: Request,
+  rest: string,
+): Promise<Response> {
+  if ((rest === '' || rest === '/') && request.method === 'GET') {
+    return json({
+      version: CMS_API_VERSION,
+      ops: (
+        Object.entries(ops) as Array<[string, (typeof ops)[CmsOpName]]>
+      ).map(([name, op]) => ({
+        name,
+        description: op.description,
+        method: op.method,
+        access: op.access,
+      })),
+    })
+  }
+  if (rest === '/openapi.json' && request.method === 'GET') {
+    return json(
+      buildOpenApiDocument({ serverUrl: new URL(request.url).origin }),
+    )
+  }
+  const opName = /^\/ops\/([A-Za-z0-9_]+)$/.exec(rest)?.[1]
+  if (opName) return handleOpApi(request, opName)
+  return errorJson('NOT_FOUND', `Not found: ${CMS_API_BASE}${rest}`)
 }

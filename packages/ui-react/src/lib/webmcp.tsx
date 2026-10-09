@@ -7,13 +7,13 @@
  * speaks WebMCP can now list, read, and propose content changes on this page;
  * its writes land in the same review queue.
  *
- * ponytail: `allowedOrigins: ['*']` for the local demo. Pin the real origin
- * before shipping. MCP libs are dynamically imported so they never load during
- * SSR.
+ * The transport only accepts messages from this page's own origin (browser
+ * extensions relay through the page). MCP libs are dynamically imported so
+ * they never load during SSR.
  */
 import { useEffect, useState } from 'react'
 import { opSchemas } from '@tanstack/cms-core'
-import { useCmsAuth } from './auth'
+import { useCan } from './auth'
 import type { z } from 'zod'
 
 async function callCms(op: string, input: unknown) {
@@ -27,11 +27,11 @@ async function callCms(op: string, input: unknown) {
 }
 
 export function WebMcpBadge() {
-  const { isAdmin } = useCmsAuth()
+  const canUseAgent = useCan('agent.use')
   const [count, setCount] = useState(0)
 
   useEffect(() => {
-    if (!isAdmin) {
+    if (!canUseAgent) {
       setCount(0)
       return
     }
@@ -70,7 +70,9 @@ export function WebMcpBadge() {
         )
       }
 
-      const transport = new TabServerTransport({ allowedOrigins: ['*'] })
+      const transport = new TabServerTransport({
+        allowedOrigins: [window.location.origin],
+      })
       await server.connect(transport)
       if (cancelled) {
         void server.close()
@@ -84,9 +86,9 @@ export function WebMcpBadge() {
       cancelled = true
       close()
     }
-  }, [isAdmin])
+  }, [canUseAgent])
 
-  if (!isAdmin || count === 0) return null
+  if (!canUseAgent || count === 0) return null
   return (
     <div
       title="This page exposes CMS tools over WebMCP (MCP-B). A browser agent can list, read, and propose content changes."

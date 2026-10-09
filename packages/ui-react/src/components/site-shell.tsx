@@ -7,8 +7,8 @@
  * the others center a column.
  */
 import { Link } from '@tanstack/react-router'
-import { getTheme } from '@tanstack/cms-core'
-import { AuthHeaderSlot, useCmsAuth } from '../lib/auth'
+import { adminPath, getTheme } from '@tanstack/cms-core'
+import { AuthHeaderSlot, useCan } from '../lib/auth'
 
 /** A page to surface in the top nav (published `page` docs). */
 export interface NavItem {
@@ -24,7 +24,7 @@ export function SiteShell({
   children: React.ReactNode
 }) {
   const { name, tagline, variant, footer } = getTheme()
-  const { isAdmin } = useCmsAuth()
+  const canOpenAdmin = useCan('content.read')
   const isDocs = variant === 'docs'
 
   return (
@@ -68,9 +68,9 @@ export function SiteShell({
 
           <div className="ml-auto flex items-center gap-4">
             <AuthHeaderSlot />
-            {isAdmin && (
+            {canOpenAdmin && (
               <Link
-                to="/content"
+                to={adminPath('/content')}
                 className="text-sm font-medium text-[var(--cms-muted)] hover:text-[var(--cms-accent)]"
               >
                 Admin

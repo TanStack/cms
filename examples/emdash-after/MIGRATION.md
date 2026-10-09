@@ -1,97 +1,122 @@
 # EmDash → TanStack CMS — migration report
 
-This app is [`../emdash-before`](../emdash-before) (a real EmDash blog on Astro +
-SQLite) ported to a thin [`@tanstack/cms-core`](../../packages/core) consumer. The
-migration has two halves:
+This app is [`../emdash-before`](../emdash-before) (a real EmDash blog on
+Astro + SQLite) ported to TanStack CMS 1.0 (`@tanstack/cms-core` +
+`@tanstack/cms-ui-react`). The migration has two halves:
 
 - **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
   [`scripts/migrate-emdash.mjs`](./scripts/migrate-emdash.mjs), which reads
-  EmDash's `seed/seed.json` and converts it to the core store shape.
+  EmDash's `seed/seed.json` (no running EmDash needed).
 
-Re-run the data step any time (no server needed — the seed file is the source):
+The general-purpose version of this workflow is the
+[`emdash-to-tanstack-cms` skill](../../.claude/skills/emdash-to-tanstack-cms/SKILL.md).
+
+## Loading the content
 
 ```bash
-pnpm migrate:data     # = node scripts/migrate-emdash.mjs ../emdash-before/seed/seed.json
+pnpm --filter emdash-after migrate:data   # regenerates src/seed-data.ts
+node scripts/migrate-emdash.mjs ../emdash-before/seed/seed.json --export cms-export.json
 ```
+
+The example ships the documents as `defineCms({ seed })`, written into
+`.data/cms.db` when the store is empty, so it runs with zero setup. For a
+real site, load the export with `tanstack-cms import cms-export.json` (from
+`@tanstack/cms-cli`, run in the app directory) so the content lives only in
+storage. Imports skip hooks and validation, which is what the parity test
+covers.
 
 ## Where this sits among the migrations
 
-EmDash combines the hard parts and the easy parts of the other two:
-
-- **Like Payload:** rich text is a structured tree, not Markdown. EmDash's
-  **Portable Text** is the analogue of Payload's Lexical, so the heart of the port
-  is a Portable Text → Markdown converter
-  ([`scripts/portable-text-to-markdown.mjs`](./scripts/portable-text-to-markdown.mjs)).
-- **Like Starlight:** the source is read **off disk**. EmDash's content REST API
-  requires auth, but its `seed/seed.json` is the canonical, auth-free, reproducible
-  export of the whole site — so the migrator reads that file, no running EmDash.
+- **Like Payload**, rich text is a structured tree: EmDash's **Portable Text**
+  is converted by
+  [`scripts/portable-text-to-markdown.mjs`](./scripts/portable-text-to-markdown.mjs).
+- **Like Starlight**, the source is read off disk: `seed/seed.json` is EmDash's
+  auth-free export of the schema and the content.
 
 ## Conversion map
 
 ### Collections
 
-| EmDash (`seed.json`)                              | TanStack CMS (`cms.config.ts`) | Notes                                                                                                  |
-| ------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| `pages` collection                                | `page` collection              | named `page` so the core's `/p/:id` renderer + on-page agent work; `content` (portableText) → `blocks` |
-| `posts` collection                                | `post` collection              | `content` (portableText) → flat markdown `body`; `featured_image` → `hero` (shows in list view)        |
-| taxonomies / bylines / menus / widgets / sections | —                              | no core equivalent → gap report                                                                        |
+| EmDash (`seed.json`)      | TanStack CMS (`cms.config.ts`) | Notes                                                                       |
+| ------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
+| `pages`                   | `page`                         | `content` → one `richText` block; `path` → `/p/<id>`                        |
+| `posts`                   | `post`                         | `content` → `body`; `featured_image` → `hero`; `path` → `/post/<id>`; `admin.columns: ['categories', 'published']` |
+| `bylines`                 | `author`                       | `{ name, slug, guest }`, keyed by byline slug                               |
+| `taxonomies.category`     | `post.categories`              | `multiselect`; term slugs as values, labels as option labels                |
+| `taxonomies.tag`          | `post.tags`                    | `multiselect`                                                               |
+| `supports: drafts, revisions, scheduling, search` | built in | `publishAt`/`unpublishAt` for scheduling                                     |
+| `menus`, `widgetAreas`, `sections`, `settings` | —         | Gap report                                                                  |
 
-### Field types
+### Fields
 
-| EmDash field                     | Core field                      | Notes                                     |
-| -------------------------------- | ------------------------------- | ----------------------------------------- |
-| `string` (title, slug)           | `text`                          |                                           |
-| `text` (excerpt)                 | `textarea`                      |                                           |
-| `image` (`featured_image`)       | `image`                         | `$media.url` → URL string; `''` if absent |
-| `portableText` (pages `content`) | `blocks` → one `richText` block | see below                                 |
-| `portableText` (posts `content`) | `textarea` (markdown)           | flat `body`                               |
-| entry `status`                   | `boolean` `published`           | `published = status === 'published'`      |
+| EmDash field                     | Core field                                      | Notes                                         |
+| -------------------------------- | ----------------------------------------------- | --------------------------------------------- |
+| `string` (`title`, required)     | `text`, `required: true`                        |                                               |
+| entry `slug`                     | `slug` (`type: 'slug'`, `unique: true`)         | Also the document id                          |
+| `text` (`excerpt`)               | `textarea`                                      |                                               |
+| `image` (`featured_image`)       | `image`                                         | `$media.url` → URL string                     |
+| `portableText` (pages `content`) | `blocks` → `richText` block (`markdown`)        |                                               |
+| `portableText` (posts `content`) | `richtext`                                      | Stores Markdown                               |
+| entry `status`                   | `published`                                     | `status === 'published'`                      |
+| entry `bylines`                  | `authors` (`relation` → `author`, `many: true`) | Plus `author` (`text`): the names joined, shown on the post page |
+| entry `taxonomies`               | `categories`, `tags` (`multiselect`)            |                                               |
 
 ### Portable Text → Markdown
 
-The converter walks the Portable Text array and emits Markdown:
+The converter handles block styles (`normal`, `h1`–`h6`, `blockquote`),
+nested lists, decorators (`strong`, `em`, `code`, `strike-through`;
+`underline` becomes plain text), `markDefs` links, and `image`, `code`,
+`gallery`, `table`, `callout`, `columns`, `embed`, and `cta` blocks. The demo
+content uses paragraphs and `h2` headings; the converter's self-test covers
+the rest.
 
-- **blocks:** `style` normal / `h1`–`h6` (→ `#`…) / `blockquote` (→ `>`);
-  `listItem` bullet|number with `level` (nested lists).
-- **spans:** decorator `marks` (`strong`→`**`, `em`→`*`, `code`→`` ` ``,
-  `strike-through`→`~~`; `underline` → plain text) and annotation `marks` resolved
-  against the block's `markDefs` (`link` → `[text](href)`).
-- **image / code / gallery** blocks → Markdown image / fenced code / image list.
+## Changes in the 1.0 revalidation
 
-Lossy by design (Portable Text is a richer tree than Markdown); the core `richText`
-block renders markdown via react-markdown + remark-gfm. The demo content uses
-paragraphs + `h2` headings, all of which round-trip; the converter's self-test
-exercises the full span/list/link/image/code surface.
+- `cms.config.ts`: `required` titles, `slug` fields with `unique`, `richtext`
+  body, `markdown` richText block field, `path` on both collections,
+  `admin.columns` on posts, and the new `categories`, `tags`, `author`,
+  and `authors` fields plus the `author` collection.
+- `scripts/migrate-emdash.mjs`: new `taxonomy`, `bylines`, and
+  `byline-names` field kinds, a `BYLINE_TARGET` collection, `--export <file>`,
+  and a printout of the taxonomy terms.
+- `src/seed-data.ts`: regenerated — 2 `author` documents, and posts gained
+  `author`, `authors`, `categories`, and `tags`.
+- Added the parity test [`src/migration.test.ts`](./src/migration.test.ts)
+  (`pnpm --filter emdash-after test:lib`) with a plain
+  [`vitest.config.ts`](./vitest.config.ts).
 
-## Results (parity with the seed)
+## Parity test
 
-- `pages`: **1** (`about`). `posts`: **8** (7 published + 1 draft
-  `work-in-progress` → `published:false`).
-- All posts carry their `featured_image` as a `hero` URL (the demo's are remote
-  Unsplash images). `## ` headings from Portable Text `h2` blocks survived.
+Against a temp `dataDir`, `src/migration.test.ts` checks:
 
-## Gap report (needs human judgment)
+- every document passes `schemaFor(collection)` (so every taxonomy value is
+  among the options);
+- counts match `emdash-before/seed/seed.json`: **1 page** (published),
+  **8 posts** (7 published; `work-in-progress` is a draft), and
+  **2 authors** (the site's `bylines`);
+- titles, slugs, excerpts, featured images, terms, bylines, and Portable Text
+  `h2` headings survived;
+- `seedContent({ force: true })` and `importContent()` load 11 documents;
+  `queryDocuments({ where: { tags: 'opinion' } })` finds 4 posts; and
+  `populate: true` resolves `building-for-the-long-term`'s `authors` to
+  "EmDash Editorial" and "Guest Contributor".
 
-- **Taxonomies** — `category`/`tag` (hierarchical categories + flat tags) are
-  dropped; the POC core has no taxonomy model. Flatten into a text field if needed.
-- **Bylines / authors** — EmDash's multi-author `bylines` (with role labels) have
-  no core equivalent; dropped.
-- **Menus / widget areas / sections / settings** — site-chrome config (primary nav,
-  sidebar/footer widgets, reusable content sections) has no core analogue.
-- **Media bytes** — `featured_image` migrated as URLs. The demo's are remote
-  Unsplash URLs that render as-is; self-hosted EmDash media would need re-homing
-  through the core media pipeline (`/api/media`) and references rewritten.
-- **Richer Portable Text** — only `block`/`image`/`code`/`gallery` are converted;
-  any custom Portable Text block type is dropped and the migrator prints its
-  `_type`. (None in this demo.)
-- **Auth / revisions / scheduling** — EmDash collection `supports`
-  (drafts/revisions/preview/scheduling/seo) beyond draft-vs-published aren't
-  modeled; the review queue is the only governance surface.
+## Gap report
 
-## What carried over for free
-
-Everything the core ships: the admin list/editor, the block editor + public
-renderer (`/p/:id`), the review queue, the content agent, and the MCP / WebMCP
-surfaces. EmDash is itself agent-ready (it ships an MCP server and agent skills),
-so this is a like-for-like move onto a schema-driven, review-gated engine.
+- **Taxonomy archives** — `/category/<slug>` pages need an app route. The
+  source's categories have no parents, so nothing was lost by flattening here.
+- **Bylines** — the built-in post page renders the `author` text credit, not
+  the `authors` relation.
+- **Old URLs** — EmDash serves `/posts/<slug>` and `/pages/<slug>`; no
+  redirects are generated (the Starlight and WordPress migrators show the
+  `redirectsCollection()` pattern).
+- **Menus / widget areas / sections / settings** — the primary menu, widgets,
+  and sections aren't migrated; `settings` became the theme's name and
+  tagline by hand.
+- **Media bytes** — `featured_image` values are remote Unsplash URLs that
+  render as-is; self-hosted media would need uploading to the media library.
+- **SEO** — EmDash `supports: seo`, but the seed carries no SEO data; add
+  `seoField()` if needed.
+- **Auth** — no `auth` is configured, so the admin works only outside
+  production. Add `auth: { getUser }` before deploying.

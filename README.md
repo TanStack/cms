@@ -1,143 +1,154 @@
-# TanStack CMS — POC (monorepo)
+# TanStack CMS
 
-A proof-of-concept of the [TanStack CMS concept](./CONCEPT.md): an **agent-native
-CMS** built on TanStack Start. Three kinds of user — developers, editors, and AI
-agents — operate on the same schema-driven content, and every agent write flows
-through one human-approval review queue.
+An agent-native, schema-as-code CMS for [TanStack Start](https://tanstack.com/start).
+Developers define content in TypeScript; editors get a full admin UI; AI agents
+(an in-app content agent, external MCP clients, and in-page WebMCP tools) work on
+the same content through the same operations, and every agent write goes through
+a human review queue.
 
-The CMS is extracted into a reusable package, **`@tanstack/cms-core`**, that ships
-the engine, the admin UI, _and_ the routes. An app consumes it by supplying only
-its content model. This is the groundwork for the concept's migration story
-(Payload / EmDash / WordPress → TanStack CMS): each migrated site is just another
-thin consumer of the same core.
-
-Built with `@tanstack/ai` (Anthropic for text, Google Gemini "Nano Banana" for
-images), `@tanstack/ai-mcp` (MCP server), and `@mcp-b/transports` (in-page WebMCP).
-
-## Layout
-
-```
-packages/
-  core/              @tanstack/cms-core — the CMS engine + admin UI + routes
-    src/
-      config.ts        defineCms()/getCmsConfig(): the seam an app injects its model through
-      schema.ts        schema-as-code: field/block system → Zod/forms/renderer/tools
-      ops.ts           the CMS operation registry (client-safe, shared)
-      server/          store, cms-ops (runOp), cms-tools, api (server fns), mcp, images, media
-      components/      blocks-view (public renderer)
-      lib/             webmcp, media-img
-      routes/          the CMS route set (admin, agent, review, public, api) — createFileRoute
-      index.ts         client-safe barrel · server.ts  server-only barrel
-examples/
-  blog/              a thin consumer app (the original POC's content model)
-    src/cms.config.ts  defineCms({ collections, blockTypes, seed }) — the ONLY app-specific CMS code
-    src/router.tsx     imports ./cms.config (registers the model), builds the router
-    vite.config.ts     points the router generator at the core package's routes dir
-  payload-*/ astro-starlight-*/      before/after migration pairs, each with a
-  emdash-*/ wordpress-*/               MIGRATION.md (see examples/README.md)
+```bash
+# in a TanStack Start app
+pnpm add @tanstack/cms-core @tanstack/cms-ui-react
+pnpm add -D @tanstack/cms-cli
+pnpm exec tanstack-cms init
 ```
 
-## Routes defined in another package
+Read the docs at [tanstack.com/cms](https://tanstack.com/cms), starting with the
+[quick start](./docs/getting-started/quick-start.md).
 
-The thing this restructure set out to prove: **a TanStack Start app can serve
-routes that physically live in a separate package.** It works seamlessly via
-`@tanstack/virtual-file-routes` — the consuming app mounts the core package's
-routes via `virtualRouteConfig`:
+## Features
+
+- **Schema as code, typed end to end.** One `defineCms` config drives the
+  validation schema, admin forms, block editor, public renderer, agent tool
+  schemas, the HTTP API, and the typed client. Field types include text,
+  markdown, richtext, relations, blocks, group, array, slug, select, dates,
+  json, and more, with validation (functions or Standard Schema), unique and
+  indexed fields, and async hooks.
+- **Publishing workflow.** Drafts of published documents, revisions with
+  restore, scheduled publish and unpublish, optimistic concurrency, referential
+  integrity, bulk actions, and a review queue for authors and agents.
+- **Secure by default.** No implicit admin in production. Built-in `viewer`,
+  `author`, `editor`, and `admin` roles plus custom roles, per-collection and
+  per-field access, scoped API keys, CSRF checks, rate limits, upload limits,
+  and SVG sanitization. Bring any identity provider through `auth.getUser`.
+- **Pluggable storage and media.** node:sqlite out of the box, libSQL/Turso via
+  `@tanstack/cms-store-libsql`; local disk or S3/R2 via
+  `@tanstack/cms-media-s3`. Image resizing and WebP/AVIF with `sharp`.
+- **A versioned API.** `/api/cms/v1` with an OpenAPI document, structured error
+  codes, and `@tanstack/cms-client`, a typed fetch client inferred from your
+  config.
+- **Agents, your choice of model.** Pass `@tanstack/ai` adapters for text and
+  images; the conversational agent, on-page AI editing, and AI images appear
+  only when they are configured. `/api/mcp` serves the CMS to any MCP client.
+- **SEO built in.** Sitemap, robots.txt, redirects, OpenGraph and JSON-LD
+  helpers, and signed webhooks on publish, unpublish, and delete.
+- **Routes from a package.** The admin, public pages, and API endpoints mount
+  into your Start app with `cmsVirtualRoutes()`. Move the admin under a base
+  path, override any route with your own file, or drop it.
+- **A CLI.** `tanstack-cms init`, `migrate`, `seed`, `export`, `import`, and
+  `backup`.
+
+## Packages
+
+| Package                                                 | Description                                                                                            |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [`@tanstack/cms-core`](./packages/core)                 | The engine: `defineCms`, schema, roles, storage and media adapters, workflow, SEO, webhooks. No React. |
+| [`@tanstack/cms-api`](./packages/api)                   | Operations registry, TanStack Start server functions, the HTTP handler, and the MCP server.            |
+| [`@tanstack/cms-ui-react`](./packages/ui-react)         | The React admin and public UI, the route set, and the Vite plugin.                                     |
+| [`@tanstack/cms-client`](./packages/client)             | Typed fetch client for the HTTP API.                                                                   |
+| [`@tanstack/cms-store-libsql`](./packages/store-libsql) | libSQL / Turso storage adapter.                                                                        |
+| [`@tanstack/cms-media-s3`](./packages/media-s3)         | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                        |
+| [`@tanstack/cms-cli`](./packages/cli)                   | The `tanstack-cms` command line.                                                                       |
+
+## A minimal app
 
 ```ts
-// examples/blog/vite.config.ts
-import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
+// src/cms.config.ts
+import { defineCms, defineCollection } from '@tanstack/cms-core'
+
+const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  path: (_doc, id) => `/post/${id}`,
+  fields: [
+    { name: 'title', label: 'Title', type: 'text', required: true },
+    { name: 'body', label: 'Body', type: 'markdown' },
+  ],
+})
+
+export const cms = defineCms({ collections: { post }, blockTypes: [] })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
+```
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { nitro } from 'nitro/vite'
+import viteReact from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 
 export default defineConfig({
   plugins: [
-    tanstackStart({
-      router: {
-        virtualRouteConfig: cmsVirtualRoutes(),
-      },
-    }),
+    tanstackCms(),
+    tailwindcss(),
+    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
+    nitro(),
+    viteReact(),
   ],
 })
 ```
 
-`cmsVirtualRoutes()` exposes all core routes — pages (`/`, `/edit/...`, `/p/...`),
-the agent/review UIs, and the server routes (`/api/cms`, `/api/mcp`, `/api/media/...`) —
-while keeping the consuming app's `routesDirectory` free for custom application routes.
+Import `./cms.config` from your router so the model is registered, then start
+the dev server: the admin is at `/content`.
 
-The route files are type-checked in the **consuming** app (where the route-tree
-augmentation exists), so `@tanstack/cms-core`'s own `tsc` excludes `src/routes`.
+## Examples
 
-## How an app consumes the core
-
-One file. `examples/blog/src/cms.config.ts` defines the collections and block
-palette and calls `defineCms`:
-
-```ts
-import { defineCms } from '@tanstack/cms-core'
-export const cms = defineCms({ collections, blockTypes, seed })
-```
-
-`router.tsx` imports it for its side effect so the model is registered before any
-loader or server function runs. Core modules read it lazily through
-`getCmsConfig()` — so the same store, server functions, admin UI, and routes serve
-any content model, and the data/media live under the _app's_ `.data/` dir.
-
-## What works
-
-- **Schema-as-code & end-to-end TypeScript inference** — one field/block definition (`defineCms`, `defineCollection`, `defineBlock`) drives the Zod schema, admin forms, block editor, public renderer, and agent/MCP tool schemas, plus static TypeScript inference via `InferDoc<TCollection>`, `InferBlock<TBlock>`, and module augmentation on `Register`.
-- **13 field types & field metadata** — `'text'`, `'textarea'`, `'markdown'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'` (single or `many`, with automatic `populateRelations`), `'date'`, `'datetime'`, and `'json'`, with per-field `required`, `defaultValue`, and `description` hints surfaced in forms and AI tool schemas.
-- **SQLite persistence (`node:sqlite`)** — zero-native-addon SQLite store in `<dataDir>/cms.db` with WAL mode, automatic one-time import from legacy `.data/cms.json`, singleton collections (`isSingleton: true` / `readSingleton()`), full historical `revisions` with one-click/tool restore, scheduled auto-publishing (`publishAt`), i18n locale/translation linking (`locale`, `translationOf`, `translations`), full-text and field-filtered `queryDocuments({ populate })`, and collection lifecycle `hooks` (`beforeChange`, `afterChange`, `afterRead`, `beforeDelete`).
-- **Extensible block-based content, SEO metadata + renderer** — `<BlocksView />` and `<BlockView />` render built-in blocks, custom `BlockType.component` React components passed in `defineCms({ blockTypes })`, and a generic fallback card for custom migrated block types, with slug and ID routing at `/p/:id` and `/post/:id`, automatic `<head>` SEO/OpenGraph tags via `cmsHead()`, and reusable `<SiteShell />` / `<DocsLayout />` shells for custom routes.
-- **On-page agent & visual editing** — type a sentence on a rendered page or click any block/field to edit with AI in place, preview live, and save.
-- **Complete CRUD in the admin UI + conversational agent** — search, status-filter (`published` / `draft` / `scheduled`), and create (`+ New`) documents in `/content`; edit fields, manage revisions/schedules/translations, browse the Media Library, and delete with confirmation in `/edit/:collection/:id`; or converse with the content agent in `/agent`.
-- **Governance / review queue** (`/review`) — every agent write (`create`, `update`, `delete`, `unpublish`, `restore_revision`, `schedule_document` across content agent, external MCP, and in-page WebMCP) coalesces per document in `pending` and lands in one queue with before/after diffs (including `Approve`, `Approve & Publish`, and destructive delete previews) + an immutable audit trail.
-- **12 shared agent operations across 3 surfaces** — `opSchemas` exposes `list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, and `list_translations` simultaneously to `/agent`, `/api/mcp`, and in-page WebMCP (`/api/cms`).
-- **Pluggable auth, AI adapters & MCP security** — plug in Better Auth / Clerk / OAuth or `createMockAuth()` via `defineCms({ auth })` with automatic draft isolation on public routes; customize LLMs via `defineCms({ ai: { textAdapter, imageAdapter } })`; and secure `/api/mcp` with `defineCms({ mcp: { apiKey, requireAuth } })` or `CMS_MCP_API_KEY`.
-- **AI images & media management** — upload (`png`, `jpg`, `webp`, `gif`, `avif`, `svg`), browse/delete in the media library, text-to-image, and in-place image editing (Google Gemini "Nano Banana").
-
-## Run
-
-```bash
-# examples/blog/.env.local (git-ignored) — the agents need real keys:
-#   ANTHROPIC_API_KEY=...   (text agents, or provide defineCms({ ai: { textAdapter } }))
-#   GEMINI_API_KEY=...      (image generation/editing, or provide defineCms({ ai: { imageAdapter } }))
-#   CMS_MCP_API_KEY=...     (optional Bearer/API key for /api/mcp)
-pnpm install
-pnpm dev                    # → examples/blog on http://localhost:3003
-pnpm test:types             # tsc --noEmit across the workspace
-```
-
-`pnpm dev` / `build` / `start` proxy to the `blog` example. Content, revisions, review queue items, and audit logs persist to `examples/blog/.data/cms.db` (SQLite WAL), and images to `examples/blog/.data/uploads/` (both git-ignored, seeded on first run from `cms.config.ts`).
+| Example                                                                                                                                                                                              | What it shows                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [`blog`](./examples/blog)                                                                                                                                                                            | The reference app: posts, pages, blocks, AI editing, and the Playwright suite.                           |
+| [`blog-voting`](./examples/blog-voting)                                                                                                                                                              | Extending the CMS with your own collections and routes (votes on posts).                                 |
+| [`payload-after`](./examples/payload-after), [`astro-starlight-after`](./examples/astro-starlight-after), [`emdash-after`](./examples/emdash-after), [`wordpress-after`](./examples/wordpress-after) | Sites migrated from Payload, Astro Starlight, EmDash, and WordPress, each next to its `*-before` source. |
 
 ## Migration skills
 
-Each migration is packaged as a Claude Code skill that drives the whole port —
-discover the source, scaffold a thin core consumer, map collections/fields/blocks,
-migrate content, verify parity, and emit a gap report:
+Each migration is an agent skill that discovers the source, scaffolds the
+TanStack CMS app, maps collections, fields, and blocks, migrates content,
+verifies parity, and writes a gap report:
 
-- **[`payload-to-tanstack-cms`](./.claude/skills/payload-to-tanstack-cms/SKILL.md)**
-  — the hard case. Converts **Lexical** editor-state to Markdown over the live
-  Payload REST API. Worked output: `examples/payload-before` →
-  `examples/payload-after`; the skill's generic data migrator reproduces that app's
-  seed byte-for-byte.
-- **[`astro-starlight-to-tanstack-cms`](./.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md)**
-  — the easy inverse. Starlight bodies are already Markdown **files on disk**, so
-  the migrator reads the filesystem (no server, no rich-text conversion) and carries
-  bodies over 1:1; the gap is MDX components + the sidebar/nav tree. Worked output:
-  `examples/astro-starlight-before` → `examples/astro-starlight-after`.
-- **[`emdash-to-tanstack-cms`](./.claude/skills/emdash-to-tanstack-cms/SKILL.md)**
-  — both at once. EmDash (Cloudflare's Astro-native CMS) stores rich text as
-  **Portable Text** (structured JSON → needs a converter, like Payload) but exposes
-  it through an auth-free `seed/seed.json` the migrator reads off disk (like
-  Starlight). Worked output: `examples/emdash-before` (a real `npm create emdash`
-  blog) → `examples/emdash-after`.
-- **[`wordpress-to-tanstack-cms`](./.claude/skills/wordpress-to-tanstack-cms/SKILL.md)**
-  — the classic. Reads a **WXR export** off disk; bodies are **HTML / Gutenberg
-  block markup**, so the converter handles both Gutenberg and classic-editor content
-  and resolves featured images via `_thumbnail_id`. Worked output:
-  `examples/wordpress-before` (a WXR export) → `examples/wordpress-after`.
+- [`payload-to-tanstack-cms`](./.claude/skills/payload-to-tanstack-cms/SKILL.md): Lexical rich text over the Payload REST API.
+- [`astro-starlight-to-tanstack-cms`](./.claude/skills/astro-starlight-to-tanstack-cms/SKILL.md): Markdown and MDX files on disk.
+- [`emdash-to-tanstack-cms`](./.claude/skills/emdash-to-tanstack-cms/SKILL.md): Portable Text from an EmDash seed file.
+- [`wordpress-to-tanstack-cms`](./.claude/skills/wordpress-to-tanstack-cms/SKILL.md): Gutenberg and classic HTML from a WXR export.
 
-All four migration pairs are built; each `*-after` has a `MIGRATION.md`.
+See [migration overview](./docs/migration/overview.md).
 
-## Deliberately out of scope (this POC)
+## Developing this repo
 
-Remote multi-tenant libsql/Turso replication (uses local `node:sqlite` in `.data/cms.db` — swap `packages/core/src/server/store.ts` for remote drivers), per-collection MCP servers, and metered billing. The `navigator.modelContext` native WebMCP API is Chrome-flag-only in 2026, so this uses the installable MCP-B transport instead.
+```bash
+pnpm install
+pnpm dev            # examples/blog on http://localhost:3003
+pnpm test:pr        # lint, types, unit tests, builds for affected packages
+pnpm test:e2e       # Playwright against examples/blog
+pnpm test:pack      # install the packed tarballs into a fresh app
+pnpm test:coverage  # per-package coverage with thresholds
+```
+
+The blog example reads AI keys from `examples/blog/.env.local` (git-ignored):
+`ANTHROPIC_API_KEY` for text agents and `GEMINI_API_KEY` for images. Without
+them the AI features stay hidden. Content persists to `examples/blog/.data/`,
+seeded on first run.
+
+Releases are cut with Changesets; see [RELEASING.md](./RELEASING.md).
+
+## License
+
+MIT

@@ -1,0 +1,372 @@
+---
+title: "@tanstack/cms-api"
+id: api-cms-api
+order: 4
+description: "API reference for @tanstack/cms-api: the operation registry, invokeOp, TanStack Start server functions, the mountable HTTP handler, the MCP server, AI adapter helpers, and the OpenAPI builder."
+keywords:
+  - tanstack cms
+  - api reference
+  - "@tanstack/cms-api"
+  - invokeOp
+  - createCmsApiHandler
+  - server functions
+  - openapi
+  - mcp server
+  - hono
+---
+
+`@tanstack/cms-api` defines every CMS operation once and serves it over several transports: TanStack Start server functions, a plain HTTP handler, MCP, and WebMCP. It sits on top of [`@tanstack/cms-core/server`](./cms-core-server) and is server-only.
+
+```bash
+pnpm add @tanstack/cms-api @tanstack/cms-core
+```
+
+| Import | Contents |
+| --- | --- |
+| `@tanstack/cms-api` | `ops`, `invokeOp`, operation types, media server functions, `cmsMcp`, AI helpers, the HTTP handlers, and the OpenAPI builder. |
+| [`@tanstack/cms-api/start`](#tanstackcms-apistart) | One TanStack Start server function per operation, plus the media server functions. |
+| [`@tanstack/cms-api/http`](#tanstackcms-apihttp) | `createCmsApiHandler()` and the individual `handle*` functions, with no TanStack Start dependency. |
+
+`@tanstack/react-start` is a peer dependency. The root entry re-exports the media server functions, so it imports Start; use `/http` on servers without Start.
+
+---
+
+## Operations
+
+### `ops`
+
+```ts
+const ops: Record<CmsOpName, CmsOperation>
+
+interface CmsOperation<TInput = unknown, TOutput = unknown> {
+  method: 'GET' | 'POST' // GET ops accept query params over HTTP, POST ops a JSON body
+  access: OpAccess // 'public' | Permission
+  description: string
+  input: z.ZodType<TInput>
+  run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
+}
+```
+
+The operation registry. Every transport is generated from it. The full list, with access levels and inputs, is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
+
+### `invokeOp(name, input, ctx?)`
+
+```ts
+function invokeOp<N extends CmsOpName>(
+  name: N,
+  input: z.output<(typeof ops)[N]['input']>,
+  ctx?: CmsContext, // { request?: Request }
+): Promise<OpOutput<N>>
+```
+
+Runs an operation the way every transport does:
+
+1. rejects cross-site requests that rely on cookies (`assertTrustedOrigin`),
+2. resolves the session from `ctx.request`,
+3. enforces the operation's `access` (and the `ai` rate limit for `agent.use` operations),
+4. runs it with the session bound, so nested agent tools see the same caller.
+
+`input` must already match the operation's schema; parse it with `ops[name].input` first when it comes from outside.
+
+```ts validate=type
+import { invokeOp, ops } from '@tanstack/cms-api'
+
+export async function publishedPosts(request: Request) {
+  const input = ops.listPublishedDocuments.input.parse({ collection: 'post', limit: 10 })
+  const { items, total } = await invokeOp('listPublishedDocuments', input, { request })
+  return { posts: items.map((i) => ({ id: i.id, title: String(i.doc.title ?? '') })), total }
+}
+```
+
+### `resolveAuthSession(request?)`
+
+```ts
+function resolveAuthSession(request?: Request): Promise<CmsSession & { ai: CmsAiCapabilityFlags }>
+```
+
+The caller's session plus the available AI features. This is the `getAuthSession` operation.
+
+### Types
+
+| Type | Description |
+| --- | --- |
+| `CmsOpName` | Union of operation names. |
+| `OpInput<N>` | Input accepted by operation `N` (before defaults are applied). |
+| `OpOutput<N>` | Result of operation `N`. |
+| `CmsOperation<TInput, TOutput>` | An operation definition. |
+| `OpAccess` | `'public' \| Permission`. |
+| `CmsContext` | `{ request?: Request }`, the transport context. |
+| `CmsOpContext` | `CmsContext & { session: CmsSession }`, what `run` receives. |
+| `MediaItem` | Re-exported from `@tanstack/cms-core/server`. |
+
+---
+
+## `@tanstack/cms-api/start`
+
+One `createServerFn` per operation, with the same name, validating input with the operation's schema and running it through `invokeOp` with the current request. They run in-process: no HTTP hop. `@tanstack/cms-ui-react` uses them for everything.
+
+Call them with `{ data }`:
+
+```tsx
+import { createFileRoute } from '@tanstack/react-router'
+import { listPublishedDocuments } from '@tanstack/cms-api/start'
+
+export const Route = createFileRoute('/blog')({
+  loader: () => listPublishedDocuments({ data: { collection: 'post', limit: 20 } }),
+  component: Blog,
+})
+
+function Blog() {
+  const { items } = Route.useLoaderData()
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={item.id}>{String(item.doc.title ?? item.id)}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+`getAuthSession()`, `reviewSnapshot()`, and `listApiKeys()` take an empty input and can be called with no arguments.
+
+| Server function | Method | Access |
+| --- | --- | --- |
+| `getAuthSession` | GET | public |
+| `listDocumentSummaries` | GET | `content.read` |
+| `getDocument` | GET | `content.read` |
+| `getPublicDocument` | GET | public |
+| `listPublishedDocuments` | GET | public |
+| `resolveRedirect` | GET | public |
+| `getDocEditorMeta` | GET | `content.read` |
+| `restoreDocRevision` | POST | `content.publish` |
+| `saveDoc` | POST | `content.write` |
+| `createDoc` | POST | `content.write` |
+| `discardDraft` | POST | `content.write` |
+| `deleteDoc` | POST | `content.delete` |
+| `bulkDocuments` | POST | `content.write` |
+| `reviewSnapshot` | GET | `content.read` |
+| `approveChange` | POST | `review.decide` |
+| `rejectChange` | POST | `review.decide` |
+| `proposeEdit` | POST | `agent.use` |
+| `agentChat` | POST | `agent.use` |
+| `editPageBlocks` | POST | `agent.use` |
+| `editBlockWithAi` | POST | `agent.use` |
+| `editFieldWithAi` | POST | `agent.use` |
+| `savePageBlocks` | POST | `content.write` |
+| `listApiKeys` | GET | `settings.manage` |
+| `createApiKey` | POST | `settings.manage` |
+| `revokeApiKey` | POST | `settings.manage` |
+
+Inputs and results match the [operations table](./routes-and-endpoints#operations). `/start` also re-exports the media server functions below and the operation types.
+
+### Media server functions
+
+Exported from both `@tanstack/cms-api` and `@tanstack/cms-api/start`.
+
+| Server function | Method | Input | Result | Access |
+| --- | --- | --- | --- | --- |
+| `uploadImage` | POST | `{ dataUrl, filename?, alt? }` | `{ url, item }` | `media.upload`, `upload` rate limit |
+| `aiImage` | POST | `{ instruction, src? }` (generate, or edit `src`) | `{ url, item }` | `media.upload` and `agent.use`, `ai` rate limit |
+| `listUploadedMedia` | GET | `{ limit?, offset? }` (optional) | `{ items, total }` | `content.read` |
+| `getMediaUsage` | GET | `{ urlOrId }` | `[{ collection, id }]` | `content.read` |
+| `updateUploadedMedia` | POST | `{ urlOrId, alt?, filename? }` | `MediaItem` | `media.upload` |
+| `deleteUploadedMedia` | POST | `{ urlOrId, force? }` | `{ ok }`; `CONFLICT` while used unless `force` | `media.delete` |
+
+---
+
+## `@tanstack/cms-api/http`
+
+Framework-agnostic handlers built on Web `Request` and `Response`. They implement the endpoints described in [Routes & HTTP Endpoints](./routes-and-endpoints).
+
+### `createCmsApiHandler(options?)`
+
+```ts
+function createCmsApiHandler(options?: CmsApiHandlerOptions): (request: Request) => Promise<Response>
+
+interface CmsApiHandlerOptions {
+  prefix?: string // stripped from the path before routing; default ''
+}
+```
+
+One handler for every endpoint: `/api/cms/v1/*`, `/api/cms`, `/api/mcp`, `/api/media`, `/api/media/:name`, `/sitemap.xml`, and `/robots.txt`. Anything else gets a `404` JSON error. Use `prefix` when the whole API lives under a path, for example `prefix: '/cms'` to serve `/cms/api/cms/v1/…` (point `createCmsClient({ baseUrl })` at `https://example.com/cms`).
+
+The app's `cms.config.ts` must be imported before the first request so `defineCms()` has registered the config.
+
+```ts validate=type
+import { createCmsApiHandler } from '@tanstack/cms-api/http'
+
+const handle = createCmsApiHandler()
+
+export default {
+  fetch: (request: Request) => handle(request),
+}
+```
+
+### Mounting on other servers
+
+**Hono** passes the Web request through:
+
+```ts
+import { Hono } from 'hono'
+import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import './cms.config'
+
+const cms = createCmsApiHandler()
+const app = new Hono()
+app.all('/api/*', (c) => cms(c.req.raw))
+app.get('/sitemap.xml', (c) => cms(c.req.raw))
+app.get('/robots.txt', (c) => cms(c.req.raw))
+
+export default app
+```
+
+**Nitro / h3** routes get the Web request from the event:
+
+```ts
+// server/routes/api/[...path].ts
+import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import '../../../src/cms.config'
+
+const cms = createCmsApiHandler()
+
+export default defineEventHandler((event) => cms(toWebRequest(event)))
+```
+
+**Express** and other Node `IncomingMessage` servers need a Request/Response bridge; any WinterTC adapter works, or convert by hand:
+
+```ts
+import express from 'express'
+import { Readable } from 'node:stream'
+import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import './cms.config'
+
+const cms = createCmsApiHandler()
+const app = express()
+
+app.all(['/api/*', '/sitemap.xml', '/robots.txt'], async (req, res) => {
+  const request = new Request(new URL(req.originalUrl, `${req.protocol}://${req.get('host')}`), {
+    method: req.method,
+    headers: req.headers as Record<string, string>,
+    body: req.method === 'GET' || req.method === 'HEAD' ? undefined : (Readable.toWeb(req) as ReadableStream),
+    duplex: 'half',
+  } as RequestInit)
+  const response = await cms(request)
+  res.status(response.status)
+  response.headers.forEach((value, key) => res.setHeader(key, value))
+  res.end(Buffer.from(await response.arrayBuffer()))
+})
+```
+
+Don't put a body parser in front of these routes; the handler reads the raw body itself.
+
+### Individual handlers
+
+Use these to mount endpoints one by one (the TanStack Start route files do).
+
+| Function | Endpoint |
+| --- | --- |
+| `handleOpApi(request, name)` | `GET` / `POST /api/cms/v1/ops/:name` |
+| `handleCmsApi(request)` | `GET` / `POST /api/cms` (WebMCP) |
+| `handleMcpApi(request)` | `/api/mcp` (MCP, Streamable HTTP) |
+| `handleMediaUploadApi(request)` | `POST /api/media` |
+| `handleMediaApi(request, name)` | `GET` / `HEAD /api/media/:name` |
+| `handleSitemapApi(request)` | `GET /sitemap.xml` |
+| `handleRobotsApi(request)` | `GET /robots.txt` (synchronous) |
+| `handleRedirect(request)` | Any `GET` / `HEAD`: a `301`/`302` response when the path is in the redirects collection, else `null`. |
+
+```ts validate=type
+import { createCmsApiHandler, handleRedirect } from '@tanstack/cms-api/http'
+
+const cms = createCmsApiHandler()
+
+export async function fetchHandler(request: Request): Promise<Response> {
+  const redirect = await handleRedirect(request)
+  if (redirect) return redirect
+  const { pathname } = new URL(request.url)
+  if (pathname.startsWith('/api/') || pathname === '/sitemap.xml' || pathname === '/robots.txt') {
+    return cms(request)
+  }
+  return new Response('Not found', { status: 404 })
+}
+```
+
+---
+
+## MCP
+
+### `cmsMcp`
+
+```ts
+const cmsMcp: ReturnType<typeof createMCPServer> // from @tanstack/ai-mcp/server
+```
+
+The CMS as an MCP server named `tanstack-cms`, exposing the agent tools (`cmsTools('mcp')`). `handleMcpApi` authorizes the request with `verifyMcpAccess` and then runs `cmsMcp.fetch(request)` with the caller's session bound. Mount `handleMcpApi`, not `cmsMcp` directly, so access checks and rate limits apply. See [HTTP MCP Server](../mcp/http-mcp-server).
+
+---
+
+## AI
+
+AI features use the adapters from `defineCms({ ai: { textAdapter, imageAdapter } })`. There is no built-in provider: without an adapter the AI operations fail with `NOT_CONFIGURED` and the admin hides AI controls.
+
+```ts
+function resolveTextAdapter(): Promise<AnyTextAdapter | null>
+function resolveImageAdapter(): Promise<AnyImageAdapter | null>
+function aiCapabilities(): Promise<CmsAiCapabilityFlags>
+
+interface CmsAiCapabilityFlags {
+  text: boolean
+  image: boolean
+}
+```
+
+The adapter factories run on every call, so they can read environment variables lazily. A factory that throws is logged and treated as "not configured".
+
+```ts validate=type
+import { chat, maxIterations } from '@tanstack/ai'
+import { cmsTools } from '@tanstack/cms-core/server'
+import { resolveTextAdapter } from '@tanstack/cms-api'
+
+export async function runAgent(prompt: string) {
+  const adapter = await resolveTextAdapter()
+  if (!adapter) throw new Error('No AI adapter configured')
+  return chat({
+    adapter,
+    tools: cmsTools('my-agent'),
+    agentLoopStrategy: maxIterations(10),
+    messages: [{ role: 'user', content: prompt }],
+    stream: false,
+  })
+}
+```
+
+---
+
+## OpenAPI
+
+### `buildOpenApiDocument(options?)`
+
+```ts
+function buildOpenApiDocument(options?: OpenApiOptions): Record<string, unknown>
+
+interface OpenApiOptions {
+  title?: string
+  version?: string // info.version
+  serverUrl?: string // e.g. 'https://cms.example.com'
+}
+
+const CMS_API_VERSION: 'v1'
+const CMS_API_BASE: '/api/cms/v1'
+```
+
+Builds the OpenAPI 3.1 document served at `GET /api/cms/v1/openapi.json`: one path per operation (`POST`, plus `GET` for read operations with operation id `<name>Get`), input schemas from the Zod schemas, the error envelope, `x-cms-access` on each operation, and the bearer, `x-cms-api-key`, and cookie security schemes. Generate it at build time to feed a client generator:
+
+```ts validate=type
+import { writeFile } from 'node:fs/promises'
+import { buildOpenApiDocument } from '@tanstack/cms-api'
+
+const doc = buildOpenApiDocument({ title: 'Acme CMS', serverUrl: 'https://cms.acme.dev' })
+await writeFile('openapi.json', JSON.stringify(doc, null, 2))
+```
+
+The `v1` path segment changes only for breaking changes; new operations and optional input fields are added within a version.

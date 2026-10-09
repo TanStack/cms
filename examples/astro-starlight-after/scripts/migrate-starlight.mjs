@@ -6,23 +6,34 @@
  * (no server needed — Starlight content is files on disk):
  *
  *   node scripts/migrate-starlight.mjs ../astro-starlight-before
+ *   node scripts/migrate-starlight.mjs ../astro-starlight-before --export cms-export.json
  *
  * It walks `<src>/src/content/docs`, parses each Markdown/MDX file's
- * frontmatter + body, flattens MDX to Markdown, and writes the TanStack CMS core
- * store shape to OUT (src/seed-data.ts) as a committed seed. Each doc's body
- * carries over 1:1 into a single `richText` block — there is no Lexical step.
+ * frontmatter + body, flattens MDX to Markdown, records each page's Starlight
+ * URL as a `redirect` document (so old links and bookmarks keep working), and
+ * writes the TanStack CMS core store shape to OUT (src/seed-data.ts) as a
+ * committed seed. Each doc's body carries over 1:1 into a single `richText`
+ * block — there is no Lexical step. With `--export <file>` it also writes a
+ * CMS export (`tanstack-cms-export` v1) to load with `tanstack-cms import`.
  *
  * This is the data half. The schema half is the hand-written src/cms.config.ts
  * (see SKILL.md's frontmatter → field mapping table).
  */
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { dirname, join, relative, extname } from 'node:path'
+import { dirname, join, relative, extname, resolve } from 'node:path'
 import { parseDoc } from './read-frontmatter.mjs'
 import { mdxToMarkdown } from './mdx-to-markdown.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const SRC = process.argv[2] || join(here, '..', '..', 'astro-starlight-before')
+const args = process.argv.slice(2)
+const exportFlag = args.indexOf('--export')
+const EXPORT_FILE = exportFlag === -1 ? null : args[exportFlag + 1]
+const positional =
+  exportFlag === -1
+    ? args
+    : args.filter((_, i) => i !== exportFlag && i !== exportFlag + 1)
+const SRC = positional[0] || join(here, '..', '..', 'astro-starlight-before')
 const DOCS_DIR = join(SRC, 'src', 'content', 'docs')
 const OUT = join(here, '..', 'src', 'seed-data.ts')
 
@@ -47,6 +58,10 @@ const toSlug = (relPath) => {
 // with "/" → "-".
 const toId = (slug) =>
   slug === '/' ? 'home' : slug.replace(/^\//, '').replace(/\//g, '-')
+// The page's URL in the new app; the old Starlight URL (= its slug) redirects
+// here. REDIRECTS is the redirectsCollection() name (null to skip).
+const toUrl = (id) => `/p/${id}`
+const REDIRECTS = 'redirect'
 // ===========================================================================
 
 function walk(dir) {
@@ -59,9 +74,22 @@ function walk(dir) {
   return out
 }
 
+/** The documents as a CMS export (`tanstack-cms import` input). */
+function toCmsExport(documents) {
+  return {
+    format: 'tanstack-cms-export',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    documents: Object.entries(documents).flatMap(([collection, docs]) =>
+      Object.entries(docs).map(([id, doc]) => ({ collection, id, doc })),
+    ),
+  }
+}
+
 function main() {
   const files = walk(DOCS_DIR).sort()
   const documents = { [TARGET]: {} }
+  if (REDIRECTS) documents[REDIRECTS] = {}
   const flattened = new Set() // component names → gap report
 
   for (const file of files) {
@@ -80,10 +108,22 @@ function main() {
       blocks: [{ _type: 'richText', markdown }],
       published: data.draft !== true,
     }
+    // drafts were never served by Starlight, so they have no old URL
+    if (REDIRECTS && slug !== '/' && data.draft !== true) {
+      documents[REDIRECTS][toId(slug)] = {
+        from: slug,
+        to: toUrl(toId(slug)),
+        permanent: true,
+      }
+    }
   }
 
   const count = Object.keys(documents[TARGET]).length
   console.log(`  content/docs → ${TARGET}: ${count} docs`)
+  if (REDIRECTS) {
+    const n = Object.keys(documents[REDIRECTS]).length
+    console.log(`  Starlight URLs → ${REDIRECTS}: ${n} docs`)
+  }
   if (flattened.size) {
     console.log(
       `  flattened MDX components (gap report): ${[...flattened].sort().join(', ')}`,
@@ -99,6 +139,12 @@ function main() {
     `${JSON.stringify(documents, null, 2)}\n`
   writeFileSync(OUT, banner + '\n' + body)
   console.log(`Wrote ${OUT}`)
+
+  if (EXPORT_FILE) {
+    const file = resolve(EXPORT_FILE)
+    writeFileSync(file, JSON.stringify(toCmsExport(documents), null, 2) + '\n')
+    console.log(`Wrote ${file} (load it with: tanstack-cms import ${EXPORT_FILE})`)
+  }
 }
 
 main()

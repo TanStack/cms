@@ -107,6 +107,39 @@ jobs:
           node "$RUNNER_TEMP/coverage-check.mjs" \
             --base "$RUNNER_TEMP/cov-base" \
             --head "$RUNNER_TEMP/cov-head"
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Tools
+        uses: TanStack/config/.github/setup@190f659075ff0845850e330883eb26d7ffd0671f # main
+      - name: Install Chromium
+        run: pnpm --filter blog exec playwright install --with-deps --only-shell chromium
+      - name: Run E2E against the blog example
+        run: pnpm run test:e2e
+      - name: Upload traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-traces
+          path: examples/blog/test-results
+          retention-days: 7
+  pack:
+    name: Packed Consumer
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Tools
+        uses: TanStack/config/.github/setup@190f659075ff0845850e330883eb26d7ffd0671f # main
+      - name: Install the packed tarballs into a fresh app
+        run: pnpm run test:pack
   preview:
     name: Preview
     # Disabled while the publishing flow is turned off.

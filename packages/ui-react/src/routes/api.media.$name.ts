@@ -17,6 +17,13 @@ export const Route = createFileRoute('/api/media/$name')({
         request: Request
         params: { name: string }
       }) => handleMediaApi(request, params.name),
+      HEAD: ({
+        request,
+        params,
+      }: {
+        request: Request
+        params: { name: string }
+      }) => handleMediaApi(request, params.name),
     },
   },
 })

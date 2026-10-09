@@ -1,27 +1,34 @@
 ---
 name: voting
-description: Build a native upvote/downvote (voting) feature on a TanStack CMS (@tanstack/cms-core) app. Use when the user asks to add voting, likes, reactions, upvotes, "hacker news style" ranking, or "reddit style" scores to posts or any collection. Produces schema additions, a vote write path with one-vote-per-user semantics, indexed read paths (counts, top-N), a vote UI component, and tests — all native to the CMS (collections, queryDocuments, audit) rather than a bolted-on plugin.
+description: Build a native upvote/downvote (voting) feature on a TanStack CMS 1.0 (@tanstack/cms-core) app. Use when the user asks to add voting, likes, reactions, upvotes, "hacker news style" ranking, or "reddit style" scores to posts or any collection. Produces schema additions, a vote write path with one-vote-per-user semantics, indexed read paths (counts, top-N), a vote UI component, and tests — all native to the CMS (collections, queryDocuments, revisions) rather than a bolted-on plugin.
 ---
 
 # Voting on TanStack CMS
 
-Add Reddit/HN-style upvote/downvote voting to a [`@tanstack/cms-core`](../../../packages/core)
-app. The worked reference for everything below is
+Add Reddit/HN-style upvote/downvote voting to a TanStack CMS app. The worked
+reference for everything below is
 [`examples/blog-voting`](../../../examples/blog-voting): the blog example plus
 `src/cms.config.ts` (the `vote` collection + count fields), `src/voting/`
-(the write/read paths, component, and tests). When in doubt, read that.
+(the write/read paths, component, and tests), and `src/routes/top.tsx`. When
+in doubt, read that.
 
 The core idea: **votes are CMS documents, not a side table.** A WordPress
 plugin would bolt on its own tables, admin screens, and audit. Here the
 feature is native — votes live in a collection (so they get revisions,
-relations, admin UI, and MCP tools for free), counts are schema fields (so
+relations, admin UI, and access rules for free), counts are schema fields (so
 they sort and filter through the indexed read path), and the write path is a
 server function composed from the same store primitives the admin uses.
 
+All store functions from `@tanstack/cms-core/server` are **async** —
+`await` every `readDocument`, `queryDocuments`, `commitDocument`, and
+`deleteDocument`.
+
 ## 0. Prerequisites
 
-- A TanStack CMS app (thin consumer: `cms.config.ts` + routes), e.g. a copy of
+- A TanStack CMS app (`cms.config.ts` + `cmsVirtualRoutes()`), e.g. a copy of
   [`examples/blog`](../../../examples/blog).
+- An `auth` config (`createMockAuth()` from `@tanstack/cms-ui-react` for
+  demos, `auth: { getUser }` in production) so votes have a voter.
 - Decide **what is votable** (posts? comments? pages?) and **who can vote**
   (authenticated users only is the default; see §4). One votable collection
   keeps this simple; repeat §2–§3 per collection for more.
@@ -31,9 +38,9 @@ server function composed from the same store primitives the admin uses.
 | Decision | Recommended default | Why |
 |---|---|---|
 | Vote granularity | +1 / −1 (up/down) | Likes-only is a degenerate case: omit `downvotes` and the down button |
-| One vote per user | Enforced by deterministic vote id (see §2) | The store has no unique constraints; the id *is* the constraint |
+| One vote per user | Deterministic vote id (see §2) | The `(collection, id)` key makes double-votes overwrite; field `unique` is per single field, so it can't express "(post, voter)" without a synthetic key field |
 | Toggle semantics | Clicking the active vote retracts it; clicking the opposite flips it | Matches user expectations from Reddit/HN |
-| Counts | Cached `upvotes`/`downvotes`/`score` number fields on the votable doc | Keeps reads O(1) and sortable; recomputed from votes, never trusted from the client |
+| Counts | Cached `upvotes`/`downvotes`/`score` number fields on the votable doc | Keeps reads cheap and sortable; recomputed from votes, never trusted from the client |
 | Review queue? | **No.** Votes commit directly | The review queue is for *content* awaiting human approval. Votes are user interactions; the vote documents themselves are the audit trail (revisions give you who-voted-what-when) |
 | Anonymous votes | Not by default | Anonymous voting invites brigading and can't do one-vote-per-user. If the product needs it, say so explicitly and accept the tradeoffs (§4) |
 
@@ -46,10 +53,13 @@ vote: defineCollection({
   name: 'vote',
   label: 'Votes',
   titleField: 'id', // votes have no human title; the id is descriptive
+  // Narrow the HTTP API, MCP, and admin to admins. Server functions that
+  // call commitDocument directly aren't affected.
+  access: { read: ['admin'], write: ['admin'] },
   fields: [
     { name: 'post', label: 'Post', type: 'relation', collection: 'post' },
     { name: 'voter', label: 'Voter', type: 'text' },   // session user id — never client input
-    { name: 'value', label: 'Value', type: 'number' }, // +1 or -1
+    { name: 'value', label: 'Value', type: 'number', min: -1, max: 1 }, // +1 or -1
   ],
 }),
 ```
@@ -57,14 +67,16 @@ vote: defineCollection({
 And on `post`, add:
 
 ```ts
-{ name: 'upvotes', label: 'Upvotes', type: 'number' },
+{ name: 'upvotes', label: 'Upvotes', type: 'number', index: true },
 { name: 'downvotes', label: 'Downvotes', type: 'number' },
-{ name: 'score', label: 'Score', type: 'number' }, // upvotes - downvotes
+{ name: 'score', label: 'Score', type: 'number', index: true }, // upvotes - downvotes
 ```
 
-**Deterministic vote ids.** The store's primary key is `(collection, id)` and
-there are no secondary unique constraints, so enforce one-vote-per-user with
-the id itself:
+Vote documents are never `published`, so they don't appear in the public
+read paths (`listPublishedDocuments`, `getPublicDocument`); `access.read`
+then keeps them out of non-admin API and MCP reads.
+
+**Deterministic vote ids.** Enforce one-vote-per-user with the id itself:
 
 ```ts
 export function voteId(postId: string, voterId: string): string {
@@ -74,9 +86,8 @@ export function voteId(postId: string, voterId: string): string {
 
 `commitDocument('vote', voteId(postId, voterId), …)` is then naturally
 idempotent — a double-submit overwrites instead of double-counting. Sanitize
-`voterId`: ids are URL/path-adjacent, so reject (or encode) `voterId`s
-containing `:` or `/`. Session user ids from the app's auth are the source;
-see §4.
+both ids: reject (or encode) values containing `:` or `/`. Session user ids
+from the app's auth are the source; see §4.
 
 **What you get for free.** The `vote` collection appears in the admin UI
 (list, filters, detail) with zero extra code, and the count fields render on
@@ -102,62 +113,74 @@ One server function owns all vote writes. It must:
 6. **Commit directly** (`commitDocument`, not `stageWrite`). Votes are
    interactions, not content.
 
+Keep the logic in a plain async function (`castVoteForVoter`) so tests can
+call it without HTTP, and wrap it in a server function:
+
 ```ts
 import { createServerFn } from '@tanstack/react-start'
 import {
   commitDocument, deleteDocument, queryDocuments, readDocument,
-  readDocumentBySlug, requireAuthenticated,
+  requireAuthenticated,
 } from '@tanstack/cms-core/server'
+
+export async function castVoteForVoter(postId: string, value: 1 | -1, voterId: string) {
+  if (value !== 1 && value !== -1) throw new Error('Invalid vote')
+  const post = await readDocument('post', postId)
+  if (!post) throw new Error('Post not found')
+
+  const id = voteId(postId, voterId)
+  const existing = await readDocument('vote', id)
+  if (existing && Number(existing.value) === value) {
+    await deleteDocument('vote', id, { actor: voterId }) // retract
+  } else {
+    await commitDocument('vote', id, { post: postId, voter: voterId, value }, { actor: voterId })
+  }
+  // Recount from source; never trust client-supplied counts.
+  const votes = await queryDocuments({ collection: 'vote', where: { post: postId } })
+  const upvotes = votes.items.filter((v) => Number(v.doc.value) > 0).length
+  const downvotes = votes.items.filter((v) => Number(v.doc.value) < 0).length
+  await commitDocument('post', postId,
+    { ...post, upvotes, downvotes, score: upvotes - downvotes },
+    { actor: voterId, summary: 'Vote tally update' })
+  return { upvotes, downvotes, score: upvotes - downvotes }
+}
 
 export const castVote = createServerFn({ method: 'POST' })
   .validator((d: { postId: string; value: 1 | -1 }) => d)
   .handler(async ({ data }) => {
     const session = await requireAuthenticated()
-    const voterId = String(session.user?.id ?? '')
-    if (!voterId || /[:/]/.test(voterId)) throw new Error('Invalid voter')
-    if (data.value !== 1 && data.value !== -1) throw new Error('Invalid vote')
-    const post = readDocument('post', data.postId)
-      ?? readDocumentBySlug('post', data.postId)?.doc
-    if (!post) throw new Error('Post not found')
-
-    const id = voteId(data.postId, voterId)
-    const existing = readDocument('vote', id)
-    if (existing && Number(existing.value) === data.value) {
-      deleteDocument('vote', id, { actor: voterId }) // retract
-    } else {
-      commitDocument('vote', id,
-        { post: data.postId, voter: voterId, value: data.value },
-        { actor: voterId })
-    }
-    // Recount from source; never trust client-supplied counts.
-    const votes = queryDocuments({ collection: 'vote', where: { post: data.postId } })
-    const upvotes = votes.items.filter(v => Number(v.doc.value) > 0).length
-    const downvotes = votes.items.filter(v => Number(v.doc.value) < 0).length
-    const updated = commitDocument('post', data.postId,
-      { ...post, upvotes, downvotes, score: upvotes - downvotes },
-      { actor: voterId, summary: 'Vote tally update' })
-    return { upvotes, downvotes, score: updated.score }
+    return castVoteForVoter(data.postId, data.value, String(session.user?.id ?? ''))
   })
 ```
 
-**Atomicity gap (report it, don't hide it).** The vote write and the tally
-write are separate transactions — a crash between them leaves counts stale
-until the next vote (self-healing, but not atomic). If the app needs strict
-atomicity, the core needs a `transact()` primitive; that belongs in the gap
-report (§8), not in app code.
+The worked example also resolves posts by slug (`readDocumentBySlug`) so
+links using either form work.
+
+**Atomicity gap (report it, don't hide it).** `commitDocument` and
+`deleteDocument` each run in their own storage transaction, so the vote write
+and the tally write are two transactions — a crash between them leaves counts
+stale until the next vote (self-healing, but not atomic). The storage adapter
+exposes `getStorage().transaction(fn)`, but the document primitives don't
+accept a transaction, and writing raw rows inside one skips validation,
+revisions, and hooks. Don't work around it in app code; put it in the gap
+report (§8). Concurrent votes on the same post can also race the tally
+(last write wins with a slightly stale recount); `commitDocument`'s
+`expectedRevision` option turns that into a conflict error you can retry.
 
 ## 4. Permissions & abuse
 
 - **Who can vote:** `requireAuthenticated()` by default. The voter identity
-  comes from `defineCms({ auth })` — mock auth in demos, a real adapter
-  (better-auth etc.) in production. Anonymous voting disables
+  comes from `defineCms({ auth })`. Anonymous voting disables
   one-vote-per-user; only do it as an explicit product decision.
 - **Who can see votes:** users see their own vote + aggregate counts (see
-  §5). Nobody gets `queryDocuments({ collection: 'vote' })` unscoped — that
-  leaks who voted what. Admins see everything via the admin UI.
-- **Rate limiting:** the core has no rate limiter; for a public app, throttle
-  `castVote` per voter (e.g. N votes/minute) at the route/server layer and
-  note it in the gap report.
+  §5). The `vote` collection's `access` rules (§2) keep raw votes out of the
+  HTTP API and MCP for non-admins; never return raw vote documents from your
+  own server functions either.
+- **Rate limiting:** `rateLimit(bucket, request, session)` from
+  `@tanstack/cms-core/server` is the core's limiter, but its buckets are fixed
+  (`ai`, `upload`, `mcp`, `auth`) — reusing one for votes would share that
+  bucket's budget. For a public app, throttle `castVote` per voter at the
+  route/server layer (or a reverse proxy) and note it in the gap report.
 - **Brigading:** counts are transparent and recountable from the vote
   collection — that auditability is the mitigation the CMS gives you for
   free. Content-level moderation (hiding brigaded posts) stays a human/admin
@@ -167,9 +190,9 @@ report (§8), not in app code.
 
 ```ts
 // What the UI needs for one post:
-export function getVoteState(postId: string, voterId?: string) {
-  const post = readDocument('post', postId)
-  const mine = voterId ? readDocument('vote', voteId(postId, voterId)) : null
+export async function getVoteState(postId: string, voterId?: string) {
+  const post = await readDocument('post', postId)
+  const mine = voterId ? await readDocument('vote', voteId(postId, voterId)) : null
   return {
     upvotes: Number(post?.upvotes ?? 0),
     downvotes: Number(post?.downvotes ?? 0),
@@ -178,9 +201,8 @@ export function getVoteState(postId: string, voterId?: string) {
   }
 }
 
-// Top posts — score is a plain number field, so this is an indexed
-// filtered query with a JS sort over the filtered set:
-export function getTopPosts(limit = 10) {
+// Top posts — score is an indexed number field:
+export async function getTopPosts(limit = 10) {
   return queryDocuments({
     collection: 'post',
     publishedOnly: true,
@@ -190,8 +212,7 @@ export function getTopPosts(limit = 10) {
 }
 ```
 
-Expose these as `createServerFn` GET handlers for the client. Never expose
-raw vote documents to non-admins.
+Expose these as `createServerFn({ method: 'GET' })` handlers for the client.
 
 ## 6. UI → `src/voting/VoteButtons.tsx`
 
@@ -200,39 +221,49 @@ A small component: up arrow, score, down arrow. Requirements:
 - Reads initial state from the loader (`getVoteState`), then **optimistic
   updates** on click and reconciles with the `castVote` response.
 - Disabled state when unauthenticated (prompt to sign in rather than failing
-  silently).
-- Wiring: the UI package's `/post/$id` route is package-owned. Either add voting to
-  your own post route, or render `VoteButtons` wherever your app renders
-  posts (list cards, top-posts page). Do not fork the UI package's route — see the
-  worked example for the extension pattern. Route composition (public-only,
-  admin-only, api-only) is via `cmsVirtualRoutes({ include: … })` from
-  `@tanstack/cms-ui-react/virtual-routes`.
-- Import UI primitives (`SiteShell`, `useCmsAuth`, …) from the `@tanstack/cms-ui-react`
-  entry, not deep paths — the exports map only exposes `.`,
-  `./virtual-routes`, and `./routes/*`.
+  silently); `useCmsAuth()` from `@tanstack/cms-ui-react` says who's signed in.
+- Wiring, in order of preference:
+  1. Render `VoteButtons` in app-owned pages (list cards, a top-posts page)
+     added with `cmsVirtualRoutes({ children: [route('/top', './top.tsx')] })`
+     — child paths are relative to `src/routes`. This is what the worked
+     example does.
+  2. **Replace the built-in post page**: `cmsVirtualRoutes({ routes: { post: './post.$id.tsx' } })`
+     swaps in your own file (relative to `src/routes`); it must call
+     `createFileRoute('/post/$id')`. Start from the package's
+     `routes/post.$id.tsx` and add the buttons.
+  Don't fork the UI package.
+- Import UI primitives (`SiteShell`, `useCmsAuth`, …) from the
+  `@tanstack/cms-ui-react` entry, not deep paths — the exports map exposes
+  `.`, `./virtual-routes`, `./vite`, `./routes/*`, and `./styles.css`.
 
-## 7. MCP (one paragraph)
+## 7. MCP
 
-If the app exposes an MCP server, register `castVote`/`getTopPosts` as tools
-through the same `cmsTools` registry the core uses, gated by
-`verifyMcpAccess`. Agents can then vote and rank on the user's behalf with
-the user's session — the same auth rules as the UI, no parallel path.
+The built-in MCP server (`/api/mcp`) and WebMCP expose the CMS's own
+operations; there is no hook to register app-defined tools on it. Agents can
+read `post` scores through the standard tools, but casting votes stays in your
+server function. If agents must vote, serve your own MCP endpoint (replace the
+`apiMcp` route or add a child route) that checks `verifyMcpAccess(request)`
+from `@tanstack/cms-core/server` and calls `castVoteForVoter` with the
+resolved session's user id — and list it in the gap report.
 
 ## 8. Verify
 
-Write tests (see `src/voting/voting.test.ts` in the worked example):
+Write tests (see `src/voting/voting.test.ts` in the worked example — it uses
+a temp `dataDir` per test via `defineCms({ ...config, dataDir })` and
+`closeStore()` in `afterEach`):
 
 - cast +1 → counts `{upvotes: 1, downvotes: 0, score: 1}`, vote doc exists
 - cast +1 again → retracted, counts zeroed (toggle)
 - cast +1 then −1 → flipped, `{upvotes: 0, downvotes: 1, score: -1}`
 - two voters → counts accumulate; same voter can't double-vote (deterministic id)
-- unauthenticated `castVote` throws
+- invalid value / unknown post / malformed voter id throw
+- `getVoteState` reports the caller's own vote
 - `getTopPosts` orders by score desc
 - vote docs appear in `queryDocuments({ collection: 'vote' })` (auditability)
 
 Then write the **gap report**: every place where you reached for something
-the core doesn't have (transactions, unique constraints beyond the PK, rate
-limiting, aggregations like "top voters", real-time vote updates). Gaps are
-the point — they're the library's roadmap, and they're why this exercise
-exists. Be specific: name the primitive, the use case, and the workaround
-you used.
+the core doesn't have. Known ones in 1.0: composable transactions across
+document writes, composite uniqueness, aggregation queries ("top voters",
+"votes today" mean scanning with `queryDocuments`), app-defined rate-limit
+buckets, app-defined MCP tools, and real-time vote updates. Be specific: name
+the primitive, the use case, and the workaround you used.

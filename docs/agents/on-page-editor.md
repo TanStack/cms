@@ -2,107 +2,118 @@
 title: On-Page Visual & AI Editor
 id: on-page-editor
 order: 1
-description: "Edit blocks, titles, Markdown bodies, and images directly on the rendered page with InteractivePageContent and InteractivePostContent, or scope AI rewrites to a single selected object."
+description: "Experimental: edit titles, blocks, Markdown bodies, and images directly on the rendered page with unstable_InteractivePageContent and unstable_InteractivePostContent, and scope AI rewrites to the selected element."
 keywords:
   - tanstack cms
   - on-page editor
   - visual editing
-  - InteractivePageContent
-  - InteractivePostContent
+  - unstable_InteractivePageContent
+  - unstable_InteractivePostContent
   - editPageBlocks
   - editBlockWithAi
   - editFieldWithAi
   - savePageBlocks
 ---
 
-Public reader routes in `@tanstack/cms-core` (`/p/$id`, `/post/$id`, and the `docs`-variant `/` home page) double as live visual and AI editing canvases when the current session has `isAdmin: true`.
+> [!WARNING]
+> The on-page editor is **experimental**. Its components are exported with an `unstable_` prefix and may change in a minor release.
 
-Two components in `packages/core/src/components/on-page-editor.tsx` drive this experience:
+The public page routes (`/p/$id`, `/post/$id`, and the `docs` variant home page) double as visual editing canvases. Readers see clean public HTML; users who can edit content get click-to-edit, block controls, and scoped AI rewrites in place.
 
-- **`InteractivePageContent({ id, doc })`** — Renders and edits a `page` document's `title` and `blocks` array.
-- **`InteractivePostContent({ id, doc })`** — Renders and edits a `post` document's `title`, `author`, `excerpt`, `hero` image, and `body` Markdown.
+Two components from `@tanstack/cms-ui-react` drive this:
 
-When `isAdmin` is `false`, both components render clean, zero-chrome public HTML.
+- **`unstable_InteractivePageContent({ id, doc, collection? })`** renders and edits a page's title and `blocks` array. `collection` defaults to `page`.
+- **`unstable_InteractivePostContent({ id, doc })`** renders and edits a `post` document's title, author, excerpt, hero image, and Markdown body.
 
-## Modifier-Gated Selection (`Ctrl` / `⌥ Option`)
+## Who Sees What
 
-To keep normal site browsing, link clicking, and text selection uninterrupted for signed-in administrators, editing marks and click-to-select only activate while holding `Ctrl` or `⌥ Option` (`Alt`):
+| Session | Experience |
+| --- | --- |
+| No `content.write` (visitors, viewers) | Plain public rendering, no editing chrome |
+| `content.write` | Click-to-edit, inline editors, block controls |
+| `content.write` + `agent.use`, with a text adapter configured | Plus the AI bars |
+| ...with an image adapter configured | Plus AI image generation and editing |
 
-1. `useEditModifierHeld(isAdmin)` listens for `keydown`, `keyup`, and `mousemove` modifier state and resets automatically on window `blur` or `visibilitychange`.
-2. While `Ctrl` or `⌥ Option` is held (`showEditMarks === true`):
-   - Editable regions highlight with a dashed `--cms-accent` ring and a floating badge (`✎ Hero · Click to edit`, `✎ Post Body · Click to edit`).
-   - Clicking a region selects it (`SelectedPageObject` or `SelectedPostObject`).
-   - Clicking a specific sub-element inside a `BlockView` (such as a `hero`'s `subheading` or a `cta`'s `label`) passes `focusField` so the inline editor immediately focuses that input.
+AI features need adapters from `defineCms({ ai })`; see [Configuring AI Models](./content-agent#configuring-ai-models). Without them, the AI controls are hidden.
 
-```typescript
-export type SelectedPageObject =
+## Selecting Elements
+
+So that normal browsing, link clicks, and text selection keep working for editors, editing marks and click-to-select only activate while **Ctrl** or **Option** (Alt) is held:
+
+- Editable regions get a dashed accent outline and a label such as "Hero · Click to edit".
+- Clicking a region selects it. Clicking a specific part of a block (a hero's subheading, a call-to-action's label) also focuses that input in the inline editor.
+- Modifier state resets when the window loses focus or the tab is hidden.
+
+The selection types are exported as `unstable_SelectedPageObject` and `unstable_SelectedPostObject`:
+
+```ts
+type SelectedPageObject =
   | { kind: 'title' }
   | { kind: 'block'; index: number; focusField?: string }
   | null
 
-export type SelectedPostObject =
-  | { kind: 'field'; field: 'title' | 'author' | 'excerpt' | 'hero' | 'body' }
-  | null
+type SelectedPostObject = {
+  kind: 'field'
+  field: 'title' | 'author' | 'excerpt' | 'hero' | 'body'
+} | null
 ```
 
-## Direct In-Place Editing
+## Editing in Place
 
-Once an object is selected on the page, its inline editor replaces the static display:
+Once selected, an element's inline editor replaces it on the page:
 
-- **Scalar text fields** (`title`, `author`, block `heading`, `subheading`, `caption`, CTA `label` / `href`) render typography-matched `<input>` controls. Pressing `Enter` commits immediately via `saveDoc` or `savePageBlocks`; `Escape` cancels and restores the original value.
-- **Markdown fields** (`richText.markdown` and `post.body`) mount the full `MarkdownEditor` in place with `Write`, `Split`, and `Preview` modes, GFM toolbar, and inline **Save** / **Cancel** actions.
-- **Image fields** (`hero.image`, `image.image`, `post.hero`) open an inline uploader and Gemini AI generator/editor (`uploadImage`, `aiImage`).
-- **Block list operations** (`SelectedBlockEditor` and `AddBlockPicker`) let admins move blocks up (`↑`) or down (`↓`), delete a block (`🗑`), or insert a new block from `blockTypes()` at any position (`+`).
+- **Text fields** (titles, author, block headings, captions, link labels) become inputs styled like the page. **Enter** saves, **Escape** cancels.
+- **Markdown fields** (rich text blocks and the post body) open the full `MarkdownEditor` with write, split, and preview modes, a formatting toolbar, and **Save** / **Cancel**.
+- **Image fields** open an inline control to upload an image or, with an image adapter, generate or edit one with AI.
+- **Blocks** can be moved up or down, deleted, or inserted at any position from your block palette.
 
 ## Scoped AI Rewrites
 
-Every interactive page and post renders a floating `BottomOnPageAiBar` at the bottom of the viewport, plus an optional `InlineObjectAiBar` inside the currently selected object's toolbar (`✨ Ask AI`).
+A bar at the bottom of the page, and an **Ask AI** action in the selected element's toolbar, send an instruction to the operation that matches the current selection:
 
-Both bars route instructions based on the current selection state:
+| Component | Selection | Operation | Output |
+| --- | --- | --- | --- |
+| Page | Nothing (whole page) | `editPageBlocks({ id, collection, instruction })` | A complete new blocks array |
+| Page | A block | `editBlockWithAi({ block, instruction, pageTitle })` | The block's fields, typed from its block definition |
+| Page | The title | `editFieldWithAi({ fieldName: 'title', ... })` | `{ value }` |
+| Post | Nothing (whole post) | `proposeEdit({ collection: 'post', id, instruction, current })` | The post's fields |
+| Post | A text field | `editFieldWithAi({ fieldName, ... })` | `{ value }` |
+| Post | The hero image | `aiImage({ instruction, src })` | A new media item |
 
-| Surface | Selection State | Server Function Called | Output Schema |
-|---|---|---|---|
-| `InteractivePageContent` | `null` (Whole page) | `editPageBlocks({ id, instruction })` | `z.object({ blocks: aiBlocksSchema() })` → `normalizeBlocks()` |
-| `InteractivePageContent` | `{ kind: 'block', index }` | `editBlockWithAi({ block, instruction, pageTitle })` | Dynamic `z.object(shape)` for that `BlockType`'s fields |
-| `InteractivePageContent` | `{ kind: 'title' }` | `editFieldWithAi({ fieldName: 'title', ... })` | `z.object({ value: z.string() })` |
-| `InteractivePostContent` | `null` (Whole post) | `proposeEdit({ collection: 'post', id, instruction, current })` | `scalarSchemaFor(collection)` |
-| `InteractivePostContent` | `{ kind: 'field', field }` | `editFieldWithAi({ fieldName: field, ... })` | `z.object({ value: z.string() })` |
-| `InteractivePostContent` | `{ kind: 'field', field: 'hero' }` | `aiImage({ instruction, src })` | Gemini `generateImage()` → `/api/media/<uuid>` |
+All of these return proposals and never save. They require `agent.use` (`editPageBlocks` and `proposeEdit` also check write access to the collection) and count against the `ai` rate limit.
 
-### Live Diff & Approval on the Page
+### Reviewing a Proposal on the Page
 
-When any of the AI functions above returns a proposal:
+- The proposed title, fields, or blocks render live in the page layout, with an "AI proposed" marker on each changed element.
+- The bottom bar switches to proposal mode with **Approve & publish** and **Discard**.
+- Approving saves through `saveDoc` (or `savePageBlocks`), so the [normal workflow](./review-queue) applies: an author's change is staged in the review queue, and a publisher's change is committed and goes live immediately, even on a published document (the admin editor, by contrast, keeps a draft until **Publish changes**). Every commit records a revision you can restore from the editor.
 
-- The proposed title, field, or block array renders **live in the page layout** with an `✨ AI Proposed` ring and badge on every modified element.
-- The bottom bar switches to **Proposal ready** mode with **Approve & save** and **Discard** buttons.
-- Clicking **Approve & save** calls `saveDoc` (or `savePageBlocks`), committing the change directly because an admin explicitly reviewed and approved the live visual diff in front of them.
+Agents working off the page (the content agent, MCP, WebMCP) never get this direct path: their writes are always staged in `/review`.
 
-> [!IMPORTANT]
-> Why do on-page approvals commit directly via `saveDoc` while `/agent`, `/api/mcp`, and WebMCP stage to `/review`?
-> Because on the page (and in `/edit/$collection/$id`), the human administrator is already looking at the visual diff and clicking **Approve**. Autonomous or conversational tool calls (`create_document`, `update_document`) happen off-page, so they always stage to `/review` first.
+## Using the Components in Your Own Routes
 
-## Using the Interactive Editors in Custom Routes
+If you replace the CMS `page` or `post` route (`cmsVirtualRoutes({ routes: { post: './my-post.tsx' } })`), render the interactive components to keep on-page editing:
 
-Both components are exported from `@tanstack/cms-core`:
-
-```tsx
+```tsx validate=type
 import {
-  InteractivePageContent,
-  InteractivePostContent,
-} from '@tanstack/cms-core'
+  unstable_InteractivePageContent as InteractivePageContent,
+  unstable_InteractivePostContent as InteractivePostContent,
+} from '@tanstack/cms-ui-react'
 import type { Doc } from '@tanstack/cms-core'
 
-export function CustomPageRoute({ id, doc }: { id: string; doc: Doc }) {
-  return <InteractivePageContent id={id} doc={doc} />
+export function LandingPage({ id, doc }: { id: string; doc: Doc }) {
+  return <InteractivePageContent id={id} doc={doc} collection="landing" />
 }
 
-export function CustomPostRoute({ id, doc }: { id: string; doc: Doc }) {
+export function BlogPost({ id, doc }: { id: string; doc: Doc }) {
   return <InteractivePostContent id={id} doc={doc} />
 }
 ```
 
+Load the document in your route loader (for example with the `getPublicDocument` server function from `@tanstack/cms-api/start`), and render the components inside the CMS root route's `CmsAuthProvider`, which supplies the session they gate on.
+
 ## Next Steps
 
-- [Conversational Content Agent](./content-agent) - Multi-step content creation and editing at `/agent`
-- [Media & AI Images](./ai-images) - How image uploads and Gemini in-place image edits work
-- [Review Queue & Governance](./review-queue) - How off-page agent writes are staged and audited
+- [Conversational Content Agent](./content-agent) - Configure AI models and use the content agent
+- [Media & AI Images](./ai-images) - Image uploads and AI image editing
+- [Review Queue & Drafts](./review-queue) - How saves are committed, drafted, or staged

@@ -35,8 +35,8 @@ describe('indexed read path', () => {
     return dir
   }
 
-  afterEach(() => {
-    closeStore()
+  afterEach(async () => {
+    await closeStore()
     for (const dir of tempDirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -68,23 +68,23 @@ describe('indexed read path', () => {
     } as any)
   }
 
-  function seed(dir: string) {
+  async function seed(dir: string) {
     setup(dir)
-    commitDocument('post', 'a', {
+    await commitDocument('post', 'a', {
       title: 'Hello world',
       slug: '/hello',
       tags: ['news'],
       published: true,
       locale: 'en',
     })
-    commitDocument('post', 'b', {
+    await commitDocument('post', 'b', {
       title: 'Second post',
       slug: 'second',
       tags: ['release'],
       published: false,
       locale: 'en',
     })
-    commitDocument('post', 'c', {
+    await commitDocument('post', 'c', {
       title: 'Hallo Welt',
       slug: '/hallo',
       tags: ['news', 'release'],
@@ -93,68 +93,87 @@ describe('indexed read path', () => {
     })
   }
 
-  it('filters publishedOnly and locale in SQL', () => {
+  it('filters publishedOnly and locale in SQL', async () => {
     const dir = makeTempDir()
-    seed(dir)
+    await seed(dir)
     expect(
-      queryDocuments({ collection: 'post', publishedOnly: true }).total,
+      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
     ).toBe(2)
     expect(
-      queryDocuments({
-        collection: 'post',
-        publishedOnly: true,
-        locale: 'en',
-      }).items.map((i) => i.id),
+      (
+        await queryDocuments({
+          collection: 'post',
+          publishedOnly: true,
+          locale: 'en',
+        })
+      ).items.map((i) => i.id),
     ).toEqual(['a'])
     expect(
-      queryDocuments({ collection: 'post', locale: 'de' }).items.map(
+      (await queryDocuments({ collection: 'post', locale: 'de' })).items.map(
         (i) => i.id,
       ),
     ).toEqual(['c'])
   })
 
-  it('pushes where-clauses into SQL (scalar + array-contains)', () => {
+  it('pushes where-clauses into SQL (scalar + array-contains)', async () => {
     const dir = makeTempDir()
-    seed(dir)
+    await seed(dir)
     expect(
-      queryDocuments({ collection: 'post', where: { title: 'Hello world' } })
-        .items.map((i) => i.id),
+      (
+        await queryDocuments({
+          collection: 'post',
+          where: { title: 'Hello world' },
+        })
+      ).items.map((i) => i.id),
     ).toEqual(['a'])
     // multiselect array-contains, mirroring the old JS includes() check
     expect(
-      queryDocuments({ collection: 'post', where: { tags: 'news' } }).total,
+      (await queryDocuments({ collection: 'post', where: { tags: 'news' } }))
+        .total,
     ).toBe(2)
     expect(
-      queryDocuments({ collection: 'post', where: { tags: 'release' } }).total,
+      (await queryDocuments({ collection: 'post', where: { tags: 'release' } }))
+        .total,
     ).toBe(2)
     expect(
-      queryDocuments({ collection: 'post', where: { tags: 'nope' } }).total,
+      (await queryDocuments({ collection: 'post', where: { tags: 'nope' } }))
+        .total,
     ).toBe(0)
     expect(
-      queryDocuments({ collection: 'post', where: { published: true } }).total,
+      (await queryDocuments({ collection: 'post', where: { published: true } }))
+        .total,
     ).toBe(2)
     expect(
-      queryDocuments({ collection: 'post', where: { slug: '/hello' } })
-        .items.map((i) => i.id),
+      (
+        await queryDocuments({ collection: 'post', where: { slug: '/hello' } })
+      ).items.map((i) => i.id),
     ).toEqual(['a'])
   })
 
-  it('searches full text with substring semantics via FTS5', () => {
+  it('searches full text with substring semantics via FTS5', async () => {
     const dir = makeTempDir()
-    seed(dir)
+    await seed(dir)
     // token match
-    expect(queryDocuments({ collection: 'post', query: 'Hello' }).total).toBe(1)
+    expect(
+      (await queryDocuments({ collection: 'post', query: 'Hello' })).total,
+    ).toBe(1)
     // substring match, like the old haystack.includes(q)
-    expect(queryDocuments({ collection: 'post', query: 'ello' }).total).toBe(1)
-    expect(queryDocuments({ collection: 'post', query: 'zzz-no-match' }).total).toBe(0)
+    expect(
+      (await queryDocuments({ collection: 'post', query: 'ello' })).total,
+    ).toBe(1)
+    expect(
+      (await queryDocuments({ collection: 'post', query: 'zzz-no-match' }))
+        .total,
+    ).toBe(0)
     // FTS5 special characters are phrase-quoted: no syntax error, and they
     // match literally — just like the old haystack.includes(q) semantics.
     // No seeded doc contains literal parens, so this matches nothing…
     expect(
-      queryDocuments({ collection: 'post', query: 'hello (world)' }).total,
+      (await queryDocuments({ collection: 'post', query: 'hello (world)' }))
+        .total,
     ).toBe(0)
     // …but a doc containing them matches.
-    commitDocument('post', 'paren', {
+    await commitDocument('post', 'paren', {
       title: 'Say hello (world)',
       slug: '/paren',
       tags: ['news'],
@@ -162,34 +181,37 @@ describe('indexed read path', () => {
       locale: 'en',
     })
     expect(
-      queryDocuments({ collection: 'post', query: 'hello (world)' }).total,
+      (await queryDocuments({ collection: 'post', query: 'hello (world)' }))
+        .total,
     ).toBe(1)
   })
 
-  it('keeps the FTS index in sync on update and delete', () => {
+  it('keeps the FTS index in sync on update and delete', async () => {
     const dir = makeTempDir()
-    seed(dir)
-    commitDocument('post', 'a', {
+    await seed(dir)
+    await commitDocument('post', 'a', {
       title: 'Completely different',
       slug: '/different',
       tags: ['news'],
       published: true,
       locale: 'en',
     })
-    expect(queryDocuments({ collection: 'post', query: 'Hello' }).total).toBe(0)
     expect(
-      queryDocuments({ collection: 'post', query: 'Completely' }).total,
+      (await queryDocuments({ collection: 'post', query: 'Hello' })).total,
+    ).toBe(0)
+    expect(
+      (await queryDocuments({ collection: 'post', query: 'Completely' })).total,
     ).toBe(1)
-    deleteDocument('post', 'a')
+    await deleteDocument('post', 'a')
     expect(
-      queryDocuments({ collection: 'post', query: 'Completely' }).total,
+      (await queryDocuments({ collection: 'post', query: 'Completely' })).total,
     ).toBe(0)
   })
 
-  it('sorts and paginates like before', () => {
+  it('sorts and paginates like before', async () => {
     const dir = makeTempDir()
-    seed(dir)
-    const asc = queryDocuments({
+    await seed(dir)
+    const asc = await queryDocuments({
       collection: 'post',
       sort: { field: 'title', dir: 'asc' },
     })
@@ -198,7 +220,7 @@ describe('indexed read path', () => {
       'Hello world',
       'Second post',
     ])
-    const page = queryDocuments({
+    const page = await queryDocuments({
       collection: 'post',
       sort: { field: 'title', dir: 'asc' },
       limit: 1,
@@ -208,57 +230,59 @@ describe('indexed read path', () => {
     expect(page.items.map((i) => i.id)).toEqual(['a'])
   })
 
-  it('resolves slugs with and without leading slashes', () => {
+  it('resolves slugs with and without leading slashes', async () => {
     const dir = makeTempDir()
-    seed(dir)
-    expect(readDocumentBySlug('post', 'a')?.id).toBe('a')
-    expect(readDocumentBySlug('post', '/hello')?.id).toBe('a')
-    expect(readDocumentBySlug('post', 'hello')?.id).toBe('a')
-    expect(readDocumentBySlug('post', 'second')?.id).toBe('b')
-    expect(readDocumentBySlug('post', '/second')?.id).toBe('b')
-    expect(readDocumentBySlug('post', 'missing')).toBeNull()
-    expect(readDocumentBySlug('post', 'b', { publishedOnly: true })).toBeNull()
+    await seed(dir)
+    expect((await readDocumentBySlug('post', 'a'))?.id).toBe('a')
+    expect((await readDocumentBySlug('post', '/hello'))?.id).toBe('a')
+    expect((await readDocumentBySlug('post', 'hello'))?.id).toBe('a')
+    expect((await readDocumentBySlug('post', 'second'))?.id).toBe('b')
+    expect((await readDocumentBySlug('post', '/second'))?.id).toBe('b')
+    expect(await readDocumentBySlug('post', 'missing')).toBeNull()
     expect(
-      readDocumentBySlug('post', 'a', { publishedOnly: true })?.id,
+      await readDocumentBySlug('post', 'b', { publishedOnly: true }),
+    ).toBeNull()
+    expect(
+      (await readDocumentBySlug('post', 'a', { publishedOnly: true }))?.id,
     ).toBe('a')
   })
 
-  it('lists documents and public documents from the index', () => {
+  it('lists documents and public documents from the index', async () => {
     const dir = makeTempDir()
-    seed(dir)
-    const all = listDocuments('post')
+    await seed(dir)
+    const all = await listDocuments('post')
     expect(all).toHaveLength(3)
     const a = all.find((d) => d.id === 'a')!
     expect(a.title).toBe('Hello world')
     expect(a.published).toBe(true)
     expect(a.locale).toBe('en')
-    const de = listDocuments('post', { locale: 'de' })
+    const de = await listDocuments('post', { locale: 'de' })
     expect(de.map((d) => d.id)).toEqual(['c'])
-    const pub = listPublicDocuments('post')
+    const pub = await listPublicDocuments('post')
     expect(Object.keys(pub.post).sort()).toEqual(['a', 'c'])
   })
 
-  it('surfaces staged creates in listDocuments', () => {
+  it('surfaces staged creates in listDocuments', async () => {
     const dir = makeTempDir()
-    seed(dir)
-    stageWrite({
+    await seed(dir)
+    await stageWrite({
       collection: 'post',
       docId: 'draft-1',
       type: 'create',
       doc: { title: 'Staged draft', published: false },
       actor: 'agent',
     })
-    const all = listDocuments('post')
+    const all = await listDocuments('post')
     const staged = all.find((d) => d.id === 'draft-1')
     expect(staged?.pending).toBe(true)
     expect(staged?.title).toBe('Staged draft')
   })
 
-  it('migrates pre-index databases in place', () => {
+  it('migrates pre-index databases in place', async () => {
     const dir = makeTempDir()
     setup(dir)
     // Simulate a database written before the denormalized columns existed.
-    closeStore()
+    await closeStore()
     const legacy = new DatabaseSync(join(dir, 'cms.db'))
     legacy.exec(`DROP TABLE IF EXISTS documents`)
     legacy.exec(`CREATE TABLE documents (
@@ -281,67 +305,75 @@ describe('indexed read path', () => {
         `INSERT INTO documents (collection, id, doc, updated_at) VALUES (?, ?, ?, ?)`,
       )
       .run('post', 'legacy-1', doc, new Date().toISOString())
-    legacy.exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`)
+    legacy.exec(
+      `INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`,
+    )
     legacy.close()
 
     // Opening the store migrates: columns added, backfilled, FTS rebuilt.
     expect(
-      queryDocuments({ collection: 'post', publishedOnly: true }).total,
+      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
     ).toBe(1)
-    expect(readDocumentBySlug('post', '/legacy')?.id).toBe('legacy-1')
-    expect(queryDocuments({ collection: 'post', query: 'Legacy' }).total).toBe(1)
+    expect((await readDocumentBySlug('post', '/legacy'))?.id).toBe('legacy-1')
     expect(
-      queryDocuments({ collection: 'post', where: { title: 'Legacy post' } })
-        .total,
+      (await queryDocuments({ collection: 'post', query: 'Legacy' })).total,
+    ).toBe(1)
+    expect(
+      (
+        await queryDocuments({
+          collection: 'post',
+          where: { title: 'Legacy post' },
+        })
+      ).total,
     ).toBe(1)
   })
 
-  it('applies afterRead hooks on indexed batch reads', () => {
+  it('applies afterRead hooks on indexed batch reads', async () => {
     const dir = makeTempDir()
     setup(dir, {
       hooks: {
         afterRead: ({ doc }: any) => ({ ...doc, title: `${doc.title}!` }),
       },
     })
-    commitDocument('post', 'a', { title: 'Hello', published: true })
-    const { items } = queryDocuments({ collection: 'post' })
+    await commitDocument('post', 'a', { title: 'Hello', published: true })
+    const { items } = await queryDocuments({ collection: 'post' })
     expect(items[0]?.doc.title).toBe('Hello!')
     expect(items[0]?.title).toBe('Hello')
-    expect(listPublicDocuments('post').post['a']?.title).toBe('Hello!')
+    expect((await listPublicDocuments('post')).post['a']?.title).toBe('Hello!')
   })
 
-  it('keeps translations working off the index', () => {
+  it('keeps translations working off the index', async () => {
     const dir = makeTempDir()
     setup(dir)
-    commitDocument('post', 'orig', {
+    await commitDocument('post', 'orig', {
       title: 'Original',
       published: true,
       locale: 'en',
     })
-    commitDocument('post', 'trans', {
+    await commitDocument('post', 'trans', {
       title: 'Übersetzung',
       published: true,
       locale: 'de',
       translationOf: 'orig',
     })
-    const summaries = listTranslations('post', 'trans')
+    const summaries = await listTranslations('post', 'trans')
     expect(summaries.map((s) => s.id).sort()).toEqual(['orig', 'trans'])
     expect(summaries.find((s) => s.isCanonical)?.id).toBe('orig')
   })
 
-  it('approves staged writes through the indexed paths', () => {
+  it('approves staged writes through the indexed paths', async () => {
     const dir = makeTempDir()
-    seed(dir)
-    const pending = stageWrite({
+    await seed(dir)
+    const pending = await stageWrite({
       collection: 'post',
       docId: 'b',
       type: 'update',
       doc: { title: 'Second post', published: true },
       actor: 'agent',
     })
-    approve(pending.id)
+    await approve(pending.id)
     expect(
-      queryDocuments({ collection: 'post', publishedOnly: true }).total,
+      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
     ).toBe(3)
   })
 })

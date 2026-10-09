@@ -13,7 +13,7 @@ import type { CmsTheme, CmsVariant } from '../config'
 /**
  * Every themeable token and its default value (the generic TanStack CMS look).
  * Keys are CSS custom-property names minus the `--cms-` prefix; an app's
- * `theme.tokens` is merged over this set. Keep this list and `styles.css`'s
+ * `theme.tokens` is merged over this set. Keep this list and `@tanstack/cms-ui-react/styles.css`'s
  * fallbacks in sync.
  */
 export const DEFAULT_TOKENS: Record<string, string> = {

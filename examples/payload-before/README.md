@@ -12,7 +12,7 @@ are what get mapped to the `-after` app.
 | `pages` | `title`, `slug`, `hero` (upload), `layout` (blocks: hero / richText / image / cta), `published` | TanStack CMS `page` collection + block palette |
 | `posts` | `title`, `author`, `excerpt`, `body` (Lexical rich text), `published` | TanStack CMS `post` collection |
 | `media` | upload + `alt` | core image fields + media pipeline |
-| `users` | auth | out of scope in the POC (gap report) |
+| `users` | auth | not migrated (see the gap report) |
 
 The `richText` block's Lexical `content` and the post `body` are the **hard
 migration surface** (Lexical → the core's markdown block), on purpose.

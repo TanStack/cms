@@ -5,13 +5,17 @@
  * field-by-field conversion map.
  *
  * Payload field type → core field type:
- *   text            → text
+ *   text            → text             (`required` / `unique` carry over)
  *   textarea        → textarea
- *   checkbox        → boolean
+ *   checkbox        → boolean          (`defaultValue` carries over)
  *   upload (media)  → image            (stores a media URL string)
- *   richText (Lexical) → textarea      (markdown) for flat fields,
+ *   richText (Lexical) → richtext      (markdown) for flat fields,
  *                     → richText block (markdown) inside `blocks`
  *   blocks          → blocks
+ *   admin.defaultColumns → admin.columns
+ *
+ * Payload's `access.read: () => true` is the core default (published content
+ * is public; drafts need `content.read`), so no `collection.access` is needed.
  *
  * The data half (Payload documents, Lexical → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-from-payload.mjs.
@@ -22,13 +26,13 @@ import { seedDocuments } from './seed-data'
 
 // Payload `pages.layout` blocks → the core block palette. Field mapping per
 // block: Payload `upload` image → core `image`; the richText block's Lexical
-// `content` → a markdown `textarea`.
+// `content` → a `markdown` field. `required` mirrors the Payload block fields.
 const blockTypes: Array<BlockType> = [
   {
     type: 'hero',
     label: 'Hero',
     fields: [
-      { name: 'heading', label: 'Heading', type: 'text' },
+      { name: 'heading', label: 'Heading', type: 'text', required: true },
       { name: 'subheading', label: 'Subheading', type: 'text' },
       { name: 'image', label: 'Background image', type: 'image' },
     ],
@@ -36,13 +40,20 @@ const blockTypes: Array<BlockType> = [
   {
     type: 'richText',
     label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
+    fields: [
+      {
+        name: 'markdown',
+        label: 'Text (markdown)',
+        type: 'markdown',
+        required: true,
+      },
+    ],
   },
   {
     type: 'image',
     label: 'Image',
     fields: [
-      { name: 'image', label: 'Image', type: 'image' },
+      { name: 'image', label: 'Image', type: 'image', required: true },
       { name: 'caption', label: 'Caption', type: 'text' },
     ],
   },
@@ -63,12 +74,26 @@ const collections: Record<string, Collection> = {
     name: 'page',
     label: 'Pages',
     titleField: 'title',
+    path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
+    admin: { columns: ['slug', 'published'] },
     fields: [
-      { name: 'title', label: 'Title', type: 'text' },
-      { name: 'slug', label: 'Slug', type: 'text' },
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      {
+        name: 'slug',
+        label: 'Slug',
+        type: 'text',
+        required: true,
+        unique: true,
+        description: 'URL-safe path, e.g. /about',
+      },
       { name: 'hero', label: 'Featured image', type: 'image' },
       { name: 'blocks', label: 'Content', type: 'blocks' },
-      { name: 'published', label: 'Published', type: 'boolean' },
+      {
+        name: 'published',
+        label: 'Published',
+        type: 'boolean',
+        defaultValue: false,
+      },
     ],
   },
   // from payload-before/src/collections/Posts.ts
@@ -76,19 +101,46 @@ const collections: Record<string, Collection> = {
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    path: (_doc, id) => `/post/${id}`,
+    admin: { columns: ['author', 'published'] },
     fields: [
-      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'title', label: 'Title', type: 'text', required: true },
       { name: 'author', label: 'Author', type: 'text' },
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-      { name: 'body', label: 'Body', type: 'textarea' },
-      { name: 'published', label: 'Published', type: 'boolean' },
+      { name: 'body', label: 'Body', type: 'richtext' },
+      {
+        name: 'published',
+        label: 'Published',
+        type: 'boolean',
+        defaultValue: false,
+      },
     ],
   },
 }
 
+/**
+ * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled
+ * by its API key. Loaded with `import()` on the server only, so the provider
+ * SDKs stay out of the browser bundle. Swap in any `@tanstack/ai` adapter.
+ */
+const ai = {
+  textAdapter: async () => {
+    if (!process.env.ANTHROPIC_API_KEY) return null
+    const { anthropicText } = await import('@tanstack/ai-anthropic')
+    return anthropicText('claude-sonnet-4-6')
+  },
+  imageAdapter: async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) return null
+    const { geminiImage } = await import('@tanstack/ai-gemini')
+    return geminiImage('gemini-3.1-flash-image')
+  },
+}
+
 export const cms = defineCms({
+  admin: { basePath: '/admin' },
   collections,
   blockTypes,
+  ai,
   seed: { documents: seedDocuments },
   // Payload ships only an admin panel (no public frontend), so give the public
   // site a clean, minimal, Payload-brand look: near-black on white.
@@ -111,3 +163,9 @@ export const cms = defineCms({
     },
   },
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}

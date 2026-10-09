@@ -7,11 +7,7 @@
  * function reads the config, so the engine always sees the blog's collections
  * and block palette.
  */
-import {
-  defineBlock,
-  defineCms,
-  defineCollection,
-} from '@tanstack/cms-core'
+import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 
@@ -198,9 +194,28 @@ const seed: SeedStore = {
  * In production, pass your own `auth: { getUser: async ({ request }) => ... }`
  * backed by Better Auth, Google OAuth, Clerk, etc.
  */
+/**
+ * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled
+ * by its API key. Loaded with `import()` on the server only, so the provider
+ * SDKs stay out of the browser bundle. Swap in any `@tanstack/ai` adapter.
+ */
+const ai = {
+  textAdapter: async () => {
+    if (!process.env.ANTHROPIC_API_KEY) return null
+    const { anthropicText } = await import('@tanstack/ai-anthropic')
+    return anthropicText('claude-sonnet-4-6')
+  },
+  imageAdapter: async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) return null
+    const { geminiImage } = await import('@tanstack/ai-gemini')
+    return geminiImage('gemini-3.1-flash-image')
+  },
+}
+
 export const cms = defineCms({
   collections,
   blockTypes,
+  ai,
   seed,
   auth: createMockAuth(),
 })

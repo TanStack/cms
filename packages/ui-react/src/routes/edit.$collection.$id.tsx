@@ -1,66 +1,129 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import {
-  blockTypeMap,
-  blockTypes,
+  adminPath,
+  canAccessCollection,
   collections,
-  emptyBlock,
   emptyDoc,
-  normalizeFieldOptions,
 } from '@tanstack/cms-core'
 import * as api from '@tanstack/cms-api/start'
 import {
+  discardDraft,
   getDocEditorMeta,
-  listDocs,
+  getDocument,
+  listDocumentSummaries,
   proposeEdit,
   restoreDocRevision,
   saveDoc,
 } from '@tanstack/cms-api/start'
-import {
-  aiImage,
-  deleteUploadedMedia,
-  listUploadedMedia,
-  uploadImage,
-} from '@tanstack/cms-api'
-import { MediaImg } from '../lib/media-img'
-import { useCmsAuth } from '../lib/auth'
+import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { AdminShell } from '../components/admin-shell'
-import { MarkdownEditor } from '../components/markdown-editor'
-import type { MediaItem } from '@tanstack/cms-api'
-import type { Block, Collection, Doc, Field, JsonValue } from '@tanstack/cms-core'
+import { adminT } from '../lib/i18n'
+import { FieldInput } from '../components/editor/field-input'
+import { Diff } from '../components/editor/diff'
+import type { Collection, Doc, Field, JsonValue } from '@tanstack/cms-core'
+
+/** Relation pickers list at most this many options per target collection. */
+const RELATION_OPTION_LIMIT = 200
 
 export const Route = createFileRoute('/edit/$collection/$id')({
-  loader: async ({ params }) => {
-    const [store, meta] = await Promise.all([
-      listDocs(),
+  loader: async ({ params, context }) => {
+    const collection = collections()[params.collection]
+    if (
+      !collection ||
+      !canAccessCollection(routeSession(context), collection, 'read')
+    ) {
+      return {
+        doc: undefined,
+        store: {},
+        revisions: [],
+        translations: [],
+        references: [],
+        isPending: false,
+        hasDraft: false,
+        livePublished: false,
+        hasCollection: false,
+      }
+    }
+    const relationTargets = [
+      ...new Set(
+        collectFields(collection)
+          .filter((f) => f.type === 'relation' && f.collection)
+          .map((f) => f.collection as string),
+      ),
+    ].filter((target) =>
+      canAccessCollection(routeSession(context), collections()[target], 'read'),
+    )
+    const [loaded, meta, ...relationLists] = await Promise.all([
+      getDocument({ data: { collection: params.collection, id: params.id } }),
       getDocEditorMeta({
         data: { collection: params.collection, id: params.id },
       }),
+      ...relationTargets.map((target) =>
+        listDocumentSummaries({
+          data: { collection: target, limit: RELATION_OPTION_LIMIT },
+        }),
+      ),
     ])
-    const collection = collections()[params.collection]
-    const doc = store[params.collection]?.[params.id]
+    // Relation pickers only need id → title per target collection.
+    const store: Record<string, Record<string, Doc>> = {}
+    relationTargets.forEach((target, i) => {
+      const titleField = collections()[target]?.titleField ?? 'title'
+      store[target] = {}
+      for (const item of relationLists[i]?.items ?? []) {
+        store[target][item.id] = { [titleField]: item.title }
+      }
+    })
     return {
-      doc,
+      doc: loaded.doc ?? undefined,
+      isPending: loaded.isPending,
+      hasDraft: loaded.pendingSource === 'draft',
+      livePublished: loaded.livePublished,
       store,
       revisions: meta.revisions,
       translations: meta.translations,
-      hasCollection: Boolean(collection),
+      references: meta.references,
+      hasCollection: true,
     }
   },
   component: Editor,
 })
 
+/** Fields of a collection, including those nested in `group`/`array` fields. */
+function collectFields(collection: Collection): Array<Field> {
+  const out: Array<Field> = []
+  const walk = (fields: ReadonlyArray<Field>) => {
+    for (const f of fields) {
+      out.push(f)
+      if (f.fields) walk(f.fields)
+    }
+  }
+  walk(collection.fields)
+  return out
+}
+
 function Editor() {
   const { ai } = useCmsAuth()
   const hasTextAi = Boolean(ai?.text)
   const { collection: collectionName, id } = Route.useParams()
+  const canPublish = useCan('publish', collectionName)
+  const canDelete = useCan('delete', collectionName)
+  const [saved, setSavedState] = useState<false | 'saved' | 'staged' | 'draft'>(
+    false,
+  )
+  const setSaved = (v: boolean) => setSavedState(v ? 'saved' : false)
   const {
     doc: loaded,
     store,
     revisions,
     translations,
+    hasDraft,
+    livePublished,
     hasCollection,
   } = Route.useLoaderData()
+  /** Edits to a live document are drafts until explicitly published. */
+  const draftMode = livePublished && canPublish
+  const canWrite = useCan(loaded ? 'update' : 'create', collectionName)
   const router = useRouter()
   const collection = collections()[collectionName]
 
@@ -71,8 +134,25 @@ function Editor() {
   const [proposed, setProposed] = useState<Doc | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [baseRevision, setBaseRevision] = useState<number | undefined>(
+    typeof loaded?._revision === 'number' ? loaded._revision : undefined,
+  )
+  const saveShortcut = useRef<() => void>(() => {})
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.altKey &&
+        e.key.toLowerCase() === 's'
+      ) {
+        e.preventDefault()
+        saveShortcut.current()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   if (!hasCollection || !collection) {
     return (
@@ -103,15 +183,55 @@ function Editor() {
     }
   }
 
-  async function onSave() {
+  async function onSave(publish?: boolean) {
     setBusy(true)
     setError(null)
     try {
-      await saveDoc({ data: { collection: collectionName, id, doc } })
-      setSaved(true)
+      const result = await saveDoc({
+        data: {
+          collection: collectionName,
+          id,
+          doc,
+          expectedRevision: baseRevision,
+          publish,
+        },
+      })
+      if (result.staged) {
+        setSavedState('staged')
+      } else if ('draft' in result && result.draft) {
+        setSavedState('draft')
+      } else {
+        if (typeof result.doc._revision === 'number') {
+          setBaseRevision(result.doc._revision)
+        }
+        setSaved(true)
+      }
       await router.invalidate()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Save failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Ctrl/⌘+S never publishes a live document: it saves a draft.
+  saveShortcut.current = () => {
+    if (canWrite && !busy) void onSave(draftMode ? false : undefined)
+  }
+
+  async function onDiscardDraft() {
+    setBusy(true)
+    setError(null)
+    try {
+      await discardDraft({ data: { collection: collectionName, id } })
+      await router.invalidate()
+      const fresh = await getDocument({
+        data: { collection: collectionName, id },
+      })
+      setDoc({ ...emptyDoc(collection), ...fresh.doc })
+      setSaved(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Discard failed.')
     } finally {
       setBusy(false)
     }
@@ -133,7 +253,7 @@ function Editor() {
       }
       await deleteDocFn({ data: { collection: collectionName, id } })
       await router.invalidate()
-      await router.navigate({ to: '/content' })
+      await router.navigate({ to: adminPath('/content') })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Delete failed.')
       setConfirmingDelete(false)
@@ -160,6 +280,7 @@ function Editor() {
   }
 
   const publishAt = typeof doc.publishAt === 'string' ? doc.publishAt : ''
+  const unpublishAt = typeof doc.unpublishAt === 'string' ? doc.unpublishAt : ''
   const locale = typeof doc.locale === 'string' ? doc.locale : 'en'
   const translationOf =
     typeof doc.translationOf === 'string' ? doc.translationOf : ''
@@ -171,9 +292,12 @@ function Editor() {
     <AdminShell>
       <div className="grid grid-cols-[1fr_20rem] gap-8">
         <div className="space-y-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">
-              <Link to="/content" className="text-neutral-400 hover:underline">
+              <Link
+                to={adminPath('/content')}
+                className="text-neutral-400 hover:underline"
+              >
                 {collection.label}
               </Link>{' '}
               / {id}
@@ -182,15 +306,20 @@ function Editor() {
                   v{doc._revision}
                 </span>
               )}
+              {draftMode && (hasDraft || saved === 'draft') && (
+                <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-800">
+                  {adminT('editor.draftBadge')}
+                </span>
+              )}
             </h2>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 whitespace-nowrap">
               {collectionName === 'page' && (
                 <Link
                   to="/p/$id"
                   params={{ id }}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
                 >
-                  View page ↗
+                  {adminT('editor.viewPage')}
                 </Link>
               )}
               {collectionName === 'post' && (
@@ -199,15 +328,23 @@ function Editor() {
                   params={{ id }}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-indigo-600 ring-1 ring-indigo-200 hover:bg-indigo-50"
                 >
-                  View post ↗
+                  {adminT('editor.viewPost')}
                 </Link>
               )}
               {Boolean(loaded || saved) &&
                 !collection.isSingleton &&
+                canDelete &&
                 (confirmingDelete ? (
-                  <div className="flex items-center gap-1.5 rounded-md bg-red-50 px-2.5 py-1 ring-1 ring-red-200">
+                  <div
+                    role="alertdialog"
+                    aria-label={adminT('editor.deleteConfirm')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setConfirmingDelete(false)
+                    }}
+                    className="flex items-center gap-1.5 rounded-md bg-red-50 px-2.5 py-1 ring-1 ring-red-200"
+                  >
                     <span className="text-xs font-medium text-red-800">
-                      Delete document?
+                      {adminT('editor.deleteConfirm')}
                     </span>
                     <button
                       type="button"
@@ -215,7 +352,7 @@ function Editor() {
                       disabled={busy}
                       className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
                     >
-                      Confirm
+                      {adminT('editor.confirm')}
                     </button>
                     <button
                       type="button"
@@ -223,7 +360,7 @@ function Editor() {
                       disabled={busy}
                       className="rounded bg-white px-2 py-1 text-xs font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50"
                     >
-                      Cancel
+                      {adminT('editor.cancel')}
                     </button>
                   </div>
                 ) : (
@@ -233,19 +370,64 @@ function Editor() {
                     disabled={busy}
                     className="rounded-md px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50 disabled:opacity-40"
                   >
-                    Delete
+                    {adminT('editor.delete')}
                   </button>
                 ))}
-              <button
-                onClick={() => void onSave()}
-                disabled={busy}
-                className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-              >
-                {saved ? 'Saved ✓' : 'Save'}
-              </button>
+              {canWrite && draftMode && (hasDraft || saved === 'draft') && (
+                <button
+                  type="button"
+                  onClick={() => void onDiscardDraft()}
+                  disabled={busy}
+                  className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  {adminT('editor.discardDraft')}
+                </button>
+              )}
+              {canWrite && draftMode && (
+                <button
+                  type="button"
+                  onClick={() => void onSave(false)}
+                  disabled={busy}
+                  className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-800 ring-1 ring-neutral-300 hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  {saved === 'draft'
+                    ? adminT('editor.draftSaved')
+                    : adminT('editor.saveDraft')}
+                </button>
+              )}
+              {canWrite && (
+                <button
+                  type="button"
+                  title={adminT('editor.saveShortcut')}
+                  onClick={() => void onSave(draftMode ? true : undefined)}
+                  disabled={busy}
+                  className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+                >
+                  {saved === 'staged'
+                    ? adminT('editor.submitted')
+                    : saved === 'saved'
+                      ? draftMode
+                        ? adminT('editor.published')
+                        : adminT('editor.saved')
+                      : draftMode
+                        ? adminT('editor.publishChanges')
+                        : canPublish
+                          ? adminT('editor.save')
+                          : adminT('editor.submitForReview')}
+                </button>
+              )}
             </div>
           </div>
 
+          <p role="status" aria-live="polite" className="sr-only">
+            {saved === 'staged'
+              ? adminT('editor.submitted')
+              : saved === 'draft'
+                ? adminT('editor.draftSaved')
+                : saved === 'saved'
+                  ? adminT('editor.saved')
+                  : ''}
+          </p>
           {collection.fields.map((field) => (
             <FieldInput
               key={field.name}
@@ -265,11 +447,14 @@ function Editor() {
         <aside className="space-y-3">
           {hasTextAi && (
             <div className="rounded-lg border border-neutral-200 bg-white p-4">
-              <h3 className="mb-2 text-sm font-semibold">Editing agent</h3>
+              <h3 className="mb-2 text-sm font-semibold">
+                {adminT('editor.agent')}
+              </h3>
               <textarea
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
-                placeholder="e.g. Rewrite the body to be warmer and add a call to action."
+                aria-label={adminT('editor.agent')}
+                placeholder={adminT('editor.agentPlaceholder')}
                 rows={4}
                 className="w-full resize-none rounded-md border border-neutral-300 p-2 text-sm"
               />
@@ -278,9 +463,13 @@ function Editor() {
                 disabled={busy || instruction.trim() === ''}
                 className="mt-2 w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
               >
-                {busy ? 'Thinking…' : 'Propose changes'}
+                {busy ? adminT('editor.thinking') : adminT('editor.propose')}
               </button>
-              {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+              {error && (
+                <p role="alert" className="mt-2 text-xs text-red-600">
+                  {error}
+                </p>
+              )}
             </div>
           )}
 
@@ -299,17 +488,19 @@ function Editor() {
           )}
 
           <div className="rounded-lg border border-neutral-200 bg-white p-4 space-y-3">
-            <h3 className="text-sm font-semibold">Publishing &amp; schedule</h3>
+            <h3 className="text-sm font-semibold">
+              {adminT('editor.publishing')}
+            </h3>
             {!hasExplicitPublishedField && (
               <label className="flex items-center justify-between gap-2 rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs cursor-pointer">
                 <div>
                   <span className="block font-medium text-neutral-800">
-                    Published
+                    {adminT('editor.published.label')}
                   </span>
                   <span className="text-[11px] text-neutral-500">
                     {doc.published
-                      ? 'Visible as published content'
-                      : 'Saved as draft'}
+                      ? adminT('editor.published.on')
+                      : adminT('editor.published.off')}
                   </span>
                 </div>
                 <input
@@ -338,6 +529,31 @@ function Editor() {
                   <button
                     type="button"
                     onClick={() => set('publishAt', '')}
+                    className="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </label>
+            <label className="block text-xs">
+              <span className="mb-1 block font-medium text-neutral-600">
+                Scheduled unpublish
+              </span>
+              <div className="flex gap-1.5">
+                <input
+                  type="datetime-local"
+                  value={unpublishAt ? unpublishAt.slice(0, 16) : ''}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    set('unpublishAt', val ? new Date(val).toISOString() : '')
+                  }}
+                  className="flex-1 rounded-md border border-neutral-300 px-2 py-1 text-xs"
+                />
+                {unpublishAt && (
+                  <button
+                    type="button"
+                    onClick={() => set('unpublishAt', '')}
                     className="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50"
                   >
                     Clear
@@ -391,7 +607,7 @@ function Editor() {
                       className="flex items-center justify-between"
                     >
                       <Link
-                        to="/edit/$collection/$id"
+                        to={adminPath('/edit/$collection/$id')}
                         params={{ collection: collectionName, id: t.id }}
                         className="text-indigo-600 hover:underline"
                       >
@@ -436,7 +652,7 @@ function Editor() {
                         {new Date(r.createdAt).toLocaleString()}
                       </div>
                     </div>
-                    {r.revision !== doc._revision && (
+                    {r.revision !== doc._revision && canPublish && (
                       <button
                         type="button"
                         disabled={busy}
@@ -454,837 +670,5 @@ function Editor() {
         </aside>
       </div>
     </AdminShell>
-  )
-}
-
-function FieldHeader({ field }: { field: Field }) {
-  const required = (field as { required?: boolean }).required
-  const description = (field as { description?: string }).description
-  return (
-    <div className="mb-1">
-      <span className="block text-sm font-medium text-neutral-700">
-        {field.label}
-        {required && <span className="ml-0.5 text-red-500">*</span>}
-      </span>
-      {description && <p className="text-xs text-neutral-500">{description}</p>}
-    </div>
-  )
-}
-
-function JsonFieldInput({
-  value,
-  ring,
-  onChange,
-}: {
-  value: JsonValue
-  ring: string
-  onChange: (v: JsonValue) => void
-}) {
-  const formatJsonValue = (val: JsonValue): string => {
-    if (val === undefined || val === null || val === '') return ''
-    if (typeof val === 'string') {
-      try {
-        return JSON.stringify(JSON.parse(val), null, 2)
-      } catch {
-        return val
-      }
-    }
-    return JSON.stringify(val, null, 2)
-  }
-
-  const [text, setText] = useState<string>(() => formatJsonValue(value))
-  const [jsonError, setJsonError] = useState<string | null>(null)
-  const lastCommittedRef = useRef<string>(JSON.stringify(value))
-
-  useEffect(() => {
-    const serialized = JSON.stringify(value)
-    if (serialized !== lastCommittedRef.current) {
-      lastCommittedRef.current = serialized
-      setText(formatJsonValue(value))
-      setJsonError(null)
-    }
-  }, [value])
-
-  const handleChange = (nextText: string) => {
-    setText(nextText)
-    if (nextText.trim() === '') {
-      setJsonError(null)
-      lastCommittedRef.current = JSON.stringify({})
-      onChange({})
-      return
-    }
-    try {
-      const parsed = JSON.parse(nextText) as JsonValue
-      setJsonError(null)
-      lastCommittedRef.current = JSON.stringify(parsed)
-      onChange(parsed)
-    } catch (e) {
-      setJsonError(e instanceof Error ? e.message : 'Invalid JSON syntax.')
-    }
-  }
-
-  const handleBlur = () => {
-    if (!jsonError && text.trim() !== '') {
-      try {
-        const parsed = JSON.parse(text)
-        setText(JSON.stringify(parsed, null, 2))
-      } catch {
-        // leave as-is if invalid
-      }
-    }
-  }
-
-  return (
-    <div className="space-y-1">
-      <textarea
-        rows={6}
-        value={text}
-        onChange={(e) => handleChange(e.target.value)}
-        onBlur={handleBlur}
-        placeholder="{}"
-        className={`w-full rounded-md border bg-neutral-50 p-2.5 font-mono text-xs ${
-          jsonError ? 'border-red-400 ring-1 ring-red-200' : ring
-        }`}
-      />
-      {jsonError && (
-        <p className="text-xs text-red-600">Invalid JSON: {jsonError}</p>
-      )}
-    </div>
-  )
-}
-
-function FieldInput({
-  field,
-  value,
-  store,
-  changed,
-  onChange,
-}: {
-  field: Field
-  value: JsonValue
-  store?: Record<string, Record<string, Doc>>
-  changed: boolean
-  onChange: (v: JsonValue) => void
-}) {
-  const ring = changed
-    ? 'border-indigo-400 ring-1 ring-indigo-200'
-    : 'border-neutral-300'
-
-  const fieldType = field.type as string
-
-  if (fieldType === 'blocks') {
-    return (
-      <div className="block">
-        <FieldHeader field={field} />
-        <BlockEditor
-          value={Array.isArray(value) ? (value as Array<Block>) : []}
-          store={store}
-          onChange={onChange}
-        />
-      </div>
-    )
-  }
-
-  if (fieldType === 'image') {
-    return (
-      <div className="block">
-        <FieldHeader field={field} />
-        <ImageField value={String(value ?? '')} onChange={(v) => onChange(v)} />
-      </div>
-    )
-  }
-
-  if (fieldType === 'textarea' || fieldType === 'markdown') {
-    const isShortExcerpt =
-      fieldType !== 'markdown' &&
-      (field.name === 'excerpt' || field.name === 'description')
-    return (
-      <div className="block">
-        <FieldHeader field={field} />
-        <MarkdownEditor
-          value={String(value ?? '')}
-          onChange={(v) => onChange(v)}
-          label={field.label}
-          fieldName={field.name}
-          rows={isShortExcerpt ? 4 : 10}
-          defaultMode={isShortExcerpt ? 'write' : 'split'}
-          changed={changed}
-        />
-      </div>
-    )
-  }
-
-  if (fieldType === 'json') {
-    return (
-      <div className="block">
-        <FieldHeader field={field} />
-        <JsonFieldInput value={value} ring={ring} onChange={onChange} />
-      </div>
-    )
-  }
-
-  if (fieldType === 'select') {
-    const opts = normalizeFieldOptions(field.options)
-    return (
-      <label className="block">
-        <FieldHeader field={field} />
-        <select
-          value={String(value ?? '')}
-          onChange={(e) => onChange(e.target.value)}
-          className={`w-full rounded-md border bg-white p-2 ${ring}`}
-        >
-          <option value="">— Select —</option>
-          {opts.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </label>
-    )
-  }
-
-  if (fieldType === 'multiselect') {
-    const opts = normalizeFieldOptions(field.options)
-    const selected = Array.isArray(value) ? value.map(String) : []
-    const toggle = (item: string) => {
-      if (selected.includes(item)) {
-        onChange(selected.filter((x) => x !== item))
-      } else {
-        onChange([...selected, item])
-      }
-    }
-    return (
-      <div className="block">
-        <FieldHeader field={field} />
-        <div
-          className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
-        >
-          {opts.map((opt) => {
-            const active = selected.includes(opt.value)
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => toggle(opt.value)}
-                className={
-                  active
-                    ? 'rounded-full bg-indigo-600 px-3 py-1 text-xs font-medium text-white'
-                    : 'rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
-                }
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-          {opts.length === 0 && (
-            <input
-              type="text"
-              value={selected.join(', ')}
-              placeholder="Comma-separated tags…"
-              onChange={(e) =>
-                onChange(
-                  e.target.value
-                    .split(',')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                )
-              }
-              className="w-full text-sm outline-none"
-            />
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  if (fieldType === 'relation') {
-    const targetColName = field.collection ?? ''
-    const targetCol = collections()[targetColName]
-    const targetDocs = store?.[targetColName] ?? {}
-    const entries = Object.entries(targetDocs).map(([docId, d]) => ({
-      id: docId,
-      label: String(targetCol ? (d[targetCol.titleField] ?? docId) : docId),
-    }))
-
-    if (field.many) {
-      const selected = Array.isArray(value) ? value.map(String) : []
-      const toggle = (docId: string) => {
-        if (selected.includes(docId)) {
-          onChange(selected.filter((x) => x !== docId))
-        } else {
-          onChange([...selected, docId])
-        }
-      }
-      return (
-        <div className="block">
-          <FieldHeader field={field} />
-          <div
-            className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
-          >
-            {entries.map((entry) => {
-              const active = selected.includes(entry.id)
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => toggle(entry.id)}
-                  className={
-                    active
-                      ? 'rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white'
-                      : 'rounded-md bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
-                  }
-                >
-                  {entry.label}
-                </button>
-              )
-            })}
-            {entries.length === 0 && (
-              <span className="text-xs text-neutral-400">
-                No {targetCol?.label ?? targetColName} documents available
-              </span>
-            )}
-          </div>
-        </div>
-      )
-    }
-
-    return (
-      <label className="block">
-        <FieldHeader field={field} />
-        <select
-          value={String(value ?? '')}
-          onChange={(e) => onChange(e.target.value)}
-          className={`w-full rounded-md border bg-white p-2 ${ring}`}
-        >
-          <option value="">— None —</option>
-          {entries.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.label} ({entry.id})
-            </option>
-          ))}
-        </select>
-      </label>
-    )
-  }
-
-  if (fieldType === 'date' || fieldType === 'datetime') {
-    const strVal = String(value ?? '')
-    const inputVal =
-      fieldType === 'datetime' ? strVal.slice(0, 16) : strVal.slice(0, 10)
-    return (
-      <label className="block">
-        <FieldHeader field={field} />
-        <input
-          type={fieldType === 'datetime' ? 'datetime-local' : 'date'}
-          value={inputVal}
-          onChange={(e) => onChange(e.target.value)}
-          className={`w-full rounded-md border p-2 ${ring}`}
-        />
-      </label>
-    )
-  }
-
-  return (
-    <label className="block">
-      <FieldHeader field={field} />
-      {fieldType === 'boolean' ? (
-        <input
-          type="checkbox"
-          checked={Boolean(value)}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-4 w-4"
-        />
-      ) : (
-        <input
-          type={fieldType === 'number' ? 'number' : 'text'}
-          value={
-            fieldType === 'number' ? Number(value ?? 0) : String(value ?? '')
-          }
-          onChange={(e) =>
-            onChange(
-              fieldType === 'number' ? Number(e.target.value) : e.target.value,
-            )
-          }
-          className={`w-full rounded-md border p-2 ${ring}`}
-        />
-      )}
-    </label>
-  )
-}
-
-function BlockEditor({
-  value,
-  store,
-  onChange,
-}: {
-  value: Array<Block>
-  store?: Record<string, Record<string, Doc>>
-  onChange: (v: Array<Block>) => void
-}) {
-  const [adding, setAdding] = useState(false)
-  const update = (i: number, block: Block) =>
-    onChange(value.map((b, idx) => (idx === i ? block : b)))
-  const remove = (i: number) => onChange(value.filter((_, idx) => idx !== i))
-  const move = (i: number, dir: -1 | 1) => {
-    const j = i + dir
-    if (j < 0 || j >= value.length) return
-    const next = [...value]
-    ;[next[i], next[j]] = [next[j], next[i]]
-    onChange(next)
-  }
-  const add = (type: string) => {
-    onChange([...value, emptyBlock(type)])
-    setAdding(false)
-  }
-  return (
-    <div className="space-y-3">
-      {value.length === 0 && (
-        <p className="rounded-md border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-400">
-          No blocks yet. Add one below.
-        </p>
-      )}
-      {value.map((block, i) => (
-        <BlockCard
-          key={i}
-          block={block}
-          index={i}
-          count={value.length}
-          store={store}
-          onChange={(b) => update(i, b)}
-          onRemove={() => remove(i)}
-          onMove={(d) => move(i, d)}
-        />
-      ))}
-      <div>
-        <button
-          type="button"
-          onClick={() => setAdding((a) => !a)}
-          className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
-        >
-          + Add block
-        </button>
-        {adding && (
-          <div className="mt-1 flex flex-wrap gap-1">
-            {blockTypes().map((bt) => (
-              <button
-                key={bt.type}
-                type="button"
-                onClick={() => add(bt.type)}
-                className="rounded-md bg-neutral-100 px-2.5 py-1 text-xs hover:bg-neutral-200"
-              >
-                {bt.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function BlockCard({
-  block,
-  index,
-  count,
-  store,
-  onChange,
-  onRemove,
-  onMove,
-}: {
-  block: Block
-  index: number
-  count: number
-  store?: Record<string, Record<string, Doc>>
-  onChange: (b: Block) => void
-  onRemove: () => void
-  onMove: (dir: -1 | 1) => void
-}) {
-  const bt = blockTypeMap()[block._type]
-  return (
-    <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="rounded bg-neutral-200 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-neutral-600">
-          {bt?.label ?? block._type}
-        </span>
-        <div className="flex gap-1 text-neutral-400">
-          <button
-            type="button"
-            onClick={() => onMove(-1)}
-            disabled={index === 0}
-            className="px-1 disabled:opacity-30"
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            onClick={() => onMove(1)}
-            disabled={index === count - 1}
-            className="px-1 disabled:opacity-30"
-          >
-            ↓
-          </button>
-          <button
-            type="button"
-            onClick={onRemove}
-            className="px-1 hover:text-red-600"
-          >
-            ✕
-          </button>
-        </div>
-      </div>
-      <div className="space-y-3">
-        {bt?.fields.map((f) => (
-          <FieldInput
-            key={f.name}
-            field={f}
-            value={block[f.name]}
-            store={store}
-            changed={false}
-            onChange={(v) => onChange({ ...block, [f.name]: v })}
-          />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function ImageField({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (v: string) => void
-}) {
-  const { ai } = useCmsAuth()
-  const hasImageAi = Boolean(ai?.image)
-  const fileRef = useRef<HTMLInputElement>(null)
-  const [instruction, setInstruction] = useState('')
-  const [proposed, setProposed] = useState<string | null>(null)
-  const [busy, setBusy] = useState<null | 'upload' | 'ai'>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [showLibrary, setShowLibrary] = useState(false)
-  const [libraryItems, setLibraryItems] = useState<Array<MediaItem>>([])
-  const [libraryBusy, setLibraryBusy] = useState(false)
-
-  async function toggleLibrary() {
-    if (showLibrary) {
-      setShowLibrary(false)
-      return
-    }
-    setShowLibrary(true)
-    setLibraryBusy(true)
-    try {
-      const items = await listUploadedMedia()
-      setLibraryItems(items)
-    } catch {
-      setLibraryItems([])
-    } finally {
-      setLibraryBusy(false)
-    }
-  }
-
-  async function handleDeleteMedia(urlOrId: string) {
-    setLibraryBusy(true)
-    try {
-      await deleteUploadedMedia({ data: { urlOrId } })
-      const items = await listUploadedMedia()
-      setLibraryItems(items)
-      if (value === urlOrId) onChange('')
-    } finally {
-      setLibraryBusy(false)
-    }
-  }
-
-  async function onUpload(file: File) {
-    setBusy('upload')
-    setError(null)
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = () => reject(reader.error)
-        reader.readAsDataURL(file)
-      })
-      const { url } = await uploadImage({ data: { dataUrl } })
-      onChange(url)
-      setProposed(null)
-      if (showLibrary) {
-        const items = await listUploadedMedia()
-        setLibraryItems(items)
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function onAi() {
-    setBusy('ai')
-    setError(null)
-    try {
-      const { url } = await aiImage({
-        data: { instruction, src: value || undefined },
-      })
-      setProposed(url)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Image AI failed.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const editing = Boolean(value)
-
-  return (
-    <div className="rounded-md border border-neutral-300 p-3">
-      <div className="flex gap-4">
-        <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 text-xs text-neutral-400">
-          {value ? (
-            <MediaImg src={value} className="h-full w-full object-cover" />
-          ) : (
-            'no image'
-          )}
-        </div>
-        <div className="flex-1 space-y-2">
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              disabled={busy !== null}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
-            >
-              {busy === 'upload' ? 'Uploading…' : 'Upload'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleLibrary()}
-              className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50"
-            >
-              {showLibrary ? 'Hide library' : 'Media library'}
-            </button>
-            {value && (
-              <button
-                type="button"
-                onClick={() => {
-                  onChange('')
-                  setProposed(null)
-                }}
-                className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-500 ring-1 ring-neutral-300"
-              >
-                Remove
-              </button>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) void onUpload(file)
-                e.target.value = ''
-              }}
-            />
-          </div>
-          {hasImageAi && (
-            <>
-              <div className="flex gap-2">
-                <input
-                  value={instruction}
-                  onChange={(e) => setInstruction(e.target.value)}
-                  placeholder={
-                    editing
-                      ? 'Edit with AI, e.g. "make it sunset, add fog"'
-                      : 'Generate with AI, e.g. "a cozy homelab server rack"'
-                  }
-                  className="flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => void onAi()}
-                  disabled={busy !== null || instruction.trim() === ''}
-                  className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
-                >
-                  {busy === 'ai'
-                    ? 'Generating…'
-                    : editing
-                      ? 'Edit'
-                      : 'Generate'}
-                </button>
-              </div>
-              <p className="text-[11px] text-neutral-400">
-                AI images use Google Gemini (“Nano Banana”) via TanStack AI.
-              </p>
-            </>
-          )}
-        </div>
-      </div>
-
-      {showLibrary && (
-        <div className="mt-3 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-          <div className="mb-2 flex items-center justify-between text-xs font-medium text-neutral-700">
-            <span>Uploaded media ({libraryItems.length})</span>
-            {libraryBusy && <span className="text-neutral-400">Loading…</span>}
-          </div>
-          {libraryItems.length === 0 ? (
-            <p className="text-xs text-neutral-400">
-              No uploaded media files yet.
-            </p>
-          ) : (
-            <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-              {libraryItems.map((item) => {
-                const active = value === item.url
-                return (
-                  <div
-                    key={item.id}
-                    className={`group relative overflow-hidden rounded border bg-white ${
-                      active
-                        ? 'border-indigo-600 ring-2 ring-indigo-600'
-                        : 'border-neutral-200'
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChange(item.url)
-                        setProposed(null)
-                      }}
-                      className="block aspect-square w-full overflow-hidden"
-                      title={item.filename}
-                    >
-                      <MediaImg
-                        src={item.url}
-                        className="h-full w-full object-cover"
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteMedia(item.url)}
-                      disabled={libraryBusy}
-                      className="absolute top-1 right-1 hidden rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white group-hover:block hover:bg-red-600"
-                      title="Delete file"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-
-      {proposed && (
-        <div className="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3">
-          <p className="mb-2 text-xs font-semibold text-indigo-900">
-            Proposed image — approve to use it
-          </p>
-          <div className="flex items-center gap-4">
-            <MediaImg
-              src={proposed}
-              className="h-32 w-32 rounded-md object-cover"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onChange(proposed)
-                  setProposed(null)
-                }}
-                className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-medium text-white"
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                onClick={() => setProposed(null)}
-                className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300"
-              >
-                Discard
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function Diff({
-  collection,
-  current,
-  proposed,
-  onApprove,
-  onReject,
-}: {
-  collection: Collection
-  current: Doc
-  proposed: Doc
-  onApprove: () => void
-  onReject: () => void
-}) {
-  const changes = collection.fields.filter(
-    (f) => JSON.stringify(proposed[f.name]) !== JSON.stringify(current[f.name]),
-  )
-  const scalar = (v: unknown) =>
-    v === '' || v == null
-      ? '∅'
-      : Array.isArray(v)
-        ? v.length === 0
-          ? '∅'
-          : v.join(', ')
-        : typeof v === 'object'
-          ? '(updated)'
-          : String(v)
-  return (
-    <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
-      <h3 className="mb-2 text-sm font-semibold text-indigo-900">
-        Proposed changes
-      </h3>
-      {changes.length === 0 ? (
-        <p className="text-xs text-indigo-700">
-          The agent did not change anything.
-        </p>
-      ) : (
-        <ul className="space-y-2 text-xs">
-          {changes.map((f) => (
-            <li key={f.name}>
-              <div className="font-medium text-indigo-900">{f.label}</div>
-              {f.type === 'blocks' || f.type === 'image' ? (
-                <div className="text-green-700">(updated)</div>
-              ) : (
-                <>
-                  <div className="text-red-700 line-through">
-                    {scalar(current[f.name])}
-                  </div>
-                  <div className="text-green-700">
-                    {scalar(proposed[f.name])}
-                  </div>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-3 flex gap-2">
-        <button
-          onClick={onApprove}
-          disabled={changes.length === 0}
-          className="flex-1 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-        >
-          Approve
-        </button>
-        <button
-          onClick={onReject}
-          className="flex-1 rounded-md bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300"
-        >
-          Reject
-        </button>
-      </div>
-    </div>
   )
 }

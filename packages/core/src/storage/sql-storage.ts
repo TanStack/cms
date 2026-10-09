@@ -1,0 +1,694 @@
+/**
+ * `createSqlStorage(driver)` — a complete `StorageAdapter` for any
+ * SQLite-dialect `SqlDriver` (node:sqlite, libsql/Turso).
+ *
+ * Filtering, search (FTS5 trigram), sorting, and pagination all run in SQL
+ * against the denormalized document columns, so read cost scales with the
+ * page size rather than the table size.
+ */
+import {
+  LATEST_SCHEMA_VERSION,
+  currentSchemaVersion,
+  runSqlMigrations,
+} from './migrations'
+import type { Doc } from '../schema'
+import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
+import type {
+  ApiKeyRecord,
+  AuditRecord,
+  DocumentIndex,
+  DocumentRecord,
+  IndexedDocumentRecord,
+  MediaRecord,
+  Page,
+  PendingRecord,
+  PendingSource,
+  RevisionRecord,
+  StorageAdapter,
+  StorageOps,
+  StorageQuery,
+  WriteType,
+} from './types'
+
+/** Identifiers that may be embedded in generated SQL (JSON paths). */
+const SAFE_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+const DOC_COLUMNS = `d.collection AS collection, d.id AS id, d.doc AS doc,
+  d.updated_at AS updated_at, d.published AS published, d.locale AS locale,
+  d.slug AS slug, d.title AS title, d.publish_at AS publish_at,
+  d.unpublish_at AS unpublish_at`
+
+interface DocRow {
+  collection: string
+  id: string
+  doc: string
+  updated_at: string
+  published: number
+  locale: string | null
+  slug: string | null
+  title: string | null
+  publish_at: string | null
+  unpublish_at: string | null
+}
+
+interface PendingRow {
+  id: string
+  collection: string
+  doc_id: string
+  type: WriteType
+  before_doc: string | null
+  after_doc: string
+  actor: string
+  instruction: string | null
+  created_at: string
+  source: PendingSource | null
+  base_revision: number | null
+}
+
+interface MediaRow {
+  id: string
+  key: string
+  filename: string
+  ext: string
+  mime: string
+  size_bytes: number
+  width: number | null
+  height: number | null
+  alt: string | null
+  created_at: string
+}
+
+interface ApiKeyRow {
+  id: string
+  name: string
+  prefix: string
+  hash: string
+  role: string
+  collections: string | null
+  created_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+}
+
+function parseDoc(raw: string): Doc {
+  return JSON.parse(raw) as Doc
+}
+
+function toDocRecord(r: DocRow): IndexedDocumentRecord {
+  return {
+    collection: r.collection,
+    id: r.id,
+    doc: parseDoc(r.doc),
+    updatedAt: r.updated_at,
+    published: Number(r.published) === 1,
+    locale: r.locale ?? 'en',
+    slug: r.slug,
+    title: r.title ?? r.id,
+    publishAt: r.publish_at,
+    unpublishAt: r.unpublish_at,
+  }
+}
+
+function toPending(r: PendingRow): PendingRecord {
+  return {
+    id: r.id,
+    collection: r.collection,
+    docId: r.doc_id,
+    type: r.type,
+    before: r.before_doc ? parseDoc(r.before_doc) : null,
+    after: parseDoc(r.after_doc),
+    actor: r.actor,
+    ...(r.instruction ? { instruction: r.instruction } : {}),
+    createdAt: r.created_at,
+    source: r.source ?? 'agent',
+    ...(typeof r.base_revision === 'number'
+      ? { baseRevision: Number(r.base_revision) }
+      : {}),
+  }
+}
+
+function toMedia(r: MediaRow): MediaRecord {
+  return {
+    id: r.id,
+    key: r.key,
+    filename: r.filename,
+    ext: r.ext,
+    mime: r.mime,
+    sizeBytes: Number(r.size_bytes),
+    ...(r.width != null ? { width: Number(r.width) } : {}),
+    ...(r.height != null ? { height: Number(r.height) } : {}),
+    ...(r.alt ? { alt: r.alt } : {}),
+    createdAt: r.created_at,
+  }
+}
+
+function toApiKey(r: ApiKeyRow): ApiKeyRecord {
+  return {
+    id: r.id,
+    name: r.name,
+    prefix: r.prefix,
+    hash: r.hash,
+    role: r.role,
+    ...(r.collections
+      ? { collections: JSON.parse(r.collections) as Array<string> }
+      : {}),
+    createdAt: r.created_at,
+    ...(r.last_used_at ? { lastUsedAt: r.last_used_at } : {}),
+    ...(r.revoked_at ? { revokedAt: r.revoked_at } : {}),
+  }
+}
+
+function bind(value: string | number | boolean): SqlValue {
+  return typeof value === 'boolean' ? (value ? 1 : 0) : value
+}
+
+function pageClause(page: Page | undefined, params: Array<SqlValue>): string {
+  if (typeof page?.limit !== 'number' || page.limit < 0) {
+    if (page?.offset) {
+      params.push(Math.max(0, page.offset))
+      return ' LIMIT -1 OFFSET ?'
+    }
+    return ''
+  }
+  params.push(page.limit, Math.max(0, page.offset ?? 0))
+  return ' LIMIT ? OFFSET ?'
+}
+
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, (c) => `\\${c}`)
+}
+
+function buildQuery(q: StorageQuery): {
+  where: string
+  params: Array<SqlValue>
+  orderBy: string
+  orderParams: Array<SqlValue>
+} {
+  const clauses: Array<string> = []
+  const params: Array<SqlValue> = []
+  const cols = q.collections
+  clauses.push(`d.collection IN (${cols.map(() => '?').join(', ')})`)
+  params.push(...cols)
+  if (q.publishedOnly) clauses.push(`d.published = 1`)
+  if (q.locale) {
+    clauses.push(`d.locale = ?`)
+    params.push(q.locale)
+  }
+  const search = q.search?.trim()
+  if (search) {
+    if ([...search].length >= 3) {
+      clauses.push(
+        `d.rowid IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)`,
+      )
+      params.push(JSON.stringify(search))
+    } else {
+      // Trigram FTS needs 3+ characters; short terms fall back to LIKE.
+      clauses.push(
+        `(lower(d.title) LIKE ? ESCAPE '\\' OR lower(d.doc) LIKE ? ESCAPE '\\')`,
+      )
+      const like = `%${escapeLike(search.toLowerCase())}%`
+      params.push(like, like)
+    }
+  }
+  for (const { field, value, scalar } of q.where ?? []) {
+    if (field === 'id') {
+      clauses.push(`d.id = ?`)
+      params.push(bind(value))
+    } else if (field === 'published') {
+      clauses.push(`d.published = ?`)
+      params.push(value ? 1 : 0)
+    } else if (field === 'locale') {
+      clauses.push(`d.locale = ?`)
+      params.push(bind(value))
+    } else if (field === 'slug') {
+      clauses.push(`d.slug = ?`)
+      params.push(
+        typeof value === 'string' ? value.replace(/^\/+/, '') : bind(value),
+      )
+    } else {
+      if (!SAFE_FIELD.test(field)) {
+        throw new Error(`Unsafe field name in storage query: ${field}`)
+      }
+      const path = `'$."${field}"'`
+      if (scalar) {
+        clauses.push(`json_extract(d.doc, ${path}) = ?`)
+        params.push(bind(value))
+      } else {
+        clauses.push(
+          `(json_extract(d.doc, ${path}) = ? OR (json_type(d.doc, ${path}) = 'array' AND EXISTS (SELECT 1 FROM json_each(d.doc, ${path}) WHERE value = ?)))`,
+        )
+        params.push(bind(value), bind(value))
+      }
+    }
+  }
+
+  const orderParams: Array<SqlValue> = []
+  const collectionOrder =
+    cols.length > 1
+      ? `CASE d.collection ${cols.map(() => 'WHEN ? THEN ?').join(' ')} END, `
+      : ''
+  if (cols.length > 1) cols.forEach((c, i) => orderParams.push(c, i))
+  let orderBy = `${collectionOrder}d.rowid`
+  if (q.sort?.field) {
+    const dir = q.sort.dir === 'desc' ? 'DESC' : 'ASC'
+    const f = q.sort.field
+    let expr: string
+    // NOT NULL columns skip the nulls-last term so their indexes can serve the sort.
+    let notNull = false
+    if (f === 'id') {
+      expr = 'd.id'
+      notNull = true
+    } else if (f === 'title') expr = 'd.title'
+    else if (f === 'updatedAt' || f === '_updatedAt') {
+      expr = 'd.updated_at'
+      notNull = true
+    } else if (f === 'publishAt') expr = 'd.publish_at'
+    else if (SAFE_FIELD.test(f)) expr = `json_extract(d.doc, '$."${f}"')`
+    else throw new Error(`Unsafe sort field in storage query: ${f}`)
+    // Missing values always sort last, regardless of direction.
+    orderBy = notNull
+      ? `${collectionOrder}${expr} ${dir}, d.rowid ${dir}`
+      : `(${expr}) IS NULL, ${expr} ${dir}, ${collectionOrder}d.rowid`
+    if (cols.length > 1) cols.forEach((c, i) => orderParams.push(c, i))
+  }
+  return { where: clauses.join(' AND '), params, orderBy, orderParams }
+}
+
+function opsFor(db: SqlExecutor): StorageOps {
+  return {
+    async getDocument(collection, id) {
+      const row = await db.get<DocRow>(
+        `SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection = ? AND d.id = ?`,
+        [collection, id],
+      )
+      return row ? toDocRecord(row) : null
+    },
+
+    async getDocuments(collection, ids) {
+      if (ids.length === 0) return []
+      const rows = await db.all<DocRow>(
+        `SELECT ${DOC_COLUMNS} FROM documents d
+         WHERE d.collection = ? AND d.id IN (${ids.map(() => '?').join(', ')})`,
+        [collection, ...ids],
+      )
+      const byId = new Map(rows.map((r) => [r.id, toDocRecord(r)]))
+      return ids
+        .map((id) => byId.get(id))
+        .filter((r): r is IndexedDocumentRecord => Boolean(r))
+    },
+
+    async findDocumentsBySlug(collection, slug) {
+      const rows = await db.all<DocRow>(
+        `SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection = ? AND d.slug = ? ORDER BY d.rowid`,
+        [collection, slug.replace(/^\/+/, '')],
+      )
+      return rows.map(toDocRecord)
+    },
+
+    async queryDocuments(q) {
+      if (q.collections.length === 0) return { items: [], total: 0 }
+      const { where, params, orderBy, orderParams } = buildQuery(q)
+      const countRow = await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM documents d WHERE ${where}`,
+        params,
+      )
+      const pageParams: Array<SqlValue> = []
+      const page = pageClause(q, pageParams)
+      const rows = await db.all<DocRow>(
+        `SELECT ${DOC_COLUMNS} FROM documents d WHERE ${where} ORDER BY ${orderBy}${page}`,
+        [...params, ...orderParams, ...pageParams],
+      )
+      return { items: rows.map(toDocRecord), total: Number(countRow?.n ?? 0) }
+    },
+
+    async findDueScheduled(nowIso) {
+      const rows = await db.all<DocRow>(
+        `SELECT ${DOC_COLUMNS} FROM documents d
+         WHERE d.publish_at IS NOT NULL AND d.publish_at <= ? AND d.published = 0
+         ORDER BY d.publish_at`,
+        [nowIso],
+      )
+      return rows.map(toDocRecord)
+    },
+
+    async findDueUnpublish(nowIso) {
+      const rows = await db.all<DocRow>(
+        `SELECT ${DOC_COLUMNS} FROM documents d
+         WHERE d.unpublish_at IS NOT NULL AND d.unpublish_at <= ? AND d.published = 1
+         ORDER BY d.unpublish_at`,
+        [nowIso],
+      )
+      return rows.map(toDocRecord)
+    },
+
+    async putDocument(record: DocumentRecord, index: DocumentIndex) {
+      await db.run(
+        `INSERT INTO documents
+           (collection, id, doc, updated_at, published, locale, slug, title, publish_at, unpublish_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (collection, id) DO UPDATE SET
+           doc = excluded.doc, updated_at = excluded.updated_at,
+           published = excluded.published, locale = excluded.locale,
+           slug = excluded.slug, title = excluded.title,
+           publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at`,
+        [
+          record.collection,
+          record.id,
+          JSON.stringify(record.doc),
+          record.updatedAt,
+          index.published ? 1 : 0,
+          index.locale,
+          index.slug,
+          index.title,
+          index.publishAt,
+          index.unpublishAt,
+        ],
+      )
+    },
+
+    async deleteDocument(collection, id) {
+      await db.run(`DELETE FROM documents WHERE collection = ? AND id = ?`, [
+        collection,
+        id,
+      ])
+    },
+
+    async getPending(id) {
+      const row = await db.get<PendingRow>(
+        `SELECT * FROM pending WHERE id = ?`,
+        [id],
+      )
+      return row ? toPending(row) : null
+    },
+
+    async getPendingFor(collection, docId) {
+      const row = await db.get<PendingRow>(
+        `SELECT * FROM pending WHERE collection = ? AND doc_id = ?
+         ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        [collection, docId],
+      )
+      return row ? toPending(row) : null
+    },
+
+    async listPending(page) {
+      const params: Array<SqlValue> = []
+      const rows = await db.all<PendingRow>(
+        `SELECT * FROM pending ORDER BY created_at DESC, rowid DESC${pageClause(page, params)}`,
+        params,
+      )
+      return rows.map(toPending)
+    },
+
+    async listPendingCreates(collection, locale) {
+      const params: Array<SqlValue> = [collection]
+      let localeClause = ''
+      if (locale) {
+        localeClause = ` AND COALESCE(NULLIF(json_extract(p.after_doc, '$.locale'), ''), 'en') = ?`
+        params.push(locale)
+      }
+      const rows = await db.all<PendingRow>(
+        `SELECT p.* FROM pending p
+         WHERE p.collection = ? AND p.type = 'create'
+           AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.collection = p.collection AND d.id = p.doc_id)${localeClause}
+         ORDER BY p.created_at`,
+        params,
+      )
+      return rows.map(toPending)
+    },
+
+    async putPending(p: PendingRecord) {
+      await db.run(
+        `INSERT INTO pending
+           (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at, source, base_revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           type = excluded.type, before_doc = excluded.before_doc,
+           after_doc = excluded.after_doc, actor = excluded.actor,
+           instruction = excluded.instruction, created_at = excluded.created_at,
+           source = excluded.source, base_revision = excluded.base_revision`,
+        [
+          p.id,
+          p.collection,
+          p.docId,
+          p.type,
+          p.before ? JSON.stringify(p.before) : null,
+          JSON.stringify(p.after),
+          p.actor,
+          p.instruction ?? null,
+          p.createdAt,
+          p.source,
+          p.baseRevision ?? null,
+        ],
+      )
+    },
+
+    async deletePending(id) {
+      await db.run(`DELETE FROM pending WHERE id = ?`, [id])
+    },
+
+    async deletePendingFor(collection, docId) {
+      await db.run(`DELETE FROM pending WHERE collection = ? AND doc_id = ?`, [
+        collection,
+        docId,
+      ])
+    },
+
+    async listRevisions(collection, docId) {
+      const rows = await db.all<{
+        id: string
+        collection: string
+        doc_id: string
+        revision: number
+        doc: string
+        actor: string
+        summary: string | null
+        created_at: string
+      }>(
+        `SELECT * FROM revisions WHERE collection = ? AND doc_id = ? ORDER BY revision DESC`,
+        [collection, docId],
+      )
+      return rows.map(
+        (r): RevisionRecord => ({
+          id: r.id,
+          collection: r.collection,
+          docId: r.doc_id,
+          revision: Number(r.revision),
+          doc: parseDoc(r.doc),
+          actor: r.actor,
+          ...(r.summary ? { summary: r.summary } : {}),
+          createdAt: r.created_at,
+        }),
+      )
+    },
+
+    async maxRevision(collection, docId) {
+      const row = await db.get<{ m: number | null }>(
+        `SELECT MAX(revision) AS m FROM revisions WHERE collection = ? AND doc_id = ?`,
+        [collection, docId],
+      )
+      return Number(row?.m ?? 0)
+    },
+
+    async insertRevision(r: RevisionRecord) {
+      await db.run(
+        `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          r.id,
+          r.collection,
+          r.docId,
+          r.revision,
+          JSON.stringify(r.doc),
+          r.actor,
+          r.summary ?? null,
+          r.createdAt,
+        ],
+      )
+    },
+
+    async listAudit(page) {
+      const params: Array<SqlValue> = []
+      const rows = await db.all<{
+        id: string
+        collection: string
+        doc_id: string
+        type: WriteType
+        actor: string
+        decision: 'approved' | 'rejected'
+        at: string
+      }>(
+        `SELECT * FROM audit ORDER BY at DESC, rowid DESC${pageClause(page, params)}`,
+        params,
+      )
+      return rows.map(
+        (r): AuditRecord => ({
+          id: r.id,
+          collection: r.collection,
+          docId: r.doc_id,
+          type: r.type,
+          actor: r.actor,
+          decision: r.decision,
+          at: r.at,
+        }),
+      )
+    },
+
+    async insertAudit(a: AuditRecord) {
+      await db.run(
+        `INSERT OR REPLACE INTO audit (id, collection, doc_id, type, actor, decision, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [a.id, a.collection, a.docId, a.type, a.actor, a.decision, a.at],
+      )
+    },
+
+    async getMedia(id) {
+      const row = await db.get<MediaRow>(`SELECT * FROM media WHERE id = ?`, [
+        id,
+      ])
+      return row ? toMedia(row) : null
+    },
+
+    async listMedia(page) {
+      const countRow = await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM media`,
+      )
+      const params: Array<SqlValue> = []
+      const rows = await db.all<MediaRow>(
+        `SELECT * FROM media ORDER BY created_at DESC, rowid DESC${pageClause(page, params)}`,
+        params,
+      )
+      return { items: rows.map(toMedia), total: Number(countRow?.n ?? 0) }
+    },
+
+    async putMedia(m: MediaRecord) {
+      await db.run(
+        `INSERT INTO media (id, key, filename, ext, mime, size_bytes, width, height, alt, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           key = excluded.key, filename = excluded.filename, ext = excluded.ext,
+           mime = excluded.mime, size_bytes = excluded.size_bytes,
+           width = excluded.width, height = excluded.height, alt = excluded.alt`,
+        [
+          m.id,
+          m.key,
+          m.filename,
+          m.ext,
+          m.mime,
+          m.sizeBytes,
+          m.width ?? null,
+          m.height ?? null,
+          m.alt ?? null,
+          m.createdAt,
+        ],
+      )
+    },
+
+    async deleteMedia(id) {
+      await db.run(`DELETE FROM media WHERE id = ?`, [id])
+    },
+
+    async findDocumentsContaining(needle, limit = 50) {
+      if (!needle) return []
+      return db.all<{ collection: string; id: string }>(
+        `SELECT collection, id FROM documents WHERE instr(doc, ?) > 0
+         ORDER BY collection, id LIMIT ?`,
+        [needle, limit],
+      )
+    },
+
+    async getApiKeyByHash(hash) {
+      const row = await db.get<ApiKeyRow>(
+        `SELECT * FROM api_keys WHERE hash = ?`,
+        [hash],
+      )
+      return row ? toApiKey(row) : null
+    },
+
+    async listApiKeys() {
+      const rows = await db.all<ApiKeyRow>(
+        `SELECT * FROM api_keys ORDER BY created_at DESC`,
+      )
+      return rows.map(toApiKey)
+    },
+
+    async putApiKey(k: ApiKeyRecord) {
+      await db.run(
+        `INSERT INTO api_keys (id, name, prefix, hash, role, collections, created_at, last_used_at, revoked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           name = excluded.name, role = excluded.role,
+           collections = excluded.collections,
+           last_used_at = excluded.last_used_at, revoked_at = excluded.revoked_at`,
+        [
+          k.id,
+          k.name,
+          k.prefix,
+          k.hash,
+          k.role,
+          k.collections ? JSON.stringify(k.collections) : null,
+          k.createdAt,
+          k.lastUsedAt ?? null,
+          k.revokedAt ?? null,
+        ],
+      )
+    },
+
+    async getMeta(key) {
+      const row = await db.get<{ value: string }>(
+        `SELECT value FROM meta WHERE key = ?`,
+        [key],
+      )
+      return row?.value ?? null
+    },
+
+    async setMeta(key, value) {
+      await db.run(`INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)`, [
+        key,
+        value,
+      ])
+    },
+  }
+}
+
+/** Build a `StorageAdapter` on any SQLite-dialect driver. */
+export function createSqlStorage(driver: SqlDriver): StorageAdapter {
+  let initialized: Promise<void> | null = null
+  return {
+    name: driver.name,
+    ...opsFor(driver),
+    init() {
+      initialized ??= runSqlMigrations(driver).then(() => undefined)
+      return initialized
+    },
+    transaction(fn) {
+      return driver.transaction((tx) => fn(opsFor(tx)))
+    },
+    async ensureIndexes(fields) {
+      for (const field of new Set(fields)) {
+        if (!SAFE_FIELD.test(field)) {
+          throw new Error(`Unsafe field name for an index: ${field}`)
+        }
+        await driver.exec(
+          `CREATE INDEX IF NOT EXISTS "idx_field_${field}" ON documents(collection, json_extract(doc, '$."${field}"'))`,
+        )
+      }
+    },
+    async schemaStatus() {
+      return {
+        current: await currentSchemaVersion(driver),
+        latest: LATEST_SCHEMA_VERSION,
+      }
+    },
+    async migrate() {
+      const applied = await runSqlMigrations(driver)
+      initialized ??= Promise.resolve()
+      return applied
+    },
+    async backup(path) {
+      await driver.run('VACUUM INTO ?', [path])
+    },
+    close() {
+      return driver.close()
+    },
+  }
+}

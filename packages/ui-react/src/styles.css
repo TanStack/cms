@@ -1,16 +1,12 @@
 @import 'tailwindcss';
 
 /*
- * The CMS routes, admin UI, and block renderer all live in this package, so
- * their Tailwind class names sit in @tanstack/cms-core/src — which, from a
- * consuming app, resolves under node_modules. Tailwind v4's automatic source
- * detection skips node_modules, so without these explicit @source directives
- * none of the core's utility classes get generated and every app renders
- * unstyled. Paths are relative to this file (…/core/src/styles.css).
+ * The CMS routes, admin UI, and block renderer live in this package, which a
+ * consuming app resolves under node_modules. Tailwind v4's automatic source
+ * detection skips node_modules, so this explicit @source makes Tailwind scan
+ * the package's own sources (shipped alongside dist) for class names.
  */
-@source './routes';
-@source './components';
-@source './lib';
+@source '.';
 
 /*
  * Semantic design tokens. These fallbacks are the generic TanStack CMS look;

@@ -2,7 +2,7 @@
 title: Theming & Layout Variants
 id: theming-and-variants
 order: 3
-description: "Skin the public shell and block renderer in @tanstack/cms-core using CmsTheme design tokens, Google Fonts links, and the default, blog, and docs layout variants."
+description: "Skin the public site with CmsTheme design tokens, font links, and the default, blog, and docs layout variants; read the theme in your own components with getTheme() and themeCss()."
 keywords:
   - tanstack cms
   - theming
@@ -15,30 +15,28 @@ keywords:
   - blog layout
 ---
 
-Every app built on `@tanstack/cms-core` shares the same core route files, yet a migrated Astro Starlight docs site, an EmDash blog, and a WordPress publication each look like their source CMS.
+Every TanStack CMS app uses the same route set from `@tanstack/cms-ui-react`, yet a migrated documentation site, a blog, and a marketing site can each look like their own product. `defineCms({ theme })` controls this with two mechanisms:
 
-`defineCms({ theme })` controls this through two mechanisms:
+1. **Layout variant** (`CmsVariant`) — how the home page (`/`) and page route (`/p/$id`) arrange navigation and content: `'default'`, `'blog'`, or `'docs'`.
+2. **Design tokens** (`theme.tokens`) — overrides for the `--cms-*` CSS custom properties that the public shell and block renderers are styled with.
 
-1. **Layout variants (`CmsVariant`)** — Selects how the public home route (`/`) and page route (`/p/$id`) arrange navigation and content (`'default'`, `'blog'`, or `'docs'`).
-2. **Design tokens (`theme.tokens`)** — Overrides `--cms-*` CSS custom properties injected into `<head>` on SSR and client render.
+The admin UI (`/content`, `/edit/$collection/$id`, `/agent`, `/review`, `/settings`) keeps a neutral look in every app; only the brand name follows `theme.name`. Admin strings and locale are configured separately with `defineCms({ admin: { locale, messages } })` (see [`adminT`](../api/cms-ui-react#admin-i18n)).
 
-The admin UI (`/content`, `/edit/$collection/$id`, `/agent`, `/review`) intentionally keeps the neutral TanStack admin look across every app; only the brand name in `AdminShell` follows `theme.name`.
+## Configuring the theme
 
-## Configuring `theme` in `defineCms()`
-
-```typescript
+```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections,
-  blockTypes,
+  collections: {},
+  blockTypes: [],
   theme: {
     name: 'Acme Docs',
     tagline: 'Product guides and API reference',
     variant: 'docs',
-    footer: '© 2026 Acme Corp · Built on TanStack CMS',
+    footer: '© 2026 Acme Corp',
     fontLinks: [
-      'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&display=swap',
+      'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono&display=swap',
     ],
     tokens: {
       bg: '#0f172a',
@@ -60,68 +58,82 @@ export const cms = defineCms({
 })
 ```
 
-## Public Layout Variants (`CmsVariant`)
+| `theme` option | Default | Description |
+| --- | --- | --- |
+| `name` | `'TanStack CMS'` | Site name in the header, page titles, and the admin brand. |
+| `tagline` | `''` | Shown next to the name and on the blog home hero. |
+| `variant` | `'default'` | Layout family (below). |
+| `footer` | `© <name>` | Footer text. |
+| `tokens` | `{}` | Token overrides, keyed **without** the `--cms-` prefix. |
+| `fontLinks` | `[]` | Stylesheet URLs added to `<head>` (e.g. Google Fonts) so font tokens load. |
 
-Set `theme.variant` to choose the public layout family:
+## Layout variants
 
-| Variant | Home Route (`/`) | Page Route (`/p/$id`) | Post Route (`/post/$id`) |
-|---|---|---|---|
-| `'default'` | Lists published documents grouped by collection in a centered column | Centered column (`max-width: var(--cms-content-width)`) with top nav | Centered article with `InteractivePostContent` |
-| `'blog'` | Featured hero card for the first published post + 3-column post card grid + tagline | Centered column with top nav | Centered article with `InteractivePostContent` |
-| `'docs'` | Full-width `DocsLayout` with left sidebar nav tree; renders the `page` whose `slug === '/'` via `InteractivePageContent` | `DocsLayout` left sidebar nav tree + article column | Centered article with `InteractivePostContent` |
+| Variant | Home (`/`) | Page (`/p/$id`) | Post (`/post/$id`) |
+| --- | --- | --- | --- |
+| `'default'` | Published documents grouped by collection in a centered column. | Centered column with top nav. | Centered article. |
+| `'blog'` | The tagline, a featured card for the first published post, and a card grid of the rest (up to 50 posts). | Centered column with top nav. | Centered article. |
+| `'docs'` | `DocsLayout` with the sidebar tree, rendering the page whose slug is `/`. | `DocsLayout` sidebar plus article and "On this page" outline. | Centered article. |
 
-### How the `'docs'` Sidebar Tree Works (`DocsLayout`)
+### How the docs sidebar is built
 
-When `theme.variant === 'docs'`, `DocsLayout` builds a grouped left sidebar navigation tree automatically from your `page` collection:
+With `variant: 'docs'`, `DocsLayout` builds the sidebar from the `page` collection:
 
-- Pages with `slug === '/'` are treated as the docs root index (rendered at `/`) and excluded from the sidebar list.
-- Remaining pages are grouped by the first segment of their `slug` (e.g., `/start/installation` → group `'start'`, labeled `"Start here"`; `/guides/widgets` → group `'guides'`, labeled `"Guides"`).
-- Groups sort in canonical docs order: `start`, `guides`, `guide`, `reference`, `api`, followed alphabetically by any custom segments.
-- Within each group, pages sort by `sidebarOrder` (`number`, default `0`) and display `sidebarLabel` (falling back to `title`). Unpublished pages remain visible in the sidebar with a `·draft` suffix.
+- The page with slug `/` is the docs home and is not listed.
+- Other pages are grouped by the first segment of their slug (`/start/installation` → group `start`, labeled "Start here"; `/guides/widgets` → "Guides").
+- Groups sort as `start`, `guides`, `guide`, `reference`, `api`, then any others alphabetically.
+- Within a group, pages sort by `sidebarOrder` (a `number` field, default `0`) and show `sidebarLabel` (falling back to `title`). Add those two fields to your `page` collection to control the order and labels.
 
-## Semantic Design Tokens (`DEFAULT_TOKENS`)
+## Design tokens
 
-Keys in `theme.tokens` are CSS custom property names **without** the `--cms-` prefix. `getTheme()` merges your overrides over `DEFAULT_TOKENS`, and `themeCss(theme)` serializes them into a `:root { --cms-*: ... }` stylesheet injected by `__root.tsx`:
+`getTheme()` merges `theme.tokens` over `DEFAULT_TOKENS`. The root route of `@tanstack/cms-ui-react` writes the result into a `<style>` tag (via `themeCss()`) ahead of the package stylesheet, so your values override the stylesheet's fallbacks.
 
-| Token Key | CSS Variable | Default Value | Purpose |
-|---|---|---|---|
-| `bg` | `--cms-bg` | `'#fafafa'` | Page background |
-| `surface` | `--cms-surface` | `'#ffffff'` | Card and elevated surface background |
-| `fg` | `--cms-fg` | `'#171717'` | Primary body text color |
-| `muted` | `--cms-muted` | `'#737373'` | Secondary / metadata text color |
-| `border` | `--cms-border` | `'#e5e5e5'` | Dividers, card borders, and table borders |
-| `heading` | `--cms-heading` | `'#0a0a0a'` | Headings and hero block background |
-| `accent` | `--cms-accent` | `'#4f46e5'` | Links, primary buttons, and selection rings |
-| `accent-fg` | `--cms-accent-fg` | `'#ffffff'` | Foreground text on `--cms-accent` backgrounds |
-| `accent-soft` | `--cms-accent-soft` | `'#eef2ff'` | Callout / CTA background and hover tint |
-| `header-bg` | `--cms-header-bg` | `'#ffffff'` | Top navigation header background |
-| `sidebar-bg` | `--cms-sidebar-bg` | `'#ffffff'` | Docs sidebar background |
-| `font-body` | `--cms-font-body` | System sans stack | Body font family |
-| `font-heading` | `--cms-font-heading` | `'var(--cms-font-body)'` | Heading font family |
-| `font-mono` | `--cms-font-mono` | System mono stack | Code and preformatted font family |
-| `radius` | `--cms-radius` | `'0.75rem'` | Border radius for blocks, cards, and images |
-| `content-width` | `--cms-content-width` | `'44rem'` | Reading column max width |
-| `page-width` | `--cms-page-width` | `'64rem'` | Outer shell container max width |
+| Token | CSS variable | Default | Used for |
+| --- | --- | --- | --- |
+| `bg` | `--cms-bg` | `#fafafa` | Page background |
+| `surface` | `--cms-surface` | `#ffffff` | Cards and raised surfaces |
+| `fg` | `--cms-fg` | `#171717` | Body text |
+| `muted` | `--cms-muted` | `#737373` | Secondary text |
+| `border` | `--cms-border` | `#e5e5e5` | Dividers and borders |
+| `heading` | `--cms-heading` | `#0a0a0a` | Headings; hero background |
+| `accent` | `--cms-accent` | `#4f46e5` | Links, buttons, focus rings |
+| `accent-fg` | `--cms-accent-fg` | `#ffffff` | Text on accent backgrounds |
+| `accent-soft` | `--cms-accent-soft` | `#eef2ff` | Callout and CTA backgrounds |
+| `header-bg` | `--cms-header-bg` | `#ffffff` | Site header |
+| `sidebar-bg` | `--cms-sidebar-bg` | `#ffffff` | Docs sidebar |
+| `font-body` | `--cms-font-body` | system sans stack | Body font |
+| `font-heading` | `--cms-font-heading` | `var(--cms-font-body)` | Heading font |
+| `font-mono` | `--cms-font-mono` | system mono stack | Code font |
+| `radius` | `--cms-radius` | `0.75rem` | Corner radius of blocks, cards, images |
+| `content-width` | `--cms-content-width` | `44rem` | Reading column width |
+| `page-width` | `--cms-page-width` | `64rem` | Outer container width |
 
-## Reading the Theme in Custom Components
+You can add your own tokens too: any key in `theme.tokens` becomes a `--cms-<key>` variable.
 
-Call `getTheme()` from `@tanstack/cms-core` in any SSR or client component:
+## Using the theme in your components
 
-```tsx
+`getTheme()` and `themeCss()` from `@tanstack/cms-core` work on the server and the client:
+
+```tsx validate=type
 import { getTheme } from '@tanstack/cms-core'
 
-export function CustomBanner() {
-  const { name, tagline, variant, tokens } = getTheme()
+export function Banner() {
+  const { name, tagline, tokens } = getTheme()
   return (
     <div style={{ background: tokens['accent-soft'], color: tokens.heading }}>
-      <strong>{name}</strong> ({variant}) — {tagline}
+      <strong>{name}</strong> — {tagline}
     </div>
   )
 }
 ```
 
-## Next Steps
+In Tailwind classes, reference the variables directly: `bg-[var(--cms-surface)]`, `text-[var(--cms-muted)]`, `rounded-[var(--cms-radius)]`.
 
-- [On-Page Visual & AI Editor](../agents/on-page-editor) - Learn how on-page editing adapts to themed pages and posts
-- [From Astro Starlight](../migration/from-astro-starlight) - See how the `docs` variant renders migrated Starlight sites
-- [From WordPress](../migration/from-wordpress) - See how the `blog` variant skins migrated WordPress sites
+If you replace the root route (`cmsVirtualRoutes({ rootFile })`), keep the theme working by importing `@tanstack/cms-ui-react/styles.css` and rendering `themeCss(getTheme())` into a `<style>` tag in `<head>`, plus `getTheme().fontLinks` as stylesheet links.
+
+## Next steps
+
+- [Building Pages & Custom Routes](./building-pages) — `SiteShell` and `DocsLayout` in your own routes.
+- [On-Page Visual & AI Editor](../agents/on-page-editor) — editing on themed pages.
+- [From Astro Starlight](../migration/from-astro-starlight) — the `docs` variant in a migration.
+- [From WordPress](../migration/from-wordpress) — the `blog` variant in a migration.

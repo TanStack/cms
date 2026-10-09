@@ -10,7 +10,8 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes(),
+        // Payload serves its admin at /admin; keep that URL after migrating.
+        virtualRouteConfig: cmsVirtualRoutes({ adminBasePath: '/admin' }),
       },
     }),
     nitro(),

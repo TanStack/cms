@@ -1,336 +1,217 @@
-import { useState } from 'react'
-import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
-import { collections, emptyDoc, getSlugField } from '@tanstack/cms-core'
-import { listDocs, saveDoc } from '@tanstack/cms-api/start'
-import { MediaImg } from '../lib/media-img'
+import { useEffect, useState } from 'react'
+import { Link, createFileRoute } from '@tanstack/react-router'
+import {
+  adminPath,
+  canAccessCollection,
+  collections,
+  hasPermission,
+} from '@tanstack/cms-core'
+import { listDocumentSummaries } from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
-import type { Collection, Doc } from '@tanstack/cms-core'
+import {
+  CollectionSection,
+  columnFields,
+  defaultSort,
+} from '../components/content-list'
+import type { ContentSearch, StatusFilter } from '../components/content-list'
+import { adminT } from '../lib/i18n'
+import { routeSession, useCmsAuth } from '../lib/auth'
+
+const PAGE_SIZE = 25
+const OVERVIEW_SIZE = 8
+const STATUSES: Array<StatusFilter> = ['all', 'published', 'draft', 'scheduled']
 
 export const Route = createFileRoute('/content')({
-  loader: () => listDocs(),
+  validateSearch: (search: Record<string, unknown>): ContentSearch => ({
+    collection:
+      typeof search.collection === 'string' ? search.collection : undefined,
+    q: typeof search.q === 'string' && search.q ? search.q : undefined,
+    status: STATUSES.includes(search.status as StatusFilter)
+      ? (search.status as StatusFilter)
+      : undefined,
+    page:
+      typeof search.page === 'number' && search.page > 1
+        ? Math.floor(search.page)
+        : undefined,
+    sort:
+      typeof search.sort === 'string' && /^[A-Za-z_][\w]*$/.test(search.sort)
+        ? search.sort
+        : undefined,
+    dir: search.dir === 'asc' || search.dir === 'desc' ? search.dir : undefined,
+  }),
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps, context }) => {
+    const session = routeSession(context)
+    const pageSize = deps.collection ? PAGE_SIZE : OVERVIEW_SIZE
+    const page = deps.collection ? (deps.page ?? 1) : 1
+    if (!hasPermission(session, 'content.read')) {
+      return { sections: [], page, pageSize }
+    }
+    const all = Object.values(collections()).filter((c) =>
+      canAccessCollection(session, c, 'read'),
+    )
+    const focused = deps.collection
+      ? all.filter((c) => c.name === deps.collection)
+      : all
+    const sections = await Promise.all(
+      focused.map(async (c) => {
+        const sort =
+          deps.collection && deps.sort
+            ? { field: deps.sort, dir: deps.dir ?? 'asc' }
+            : defaultSort(c)
+        const result = await listDocumentSummaries({
+          data: {
+            collection: c.name,
+            search: deps.q,
+            status: deps.status ?? 'all',
+            sort,
+            columns: columnFields(c).map((f) => f.name),
+            limit: pageSize,
+            offset: (page - 1) * pageSize,
+          },
+        })
+        return { collection: c.name, sort, ...result }
+      }),
+    )
+    return { sections, page, pageSize }
+  },
   component: Content,
 })
 
-type StatusFilter = 'all' | 'published' | 'draft' | 'scheduled'
-
-function slugify(input: string): string {
-  return input
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-}
-
-function getDocStatus(doc: Doc): 'published' | 'draft' | 'scheduled' {
-  const isScheduled =
-    typeof doc.publishAt === 'string' &&
-    Boolean(doc.publishAt) &&
-    !doc.published
-  if (isScheduled) return 'scheduled'
-  return doc.published ? 'published' : 'draft'
-}
-
 function Content() {
-  const store = Route.useLoaderData()
-  const router = useRouter()
+  const { sections, page, pageSize } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const [query, setQuery] = useState(search.q ?? '')
 
-  const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
-  const [creatingCollection, setCreatingCollection] = useState<string | null>(
-    null,
+  useEffect(() => setQuery(search.q ?? ''), [search.q])
+
+  // Debounce search typing into the URL (which re-runs the loader).
+  useEffect(() => {
+    if ((search.q ?? '') === query) return
+    const t = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: query || undefined, page: undefined }),
+        replace: true,
+      })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [query, search.q, navigate])
+
+  const session = useCmsAuth()
+  const all = Object.values(collections()).filter((c) =>
+    canAccessCollection(session, c, 'read'),
   )
-  const [newTitle, setNewTitle] = useState('')
-  const [newId, setNewId] = useState('')
-  const [idTouched, setIdTouched] = useState(false)
-  const [createBusy, setCreateBusy] = useState(false)
-  const [createError, setCreateError] = useState<string | null>(null)
-
-  function openCreate(colName: string) {
-    if (creatingCollection === colName) {
-      setCreatingCollection(null)
-      return
-    }
-    setCreatingCollection(colName)
-    setNewTitle('')
-    setNewId('')
-    setIdTouched(false)
-    setCreateError(null)
-  }
-
-  async function handleCreateSubmit(collection: Collection) {
-    const cleanTitle = newTitle.trim()
-    const cleanId = slugify(newId || cleanTitle)
-    if (!cleanId) {
-      setCreateError('Please enter a valid URL-safe document ID or title.')
-      return
-    }
-    const existingDocs = store[collection.name] ?? {}
-    if (existingDocs[cleanId]) {
-      setCreateError(
-        `A ${collection.label.toLowerCase()} with ID "${cleanId}" already exists.`,
-      )
-      return
-    }
-
-    setCreateBusy(true)
-    setCreateError(null)
-    try {
-      const initialDoc: Doc = {
-        ...emptyDoc(collection),
-        [collection.titleField]: cleanTitle || cleanId,
-      }
-      const slugField = getSlugField(collection)
-      if (slugField && !initialDoc[slugField]) {
-        initialDoc[slugField] =
-          collection.name === 'page' ? `/${cleanId}` : cleanId
-      }
-      await saveDoc({
-        data: {
-          collection: collection.name,
-          id: cleanId,
-          doc: initialDoc,
-        },
-      })
-      setCreatingCollection(null)
-      await router.invalidate()
-      await router.navigate({
-        to: '/edit/$collection/$id',
-        params: { collection: collection.name, id: cleanId },
-      })
-    } catch (e) {
-      setCreateError(
-        e instanceof Error ? e.message : 'Failed to create document.',
-      )
-    } finally {
-      setCreateBusy(false)
-    }
-  }
-
-  const normalizedQuery = searchQuery.trim().toLowerCase()
-  const filterTabs: Array<{ key: StatusFilter; label: string }> = [
-    { key: 'all', label: 'All' },
-    { key: 'published', label: 'Published' },
-    { key: 'draft', label: 'Draft' },
-    { key: 'scheduled', label: 'Scheduled' },
-  ]
 
   return (
     <AdminShell>
-      <div className="space-y-8">
-        {/* Search & Status Filter Bar */}
+      <div className="space-y-6">
+        <nav
+          aria-label={adminT('content.collections')}
+          className="flex flex-wrap items-center gap-1 border-b border-neutral-200 pb-2"
+        >
+          <Link
+            to={adminPath('/content')}
+            search={(prev) => ({
+              ...prev,
+              collection: undefined,
+              page: undefined,
+              sort: undefined,
+              dir: undefined,
+            })}
+            activeOptions={{ explicitUndefined: true }}
+            className={tabClass(!search.collection)}
+          >
+            {adminT('content.allCollections')}
+          </Link>
+          {all.map((c) => (
+            <Link
+              key={c.name}
+              to={adminPath('/content')}
+              search={(prev) => ({
+                ...prev,
+                collection: c.name,
+                page: undefined,
+                sort: undefined,
+                dir: undefined,
+              })}
+              activeOptions={{ explicitUndefined: true }}
+              className={tabClass(search.collection === c.name)}
+            >
+              {c.label}
+            </Link>
+          ))}
+        </nav>
+
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white p-3">
-          <div className="relative flex-1 min-w-[14rem]">
+          <label className="relative min-w-[14rem] flex-1">
+            <span className="sr-only">{adminT('content.search')}</span>
             <input
               type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search documents by title or ID…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={adminT('content.searchPlaceholder')}
               className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm outline-none focus:border-indigo-500"
             />
-          </div>
-          <div className="flex items-center gap-1 rounded-md bg-neutral-100 p-1">
-            {filterTabs.map((tab) => {
-              const active = statusFilter === tab.key
+          </label>
+          <div
+            role="radiogroup"
+            aria-label={adminT('content.statusFilter')}
+            className="flex items-center gap-1 rounded-md bg-neutral-100 p-1"
+          >
+            {STATUSES.map((s) => {
+              const active = (search.status ?? 'all') === s
               return (
                 <button
-                  key={tab.key}
+                  key={s}
                   type="button"
-                  onClick={() => setStatusFilter(tab.key)}
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() =>
+                    void navigate({
+                      search: (prev) => ({
+                        ...prev,
+                        status: s === 'all' ? undefined : s,
+                        page: undefined,
+                      }),
+                    })
+                  }
                   className={
                     active
-                      ? 'rounded bg-white px-2.5 py-1 text-xs font-medium text-neutral-900 shadow-2xs'
-                      : 'rounded px-2.5 py-1 text-xs font-medium text-neutral-600 hover:text-neutral-900'
+                      ? 'rounded bg-white px-2.5 py-1 text-xs font-medium capitalize text-neutral-900 shadow-2xs'
+                      : 'rounded px-2.5 py-1 text-xs font-medium capitalize text-neutral-600 hover:text-neutral-900'
                   }
                 >
-                  {tab.label}
+                  {adminT(`content.status.${s}`)}
                 </button>
               )
             })}
           </div>
         </div>
 
-        {Object.values(collections()).map((collection) => {
-          const docs = store[collection.name] ?? {}
-          const imageField =
-            (collection as { imageField?: string }).imageField ??
-            collection.fields.find((f) => f.type === 'image')?.name
-          const hasImage = Boolean(imageField)
-
-          const entries = Object.entries(docs).filter(([id, doc]) => {
-            const title = String(doc[collection.titleField] ?? id)
-            const matchesQuery =
-              !normalizedQuery ||
-              title.toLowerCase().includes(normalizedQuery) ||
-              id.toLowerCase().includes(normalizedQuery)
-            const status = getDocStatus(doc)
-            const matchesStatus =
-              statusFilter === 'all' || status === statusFilter
-            return matchesQuery && matchesStatus
-          })
-
-          const isCreating = creatingCollection === collection.name
-          const singletonId = Object.keys(docs)[0] ?? collection.name
-
+        {sections.map((section) => {
+          const collection = collections()[section.collection]
+          if (!collection) return null
           return (
-            <section key={collection.name}>
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-semibold">{collection.label}</h2>
-                  {collection.isSingleton && (
-                    <span className="rounded bg-neutral-200 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-neutral-600">
-                      singleton
-                    </span>
-                  )}
-                </div>
-                {collection.isSingleton ? (
-                  <Link
-                    to="/edit/$collection/$id"
-                    params={{ collection: collection.name, id: singletonId }}
-                    className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
-                  >
-                    Edit {collection.label} →
-                  </Link>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openCreate(collection.name)}
-                    className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
-                  >
-                    {isCreating ? 'Cancel' : `+ New ${collection.label}`}
-                  </button>
-                )}
-              </div>
-
-              {isCreating && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    void handleCreateSubmit(collection)
-                  }}
-                  className="mb-3 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 space-y-2.5"
-                >
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    <label className="block text-xs">
-                      <span className="mb-1 block font-medium text-neutral-700">
-                        Title
-                      </span>
-                      <input
-                        autoFocus
-                        type="text"
-                        value={newTitle}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          setNewTitle(val)
-                          if (!idTouched) {
-                            setNewId(slugify(val))
-                          }
-                        }}
-                        placeholder={`New ${collection.label.toLowerCase()} title…`}
-                        className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
-                      />
-                    </label>
-                    <label className="block text-xs">
-                      <span className="mb-1 block font-medium text-neutral-700">
-                        Document ID / Slug
-                      </span>
-                      <input
-                        type="text"
-                        value={newId}
-                        onChange={(e) => {
-                          setIdTouched(true)
-                          setNewId(slugify(e.target.value))
-                        }}
-                        placeholder="url-safe-id"
-                        className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 font-mono text-sm outline-none focus:border-indigo-500"
-                      />
-                    </label>
-                  </div>
-                  {createError && (
-                    <p className="text-xs text-red-600">{createError}</p>
-                  )}
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCreatingCollection(null)}
-                      className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={
-                        createBusy || !slugify(newId || newTitle.trim())
-                      }
-                      className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
-                    >
-                      {createBusy ? 'Creating…' : 'Create & Edit →'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              <ul className="divide-y divide-neutral-200 rounded-lg border border-neutral-200 bg-white">
-                {entries.map(([id, doc]) => {
-                  const imageUrl =
-                    imageField && typeof doc[imageField] === 'string'
-                      ? (doc[imageField] as string)
-                      : ''
-                  return (
-                    <li key={id}>
-                      <Link
-                        to="/edit/$collection/$id"
-                        params={{ collection: collection.name, id }}
-                        className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50"
-                      >
-                        {hasImage &&
-                          (imageUrl ? (
-                            <MediaImg
-                              src={imageUrl}
-                              className="h-10 w-16 shrink-0 rounded object-cover"
-                            />
-                          ) : (
-                            <span className="h-10 w-16 shrink-0 rounded bg-neutral-100" />
-                          ))}
-                        <span className="flex-1 font-medium">
-                          {String(doc[collection.titleField] ?? id)}
-                          {typeof doc.locale === 'string' && doc.locale && (
-                            <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-indigo-700">
-                              {doc.locale}
-                            </span>
-                          )}
-                        </span>
-                        {typeof doc._revision === 'number' && (
-                          <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
-                            v{doc._revision}
-                          </span>
-                        )}
-                        {typeof doc.publishAt === 'string' &&
-                        doc.publishAt &&
-                        !doc.published ? (
-                          <span className="rounded bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                            scheduled ({doc.publishAt.slice(0, 10)})
-                          </span>
-                        ) : (
-                          <span className="text-xs text-neutral-400">
-                            {doc.published ? 'published' : 'draft'}
-                          </span>
-                        )}
-                      </Link>
-                    </li>
-                  )
-                })}
-                {entries.length === 0 && (
-                  <li className="px-4 py-3 text-sm text-neutral-400">
-                    {Object.keys(docs).length === 0
-                      ? 'No documents yet.'
-                      : 'No matching documents.'}
-                  </li>
-                )}
-              </ul>
-            </section>
+            <CollectionSection
+              key={section.collection}
+              collection={collection}
+              items={section.items}
+              total={section.total}
+              focused={Boolean(search.collection)}
+              page={page}
+              pageSize={pageSize}
+              sort={section.sort}
+            />
           )
         })}
       </div>
     </AdminShell>
   )
+}
+
+function tabClass(active: boolean): string {
+  return active
+    ? 'rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white'
+    : 'rounded-md px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100'
 }

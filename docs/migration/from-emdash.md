@@ -2,175 +2,203 @@
 title: From EmDash
 id: from-emdash
 order: 4
-description: "Migrate a Cloudflare EmDash CMS site to @tanstack/cms-core: compare architectural approaches, pros and cons, supported vs. unsupported features, and convert seed.json and Portable Text."
+description: "Migrate a Cloudflare EmDash site to TanStack CMS: architectural differences, the collection, field, taxonomy, and byline mapping, Portable Text to Markdown, loading content with tanstack-cms import, parity tests, and the remaining gaps."
 keywords:
   - tanstack cms
   - emdash migration
-  - portable text to markdown
   - cloudflare emdash
+  - portable text to markdown
   - emdash-to-tanstack-cms
   - emdash vs tanstack cms
 ---
 
-This guide ports an **EmDash** site (Cloudflare's Astro-native CMS) onto `@tanstack/cms-core`.
+This guide ports an **EmDash** site (Cloudflare's Astro-native CMS) onto TanStack CMS (`@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`).
 
-- **Claude Code skill**: [`.claude/skills/emdash-to-tanstack-cms/SKILL.md`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/emdash-to-tanstack-cms/SKILL.md)
-- **Worked example**: `examples/emdash-before` (`:3014`) → `examples/emdash-after` (`:3015`)
+- **Agent skill**: [`.claude/skills/emdash-to-tanstack-cms/SKILL.md`](https://github.com/TanStack/tanstack-cms/blob/main/.claude/skills/emdash-to-tanstack-cms/SKILL.md)
+- **Worked example**: [`examples/emdash-before`](https://github.com/TanStack/tanstack-cms/blob/main/examples/emdash-before) (`:3014`) → [`examples/emdash-after`](https://github.com/TanStack/tanstack-cms/blob/main/examples/emdash-after) (`:3015`), with its [`MIGRATION.md`](https://github.com/TanStack/tanstack-cms/blob/main/examples/emdash-after/MIGRATION.md) and parity test `src/migration.test.ts`
 
-## Architectural Differences: Cloudflare EmDash vs. TanStack CMS
+## Architectural Differences
 
-EmDash and TanStack CMS are the two closest neighbours in the agent-native CMS space — both ship built-in MCP servers, agent skills, and SQLite-backed storage. However, they differ sharply in how schemas, rich text, visual editing, and AI governance are architected:
+EmDash and TanStack CMS are close neighbours: both are TypeScript, SQL-backed, and agent-ready with built-in MCP. They differ in framework, schema source, and rich-text format:
 
-| Architectural Layer | Cloudflare EmDash (1.0) | TanStack CMS (`@tanstack/cms-core`) |
+| Layer | EmDash | TanStack CMS |
 |---|---|---|
-| **Framework & Routing** | Built on **Astro** with custom Astro integration routes and page templates (`src/pages/**`, `src/layouts/**`) in your repo | Built on **TanStack Start + TanStack Router**; all public, admin, and API routes are served directly from `node_modules/@tanstack/cms-core/src/routes` |
-| **Database & Schema Source** | SQLite (`data.db`) / Cloudflare D1 initialized via `.emdash/migrations.json` and `seed/seed.json` (`collections[]` JSON descriptors) | Built-in **`node:sqlite` (`DatabaseSync` WAL)** at `<dataDir>/cms.db` driven by TypeScript schema-as-code (`defineCms({ collections, blockTypes })`) |
-| **Rich-Text Format** | **Portable Text** JSON AST (`_type: 'block'`, `children` spans, `markDefs` annotations) | **GitHub-Flavored Markdown** (with GFM tables and callout alerts) + typed `blocks` (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`) |
-| **Authoring & Visual Editing** | Separate admin UI forms + external MCP tool calls | **On-Page Visual + AI Editor** (`Ctrl`/`⌥`+click any block or field directly on the live page) + `/edit/$collection/$id` + conversational `/agent` |
-| **Agent Surfaces** | HTTP MCP server | **Three unified surfaces from one `opSchemas` registry**: in-app `/agent`, HTTP MCP (`/api/mcp`), and in-page browser WebMCP (`WebMcpBadge`) |
-| **AI Governance** | Entry `status` (`draft` vs. `published`); agent writes update database records directly | **Mandatory store-level review gate (`/review`)**: every agent tool write stages a `Pending` diff with `before`/`after` snapshots and requires human approval |
-| **Media & AI Images** | `$media` / asset references | URL-valued `'image'` fields backed by `/api/media/$name` + built-in Gemini ("Nano Banana") text-to-image and in-place image editing |
+| **Framework** | Astro integration with page templates in your repo | TanStack Start; routes come from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()` and can be replaced or dropped |
+| **Runtime & storage** | Cloudflare Workers with D1, or SQLite/libSQL/Postgres | Node with `sqliteStorage()` by default or `libsqlStorage()` for Turso; local or S3-compatible media (including R2) |
+| **Schema** | Collections described as JSON (`seed.json`, admin-editable) | TypeScript schema-as-code in `defineCms({ collections, blockTypes })` |
+| **Rich text** | Portable Text JSON | GitHub-Flavored Markdown plus typed blocks |
+| **Taxonomies & bylines** | First-class `taxonomies` and `bylines` | `multiselect` fields (or a collection + `relation`) and an `author` collection with a `relation` |
+| **Agent writes** | Through MCP | Through MCP and WebMCP, staged in the review queue (`/review`) until a person approves them |
+| **Site chrome** | `menus`, `widgetAreas`, `sections` records | App code, `theme`, or a singleton collection |
 
-## Pros & Cons of Migrating from EmDash
+## Pros & Cons of Migrating
 
 ### Pros
 
-- **True on-page visual + AI editing**: Instead of editing Portable Text inside a separate admin form, editors hold `Ctrl`/`⌥` and click any heading, paragraph, callout, or image directly on `/p/$id` or `/post/$id` to edit inline or rewrite with AI in place.
-- **Store-enforced human approval for AI agents**: While EmDash exposes an MCP server, TanStack CMS routes every agent write (`content-agent`, `mcp`, `webmcp`) through `/review` before it can modify live documents, complete with numbered SQLite revisions and one-click rollback.
-- **No Portable Text AST complexity**: Portable Text requires custom serializers for every span mark and annotation. Converting Portable Text to GitHub-Flavored Markdown + flat typed CMS blocks makes content trivial to inspect, diff, and edit.
-- **Auth-free, deterministic offline migration**: Because EmDash stores a canonical `seed/seed.json` containing both its collection schemas and content entries, the migration runs completely off disk without booting an EmDash server or configuring API tokens.
+- **Offline, auth-free migration.** EmDash's `seed/seed.json` holds both the schema and the content, so the migrator reads one file with no server or token.
+- **Governed agent writes.** Every MCP/WebMCP or content-agent write waits in `/review` with a diff.
+- **Readable content.** Portable Text becomes Markdown and typed blocks.
+- **Same editorial features.** EmDash's `drafts`, `revisions`, `scheduling`, `search`, and `seo` support all have built-in equivalents.
 
 ### Cons & Tradeoffs
 
-- **Sandboxed plugin ecosystem & WordPress-style site chrome**: EmDash models `menus`, `widgetAreas`, `sections`, and sandboxed app-permission plugins as first-class database primitives. TanStack CMS handles site chrome declaratively through `defineCms({ theme })` and `SiteShell` rather than database-driven widget areas.
-- **Multi-author `bylines` with role credits**: EmDash includes a dedicated `bylines` model supporting multiple credited contributors per post with custom roles; in TanStack CMS, authors are modeled as a `'text'` field or a `'relation'` (`many: true`) to an `author` collection.
-- **Cloudflare Workers / D1 runtime coupling**: EmDash is tailored for Cloudflare Workers + D1 bindings, whereas `@tanstack/cms-core` defaults to Node's built-in `node:sqlite` (`DatabaseSync` WAL) for zero-config self-hosting and local development.
+- **Hierarchical taxonomies flatten.** A `multiselect` holds term slugs without parents.
+- **Site chrome isn't data.** Menus, widget areas, and sections move into app code.
+- **Different deployment target.** EmDash targets Cloudflare Workers + D1; TanStack CMS targets Node with SQLite or Turso, and D1 needs a custom `StorageAdapter`.
 
-## What Is Supported vs. What Is Not Supported
+## The 1.0 Mapping
 
-### Supported (Automatic via Skill & Converter)
+### Collections and entry metadata
 
-- **Offline `seed/seed.json` Parsing**: Reads `collections[]` and `content` directly off disk without needing a running EmDash server.
-- **Collections (`pages`, `posts`, custom collections)**: Mapped to `@tanstack/cms-core` `page` and `post` collections keyed deterministically by each entry's `slug`.
-- **Field Types**:
-  - `string`, `slug`, `url` → `'text'`
-  - `text` (e.g. `excerpt`) → `'textarea'`
-  - `number`, `integer` → `'number'`
-  - `boolean` → `'boolean'`
-  - `image`, `file` (`featured_image`) → `'image'` (extracts `$media.url` or `asset.url`)
-  - `select` / enum → `'select'` or `'multiselect'`
-  - `reference` / relation → `'relation'`
-  - `date` / `datetime` → `'date'` / `'datetime'`
-  - Entry envelope `status` → `'boolean'` (`published = entry.status === 'published'`)
-- **Portable Text → GFM & Blocks (`scripts/portable-text-to-markdown.mjs`)**:
-  - **Prose (`portableTextToMarkdown`)**: `_type: 'block'` styles (`normal`, `h1`–`h6` → `#`–`######`, `blockquote` → `>`), nested `listItem` (`bullet` / `number` with `level`), span decorators (`strong` → `**`, `em` → `*`, `code` → `` ` ``, `strike-through` → `~~`), `markDefs` link annotations (`[text](href)`), `image` (with optional italicized caption), `code` fences with `language`, `gallery` image lists, **GFM pipe tables** (`_type: 'table'`), and **GitHub callout alerts** (`_type: 'callout' | 'note' | 'alert'` → `> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`, `> [!CAUTION]`).
-  - **Structured Blocks (`portableTextToBlocks`)**: Preserves structured Portable Text blocks by emitting typed `@tanstack/cms-core` blocks (`richText`, `image`, `code`, `callout`, `columns`, `embed`, `cta`).
-
-### Partially Supported (Requires Configuration or Manual Adaptation)
-
-- **Taxonomies (`taxonomies` in `seed.json`)**: By default, categories and tags are noted in the gap report to keep the blog schema minimal, or can be mapped to `'multiselect'` (`options: [...]`) or `'relation'` fields on the `post` collection.
-- **Bylines (`bylines` in `seed.json`)**: Flattened to a single `author` `'text'` field by default, or mapped to a dedicated `author` collection via `{ name: 'authors', type: 'relation', collection: 'author', many: true }`.
-- **Self-Hosted Media Bytes**: Remote URLs (such as Unsplash URLs in the EmDash seed) work immediately via `MediaImg`; local media assets should be copied into `<dataDir>/uploads` and rewritten to `/api/media/<filename>`.
-
-### Not Supported (Flagged in `MIGRATION.md` Gap Report)
-
-- **Site Chrome Records (`menus`, `widgetAreas`, `sections`, `settings`)**: Database-stored navigation menus and footer widget areas have no direct core table equivalent; configure navigation and branding via `defineCms({ theme })`.
-- **Inline `underline` Span Decorator**: Standard Markdown has no native underline syntax, so `underline` marks degrade cleanly to plain text.
-- **Unrecognized Custom Portable Text `_type` Blocks**: Any custom Portable Text block type outside `KNOWN_BLOCK_TYPES` (`block`, `image`, `code`, `gallery`, `table`, `callout`, `note`, `alert`, `columns`, `embed`, `cta`) is logged during migration and listed in `MIGRATION.md`.
-
-## Quick Reference: EmDash → TanStack CMS Mapping
-
-### Collections
-
-| EmDash (`seed/seed.json`) | TanStack CMS (`cms.config.ts`) | Notes |
+| EmDash | TanStack CMS | Notes |
 |---|---|---|
-| `pages` collection | `page` collection | `content` (`portableText`) → `blocks` (`portableTextToBlocks`) |
-| `posts` collection | `post` collection | `content` (`portableText`) → flat Markdown `body`; `featured_image` → `hero` |
-| `taxonomies` | `'multiselect'` field or Gap | Map to `tags: { type: 'multiselect' }` or record in `MIGRATION.md` |
-| `bylines`, `menus`, `widgetAreas`, `sections` | — | Recorded in `MIGRATION.md` gap report |
+| `pages` | `page` with `blocks` | `content` → one `richText` block |
+| `posts` | `post` | `content` → `body` (`richtext`); `featured_image` → `hero` |
+| entry `slug` | `slug` (`type: 'slug'`, `unique: true`) | Also the document id |
+| entry `status` | `published` | `status === 'published'` |
+| `supports: drafts, revisions, scheduling, search` | Built in | `publishAt`/`unpublishAt` for scheduling |
+| `supports: seo` | `seoField()` | Plus `path` for the sitemap |
+| `taxonomies` (`category`, `tag`) | `categories`, `tags` (`multiselect`) | Term slugs as values, term labels as option labels |
+| `bylines` | `author` collection + `authors` (`relation`, `many: true`) | Plus a plain-text `author` credit that the post page renders |
+| `settings.title`/`tagline` | `theme.name`/`theme.tagline` | |
 
-### Field Types
+### Field types
 
-| EmDash Field Type | Core `FieldType` | Notes |
-|---|---|---|
-| `string`, `slug`, `url` | `'text'` | Direct 1:1 mapping |
-| `text` (e.g. `excerpt`) | `'textarea'` | Direct 1:1 mapping |
-| `number`, `integer` | `'number'` | Direct 1:1 mapping |
-| `boolean` | `'boolean'` | Direct 1:1 mapping |
-| `image`, `file` (`featured_image`) | `'image'` | Extracts `$media.url` or `asset.url` string (`''` if absent) |
-| `portableText` (in `pages`) | `'blocks'` | Converted via `portableTextToBlocks` or `portableTextToMarkdown` |
-| `portableText` (in `posts`) | `'textarea'` | Flat GFM Markdown `body` |
-| Entry envelope `status` | `'boolean'` (`published`) | `published = entry.status === 'published'` |
+| EmDash | Core `type` |
+|---|---|
+| `string` | `text` (`required` carries over) |
+| `text` | `textarea` |
+| `slug`, `url` | `slug`, `url` |
+| `number`, `integer`, `boolean` | `number`, `boolean` |
+| `datetime` | `datetime` |
+| `select`, `multiSelect` | `select`, `multiselect` with `options` |
+| `json` | `json` |
+| `image`, `file` | `image` (`$media.url` / `asset.url`) |
+| `reference` | `relation` (`many: true` for lists) |
+| `repeater` | `array` with `fields` |
+| `blocks` | `blocks` |
+| `portableText` | `richtext`/`markdown`, or a `richText` block |
 
-## 1. Convert Portable Text to Markdown & Blocks
+## 1. Configure `cms.config.ts`
 
-`scripts/portable-text-to-markdown.mjs` exports both `portableTextToMarkdown(value)` and `portableTextToBlocks(value)`:
+The worked example's schema, without its theme and seed:
 
-- **`_type: 'block'`**: Converts `style` (`normal`, `h1`–`h6` → `#`–`######`, `blockquote` → `>`) and `listItem` (`bullet` / `number` with nesting `level`).
-- **Spans & Marks**: Applies decorator marks (`strong` → `**`, `em` → `*`, `code` → `` ` ``, `strike-through` → `~~`) and resolves annotation mark keys against `block.markDefs` (`link` → `[text](href)`).
-- **`image`, `code`, `gallery`, `table`, `callout`, `columns`, `embed`, `cta` blocks**: Emits GFM Markdown (including pipe tables and `> [!TIP]` callout alerts) or typed `@tanstack/cms-core` blocks.
-- **Unknown `_type` blocks**: Logged by the migrator so you can list them in `MIGRATION.md`.
-
-Run the migrator against `seed/seed.json`:
-
-```bash
-pnpm --filter emdash-after migrate:data
-# runs: node scripts/migrate-emdash.mjs ../emdash-before/seed/seed.json
-```
-
-It writes `src/seed-data.ts` keyed by each entry's `slug`.
-
-## 2. Configure `cms.config.ts` with the `'blog'` Variant
-
-```typescript
-import { createMockAuth, defineCms } from '@tanstack/cms-core'
-import { seedDocuments } from './seed-data'
+```typescript validate=type
+import { defineCms, defineCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
   collections: {
-    page: {
+    page: defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
+      path: (_doc, id) => `/p/${id}`,
       fields: [
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'slug', label: 'Slug', type: 'text' },
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'slug', label: 'Slug', type: 'slug', unique: true },
         { name: 'blocks', label: 'Content', type: 'blocks' },
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
-    },
-    post: {
+    }),
+    post: defineCollection({
       name: 'post',
-      label: 'Posts',
+      label: 'Blog posts',
       titleField: 'title',
+      path: (_doc, id) => `/post/${id}`,
+      admin: { columns: ['categories', 'published'] },
       fields: [
-        { name: 'title', label: 'Title', type: 'text' },
-        { name: 'slug', label: 'Slug', type: 'text' },
-        { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'slug', label: 'Slug', type: 'slug', unique: true },
         { name: 'hero', label: 'Featured image', type: 'image' },
-        { name: 'body', label: 'Body', type: 'textarea' },
+        { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
+        { name: 'body', label: 'Body', type: 'richtext' },
+        { name: 'author', label: 'Byline', type: 'text' },
+        { name: 'authors', label: 'Authors', type: 'relation', collection: 'author', many: true },
+        {
+          name: 'categories',
+          label: 'Categories',
+          type: 'multiselect',
+          options: [
+            { value: 'development', label: 'Development' },
+            { value: 'design', label: 'Design' },
+            { value: 'notes', label: 'Notes' },
+          ],
+        },
+        {
+          name: 'tags',
+          label: 'Tags',
+          type: 'multiselect',
+          options: [
+            { value: 'webdev', label: 'Web Development' },
+            { value: 'opinion', label: 'Opinion' },
+            { value: 'tools', label: 'Tools' },
+            { value: 'creativity', label: 'Creativity' },
+          ],
+        },
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
-    },
+    }),
+    author: defineCollection({
+      name: 'author',
+      label: 'Authors',
+      titleField: 'name',
+      fields: [
+        { name: 'name', label: 'Display name', type: 'text', required: true },
+        { name: 'slug', label: 'Slug', type: 'slug', unique: true },
+        { name: 'guest', label: 'Guest contributor', type: 'boolean' },
+      ],
+    }),
   },
   blockTypes: [
     {
       type: 'richText',
       label: 'Rich text',
-      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'textarea' }],
+      fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
     },
   ],
-  seed: { documents: seedDocuments },
-  theme: {
-    name: 'EmDash Blog',
-    variant: 'blog',
-  },
-  auth: createMockAuth(),
+  theme: { name: 'My Blog', variant: 'blog' },
 })
 ```
 
+## 2. Convert Portable Text and Load the Content
+
+`scripts/portable-text-to-markdown.mjs` exports `portableTextToMarkdown(value)` and `portableTextToBlocks(value)`:
+
+- **Blocks**: `style` (`normal`, `h1`–`h6`, `blockquote`) and nested `listItem` lists.
+- **Spans**: decorators (`strong`, `em`, `code`, `strike-through`; `underline` has no Markdown form) and `markDefs` links.
+- **Object blocks**: `image`, `code`, `gallery`, `table`, `callout`/`note`/`alert`, `columns`, `embed`, and `cta`, as Markdown or as typed core blocks.
+- **Unknown `_type`s** are reported by the migrator.
+
+`scripts/migrate-emdash.mjs` reads `seed/seed.json`, converts every entry, maps taxonomy terms and bylines, and prints the term lists to paste into the `multiselect` options:
+
+```bash
+node scripts/migrate-emdash.mjs ../emdash-before/seed/seed.json --export cms-export.json
+npx tanstack-cms import cms-export.json
+```
+
+`tanstack-cms import` writes the documents into the configured storage with a revision each and keeps the content out of the client bundle. Use `--mode replace --yes` for exact re-runs. Imports skip hooks and validation, so run the parity test first; it catches taxonomy values missing from the options.
+
+The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: seedDocuments } })` loads it into an empty store (or on `tanstack-cms seed --force`). The worked example ships that way so it runs with no setup.
+
+## 3. Verify
+
+1. `pnpm --filter emdash-after test:types` and `build`.
+2. `pnpm --filter emdash-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that the counts match `emdash-before/seed/seed.json` (1 page, 8 posts with 7 published, 2 authors); that titles, slugs, excerpts, terms, and Portable Text bodies survived; that `seedContent()` and `importContent()` load queryable documents; that `queryDocuments({ where: { tags: 'opinion' } })` finds 4 posts; and that `populate: true` resolves `authors` to their display names.
+3. Live: compare `total` from `POST /api/cms/v1/ops/listDocumentSummaries` (`{"collection":"post","status":"all"}`) with `seed.json`, then open `/`, `/post/<id>`, and `/sitemap.xml`.
+
+## Remaining Gaps
+
+- **Taxonomy hierarchy and archives**: category parents are flattened, and `/category/<slug>` pages need an app route.
+- **Bylines on the page**: the built-in post page renders the plain-text `author` credit, not the `authors` relation; byline roles beyond order aren't modeled.
+- **Menus, widget areas, sections, and settings**: rebuild in app code or a singleton collection.
+- **Media bytes**: images stay remote URLs until uploaded to the media library.
+- **Per-entry SEO**: not in the seed export; add `seoField()` and fill it in.
+- **Users and roles**: configure `auth.getUser` and roles.
+- **Cloudflare D1/Workers**: no built-in D1 adapter.
+
 ## Next Steps
 
-- [From Sanity](./from-sanity) - Migrate Sanity Portable Text and datasets
-- [From WordPress](./from-wordpress) - Migrate a WordPress WXR XML export
-- [From Payload CMS](./from-payload) - Migrate a Payload v3 app
+- [Migration overview](./overview)
+- [From Sanity](./from-sanity), which shares the Portable Text converter
+- [Collections and fields](../schema/collections-and-fields)
+- [Storage](../architecture/storage)

@@ -21,6 +21,12 @@ export default defineConfig({
         '**/*.config.ts',
       ],
       include: ['src/**/*.{ts,tsx}'],
+      thresholds: {
+        statements: 78,
+        branches: 65,
+        functions: 80,
+        lines: 80,
+      },
     },
   },
 })

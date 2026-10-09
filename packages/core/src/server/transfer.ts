@@ -1,0 +1,429 @@
+/**
+ * Portable content export / import and backups — the engine behind the
+ * `tanstack-cms export`, `import`, `seed`, and `backup` commands.
+ *
+ * Server-only.
+ */
+import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { getCmsConfig } from '../config'
+import { denormalize } from './indexing'
+import { resolveMediaAdapter } from './media'
+import { getStorage, resolveStorageAdapter } from './storage'
+import type { Doc } from '../schema'
+import type { MediaRecord, RevisionRecord, StorageOps } from '../storage/types'
+
+export const CMS_EXPORT_FORMAT = 'tanstack-cms-export'
+export const CMS_EXPORT_VERSION = 1
+
+export interface CmsExportDocument {
+  collection: string
+  id: string
+  doc: Doc
+}
+
+/** A self-contained content snapshot (`tanstack-cms export`). */
+export interface CmsExport {
+  format: typeof CMS_EXPORT_FORMAT
+  version: typeof CMS_EXPORT_VERSION
+  exportedAt: string
+  documents: Array<CmsExportDocument>
+  /** Revision history, when exported with `revisions: true`. */
+  revisions?: Array<RevisionRecord>
+  /** Media metadata (the bytes live in the media store / backup directory). */
+  media?: Array<MediaRecord>
+}
+
+export interface ExportOptions {
+  /** Limit to these collections (default: every configured collection). */
+  collections?: Array<string>
+  /** Include each document's revision history. */
+  revisions?: boolean
+  /** Include media metadata. Default true. */
+  media?: boolean
+}
+
+const PAGE = 500
+
+async function allDocuments(collection: string) {
+  const storage = await getStorage()
+  const out: Array<CmsExportDocument> = []
+  for (let offset = 0; ; offset += PAGE) {
+    // Insertion order pages along an index; sorting once at the end keeps the
+    // output stable without re-sorting the collection for every page.
+    const { items } = await storage.queryDocuments({
+      collections: [collection],
+      limit: PAGE,
+      offset,
+    })
+    for (const row of items) {
+      out.push({ collection: row.collection, id: row.id, doc: row.doc })
+    }
+    if (items.length < PAGE) {
+      return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    }
+  }
+}
+
+async function allMedia(): Promise<Array<MediaRecord>> {
+  const storage = await getStorage()
+  const out: Array<MediaRecord> = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { items } = await storage.listMedia({ limit: PAGE, offset })
+    out.push(...items)
+    if (items.length < PAGE) return out
+  }
+}
+
+/** Snapshot committed documents (and optionally revisions and media metadata). */
+export async function exportContent(
+  options: ExportOptions = {},
+): Promise<CmsExport> {
+  const configured = Object.keys(getCmsConfig().collections)
+  const names = options.collections ?? configured
+  for (const name of names) {
+    if (!configured.includes(name)) {
+      throw new Error(`Unknown collection: ${name}`)
+    }
+  }
+  const documents: Array<CmsExportDocument> = []
+  for (const name of names) documents.push(...(await allDocuments(name)))
+
+  const result: CmsExport = {
+    format: CMS_EXPORT_FORMAT,
+    version: CMS_EXPORT_VERSION,
+    exportedAt: new Date().toISOString(),
+    documents,
+  }
+  if (options.revisions) {
+    const storage = await getStorage()
+    result.revisions = []
+    for (const d of documents) {
+      result.revisions.push(
+        ...(await storage.listRevisions(d.collection, d.id)),
+      )
+    }
+  }
+  if (options.media !== false) result.media = await allMedia()
+  return result
+}
+
+export type ImportMode = 'merge' | 'skip-existing' | 'replace'
+
+export interface ImportOptions {
+  /**
+   * - `merge` (default): create or overwrite each imported document.
+   * - `skip-existing`: only create documents that don't exist yet.
+   * - `replace`: like merge, and delete documents of the imported
+   *   collections that are not in the file.
+   */
+  mode?: ImportMode
+  /** Recorded as the revision actor. Default `import`. */
+  actor?: string
+}
+
+export interface ImportResult {
+  created: number
+  updated: number
+  skipped: number
+  deleted: number
+  revisions: number
+  media: number
+}
+
+/** Narrow unknown JSON to a `CmsExport`, or throw a descriptive error. */
+export function parseCmsExport(data: unknown): CmsExport {
+  if (!data || typeof data !== 'object') {
+    throw new Error('Import file is not a JSON object.')
+  }
+  const d = data as Partial<CmsExport>
+  if (d.format !== CMS_EXPORT_FORMAT) {
+    throw new Error(
+      `Not a TanStack CMS export (expected format "${CMS_EXPORT_FORMAT}").`,
+    )
+  }
+  if (d.version !== CMS_EXPORT_VERSION) {
+    throw new Error(`Unsupported export version: ${String(d.version)}`)
+  }
+  if (!Array.isArray(d.documents)) {
+    throw new Error('Export has no documents array.')
+  }
+  for (const doc of d.documents) {
+    if (
+      !doc ||
+      typeof doc.collection !== 'string' ||
+      typeof doc.id !== 'string' ||
+      !doc.doc ||
+      typeof doc.doc !== 'object'
+    ) {
+      throw new Error('Export contains a malformed document entry.')
+    }
+  }
+  return d as CmsExport
+}
+
+async function writeDocument(
+  tx: StorageOps,
+  entry: CmsExportDocument,
+  revisions: Array<RevisionRecord>,
+  actor: string,
+  now: string,
+): Promise<number> {
+  const { collection, id } = entry
+  const existingMax = await tx.maxRevision(collection, id)
+  const fileRevision =
+    typeof entry.doc._revision === 'number' ? entry.doc._revision : 0
+  let inserted = 0
+  for (const r of revisions) {
+    if (r.revision > existingMax) {
+      await tx.insertRevision({ ...r, id: randomUUID() })
+      inserted++
+    }
+  }
+  const revision =
+    revisions.length > 0
+      ? Math.max(existingMax, fileRevision)
+      : Math.max(existingMax, fileRevision) + 1
+  const updatedAt =
+    typeof entry.doc._updatedAt === 'string' ? entry.doc._updatedAt : now
+  const doc: Doc = { ...entry.doc, _revision: revision, _updatedAt: updatedAt }
+  await tx.putDocument(
+    { collection, id, doc, updatedAt },
+    denormalize(collection, id, doc),
+  )
+  if (revisions.length === 0) {
+    await tx.insertRevision({
+      id: randomUUID(),
+      collection,
+      docId: id,
+      revision,
+      doc,
+      actor,
+      summary: 'Imported',
+      createdAt: now,
+    })
+    inserted++
+  }
+  return inserted
+}
+
+/**
+ * Restore an export. Documents are written as-is (no hooks, validation, or
+ * review queue): this is a restore path, not an editing path.
+ */
+export async function importContent(
+  data: CmsExport,
+  options: ImportOptions = {},
+): Promise<ImportResult> {
+  const mode = options.mode ?? 'merge'
+  const actor = options.actor ?? 'import'
+  const configured = getCmsConfig().collections
+  for (const d of data.documents) {
+    if (!configured[d.collection]) {
+      throw new Error(
+        `Export references unknown collection "${d.collection}" (document ${d.id}).`,
+      )
+    }
+  }
+  const revisionsByDoc = new Map<string, Array<RevisionRecord>>()
+  for (const r of data.revisions ?? []) {
+    const key = `${r.collection}\u0000${r.docId}`
+    const list = revisionsByDoc.get(key) ?? []
+    list.push(r)
+    revisionsByDoc.set(key, list)
+  }
+  for (const list of revisionsByDoc.values()) {
+    list.sort((a, b) => a.revision - b.revision)
+  }
+
+  const storage = await getStorage()
+  const now = new Date().toISOString()
+  const result: ImportResult = {
+    created: 0,
+    updated: 0,
+    skipped: 0,
+    deleted: 0,
+    revisions: 0,
+    media: 0,
+  }
+
+  await storage.transaction(async (tx) => {
+    for (const entry of data.documents) {
+      const existing = await tx.getDocument(entry.collection, entry.id)
+      if (existing && mode === 'skip-existing') {
+        result.skipped++
+        continue
+      }
+      result.revisions += await writeDocument(
+        tx,
+        entry,
+        revisionsByDoc.get(`${entry.collection}\u0000${entry.id}`) ?? [],
+        actor,
+        now,
+      )
+      if (existing) result.updated++
+      else result.created++
+    }
+
+    if (mode === 'replace') {
+      const keep = new Set(
+        data.documents.map((d) => `${d.collection}\u0000${d.id}`),
+      )
+      const imported = [...new Set(data.documents.map((d) => d.collection))]
+      for (const collection of imported) {
+        for (let offset = 0; ; offset += PAGE) {
+          const { items } = await tx.queryDocuments({
+            collections: [collection],
+            sort: { field: 'id' },
+            limit: PAGE,
+            offset,
+          })
+          for (const row of items) {
+            if (keep.has(`${collection}\u0000${row.id}`)) continue
+            await tx.deletePendingFor(collection, row.id)
+            await tx.deleteDocument(collection, row.id)
+            result.deleted++
+          }
+          if (items.length < PAGE) break
+        }
+      }
+    }
+
+    for (const m of data.media ?? []) {
+      if (await tx.getMedia(m.id)) continue
+      await tx.putMedia(m)
+      result.media++
+    }
+  })
+  return result
+}
+
+/**
+ * Write `defineCms({ seed })` documents into the store. Without `force`
+ * nothing happens once the store has been seeded; with `force` the seed
+ * documents overwrite their stored versions (other documents are untouched).
+ */
+export async function seedContent(
+  options: { force?: boolean } = {},
+): Promise<{ seeded: number; skipped: boolean }> {
+  const storage = await getStorage()
+  const seed = getCmsConfig().seed?.documents ?? {}
+  if (!options.force && (await storage.getMeta('seeded')) === '1') {
+    const anyDoc = await storage.queryDocuments({
+      collections: Object.keys(getCmsConfig().collections),
+      limit: 1,
+    })
+    if (anyDoc.total > 0) return { seeded: 0, skipped: true }
+  }
+  const documents: Array<CmsExportDocument> = []
+  for (const [collection, docs] of Object.entries(seed)) {
+    for (const [id, doc] of Object.entries(docs)) {
+      documents.push({ collection, id, doc })
+    }
+  }
+  await importContent(
+    {
+      format: CMS_EXPORT_FORMAT,
+      version: CMS_EXPORT_VERSION,
+      exportedAt: new Date().toISOString(),
+      documents,
+    },
+    { actor: 'seed' },
+  )
+  await storage.setMeta('seeded', '1')
+  return { seeded: documents.length, skipped: false }
+}
+
+export interface StorageStatus {
+  storage: string
+  /** Applied schema version, when the adapter reports it. */
+  current?: number
+  latest?: number
+}
+
+/** Schema version of the configured storage, without migrating or seeding it. */
+export async function storageStatus(): Promise<StorageStatus> {
+  const adapter = resolveStorageAdapter()
+  const status = await adapter.schemaStatus?.()
+  return { storage: adapter.name, ...status }
+}
+
+/**
+ * Apply pending schema migrations (and field indexes) without seeding.
+ * Returns the versions applied.
+ */
+export async function migrateStorage(): Promise<
+  StorageStatus & { applied: Array<number> }
+> {
+  const adapter = resolveStorageAdapter()
+  const applied = adapter.migrate ? await adapter.migrate() : []
+  if (!adapter.migrate) await adapter.init()
+  const indexed = Object.values(getCmsConfig().collections).flatMap((c) =>
+    c.fields.filter((f) => f.index || f.unique).map((f) => f.name),
+  )
+  await adapter.ensureIndexes?.(indexed)
+  const status = await adapter.schemaStatus?.()
+  return { storage: adapter.name, ...status, applied }
+}
+
+export interface BackupResult {
+  dir: string
+  /** `database.sqlite` (adapter snapshot) or `content.json` (export fallback). */
+  database: string
+  media: number
+}
+
+/**
+ * Back up the database and media bytes into `dir`: a SQLite snapshot when
+ * the storage adapter supports it (else a full JSON export with revisions),
+ * plus every media object under `dir/media/`.
+ */
+export async function backupCms(dir: string): Promise<BackupResult> {
+  await mkdir(dir, { recursive: true })
+  const storage = await getStorage()
+  let database: string | null = null
+  if (storage.backup) {
+    try {
+      await storage.backup(join(dir, 'database.sqlite'))
+      database = join(dir, 'database.sqlite')
+    } catch {
+      // e.g. a remote libsql/Turso database cannot VACUUM INTO a local file
+    }
+  }
+  if (!database) {
+    database = join(dir, 'content.json')
+    await writeFile(
+      database,
+      JSON.stringify(await exportContent({ revisions: true }), null, 2),
+    )
+  }
+
+  const mediaDir = join(dir, 'media')
+  const adapter = resolveMediaAdapter()
+  let media = 0
+  for (const record of await allMedia()) {
+    const object = await adapter.get(record.key)
+    if (!object) continue
+    await mkdir(mediaDir, { recursive: true })
+    await writeFile(join(mediaDir, record.key), object.bytes)
+    media++
+  }
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify(
+      {
+        format: 'tanstack-cms-backup',
+        version: 1,
+        createdAt: new Date().toISOString(),
+        storage: storage.name,
+        media: adapter.name,
+        database: database.slice(dir.length + 1),
+        mediaFiles: media,
+      },
+      null,
+      2,
+    ),
+  )
+  return { dir, database, media }
+}

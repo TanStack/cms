@@ -2,777 +2,214 @@
 title: "@tanstack/cms-core/server"
 id: api-cms-core-server
 order: 2
-description: "API reference for the server-only exports of @tanstack/cms-core/server: SQLite persistence store, review queue, operations dispatcher, MCP server, TanStack Start server functions, media storage, and auth guards."
+description: "API reference for the server-only exports of @tanstack/cms-core/server: document queries, the draft and review workflow, revisions and scheduling, media, sitemap and redirects, webhooks, export/import/backup, auth guards, API keys, and security helpers."
 keywords:
   - tanstack cms
   - api reference
   - "@tanstack/cms-core/server"
-  - runOp
-  - cmsMcp
-  - cmsTools
+  - queryDocuments
+  - commitDocument
   - stageWrite
+  - runScheduledPublishing
+  - saveMedia
+  - exportContent
+  - requirePermission
+  - createApiKey
 ---
 
-Server-only exports from `@tanstack/cms-core/server`. These utilities access the SQLite database (`.data/cms.db`), uploaded media directory (`.data/uploads/`), environment variables (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `CMS_MCP_API_KEY`), and server-side request headers, and should only be imported in server routes, server functions, or backend scripts.
+`@tanstack/cms-core/server` is the content engine: every read and write over the configured `StorageAdapter`, the review queue, media, SEO files, webhooks, and the auth guards. Import it only from server code (server functions, server routes, scripts); it uses Node APIs and talks to the database.
 
-> **Package split (Oct 2026).** The server runtime is now layered:
-> `@tanstack/cms-core/server` keeps the store, review queue, `runOp`, agent
-> tools, and auth guards. The UI operations moved to `@tanstack/cms-api`
-> (transport-agnostic `ops`, TanStack Start adapter at `@tanstack/cms-api/start`,
-> mountable HTTP handler at `@tanstack/cms-api/http`); the MCP server, media
-> handlers, and image uploads moved there too. The sections below marked
-> *(moved to `@tanstack/cms-api`)* now live in that package with the same
-> names.
+Every function reads the config registered by `defineCms()`, so import your `cms.config.ts` first (the router does this in a Start app; the `tanstack-cms` CLI does it for scripts). All store functions are async. The HTTP and server-function operations built on top of these live in [`@tanstack/cms-api`](./cms-api).
 
----
-
-## Store, Queries & Review Queue
-
-### `listCollectionsMeta()`
-
-Returns metadata for every registered collection (`name`, `label`, and `fields`).
-
-```ts
-import { listCollectionsMeta } from '@tanstack/cms-core/server'
-
-const meta = listCollectionsMeta()
-// [{ name: 'post', label: 'Blog posts', fields: [ ... ] }, ...]
-```
-
-#### Returns
-
-`Array<{ name: string; label: string; fields: Array<Field> }>`
+The store functions do **not** check permissions on their own. Transports resolve the caller's session and enforce access with the [auth guards](#auth-guards-and-api-keys) before calling them; do the same when you expose them from your own server functions.
 
 ---
 
-### `listDocuments(collectionName?, options?)`
-
-Returns summaries (`DocSummary`) of committed documents (plus any pending `'create'` drafts), optionally filtered by `collectionName` and `options.locale`.
-
-```ts
-import { listDocuments } from '@tanstack/cms-core/server'
-
-const posts = listDocuments('post', { locale: 'en' })
-```
-
-#### Parameters
-
-- `collectionName?`: `string` — Optional collection key to filter by.
-- `options?`: `{ locale?: string }` — Optional BCP-47 locale filter (e.g. `'en'`, `'es'`).
-
-#### Returns
-
-`Array<DocSummary>`
-
----
-
-### `readDocument(collectionName, id)`
-
-Reads a single committed document by collection name and document ID, invoking `collection.hooks?.afterRead` if configured, or returns `null` if not found.
-
-```ts
-import { readDocument } from '@tanstack/cms-core/server'
-
-const doc = readDocument('page', 'home')
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `id`: `string`
-
-#### Returns
-
-`Doc | null`
-
----
-
-### `readDocumentWithPending(collectionName, id)`
-
-Reads a document by collection name and ID, overlaying any staged `'create'` or `'update'` in the `pending` table so agents and previews can inspect uncommitted drafts.
-
-```ts
-import { readDocumentWithPending } from '@tanstack/cms-core/server'
-
-const { doc, isPending, pendingId } = readDocumentWithPending('page', 'home')
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `id`: `string`
-
-#### Returns
-
-`{ doc: Doc | null; isPending: boolean; pendingId?: string }`
-
----
-
-### `readDocumentBySlug(collectionName, slugOrId, options?)`
-
-Reads a document by direct ID or by matching its configured `slugField` (`getSlugField(collection)`, falling back to `'slug'`) with or without a leading slash.
-
-```ts
-import { readDocumentBySlug } from '@tanstack/cms-core/server'
-
-const match = readDocumentBySlug('page', '/getting-started', {
-  publishedOnly: true,
-  populate: true,
-})
-// { id: 'getting-started', doc: { ... } }
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `slugOrId`: `string`
-- `options?`: `{ publishedOnly?: boolean; populate?: boolean }`
-  - `publishedOnly?`: `boolean` — When `true`, returns `null` if the matched document is not published.
-  - `populate?`: `boolean` — When `true`, resolves `'relation'` fields into target `Doc` objects on `doc._populated`.
-
-#### Returns
-
-`{ id: string; doc: Doc } | null`
-
----
-
-### `readSingleton(collectionName, options?)`
-
-Reads the single document for a singleton collection (`isSingleton: true`), or the first document in `collectionName`. Checks canonical IDs (`collectionName`, `'singleton'`, `'default'`, `'global'`) first before falling back to the first document in the collection.
-
-```ts
-import { readSingleton } from '@tanstack/cms-core/server'
-
-const settings = readSingleton('settings', { populate: true })
-// { id: 'settings', doc: { siteTitle: 'Acme', ... } }
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `options?`: `{ publishedOnly?: boolean; populate?: boolean }`
-
-#### Returns
-
-`{ id: string; doc: Doc } | null`
-
----
-
-### `populateRelations(collectionName, doc, options?)`
-
-Resolves all `'relation'` fields (both single-ID strings and `many: true` ID arrays) on `doc` against their target collections and attaches the resolved documents under `doc._populated[fieldName]`.
-
-```ts
-import { populateRelations, readDocument } from '@tanstack/cms-core/server'
-
-const raw = readDocument('post', 'hello-world')
-const post = raw ? populateRelations('post', raw, { publishedOnly: true }) : null
-// post?._populated?.author -> Doc | null
-// post?._populated?.relatedPosts -> Array<Doc>
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `doc`: `Doc`
-- `options?`: `{ publishedOnly?: boolean }`
-
-#### Returns
-
-`Doc & { _populated?: Record<string, Doc | Array<Doc> | null> }`
-
----
-
-### `listPublicDocuments(collectionName?)`
-
-Returns only published documents (`Boolean(doc.published) === true`), grouped by collection and document ID.
-
-```ts
-import { listPublicDocuments } from '@tanstack/cms-core/server'
-
-const publicDocs = listPublicDocuments('post')
-```
-
-#### Parameters
-
-- `collectionName?`: `string` — Optional collection key to filter by.
-
-#### Returns
-
-`Record<string, Record<string, Doc>>`
-
----
+## Documents and queries
 
 ### `queryDocuments(options?)`
 
-Queries, filters, searches, sorts, paginates, and optionally populates relations across one or all collections.
-
 ```ts
+function queryDocuments(options?: QueryDocumentsOptions): Promise<QueryDocumentsResult>
+
+interface QueryDocumentsOptions {
+  collection?: string
+  collections?: Array<string> // restrict a cross-collection query
+  query?: string // full-text search over title and content
+  locale?: string
+  publishedOnly?: boolean
+  populate?: boolean // attach `relations` to each item
+  where?: Record<string, unknown> // equality filters; array fields match when they contain the value
+  sort?: { field: string; dir?: 'asc' | 'desc' } // id, title, updatedAt, publishAt, or a top-level field
+  limit?: number
+  offset?: number
+}
+
+interface QueryDocumentsResult {
+  items: Array<{
+    id: string
+    collection: string
+    title: string
+    doc: Doc
+    published: boolean
+    relations?: Record<string, Doc | Array<Doc> | null>
+  }>
+  total: number
+}
+```
+
+The general-purpose query over committed documents. Equality filters on indexed fields (`index: true`) and the system columns run in the database.
+
+```ts validate=type
 import { queryDocuments } from '@tanstack/cms-core/server'
 
-const { items, total } = queryDocuments({
+const { items, total } = await queryDocuments({
   collection: 'post',
-  query: 'tanstack',
   publishedOnly: true,
-  where: { author: 'Jane' },
-  sort: { field: 'title', dir: 'asc' },
-  limit: 10,
-  offset: 0,
+  where: { category: 'engineering' },
+  sort: { field: 'updatedAt', dir: 'desc' },
+  limit: 20,
   populate: true,
 })
 ```
 
-#### Parameters
-
-- `options?`: `QueryDocumentsOptions`
-  - `collection?`: `string` — Filter to a single collection.
-  - `query?`: `string` — Case-insensitive search query matching ID, title, or serialized JSON fields.
-  - `locale?`: `string` — Filter by BCP-47 locale tag.
-  - `publishedOnly?`: `boolean` — When `true`, only includes published documents.
-  - `where?`: `Record<string, unknown>` — Exact field-value equality filter (or array membership check when the document field is an array).
-  - `sort?`: `{ field: string; dir?: 'asc' | 'desc' }` — Sort by `'id'`, `'title'`, or any document field name.
-  - `limit?`: `number` — Maximum number of items to return.
-  - `offset?`: `number` — Number of items to skip for pagination.
-  - `populate?`: `boolean` — When `true`, populates `'relation'` fields on each returned `item.doc._populated`.
-
-#### Returns
-
-`QueryDocumentsResult` (`{ items: Array<{ id: string; collection: string; title: string; doc: Doc; published: boolean }>; total: number }`)
-
----
-
-### `stageWrite(args)`
-
-Validates a candidate document against `schemaFor(collection)` (enforcing single-document rules on `isSingleton: true` collections) and stages a `'create'`, `'update'`, or `'delete'` entry in the pending review queue without modifying committed content. If a pending write already exists for `(collection, docId)`, `stageWrite` coalesces the update into the existing pending entry rather than creating a conflicting duplicate.
+### `queryDocumentSummaries(query)`
 
 ```ts
-import { stageWrite } from '@tanstack/cms-core/server'
+function queryDocumentSummaries(q: DocumentSummaryQuery): Promise<{ items: Array<DocSummary>; total: number }>
 
-const pending = stageWrite({
-  collection: 'post',
-  docId: 'launch-post',
-  type: 'create',
-  doc: {
-    title: 'Launch Day',
-    published: true,
-    body: '# Launch Day\n\nWe are live!',
-  },
-  actor: 'content-agent',
-  instruction: 'Draft announcement post for v1.0',
-})
-```
-
-#### Parameters
-
-- `args`:
-  - `collection`: `string` — Target collection key.
-  - `docId`: `string` — URL-safe document ID.
-  - `type`: `'create' | 'update' | 'delete'` — Write operation type.
-  - `doc`: `Record<string, unknown>` — Candidate document payload.
-  - `actor`: `string` — Identifier recorded in the review queue and audit log (e.g. `'content-agent'`, `'mcp'`, `'webmcp'`).
-  - `instruction?`: `string` — Optional natural-language summary of why the change was proposed.
-
-#### Returns
-
-`Pending` — The staged review item including `before` (the current committed `Doc | null`) and `after` (the validated candidate `Doc`).
-
----
-
-### `listPending()`
-
-Returns all pending changes in the review queue, sorted newest first.
-
-```ts
-import { listPending } from '@tanstack/cms-core/server'
-
-const queue = listPending()
-```
-
-#### Returns
-
-`Array<Pending>`
-
----
-
-### `approve(pendingId, options?)`
-
-Applies a pending `'create'`, `'update'`, or `'delete'` change to the SQLite `documents` table in a transaction, runs `beforeChange`/`afterChange` or `beforeDelete` collection hooks, records a new revision in `revisions`, removes the item from `pending`, and records an `'approved'` entry in `audit`. When `options?.publish` is `true`, forces `published: true` on the committed document (powering the **Approve & Publish** button in `/review` when an agent stages a draft with `published: false`). Throws `CmsError` if `pendingId` does not exist.
-
-```ts
-import { approve } from '@tanstack/cms-core/server'
-
-const approvedItem = approve(pendingId, { publish: true })
-```
-
-#### Parameters
-
-- `pendingId`: `string` — UUID of the pending item.
-- `options?`: `{ publish?: boolean }` — Optional flag to set `published: true` upon approval.
-
-#### Returns
-
-`Pending`
-
----
-
-### `reject(pendingId)`
-
-Discards a pending change from `pending` without modifying committed documents and records a `'rejected'` entry in the `audit` table.
-
-```ts
-import { reject } from '@tanstack/cms-core/server'
-
-const rejectedItem = reject(pendingId)
-```
-
-#### Parameters
-
-- `pendingId`: `string`
-
-#### Returns
-
-`Pending`
-
----
-
-### `commitDocument(collectionName, id, doc, options?)`
-
-Validates `doc` against `schemaFor(collection)`, runs `collection.hooks?.beforeChange` and `afterChange`, and commits it directly to the `documents` and `revisions` tables, bypassing the review queue.
-
-```ts
-import { commitDocument } from '@tanstack/cms-core/server'
-
-const saved = commitDocument(
-  'post',
-  'hello-world',
-  {
-    title: 'Hello World',
-    published: true,
-    body: 'Welcome!',
-  },
-  { actor: 'human', summary: 'Initial publish' },
-)
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `id`: `string`
-- `doc`: `Record<string, unknown>`
-- `options?`: `{ actor?: string; summary?: string }`
-
-#### Returns
-
-`Doc` — The validated, saved document with incremented `_revision` and updated `_updatedAt` ISO timestamp.
-
----
-
-### `deleteDocument(collectionName, id, options?)`
-
-Deletes a document by collection and ID. When `options?.stage` is `true`, stages a `'delete'` entry in the review queue and returns the `Pending` record; otherwise deletes the document immediately, runs `collection.hooks?.beforeDelete`, records a tombstone revision (`_deleted: true`), and logs an `'approved'` delete in `audit`.
-
-```ts
-import { deleteDocument } from '@tanstack/cms-core/server'
-
-// Direct deletion:
-deleteDocument('post', 'old-post', { actor: 'human', stage: false })
-
-// Staged deletion for review:
-const pending = deleteDocument('post', 'old-post', {
-  actor: 'content-agent',
-  stage: true,
-  instruction: 'Remove deprecated post',
-})
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `id`: `string`
-- `options?`: `{ actor?: string; stage?: boolean; instruction?: string }`
-
-#### Returns
-
-`boolean | Pending`
-
----
-
-### `unpublishDocument(collectionName, id, options?)`
-
-Reverts a document to draft status (`published: false`, clearing any `publishAt` schedule). When `options?.stage` is `true`, stages the update in the review queue; otherwise commits immediately.
-
-```ts
-import { unpublishDocument } from '@tanstack/cms-core/server'
-
-const result = unpublishDocument('post', 'hello-world', {
-  actor: 'human',
-  stage: false,
-})
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `id`: `string`
-- `options?`: `{ actor?: string; stage?: boolean; instruction?: string }`
-
-#### Returns
-
-`Doc | Pending`
-
----
-
-### `listAudit()`
-
-Returns the 50 most recent `'approved'` and `'rejected'` entries from the `audit` table, ordered newest first.
-
-```ts
-import { listAudit } from '@tanstack/cms-core/server'
-
-const events = listAudit()
-```
-
-#### Returns
-
-`Array<AuditEntry>`
-
----
-
-## Revisions, Scheduling, Localization & Lifecycle
-
-### `listRevisions(collectionName, docId)`
-
-Returns the full revision history for a document from the `revisions` table, ordered newest revision first (`revision DESC`).
-
-```ts
-import { listRevisions } from '@tanstack/cms-core/server'
-
-const revisions = listRevisions('page', 'home')
-```
-
-#### Returns
-
-`Array<Revision>`
-
----
-
-### `restoreRevision(collectionName, docId, revisionIdOrNumber, options?)`
-
-Restores a previous revision of a document by revision UUID or revision number (e.g. `1` or `'v1'`). When `options?.stage` is `true`, stages the restore in the review queue; otherwise commits immediately as a new revision.
-
-```ts
-import { restoreRevision } from '@tanstack/cms-core/server'
-
-const restored = restoreRevision('page', 'home', 1, {
-  actor: 'human',
-  stage: false,
-})
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `docId`: `string`
-- `revisionIdOrNumber`: `string | number`
-- `options?`: `{ actor?: string; stage?: boolean }`
-
-#### Returns
-
-`Doc | Pending`
-
----
-
-### `scheduleDocument(collectionName, docId, publishAt, options?)`
-
-Schedules a document to automatically publish at an ISO 8601 datetime (`publishAt`), or clears an existing schedule when passed `null` or `""`. When `publishAt` is in the future, sets `published: false`. Supports `options?.stage` to stage through the review queue or commit immediately.
-
-```ts
-import { scheduleDocument } from '@tanstack/cms-core/server'
-
-scheduleDocument('post', 'launch-post', '2026-12-01T09:00:00Z', {
-  actor: 'human',
-  stage: false,
-})
-```
-
-#### Parameters
-
-- `collectionName`: `string`
-- `docId`: `string`
-- `publishAt`: `string | null`
-- `options?`: `{ actor?: string; stage?: boolean }`
-
-#### Returns
-
-`Doc | Pending`
-
----
-
-### `runScheduledPublishing(nowIso?)`
-
-Checks all documents with a `publishAt` timestamp `<= nowIso` (defaults to `new Date().toISOString()`) that are not yet `published: true`, and automatically publishes them with a new revision and `'scheduler'` audit entry. This check also runs automatically whenever the database is accessed.
-
-#### Parameters
-
-- `nowIso?`: `string` — Optional ISO timestamp override (useful in tests or cron jobs).
-
-#### Returns
-
-`Array<{ collection: string; id: string; publishedAt: string }>`
-
----
-
-### `listTranslations(collectionName, docId)`
-
-Lists all locale variants linked to a document (including its canonical source document via `translationOf` and any sibling translations via `translations`).
-
-```ts
-import { listTranslations } from '@tanstack/cms-core/server'
-
-const variants = listTranslations('page', 'home')
-```
-
-#### Returns
-
-`Array<TranslationSummary>`
-
----
-
-### `getStore()`, `dbFile()` & `closeStore()`
-
-- `getStore()`: `Store` — Returns a snapshot of `{ documents, pending, audit }` from the SQLite database.
-- `dbFile()`: `string` — Returns the resolved SQLite database file path (`<dataDir>/cms.db`, defaulting to `.data/cms.db`).
-- `closeStore()`: `void` — Closes all cached SQLite `DatabaseSync` connections (useful in test teardown).
-
----
-
-## Operations, Tools & MCP
-
-### `runOp(name, input, actor)`
-
-Executes one of the 12 CMS operations against the store. Powers the Content Agent, the `/api/cms` endpoint (for WebMCP), and the `/api/mcp` server.
-
-```ts
-import { runOp } from '@tanstack/cms-core/server'
-
-const docs = runOp('list_documents', { collection: 'post' }, 'custom-caller')
-```
-
-#### Parameters
-
-- `name`: `string` — One of the 12 operation names:
-  - `list_collections`
-  - `list_documents`
-  - `read_document`
-  - `create_document`
-  - `update_document`
-  - `delete_document`
-  - `unpublish_document`
-  - `search_documents`
-  - `list_revisions`
-  - `restore_revision`
-  - `schedule_document`
-  - `list_translations`
-- `input`: `any` — Operation arguments (validated by the caller against `opSchemas`).
-- `actor`: `string` — Actor tag recorded on mutating operations in the review queue (`pending`).
-
-#### Returns
-
-`unknown` — The operation result.
-
----
-
-### `cmsTools(actor)`
-
-Wraps all 12 `opSchemas` into an array of `@tanstack/ai` `ServerTool` instances bound to `actor`. Pass directly to `@tanstack/ai`'s `chat({ tools })` or `@tanstack/ai-mcp-server`.
-
-```ts
-import { chat } from '@tanstack/ai'
-import { anthropicText } from '@tanstack/ai-anthropic'
-import { cmsTools } from '@tanstack/cms-core/server'
-
-const reply = await chat({
-  adapter: anthropicText('claude-sonnet-4-6'),
-  tools: cmsTools('custom-agent'),
-  messages,
-})
-```
-
-#### Parameters
-
-- `actor`: `string` — Actor tag passed to `runOp()` whenever the model invokes a tool.
-
-#### Returns
-
-`Array<ServerTool>`
-
----
-
-### `cmsMcp`
-
-Pre-configured HTTP MCP handler (`{ fetch(request: Request): Promise<Response> }`) exposing all 12 `opSchemas` over JSON-RPC 2.0 (`initialize`, `tools/list`, `tools/call` with actor `'mcp'`).
-
----
-
-## Authentication Guards
-
-### `resolveSession(request?)`
-
-Calls `getCmsConfig().auth.getUser({ request })` (falling back to the active TanStack Start request if `request` is omitted) and normalizes the result into a `CmsSession` (`{ isAuthenticated, isAdmin, user }`). When `auth` is omitted from `defineCms()`, returns `DEFAULT_UNCONFIGURED_SESSION` (admin session) so local development works zero-config.
-
-```ts
-import { resolveSession } from '@tanstack/cms-core/server'
-
-const session = await resolveSession(request)
-```
-
----
-
-### `requireAuthenticated(request?)`
-
-Verifies that the resolved session has `isAuthenticated: true`. Throws `Error('Unauthorized: authentication required.')` if unauthenticated.
-
----
-
-### `requireEditor(request?)`
-
-Verifies that the resolved session has `isAdmin: true` or `user.role` equal to `'editor'` or `'author'`. Throws `Error('Forbidden: editor or administrator access required.')` otherwise.
-
----
-
-### `requireAdmin(request?)`
-
-Verifies that the resolved session has `isAdmin: true`. Throws `Error('Forbidden: administrator access required.')` if the user is not an administrator.
-
----
-
-### `verifyMcpAccess(request)`
-
-Checks whether an incoming HTTP MCP request is authorized based on `defineCms({ mcp })` or the `CMS_MCP_API_KEY` environment variable:
-
-- If `mcp.apiKey` or `CMS_MCP_API_KEY` is configured, checks `Authorization: Bearer <key>` or `x-cms-api-key: <key>` (or falls back to an authenticated admin session when `mcp.requireAuth` is also `true`).
-- If `mcp.requireAuth` is `true`, verifies that `resolveSession(request)` has `isAdmin: true`.
-- When neither is configured, returns `{ allowed: true }`.
-
-```ts
-import { verifyMcpAccess } from '@tanstack/cms-core/server'
-
-const { allowed, reason } = await verifyMcpAccess(request)
-```
-
----
-
-## Media & AI Image Utilities
-
-### `saveImage(bytes, hintMime?)`
-
-Sniffs PNG, JPEG, WebP, GIF, AVIF, or SVG magic bytes from `bytes`, saves the image to `<dataDir>/uploads/<uuid>.<ext>`, and returns its extensionless public URL (`/api/media/<uuid>`).
-
-```ts
-import { saveImage } from '@tanstack/cms-core/server'
-
-const url = saveImage(buffer)
-// '/api/media/3f9d2a1b-...'
-```
-
----
-
-### `readImage(urlOrId)`
-
-Reads an image file from `<dataDir>/uploads/` by either its `/api/media/<id>` URL or bare UUID. Returns `{ bytes: Buffer, mime: string }` or `null` if not found.
-
----
-
-### `listMedia()` & `deleteMedia(urlOrId)`
-
-- `listMedia()`: `Array<MediaItem>` — Lists all uploaded media files in `<dataDir>/uploads/`, sorted newest first (`{ id, url, filename, ext, mime, sizeBytes, createdAt }`).
-- `deleteMedia(urlOrId)`: `boolean` — Safely deletes a media file by `/api/media/<id>` URL or bare UUID.
-
----
-
-### `uploadImage`, `aiImage`, `listUploadedMedia` & `deleteUploadedMedia`
-
-TanStack Start server functions for media management and AI image generation:
-
-- `uploadImage({ data: { dataUrl } })` (`requireAdmin`) — Decodes a base64 `data:image/...` URL, stores it via `saveImage`, and returns `{ url }`.
-- `aiImage({ data: { instruction, src? } })` (`requireAdmin`) — Generates a new image from a text prompt or edits an existing image (`src`) in place using `getCmsConfig().ai?.imageAdapter?.()` or Google Gemini (`geminiImage('gemini-3.1-flash-image')` with `GEMINI_API_KEY` / `GOOGLE_API_KEY`), returning `{ url }`.
-- `listUploadedMedia()` (Public) — Server function wrapper around `listMedia()`.
-- `deleteUploadedMedia({ data: { urlOrId } })` (`requireAdmin`) — Server function wrapper around `deleteMedia(urlOrId)`, returning `{ ok: boolean }`.
-
----
-
-## TanStack Start Server Functions
-
-All server functions below are exported from `@tanstack/cms-core/server` and can be called directly from React components:
-
-| Server Function | Auth Guard | Description |
-| :--- | :--- | :--- |
-| `getAuthSession()` | Public | Resolves the current `CmsSession` for the root route loader. |
-| `listDocs()` | Public | Returns `store.getStore().documents` across all collections. |
-| `listPublicDocs()` | Public | Returns all documents when `session.isAdmin` is true, or only `published: true` documents for non-admin visitors. |
-| `getDoc({ data: { collection, id } })` | Public | Resolves a single document by ID or configured `slugField`, enforcing `publishedOnly: true` for non-admin visitors. |
-| `getDocEditorMeta({ data: { collection, id } })` | Public | Returns `{ revisions, translations }` for the document editor (`/edit/$collection/$id`). |
-| `restoreDocRevision({ data: { collection, id, revisionId } })` | `requireAdmin` | Restores a specific revision immediately (`stage: false`) and returns `{ ok: true, doc }`. |
-| `saveDoc({ data: { collection, id, doc } })` | `requireAdmin` | Directly commits a document from the human form editor (`/edit/$collection/$id`). |
-| `createDoc({ data: { collection, id, doc? } })` | `requireAdmin` | Creates a new document initialized with `emptyDoc(collection)` merged with `doc`. |
-| `deleteDoc({ data: { collection, id } })` | `requireAdmin` | Directly deletes a document (`stage: false`). |
-| `proposeEdit({ data: { collection, id, instruction, current } })` | `requireAdmin` | Uses `@tanstack/ai` structured output (`scalarSchemaFor`) to propose updated scalar fields for a document. |
-| `reviewSnapshot()` | Public | Returns `{ pending, audit }` for the `/review` dashboard. |
-| `approveChange({ data: { id, publish? } })` | `requireAdmin` | Approves a pending item in the review queue (optionally forcing `published: true`). |
-| `rejectChange({ data: { id } })` | `requireAdmin` | Rejects a pending item in the review queue. |
-| `agentChat({ data: { messages } })` | `requireAdmin` | Runs the multi-step Content Agent with `cmsTools('content-agent')`. |
-| `editPageBlocks({ data: { id, collection?, blocksField?, instruction } })` | `requireAdmin` | Rewrites a document's blocks array (`collection` defaults to `'page'`, `blocksField` defaults to the collection's blocks field) using `aiBlocksSchema()`. |
-| `editBlockWithAi({ data: { block, instruction, pageTitle? } })` | `requireAdmin` | Rewrites a single selected block's fields in place via structured output. |
-| `editFieldWithAi({ data: { fieldName, fieldLabel, fieldType, currentValue, instruction, contextTitle? } })` | `requireAdmin` | Rewrites a single `'text' | 'textarea' | 'markdown'` field value in place via structured output. |
-| `savePageBlocks({ data: { id, collection?, blocksField?, blocks } })` | `requireAdmin` | Directly commits an updated blocks array to `collection` (defaults to `'page'`) under `blocksField`. |
-
----
-
-## Errors & Types
-
-### `CmsError`
-
-```ts
-class CmsError extends Error {}
-```
-
-### `Pending`, `AuditEntry`, `Revision` & `TranslationSummary`
-
-```ts
-type WriteType = 'create' | 'update' | 'delete'
-
-interface Pending {
-  id: string
+interface DocumentSummaryQuery {
   collection: string
-  docId: string
-  type: WriteType
-  before: Doc | null
-  after: Doc
-  actor: string
-  instruction?: string
-  createdAt: string
+  locale?: string
+  search?: string
+  status?: DocStatus | 'all' // DocStatus = 'published' | 'draft' | 'scheduled'
+  sort?: { field: string; dir?: 'asc' | 'desc' }
+  limit?: number
+  offset?: number
+  columns?: Array<string> // field values to include in `values`
 }
 
-interface AuditEntry {
+interface DocSummary {
   id: string
   collection: string
-  docId: string
-  type: WriteType
-  actor: string
-  decision: 'approved' | 'rejected'
-  at: string
+  title: string
+  published: boolean
+  pending: boolean // has a staged change
+  publishAt?: string
+  scheduled?: boolean
+  locale?: string
+  translationOf?: string
+  revision?: number
+  updatedAt?: string
+  values?: Record<string, JsonValue>
 }
+```
 
-interface Revision {
-  id: string
+Paginated summaries for one collection: the admin list view. Pending creates (staged, not yet approved) are listed first on page 1.
+
+### `readDocument(collection, id)`
+
+```ts
+function readDocument(collectionName: string, id: string): Promise<Doc | null>
+```
+
+The committed document, after `afterRead` hooks.
+
+### `readDocumentWithPending(collection, id)`
+
+```ts
+function readDocumentWithPending(collectionName: string, id: string): Promise<{
+  doc: Doc | null
+  isPending: boolean
+  pendingId?: string
+  pendingSource?: PendingSource
+  livePublished: boolean // whether the committed version is published
+}>
+```
+
+The latest version including any staged change or draft, as the editor and agents see it.
+
+### `readDocumentBySlug(collection, slugOrId, options?)`
+
+```ts
+function readDocumentBySlug(
+  collectionName: string,
+  slugOrId: string,
+  options?: { publishedOnly?: boolean; populate?: boolean },
+): Promise<{ id: string; doc: Doc; relations?: Record<string, Doc | Array<Doc> | null> } | null>
+```
+
+Reads by id, else by the collection's slug field (leading slashes ignored). An id match wins.
+
+### `findDocumentBySlug(slugOrId, options?)`
+
+```ts
+function findDocumentBySlug(
+  slugOrId: string,
+  options?: { preferred?: Array<string>; publishedOnly?: boolean },
+): Promise<{ collection: string; id: string; doc: Doc } | null>
+```
+
+`readDocumentBySlug` across every collection, trying `preferred` collections first. The public `/p/$id` and `/post/$id` routes use it.
+
+### `readSingleton(collection, options?)`
+
+```ts
+function readSingleton(collectionName: string, options?: { publishedOnly?: boolean }): Promise<{ id: string; doc: Doc } | null>
+```
+
+The single document of an `isSingleton` collection.
+
+### `populateRelations(collection, doc, options?)`
+
+```ts
+function populateRelations(
+  collectionName: string,
+  doc: Doc,
+  options?: { publishedOnly?: boolean },
+): Promise<Record<string, Doc | Array<Doc> | null>>
+```
+
+Resolves every `relation` field of `doc` to its target document(s), keyed by field name.
+
+### `listDocuments(collection?, options?)`
+
+```ts
+function listDocuments(
+  collectionName?: string,
+  options?: { locale?: string; limit?: number; offset?: number; collections?: Array<string> },
+): Promise<Array<DocSummary>>
+```
+
+Summaries across one or all collections, including pending creates.
+
+### `listPublicDocuments(collection?)`
+
+```ts
+function listPublicDocuments(collectionName?: string): Promise<Record<string, Record<string, Doc>>>
+```
+
+Every published document grouped by collection and id. Loads whole collections; prefer `queryDocuments` with `limit` on large sites.
+
+### `findReferences(collection, id)`
+
+```ts
+function findReferences(collectionName: string, id: string): Promise<Array<DocumentReference>>
+
+interface DocumentReference {
   collection: string
-  docId: string
-  revision: number
-  doc: Doc
-  actor: string
-  summary?: string
-  createdAt: string
+  id: string
+  title: string
+  field: string // the relation field pointing at the document
 }
+```
+
+Documents whose `relation` fields point at `collection/id`.
+
+### `listTranslations(collection, id)`
+
+```ts
+function listTranslations(collectionName: string, docId: string): Promise<Array<TranslationSummary>>
 
 interface TranslationSummary {
   locale: string
@@ -780,5 +217,655 @@ interface TranslationSummary {
   title: string
   published: boolean
   isCanonical: boolean
+}
+```
+
+The canonical document and every linked translation (via `translationOf`).
+
+### `listCollectionsMeta()`
+
+```ts
+function listCollectionsMeta(): Array<{ name: string; label: string; fields: Array<Field> }>
+```
+
+### Store maintenance
+
+```ts
+function getStorage(): Promise<StorageAdapter> // the initialized adapter (migrated, indexed, seeded)
+function reindexDocuments(): Promise<number> // recompute index columns after config changes; returns the count
+function isScalarField(field: Field | undefined): boolean // whether a field always stores one scalar
+function dbFile(): string // path of the default SQLite database (`<dataDir>/cms.db`)
+function closeStore(): Promise<void> // close open storage connections (tests, shutdown)
+```
+
+---
+
+## Workflow: drafts, review queue, revisions, scheduling
+
+How a save behaves depends on the document and the caller:
+
+- **Unpublished documents** commit directly (`commitDocument`).
+- **Published documents** get a **draft** (`saveDraft`): the live version stays until the draft is committed ("Publish changes"), or `discardDraft` throws it away.
+- **Users without publish rights** (authors) and **every agent write** (content agent, MCP, WebMCP) are **staged** in the review queue (`stageWrite`); a holder of `review.decide` approves or rejects them.
+
+Every commit records a revision and bumps `_revision`. Pass the revision you loaded as `expectedRevision` to fail with `CONFLICT` when someone else saved in the meantime.
+
+### `commitDocument(collection, id, doc, options?)`
+
+```ts
+function commitDocument(collectionName: string, id: string, doc: Record<string, unknown>, options?: CommitOptions): Promise<Doc>
+
+interface CommitOptions {
+  actor?: string // default 'human'
+  summary?: string // revision summary
+  expectedRevision?: number // optimistic concurrency
+}
+```
+
+Validates, runs hooks, and commits directly, bypassing the review queue. A pending draft of the document is folded in, so committing is how a draft gets published. Returns the committed document with its new `_revision`.
+
+```ts validate=type
+import { commitDocument, readDocument } from '@tanstack/cms-core/server'
+
+const current = await readDocument('post', 'hello-world')
+await commitDocument(
+  'post',
+  'hello-world',
+  { ...current, title: 'Hello, world', published: true },
+  {
+    actor: 'import-script',
+    summary: 'Fix title',
+    expectedRevision: typeof current?._revision === 'number' ? current._revision : undefined,
+  },
+)
+```
+
+### `saveDraft(collection, id, doc, options?)` and `discardDraft(collection, id, options?)`
+
+```ts
+function saveDraft(
+  collectionName: string,
+  id: string,
+  doc: Record<string, unknown>,
+  options?: { actor?: string; expectedRevision?: number; summary?: string },
+): Promise<Pending>
+
+function discardDraft(collectionName: string, id: string, options?: { actor?: string }): Promise<boolean>
+```
+
+`saveDraft` stores changes to a published document as a pending change with source `draft`, leaving the live version untouched. Drafts are not shown in the review queue. `discardDraft` returns `false` when there is no draft.
+
+### `stageWrite(args)`
+
+```ts
+function stageWrite(args: StageWriteArgs): Promise<Pending>
+
+interface StageWriteArgs {
+  collection: string
+  docId: string
+  type: WriteType // 'create' | 'update' | 'delete'
+  doc: Record<string, unknown>
+  actor: string
+  instruction?: string // shown in the review queue
+  source?: PendingSource // 'agent' (default) | 'draft' | 'review'
+}
+```
+
+Validates and stages a change in the review queue without touching the committed document. A second staged write for the same document merges into the existing entry.
+
+### `listPending(options?)`, `getPending(id)`
+
+```ts
+function listPending(options?: { limit?: number; offset?: number }): Promise<Array<Pending>>
+function getPending(pendingId: string): Promise<Pending | null>
+```
+
+### `approve(pendingId, options?)` and `reject(pendingId, options?)`
+
+```ts
+function approve(pendingId: string, options?: ApproveOptions): Promise<Pending>
+
+interface ApproveOptions {
+  publish?: boolean // set `published` on the committed doc; omit to keep the staged value
+  approver?: string // recorded on the audit entry
+}
+
+function reject(pendingId: string, options?: { rejecter?: string }): Promise<Pending>
+```
+
+`approve` commits a staged change (document, revision, and audit entry); `reject` drops it and records the decision.
+
+```ts validate=type
+import { approve, listPending } from '@tanstack/cms-core/server'
+
+for (const change of await listPending()) {
+  if (change.source === 'agent' && change.collection === 'post') {
+    await approve(change.id, { publish: false, approver: 'nightly-review' })
+  }
+}
+```
+
+### `deleteDocument(collection, id, options?)`
+
+```ts
+function deleteDocument(collectionName: string, id: string, options?: DeleteOptions): Promise<boolean | Pending>
+
+interface DeleteOptions {
+  actor?: string
+  stage?: boolean // stage a 'delete' change instead of deleting now
+  instruction?: string
+  force?: boolean // delete even when other documents reference it
+}
+```
+
+Deletes with a revision and audit entry. Fails with `CONFLICT` (`details.references`) while other documents reference it via `relation` fields, unless `force`. Returns `false` when there is nothing to delete, or the `Pending` change with `stage: true`.
+
+### `unpublishDocument(collection, id, options?)`
+
+```ts
+function unpublishDocument(
+  collectionName: string,
+  id: string,
+  options?: { actor?: string; stage?: boolean; instruction?: string },
+): Promise<Doc | Pending>
+```
+
+Sets `published: false` and clears `publishAt`, immediately or staged.
+
+### `listRevisions(collection, id)` and `restoreRevision(collection, id, revision, options?)`
+
+```ts
+function listRevisions(collectionName: string, docId: string): Promise<Array<Revision>> // newest first
+
+function restoreRevision(
+  collectionName: string,
+  docId: string,
+  revisionIdOrNumber: string | number, // revision id, number, or "v3"
+  options?: { actor?: string; stage?: boolean },
+): Promise<Doc | Pending>
+```
+
+Restoring commits the old content as a new revision (or stages it).
+
+### `listAudit(options?)`
+
+```ts
+function listAudit(options?: { limit?: number; offset?: number }): Promise<Array<AuditEntry>> // default limit 50
+```
+
+Approve/reject decisions and direct deletes, newest first.
+
+### Scheduling
+
+```ts
+function scheduleDocument(
+  collectionName: string,
+  docId: string,
+  publishAt: string | null, // ISO datetime; null or '' clears the schedule
+  options?: { actor?: string; stage?: boolean },
+): Promise<Doc | Pending>
+
+function runScheduledPublishing(nowIso?: string): Promise<Array<ScheduledPublishResult>>
+
+interface ScheduledPublishResult {
+  collection: string
+  id: string
+  publishedAt: string
+}
+```
+
+`scheduleDocument` sets `publishAt` (a future time also sets `published: false`). `runScheduledPublishing` publishes every document whose `publishAt` has passed and unpublishes every live document whose `unpublishAt` has passed, recording revisions and emitting `publish` / `unpublish`. It also runs automatically, throttled to once per second, as the store is used; call it from a cron job for exact timing on idle sites.
+
+### `lifecycle`
+
+```ts
+const lifecycle: {
+  on(listener: (event: LifecycleEvent, payload: LifecyclePayload) => void): () => void // returns unsubscribe
+  emit(event: LifecycleEvent, payload: LifecyclePayload): void
+}
+
+type LifecycleEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+
+interface LifecyclePayload {
+  collection: string
+  id: string
+  actor: string
+  doc?: Doc
+}
+```
+
+In-process lifecycle events, emitted after commits (the same events that drive webhooks). Use them for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
+
+```ts validate=type
+import { lifecycle } from '@tanstack/cms-core/server'
+
+const stop = lifecycle.on((event, { collection, id }) => {
+  if (event === 'publish' || event === 'unpublish') console.log(`purge /${collection}/${id}`)
+})
+```
+
+### Workflow types
+
+| Type | Description |
+| --- | --- |
+| `Pending` | Alias of `PendingRecord`: a staged change or draft. |
+| `Revision` | Alias of `RevisionRecord`. |
+| `AuditEntry` | Alias of `AuditRecord`. |
+| `WriteType`, `PendingRecord`, `PendingSource`, `AuditRecord`, `RevisionRecord`, `MediaRecord`, `ApiKeyRecord`, `DocumentRecord`, `DocumentIndex`, `StorageAdapter` | Re-exported from [`@tanstack/cms-core/storage`](./cms-core#tanstackcms-corestorage). |
+| `CmsError`, `isCmsError`, `statusForCode`, `CmsErrorCode`, `CmsErrorJson` | Re-exported from [`@tanstack/cms-core`](./cms-core#errors). |
+| `toCmsError(e)` | Normalizes anything thrown into a `CmsError` (unknown errors become `INTERNAL`). |
+
+---
+
+## Agent operations
+
+### `runOp(name, input, actor)`
+
+```ts
+function runOp(name: string, input: any, actor: string): Promise<unknown>
+```
+
+Runs one of the agent tools from `opSchemas` (`list_documents`, `create_document`, …). Every agent surface funnels through it: the content agent, the MCP server, and the WebMCP endpoint. Write tools always stage their changes for review, recorded with `actor`. When a session is bound with `runWithSession`, the tool's permission and collection access are enforced and field access rules apply.
+
+### `cmsTools(actor)`
+
+```ts
+function cmsTools(actor: string) // an array of @tanstack/ai server tools, one per opSchemas entry
+```
+
+The agent tools as `@tanstack/ai` server tools, for your own `chat()` loops. `@tanstack/cms-api` uses `cmsTools('content-agent')` and `cmsTools('mcp')`.
+
+---
+
+## Media
+
+Media metadata lives in the store; bytes live in the configured `MediaAdapter`. Documents reference media by the portable URL `/api/media/<id>`.
+
+### `saveMedia(bytes, options?)`
+
+```ts
+function saveMedia(input: Uint8Array, options?: SaveMediaOptions): Promise<MediaItem>
+
+interface SaveMediaOptions {
+  hintMime?: string // only used to tell SVG and AVIF apart
+  filename?: string
+  alt?: string
+}
+
+interface MediaItem extends MediaRecord {
+  url: string // `/api/media/<id>`
+}
+```
+
+Stores an image: checks the size limit (`PAYLOAD_TOO_LARGE`), detects the type from magic bytes (PNG, JPEG, GIF, WebP, AVIF, SVG; else `UNSUPPORTED_MEDIA_TYPE`), sanitizes SVGs (or rejects them with `uploads.allowSvg: false`), and records dimensions.
+
+### Library functions
+
+```ts
+function getMediaItem(urlOrId: string): Promise<MediaItem | null>
+function listMediaItems(options?: { limit?: number; offset?: number }): Promise<{ items: Array<MediaItem>; total: number }> // limit default 100, max 500
+function updateMediaItem(urlOrId: string, patch: { alt?: string; filename?: string }): Promise<MediaItem>
+function findMediaUsage(urlOrId: string): Promise<Array<{ collection: string; id: string }>> // committed and staged documents
+function deleteMediaItem(urlOrId: string, options?: { force?: boolean }): Promise<boolean> // CONFLICT while used unless force
+```
+
+### Serving and transforms
+
+```ts
+function readMedia(urlOrId: string, transform?: ImageTransform): Promise<MediaRead | null>
+function mediaResponseHeaders(read: Pick<MediaRead, 'mime' | 'record' | 'bytes'>, etag: string): Record<string, string>
+function snapWidth(width: number): number // next width in IMAGE_WIDTHS
+
+type ImageFormat = 'webp' | 'avif' | 'png' | 'jpeg'
+
+interface ImageTransform {
+  width?: number
+  format?: ImageFormat
+  quality?: number // 30–100, default 80
+}
+
+interface MediaRead {
+  record: MediaRecord
+  bytes: Uint8Array
+  mime: string
+  redirect?: string // set when the adapter serves this object from a public URL
+  transformed: boolean
+}
+```
+
+`readMedia` returns the original bytes, or a resized/re-encoded derivative when the optional `sharp` package is installed (without it, the original is returned). Untransformed reads redirect when the adapter has a `publicUrl`. `mediaResponseHeaders` sets long-lived immutable caching, `nosniff`, and a sandboxing CSP for SVGs.
+
+### URL helpers and constants
+
+```ts
+function mediaUrl(id: string): string // '/api/media/<id>'
+function mediaIdFromUrl(urlOrId: string): string | null // accepts URLs with origin, query, or extension
+function resolveMediaAdapter(): MediaAdapter // configured adapter, or localMedia() at <dataDir>/uploads
+function sanitizeSvg(input: string): string // strips scripts, handlers, external references, DTDs
+
+const MEDIA_URL_PREFIX: '/api/media/'
+const IMAGE_WIDTHS: Array<number> // 64, 128, 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048, 3840
+const DEFAULT_MAX_UPLOAD_BYTES: number // 10 MiB
+```
+
+```ts validate=type
+import { readFile } from 'node:fs/promises'
+import { saveMedia, updateMediaItem } from '@tanstack/cms-core/server'
+
+const item = await saveMedia(new Uint8Array(await readFile('hero.png')), {
+  filename: 'hero.png',
+  alt: 'Team photo',
+})
+await updateMediaItem(item.url, { alt: 'The team at the 2026 offsite' })
+```
+
+---
+
+## SEO
+
+```ts
+function resolveSiteUrl(request?: Request): string // seo.siteUrl, else the request origin; no trailing slash
+function listSitemapEntries(siteUrl: string): Promise<Array<SitemapEntry>>
+function buildSitemap(siteUrl: string): Promise<string> // sitemap.xml body
+function buildRobots(siteUrl: string): string // robots.txt body
+function resolveRedirect(pathname: string): Promise<RedirectMatch | null>
+
+interface SitemapEntry {
+  loc: string
+  lastmod?: string
+}
+
+interface RedirectMatch {
+  to: string
+  status: 301 | 302
+}
+
+const DEFAULT_ROBOTS_DISALLOW: Array<string> // '/api/', '/content', '/edit/', '/agent', '/review', '/settings'
+```
+
+- The sitemap lists published documents of collections that define `path`, skipping `seo.noindex` documents and documents whose canonical URL points elsewhere.
+- `robots.txt` allows everything, disallows the API and admin paths (with an admin base path: `/api/` and `<basePath>/`) plus `seo.robots.disallow`, and links the sitemap unless `seo.sitemap` is `false`. A string `seo.robots` replaces the whole body.
+- `resolveRedirect` looks a path up in the redirects collection, exactly and then without a trailing slash.
+
+---
+
+## Webhooks
+
+```ts
+function verifyWebhookSignature(args: {
+  secret: string
+  body: string
+  timestamp: string | null // x-cms-timestamp
+  signature: string | null // x-cms-signature
+  toleranceSeconds?: number // default 300
+}): Promise<boolean>
+
+function signWebhook(secret: string, timestamp: string, body: string): Promise<string> // 'sha256=<hex>'
+function deliverWebhook(hook: CmsWebhook, payload: WebhookPayload): Promise<WebhookDelivery>
+function flushWebhooks(): Promise<void>
+
+interface WebhookPayload {
+  event: CmsWebhookEvent
+  collection: string
+  id: string
+  actor: string
+  at: string // ISO timestamp
+  doc?: Doc // omitted for 'delete'
+}
+
+interface WebhookDelivery {
+  url: string
+  ok: boolean
+  status?: number
+  error?: string
+  attempts: number
+}
+```
+
+Configured `webhooks` fire after commits. Deliveries never block or fail the write; they are retried twice (after 0.5 s and 2 s) on network errors, 429, and 5xx, and a warning is logged when they give up. On serverless hosts, `await flushWebhooks()` (or pass it to `waitUntil`) before the response ends. `deliverWebhook` sends one payload to one hook, for tests or manual replays.
+
+A receiver written in JavaScript verifies deliveries like this (see [Routes & HTTP Endpoints](./routes-and-endpoints#webhooks) for the headers):
+
+```ts validate=type
+import { verifyWebhookSignature } from '@tanstack/cms-core/server'
+
+export async function handleCmsWebhook(request: Request): Promise<Response> {
+  const body = await request.text()
+  const ok = await verifyWebhookSignature({
+    secret: process.env.CMS_WEBHOOK_SECRET ?? '',
+    body,
+    timestamp: request.headers.get('x-cms-timestamp'),
+    signature: request.headers.get('x-cms-signature'),
+  })
+  if (!ok) return new Response('Invalid signature', { status: 401 })
+  const payload = JSON.parse(body) as { event: string; collection: string; id: string }
+  console.log(payload.event, payload.collection, payload.id)
+  return new Response('ok')
+}
+```
+
+---
+
+## Transfer: export, import, backup, migrate, seed
+
+These power the [`tanstack-cms` CLI](./cli) and work from your own scripts.
+
+### `exportContent(options?)` and `CmsExport`
+
+```ts
+function exportContent(options?: ExportOptions): Promise<CmsExport>
+
+interface ExportOptions {
+  collections?: Array<string> // default: every configured collection
+  revisions?: boolean // include revision history
+  media?: boolean // include media metadata; default true
+}
+
+interface CmsExport {
+  format: 'tanstack-cms-export' // CMS_EXPORT_FORMAT
+  version: 1 // CMS_EXPORT_VERSION
+  exportedAt: string
+  documents: Array<CmsExportDocument> // { collection, id, doc }
+  revisions?: Array<RevisionRecord>
+  media?: Array<MediaRecord> // metadata only; bytes stay in the media store
+}
+```
+
+A portable snapshot of committed documents.
+
+### `importContent(data, options?)` and `parseCmsExport(json)`
+
+```ts
+function parseCmsExport(data: unknown): CmsExport // throws on a wrong format or version
+function importContent(data: CmsExport, options?: ImportOptions): Promise<ImportResult>
+
+type ImportMode = 'merge' | 'skip-existing' | 'replace'
+
+interface ImportOptions {
+  mode?: ImportMode // default 'merge'
+  actor?: string // revision actor; default 'import'
+}
+
+interface ImportResult {
+  created: number
+  updated: number
+  skipped: number
+  deleted: number
+  revisions: number
+  media: number
+}
+```
+
+Restores an export. Documents are written as-is: no hooks, validation, or review queue. `merge` creates or overwrites each document, `skip-existing` only creates missing ones, and `replace` also deletes documents of the imported collections that are not in the file.
+
+```ts validate=type
+import { readFile } from 'node:fs/promises'
+import { importContent, parseCmsExport } from '@tanstack/cms-core/server'
+
+const data = parseCmsExport(JSON.parse(await readFile('content.json', 'utf8')))
+const result = await importContent(data, { mode: 'skip-existing' })
+console.log(`${result.created} created, ${result.skipped} skipped`)
+```
+
+### `backupCms(dir)`
+
+```ts
+function backupCms(dir: string): Promise<BackupResult>
+
+interface BackupResult {
+  dir: string
+  database: string // 'database.sqlite' snapshot, or 'content.json' export
+  media: number // media files copied to <dir>/media/
+}
+```
+
+Writes a database snapshot when the adapter supports `backup()` (otherwise a full JSON export with revisions), every media object under `<dir>/media/`, and a manifest.
+
+### `migrateStorage()` and `storageStatus()`
+
+```ts
+function storageStatus(): Promise<StorageStatus>
+function migrateStorage(): Promise<StorageStatus & { applied: Array<number> }>
+
+interface StorageStatus {
+  storage: string // adapter name
+  current?: number // applied schema version, when the adapter reports one
+  latest?: number
+}
+```
+
+`storageStatus` reports the schema version without migrating or seeding. `migrateStorage` applies pending migrations and field indexes, without seeding.
+
+### `seedContent(options?)`
+
+```ts
+function seedContent(options?: { force?: boolean }): Promise<{ seeded: number; skipped: boolean }>
+```
+
+Writes `defineCms({ seed })` documents. Without `force`, does nothing once the store has been seeded and has content; with `force`, seed documents overwrite their stored versions (other documents are untouched).
+
+---
+
+## Auth guards and API keys
+
+A request is authenticated, in order, by: a CMS API key (`Authorization: Bearer tscms_…` or `x-cms-api-key`); the app's `auth.getUser`; and, with no `auth`, a local admin outside production (or with `dev: true`), otherwise nobody.
+
+### Sessions
+
+```ts
+function resolveSession(request?: Request): Promise<CmsSession> // memoized per Request
+function runWithSession<T>(session: CmsSession, fn: () => T): T // bind a session for runOp and nested checks
+function currentSession(): CmsSession | undefined
+function isDevAuth(): boolean // whether an app without `auth` runs as a local admin
+```
+
+`resolveSession()` without a request returns the session bound by `runWithSession`, if any.
+
+### Guards
+
+```ts
+function requirePermission(permission: Permission, source?: Request | CmsSession): Promise<CmsSession>
+function assertCollectionAccess(
+  session: CmsSession,
+  collectionName: string,
+  action: CollectionAction,
+  doc?: Record<string, unknown> | null,
+): void
+function requireAuthenticated(source?: Request | CmsSession): Promise<CmsSession>
+function requireAdmin(source?: Request | CmsSession): Promise<CmsSession>
+function requireEditor(source?: Request | CmsSession): Promise<CmsSession> // same as requirePermission('content.write')
+```
+
+Guards throw `CmsError` with `UNAUTHORIZED` for anonymous callers and `FORBIDDEN` otherwise, and return the session on success. Prefer `requirePermission` and `assertCollectionAccess` over the role-based `requireAdmin` / `requireEditor`.
+
+```ts validate=type
+import {
+  assertCollectionAccess,
+  queryDocuments,
+  redactDoc,
+  requirePermission,
+} from '@tanstack/cms-core/server'
+
+export async function listDrafts(request: Request, collection: string) {
+  const session = await requirePermission('content.read', request)
+  assertCollectionAccess(session, collection, 'read')
+  const { items } = await queryDocuments({ collection, limit: 50 })
+  return items
+    .filter((i) => !i.published)
+    .map((i) => ({ id: i.id, doc: redactDoc(collection, i.doc, session) }))
+}
+```
+
+In a TanStack Start server function, get the request with `getRequest()` from `@tanstack/react-start/server`.
+
+### Field and collection access helpers
+
+```ts
+function redactDoc<T extends Doc | null | undefined>(collectionName: string, doc: T, session: CmsSession): T // remove fields the session can't read
+function protectWrite(collectionName: string, incoming: Doc, existing: Doc | null | undefined, session: CmsSession): Doc // keep stored values of fields the session can't write
+function accessibleCollections(session: CmsSession, action?: CollectionAction): Array<string> // default 'read'
+```
+
+### API keys
+
+```ts
+function createApiKey(input: CreateApiKeyInput): Promise<{ key: string; record: ApiKeySummary }>
+function listApiKeys(): Promise<Array<ApiKeySummary>>
+function revokeApiKey(id: string): Promise<boolean>
+
+interface CreateApiKeyInput {
+  name: string
+  role: string // a built-in or custom role
+  collections?: Array<string> // limit the key to these collections
+}
+
+type ApiKeySummary = Omit<ApiKeyRecord, 'hash'>
+
+const API_KEY_PREFIX: 'tscms_'
+```
+
+Keys are prefixed `tscms_`, stored as SHA-256 hashes, and the plaintext `key` is returned once. A key acts with its role and optional collection scope on the HTTP API, the client, and MCP. Admins usually create keys on the admin Settings page; `createApiKey` does the same from a script.
+
+```ts validate=type
+import { createApiKey } from '@tanstack/cms-core/server'
+
+const { key, record } = await createApiKey({ name: 'Docs importer', role: 'author', collections: ['page'] })
+console.log(`Store this now, it is shown once: ${key} (${record.prefix}…)`)
+```
+
+### `verifyMcpAccess(request)`
+
+```ts
+function verifyMcpAccess(request: Request): Promise<{ allowed: boolean; reason?: string; session?: CmsSession }>
+```
+
+Authorizes an `/api/mcp` request: a CMS API key or session with `agent.use` (tools run with that role and scope), the shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acts as an admin), or anyone when `mcp.requireAuth` is `false` (read and staged writes only).
+
+---
+
+## Security
+
+```ts
+function assertTrustedOrigin(request: Request | undefined): void
+function rateLimit(bucket: RateLimitBucket, request?: Request, session?: CmsSession): Promise<void>
+function clientKey(request?: Request, session?: CmsSession): string // 'key:<id>', 'user:<id>', or the client IP
+
+type RateLimitBucket = 'ai' | 'upload' | 'mcp' | 'auth'
+const DEFAULT_RATE_LIMITS: Record<RateLimitBucket, CmsRateLimit> // ai 30, upload 60, mcp 300, auth 20 per minute
+```
+
+- `assertTrustedOrigin` blocks cross-site writes that rely on cookies: for non-GET requests it requires the `Origin` (or `Sec-Fetch-Site`) to match the request host or `security.allowedOrigins`. Requests with an `Authorization` or `x-cms-api-key` header are exempt. Throws `FORBIDDEN`.
+- `rateLimit` counts a hit for the client in `bucket` and throws `RATE_LIMITED` (with `details.retryAfterSeconds`) over the limit. Limits and the counter store come from `defineCms({ security })`.
+
+Apply both to your own mutating endpoints:
+
+```ts validate=type
+import { assertTrustedOrigin, rateLimit, requirePermission } from '@tanstack/cms-core/server'
+
+export async function handleImport(request: Request): Promise<Response> {
+  assertTrustedOrigin(request)
+  const session = await requirePermission('content.write', request)
+  await rateLimit('upload', request, session)
+  return new Response('accepted', { status: 202 })
 }
 ```

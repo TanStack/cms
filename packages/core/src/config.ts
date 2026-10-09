@@ -13,8 +13,11 @@
  * entry imports its `cms.config.ts` (which calls `defineCms`) before anything
  * touches `getCmsConfig()`, so the config is always registered first.
  */
-import type { BlockType, Collection, Doc } from './schema'
+import type { BlockType, Collection, Doc, InferDoc } from './schema'
 import type { CmsAuthConfig } from './lib/auth'
+import type { StorageAdapter } from './storage/types'
+import type { MediaAdapter } from './media/types'
+import type { Permission } from './lib/access'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -60,10 +63,26 @@ export interface CmsTheme {
 }
 
 /** Optional pluggable AI adapter factories for `@tanstack/ai`. */
+/**
+ * AI models, as `@tanstack/ai` adapters. Nothing is built in: without an
+ * adapter the AI features are hidden. Factories run on the server only and
+ * may be async, so the provider SDK can be loaded with `import()` and kept
+ * out of the browser bundle. Return null to disable (e.g. no API key).
+ *
+ * ```ts
+ * ai: {
+ *   textAdapter: async () => {
+ *     if (!process.env.ANTHROPIC_API_KEY) return null
+ *     const { anthropicText } = await import('@tanstack/ai-anthropic')
+ *     return anthropicText('claude-sonnet-4-6')
+ *   },
+ * }
+ * ```
+ */
 export interface CmsAiConfig {
-  /** Optional factory returning a `@tanstack/ai` text adapter (e.g. OpenAI, Anthropic, Gemini, Ollama). */
+  /** A `@tanstack/ai` text adapter (OpenAI, Anthropic, Gemini, Ollama, …). */
   textAdapter?: () => unknown
-  /** Optional factory returning a `@tanstack/ai` image adapter. */
+  /** A `@tanstack/ai` image adapter; it must accept an input image to support edits. */
   imageAdapter?: () => unknown
 }
 
@@ -81,8 +100,8 @@ export interface CmsConfig {
   /** The block palette available to `blocks` fields. */
   blockTypes: Array<BlockType>
   /**
-   * Directory for the SQLite store (`.data/cms.db`) + uploaded media. Defaults
-   * to `.data` under the process cwd (i.e. the app being run).
+   * Directory for the default SQLite store (`cms.db`) and local media. Defaults
+   * to `$CMS_DATA_DIR`, then `.data` under the process cwd (i.e. the app being run).
    */
   dataDir?: string
   /** Optional initial content, written on first run when no store exists. */
@@ -94,16 +113,174 @@ export interface CmsConfig {
    * Google OAuth, Clerk, or `createMockAuth()` for demos).
    */
   auth?: CmsAuthConfig
+  /**
+   * Custom roles, or overrides of the built-in `viewer` / `author` /
+   * `editor` / `admin` permission sets.
+   */
+  roles?: Record<string, ReadonlyArray<Permission>>
+  /**
+   * Treat every request as a local admin when no `auth` is configured — the
+   * default outside production. In production an app without `auth` has no
+   * admin access unless this is set (demos only).
+   */
+  dev?: boolean
   /** Optional `@tanstack/ai` text and image adapter configuration. */
   ai?: CmsAiConfig
   /** Optional MCP server security configuration. */
   mcp?: CmsMcpConfig
+  /**
+   * Persistence backend. Defaults to `sqliteStorage()` at `<dataDir>/cms.db`.
+   * See `@tanstack/cms-core/storage` and `@tanstack/cms-store-libsql`.
+   */
+  storage?: StorageAdapter
+  /**
+   * Media byte store. Defaults to `localMedia()` at `<dataDir>/uploads`. See
+   * `@tanstack/cms-core/media` and `@tanstack/cms-media-s3`.
+   */
+  media?: MediaAdapter
+  /** Upload limits and policy. */
+  uploads?: CmsUploadsConfig
+  /** CSRF origin checks and rate limits. */
+  security?: CmsSecurityConfig
+  /** Sitemap, robots.txt, and redirects. */
+  seo?: CmsSeoConfig
+  /** HTTP callbacks on publish / unpublish / delete (and optionally every change). */
+  webhooks?: Array<CmsWebhook>
+  /** Admin UI mount point and translations. */
+  admin?: CmsAdminConfig
 }
 
-/** Module augmentation target for end-to-end CMS type registration. */
-export interface Register {
-  // Users can augment: cms: typeof cms
+export interface CmsAdminConfig {
+  /**
+   * URL prefix the admin routes are mounted under (e.g. `/admin`). Must
+   * match `cmsVirtualRoutes({ adminBasePath })`. Defaults to `''` (the admin
+   * lives at `/content`, `/edit/…`, `/review`, …).
+   */
+  basePath?: string
+  /** BCP 47 locale of the admin UI (dates, numbers). Defaults to `en`. */
+  locale?: string
+  /**
+   * Overrides for admin UI strings, keyed by message id (see
+   * `defaultAdminMessages` in `@tanstack/cms-ui-react`). `{name}`
+   * placeholders are interpolated.
+   */
+  messages?: Record<string, string>
 }
+
+export interface CmsSeoConfig {
+  /**
+   * Absolute site origin for sitemap and robots URLs (e.g.
+   * `https://example.com`). Defaults to the request's origin.
+   */
+  siteUrl?: string
+  /** Serve `/sitemap.xml`. Default true. */
+  sitemap?: boolean
+  /** `robots.txt` body, or extra `Disallow` paths added to the default. */
+  robots?: string | { disallow?: Array<string> }
+  /** Collection holding redirects. Default `redirect` (see `redirectsCollection`). */
+  redirectsCollection?: string
+}
+
+export type CmsWebhookEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+
+/** A value resolved on the server only, so secrets stay out of client bundles. */
+type ServerValue = string | (() => string | undefined)
+
+export interface CmsWebhook {
+  /** Endpoint to POST to. */
+  url: ServerValue
+  /** Events to send. Default `['publish', 'unpublish', 'delete']`. */
+  events?: Array<CmsWebhookEvent>
+  /** Only these collections. Default all. */
+  collections?: Array<string>
+  /**
+   * HMAC-SHA256 signing secret. Use a function (`() => process.env.X`) so it
+   * is only read on the server: `cms.config.ts` is also bundled for the
+   * browser.
+   */
+  secret?: ServerValue
+  /** Extra request headers. */
+  headers?: Record<string, string>
+}
+
+export interface CmsRateLimit {
+  /** Requests allowed per window. */
+  limit: number
+  /** Window length in milliseconds. */
+  windowMs: number
+}
+
+/**
+ * Counts hits per key. The default is in-process memory, which is per
+ * instance; supply a shared store (Redis, etc.) when running several.
+ */
+export interface RateLimitStore {
+  /** Record a hit and return the count in the current window. */
+  hit: (key: string, windowMs: number) => number | Promise<number>
+}
+
+export interface CmsSecurityConfig {
+  /**
+   * Extra origins (e.g. `https://admin.example.com`) allowed to make
+   * cookie-authenticated writes. Same-origin requests are always allowed.
+   */
+  allowedOrigins?: ReadonlyArray<string>
+  /** Turn off the CSRF origin check (not recommended). */
+  disableCsrfCheck?: boolean
+  /**
+   * Per-client limits, keyed by API key, user, or IP. Set a bucket to `false`
+   * to disable it. Defaults: ai 30/min, upload 60/min, mcp 300/min,
+   * auth (failed API key attempts) 20/min.
+   */
+  rateLimits?: Partial<
+    Record<'ai' | 'upload' | 'mcp' | 'auth', CmsRateLimit | false>
+  >
+  rateLimitStore?: RateLimitStore
+  /** Largest JSON request body the HTTP API accepts. Default 4 MiB. */
+  maxJsonBytes?: number
+}
+
+export interface CmsUploadsConfig {
+  /** Largest accepted upload in bytes. Default 10 MiB. */
+  maxBytes?: number
+  /** Accept SVG uploads (sanitized: scripts, handlers, external refs removed). Default true. */
+  allowSvg?: boolean
+}
+
+/**
+ * Module augmentation target for end-to-end CMS types:
+ *
+ * ```ts
+ * declare module '@tanstack/cms-core' {
+ *   interface Register {
+ *     cms: typeof cms
+ *   }
+ * }
+ * ```
+ */
+export interface Register {
+  // cms: typeof cms
+}
+
+/** Collections of the registered CMS, or a loose record when none is registered. */
+export type RegisteredCollections = Register extends {
+  cms: { collections: infer C }
+}
+  ? C
+  : Record<string, Collection>
+
+export type RegisteredCollectionName = Extract<
+  keyof RegisteredCollections,
+  string
+>
+
+/** The inferred document type of a registered collection (`Doc` otherwise). */
+export type RegisteredDoc<C extends string> =
+  C extends keyof RegisteredCollections
+    ? RegisteredCollections[C] extends Collection
+      ? InferDoc<RegisteredCollections[C]>
+      : Doc
+    : Doc
 
 const GLOBAL_CONFIG_KEY = '__tanstack_cms_config__' as const
 
@@ -122,13 +299,38 @@ export function defineCms<const TConfig extends CmsConfig>(
   return config
 }
 
+/** Normalized admin base path: `''` or `/segment(s)` without a trailing slash. */
+export function adminBasePath(): string {
+  const raw = getCmsConfig().admin?.basePath ?? ''
+  const trimmed = raw.trim().replace(/\/+$/, '')
+  if (!trimmed) return ''
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+}
+
+/**
+ * `admin.basePath` of the registered CMS (see `Register`), so typed router
+ * links resolve to the prefixed routes. Write it as `/segment`.
+ */
+export type RegisteredAdminBasePath = Register extends {
+  cms: { admin: { basePath: infer B extends string } }
+}
+  ? B
+  : ''
+
+/** Prefix an admin route path (`/content`, `/edit/$collection/$id`) with the admin base path. */
+export function adminPath<TPath extends string>(
+  path: TPath,
+): `${RegisteredAdminBasePath}${TPath}` {
+  return `${adminBasePath()}${path}` as `${RegisteredAdminBasePath}${TPath}`
+}
+
 /** Read the registered config. Throws if `defineCms` has not run yet. */
 export function getCmsConfig(): CmsConfig {
   const resolved = current ?? (globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY]
   if (!resolved) {
     throw new Error(
       'CMS config not registered. Call defineCms({ collections, blockTypes }) ' +
-        'in your app entry (see examples/blog/src/cms.config.ts) before using the CMS.',
+        'in src/cms.config.ts and import it from your router before using the CMS.',
     )
   }
   current = resolved

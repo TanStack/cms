@@ -1,13 +1,20 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { collections } from '@tanstack/cms-core'
-import { approveChange, rejectChange, reviewSnapshot } from '@tanstack/cms-api/start'
+import { collections, hasPermission } from '@tanstack/cms-core'
+import {
+  approveChange,
+  rejectChange,
+  reviewSnapshot,
+} from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
-import { useCmsAuth } from '../lib/auth'
+import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import type { Pending } from '@tanstack/cms-core/server'
 
 export const Route = createFileRoute('/review')({
-  loader: () => reviewSnapshot(),
+  loader: ({ context }) =>
+    hasPermission(routeSession(context), 'content.read')
+      ? reviewSnapshot()
+      : { pending: [], audit: [] },
   component: ReviewPage,
 })
 
@@ -20,6 +27,7 @@ const ACTOR_LABELS: Record<string, string> = {
 function ReviewPage() {
   const { pending, audit } = Route.useLoaderData()
   const { ai } = useCmsAuth()
+  const canDecide = useCan('review.decide')
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -106,45 +114,47 @@ function ReviewPage() {
                     </p>
                   )}
                   <PendingDiff pending={p} />
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      onClick={() =>
-                        void act(
-                          p.id,
-                          'approve',
-                          isDelete
-                            ? undefined
-                            : isDraftProposal
-                              ? true
-                              : undefined,
-                        )
-                      }
-                      disabled={busy === p.id}
-                      className={`rounded-md px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
-                        isDelete
-                          ? 'bg-red-600 hover:bg-red-700'
-                          : 'bg-green-600 hover:bg-green-700'
-                      }`}
-                    >
-                      {isDelete ? 'Approve & delete' : 'Approve & publish'}
-                    </button>
-                    {isDraftProposal && (
+                  {canDecide && (
+                    <div className="mt-3 flex flex-wrap gap-2">
                       <button
-                        onClick={() => void act(p.id, 'approve', false)}
+                        onClick={() =>
+                          void act(
+                            p.id,
+                            'approve',
+                            isDelete
+                              ? undefined
+                              : isDraftProposal
+                                ? true
+                                : undefined,
+                          )
+                        }
                         disabled={busy === p.id}
-                        className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
+                        className={`rounded-md px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40 ${
+                          isDelete
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-green-600 hover:bg-green-700'
+                        }`}
                       >
-                        Approve as draft
+                        {isDelete ? 'Approve & delete' : 'Approve & publish'}
                       </button>
-                    )}
-                    <button
-                      onClick={() => void act(p.id, 'reject')}
-                      disabled={busy === p.id}
-                      className="rounded-md bg-white px-4 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 disabled:opacity-40"
-                    >
-                      Reject
-                    </button>
-                  </div>
+                      {isDraftProposal && (
+                        <button
+                          onClick={() => void act(p.id, 'approve', false)}
+                          disabled={busy === p.id}
+                          className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
+                        >
+                          Approve as draft
+                        </button>
+                      )}
+                      <button
+                        onClick={() => void act(p.id, 'reject')}
+                        disabled={busy === p.id}
+                        className="rounded-md bg-white px-4 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 disabled:opacity-40"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
                 </li>
               )
             })}

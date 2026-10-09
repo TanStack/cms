@@ -53,16 +53,19 @@ export function voteId(postId: string, voterId: string): string {
   return `vote:${postId}:${voterId}`
 }
 
-function resolvePost(postId: string): { id: string; doc: Doc } {
-  const direct = readDocument('post', postId)
+async function resolvePost(postId: string): Promise<{ id: string; doc: Doc }> {
+  const direct = await readDocument('post', postId)
   if (direct) return { id: postId, doc: direct }
-  const bySlug = readDocumentBySlug('post', postId)
+  const bySlug = await readDocumentBySlug('post', postId)
   if (bySlug) return { id: bySlug.id, doc: bySlug.doc }
   throw new Error(`Post not found: ${postId}`)
 }
 
-function tallyVotes(postId: string): VoteTally {
-  const votes = queryDocuments({ collection: 'vote', where: { post: postId } })
+async function tallyVotes(postId: string): Promise<VoteTally> {
+  const votes = await queryDocuments({
+    collection: 'vote',
+    where: { post: postId },
+  })
   let upvotes = 0
   let downvotes = 0
   for (const v of votes.items) {
@@ -79,22 +82,25 @@ function tallyVotes(postId: string): VoteTally {
  * (the server-function wrapper enforces auth; callers of this function
  * pass an already-verified voter id).
  */
-export function castVoteForVoter(
+export async function castVoteForVoter(
   postId: string,
   value: VoteValue,
   voterId: string,
-): VoteTally {
+): Promise<VoteTally> {
   if (value !== 1 && value !== -1) {
     throw new Error(`Invalid vote value: ${JSON.stringify(value)}`)
   }
-  const { id: resolvedId, doc: post } = resolvePost(postId)
+  const { id: resolvedId, doc: post } = await resolvePost(postId)
   const id = voteId(resolvedId, voterId)
-  const existing = readDocument('vote', id)
+  const existing = await readDocument('vote', id)
 
-  if (existing && Number((existing as Record<string, unknown>).value) === value) {
-    deleteDocument('vote', id, { actor: voterId }) // retract: same value again
+  if (
+    existing &&
+    Number((existing as Record<string, unknown>).value) === value
+  ) {
+    await deleteDocument('vote', id, { actor: voterId }) // retract: same value again
   } else {
-    commitDocument(
+    await commitDocument(
       'vote',
       id,
       { post: resolvedId, voter: voterId, value },
@@ -103,8 +109,8 @@ export function castVoteForVoter(
   }
 
   // Recount from source — never trust client-supplied counts.
-  const tally = tallyVotes(resolvedId)
-  commitDocument(
+  const tally = await tallyVotes(resolvedId)
+  await commitDocument(
     'post',
     resolvedId,
     { ...(post as Record<string, unknown>), ...tally },
@@ -114,12 +120,15 @@ export function castVoteForVoter(
 }
 
 /** What the UI needs for one post: counts + the caller's own vote. */
-export function getVoteState(postId: string, voterId?: string): VoteState {
-  const { id: resolvedId, doc: post } = resolvePost(postId)
+export async function getVoteState(
+  postId: string,
+  voterId?: string,
+): Promise<VoteState> {
+  const { id: resolvedId, doc: post } = await resolvePost(postId)
   const rec = post as Record<string, unknown>
   const mine =
     voterId != null && voterId !== ''
-      ? readDocument('vote', voteId(resolvedId, voterId))
+      ? await readDocument('vote', voteId(resolvedId, voterId))
       : null
   return {
     upvotes: Number(rec.upvotes ?? 0),
@@ -133,14 +142,16 @@ export function getVoteState(postId: string, voterId?: string): VoteState {
  * Top posts by score. `score` is a plain number field, so this is an indexed
  * filtered query; the sort runs over the filtered set (§5 of the skill).
  */
-export function getTopPosts(limit = 10): Array<{
-  id: string
-  title: string
-  score: number
-  upvotes: number
-  downvotes: number
-}> {
-  const { items } = queryDocuments({
+export async function getTopPosts(limit = 10): Promise<
+  Array<{
+    id: string
+    title: string
+    score: number
+    upvotes: number
+    downvotes: number
+  }>
+> {
+  const { items } = await queryDocuments({
     collection: 'post',
     publishedOnly: true,
     sort: { field: 'score', dir: 'desc' },
@@ -166,7 +177,9 @@ export const castVote = createServerFn({ method: 'POST' })
     // §4 of the skill: the voter identity comes from the session, never
     // from client input.
     const session = await requireAuthenticated()
-    const voterId = String((session.user as { id?: unknown } | undefined)?.id ?? '')
+    const voterId = String(
+      (session.user as { id?: unknown } | undefined)?.id ?? '',
+    )
     return castVoteForVoter(data.postId, data.value, voterId)
   })
 
@@ -177,9 +190,7 @@ export const fetchVoteState = createServerFn({ method: 'GET' })
     let voterId: string | undefined
     try {
       const session = await requireAuthenticated()
-      voterId = String(
-        (session.user as { id?: unknown } | undefined)?.id ?? '',
-      )
+      voterId = String((session.user as { id?: unknown } | undefined)?.id ?? '')
     } catch {
       voterId = undefined
     }

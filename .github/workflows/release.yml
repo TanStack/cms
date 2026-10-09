@@ -29,6 +29,8 @@ jobs:
         uses: TanStack/config/.github/setup@190f659075ff0845850e330883eb26d7ffd0671f # main
       - name: Run Tests
         run: pnpm run test:ci
+      - name: Install the packed tarballs into a fresh app
+        run: pnpm run test:pack
 
   release:
     name: Release

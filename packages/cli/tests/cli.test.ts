@@ -1,0 +1,158 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { main, patchRouter, patchViteConfig } from '../src/index'
+import type { Io } from '../src/index'
+
+const APP = fileURLToPath(new URL('./fixtures/app', import.meta.url))
+const dirs: Array<string> = []
+
+function tmp() {
+  const d = mkdtempSync(path.join(tmpdir(), 'tanstack-cms-cli-'))
+  dirs.push(d)
+  return d
+}
+
+function capture(): Io & { out: Array<string>; err: Array<string> } {
+  const out: Array<string> = []
+  const err: Array<string> = []
+  return {
+    out,
+    err,
+    log: (m) => out.push(m),
+    error: (m) => err.push(m),
+  }
+}
+
+async function run(args: Array<string>) {
+  const io = capture()
+  const code = await main(
+    [...args, '--cwd', path.relative(process.cwd(), APP)],
+    io,
+  )
+  return { code, out: io.out.join('\n'), err: io.err.join('\n') }
+}
+
+beforeEach(() => {
+  process.env.CMS_FIXTURE_DATA_DIR = tmp()
+})
+
+afterEach(() => {
+  delete process.env.CMS_FIXTURE_DATA_DIR
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+describe('tanstack-cms data commands', () => {
+  it('migrates, then reports the schema as up to date', async () => {
+    const before = await run(['migrate', '--status'])
+    expect(before.out).toMatch(/sqlite: schema v0 of v\d+ \(\d+ pending\)/)
+    const migrated = await run(['migrate'])
+    expect(migrated.code).toBe(0)
+    expect(migrated.out).toMatch(/applied migration\(s\) 1, 2/)
+    expect((await run(['migrate', '--status'])).out).toMatch(/up to date/)
+  })
+
+  it('exports, imports with replace, and backs up', async () => {
+    const outDir = tmp()
+    const file = path.join(outDir, 'content.json')
+    const exported = await run(['export', '--out', file, '--revisions'])
+    expect(exported.code).toBe(0)
+    expect(exported.out).toMatch(/Exported 2 document\(s\), 2 revision\(s\)/)
+    const data = JSON.parse(readFileSync(file, 'utf8')) as {
+      documents: Array<{ id: string; doc: { title: string } }>
+    }
+    expect(data.documents.map((d) => d.id).sort()).toEqual(['draft', 'hello'])
+
+    const edited = {
+      ...data,
+      revisions: undefined,
+      documents: data.documents
+        .filter((d) => d.id === 'hello')
+        .map((d) => ({ ...d, doc: { ...d.doc, title: 'Hello again' } })),
+    }
+    writeFileSync(file, JSON.stringify(edited))
+
+    const refused = await run(['import', file, '--mode', 'replace'])
+    expect(refused.code).toBe(1)
+    expect(refused.err).toMatch(/--yes/)
+
+    const imported = await run(['import', file, '--mode', 'replace', '--yes'])
+    expect(imported.code).toBe(0)
+    expect(imported.out).toMatch(/0 created, 1 updated, 0 skipped, 1 deleted/)
+
+    const after = await run(['export', '--out', file])
+    expect(after.out).toMatch(/Exported 1 document/)
+    const titles = (
+      JSON.parse(readFileSync(file, 'utf8')) as typeof data
+    ).documents.map((d) => d.doc.title)
+    expect(titles).toEqual(['Hello again'])
+
+    const backupDir = path.join(outDir, 'backup')
+    const backedUp = await run(['backup', '--out', backupDir])
+    expect(backedUp.code).toBe(0)
+    expect(existsSync(path.join(backupDir, 'database.sqlite'))).toBe(true)
+    expect(existsSync(path.join(backupDir, 'manifest.json'))).toBe(true)
+  })
+
+  it('seed is a no-op on a seeded store unless forced', async () => {
+    expect((await run(['seed'])).out).toMatch(/nothing seeded/)
+    expect((await run(['seed', '--force'])).out).toMatch(/Seeded 2 document/)
+  })
+
+  it('reports usage errors', async () => {
+    expect((await run(['bogus'])).code).toBe(2)
+    expect((await run(['import'])).code).toBe(2)
+    expect((await run(['import', 'x.json', '--mode', 'nope'])).code).toBe(2)
+    const io = capture()
+    expect(await main(['migrate', '--cwd', tmp()], io)).toBe(1)
+    expect(io.err.join('')).toMatch(/No CMS config found/)
+  })
+})
+
+describe('tanstack-cms init', () => {
+  it('scaffolds the config and patches vite, router, and .gitignore', async () => {
+    const dir = tmp()
+    mkdirSync(path.join(dir, 'src'))
+    writeFileSync(
+      path.join(dir, 'vite.config.ts'),
+      "import { defineConfig } from 'vite'\nimport { tanstackStart } from '@tanstack/react-start/plugin/vite'\n\nexport default defineConfig({ plugins: [tanstackStart()] })\n",
+    )
+    writeFileSync(
+      path.join(dir, 'src/router.tsx'),
+      "import { createRouter } from '@tanstack/react-router'\nexport const getRouter = () => createRouter({})\n",
+    )
+    const io = capture()
+    expect(await main(['init', '--cwd', dir], io)).toBe(0)
+    expect(readFileSync(path.join(dir, 'src/cms.config.ts'), 'utf8')).toMatch(
+      /defineCms\(/,
+    )
+    const vite = readFileSync(path.join(dir, 'vite.config.ts'), 'utf8')
+    expect(vite).toMatch(/tanstackCms\(\),/)
+    expect(vite).toMatch(/virtualRouteConfig: cmsVirtualRoutes\(\)/)
+    expect(vite).toMatch(/from '@tanstack\/cms-ui-react\/vite'/)
+    expect(readFileSync(path.join(dir, 'src/router.tsx'), 'utf8')).toMatch(
+      /import '\.\/cms\.config'/,
+    )
+    expect(readFileSync(path.join(dir, '.gitignore'), 'utf8')).toBe('.data/\n')
+
+    const again = capture()
+    await main(['init', '--cwd', dir], again)
+    expect(again.out.join('\n')).toMatch(/already exists/)
+  })
+
+  it('leaves vite configs it cannot patch for manual edits', () => {
+    expect(patchViteConfig('tanstackStart({ srcDirectory: "app" })')).toBeNull()
+    expect(patchRouter("import './cms.config'\n", './cms.config')).toBe(
+      "import './cms.config'\n",
+    )
+  })
+})

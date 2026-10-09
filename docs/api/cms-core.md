@@ -2,17 +2,30 @@
 title: "@tanstack/cms-core"
 id: api-cms-core
 order: 1
-description: "API reference for the client-safe exports of @tanstack/cms-core: configuration, schema helpers, theme utilities, UI components, and auth hooks."
+description: "API reference for @tanstack/cms-core: defineCms and the config types, theme and SEO helpers, the schema and field system, the operation registry, the auth contract, roles and permissions, structured errors, plus the /storage and /media entry points."
 keywords:
   - tanstack cms
   - api reference
   - "@tanstack/cms-core"
   - defineCms
-  - BlockView
-  - useCmsAuth
+  - CmsConfig
+  - schemaFor
+  - cmsHead
+  - CmsError
+  - sqliteStorage
+  - localMedia
 ---
 
-Client-safe exports from `@tanstack/cms-core`. All functions, components, and types in this entry point can be imported in both browser and server bundles.
+`@tanstack/cms-core` is the framework-agnostic engine. It has four entry points:
+
+| Entry point | Environment | Contents |
+| --- | --- | --- |
+| `@tanstack/cms-core` | client and server | Config, schema and fields, theme, SEO head helpers, roles and permissions, errors (this page). |
+| `@tanstack/cms-core/server` | server only | Store, workflow, media, SEO files, webhooks, transfer, auth guards. See [`@tanstack/cms-core/server`](./cms-core-server). |
+| `@tanstack/cms-core/storage` | config-safe | `StorageAdapter` contract, `sqliteStorage()`, and the SQL adapter kit ([below](#tanstackcms-corestorage)). |
+| `@tanstack/cms-core/media` | config-safe | `MediaAdapter` contract and `localMedia()` ([below](#tanstackcms-coremedia)). |
+
+`/storage/conformance` and `/media/conformance` export test suites for custom adapters (see [Adapters](./adapters#writing-a-custom-adapter)). React components live in [`@tanstack/cms-ui-react`](./cms-ui-react).
 
 ---
 
@@ -20,23 +33,245 @@ Client-safe exports from `@tanstack/cms-core`. All functions, components, and ty
 
 ### `defineCms(config)`
 
-Registers the application's CMS configuration and returns the configuration object with its literal TypeScript types preserved (`const TConfig extends CmsConfig`).
-
 ```ts
-export function defineCms<const TConfig extends CmsConfig>(
-  config: TConfig,
-): TConfig
+function defineCms<const TConfig extends CmsConfig>(config: TConfig): TConfig
 ```
 
-```ts
+Registers the app's CMS config and returns it with literal types preserved. Call it once, in a module the router imports (by convention `src/cms.config.ts`), so the config is registered on both the server and the client before any loader runs.
+
+```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
+import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { localMedia } from '@tanstack/cms-core/media'
 
 export const cms = defineCms({
-  theme: { name: 'Acme Docs' },
-  collections: { /* ... */ },
-  blockTypes: [ /* ... */ ],
+  collections: {
+    post: {
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      path: (_doc, id) => `/post/${id}`,
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'body', label: 'Body', type: 'markdown' },
+      ],
+    },
+  },
+  blockTypes: [],
+  dataDir: '.data',
+  theme: { name: 'Acme', variant: 'blog' },
+  roles: { reviewer: ['content.read', 'review.decide'] },
+  storage: sqliteStorage({ path: '.data/cms.db' }),
+  media: localMedia({ dir: '.data/uploads' }),
+  uploads: { maxBytes: 5 * 1024 * 1024, allowSvg: false },
+  security: {
+    allowedOrigins: ['https://admin.example.com'],
+    rateLimits: { ai: { limit: 10, windowMs: 60_000 }, mcp: false },
+  },
+  seo: { siteUrl: 'https://example.com', robots: { disallow: ['/drafts'] } },
+  webhooks: [
+    {
+      url: 'https://api.example.com/hooks/cms',
+      events: ['publish', 'unpublish', 'delete'],
+      collections: ['post'],
+      secret: () => process.env.CMS_WEBHOOK_SECRET,
+    },
+  ],
+  admin: { basePath: '/admin', locale: 'de', messages: { 'nav.content': 'Inhalte' } },
 })
+```
 
+`cms.config.ts` is bundled for the browser too. Read secrets lazily inside functions (AI adapter factories, webhook `url`/`secret` functions), never at module top level.
+
+### `getCmsConfig()`
+
+```ts
+function getCmsConfig(): CmsConfig
+```
+
+Returns the registered config. Throws if `defineCms()` has not run.
+
+### `adminBasePath()` and `adminPath(path)`
+
+```ts
+function adminBasePath(): string
+function adminPath<TPath extends string>(path: TPath): `${RegisteredAdminBasePath}${TPath}`
+```
+
+`adminBasePath()` returns the normalized `admin.basePath` (`''` or `/segment` without a trailing slash). `adminPath('/content')` prefixes an admin route path with it; with a registered config the result is typed as a literal, so it works with typed router links.
+
+```ts validate=type
+import { adminPath } from '@tanstack/cms-core'
+
+const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id' with basePath '/admin'
+```
+
+### `CmsConfig`
+
+| Option | Type | Description |
+| --- | --- | --- |
+| `collections` | `Record<string, Collection>` | Content collections, keyed by name. |
+| `blockTypes` | `Array<BlockType>` | Block palette for `blocks` fields. |
+| `dataDir?` | `string` | Directory for the default SQLite file and uploads. Default `$CMS_DATA_DIR`, then `<cwd>/.data`. |
+| `seed?` | `SeedStore` | Initial documents, written when the store is empty (or by `tanstack-cms seed`). |
+| `theme?` | `CmsTheme` | Public-site branding, tokens, and layout variant. |
+| `auth?` | `CmsAuthConfig` | Authentication provider. |
+| `roles?` | `Record<string, ReadonlyArray<Permission>>` | Custom roles, or overrides of the built-in ones. |
+| `dev?` | `boolean` | Treat every request as a local admin when no `auth` is configured. Default: true outside production (`NODE_ENV !== 'production'`). In production without `auth`, admin access is disabled unless this is `true`. |
+| `ai?` | `CmsAiConfig` | AI adapters. Without them AI features are hidden. |
+| `mcp?` | `CmsMcpConfig` | `/api/mcp` access settings. |
+| `storage?` | `StorageAdapter` | Persistence backend. Default `sqliteStorage()` at `<dataDir>/cms.db`. |
+| `media?` | `MediaAdapter` | Media byte store. Default `localMedia()` at `<dataDir>/uploads`. |
+| `uploads?` | `CmsUploadsConfig` | Upload size limit and SVG policy. |
+| `security?` | `CmsSecurityConfig` | CSRF origins, rate limits, JSON body limit. |
+| `seo?` | `CmsSeoConfig` | Sitemap, robots.txt, redirects. |
+| `webhooks?` | `Array<CmsWebhook>` | Outgoing lifecycle webhooks. |
+| `admin?` | `CmsAdminConfig` | Admin base path, locale, and strings. |
+
+When no `storage` is configured and `<dataDir>/cms.json` exists from an older install, it is imported once on first run.
+
+### `CmsTheme` and `CmsVariant`
+
+```ts
+type CmsVariant = 'default' | 'docs' | 'blog'
+
+interface CmsTheme {
+  name?: string // default 'TanStack CMS'
+  tagline?: string
+  variant?: CmsVariant // default 'default'
+  footer?: string
+  tokens?: Record<string, string> // keys without the `--cms-` prefix
+  fontLinks?: Array<string>
+}
+```
+
+See [Theming & Layout Variants](../schema/theming-and-variants).
+
+### `CmsAiConfig`
+
+```ts
+interface CmsAiConfig {
+  textAdapter?: () => unknown // a @tanstack/ai text adapter, sync or async; null = not configured
+  imageAdapter?: () => unknown // a @tanstack/ai image adapter that accepts an input image for edits
+}
+```
+
+There is no built-in provider: API keys in the environment do nothing on their own. Factories run on the server only, so load the provider SDK inside them:
+
+```ts
+defineCms({
+  // …
+  ai: {
+    textAdapter: async () => {
+      if (!process.env.ANTHROPIC_API_KEY) return null
+      const { anthropicText } = await import('@tanstack/ai-anthropic')
+      return anthropicText('claude-sonnet-4-6')
+    },
+    imageAdapter: async () => {
+      if (!process.env.GEMINI_API_KEY) return null
+      const { geminiImage } = await import('@tanstack/ai-gemini')
+      return geminiImage('gemini-2.5-flash-image')
+    },
+  },
+})
+```
+
+Without an adapter, AI controls are hidden (`session.ai.text` / `session.ai.image` are false) and the AI operations answer `NOT_CONFIGURED` (501).
+
+### `CmsMcpConfig`
+
+```ts
+interface CmsMcpConfig {
+  apiKey?: string // shared key for /api/mcp; acts as admin. Also read from CMS_MCP_API_KEY
+  requireAuth?: boolean // false opens /api/mcp to anyone (read + staged writes); not recommended
+}
+```
+
+The recommended way to authorize MCP clients is a per-client API key (see [`createApiKey`](./cms-core-server#auth-guards-and-api-keys)). See [HTTP MCP Server](../mcp/http-mcp-server).
+
+### `CmsUploadsConfig`
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `maxBytes?` | 10 MiB | Largest accepted upload. |
+| `allowSvg?` | `true` | Accept SVG uploads. SVGs are sanitized (scripts, event handlers, and external references removed) and served with a restrictive CSP. |
+
+### `CmsSecurityConfig`, `CmsRateLimit`, `RateLimitStore`
+
+```ts
+interface CmsRateLimit {
+  limit: number // requests per window
+  windowMs: number
+}
+
+interface RateLimitStore {
+  hit: (key: string, windowMs: number) => number | Promise<number> // returns the count in the window
+}
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `allowedOrigins?` | `[]` | Extra origins allowed to make cookie-authenticated writes. Same-origin is always allowed. |
+| `disableCsrfCheck?` | `false` | Turn off the origin check (not recommended). |
+| `rateLimits?` | ai 30/min, upload 60/min, mcp 300/min, auth 20/min | Per-client limits, keyed by API key, user, or IP. Set a bucket to `false` to disable it. `auth` counts failed API key attempts. |
+| `rateLimitStore?` | in-memory | Shared counter store (Redis, etc.). The default is per process, so use a shared store when running several instances. |
+| `maxJsonBytes?` | 4 MiB | Largest JSON request body the HTTP API accepts. |
+
+### `CmsSeoConfig`
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `siteUrl?` | request origin | Absolute origin for sitemap and robots URLs. |
+| `sitemap?` | `true` | Serve `/sitemap.xml`. |
+| `robots?` | — | A full `robots.txt` body, or `{ disallow: string[] }` added to the defaults. |
+| `redirectsCollection?` | `'redirect'` | Collection holding redirects (see `redirectsCollection()`). |
+
+### `CmsWebhook` and `CmsWebhookEvent`
+
+```ts
+type CmsWebhookEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+
+interface CmsWebhook {
+  url: string | (() => string | undefined)
+  events?: Array<CmsWebhookEvent> // default ['publish', 'unpublish', 'delete']
+  collections?: Array<string> // default: all
+  secret?: string | (() => string | undefined) // HMAC-SHA256 signing secret
+  headers?: Record<string, string>
+}
+```
+
+`publish` fires whenever a published version is committed (including edits to live content), `unpublish` when a live document is taken down, `delete` on deletion, and `change` on every commit. Deliveries are JSON `POST`s signed with `x-cms-signature`; see [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and `flushWebhooks()` in [`/server`](./cms-core-server#webhooks).
+
+### `CmsAdminConfig`
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `basePath?` | `''` | Admin URL prefix (e.g. `/admin`). Must match `cmsVirtualRoutes({ adminBasePath })`. |
+| `locale?` | `'en'` | BCP 47 locale for admin dates and numbers. |
+| `messages?` | — | Admin string overrides keyed by message id (see `defaultAdminMessages` in `@tanstack/cms-ui-react`). `{name}` placeholders are interpolated. |
+
+### `SeedStore`
+
+```ts
+interface SeedStore {
+  documents: Record<string, Record<string, Doc>> // collection → id → document
+}
+```
+
+### `Register` and registered types
+
+```ts
+interface Register {} // augment with { cms: typeof cms }
+
+type RegisteredCollections // your collections, or Record<string, Collection>
+type RegisteredCollectionName // their names (string when nothing is registered)
+type RegisteredDoc<C extends string> // InferDoc of collection C, or Doc
+type RegisteredAdminBasePath // admin.basePath literal, or ''
+```
+
+Augment `Register` once to type `RegisteredDoc`, `adminPath()`, and the `@tanstack/cms-client` collection helpers:
+
+```ts
 declare module '@tanstack/cms-core' {
   interface Register {
     cms: typeof cms
@@ -44,795 +279,300 @@ declare module '@tanstack/cms-core' {
 }
 ```
 
-#### Parameters
-
-- `config`: `TConfig extends CmsConfig` — The site theme, collections, block palette, data directory, seed data, AI adapters, MCP settings, and authentication provider.
-
-#### Returns
-
-`TConfig` — The registered configuration object with narrow literal types preserved for type inference (`InferDoc`, `InferBlock`, and module augmentation via `Register`).
-
 ---
 
-### `defineCollection(collection)` & `defineBlock(block)`
-
-Type-preserving identity helpers for defining individual collections and blocks with literal field and option types (without needing `as const satisfies Collection` or `as const satisfies BlockType`).
-
-```ts
-export function defineCollection<const TCollection extends Collection>(
-  collection: TCollection,
-): TCollection
-
-export function defineBlock<const TBlock extends BlockType>(
-  block: TBlock,
-): TBlock
-```
-
-```ts
-import { defineBlock, defineCollection } from '@tanstack/cms-core'
-
-const heroBlock = defineBlock({
-  type: 'hero',
-  label: 'Hero',
-  fields: [{ name: 'heading', label: 'Heading', type: 'text' }],
-})
-
-const postCollection = defineCollection({
-  name: 'post',
-  label: 'Blog posts',
-  titleField: 'title',
-  fields: [{ name: 'title', label: 'Title', type: 'text' }],
-})
-```
-
----
-
-### `getCmsConfig()`
-
-Returns the currently registered `CmsConfig`. Throws an error if `defineCms()` has not been called yet.
-
-```ts
-import { getCmsConfig } from '@tanstack/cms-core'
-
-const config = getCmsConfig()
-console.log(config.theme?.name)
-```
-
-#### Returns
-
-`CmsConfig`
-
----
-
-## Theme & SEO Utilities
+## Theme
 
 ### `getTheme()`
 
-Resolves the active theme from `getCmsConfig().theme`, merging custom token overrides on top of `DEFAULT_TOKENS`.
-
 ```ts
-import { getTheme } from '@tanstack/cms-core'
+function getTheme(): ResolvedTheme
 
-const theme = getTheme()
-// { name: 'Acme Docs', variant: 'docs', tokens: { ... }, fontLinks: [] }
+interface ResolvedTheme {
+  name: string
+  tagline: string
+  variant: CmsVariant
+  footer: string
+  tokens: Record<string, string>
+  fontLinks: Array<string>
+}
 ```
 
-#### Returns
-
-`ResolvedTheme`
-
----
+The registered theme with defaults applied and `tokens` merged over `DEFAULT_TOKENS`.
 
 ### `themeCss(theme?)`
 
-Generates a CSS `:root` declaration string mapping every token in `getTheme().tokens` to `--cms-<key>: <value>;`.
-
 ```ts
-import { themeCss } from '@tanstack/cms-core'
-
-const cssText = themeCss()
+function themeCss(theme?: ResolvedTheme | CmsTheme): string
 ```
 
-#### Parameters
-
-- `theme?`: `ResolvedTheme | CmsTheme` — Optional resolved theme or partial theme override (defaults to `getTheme()`).
-
-#### Returns
-
-`string` — Complete CSS stylesheet text ready to inject into a `<style>` tag.
-
----
+The tokens as a `:root{--cms-<key>:<value>;…}` rule for a `<style>` tag. Pass a theme to merge its tokens over the registered ones.
 
 ### `DEFAULT_TOKENS`
 
-Default CSS custom property map (`Record<string, string>`) used as the baseline before merging `theme.tokens`.
+```ts
+const DEFAULT_TOKENS: Record<string, string>
+```
+
+Default value of every built-in token. The full table is in [Theming](../schema/theming-and-variants#design-tokens).
 
 ---
+
+## SEO
 
 ### `cmsHead(doc, options?)`
 
-Builds `meta` and `links` arrays for a TanStack Router route `head()` method from a CMS document (`Doc` or `InferDoc<T>`). Automatically derives `<title>`, `<meta name="description">`, OpenGraph (`og:*`), Twitter Card (`twitter:*`), canonical `<link rel="canonical">`, and `noindex, nofollow` draft protection (`published === false`).
-
 ```ts
+function cmsHead<TDoc extends object = Doc>(
+  doc: TDoc | null | undefined,
+  options?: CmsHeadOptions,
+): CmsHeadResult
+
+interface CmsHeadOptions {
+  collection?: string | Collection // resolves titleField and imageField
+  siteName?: string // default getTheme().name
+  title?: string
+  description?: string
+  image?: string
+  canonicalUrl?: string // <link rel="canonical"> and og:url
+  type?: 'website' | 'article' // default 'article' for 'post', else 'website'
+  noIndexDrafts?: boolean // default true: unpublished docs get noindex, nofollow
+  jsonLd?: boolean | Record<string, unknown> // true derives one with cmsJsonLd
+}
+
+interface CmsHeadResult {
+  meta: Array<Record<string, string>>
+  links: Array<Record<string, string>>
+  scripts: Array<{ type: string; children: string }>
+}
+```
+
+Builds `<title>`, description, OpenGraph, Twitter, canonical, robots, and JSON-LD tags for a route's `head()`. The document's `seo` group overrides the title, description, image, and canonical URL; `seo.noindex` adds `noindex, nofollow`. Root-relative images are made absolute against `canonicalUrl`.
+
+```ts validate=type
 import { cmsHead } from '@tanstack/cms-core'
 
-export const Route = createFileRoute('/p/$id')({
-  loader: ({ params }) => getDoc({ data: { collection: 'page', id: params.id } }),
-  head: ({ loaderData }) => cmsHead(loaderData, { collection: 'page' }),
+const { meta, links, scripts } = cmsHead(
+  { title: 'Pricing', description: 'Plans for every team', published: true },
+  { canonicalUrl: 'https://example.com/pricing', jsonLd: true },
+)
+```
+
+### `cmsJsonLd(doc, options?)`
+
+```ts
+function cmsJsonLd<TDoc extends object = Doc>(
+  doc: TDoc | null | undefined,
+  options?: CmsJsonLdOptions,
+): Record<string, unknown>
+
+interface CmsJsonLdOptions {
+  collection?: string | Collection
+  url?: string // absolute page URL
+  siteName?: string // adds a publisher for article types
+  type?: string // default 'BlogPosting' for 'post', else 'WebPage'
+}
+```
+
+schema.org data for a document: `headline` (article types) or `name`, `description`, `image`, `url`, `datePublished` (from `publishedDate`, `publishAt`, or `date`), `dateModified` (`_updatedAt`), and `author`.
+
+### `seoField()`
+
+```ts
+function seoField(): Field
+```
+
+A `group` field named `seo`: `title` (max 70), `description` (max 160), `image`, `canonical` (`url`), and `noindex` (`boolean`).
+
+### `seoOverrides(doc)`
+
+```ts
+function seoOverrides(doc: object | null | undefined): SeoOverrides
+
+interface SeoOverrides {
+  title?: string
+  description?: string
+  image?: string
+  canonical?: string
+  noindex?: boolean
+}
+```
+
+The trimmed, non-empty values of a document's `seo` group (`{}` when it has none).
+
+### `redirectsCollection(name?)`
+
+```ts
+function redirectsCollection(name?: string): Collection // default 'redirect'
+```
+
+A collection with `from` (path starting with `/`, unique, indexed), `to` (path or URL), and `permanent` (default `true` → 301; `false` → 302).
+
+---
+
+## Schema and fields
+
+The full guide is [Collections & Fields](../schema/collections-and-fields).
+
+### `defineCollection(collection)` and `defineBlock(block)`
+
+```ts
+function defineCollection<const TCollection extends Collection>(collection: TCollection): TCollection
+function defineBlock<const TBlock extends BlockType>(block: TBlock): TBlock
+```
+
+Identity helpers that keep literal types for `InferDoc` / `InferBlock`.
+
+### `collections()`, `blockTypes()`, `blockTypeMap()`
+
+```ts
+function collections(): Record<string, Collection>
+function blockTypes(): Array<BlockType>
+function blockTypeMap(): Record<string, BlockType>
+```
+
+Read the registered collections and block palette.
+
+### `schemaFor(collection)` and `scalarSchemaFor(collection)`
+
+```ts
+function schemaFor(collection: Collection): z.ZodObject<…>
+function scalarSchemaFor(collection: Collection): z.ZodObject<…>
+```
+
+`schemaFor` is the Zod schema for a full document (fields plus system metadata) and is what the store validates with. `scalarSchemaFor` leaves out `blocks` fields, for AI structured output.
+
+```ts validate=type
+import { defineCollection, emptyDoc, schemaFor } from '@tanstack/cms-core'
+
+const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text', required: true },
+    { name: 'tags', label: 'Tags', type: 'multiselect', options: ['news', 'guides'] },
+  ],
+})
+
+const result = schemaFor(post).safeParse({ ...emptyDoc(post), title: 'Hello', tags: ['news'] })
+if (!result.success) console.log(result.error.issues)
+```
+
+### `blocksSchema()`, `aiBlocksSchema()`, `normalizeBlocks(raw)`
+
+```ts
+function blocksSchema(): z.ZodArray<…>
+function aiBlocksSchema(): z.ZodArray<…>
+function normalizeBlocks(raw: Array<Record<string, unknown>>): Array<Block>
+```
+
+`blocksSchema` is the strict discriminated-union schema for a `blocks` array. `aiBlocksSchema` is a union-free variant for LLM structured output, and `normalizeBlocks` turns its output back into typed blocks. See [Blocks & Rendering](../schema/blocks-and-rendering#validating-blocks-blocksschema-and-aiblocksschema).
+
+### Defaults and derived values
+
+```ts
+function emptyDoc(collection: Collection): Doc
+function emptyBlock(type: string): Block
+function emptyArrayItem(field: Field): Doc
+function fillDerivedFields<T extends Record<string, unknown>>(collection: Collection, doc: T): T & Record<string, unknown>
+function slugify(input: string): string
+```
+
+`emptyDoc`, `emptyBlock`, and `emptyArrayItem` return new values with every field at its default. `fillDerivedFields` fills empty `slug` fields from their `from` field (default: `titleField`). `slugify` makes lowercase kebab-case, at most 96 characters.
+
+### Field lookups
+
+```ts
+function getBlocksField(collection: Collection): string | undefined // blocksField, else first `blocks` field
+function getImageField(collection: Collection): string | undefined // imageField, else first `image` field
+function getSlugField(collection: Collection): string | undefined // slugField, else a field named `slug`
+function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<NormalizedFieldOption>
+```
+
+### Schema types
+
+| Type | Description |
+| --- | --- |
+| `FieldType` | The 20 field type names (`'text'`, `'textarea'`, `'markdown'`, `'richtext'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'`, `'date'`, `'datetime'`, `'json'`, `'slug'`, `'email'`, `'url'`, `'color'`, `'group'`, `'array'`). |
+| `Field` | A field descriptor. See [Field properties](../schema/collections-and-fields#field-properties). |
+| `FieldOption` / `NormalizedFieldOption` | `string \| { value, label }` / `{ value, label }`. |
+| `FieldValidator` | `StandardSchemaV1Like \| FieldValidatorFn`. |
+| `FieldValidatorFn` | `(value, { doc, id, collection }) => string \| true \| null \| undefined \| void` (or a Promise of it). A non-empty string is an error. |
+| `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |
+| `Collection` | A collection definition. See [Collection options](../schema/collections-and-fields#collection-options). |
+| `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
+| `CollectionHooks` | `beforeValidate`, `beforeChange`, `afterChange`, `afterRead`, `beforeDelete`, `afterDelete`. See [Hooks](../schema/collections-and-fields#hooks). |
+| `BlockType` | `{ type, label, fields, component? }`. |
+| `Block` | `{ _type: string } & { [key: string]: JsonValue }`. |
+| `Doc` | `{ [key: string]: JsonValue }`. |
+| `JsonValue` | Any JSON value. |
+| `SystemMetadata` | `published`, `slug`, `publishAt`, `unpublishAt`, `locale`, `translationOf`, `translations`, `_revision`, `_updatedAt`. |
+| `InferFieldValue<F>` | The value type of one field. |
+| `InferDoc<C>` | Document type of a collection (fields plus `SystemMetadata`). |
+| `InferBlock<B>` | Block type, with `_type` as a literal. |
+
+---
+
+## Operation registry
+
+### `opSchemas` and `OpSchema`
+
+```ts
+interface OpSchema {
+  name: string
+  description: string
+  inputSchema: z.ZodTypeAny
+  kind: 'read' | 'write' // write ops stage changes in the review queue
+}
+
+const opSchemas: Array<OpSchema>
+```
+
+The agent tool set, shared by the content agent, the HTTP MCP server, and WebMCP: `list_collections`, `list_documents`, `read_document`, `search_documents`, `list_revisions`, `list_translations` (read), and `create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document` (write, always staged for review). The server runs them with `runOp()` from `@tanstack/cms-core/server`. See [Shared Operation Registry](../mcp/operations-registry).
+
+These agent tools are separate from the HTTP API operations (`saveDoc`, `getPublicDocument`, …) in [`@tanstack/cms-api`](./cms-api).
+
+---
+
+## Authentication contract
+
+### `CmsAuthConfig`
+
+```ts
+interface CmsAuthConfig {
+  getUser: (ctx: { request: Request }) =>
+    | CmsSessionInput
+    | CmsUser
+    | null
+    | Promise<CmsSessionInput | CmsUser | null>
+  defaultRole?: string // role for signed-in users whose role isn't a CMS role; default: none
+  HeaderControl?: ComponentType<{ session: CmsSession }> // rendered in the site and admin headers
+}
+```
+
+`getUser` resolves the current user from the request with any auth library. Return `null` for anonymous visitors. A user's `role` must be a built-in or custom CMS role (or `isAdmin: true`); otherwise `defaultRole` applies, and without it the user has no CMS access. See [Authentication & Authorization](../architecture/authentication).
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import type { CmsUser } from '@tanstack/cms-core'
+
+async function lookupUser(request: Request): Promise<CmsUser | null> {
+  const id = request.headers.get('x-user-id')
+  return id ? { id, name: 'Jane', role: 'editor' } : null
+}
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  auth: {
+    getUser: ({ request }) => lookupUser(request),
+    defaultRole: 'viewer',
+  },
 })
 ```
 
-#### Parameters
-
-- `doc`: `TDoc | null | undefined` — Document object (`Doc` or `InferDoc<TCollection>`).
-- `options?`: `CmsHeadOptions`
-  - `collection?: string | Collection` — Collection name or definition used to resolve `titleField` and `imageField`.
-  - `siteName?: string` — Override the site name appended to `<title>` (defaults to `getTheme().name`).
-  - `title?: string` — Explicit page title override.
-  - `description?: string` — Explicit meta description override.
-  - `image?: string` — Explicit social/OpenGraph image URL override.
-  - `canonicalUrl?: string` — Canonical URL for `<link rel="canonical">` and `og:url`.
-  - `type?: 'website' | 'article'` — OpenGraph type (defaults to `'article'` for `'post'`, otherwise `'website'`).
-  - `noIndexDrafts?: boolean` — When `true` (default), unpublished drafts emit `<meta name="robots" content="noindex, nofollow">`.
-
-#### Returns
-
-`CmsHeadResult` (`{ meta: Array<Record<string, string>>; links: Array<Record<string, string>> }`)
-
----
-
-## Schema & Validation Helpers
-
-### `collections()`
-
-Returns the map of collections registered in `defineCms()`.
-
-```ts
-import { collections } from '@tanstack/cms-core'
-
-const allCollections = collections()
-```
-
-#### Returns
-
-`Record<string, Collection>`
-
----
-
-### `blockTypes()`
-
-Returns the array of block definitions registered in `defineCms()`.
-
-```ts
-import { blockTypes } from '@tanstack/cms-core'
-
-for (const block of blockTypes()) {
-  console.log(block.type, block.label)
-}
-```
-
-#### Returns
-
-`Array<BlockType>`
-
----
-
-### `blockTypeMap()`
-
-Returns a dictionary mapping `block.type` keys to their `BlockType` definitions.
-
-```ts
-import { blockTypeMap } from '@tanstack/cms-core'
-
-const heroSpec = blockTypeMap()['hero']
-```
-
-#### Returns
-
-`Record<string, BlockType>`
-
----
-
-### `getBlocksField(collection)`
-
-Returns the block-array field name for a collection, if one exists. Checks `collection.blocksField` first, falling back to the first field with `type: 'blocks'`.
-
-```ts
-import { collections, getBlocksField } from '@tanstack/cms-core'
-
-const blocksFieldName = getBlocksField(collections().page) // e.g. 'blocks'
-```
-
-#### Parameters
-
-- `collection`: `Collection`
-
-#### Returns
-
-`string | undefined`
-
----
-
-### `getImageField(collection)`
-
-Returns the primary image field name for a collection, if one exists. Checks `collection.imageField` first, falling back to the first field with `type: 'image'`.
-
-```ts
-import { collections, getImageField } from '@tanstack/cms-core'
-
-const imageFieldName = getImageField(collections().post) // e.g. 'hero'
-```
-
-#### Parameters
-
-- `collection`: `Collection`
-
-#### Returns
-
-`string | undefined`
-
----
-
-### `getSlugField(collection)`
-
-Returns the slug field name for a collection, if one exists. Checks `collection.slugField` first, falling back to a field named `'slug'`.
-
-```ts
-import { collections, getSlugField } from '@tanstack/cms-core'
-
-const slugFieldName = getSlugField(collections().page) // e.g. 'slug'
-```
-
-#### Parameters
-
-- `collection`: `Collection`
-
-#### Returns
-
-`string | undefined`
-
----
-
-### `normalizeFieldOptions(options?)`
-
-Normalizes a `select` or `multiselect` field's `options` array (which may contain plain strings or `{ value, label }` objects) into a uniform `Array<NormalizedFieldOption>`.
-
-```ts
-import { normalizeFieldOptions } from '@tanstack/cms-core'
-
-const opts = normalizeFieldOptions(['draft', { value: 'pub', label: 'Published' }])
-// [{ value: 'draft', label: 'draft' }, { value: 'pub', label: 'Published' }]
-```
-
-#### Parameters
-
-- `options?`: `ReadonlyArray<FieldOption>`
-
-#### Returns
-
-`Array<NormalizedFieldOption>` (`Array<{ value: string; label: string }>`)
-
----
-
-### `schemaFor(collection)`
-
-Builds a full Zod `z.object(...)` validator for a `Collection`, including system metadata fields (`published`, `slug`, `publishAt`, `locale`, `translationOf`, `translations`, `_revision`, `_updatedAt`) and a validated `blocks` array when the collection includes a `'blocks'` field.
-
-```ts
-import { collections, schemaFor } from '@tanstack/cms-core'
-
-const postSchema = schemaFor(collections().post)
-const parsed = postSchema.parse(rawInput)
-```
-
-#### Parameters
-
-- `collection`: `Collection` — Collection definition to build a Zod schema for.
-
-#### Returns
-
-`z.ZodObject<any>`
-
----
-
-### `scalarSchemaFor(collection)`
-
-Builds a Zod `z.object(...)` validator for only the non-`blocks` scalar fields of a `Collection`. Used internally by structured-output LLM prompts (`proposeEdit`) that edit scalar metadata separately from blocks.
-
-#### Parameters
-
-- `collection`: `Collection`
-
-#### Returns
-
-`z.ZodObject<any>`
-
----
-
-### `blocksSchema()`
-
-Builds a discriminated-union array Zod schema (`z.array(z.discriminatedUnion('_type', ...))`) covering all registered block types in `defineCms()`.
-
-#### Returns
-
-`z.ZodTypeAny`
-
----
-
-### `aiBlocksSchema()`
-
-Builds a union-free flat object array Zod schema covering all registered block types, formatted for LLM structured-output compatibility (`chat({ outputSchema })`). Every block field across all block types is represented as an optional property alongside a `_type` enum, automatically merging `select`/`multiselect` options and building field-level unions when identically named fields have different types across blocks.
-
-#### Returns
-
-`z.ZodTypeAny`
-
----
-
-### `normalizeBlocks(raw)`
-
-Reshapes an array of flat LLM-generated block objects (from `aiBlocksSchema()`) into valid `Array<Block>` records matching your block specs, coercing field values and filling defaults.
-
-```ts
-import { normalizeBlocks } from '@tanstack/cms-core'
-
-const cleanBlocks = normalizeBlocks(rawAiOutput.blocks)
-```
-
-#### Parameters
-
-- `raw`: `Array<Record<string, unknown>>` — Unnormalized flat block objects.
-
-#### Returns
-
-`Array<Block>`
-
----
-
-### `emptyDoc(collection)`
-
-Creates a new `Doc` record populated with default values (`field.defaultValue` or the type default) for every field in `collection`.
-
-```ts
-import { collections, emptyDoc } from '@tanstack/cms-core'
-
-const draft = emptyDoc(collections().post)
-```
-
-#### Parameters
-
-- `collection`: `Collection`
-
-#### Returns
-
-`Doc`
-
----
-
-### `emptyBlock(type)`
-
-Creates a new `Block` record of the given `_type` populated with default values for each field in its `BlockType` spec.
-
-```ts
-import { emptyBlock } from '@tanstack/cms-core'
-
-const callout = emptyBlock('callout')
-```
-
-#### Parameters
-
-- `type`: `string` — Registered block type key.
-
-#### Returns
-
-`Block`
-
----
-
-## Operations Metadata
-
-### `opSchemas`
-
-Read-only array of operation metadata (`Array<OpSchema>`) describing all 12 CMS operations:
-
-1. `list_collections` — List the content collections and the fields each one has.
-2. `list_documents` — List documents, optionally filtered by `collection` and/or `locale`.
-3. `read_document` — Read the full contents of one document by `collection` and `id`.
-4. `create_document` — Propose creating a new document (staged for human approval in the review queue).
-5. `update_document` — Propose updating an existing document (staged for human approval in the review queue).
-6. `delete_document` — Propose deleting an existing document (staged for human approval in the review queue).
-7. `unpublish_document` — Propose unpublishing a published document back to draft status (staged for human approval).
-8. `search_documents` — Search and filter documents across one or all collections by text `query`, `locale`, `publishedOnly`, `limit`, and `offset`.
-9. `list_revisions` — List the historical revision tree for a document, ordered newest revision first.
-10. `restore_revision` — Propose restoring a previous revision of a document by revision ID or number (staged for human approval).
-11. `schedule_document` — Propose scheduling a document to publish at an ISO 8601 `publishAt` timestamp, or clear an existing schedule (staged for human approval).
-12. `list_translations` — List all locale variants (canonical document and linked translations) for a document.
-
-Used to register `@tanstack/ai` tools for the Content Agent, HTTP MCP tools on `/api/mcp`, and `navigator.modelContext` WebMCP tools in the browser.
-
-```ts
-import { opSchemas } from '@tanstack/cms-core'
-
-for (const op of opSchemas) {
-  console.log(op.name, op.description)
-}
-```
-
----
-
-## UI Components
-
-### `<BlocksView />` & `<BlockView />`
-
-`<BlocksView />` renders an array of `Block` items (`Array<Block> | undefined | null`) in a vertical stack, and `<BlockView />` renders a single `Block` on public routes and inside the interactive on-page editor. Resolution order:
-
-1. **Custom `BlockType.component`** — If the block's registered `BlockType` in `defineCms()` defines a custom React `component`, `<BlockView />` renders `<CustomComponent block={block} onSelectField={onSelectField} />`.
-2. **8 Built-in Block Types** — Renders themed views for `'hero'`, `'richText'`, `'image'`, `'cta'`, `'callout'`, `'code'`, `'columns'`, and `'embed'`.
-3. **Schema-driven `GenericBlockView` Fallback** — Any other custom block type without a custom `component` automatically renders a themed `<section>` that inspects `blockType.fields` (rendering images via `MediaImg`, markdown/textarea fields via `ReactMarkdown`, booleans as `Yes`/`No`, and headings/text with click-to-edit support).
-
-```tsx
-import { BlockView, BlocksView } from '@tanstack/cms-core'
-
-<BlocksView blocks={blocks} className="space-y-6" />
-
-<BlockView
-  block={block}
-  onSelectField={(fieldName) => console.log('Clicked field:', fieldName)}
-/>
-```
-
-#### `<BlocksView />` Props (`BlocksViewProps`)
-
-- `blocks`: `Array<Block> | undefined | null` — Ordered block array to render.
-- `className?`: `string` — Container class name (defaults to `'space-y-6'`).
-- `onSelectBlockField?`: `(blockIndex: number, fieldName: string) => void` — Optional callback invoked when an admin clicks a field inside block `blockIndex`.
-- `emptyFallback?`: `ReactNode` — Optional fallback node rendered when `blocks` is empty.
-
-#### `<BlockView />` Props (`BlockViewProps`)
-
-- `block`: `Block` — The block data object to render (keyed on `block._type`).
-- `onSelectField?`: `(fieldName: string) => void` — Optional callback invoked when an authenticated admin clicks a specific field inside the block while holding `Ctrl` or `⌥ Option`.
-
----
-
-### `<SiteShell />`, `<AdminShell />` & `<DocsLayout />`
-
-Layout shell components exported from `@tanstack/cms-core` so custom routes in `src/routes/` can share the same header, navigation, theme tokens, and admin bar as built-in routes:
-
-- **`<SiteShell nav={nav} actions={actions}>`** — Public site layout shell with sticky header, `theme.name` / `theme.tagline`, navigation items (`Array<NavItem>`), `<AuthHeaderSlot />`, and admin shortcut links (`Content`, `Review`, `Agent`).
-- **`<AdminShell title={title} backTo={...} actions={...}>`** — Admin workspace shell used by `/content`, `/edit/$collection/$id`, `/agent`, and `/review`.
-- **`<DocsLayout pages={pages} activeId={activeId} header={...} footer={...}>`** — Three-column documentation layout (`SiteShell` + ordered left sidebar + center article + right `"On this page"` table of contents).
-
----
-
-### `<InteractivePageContent />`
-
-Renders a block-based document (`/p/$id` or custom collection pages) together with the on-page AI editing floating toolbar, block reordering/insertion/deletion controls, block-level AI popover, field-level AI popover, and inline AI image studio (when the current user has `isAdmin: true`).
-
-```tsx
-import { InteractivePageContent } from '@tanstack/cms-core'
-
-<InteractivePageContent id={pageId} doc={pageDoc} collection="page" />
-```
-
-#### Props
-
-- `id`: `string` — Document ID in the target collection.
-- `doc`: `Doc` — The loaded document object.
-- `collection?`: `string` — Collection name (defaults to `'page'`).
-
----
-
-### `<InteractivePostContent />`
-
-Renders a scalar/Markdown post document (`/post/$id`) with modifier-assisted (`Ctrl` or `⌥ Option` + click) field selection, inline Markdown editing, and an inline AI prompt bar when the current user has `isAdmin: true`.
-
-```tsx
-import { InteractivePostContent } from '@tanstack/cms-core'
-
-<InteractivePostContent id={postId} doc={postDoc} />
-```
-
-#### Props
-
-- `id`: `string` — Document ID in the `post` collection.
-- `doc`: `Doc` — The loaded post document.
-
----
-
-### `<MarkdownEditor />`
-
-Full-featured GitHub-Flavored Markdown editor with formatting toolbar, Write / Split / Preview modes, smart list continuation, and an inline `✨ Ask AI` writing assistant (`editFieldWithAi`).
-
-```tsx
-import { MarkdownEditor } from '@tanstack/cms-core'
-
-<MarkdownEditor
-  value={markdown}
-  onChange={setMarkdown}
-  defaultMode="split"
-  rows={10}
-/>
-```
-
-#### Props (`MarkdownEditorProps`)
-
-- `value`: `string` — Current Markdown string.
-- `onChange`: `(markdown: string) => void` — Called whenever the document changes.
-- `placeholder?`: `string` — Placeholder text when empty.
-- `rows?`: `number` — Minimum editor rows (default `10`).
-- `defaultMode?`: `'write' | 'split' | 'preview'` — Initial editing mode (default `'split'`).
-- `label?`: `string` — Field label passed to the inline AI assistant.
-- `fieldName?`: `string` — Field name passed to the inline AI assistant.
-- `contextTitle?`: `string` — Document title for AI context.
-- `enableAi?`: `boolean` — Whether to show the `✨ Ask AI` button (default `true`).
-- `initialShowAi?`: `boolean` — Open the AI instruction bar automatically on mount.
-- `onSave?`: `() => void` — Optional save callback rendered in the editor footer (used by inline editing).
-- `onCancel?`: `() => void` — Optional cancel callback rendered in the editor footer.
-- `saving?`: `boolean` — Whether an inline save is currently in flight.
-- `changed?`: `boolean` — Whether the current value differs from the committed value.
-- `autoFocus?`: `boolean` — Focus the textarea on mount.
-- `compact?`: `boolean` — Use compact toolbar padding.
-
----
-
-### `<MediaImg />`
-
-Renders an `<img>` element that automatically resolves `/api/media/<id>` URLs and handles empty image placeholders gracefully.
-
-```tsx
-import { MediaImg } from '@tanstack/cms-core'
-
-<MediaImg src={String(doc.hero ?? '')} alt={String(doc.title ?? '')} />
-```
-
----
-
-### `<WebMcpBadge />`
-
-Client component mounted in the root header that registers all 12 `opSchemas` on `navigator.modelContext` (if available in the user's browser) and displays a live status badge (`WebMCP active · 12 tools`).
-
----
-
-## Authentication
-
-### `<CmsAuthProvider />`
-
-React context provider that supplies the resolved `CmsSession` to the component tree.
-
-```tsx
-import { CmsAuthProvider } from '@tanstack/cms-core'
-
-<CmsAuthProvider initialSession={session}>
-  {children}
-</CmsAuthProvider>
-```
-
----
-
-### `useCmsAuth()`
-
-Hook returning the active `CmsSession` (`{ isAuthenticated, isAdmin, user }`) plus a `setSession` updater for client-side persona switching.
-
-```tsx
-import { useCmsAuth } from '@tanstack/cms-core'
-
-const { user, isAuthenticated, isAdmin, setSession } = useCmsAuth()
-```
-
-#### Returns
-
-`CmsSession & { setSession: (next: CmsSession) => void }`
-
----
-
-### `<AuthHeaderSlot />`
-
-Renders the configured `auth.HeaderControl` component (if present) in `SiteShell` or `AdminShell`.
-
----
-
-### `createMockAuth(options?)`
-
-Creates a cookie-backed mock `CmsAuthConfig` with an interactive modal `<dialog>` persona switcher (`Unauthenticated`, `Customer`, `Administrator`) in the header.
-
-```ts
-import { createMockAuth } from '@tanstack/cms-core'
-
-const auth = createMockAuth({ defaultRole: 'admin' })
-```
-
-#### Parameters
-
-- `options?`: `CreateMockAuthOptions`
-  - `defaultRole?`: `'unauthenticated' | 'customer' | 'admin'` (default `'admin'`)
-  - `cookieName?`: `string` (default `'cms_mock_role'`)
-  - `personas?`: `Array<MockPersona>` (defaults to `DEFAULT_MOCK_PERSONAS`)
-
-#### Returns
-
-`CmsAuthConfig`
-
----
-
-### `normalizeSession(input)`
-
-Normalizes a `CmsSession | CmsUser | null | undefined` into a full `CmsSession` (`{ isAuthenticated, isAdmin, user }`). Also exports `DEFAULT_UNCONFIGURED_SESSION` and `UNAUTHENTICATED_SESSION`.
-
----
-
-## Types
-
-### `CmsConfig`, `CmsAiConfig`, `CmsMcpConfig` & `Register`
-
-```ts
-interface CmsAiConfig {
-  /** Optional factory returning a `@tanstack/ai` text adapter (e.g. OpenAI, Anthropic, Gemini, Ollama). */
-  textAdapter?: () => unknown
-  /** Optional factory returning a `@tanstack/ai` image adapter. */
-  imageAdapter?: () => unknown
-}
-
-interface CmsMcpConfig {
-  /** Optional Bearer token / API key required on `/api/mcp` requests. */
-  apiKey?: string
-  /** If true, `/api/mcp` requires an authenticated admin session or valid Bearer token. */
-  requireAuth?: boolean
-}
-
-interface CmsConfig {
-  /** Content collections, keyed by name (e.g. `page`, `post`). */
-  collections: Record<string, Collection>
-  /** The block palette available to `blocks` fields. */
-  blockTypes: Array<BlockType>
-  /** Directory for the SQLite store (`cms.db`) + uploaded media (`uploads/`). Defaults to `.data`. */
-  dataDir?: string
-  /** Optional initial content, written on first run when no store exists. */
-  seed?: SeedStore
-  /** Optional public-site theme (branding + colors + layout family). */
-  theme?: CmsTheme
-  /** Optional pluggable authentication & authorization provider. */
-  auth?: CmsAuthConfig
-  /** Optional `@tanstack/ai` text and image adapter configuration. */
-  ai?: CmsAiConfig
-  /** Optional MCP server security configuration. */
-  mcp?: CmsMcpConfig
-}
-
-/** Module augmentation target for end-to-end CMS type registration. */
-interface Register {
-  // Users can augment: cms: typeof cms
-}
-```
-
-### `Collection` & `CollectionHooks`
-
-```ts
-interface CollectionHooks {
-  beforeChange?: (args: {
-    doc: Doc
-    id: string
-    operation: 'create' | 'update'
-    actor: string
-  }) => Doc | void
-  afterChange?: (args: {
-    doc: Doc
-    id: string
-    operation: 'create' | 'update'
-    actor: string
-  }) => void
-  afterRead?: (args: { doc: Doc; id: string }) => Doc | void
-  beforeDelete?: (args: { id: string; actor: string }) => void
-}
-
-interface Collection {
-  name: string
-  label: string
-  /** Field used as the row title in lists. */
-  titleField: string
-  /** Optional field name used for URL slugs (falls back to a field named `slug`). */
-  slugField?: string
-  /** Optional field name used for the block array body (falls back to the first `blocks` field). */
-  blocksField?: string
-  /** Optional field name used for the featured image (falls back to the first `image` field). */
-  imageField?: string
-  /** If true, this collection represents a single global document. */
-  isSingleton?: boolean
-  /** Optional lifecycle hooks triggered on document operations. */
-  hooks?: CollectionHooks
-  fields: Array<Field>
-}
-```
-
-### `Field`, `FieldType` & `FieldOption`
-
-```ts
-type FieldType =
-  | 'text'
-  | 'textarea'
-  | 'markdown'
-  | 'number'
-  | 'boolean'
-  | 'image'
-  | 'blocks'
-  | 'select'
-  | 'multiselect'
-  | 'relation'
-  | 'date'
-  | 'datetime'
-  | 'json'
-
-type FieldOption = string | { value: string; label: string }
-
-interface NormalizedFieldOption {
-  value: string
-  label: string
-}
-
-interface Field {
-  name: string
-  label: string
-  type: FieldType
-  /** Allowed options for `select` and `multiselect` fields. */
-  options?: ReadonlyArray<FieldOption>
-  /** Target collection name for `relation` fields. */
-  collection?: string
-  /** If true on a `relation` field, stores an array of target document IDs. */
-  many?: boolean
-  /** Whether the field is required. When explicitly `false`, scalar fields become optional with a default. */
-  required?: boolean
-  /** Explicit default value for new documents/blocks. */
-  defaultValue?: JsonValue
-  /** Optional description appended to the schema description for forms and AI tools. */
-  description?: string
-}
-```
-
-### `BlockType` & `Block`
-
-```ts
-type Block = { _type: string } & { [key: string]: JsonValue }
-
-interface BlockType {
-  type: string
-  label: string
-  fields: Array<Field>
-  /** Optional custom React block renderer component. */
-  component?: (props: {
-    block: Block
-    onSelectField?: (fieldName: string) => void
-  }) => unknown
-}
-```
-
-### `SystemMetadata`, `InferFieldValue`, `InferDoc` & `InferBlock`
-
-```ts
-interface SystemMetadata {
-  published?: boolean
-  slug?: string
-  publishAt?: string
-  locale?: string
-  translationOf?: string
-  translations?: Record<string, string>
-  _revision?: number
-  _updatedAt?: string
-}
-
-type InferFieldValue<TField extends Field> = /* maps FieldType to string | number | boolean | Array<string> | Array<Block> | JsonValue */
-
-type InferDoc<TCollection extends Collection> = {
-  [F in TCollection['fields'][number] as F['name']]: InferFieldValue<F>
-} & SystemMetadata
-
-type InferBlock<TBlock extends BlockType> = {
-  _type: TBlock['type']
-} & {
-  [F in TBlock['fields'][number] as F['name']]: InferFieldValue<F>
-}
-```
-
-### `CmsSession` & `CmsUser`
+### Session types
 
 ```ts
 interface CmsUser {
@@ -840,12 +580,371 @@ interface CmsUser {
   name?: string
   email?: string
   role?: string
-  isAdmin: boolean
+  isAdmin?: boolean
 }
 
 interface CmsSession {
   isAuthenticated: boolean
-  isAdmin: boolean
+  isAdmin: boolean // role === 'admin'
   user: CmsUser | null
+  role: string | null // null = no CMS access
+  permissions: Array<Permission>
+  scope?: CmsSessionScope
+  ai?: CmsAiCapabilities
 }
+
+interface CmsSessionScope {
+  collections?: Array<string> // API key collection scope
+  apiKeyId?: string
+}
+
+interface CmsAiCapabilities {
+  text: boolean
+  image: boolean
+}
+
+type CmsSessionInput = Omit<CmsSession, 'role' | 'permissions'> &
+  Partial<Pick<CmsSession, 'role' | 'permissions'>>
+
+interface ComponentType<P> {
+  (props: P): unknown // framework-neutral component type
+}
+```
+
+### `normalizeSession(input)`
+
+```ts
+function normalizeSession(input: CmsSessionInput | CmsSession | CmsUser | null | undefined): CmsSession
+```
+
+Turns what `getUser` returned into a `CmsSession`: derives the role (`isAdmin: true` implies `admin`), applies `defaultRole`, and resolves permissions.
+
+### `DEFAULT_UNCONFIGURED_SESSION` and `UNAUTHENTICATED_SESSION`
+
+```ts
+const DEFAULT_UNCONFIGURED_SESSION: CmsSession // local admin, used without `auth` in development
+const UNAUTHENTICATED_SESSION: CmsSession // anonymous, no permissions
+```
+
+---
+
+## Roles and permissions
+
+These are client-safe so UIs can hide what a user can't do; the server enforces the same rules.
+
+### `PERMISSIONS` and `Permission`
+
+```ts
+const PERMISSIONS: readonly [
+  'content.read', // admin reads, including drafts
+  'content.write', // create and edit (staged without content.publish)
+  'content.publish', // publish, unpublish, schedule, restore
+  'content.delete',
+  'review.decide', // approve or reject staged changes
+  'media.upload',
+  'media.delete',
+  'agent.use', // content agent, on-page AI, image AI, MCP
+  'settings.manage', // API keys and settings
+]
+type Permission = (typeof PERMISSIONS)[number]
+```
+
+### `ROLE_PERMISSIONS` and `BuiltInRole`
+
+```ts
+type BuiltInRole = 'viewer' | 'author' | 'editor' | 'admin'
+const ROLE_PERMISSIONS: Record<BuiltInRole, ReadonlyArray<Permission>>
+```
+
+| Role | Permissions |
+| --- | --- |
+| `viewer` | `content.read` |
+| `author` | `content.read`, `content.write`, `media.upload`, `agent.use` (saves go to review) |
+| `editor` | author + `content.publish`, `content.delete`, `review.decide`, `media.delete` |
+| `admin` | every permission |
+
+### `permissionsForRole(role, customRoles?)`
+
+```ts
+function permissionsForRole(
+  role: string | null | undefined,
+  customRoles?: Record<string, ReadonlyArray<Permission>>,
+): Array<Permission>
+```
+
+Permissions of a role, with `defineCms({ roles })` overrides taking precedence.
+
+### `hasPermission(session, permission)`
+
+```ts
+function hasPermission(session: Pick<CmsSession, 'permissions'> | null | undefined, permission: Permission): boolean
+```
+
+### `canAccessCollection(session, collection, action, doc?)`
+
+```ts
+function canAccessCollection(
+  session: CmsSession,
+  collection: { name: string; access?: CollectionAccess } | undefined,
+  action: CollectionAction,
+  doc?: Record<string, unknown> | null,
+): boolean
+```
+
+Checks the global permission for `action`, then the API key's collection scope, then the collection's `access` rule.
+
+```ts validate=type
+import { UNAUTHENTICATED_SESSION, canAccessCollection, hasPermission, normalizeSession } from '@tanstack/cms-core'
+
+const session = normalizeSession({ id: 'u1', role: 'author' })
+hasPermission(session, 'content.publish') // false
+canAccessCollection(session, { name: 'post' }, 'update') // true
+canAccessCollection(UNAUTHENTICATED_SESSION, { name: 'post' }, 'read') // false
+```
+
+### `checkRule(rule, session, doc?)`
+
+```ts
+function checkRule(rule: AccessRule | undefined, session: CmsSession, doc?: Record<string, unknown> | null): boolean | undefined
+```
+
+Evaluates one access rule; `undefined` when there is no rule.
+
+### Access types
+
+```ts
+type CollectionAction = 'read' | 'write' | 'create' | 'update' | 'publish' | 'delete'
+type AccessRule = ReadonlyArray<string> | ((ctx: AccessRuleContext) => boolean)
+interface AccessRuleContext {
+  session: CmsSession
+  doc?: Record<string, unknown> | null
+}
+type CollectionAccess = Partial<Record<CollectionAction, AccessRule>>
+interface FieldAccess {
+  read?: AccessRule
+  write?: AccessRule
+}
+```
+
+---
+
+## Errors
+
+### `CmsError`
+
+```ts
+class CmsError extends Error {
+  readonly code: CmsErrorCode
+  readonly status: number
+  readonly details?: unknown
+  constructor(message: string, code?: CmsErrorCode, details?: unknown) // code default 'BAD_REQUEST'
+  toJSON(): CmsErrorJson
+}
+
+interface CmsErrorJson {
+  error: { code: CmsErrorCode; message: string; details?: unknown }
+}
+```
+
+Every error the engine throws on purpose. Transports map it to the HTTP status and the `{ error: { code, message, details? } }` body. Throw it from hooks or your own server code to get the same treatment.
+
+### `CMS_ERROR_CODES`, `CmsErrorCode`, `statusForCode(code)`, `isCmsError(e)`
+
+```ts
+const CMS_ERROR_CODES: ReadonlyArray<CmsErrorCode>
+function statusForCode(code: CmsErrorCode): number
+function isCmsError(e: unknown): e is CmsError // also matches CmsErrors from another copy of the package
+```
+
+| Code | Status | Code | Status |
+| --- | --- | --- | --- |
+| `BAD_REQUEST` | 400 | `CONFLICT` | 409 |
+| `UNAUTHORIZED` | 401 | `PAYLOAD_TOO_LARGE` | 413 |
+| `FORBIDDEN` | 403 | `UNSUPPORTED_MEDIA_TYPE` | 415 |
+| `NOT_FOUND` | 404 | `VALIDATION_FAILED` | 422 |
+| `METHOD_NOT_ALLOWED` | 405 | `RATE_LIMITED` | 429 |
+| `INTERNAL` | 500 | `NOT_CONFIGURED` | 501 |
+
+```ts validate=type
+import { CmsError, isCmsError, statusForCode } from '@tanstack/cms-core'
+
+try {
+  throw new CmsError('Title is taken', 'CONFLICT', { field: 'title' })
+} catch (e) {
+  if (isCmsError(e)) console.log(e.status === statusForCode('CONFLICT'), e.toJSON())
+}
+```
+
+---
+
+## `@tanstack/cms-core/storage`
+
+The storage contract plus the built-in SQLite adapter. Safe to import in `cms.config.ts`: Node built-ins load lazily on first use, on the server only.
+
+### `sqliteStorage(options?)`
+
+```ts
+function sqliteStorage(options?: SqliteStorageOptions): StorageAdapter
+
+interface SqliteStorageOptions {
+  path?: string | (() => string) // default `<dataDir>/cms.db`; ':memory:' for tests
+}
+```
+
+The default storage, on Node's built-in `node:sqlite` (Node 22.13 or later). Migrations run automatically on open; documents get indexed columns and a trigram FTS5 search index.
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { sqliteStorage } from '@tanstack/cms-core/storage'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: sqliteStorage({ path: () => `${process.env.CMS_DATA_DIR ?? '.data'}/content.db` }),
+})
+```
+
+### SQL adapter kit
+
+For SQLite-family backends: implement a `SqlDriver` and wrap it with `createSqlStorage()` to get a complete `StorageAdapter` (this is how `@tanstack/cms-store-libsql` works).
+
+```ts
+function createSqlStorage(driver: SqlDriver): StorageAdapter
+function nodeSqliteDriver(path: string | (() => string)): SqlDriver
+function createMutex(): <T>(fn: () => Promise<T>) => Promise<T> // FIFO async lock
+
+type SqlValue = string | number | bigint | null | Uint8Array
+
+interface SqlExecutor {
+  all: <T = Record<string, unknown>>(sql: string, params?: Array<SqlValue>) => Promise<Array<T>>
+  get: <T = Record<string, unknown>>(sql: string, params?: Array<SqlValue>) => Promise<T | undefined>
+  run: (sql: string, params?: Array<SqlValue>) => Promise<void>
+  exec: (sql: string) => Promise<void> // one or more statements, no parameters
+}
+
+interface SqlDriver extends SqlExecutor {
+  readonly name: string
+  transaction: <T>(fn: (tx: SqlExecutor) => Promise<T>) => Promise<T> // must serialize transactions
+  close: () => Promise<void>
+}
+```
+
+### Migrations
+
+```ts
+const SQL_MIGRATIONS: Array<SqlMigration>
+const LATEST_SCHEMA_VERSION: number
+function runSqlMigrations(driver: SqlDriver, migrations?: Array<SqlMigration>): Promise<Array<number>> // versions applied
+function currentSchemaVersion(db: SqlExecutor): Promise<number>
+
+interface SqlMigration {
+  version: number
+  name: string
+  up: (db: SqlExecutor) => Promise<void>
+}
+```
+
+Versioned schema migrations for the SQL adapters. `createSqlStorage` runs them on `init()`; `tanstack-cms migrate` runs them explicitly.
+
+### `StorageAdapter`
+
+```ts
+interface StorageAdapter extends StorageOps {
+  readonly name: string
+  init: () => Promise<void> // create/upgrade the schema; idempotent
+  transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic and serialized
+  close: () => Promise<void>
+  ensureIndexes?: (fields: ReadonlyArray<string>) => Promise<void> // `index` / `unique` fields
+  schemaStatus?: () => Promise<{ current: number; latest: number }>
+  migrate?: () => Promise<Array<number>>
+  backup?: (path: string) => Promise<void> // consistent snapshot; else backups use a JSON export
+}
+```
+
+`StorageOps` covers documents (`getDocument`, `getDocuments`, `findDocumentsBySlug`, `queryDocuments`, `findDueScheduled`, `findDueUnpublish`, `putDocument`, `deleteDocument`), the review queue (`getPending`, `getPendingFor`, `listPending`, `listPendingCreates`, `putPending`, `deletePending`, `deletePendingFor`), revisions (`listRevisions`, `maxRevision`, `insertRevision`), audit (`listAudit`, `insertAudit`), media metadata (`getMedia`, `listMedia`, `putMedia`, `deleteMedia`, `findDocumentsContaining`), API keys (`getApiKeyByHash`, `listApiKeys`, `putApiKey`), and key/value metadata (`getMeta`, `setMeta`). Adapters only persist records; validation, hooks, the review gate, and access control stay in the engine.
+
+### Record and query types
+
+| Type | Description |
+| --- | --- |
+| `DocumentRecord` | `{ collection, id, doc, updatedAt }`. |
+| `DocumentIndex` | Columns the engine denormalizes on every write: `published`, `locale`, `slug`, `title`, `publishAt`, `unpublishAt`. |
+| `IndexedDocumentRecord` | `DocumentRecord & DocumentIndex`. |
+| `PendingRecord` | A staged change: `{ id, collection, docId, type, before, after, actor, instruction?, createdAt, source, baseRevision? }`. |
+| `PendingSource` | `'agent'` (an AI agent), `'draft'` (a draft of a published doc), or `'review'` (submitted by a user without publish rights). |
+| `WriteType` | `'create' \| 'update' \| 'delete'`. |
+| `RevisionRecord` | `{ id, collection, docId, revision, doc, actor, summary?, createdAt }`. |
+| `AuditRecord` | `{ id, collection, docId, type, actor, decision: 'approved' \| 'rejected', at }`. |
+| `MediaRecord` | `{ id, key, filename, ext, mime, sizeBytes, width?, height?, alt?, createdAt }`. |
+| `ApiKeyRecord` | `{ id, name, prefix, hash, role, collections?, createdAt, lastUsedAt?, revokedAt? }` (`hash` is SHA-256 of the key). |
+| `StorageQuery` | `{ collections, publishedOnly?, locale?, search?, where?: Array<WhereEq>, sort?, limit?, offset? }`. |
+| `StorageQueryResult` | `{ items: Array<IndexedDocumentRecord>, total }`. |
+| `WhereEq` | `{ field, value, scalar? }` — equality; array fields match when they contain `value`. |
+| `Page` | `{ limit?, offset? }`. |
+
+---
+
+## `@tanstack/cms-core/media`
+
+The media byte-store contract and the local-disk adapter. S3, R2, and MinIO are in [`@tanstack/cms-media-s3`](./adapters#tanstackcms-media-s3). Safe to import in `cms.config.ts`.
+
+### `localMedia(options?)`
+
+```ts
+function localMedia(options?: LocalMediaOptions): MediaAdapter
+
+interface LocalMediaOptions {
+  dir?: string | (() => string) // default `<dataDir>/uploads`
+}
+```
+
+The default media adapter: files on local disk.
+
+### `MediaAdapter`
+
+```ts
+interface MediaAdapter {
+  readonly name: string
+  put: (key: string, bytes: Uint8Array, options: { contentType: string }) => Promise<void>
+  get: (key: string) => Promise<MediaObject | null>
+  delete: (key: string) => Promise<void>
+  list?: () => AsyncIterable<MediaListEntry> // enumerate objects (backups, legacy import)
+  publicUrl?: (key: string) => string | null // CDN URL; /api/media/<id> then redirects there
+}
+
+interface MediaObject {
+  bytes: Uint8Array
+  contentType?: string
+}
+
+interface MediaListEntry {
+  key: string
+  size: number
+  lastModified?: Date
+}
+```
+
+A media adapter only stores bytes by key. Metadata (filename, MIME type, dimensions, alt text) lives in the storage adapter, and documents always store the portable `/api/media/<id>` URL, so switching adapters never rewrites content.
+
+### Helpers
+
+```ts
+function isSafeMediaKey(key: string): boolean // flat or `/`-nested safe segments, no `.` / `..`
+function sniffImage(bytes: Uint8Array, hintMime?: string): SniffResult | null // magic-byte image detection
+function imageDimensions(bytes: Uint8Array, ext: string): { width: number; height: number } | null
+const MIME_BY_EXT: Record<string, string>
+
+interface SniffResult {
+  ext: string
+  mime: string
+}
+```
+
+```ts validate=type
+import { MIME_BY_EXT, isSafeMediaKey, sniffImage } from '@tanstack/cms-core/media'
+
+const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+sniffImage(png) // { ext: 'png', mime: 'image/png' }
+isSafeMediaKey('../etc/passwd') // false
+MIME_BY_EXT.webp // 'image/webp'
 ```

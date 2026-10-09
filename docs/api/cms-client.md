@@ -1,0 +1,179 @@
+---
+title: "@tanstack/cms-client"
+id: api-cms-client
+order: 5
+description: "API reference for @tanstack/cms-client, the typed fetch client for the TanStack CMS HTTP API: createCmsClient, op, collection helpers, CmsApiError, API key auth, and document types through Register."
+keywords:
+  - tanstack cms
+  - api reference
+  - "@tanstack/cms-client"
+  - createCmsClient
+  - CmsApiError
+  - typed client
+  - api keys
+  - headless cms client
+---
+
+`@tanstack/cms-client` is a small, framework-agnostic client for the [HTTP API](./routes-and-endpoints#versioned-http-api) at `/api/cms/v1`. It has no runtime dependencies beyond `fetch`, so it works in browsers, other frameworks, mobile apps, edge functions, and scripts. Operation inputs and results are typed from the server's `ops` table; document types come from your registered config.
+
+TanStack Start apps using `@tanstack/cms-ui-react` don't need it: they call the [server functions](./cms-api#tanstackcms-apistart) in-process.
+
+```bash
+pnpm add @tanstack/cms-client
+# types only, for end-to-end inference
+pnpm add -D @tanstack/cms-api @tanstack/cms-core
+```
+
+---
+
+## `createCmsClient(options)`
+
+```ts
+function createCmsClient(options: CmsClientOptions): CmsClient
+
+interface CmsClientOptions {
+  baseUrl: string // origin of the API handler, plus any mount prefix; a trailing slash is ignored
+  fetch?: typeof fetch // default: global fetch
+  getAuthHeader?: () => string | undefined | Promise<string | undefined> // called per request
+}
+
+interface CmsClient {
+  op<N extends CmsOpName>(name: N, input: OpInput<N>): Promise<OpOutput<N>>
+  collection<C extends RegisteredCollectionName>(name: C): CmsCollectionClient<RegisteredDoc<C>>
+  fetch(path: string, init?: RequestInit): Promise<Response>
+}
+```
+
+```ts validate=type
+import { createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({
+  baseUrl: 'https://cms.example.com',
+  getAuthHeader: () => (process.env.CMS_API_KEY ? `Bearer ${process.env.CMS_API_KEY}` : undefined),
+})
+
+const { items, total } = await cms.collection('post').published({ limit: 10 })
+console.log(`${items.length} of ${total} posts`)
+```
+
+### `op(name, input)`
+
+Calls any operation by name: a `POST` with a JSON body to `<baseUrl>/api/cms/v1/ops/<name>`, resolving to the `result`. Input and output are typed per operation. The list of operations and their access levels is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
+
+```ts validate=type
+import { createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
+
+const found = await cms.op('getPublicDocument', { slugOrId: 'about', preferred: ['page'] })
+const redirect = await cms.op('resolveRedirect', { path: '/old-about' })
+console.log(found?.collection, redirect?.to)
+```
+
+### `collection(name)`
+
+Typed helpers for one collection, wrapping the document operations:
+
+| Method | Operation | Access | Returns |
+| --- | --- | --- | --- |
+| `published(options?)` | `listPublishedDocuments` | public | `{ items: [{ id, doc }], total }`. Options: `sort`, `limit`, `offset`. |
+| `list(options?)` | `listDocumentSummaries` | `content.read` | `{ items: DocSummary[], total }`. Options: `search`, `status`, `locale`, `sort`, `limit`, `offset`, `columns`. |
+| `get(id)` | `getDocument` | `content.read` | The latest version, including any staged change or draft, or `null`. |
+| `save(id, doc, options?)` | `saveDoc` | `content.write` | `{ ok, staged, draft?, pendingId?, doc }`. Options: `expectedRevision`, `publish`. |
+| `create(id, doc?)` | `createDoc` | `content.write` | As `save`. Fails with `CONFLICT` when the id exists. |
+| `delete(id, options?)` | `deleteDoc` | `content.delete` | `{ ok }`. Option: `force`. |
+| `discardDraft(id)` | `discardDraft` | `content.write` + publish rights | `{ ok }` |
+
+`get()` is an editing read and needs `content.read`. Anonymous readers use `published()`, or `op('getPublicDocument', { slugOrId })` for one document.
+
+Saving follows the [workflow rules](./cms-core-server#workflow-drafts-review-queue-revisions-scheduling): changes to a published document are a draft until saved with `publish: true`, and callers without publish rights have their changes staged for review (`staged: true`).
+
+```ts validate=type
+import { CmsApiError, createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({
+  baseUrl: 'https://cms.example.com',
+  getAuthHeader: () => `Bearer ${process.env.CMS_API_KEY}`,
+})
+const posts = cms.collection('post')
+
+try {
+  const result = await posts.save('hello-world', { title: 'Hello, world' }, { publish: true, expectedRevision: 3 })
+  console.log(result.staged ? 'Sent for review' : 'Published')
+} catch (e) {
+  if (e instanceof CmsApiError && e.code === 'CONFLICT') console.log('Someone else saved first')
+  else throw e
+}
+```
+
+### `fetch(path, init?)`
+
+A raw `fetch` against `baseUrl` with the auth header applied, for endpoints that aren't operations (media, the catalog, OpenAPI):
+
+```ts validate=type
+import { createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
+const openapi = await (await cms.fetch('/api/cms/v1/openapi.json')).json()
+```
+
+---
+
+## `CmsApiError`
+
+```ts
+class CmsApiError extends Error {
+  readonly name: 'CmsApiError'
+  readonly status: number // HTTP status
+  readonly code: CmsErrorCode // 'INTERNAL' when the body had no code
+  readonly details?: unknown // e.g. Zod issues for BAD_REQUEST
+}
+```
+
+Every non-2xx response throws a `CmsApiError` built from the [error envelope](./routes-and-endpoints#responses-and-errors).
+
+---
+
+## Authentication
+
+- **API keys**: admins create keys on the admin Settings page (or with the `createApiKey` operation). Return `Bearer tscms_…` from `getAuthHeader`. Keep keys on the server; don't ship them in browser bundles.
+- **Same-origin browser apps** with a cookie session need no header: the browser sends the cookie with same-origin requests. Pass a custom `fetch` to change credentials behavior, for example `fetch: (input, init) => fetch(input, { ...init, credentials: 'include' })` for a cross-origin API whose origin is listed in `security.allowedOrigins`.
+- **Anonymous** callers can run the public operations (`published()`, `getPublicDocument`, `resolveRedirect`, `getAuthSession`).
+
+`getAuthHeader` runs before every request, so it can return a rotating token.
+
+---
+
+## Document types
+
+`collection(name)` types documents from the `Register` augmentation of `@tanstack/cms-core`. Register the value returned by `defineCms()` once (the [`tanstack-cms init`](./cli) template does this):
+
+```ts
+import { defineCms } from '@tanstack/cms-core'
+
+export const cms = defineCms({
+  /* … */
+})
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
+```
+
+Then `cms.collection('post')` only accepts registered collection names, and `published()`, `get()`, and `save()` use the post's document type. Without a registration, any collection name is accepted and documents are untyped. A client in a separate project can import the config's type from a shared package, or use `RegisteredDoc<'post'>` from `@tanstack/cms-core` once the registration is visible.
+
+Non-JavaScript clients can generate bindings from the OpenAPI document at `GET /api/cms/v1/openapi.json`.
+
+---
+
+## Types
+
+| Export | Description |
+| --- | --- |
+| `CmsClient` | The client returned by `createCmsClient`. |
+| `CmsClientOptions` | Options for `createCmsClient`. |
+| `CmsCollectionClient<TDoc>` | The object returned by `collection()`. |
+| `CmsApiResponse<T>` | `{ result: T }`, the success envelope. |
+| `CMS_API_PATH` | `'/api/cms/v1'`. |

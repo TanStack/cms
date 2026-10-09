@@ -1,105 +1,339 @@
 /**
- * Server-side session resolution and authorization guards.
+ * Server-side session resolution and authorization.
  *
- * Framework-agnostic: calls the app's configured `auth.getUser({ request })`
- * (registered via `defineCms({ auth })`) with an explicitly passed Request,
- * and normalizes the result into a `CmsSession`
- * (`{ isAuthenticated, isAdmin, user }`). Transports (TanStack Start server
- * functions, the HTTP API handler) pass the incoming request in; when none
- * is available a dummy request is used (auth providers that need real
- * headers/cookies should always receive an explicit request).
+ * A request is authenticated, in order, by:
+ * 1. a CMS API key (`Authorization: Bearer tscms_…` or `x-cms-api-key`),
+ *    stored hashed and optionally scoped to collections;
+ * 2. the app's `defineCms({ auth })` provider;
+ * 3. with no provider: a local admin outside production (or with
+ *    `defineCms({ dev: true })`), otherwise nobody.
+ *
+ * Every transport resolves the session once and enforces the operation's
+ * declared permission. The session is also bound to the async context
+ * (`runWithSession`), so `runOp` (agents, MCP, WebMCP) enforces the same
+ * rules without threading it through every call.
+ *
+ * Server-only.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto'
 import { getCmsConfig } from '../config'
-import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from '../lib/auth'
+import { CmsError } from '../errors'
+import { rateLimit } from './security'
+import { canAccessCollection, hasPermission } from '../lib/access'
+import {
+  DEFAULT_UNCONFIGURED_SESSION,
+  UNAUTHENTICATED_SESSION,
+  normalizeSession,
+} from '../lib/auth'
+import { getStorage } from './storage'
+import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
+import type { ApiKeyRecord } from '../storage/types'
 
-function currentRequest(explicit?: Request): Request {
-  if (explicit) return explicit
-  return new Request('http://localhost/')
+export const API_KEY_PREFIX = 'tscms_'
+
+const sessionContext = new AsyncLocalStorage<CmsSession>()
+const sessionCache = new WeakMap<Request, Promise<CmsSession>>()
+let warnedInsecure = false
+
+/** Whether an app without `auth` runs as a local admin. */
+export function isDevAuth(): boolean {
+  const config = getCmsConfig()
+  if (config.dev !== undefined) return config.dev
+  return process.env.NODE_ENV !== 'production'
+}
+
+function unconfiguredSession(): CmsSession {
+  if (isDevAuth()) return DEFAULT_UNCONFIGURED_SESSION
+  if (!warnedInsecure) {
+    warnedInsecure = true
+    console.warn(
+      '[tanstack-cms] No `auth` configured in production: admin access is disabled. ' +
+        'Pass defineCms({ auth }) (or `dev: true` for a demo).',
+    )
+  }
+  return UNAUTHENTICATED_SESSION
+}
+
+function hashKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex')
+}
+
+function presentedApiKey(request: Request): string | null {
+  const header = request.headers.get('authorization') ?? ''
+  const bearer = header.startsWith('Bearer ') ? header.slice(7).trim() : ''
+  const key = bearer || request.headers.get('x-cms-api-key')?.trim() || ''
+  return key.startsWith(API_KEY_PREFIX) ? key : null
+}
+
+const LAST_USED_RESOLUTION_MS = 60_000
+
+async function sessionFromApiKey(
+  key: string,
+  request: Request,
+): Promise<CmsSession> {
+  const storage = await getStorage()
+  const record = await storage.getApiKeyByHash(hashKey(key))
+  if (!record || record.revokedAt) {
+    await rateLimit('auth', request)
+    return UNAUTHENTICATED_SESSION
+  }
+  const now = Date.now()
+  if (
+    !record.lastUsedAt ||
+    now - Date.parse(record.lastUsedAt) > LAST_USED_RESOLUTION_MS
+  ) {
+    await storage
+      .putApiKey({ ...record, lastUsedAt: new Date(now).toISOString() })
+      .catch(() => {})
+  }
+  return normalizeSession({
+    isAuthenticated: true,
+    isAdmin: false,
+    role: record.role,
+    user: { id: `apikey:${record.id}`, name: record.name, role: record.role },
+    scope: {
+      apiKeyId: record.id,
+      ...(record.collections ? { collections: record.collections } : {}),
+    },
+  })
+}
+
+async function computeSession(
+  request: Request | undefined,
+): Promise<CmsSession> {
+  if (request) {
+    const key = presentedApiKey(request)
+    if (key) return sessionFromApiKey(key, request)
+  }
+  const { auth } = getCmsConfig()
+  if (!auth) return unconfiguredSession()
+  const result = await auth.getUser({
+    request: request ?? new Request('http://localhost/'),
+  })
+  return normalizeSession(result)
 }
 
 /**
- * Resolve the current `CmsSession` for the active request.
- * If the app did not configure `auth` in `defineCms`, defaults to an
- * authenticated admin session so unconfigured examples work out of the box.
+ * Resolve the `CmsSession` for a request. Memoized per Request object; with
+ * no request, the session bound by `runWithSession` (if any) is used.
  */
-export async function resolveSession(request?: Request): Promise<CmsSession> {
-  const { auth } = getCmsConfig()
-  if (!auth) return DEFAULT_UNCONFIGURED_SESSION
-  const req = currentRequest(request)
-  const result = await auth.getUser({ request: req })
-  return normalizeSession(result)
+export function resolveSession(request?: Request): Promise<CmsSession> {
+  if (!request) {
+    const bound = sessionContext.getStore()
+    if (bound) return Promise.resolve(bound)
+    return computeSession(undefined)
+  }
+  let cached = sessionCache.get(request)
+  if (!cached) {
+    cached = computeSession(request)
+    sessionCache.set(request, cached)
+  }
+  return cached
+}
+
+/** Run `fn` with `session` bound for `runOp` and other context-aware checks. */
+export function runWithSession<T>(session: CmsSession, fn: () => T): T {
+  return sessionContext.run(session, fn)
+}
+
+/** The session bound by `runWithSession`, if any. */
+export function currentSession(): CmsSession | undefined {
+  return sessionContext.getStore()
+}
+
+function deny(session: CmsSession, what: string): never {
+  if (!session.isAuthenticated) {
+    throw new CmsError('Unauthorized: authentication required.', 'UNAUTHORIZED')
+  }
+  throw new CmsError(`Forbidden: ${what}.`, 'FORBIDDEN')
+}
+
+type SessionSource = Request | CmsSession | undefined
+
+async function sessionOf(source: SessionSource): Promise<CmsSession> {
+  if (source && !(source instanceof Request)) return source
+  return resolveSession(source)
+}
+
+/** Throw unless the session holds `permission`. */
+export async function requirePermission(
+  permission: Permission,
+  source?: SessionSource,
+): Promise<CmsSession> {
+  const session = await sessionOf(source)
+  if (!hasPermission(session, permission))
+    deny(session, `requires ${permission}`)
+  return session
+}
+
+/** Throw unless the session may perform `action` on `collection`. */
+export function assertCollectionAccess(
+  session: CmsSession,
+  collectionName: string,
+  action: CollectionAction,
+  doc?: Record<string, unknown> | null,
+): void {
+  const collection = getCmsConfig().collections[collectionName]
+  if (!canAccessCollection(session, collection, action, doc)) {
+    deny(session, `cannot ${action} ${collectionName}`)
+  }
 }
 
 /** Throw if the current request is not authenticated. */
 export async function requireAuthenticated(
-  request?: Request,
+  source?: SessionSource,
 ): Promise<CmsSession> {
-  const session = await resolveSession(request)
-  if (!session.isAuthenticated) {
-    throw new Error('Unauthorized: authentication required.')
-  }
+  const session = await sessionOf(source)
+  if (!session.isAuthenticated) deny(session, 'authentication required')
   return session
 }
 
 /** Throw if the current request is not an administrator. */
-export async function requireAdmin(request?: Request): Promise<CmsSession> {
-  const session = await resolveSession(request)
-  if (!session.isAdmin) {
-    throw new Error('Forbidden: administrator access required.')
-  }
+export async function requireAdmin(
+  source?: SessionSource,
+): Promise<CmsSession> {
+  const session = await sessionOf(source)
+  if (!session.isAdmin) deny(session, 'administrator access required')
   return session
 }
 
-/** Throw if the current request is not an admin, editor, or author. */
-export async function requireEditor(request?: Request): Promise<CmsSession> {
-  const session = await resolveSession(request)
-  const role = session.user?.role
-  if (!session.isAdmin && role !== 'editor' && role !== 'author') {
-    throw new Error('Forbidden: editor or administrator access required.')
+/** Throw unless the session can edit content (`content.write`). */
+export async function requireEditor(
+  source?: SessionSource,
+): Promise<CmsSession> {
+  return requirePermission('content.write', source)
+}
+
+// ---- API keys -----------------------------------------------------------
+
+export interface CreateApiKeyInput {
+  name: string
+  role: string
+  /** Limit the key to these collections. */
+  collections?: Array<string>
+}
+
+export type ApiKeySummary = Omit<ApiKeyRecord, 'hash'>
+
+function summarize({ hash: _hash, ...rest }: ApiKeyRecord): ApiKeySummary {
+  return rest
+}
+
+/** Create a key. The plaintext `key` is returned once and never stored. */
+export async function createApiKey(
+  input: CreateApiKeyInput,
+): Promise<{ key: string; record: ApiKeySummary }> {
+  const name = input.name.trim()
+  if (!name)
+    throw new CmsError('API key name is required.', 'VALIDATION_FAILED')
+  const probe = normalizeSession({
+    isAuthenticated: true,
+    isAdmin: false,
+    role: input.role,
+    user: { id: 'probe' },
+  })
+  if (!probe.role) {
+    throw new CmsError(`Unknown role: ${input.role}`, 'VALIDATION_FAILED')
   }
-  return session
+  const known = getCmsConfig().collections
+  for (const c of input.collections ?? []) {
+    if (!known[c])
+      throw new CmsError(`Unknown collection: ${c}`, 'VALIDATION_FAILED')
+  }
+  const key = `${API_KEY_PREFIX}${randomBytes(24).toString('base64url')}`
+  const record: ApiKeyRecord = {
+    id: randomUUID(),
+    name: name.slice(0, 100),
+    prefix: key.slice(0, API_KEY_PREFIX.length + 6),
+    hash: hashKey(key),
+    role: probe.role,
+    ...(input.collections?.length ? { collections: input.collections } : {}),
+    createdAt: new Date().toISOString(),
+  }
+  await (await getStorage()).putApiKey(record)
+  return { key, record: summarize(record) }
+}
+
+export async function listApiKeys(): Promise<Array<ApiKeySummary>> {
+  return (await (await getStorage()).listApiKeys()).map(summarize)
+}
+
+export async function revokeApiKey(id: string): Promise<boolean> {
+  const storage = await getStorage()
+  const record = (await storage.listApiKeys()).find((k) => k.id === id)
+  if (!record) return false
+  if (!record.revokedAt) {
+    await storage.putApiKey({ ...record, revokedAt: new Date().toISOString() })
+  }
+  return true
+}
+
+// ---- MCP ----------------------------------------------------------------
+
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+/** MCP clients when `mcp.requireAuth: false`: read + stage writes, nothing more. */
+const OPEN_MCP_SESSION: CmsSession = {
+  isAuthenticated: true,
+  isAdmin: false,
+  role: 'author',
+  permissions: ['content.read', 'content.write', 'agent.use'],
+  user: { id: 'mcp:anonymous', name: 'Anonymous MCP client', role: 'author' },
 }
 
 /**
- * Verify whether an incoming HTTP MCP request is authorized based on `defineCms({ mcp })`
- * or `CMS_MCP_API_KEY`. Defaults to `{ allowed: true }` when unconfigured so local demos
- * work out of the box.
+ * Authorize an `/api/mcp` request. Allowed: a CMS API key or a session with
+ * `agent.use`; the legacy shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acts as an
+ * admin); or anyone when `mcp.requireAuth` is explicitly `false`.
  */
 export async function verifyMcpAccess(
   request: Request,
-): Promise<{ allowed: boolean; reason?: string }> {
+): Promise<{ allowed: boolean; reason?: string; session?: CmsSession }> {
   const mcpCfg = getCmsConfig().mcp
-  const expectedKey = mcpCfg?.apiKey ?? process.env.CMS_MCP_API_KEY
-
-  if (expectedKey) {
-    const authHeader = request.headers.get('authorization') ?? ''
-    const bearerToken = authHeader.startsWith('Bearer ')
-      ? authHeader.slice('Bearer '.length).trim()
-      : ''
-    const headerKey = request.headers.get('x-cms-api-key')?.trim() ?? ''
-    if (bearerToken === expectedKey || headerKey === expectedKey) {
-      return { allowed: true }
+  const sharedKey = mcpCfg?.apiKey ?? process.env.CMS_MCP_API_KEY
+  if (sharedKey) {
+    const header = request.headers.get('authorization') ?? ''
+    const presented =
+      (header.startsWith('Bearer ') ? header.slice(7).trim() : '') ||
+      request.headers.get('x-cms-api-key')?.trim() ||
+      ''
+    if (presented && !presented.startsWith(API_KEY_PREFIX)) {
+      if (!safeEqual(presented, sharedKey)) await rateLimit('auth', request)
     }
-    if (mcpCfg?.requireAuth) {
-      const session = await resolveSession(request)
-      if (session.isAdmin) {
-        return { allowed: true }
+    if (presented && safeEqual(presented, sharedKey)) {
+      return {
+        allowed: true,
+        session: {
+          ...DEFAULT_UNCONFIGURED_SESSION,
+          user: {
+            id: 'mcp:shared-key',
+            name: 'MCP (shared key)',
+            role: 'admin',
+          },
+        },
       }
     }
-    return { allowed: false, reason: 'Invalid or missing MCP API key.' }
   }
-
-  if (mcpCfg?.requireAuth) {
-    const session = await resolveSession(request)
-    if (session.isAdmin) {
-      return { allowed: true }
-    }
-    return {
-      allowed: false,
-      reason: 'Forbidden: administrator session required for MCP access.',
-    }
+  const session = await resolveSession(request)
+  if (hasPermission(session, 'agent.use')) return { allowed: true, session }
+  if (mcpCfg?.requireAuth === false) {
+    return { allowed: true, session: OPEN_MCP_SESSION }
   }
-
-  return { allowed: true }
+  return {
+    allowed: false,
+    reason: session.isAuthenticated
+      ? 'Forbidden: MCP access requires the agent.use permission.'
+      : 'Unauthorized: MCP requires a CMS API key (Authorization: Bearer tscms_…) or a signed-in session.',
+  }
 }

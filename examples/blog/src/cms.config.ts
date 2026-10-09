@@ -11,6 +11,8 @@ import {
   defineBlock,
   defineCms,
   defineCollection,
+  redirectsCollection,
+  seoField,
 } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
@@ -78,18 +80,22 @@ const collections = {
     name: 'page',
     label: 'Pages',
     titleField: 'title',
+    path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'slug', label: 'Slug', type: 'text' },
       { name: 'hero', label: 'Featured image', type: 'image' },
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
+      seoField(),
     ],
   }),
   post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    path: (_doc, id) => `/post/${id}`,
+    admin: { columns: ['author', 'category'] },
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'author', label: 'Author', type: 'text' },
@@ -116,8 +122,10 @@ const collections = {
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
       { name: 'body', label: 'Body', type: 'markdown' },
       { name: 'published', label: 'Published', type: 'boolean' },
+      seoField(),
     ],
   }),
+  redirect: redirectsCollection(),
 }
 
 /** Content written on first run when `.data/cms.db` does not yet exist. */
@@ -174,14 +182,40 @@ const seed: SeedStore = {
 
 /**
  * Pluggable authorization: `createMockAuth()` provides a cookie-backed role
- * switcher dialog (Unauthenticated / Customer / Admin) for this example.
+ * switcher dialog (guest, customer, viewer, author, editor, admin) for this
+ * example. It signs no one in under `NODE_ENV=production`.
  *
  * In production, pass your own `auth: { getUser: async ({ request }) => ... }`
  * backed by Better Auth, Google OAuth, Clerk, etc.
  */
+/**
+ * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled
+ * by its API key. Loaded with `import()` on the server only, so the provider
+ * SDKs stay out of the browser bundle. Swap in any `@tanstack/ai` adapter.
+ */
+const ai = {
+  textAdapter: async () => {
+    if (!process.env.ANTHROPIC_API_KEY) return null
+    const { anthropicText } = await import('@tanstack/ai-anthropic')
+    return anthropicText('claude-sonnet-4-6')
+  },
+  imageAdapter: async () => {
+    if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) return null
+    const { geminiImage } = await import('@tanstack/ai-gemini')
+    return geminiImage('gemini-3.1-flash-image')
+  },
+}
+
 export const cms = defineCms({
   collections,
   blockTypes,
+  ai,
   seed,
   auth: createMockAuth(),
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}
