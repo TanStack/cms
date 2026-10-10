@@ -4,6 +4,7 @@ import {
   onCmsEvent,
   runScheduledPublishing,
   readDocument,
+  stageWrite,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
@@ -143,6 +144,29 @@ describe('drafts of published documents', () => {
     })
     expect(saved.status).toBe(409)
     expect(saved.code).toBe('CONFLICT')
+  })
+})
+
+describe('approving stale proposals', () => {
+  it('approveChange returns 409 until forced', async () => {
+    await seed()
+    const pending = await stageWrite({
+      collection: 'post',
+      docId: 'wip',
+      type: 'update',
+      doc: { title: 'Agent', published: false },
+      actor: 'mcp',
+    })
+    await commitDocument('post', 'wip', { title: 'Human', published: false })
+
+    const stale = await call('approveChange', { id: pending.id })
+    expect(stale.status).toBe(409)
+    expect(stale.code).toBe('CONFLICT')
+    expect((await readDocument('post', 'wip'))?.title).toBe('Human')
+
+    const forced = await call('approveChange', { id: pending.id, force: true })
+    expect(forced.status).toBe(200)
+    expect((await readDocument('post', 'wip'))?.title).toBe('Agent')
   })
 })
 

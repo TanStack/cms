@@ -11,6 +11,7 @@ import { getStorage } from '../storage'
 import {
   assertExpectedRevision,
   assertSingletonSlot,
+  assertUnique,
   checkFieldRules,
   emitCommit,
   recordAudit,
@@ -90,6 +91,7 @@ export async function commitDocument(
       const current = await tx.getDocument(collectionName, id)
       assertExpectedRevision(current?.doc ?? null, options.expectedRevision)
     }
+    await assertUnique(tx, collection, id, next)
     const revision = (await tx.maxRevision(collectionName, id)) + 1
     const final: Doc = { ...next, _revision: revision, _updatedAt: now }
     await writeDocument(tx, collectionName, id, final, now)

@@ -143,6 +143,34 @@ describe('nested and document-aware field access', () => {
     expect(out.notes).toBe('margin is thin')
   })
 
+  it('keeps a field the session can read-not-write or not read at all', () => {
+    setup()
+    defineCms({
+      dataDir: dirs[0],
+      collections: {
+        product: {
+          ...product,
+          fields: [
+            ...product.fields,
+            {
+              name: 'margin',
+              label: 'Margin',
+              type: 'number',
+              access: { read: ['admin'] },
+            },
+          ],
+        },
+      },
+      blockTypes: [],
+    })
+    const before = { ...stored, margin: 0.4 }
+    // An editor never saw `margin`, so a save without it must not blank it.
+    const { margin: _hidden, ...edited } = { ...before, name: 'Widget 2' }
+    const out = protectWrite('product', edited, before, as('editor'))
+    expect(out.margin).toBe(0.4)
+    expect(out.name).toBe('Widget 2')
+  })
+
   it('rejects filters and sorts on hidden nested fields', async () => {
     setup()
     await expect(

@@ -123,6 +123,19 @@ const collections = {
       { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
       { name: 'body', label: 'Body', type: 'markdown' },
       { name: 'published', label: 'Published', type: 'boolean' },
+      {
+        name: 'featured',
+        label: 'Featured on home',
+        type: 'boolean',
+        description: 'Only editors and admins can feature a post.',
+        access: { write: ['admin', 'editor'] },
+      },
+      {
+        name: 'editorNotes',
+        label: 'Editor notes',
+        type: 'text',
+        access: { read: ['admin', 'editor'] },
+      },
       seoField(),
     ],
   }),
@@ -212,6 +225,12 @@ export const cms = defineCms({
   blockTypes,
   ai,
   seed,
+  i18n: {
+    locales: [
+      { code: 'en', label: 'English' },
+      { code: 'es', label: 'Español' },
+    ],
+  },
   auth: createMockAuth(),
 })
 

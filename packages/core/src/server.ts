@@ -60,10 +60,12 @@ export {
   migrateStorage,
   parseCmsExport,
   seedContent,
+  storageHealth,
   storageStatus,
 } from './server/transfer'
 export type {
   BackupResult,
+  StorageHealth,
   CmsExport,
   CmsExportDocument,
   ExportOptions,

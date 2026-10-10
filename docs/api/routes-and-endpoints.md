@@ -124,7 +124,7 @@ The counts are per process, and events come from the same process, so behind a l
 
 ## Responses and errors
 
-Successful API responses are JSON `{ "result": … }`. Responses under `/api/cms/v1` carry `x-cms-api-version: v1`.
+Successful operation responses are JSON `{ "result": … }`. The discovery routes are the exception: the catalog (`GET /api/cms/v1`), `openapi.json`, `health`, and `GET /api/cms` return their documents unwrapped. Responses under `/api/cms/v1` carry `x-cms-api-version: v1`, and every response from `createCmsApiHandler()` carries an `x-request-id` (the caller's, when well-formed, else a generated UUID).
 
 Errors share one envelope:
 
@@ -144,13 +144,13 @@ Errors share one envelope:
 | `FORBIDDEN` | 403 | Missing permission or collection access, or a blocked cross-site request. |
 | `NOT_FOUND` | 404 | Unknown operation, document, media, or path. |
 | `METHOD_NOT_ALLOWED` | 405 | A `POST`-only operation called with `GET`, or an unsupported method. |
-| `CONFLICT` | 409 | Stale `expectedRevision`, a document that already exists, or deleting something still referenced (`details.references` / `details.usage`). |
+| `CONFLICT` | 409 | Stale `expectedRevision`, a document that already exists, deleting something still referenced (`details.references` / `details.usage`), or approving a proposal whose document changed since it was staged (`details.baseRevision` / `details.actualRevision`). |
 | `PAYLOAD_TOO_LARGE` | 413 | JSON body over `security.maxJsonBytes` (default 4 MiB) or an upload over `uploads.maxBytes` (default 10 MiB). |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | An upload that isn't PNG, JPEG, GIF, WebP, AVIF, or (allowed) SVG. |
-| `VALIDATION_FAILED` | 422 | A document fails field `validate` or `unique` rules (`details` names the fields). |
+| `VALIDATION_FAILED` | 422 | A document fails field `validate` or `unique` rules, or a `relation` names a missing document (`details` names the fields). |
 | `RATE_LIMITED` | 429 | Over a rate limit (`details.retryAfterSeconds`, plus `retry-after`). |
 | `NOT_CONFIGURED` | 501 | A feature isn't configured, for example AI without an adapter. |
-| `INTERNAL` | 500 | Anything else. The message is hidden in production. |
+| `INTERNAL` | 500 | Anything else. The message is hidden in production; `details.requestId` matches the logged error. |
 
 ---
 
@@ -164,14 +164,18 @@ The operation catalog. No authentication required.
 
 ```json
 {
-  "result": {
-    "version": "v1",
-    "ops": [
-      { "name": "listPublishedDocuments", "description": "…", "method": "GET", "access": "public" }
-    ]
-  }
+  "version": "v1",
+  "ops": [
+    { "name": "listPublishedDocuments", "description": "…", "method": "GET", "access": "public", "source": "builtin" }
+  ]
 }
 ```
+
+Each op lists `name`, `description`, `method`, `access`, `source` (`builtin`, `agent`, or `app`), and `agent` for ops exposed as agent tools.
+
+### `GET /api/cms/v1/health`
+
+No authentication. `200 { "ok": true, "schema": { "current": 7, "latest": 7 } }` when storage answers a read and its schema is current (`schema` is absent for adapters that don't report one); `503 { "ok": false }` otherwise, with the cause sent to `defineCms({ logger })`. Responses are `cache-control: no-store`. See [Health checks and logging](../deployment/production#health-checks-and-logging).
 
 ### `GET /api/cms/v1/openapi.json`
 
@@ -217,7 +221,7 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `deleteDoc` | POST | `content.delete` | `{ collection, id, force? }` | `{ ok }` |
 | `bulkDocuments` | POST | `content.write` | `{ collection, ids (1–100), action: 'publish' \| 'unpublish' \| 'delete' }` | `{ ok, results: [{ id, ok, error?: { code, message } }] }`. `delete` also needs `content.delete`; `publish` and `unpublish` need publish rights. One failed item doesn't stop the rest. |
 | `reviewSnapshot` | GET | `content.read` | `{}` | `{ pending, audit }` (drafts excluded) |
-| `approveChange` | POST | `review.decide` | `{ id, publish? }` | The approved pending change. |
+| `approveChange` | POST | `review.decide` | `{ id, publish?, force? }` | The approved pending change. `CONFLICT` when the document changed since the proposal was staged, unless `force` is set. |
 | `rejectChange` | POST | `review.decide` | `{ id }` | The rejected pending change. |
 | `proposeEdit` | POST | `agent.use` | `{ collection, id, instruction, current }` | The AI-proposed document (not saved). |
 | `agentChat` | POST | `agent.use` | `{ messages: [{ role: 'user' \| 'assistant', content }] }` | `{ reply }`. Tool writes are staged. |
@@ -249,9 +253,9 @@ Otherwise it responds `401` or `403`. Requests count against the `mcp` rate limi
 
 ### `/api/cms`
 
-The endpoint behind the in-page WebMCP tools.
+The endpoint behind the in-page WebMCP tools. Like WebMCP itself it is **experimental** and outside the `/api/cms/v1` stability guarantee (see the [versioning policy](../deployment/upgrading#versioning-policy)).
 
-- `GET` returns `{ ops: [{ name, description }] }`, the agent tool list, without authentication.
+- `GET` returns `{ ops: [{ name, description, kind: 'read' | 'write' }] }`, the agent tool list, without authentication.
 - `POST { "op": "list_documents", "input": { … } }` runs one tool and returns `{ result }`. It requires `agent.use`, a same-origin request (CSRF check), and counts against the `mcp` limit.
 
 ---

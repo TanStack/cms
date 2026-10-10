@@ -13,6 +13,8 @@ export {
   adminBasePath,
   adminPath,
   applyPlugins,
+  cmsLogger,
+  contentLocales,
   defineCms,
   definePlugin,
   getCmsConfig,
@@ -22,6 +24,9 @@ export {
 export type {
   CmsConfig,
   CmsAdminConfig,
+  CmsI18nConfig,
+  CmsLocale,
+  CmsLogger,
   SeedStore,
   CmsTheme,
   CmsVariant,
@@ -157,6 +162,8 @@ export {
   permissionsForRole,
   hasPermission,
   canAccessCollection,
+  canReadField,
+  canWriteField,
   checkRule,
 } from './lib/access'
 export type {

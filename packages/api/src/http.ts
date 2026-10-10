@@ -14,6 +14,7 @@
  * Routes:
  * - `GET /api/cms/v1` — operation catalog (name, description, method, access).
  * - `GET /api/cms/v1/openapi.json` — OpenAPI 3.1 document.
+ * - `GET /api/cms/v1/health` — storage and schema check (no auth).
  * - `GET|POST /api/cms/v1/ops/:name` — run an operation (JSON body for POST,
  *   `?input=<json>` for GET read ops). This is what `@tanstack/cms-client` uses.
  *
@@ -34,6 +35,7 @@
 import {
   agentOpSchemas,
   canAccessCollection,
+  cmsLogger,
   getCmsConfig,
   runWithCmsConfig,
 } from '@tanstack/cms-core'
@@ -60,6 +62,7 @@ import {
   runWithSession,
   saveMedia,
   snapWidth,
+  storageHealth,
   onCmsEvent,
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
@@ -113,7 +116,25 @@ async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-function opError(e: unknown): Response {
+const requestIds = new WeakMap<Request, string>()
+const REQUEST_ID = /^[\w.:-]{1,128}$/
+
+/**
+ * The request's id: its `x-request-id` header when well-formed, else a
+ * generated UUID. Stable for the life of the request.
+ */
+export function requestIdFor(request: Request): string {
+  let id = requestIds.get(request)
+  if (!id) {
+    const incoming = request.headers.get('x-request-id')
+    id =
+      incoming && REQUEST_ID.test(incoming) ? incoming : crypto.randomUUID()
+    requestIds.set(request, id)
+  }
+  return id
+}
+
+function opError(e: unknown, request: Request): Response {
   if (isCmsError(e)) {
     const res = json(e.toJSON(), e.status)
     const retry = (e.details as { retryAfterSeconds?: number } | undefined)
@@ -123,9 +144,12 @@ function opError(e: unknown): Response {
     }
     return res
   }
-  console.error('[tanstack-cms]', e)
+  const requestId = requestIdFor(request)
+  cmsLogger().error(`[tanstack-cms] request ${requestId} failed:`, e)
   const message = e instanceof Error ? e.message : 'Operation failed'
-  return errorJson('INTERNAL', isDevAuth() ? message : 'Internal error')
+  return errorJson('INTERNAL', isDevAuth() ? message : 'Internal error', {
+    requestId,
+  })
 }
 
 function invalidInput(error: {
@@ -148,7 +172,7 @@ export async function handleOpApi(
   try {
     op = findOp(name)
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
   if (!op) return errorJson('NOT_FOUND', `Unknown operation: ${name}`)
   const isGetQuery = request.method === 'GET' && op.method === 'GET'
@@ -175,7 +199,7 @@ export async function handleOpApi(
         : {}
     }
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
   const parsed = op.input.safeParse(raw ?? {})
   if (!parsed.success) return invalidInput(parsed.error)
@@ -186,7 +210,7 @@ export async function handleOpApi(
     })
     return json({ result })
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
 }
 
@@ -212,7 +236,7 @@ export async function handleCmsApi(request: Request): Promise<Response> {
   try {
     body = (await readJson(request)) as typeof body
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
   const op = agentOpSchemas().find((o) => o.name === body.op)
   if (!op) return errorJson('BAD_REQUEST', `Unknown op: ${String(body.op)}`)
@@ -228,7 +252,7 @@ export async function handleCmsApi(request: Request): Promise<Response> {
     )
     return json({ result })
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
 }
 
@@ -240,7 +264,7 @@ export async function handleMcpApi(request: Request): Promise<Response> {
     access = await verifyMcpAccess(request)
     if (access.allowed) await rateLimit('mcp', request, access.session)
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
   if (!access.allowed) {
     return errorJson(
@@ -254,7 +278,7 @@ export async function handleMcpApi(request: Request): Promise<Response> {
       ? runWithSession(session, () => cmsMcp.fetch(request))
       : cmsMcp.fetch(request))
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
 }
 
@@ -292,7 +316,7 @@ export async function handleMediaApi(
   try {
     file = await readMedia(name, transform)
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
   if (!file) return errorJson('NOT_FOUND', `No media: ${name}`)
   if (file.redirect) {
@@ -364,7 +388,7 @@ export async function handleMediaUploadApi(
     const item = await saveMedia(bytes, { hintMime, filename, alt })
     return json({ result: item }, 201)
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
 }
 
@@ -453,7 +477,7 @@ export async function handleEventsApi(request: Request): Promise<Response> {
     }
     release = reserveStream(getCmsConfig(), clientKey(request, session))
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
@@ -514,6 +538,25 @@ export async function handleEventsApi(request: Request): Promise<Response> {
   })
 }
 
+/**
+ * `GET /api/cms/v1/health` — no auth. `200 { ok: true, schema? }` when
+ * storage answers and its schema is current, else `503 { ok: false }` (the
+ * cause goes to the logger, not the response).
+ */
+export async function handleHealthApi(request: Request): Promise<Response> {
+  const health = await storageHealth()
+  if (!health.ok) {
+    cmsLogger().error(
+      `[tanstack-cms] health check failed (request ${requestIdFor(request)}): ${health.error}`,
+    )
+  }
+  const res = health.ok
+    ? json({ ok: true, ...(health.schema ? { schema: health.schema } : {}) })
+    : json({ ok: false }, 503)
+  res.headers.set('cache-control', 'no-store')
+  return res
+}
+
 /** `GET /sitemap.xml` — published documents of collections with a `path`. */
 export async function handleSitemapApi(request: Request): Promise<Response> {
   if (getCmsConfig().seo?.sitemap === false) {
@@ -527,7 +570,7 @@ export async function handleSitemapApi(request: Request): Promise<Response> {
       },
     })
   } catch (e) {
-    return opError(e)
+    return opError(e, request)
   }
 }
 
@@ -606,10 +649,20 @@ export function createCmsApiHandler(
     return errorJson('NOT_FOUND', `Not found: ${path}`)
   }
 
+  const tagged = async (request: Request): Promise<Response> => {
+    const res = await dispatch(request)
+    try {
+      res.headers.set('x-request-id', requestIdFor(request))
+    } catch {
+      // Responses with immutable headers (proxied fetches) go out untagged.
+    }
+    return res
+  }
+
   return (request: Request): Promise<Response> =>
     options.config
-      ? runWithCmsConfig(options.config, () => dispatch(request))
-      : dispatch(request)
+      ? runWithCmsConfig(options.config, () => tagged(request))
+      : tagged(request)
 }
 
 async function handleVersionedApi(
@@ -636,6 +689,9 @@ async function handleVersionedApi(
   }
   if (rest === '/events' && request.method === 'GET') {
     return handleEventsApi(request)
+  }
+  if (rest === '/health' && request.method === 'GET') {
+    return handleHealthApi(request)
   }
   const opName = /^\/ops\/([A-Za-z0-9_]+)$/.exec(rest)?.[1]
   if (opName) return handleOpApi(request, opName)

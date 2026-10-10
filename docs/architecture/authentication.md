@@ -218,9 +218,11 @@ export const customer = defineCollection({
 ```
 
 - **`read`**: fields the session may not read are removed (redacted) from every response that carries document contents: the admin editor, list columns, revisions, the review queue, public read operations, agent tools, and MCP.
-- **`write`**: when a session that fails the rule saves, its value for that field is ignored. On an update the stored value is kept; on a create the field is left out. The save itself still succeeds.
+- **`write`**: when a session that fails the rule saves, its value for that field is ignored. On an update the stored value is kept; on a create the field is left out. The save itself still succeeds. A field the session can't `read` is never writable either, so saving a document with a hidden field never blanks it.
 
-Field predicates receive `{ session }` only (no `doc`).
+Rules apply to `group` and `array` sub-fields too. Field predicates receive `{ session, doc }`, where `doc` is the stored document (the incoming one on create), so a save can't satisfy a rule by changing the values it checks.
+
+The React admin mirrors these rules: it hides fields the session can't read (in the editor and the list's column picker) and shows fields it can't write as disabled, with a short note. `canReadField(field, session, doc)` and `canWriteField(field, session, doc)` from `@tanstack/cms-core` give custom UIs the same checks. The server remains the authority.
 
 ## API Keys
 

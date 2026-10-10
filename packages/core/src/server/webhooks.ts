@@ -7,7 +7,7 @@
  * fail the write that triggered them; `flushWebhooks()` awaits in-flight
  * deliveries (serverless `waitUntil`, tests).
  */
-import { getCmsConfig } from '../config'
+import { cmsLogger, getCmsConfig } from '../config'
 import type { CmsWebhook, CmsWebhookEvent } from '../config'
 import type { CmsEvent } from './events'
 
@@ -145,6 +145,7 @@ export function queueWebhooks(event: CmsEvent): void {
     return
   }
   if (!hooks?.length) return
+  const log = cmsLogger()
   for (const hook of hooks) {
     if (!(hook.events ?? DEFAULT_EVENTS).includes(event.event)) continue
     if (hook.collections && !hook.collections.includes(event.collection)) {
@@ -153,8 +154,9 @@ export function queueWebhooks(event: CmsEvent): void {
     const p = deliverWebhook(hook, event)
       .then((result) => {
         if (!result.ok) {
-          console.warn(
-            `[cms] webhook ${event.event} → ${result.url} failed after ${result.attempts} attempt(s): ${result.error ?? `HTTP ${result.status}`}`,
+          log.warn(
+            `[tanstack-cms] webhook ${event.event} → ${result.url} failed after ${result.attempts} attempt(s): ${result.error ?? `HTTP ${result.status}`}`,
+            { event: event.event, collection: event.collection, id: event.id },
           )
         }
       })

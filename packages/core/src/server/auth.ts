@@ -22,7 +22,11 @@ import {
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto'
-import { getCmsConfig, registerAsyncConfigStorage } from '../config'
+import {
+  cmsLogger,
+  getCmsConfig,
+  registerAsyncConfigStorage,
+} from '../config'
 import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { rateLimit } from './security'
@@ -66,7 +70,7 @@ function unconfiguredSession(): CmsSession {
   if (isDevAuth()) {
     if (!warnedDev && process.env.NODE_ENV !== 'test') {
       warnedDev = true
-      console.warn(
+      cmsLogger().warn(
         '[tanstack-cms] No `auth` configured: every request is a local admin (development mode).',
       )
     }
@@ -74,7 +78,7 @@ function unconfiguredSession(): CmsSession {
   }
   if (!warnedInsecure) {
     warnedInsecure = true
-    console.warn(
+    cmsLogger().warn(
       '[tanstack-cms] No `auth` configured outside development: admin access is disabled. ' +
         'Pass defineCms({ auth }) (or `dev: true` for a demo).',
     )

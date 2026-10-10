@@ -3,7 +3,10 @@ import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
 import {
   adminPath,
   canAccessCollection,
+  canReadField,
+  canWriteField,
   collections,
+  contentLocales,
   emptyDoc,
   isCollectionReadOnly,
 } from '@tanstack/cms-core'
@@ -21,13 +24,31 @@ import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { AdminShell } from '../components/admin-shell'
 import { adminT } from '../lib/i18n'
 import { FieldInput } from '../components/editor/field-input'
+import type { FieldAccessContext } from '../components/editor/field-input'
+import { LocaleControls } from '../components/editor/locale-controls'
 import { Diff } from '../components/editor/diff'
 import type { Collection, Doc, Field, JsonValue } from '@tanstack/cms-core'
 
 /** Relation pickers list at most this many options per target collection. */
 const RELATION_OPTION_LIMIT = 200
 
+/** Prefill for a new document, used by "Add translation". */
+interface EditSearch {
+  locale?: string
+  translationOf?: string
+}
+
 export const Route = createFileRoute('/edit/$collection/$id')({
+  validateSearch: (search: Record<string, unknown>): EditSearch => ({
+    locale:
+      typeof search.locale === 'string' && search.locale
+        ? search.locale
+        : undefined,
+    translationOf:
+      typeof search.translationOf === 'string' && search.translationOf
+        ? search.translationOf
+        : undefined,
+  }),
   loader: async ({ params, context }) => {
     const collection = collections()[params.collection]
     if (
@@ -87,8 +108,14 @@ export const Route = createFileRoute('/edit/$collection/$id')({
       hasCollection: true,
     }
   },
-  component: Editor,
+  component: EditorRoute,
 })
+
+/** Remount per document, so moving between documents resets editor state. */
+function EditorRoute() {
+  const { collection, id } = Route.useParams()
+  return <Editor key={`${collection}/${id}`} />
+}
 
 /** Fields of a collection, including those nested in `group`/`array` fields. */
 function collectFields(collection: Collection): Array<Field> {
@@ -113,7 +140,8 @@ function safeSitePath(collection: Collection, doc: Doc, id: string) {
 }
 
 function Editor() {
-  const { ai } = useCmsAuth()
+  const auth = useCmsAuth()
+  const { ai } = auth
   const hasTextAi = Boolean(ai?.text)
   const { collection: collectionName, id } = Route.useParams()
   const canPublish = useCan('publish', collectionName)
@@ -134,12 +162,19 @@ function Editor() {
   /** Edits to a live document are drafts until explicitly published. */
   const draftMode = livePublished && canPublish
   const canWrite = useCan(loaded ? 'update' : 'create', collectionName)
+  const canCreate = useCan('create', collectionName)
   const router = useRouter()
   const collection = collections()[collectionName]
 
-  const [doc, setDoc] = useState<Doc>(
-    collection ? { ...emptyDoc(collection), ...loaded } : {},
-  )
+  const prefill = Route.useSearch()
+  const [doc, setDoc] = useState<Doc>(() => {
+    if (!collection) return {}
+    if (loaded) return { ...emptyDoc(collection), ...loaded }
+    const seed: Doc = {}
+    if (prefill.locale) seed.locale = prefill.locale
+    if (prefill.translationOf) seed.translationOf = prefill.translationOf
+    return { ...emptyDoc(collection), ...seed }
+  })
   const [instruction, setInstruction] = useState('')
   const [proposed, setProposed] = useState<Doc | null>(null)
   const [busy, setBusy] = useState(false)
@@ -173,6 +208,8 @@ function Editor() {
   }
 
   const sitePath = loaded || saved ? safeSitePath(collection, doc, id) : null
+  // Field rules see the stored document (the draft on create), as on the server.
+  const fieldAccess: FieldAccessContext = { session: auth, doc: loaded ?? doc }
 
   const set = (name: string, value: JsonValue) => {
     setDoc((d) => ({ ...d, [name]: value }))
@@ -293,7 +330,11 @@ function Editor() {
 
   const publishAt = typeof doc.publishAt === 'string' ? doc.publishAt : ''
   const unpublishAt = typeof doc.unpublishAt === 'string' ? doc.unpublishAt : ''
-  const locale = typeof doc.locale === 'string' ? doc.locale : 'en'
+  const i18n = contentLocales()
+  const locale =
+    typeof doc.locale === 'string' && doc.locale
+      ? doc.locale
+      : (i18n?.defaultLocale ?? 'en')
   const translationOf =
     typeof doc.translationOf === 'string' ? doc.translationOf : ''
   const hasExplicitPublishedField = collection.fields.some(
@@ -437,20 +478,29 @@ function Editor() {
                   ? adminT('editor.saved')
                   : ''}
           </p>
-          {collection.fields.map((field) => (
-            <FieldInput
-              key={field.name}
-              field={field}
-              value={doc[field.name]}
-              store={store}
-              changed={
-                proposed != null &&
-                JSON.stringify(proposed[field.name]) !==
-                  JSON.stringify(doc[field.name])
-              }
-              onChange={(v) => set(field.name, v)}
-            />
-          ))}
+          <fieldset
+            disabled={!canWrite}
+            className="m-0 min-w-0 space-y-5 border-0 p-0"
+          >
+            {collection.fields
+              .filter((field) => canReadField(field, auth, fieldAccess.doc))
+              .map((field) => (
+                <FieldInput
+                  key={field.name}
+                  field={field}
+                  value={doc[field.name]}
+                  store={store}
+                  changed={
+                    proposed != null &&
+                    JSON.stringify(proposed[field.name]) !==
+                      JSON.stringify(doc[field.name])
+                  }
+                  disabled={!canWriteField(field, auth, fieldAccess.doc)}
+                  access={fieldAccess}
+                  onChange={(v) => set(field.name, v)}
+                />
+              ))}
+          </fieldset>
         </div>
 
         <aside className="space-y-3">
@@ -522,7 +572,7 @@ function Editor() {
             )}
             <label className="block text-xs">
               <span className="mb-1 block font-medium text-neutral-600">
-                Scheduled publish (ISO / local)
+                {adminT('editor.scheduledPublish')}
               </span>
               <div className="flex gap-1.5">
                 <input
@@ -540,14 +590,14 @@ function Editor() {
                     onClick={() => set('publishAt', '')}
                     className="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50"
                   >
-                    Clear
+                    {adminT('editor.clear')}
                   </button>
                 )}
               </div>
             </label>
             <label className="block text-xs">
               <span className="mb-1 block font-medium text-neutral-600">
-                Scheduled unpublish
+                {adminT('editor.scheduledUnpublish')}
               </span>
               <div className="flex gap-1.5">
                 <input
@@ -565,49 +615,28 @@ function Editor() {
                     onClick={() => set('unpublishAt', '')}
                     className="rounded border border-neutral-300 px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-50"
                   >
-                    Clear
+                    {adminT('editor.clear')}
                   </button>
                 )}
               </div>
             </label>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="block">
-                <span className="mb-1 block font-medium text-neutral-600">
-                  Locale
-                </span>
-                <select
-                  value={locale}
-                  onChange={(e) => set('locale', e.target.value)}
-                  className="w-full rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
-                >
-                  <option value="en">en (English)</option>
-                  <option value="es">es (Español)</option>
-                  <option value="fr">fr (Français)</option>
-                  <option value="de">de (Deutsch)</option>
-                  <option value="ja">ja (日本語)</option>
-                  <option value="pt">pt (Português)</option>
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1 block font-medium text-neutral-600">
-                  Translation of
-                </span>
-                <input
-                  type="text"
-                  value={translationOf}
-                  onChange={(e) => set('translationOf', e.target.value)}
-                  placeholder="canonical id"
-                  className="w-full rounded-md border border-neutral-300 px-2 py-1 text-xs"
-                />
-              </label>
-            </div>
+            {i18n && (
+              <LocaleControls
+                collectionName={collectionName}
+                id={id}
+                locale={locale}
+                translationOf={translationOf}
+                existing={translations.map((t) => t.locale)}
+                canCreate={canCreate}
+                onLocaleChange={(code) => set('locale', code)}
+              />
+            )}
 
             {translations.length > 1 && (
               <div className="pt-1 text-xs">
                 <div className="mb-1 font-medium text-neutral-600">
-                  Locale variants
+                  {adminT('editor.localeVariants')}
                 </div>
                 <ul className="space-y-1">
                   {translations.map((t) => (
@@ -624,7 +653,7 @@ function Editor() {
                       </Link>
                       {t.isCanonical && (
                         <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-500">
-                          canonical
+                          {adminT('editor.canonical')}
                         </span>
                       )}
                     </li>

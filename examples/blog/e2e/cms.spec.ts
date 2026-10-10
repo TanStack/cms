@@ -98,6 +98,75 @@ test('an author submits for review and an editor approves', async ({
   ).toBeVisible()
 })
 
+test('field access hides and locks fields an author may not change', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'admin')
+  await createDocument(page, 'post', 'E2E field access')
+  await page.getByRole('textbox', { name: /^Editor notes/ }).fill('keep me')
+  await page.getByRole('checkbox', { name: /^Featured on home/ }).check()
+  await page.getByRole('button', { name: /^(Save|Publish changes)$/ }).click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+
+  await signInAs(context, 'author')
+  await open(page, '/edit/post/e2e-field-access')
+  await expect(page.getByRole('textbox', { name: /^Editor notes/ })).toHaveCount(
+    0,
+  )
+  const featured = page.getByRole('checkbox', { name: /^Featured on home/ })
+  await expect(featured).toBeChecked()
+  await expect(featured).toBeDisabled()
+  await expect(page.getByText('You can’t change this field.')).toBeVisible()
+  await page
+    .getByRole('textbox', { name: /^Title/ })
+    .fill('E2E field access, by author')
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByText('Submitted for review ✓').first()).toBeVisible()
+
+  await signInAs(context, 'editor')
+  await open(page, '/review')
+  await expect(page.getByText('E2E field access, by author').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Approve & publish' }).first().click()
+  await expect(
+    page.getByRole('button', { name: 'Approve & publish' }),
+  ).toHaveCount(0)
+
+  const saved = await page.request.get(
+    '/api/cms/v1/ops/getDocument?collection=post&id=e2e-field-access',
+  )
+  const doc = (await saved.json()).result.doc
+  expect(doc.title).toBe('E2E field access, by author')
+  expect(doc.editorNotes).toBe('keep me')
+  expect(doc.featured).toBe(true)
+})
+
+test('an admin adds a translation in a configured locale', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'admin')
+  await open(page, '/edit/post/e2e-launch-post')
+  await page
+    .getByRole('combobox', { name: 'Add translation' })
+    .selectOption('es')
+  await page.getByRole('button', { name: 'Translate into Español' }).click()
+  await expect(page).toHaveURL(/\/edit\/post\/e2e-launch-post-es/)
+  await expect(page.getByRole('combobox', { name: 'Locale' })).toHaveValue('es')
+  await expect(
+    page.getByRole('link', { name: 'e2e-launch-post', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('textbox', { name: /^Title/ }).fill('Lanzamiento E2E')
+  await page.getByRole('button', { name: /^(Save|Publish changes)$/ }).click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+
+  await open(page, '/content?collection=post&locale=es')
+  await expect(page.getByRole('link', { name: 'Lanzamiento E2E' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'E2E launch, revised' }),
+  ).toHaveCount(0)
+})
+
 test('an editor uploads an image to the media library', async ({
   page,
   context,

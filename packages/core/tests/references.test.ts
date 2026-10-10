@@ -1,0 +1,182 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { defineCms } from '../src/index'
+import {
+  closeStore,
+  commitDocument,
+  deleteDocument,
+  findReferences,
+  readDocument,
+  stageWrite,
+} from '../src/server'
+
+const dirs: Array<string> = []
+
+afterEach(async () => {
+  await closeStore()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+function setup() {
+  const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-refs-'))
+  dirs.push(dataDir)
+  defineCms({
+    dataDir,
+    collections: {
+      author: {
+        name: 'author',
+        label: 'Authors',
+        titleField: 'name',
+        fields: [{ name: 'name', label: 'Name', type: 'text' }],
+      },
+      post: {
+        name: 'post',
+        label: 'Posts',
+        titleField: 'title',
+        fields: [
+          { name: 'title', label: 'Title', type: 'text' },
+          {
+            name: 'author',
+            label: 'Author',
+            type: 'relation',
+            collection: 'author',
+          },
+          {
+            name: 'meta',
+            label: 'Meta',
+            type: 'group',
+            fields: [
+              {
+                name: 'editor',
+                label: 'Editor',
+                type: 'relation',
+                collection: 'author',
+              },
+            ],
+          },
+          {
+            name: 'credits',
+            label: 'Credits',
+            type: 'array',
+            fields: [
+              {
+                name: 'people',
+                label: 'People',
+                type: 'relation',
+                collection: 'author',
+                many: true,
+              },
+            ],
+          },
+          { name: 'body', label: 'Body', type: 'blocks' },
+        ],
+      },
+    },
+    blockTypes: [
+      {
+        type: 'quote',
+        label: 'Quote',
+        fields: [
+          { name: 'text', label: 'Text', type: 'text' },
+          {
+            name: 'by',
+            label: 'By',
+            type: 'relation',
+            collection: 'author',
+          },
+        ],
+      },
+    ],
+  })
+}
+
+async function authors(...ids: Array<string>) {
+  for (const id of ids) await commitDocument('author', id, { name: id })
+}
+
+describe('referential integrity', () => {
+  it('finds references inside groups, arrays, and blocks', async () => {
+    setup()
+    await authors('ann', 'bob', 'cy', 'dee')
+    await commitDocument('post', 'p1', {
+      title: 'One',
+      author: 'ann',
+      meta: { editor: 'bob' },
+      credits: [{ people: ['cy'] }, { people: ['cy', 'ann'] }],
+      body: [{ _type: 'quote', text: 'Hi', by: 'dee' }],
+    })
+
+    const fields = async (id: string) =>
+      (await findReferences('author', id)).map((r) => r.field).sort()
+    expect(await fields('ann')).toEqual(['author', 'credits.1.people'])
+    expect(await fields('bob')).toEqual(['meta.editor'])
+    expect(await fields('cy')).toEqual(['credits.0.people', 'credits.1.people'])
+    expect(await fields('dee')).toEqual(['body.0.by'])
+
+    for (const id of ['bob', 'cy', 'dee']) {
+      await expect(deleteDocument('author', id)).rejects.toMatchObject({
+        code: 'CONFLICT',
+      })
+    }
+    expect(await readDocument('author', 'dee')).not.toBeNull()
+  })
+
+  it('ignores text that merely contains the id', async () => {
+    setup()
+    await authors('ann')
+    await commitDocument('post', 'p1', {
+      title: 'ann',
+      body: [{ _type: 'quote', text: 'ann' }],
+    })
+    expect(await findReferences('author', 'ann')).toEqual([])
+    expect(await deleteDocument('author', 'ann')).toBe(true)
+  })
+
+  it('rejects writes that reference a missing document, at any depth', async () => {
+    setup()
+    await authors('ann')
+    await expect(
+      commitDocument('post', 'p1', {
+        title: 'One',
+        author: 'ghost',
+        body: [{ _type: 'quote', text: 'Hi', by: 'nobody' }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: [
+        { path: ['author'], message: 'No author document with id "ghost".' },
+        { path: ['body', '0', 'by'], message: 'No author document with id "nobody".' },
+      ],
+    })
+    await expect(
+      stageWrite({
+        collection: 'post',
+        docId: 'p2',
+        type: 'create',
+        doc: { title: 'Two', meta: { editor: 'ghost' } },
+        actor: 'mcp',
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+  })
+
+  it('accepts a target that is a pending create', async () => {
+    setup()
+    await stageWrite({
+      collection: 'author',
+      docId: 'new',
+      type: 'create',
+      doc: { name: 'New' },
+      actor: 'mcp',
+    })
+    const staged = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'One', author: 'new' },
+      actor: 'mcp',
+    })
+    expect(staged.after.author).toBe('new')
+  })
+})

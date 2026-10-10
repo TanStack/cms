@@ -5,7 +5,7 @@
  *
  * Server-only.
  */
-import { getCmsConfig } from '@tanstack/cms-core'
+import { cmsLogger, getCmsConfig } from '@tanstack/cms-core'
 import { CmsError } from '@tanstack/cms-core/server'
 import type { AnyImageAdapter, AnyTextAdapter } from '@tanstack/ai'
 
@@ -27,7 +27,7 @@ async function resolve<T>(
   try {
     return ((await factory()) as T | null | undefined) ?? null
   } catch (e) {
-    console.warn(`[tanstack-cms] ai.${kind} failed:`, e)
+    cmsLogger().warn(`[tanstack-cms] ai.${kind} failed:`, e)
     return null
   }
 }

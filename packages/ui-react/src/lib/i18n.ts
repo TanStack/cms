@@ -91,6 +91,18 @@ export const defaultAdminMessages = {
   'editor.published.label': 'Published',
   'editor.published.on': 'Visible as published content',
   'editor.published.off': 'Saved as draft',
+  'editor.fieldReadOnly': 'You can’t change this field.',
+  'editor.scheduledPublish': 'Scheduled publish',
+  'editor.scheduledUnpublish': 'Scheduled unpublish',
+  'editor.clear': 'Clear',
+  'editor.locale': 'Locale',
+  'editor.translationOf': 'Translation of',
+  'editor.localeVariants': 'Locale variants',
+  'editor.canonical': 'canonical',
+  'editor.addTranslation': 'Add translation',
+  'editor.addTranslationIn': 'Translate into {locale}',
+  'content.localeFilter': 'Locale',
+  'content.allLocales': 'All locales',
 } as const
 
 export type AdminMessageId = keyof typeof defaultAdminMessages

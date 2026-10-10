@@ -18,6 +18,7 @@ import {
   resolveSession,
 } from './auth'
 import * as store from './store'
+import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import type { CmsOpDefinition } from '../ops'
 import type { Doc } from '../schema'
@@ -41,12 +42,28 @@ function staged(pending: store.Pending, status: string) {
 
 const QUEUED = 'Staged for human approval in the review queue.'
 
+/**
+ * Agent tools that need more than `content.write`, mirroring the human ops:
+ * proposing a delete needs delete rights, proposing an unpublish needs publish rights.
+ */
+const TOOL_ACCESS: Record<
+  string,
+  { permission: Permission; action: CollectionAction }
+> = {
+  create_document: { permission: 'content.write', action: 'create' },
+  update_document: { permission: 'content.write', action: 'update' },
+  delete_document: { permission: 'content.delete', action: 'delete' },
+  unpublish_document: { permission: 'content.publish', action: 'publish' },
+}
+
 /** The built-in agent tools as operations, so every transport can serve them. */
 const builtInAgentOps: ReadonlyArray<CmsOpDefinition> = opSchemas.map(
   (schema) => ({
     name: schema.name,
     method: schema.kind === 'read' ? 'GET' : 'POST',
-    access: schema.kind === 'write' ? 'content.write' : 'content.read',
+    access:
+      TOOL_ACCESS[schema.name]?.permission ??
+      (schema.kind === 'write' ? 'content.write' : 'content.read'),
     description: schema.description,
     input: schema.inputSchema,
     agent: { kind: schema.kind },
@@ -88,13 +105,7 @@ export async function runOp(
       assertCollectionAccess(
         session,
         data.collection,
-        name === 'create_document'
-          ? 'create'
-          : name === 'update_document'
-            ? 'update'
-            : kind === 'write'
-              ? 'write'
-              : 'read',
+        TOOL_ACCESS[name]?.action ?? (kind === 'write' ? 'write' : 'read'),
       )
     }
   }

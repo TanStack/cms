@@ -16,7 +16,7 @@
  * `defineCms({ fieldTypes })`) and block types by appending to `blockTypes`.
  */
 import { z } from 'zod'
-import { getCmsConfig } from './config'
+import { contentLocales, getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { StorageAdapter } from './storage/types'
 
@@ -71,6 +71,8 @@ export interface FieldInputProps {
   onChange: (value: JsonValue) => void
   /** True when the value differs from the saved document. */
   changed: boolean
+  /** True when the session can't change this field (field `access.write`, or no write access to the document). */
+  disabled?: boolean
 }
 
 /** Props a list-cell component receives in the admin content list. */
@@ -1130,10 +1132,26 @@ const systemMetadataShape: Record<string, z.ZodTypeAny> = {
   _updatedAt: z.string().optional(),
 }
 
+/** System metadata, with `locale` limited to `defineCms({ i18n })` codes when set. */
+function systemMetadata(): Record<string, z.ZodTypeAny> {
+  const i18n = contentLocales()
+  if (!i18n) return systemMetadataShape
+  const codes = i18n.locales.map((l) => l.code) as [string, ...Array<string>]
+  return {
+    ...systemMetadataShape,
+    locale: z
+      .enum(codes)
+      .optional()
+      .describe(
+        `Locale of this document: one of ${codes.map((c) => `"${c}"`).join(', ')}.`,
+      ),
+  }
+}
+
 /** The Zod schema for a collection, derived from its field list + system metadata. */
 export function schemaFor(collection: Collection) {
   return z.object({
-    ...systemMetadataShape,
+    ...systemMetadata(),
     ...fieldsShape(collection.fields),
   })
 }
@@ -1205,13 +1223,18 @@ export function emptyArrayItem(field: Field): Doc {
 
 /**
  * Fill values derived from other fields: empty `slug` fields are generated
- * from their `from` field (default: the collection's `titleField`).
+ * from their `from` field (default: the collection's `titleField`), and with
+ * `defineCms({ i18n })` a missing `locale` becomes the default locale.
  */
 export function fillDerivedFields<T extends Record<string, unknown>>(
   collection: Collection,
   doc: T,
 ): T & Record<string, unknown> {
   let out: T & Record<string, unknown> = doc
+  const i18n = contentLocales()
+  if (i18n && (typeof doc.locale !== 'string' || doc.locale === '')) {
+    out = { ...out, locale: i18n.defaultLocale }
+  }
   for (const field of collection.fields) {
     if (field.type !== 'slug') continue
     const current = doc[field.name]

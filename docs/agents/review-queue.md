@@ -42,7 +42,7 @@ The rules come from the session's role, so custom roles and collection `access` 
 
 ## Agent Writes Are Always Staged
 
-Agents work through the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas). The write tools (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) all call `stageWrite()`. No agent tool commits, publishes, or deletes, whatever the role of the user or API key behind it.
+Agents work through the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas). The write tools (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) all call `stageWrite()`. No agent tool commits, publishes, or deletes, whatever the role of the user or API key behind it. Proposing a deletion still needs delete rights (`content.delete` and the collection's `delete` rule), and proposing an unpublish needs publish rights, so an author's agent cannot fill the queue with deletions.
 
 ```text
 Agent tool call (create / update / delete / unpublish / restore / schedule)
@@ -60,6 +60,7 @@ stageWrite({ collection, docId, type, doc, actor, instruction })
   ▼
 Reviewer opens /review
   ├─ Approve & publish / Approve as draft / Approve & delete → approve()
+  │    checks the live revision still matches the staged one (else CONFLICT),
   │    commits the document (or deletes it), records a revision and an audit entry
   └─ Reject → reject()
        drops the pending change and records an audit entry
@@ -84,7 +85,9 @@ Anyone with `content.read` can view the queue (limited to collections they may r
 - **Approve & delete** deletes the document, leaving a tombstone revision.
 - **Reject** discards the change.
 
-The audit entry records both parties, for example `mcp (approved by Jane Doe)`. The underlying operations are `approveChange({ id, publish? })` and `rejectChange({ id })`.
+The audit entry records both parties, for example `mcp (approved by Jane Doe)`. The underlying operations are `approveChange({ id, publish?, force? })` and `rejectChange({ id })`.
+
+A pending change remembers the revision of the live document it was proposed against. If the live document changed after that (someone saved it, or it was created or deleted), approving fails with `CONFLICT` and `details: { baseRevision, actualRevision }` rather than silently overwriting the newer version. The review page explains the conflict and offers **Approve anyway**, which passes `force: true`.
 
 ## Optimistic Concurrency
 
@@ -121,7 +124,9 @@ Documents carry `publishAt` and `unpublishAt` system fields. When a time passes,
 
 ## Deleting Referenced Documents
 
-Deleting a document that other documents reference through a `relation` field fails with `CONFLICT` and lists the references, unless the delete passes `force: true`. The editor shows inbound references before you delete.
+Deleting a document that other documents reference through a `relation` field fails with `CONFLICT` and lists the references, unless the delete passes `force: true`. Relations inside `group`, `array`, and `blocks` fields count too; their `field` is the dotted path, such as `body.2.author`. The editor shows inbound references before you delete.
+
+Writes check the other direction: every relation value, at any depth, must name an existing document (or one with a pending create), or the write fails with `VALIDATION_FAILED`. `tanstack-cms import` and seeding skip this check, so content can be loaded in any order.
 
 ## Data Shapes
 

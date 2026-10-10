@@ -34,6 +34,10 @@ leaves your laptop.
   environment variables and read lazily in `cms.config.ts`.
 - `sharp` installed if you want resized WebP/AVIF images.
 - A backup schedule (`tanstack-cms backup`).
+- A readiness probe on `GET /api/cms/v1/health`, and `logger` wired to your
+  log pipeline (see [Health checks and logging](#health-checks-and-logging)).
+- For more than one instance: shared storage, S3 media, and a shared
+  `security.rateLimitStore` (see [Deployment topologies](#deployment-topologies)).
 
 ## Build and run
 
@@ -238,27 +242,62 @@ with steady traffic that is effectively immediate. For exact timing on idle
 sites, call `runScheduledPublishing()` from `@tanstack/cms-core/server` on a
 schedule, for example from a cron-triggered route or a Nitro scheduled task.
 
-## In-memory state
+## Health checks and logging
 
-Two protections keep their state in process memory by default. That's fine
-for one instance, but know what it means:
+`GET /api/cms/v1/health` needs no credentials. It answers `200` with
+`{ "ok": true, "schema": { "current": 7, "latest": 7 } }` when storage answers
+a read and its schema is current, and `503` with `{ "ok": false }` otherwise
+(for example a schema that needs `tanstack-cms migrate`). The cause goes to the
+logger, not the response. Point your load balancer or orchestrator's readiness
+probe at it.
 
-- **Rate limits** (`security.rateLimits`) count per instance and reset on
-  restart. Behind a load balancer with N instances, a client effectively gets
-  N times the limit. On serverless platforms, where instances are short-lived,
-  the limits barely apply. Use a shared `security.rateLimitStore` (below) for
-  any public deployment with more than one instance.
-- **Event stream caps** (`security.eventStreams`) count open
-  `/api/cms/v1/events` connections per instance. Events are also published
-  in-process, so a client only sees changes written by the instance it's
-  connected to.
+Every response from the CMS API handler carries an `x-request-id` header: the
+incoming one when it is well-formed (up to 128 letters, digits, `.`, `_`, `:`
+or `-`), else a generated UUID. Unexpected errors are logged with that id and
+returned as `INTERNAL` with `details.requestId`, so a user's error report can be
+matched to a log line.
 
-## Running more than one instance
+Failures the server handles itself (webhook deliveries, AI adapter errors,
+missing `auth`, unexpected API errors) go to `defineCms({ logger })`, which
+defaults to `console`. Any console-compatible object works:
 
-- **Storage:** use `libsqlStorage` (node:sqlite is single-host).
-- **Media:** use `s3Media` (local media is single-host).
-- **Rate limits:** the default limiter keeps counters in process memory, so
-  each instance enforces its own limits. Pass a shared store:
+```ts
+import pino from 'pino'
+import { defineCms } from '@tanstack/cms-core'
+import { collections, blockTypes } from './schema'
+
+const log = pino()
+
+export const cms = defineCms({
+  collections,
+  blockTypes,
+  logger: {
+    info: (msg, ...details) => log.info({ details }, msg),
+    warn: (msg, ...details) => log.warn({ details }, msg),
+    error: (msg, ...details) => log.error({ details }, msg),
+  },
+})
+```
+
+## Deployment topologies
+
+### One instance
+
+The defaults are built for this: node:sqlite and local media on one persistent
+volume, rate limits and event streams counted in process memory. Nothing else
+is required.
+
+### More than one instance (or serverless)
+
+Required:
+
+- **Storage:** `libsqlStorage` (node:sqlite is single-host).
+- **Media:** `s3Media` (local media is single-host).
+- **Rate limits:** a shared `security.rateLimitStore`. The default limiter
+  counts per process and resets on restart, so behind a load balancer with N
+  instances a client gets N times the limit, and on serverless platforms the
+  limits barely apply. In production, the CMS logs a one-time warning when
+  rate limits or webhooks are in use without a shared store.
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
@@ -282,6 +321,26 @@ export const cms = defineCms({
 
 Rate limits key on `x-forwarded-for` (or `cf-connecting-ip`), so run behind a
 proxy that sets it.
+
+Per instance, by design:
+
+- **Event streams** (`/api/cms/v1/events`): events are published in-process,
+  so a client only sees changes written by the instance it is connected to,
+  and `security.eventStreams` caps connections per instance. Use webhooks (or
+  your own pub/sub fed by them) for cross-instance fan-out.
+- **Scheduled publishing** runs on whichever instance touches the store; it is
+  idempotent, so several instances running it is safe.
+
+### Webhooks are best-effort
+
+In 1.0, webhooks are delivered from the instance that made the change, with up
+to three attempts (retrying network errors, `429`, and `5xx`) and a 10 second
+timeout each. There is no durable queue: a delivery still in flight when the
+process exits is lost, and a delivery that fails every attempt is logged
+through `logger.warn` and dropped. Call `flushWebhooks()` from
+`@tanstack/cms-core/server` during graceful shutdown, make receivers
+idempotent, and reconcile from the API (for example `listDocumentSummaries`
+sorted by `updatedAt`) if you can't miss an event.
 
 ## Search engines
 

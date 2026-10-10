@@ -243,6 +243,25 @@ describe('server-side field rules', () => {
     ).rejects.toThrow(/Handle must be unique/)
   })
 
+  it('lets only one of two concurrent writes claim a unique value', async () => {
+    setup()
+    await commitDocument('product', 'warm', { ...base, sku: 'W-0' })
+    const results = await Promise.allSettled([
+      commitDocument('product', 'a', { name: 'A', sku: 'RACE', published: true }),
+      commitDocument('product', 'b', { name: 'B', sku: 'RACE', published: true }),
+    ])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const rejected = results.find((r) => r.status === 'rejected')
+    expect((rejected as PromiseRejectedResult).reason).toMatchObject({
+      code: 'VALIDATION_FAILED',
+    })
+    const { items } = await queryDocuments({
+      collection: 'product',
+      where: { sku: 'RACE' },
+    })
+    expect(items).toHaveLength(1)
+  })
+
   it('creates indexes and uses them for scalar equality', async () => {
     setup()
     await commitDocument('product', 'p1', base)

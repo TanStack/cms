@@ -11,7 +11,17 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "fixed": [["@tanstack/cms-*"]],
+  "fixed": [
+    [
+      "@tanstack/cms-core",
+      "@tanstack/cms-api",
+      "@tanstack/cms-client",
+      "@tanstack/cms-ui-react",
+      "@tanstack/cms-store-libsql",
+      "@tanstack/cms-media-s3",
+      "@tanstack/cms-cli"
+    ]
+  ],
   "linked": [],
   "ignore": [
     "blog",

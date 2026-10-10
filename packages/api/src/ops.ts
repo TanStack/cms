@@ -21,6 +21,7 @@ import {
   blockTypeMap,
   blockTypes,
   canAccessCollection,
+  cmsLogger,
   configuredOps,
   emptyDoc,
   opSchemas,
@@ -162,6 +163,8 @@ const proposeEditInput = docRef.extend({
 const approveChangeInput = z.object({
   id: z.string(),
   publish: z.boolean().optional(),
+  /** Approve even though the live document changed since the proposal. */
+  force: z.boolean().optional(),
 })
 const rejectChangeInput = z.object({ id: z.string() })
 const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
@@ -612,7 +615,9 @@ const _ops = {
           }
           results.push({ id, ok: true })
         } catch (e) {
-          if (!(e instanceof CmsError)) console.error(e)
+          if (!(e instanceof CmsError)) {
+            cmsLogger().error(`[tanstack-cms] bulk ${action} ${id} failed:`, e)
+          }
           results.push({
             id,
             ok: false,
@@ -714,6 +719,7 @@ const _ops = {
       )
       return approve(input.id, {
         publish: input.publish,
+        force: input.force,
         approver: ctx.session.user?.name ?? ctx.session.user?.id,
       })
     },

@@ -349,6 +349,37 @@ export async function storageStatus(): Promise<StorageStatus> {
   return { storage: adapter.name, ...status }
 }
 
+export type StorageHealth =
+  | { ok: true; storage: string; schema?: { current: number; latest: number } }
+  | { ok: false; storage: string; error: string }
+
+/**
+ * Whether the configured storage answers a read and its schema is current.
+ * A schema behind `latest` (run `tanstack-cms migrate`) is unhealthy.
+ */
+export async function storageHealth(): Promise<StorageHealth> {
+  const adapter = resolveStorageAdapter()
+  try {
+    const storage = await getStorage()
+    await storage.getMeta('seeded')
+    const schema = await adapter.schemaStatus?.()
+    if (schema && schema.current < schema.latest) {
+      return {
+        ok: false,
+        storage: adapter.name,
+        error: `Storage schema is at version ${schema.current}; ${schema.latest} is required. Run tanstack-cms migrate.`,
+      }
+    }
+    return { ok: true, storage: adapter.name, ...(schema ? { schema } : {}) }
+  } catch (e) {
+    return {
+      ok: false,
+      storage: adapter.name,
+      error: e instanceof Error ? e.message : String(e),
+    }
+  }
+}
+
 /**
  * Apply pending schema migrations (and field indexes) without seeding.
  * Returns the versions applied.

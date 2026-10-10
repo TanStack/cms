@@ -244,8 +244,12 @@ New: `defineCms({ plugins: [definePlugin({ … })] })` bundles collections, bloc
 
 ## Versioning policy
 
-From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). All
-`@tanstack/cms-*` packages share one version number.
+From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The
+1.0 packages (`cms-core`, `cms-api`, `cms-client`, `cms-ui-react`,
+`cms-store-libsql`, `cms-media-s3`, and `cms-cli`) share one version number.
+The 1.0 promise is TanStack Start with the React admin, on top of
+framework-neutral headless APIs (the core engine, the HTTP API, and the
+client).
 
 **Public API** (changes only in a major release):
 
@@ -260,9 +264,18 @@ From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). All
   created by an older one. Migrations only move forward, so back up before
   upgrading.
 
+**Experimental** (can change or be removed in any release):
+
+- `@tanstack/cms-ui-svelte`. It stays on 0.x with its own version number
+  until it reaches parity with the React admin.
+- Exports prefixed `unstable_`.
+- WebMCP: the in-page agent tools (`WebMcpBadge` in the React admin,
+  `webMcpBadge` and `startWebMcpServer` in Svelte) and
+  the `/api/cms` endpoint behind them. The HTTP MCP server at `/api/mcp` is
+  covered.
+
 **Not covered** (can change in a minor release):
 
-- Exports prefixed `unstable_`.
 - Admin UI markup, styling, and default message wording. Override a route if
   you depend on its markup.
 - Internal tables and columns of the SQL storage adapters.

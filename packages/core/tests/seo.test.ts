@@ -262,7 +262,11 @@ describe('webhooks', () => {
     await commitDocument('post', 'a', { title: 'A', published: true })
     await flushWebhooks()
     expect(calls).toHaveLength(1)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('HTTP 400'))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('HTTP 400'), {
+      event: 'publish',
+      collection: 'post',
+      id: 'a',
+    })
     warn.mockRestore()
   })
 

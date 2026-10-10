@@ -30,17 +30,33 @@ function ReviewPage() {
   const canDecide = useCan('review.decide')
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
+  const [errors, setErrors] = useState<
+    Record<string, { message: string; conflict: boolean; publish?: boolean }>
+  >({})
 
   async function act(
     id: string,
     decision: 'approve' | 'reject',
     publish?: boolean,
+    force?: boolean,
   ) {
     setBusy(id)
+    setErrors((prev) => {
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
     try {
-      if (decision === 'approve') await approveChange({ data: { id, publish } })
-      else await rejectChange({ data: { id } })
+      if (decision === 'approve') {
+        await approveChange({ data: { id, publish, force } })
+      } else await rejectChange({ data: { id } })
       await router.invalidate()
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      const conflict =
+        (e as { code?: unknown } | null)?.code === 'CONFLICT' ||
+        /changed after this proposal was staged/.test(message)
+      setErrors((prev) => ({ ...prev, [id]: { message, conflict, publish } }))
     } finally {
       setBusy(null)
     }
@@ -66,6 +82,7 @@ function ReviewPage() {
         ) : (
           <ul className="space-y-4">
             {pending.map((p) => {
+              const error = errors[p.id]
               const isDelete = (p.type as string) === 'delete'
               const isCreate = (p.type as string) === 'create'
               const isDraftProposal =
@@ -114,6 +131,42 @@ function ReviewPage() {
                     </p>
                   )}
                   <PendingDiff pending={p} />
+                  {error && (
+                    <div
+                      role="alert"
+                      className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                    >
+                      {error.conflict ? (
+                        <>
+                          <p className="font-medium">
+                            The live document changed after this was proposed.
+                          </p>
+                          <p className="mt-1">
+                            Approving now would overwrite those newer changes.
+                            Reject the proposal, or approve it anyway.
+                          </p>
+                          {canDecide && (
+                            <button
+                              onClick={() =>
+                                void act(
+                                  p.id,
+                                  'approve',
+                                  error.publish,
+                                  true,
+                                )
+                              }
+                              disabled={busy === p.id}
+                              className="mt-2 rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-40"
+                            >
+                              Approve anyway
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        error.message
+                      )}
+                    </div>
+                  )}
                   {canDecide && (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button

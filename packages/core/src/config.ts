@@ -169,6 +169,17 @@ export interface CmsConfig {
   /** Admin UI mount point and translations. */
   admin?: CmsAdminConfig
   /**
+   * Content locales. When set, a document's `locale` must be one of these
+   * codes and the admin offers them (plus "Add translation"); when unset,
+   * the admin hides locale controls and `locale` is free-form.
+   */
+  i18n?: CmsI18nConfig
+  /**
+   * Where the server reports failures it handles itself (webhook deliveries,
+   * auth adapter errors, unexpected API errors). Default `console`.
+   */
+  logger?: CmsLogger
+  /**
    * Bundles of collections, block types, field types, operations, admin nav
    * items, and event listeners (see `definePlugin`). `defineCms` merges them
    * into the config; a name that's already taken throws.
@@ -231,6 +242,61 @@ export interface CmsAdminConfig {
    * placeholders are interpolated.
    */
   messages?: Record<string, string>
+}
+
+type LogFn = (message: string, ...details: Array<unknown>) => void
+
+/** A `console`-compatible logger (pino, winston, and most others fit). */
+export interface CmsLogger {
+  info?: LogFn
+  warn: LogFn
+  error: LogFn
+}
+
+/** The configured `defineCms({ logger })`, or `console`. */
+export function cmsLogger(): Required<CmsLogger> {
+  let logger: CmsLogger | undefined
+  try {
+    logger = getCmsConfig().logger
+  } catch {
+    logger = undefined
+  }
+  if (!logger) return console
+  return {
+    info: logger.info?.bind(logger) ?? (() => {}),
+    warn: logger.warn.bind(logger),
+    error: logger.error.bind(logger),
+  }
+}
+
+export interface CmsLocale {
+  /** BCP 47 tag stored on documents (`en`, `pt-BR`, …). */
+  code: string
+  /** Name shown in the admin. Defaults to `code`. */
+  label?: string
+}
+
+export interface CmsI18nConfig {
+  locales: ReadonlyArray<CmsLocale>
+  /** Locale of documents without one. Defaults to the first configured locale. */
+  defaultLocale?: string
+}
+
+/** Configured content locales, or `undefined` when `defineCms({ i18n })` is unset. */
+export function contentLocales():
+  | { locales: ReadonlyArray<CmsLocale>; defaultLocale: string }
+  | undefined {
+  let i18n: CmsI18nConfig | undefined
+  try {
+    i18n = getCmsConfig().i18n
+  } catch {
+    return undefined
+  }
+  if (!i18n?.locales.length) return undefined
+  return {
+    locales: i18n.locales,
+    defaultLocale: i18n.defaultLocale ?? (i18n.locales[0] as CmsLocale).code,
+  }
 }
 
 export interface CmsSeoConfig {
@@ -511,6 +577,15 @@ export function defineCms<const TConfig extends CmsConfig>(
   input: TConfig,
 ): WithPlugins<TConfig> {
   const config = applyPlugins(input)
+  const i18n = config.i18n
+  if (
+    i18n?.defaultLocale !== undefined &&
+    !i18n.locales.some((l) => l.code === i18n.defaultLocale)
+  ) {
+    throw new Error(
+      `defineCms: i18n.defaultLocale "${i18n.defaultLocale}" is not one of i18n.locales.`,
+    )
+  }
   current = config
   ;(globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY] = config
   return config

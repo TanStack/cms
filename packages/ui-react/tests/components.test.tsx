@@ -3,10 +3,11 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineCms } from '@tanstack/cms-core'
 import { AdminShell } from '../src/components/admin-shell'
-import { CollectionSection } from '../src/components/content-list'
+import { CollectionSection, columnFields } from '../src/components/content-list'
 import { FieldInput } from '../src/components/editor/field-input'
+import { LocaleControls } from '../src/components/editor/locale-controls'
 import { BlocksView } from '../src/components/blocks-view'
-import { renderWithCms } from './render'
+import { renderWithCms, sessionFor } from './render'
 import type { Collection } from '@tanstack/cms-core'
 import type { DocSummary } from '@tanstack/cms-core/server'
 
@@ -312,6 +313,204 @@ describe('FieldInput variants', () => {
     ))
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ada' } })
     expect(onChange).toHaveBeenCalledWith('ada')
+  })
+})
+
+describe('field access', () => {
+  const seo = {
+    name: 'seo',
+    label: 'SEO',
+    type: 'group',
+    fields: [
+      { name: 'title', label: 'SEO title', type: 'text' },
+      {
+        name: 'notes',
+        label: 'Internal notes',
+        type: 'text',
+        access: { read: ['admin', 'editor'] },
+      },
+      {
+        name: 'canonical',
+        label: 'Canonical URL',
+        type: 'text',
+        access: { write: ['admin'] },
+      },
+    ],
+  } satisfies Collection['fields'][number]
+
+  it('disables every control in a read-only field and says why', async () => {
+    await renderWithCms(() => (
+      <FieldInput
+        field={{
+          name: 'tags',
+          label: 'Tags',
+          type: 'array',
+          fields: [{ name: 'label', label: 'Label', type: 'text' }],
+        }}
+        value={[{ label: 'a' }]}
+        changed={false}
+        disabled
+        onChange={() => {}}
+      />
+    ))
+    expect(
+      (screen.getByRole('textbox', { name: /Label/ }) as HTMLInputElement)
+        .closest('fieldset')
+        ?.hasAttribute('disabled'),
+    ).toBe(true)
+    expect(
+      screen
+        .getByRole('button', { name: 'Remove item 1' })
+        .closest('fieldset[disabled]'),
+    ).toBeTruthy()
+    expect(screen.getByText('You can’t change this field.')).toBeTruthy()
+  })
+
+  it('hides unreadable and locks unwritable sub-fields', async () => {
+    const session = sessionFor('author')
+    await renderWithCms(
+      () => (
+        <FieldInput
+          field={seo}
+          value={{ title: 't', notes: 'n', canonical: '/c' }}
+          changed={false}
+          access={{ session, doc: null }}
+          onChange={() => {}}
+        />
+      ),
+      { session },
+    )
+    expect(screen.queryByRole('textbox', { name: /Internal notes/ })).toBeNull()
+    const title = screen.getByRole('textbox', { name: /SEO title/ })
+    expect(title.closest('fieldset[disabled]')).toBeNull()
+    const canonical = screen.getByRole('textbox', { name: /Canonical URL/ })
+    expect(canonical.closest('fieldset[disabled]')).toBeTruthy()
+  })
+
+  it('shows every sub-field to a role the rules allow', async () => {
+    const session = sessionFor('admin')
+    await renderWithCms(
+      () => (
+        <FieldInput
+          field={seo}
+          value={{}}
+          changed={false}
+          access={{ session, doc: null }}
+          onChange={() => {}}
+        />
+      ),
+      { session },
+    )
+    expect(screen.getByRole('textbox', { name: /Internal notes/ })).toBeTruthy()
+    expect(
+      screen
+        .getByRole('textbox', { name: /Canonical URL/ })
+        .closest('fieldset[disabled]'),
+    ).toBeNull()
+  })
+
+  it('drops list columns the session cannot read', async () => {
+    const secret: Collection = {
+      ...post,
+      fields: [
+        ...post.fields,
+        {
+          name: 'cost',
+          label: 'Cost',
+          type: 'number',
+          access: { read: ['admin'] },
+        },
+      ],
+    }
+    expect(columnFields(secret, sessionFor('admin')).map((f) => f.name)).toEqual(
+      ['author', 'tags', 'cost'],
+    )
+    expect(
+      columnFields(secret, sessionFor('author')).map((f) => f.name),
+    ).toEqual(['author', 'tags'])
+  })
+})
+
+describe('LocaleControls', () => {
+  function controls(props: Partial<Parameters<typeof LocaleControls>[0]> = {}) {
+    const onLocaleChange = vi.fn()
+    const rendered = renderWithCms(() => (
+      <LocaleControls
+        collectionName="post"
+        id="hello"
+        locale="en"
+        translationOf=""
+        existing={['en']}
+        canCreate
+        onLocaleChange={onLocaleChange}
+        {...props}
+      />
+    ))
+    return { onLocaleChange, rendered }
+  }
+
+  it('renders nothing without configured locales', async () => {
+    const { rendered } = controls()
+    const { container } = await rendered
+    expect(container.textContent).toBe('')
+  })
+
+  it('offers configured locales and opens a prefilled translation', async () => {
+    defineCms({
+      collections: { post },
+      blockTypes: [],
+      i18n: {
+        locales: [
+          { code: 'en', label: 'English' },
+          { code: 'de', label: 'Deutsch' },
+          { code: 'fr', label: 'Français' },
+        ],
+      },
+    })
+    const { onLocaleChange, rendered } = controls({ existing: ['en', 'fr'] })
+    const { router } = await rendered
+    const locale = screen.getByRole('combobox', { name: 'Locale' })
+    expect(
+      within(locale)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('value')),
+    ).toEqual(['en', 'de', 'fr'])
+    fireEvent.change(locale, { target: { value: 'de' } })
+    expect(onLocaleChange).toHaveBeenCalledWith('de')
+
+    const add = screen.getByRole('combobox', { name: 'Add translation' })
+    expect(
+      within(add)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('value')),
+    ).toEqual(['', 'de'])
+    fireEvent.change(add, { target: { value: 'de' } })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Translate into Deutsch' }))
+    })
+    expect(router.state.location.pathname).toBe('/edit/post/hello-de')
+    expect(router.state.location.search).toEqual({
+      locale: 'de',
+      translationOf: 'hello',
+    })
+  })
+
+  it('links a translation to its canonical document', async () => {
+    defineCms({
+      collections: { post },
+      blockTypes: [],
+      i18n: { locales: [{ code: 'en' }, { code: 'de' }] },
+    })
+    await controls({
+      id: 'hello-de',
+      locale: 'de',
+      translationOf: 'hello',
+      existing: ['en', 'de'],
+    }).rendered
+    expect(
+      screen.getByRole('link', { name: 'hello' }).getAttribute('href'),
+    ).toBe('/edit/post/hello')
+    expect(screen.queryByRole('combobox', { name: 'Add translation' })).toBeNull()
   })
 })
 

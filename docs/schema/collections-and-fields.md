@@ -238,7 +238,7 @@ Augmenting `CustomFieldTypes` makes `InferDoc` type the value (`stars: number`);
 Validation runs in two layers:
 
 1. **Schema** — `schemaFor(collection)` checks types, `required`, `min`/`max`, `select` options, and the `slug`/`email`/`url`/`color` formats. It is plain Zod, so it also works on the client.
-2. **Server rules** — before every save, staged change, and approval, the engine runs each field's `validate` (at any depth, including inside `group` and `array` items) and checks `unique`.
+2. **Server rules** — before every save, staged change, and approval, the engine runs each field's `validate` (at any depth, including inside `group` and `array` items), checks that every `relation` value (at any depth, including inside blocks) names an existing document, and checks `unique`. Uniqueness is checked again inside the commit transaction, so two concurrent saves can't both claim the same value.
 
 `validate` is either a function or any [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, …). A function receives the value and `{ doc, id, collection }` and returns an error message, or nothing when the value is valid. It may be async.
 
@@ -364,7 +364,7 @@ Every document can carry these fields in addition to its own (`SystemMetadata`):
 | `slug` | `string` | URL slug, used when the collection has no explicit `slugField`. |
 | `publishAt` | `string` | ISO datetime to publish automatically. |
 | `unpublishAt` | `string` | ISO datetime to unpublish automatically. |
-| `locale` | `string` | BCP 47 locale tag (`en`, `de`, …). |
+| `locale` | `string` | BCP 47 locale tag (`en`, `de`, …). With [`defineCms({ i18n })`](../api/cms-core#cmsi18nconfig), one of the configured codes (default `defaultLocale`). |
 | `translationOf` | `string` | ID of the canonical document this one translates. |
 | `translations` | `Record<string, string>` | Locale → translated document ID. |
 | `_revision` | `number` | Revision number, incremented on every commit. Pass it back as `expectedRevision` for optimistic concurrency. |

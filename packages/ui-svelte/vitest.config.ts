@@ -10,6 +10,8 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
+      // Browser-only: registers tools on navigator.modelContext, which happy-dom lacks.
+      exclude: ['src/webmcp.ts'],
       thresholds: {
         statements: 70,
         branches: 60,

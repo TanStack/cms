@@ -16,6 +16,7 @@ import {
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { emitCmsEvent } from '../events'
+import { collectRelations } from './relations'
 import type {
   Collection,
   Doc,
@@ -161,7 +162,8 @@ export function isScalarField(field: Field | undefined): boolean {
 
 /**
  * Server-side field rules the Zod schema can't express: custom `validate`
- * functions / Standard Schemas (at any depth) and top-level `unique`.
+ * functions / Standard Schemas (at any depth), relation targets that must
+ * exist (at any depth), and top-level `unique`.
  */
 export async function checkFieldRules(
   storage: StorageOps,
@@ -197,7 +199,65 @@ export async function checkFieldRules(
     }
   }
   await walk(collection.fields, doc, [])
+  issues.push(...(await relationIssues(storage, collection, doc)))
+  issues.push(...(await uniqueIssues(storage, collection, id, doc)))
+  throwIssues(collection, issues)
+}
 
+/** Relation values must point at an existing (or pending-create) document. */
+async function relationIssues(
+  storage: StorageOps,
+  collection: Collection,
+  doc: Doc,
+): Promise<Array<FieldIssue>> {
+  const relations = collectRelations(collection.fields, doc).filter(
+    (r) => collections()[r.target],
+  )
+  if (!relations.length) return []
+  const byTarget = new Map<string, Set<string>>()
+  for (const r of relations) {
+    const ids = byTarget.get(r.target) ?? new Set<string>()
+    ids.add(r.id)
+    byTarget.set(r.target, ids)
+  }
+  const missing = new Set<string>()
+  for (const [target, ids] of byTarget) {
+    const found = new Set(
+      (await storage.getDocuments(target, [...ids])).map((row) => row.id),
+    )
+    for (const id of ids) {
+      if (found.has(id)) continue
+      const pending = await storage.getPendingFor(target, id)
+      if (pending && pending.type !== 'delete') continue
+      missing.add(`${target}/${id}`)
+    }
+  }
+  return relations
+    .filter((r) => missing.has(`${r.target}/${r.id}`))
+    .map((r) => ({
+      path: r.path.split('.'),
+      message: `No ${r.target} document with id "${r.id}".`,
+    }))
+}
+
+function throwIssues(collection: Collection, issues: Array<FieldIssue>): void {
+  if (!issues.length) return
+  throw new CmsError(
+    `Invalid ${collection.name} document: ${issues
+      .map((i) => `${i.path.join('.')}: ${i.message}`)
+      .join('; ')}`,
+    'VALIDATION_FAILED',
+    issues,
+  )
+}
+
+async function uniqueIssues(
+  storage: StorageOps,
+  collection: Collection,
+  id: string,
+  doc: Doc,
+): Promise<Array<FieldIssue>> {
+  const issues: Array<FieldIssue> = []
   for (const f of collection.fields) {
     if (!f.unique) continue
     const v = doc[f.name]
@@ -220,16 +280,22 @@ export async function checkFieldRules(
       })
     }
   }
+  return issues
+}
 
-  if (issues.length) {
-    throw new CmsError(
-      `Invalid ${collection.name} document: ${issues
-        .map((i) => `${i.path.join('.')}: ${i.message}`)
-        .join('; ')}`,
-      'VALIDATION_FAILED',
-      issues,
-    )
-  }
+/**
+ * Re-check `unique` fields inside the commit transaction. Adapters serialize
+ * write transactions, so this closes the race between two concurrent writes
+ * that both passed `checkFieldRules`.
+ */
+export async function assertUnique(
+  tx: StorageOps,
+  collection: Collection,
+  id: string,
+  doc: Doc,
+): Promise<void> {
+  if (!collection.fields.some((f) => f.unique)) return
+  throwIssues(collection, await uniqueIssues(tx, collection, id, doc))
 }
 
 export async function assertSingletonSlot(

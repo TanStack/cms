@@ -18,6 +18,7 @@ import {
   applyAfterRead,
   assertExpectedRevision,
   assertSingletonSlot,
+  assertUnique,
   checkFieldRules,
   collections,
   emitCommit,
@@ -30,7 +31,11 @@ import {
 } from './internal'
 import { readDocument } from './read'
 import type { Doc } from '../../schema'
-import type { PendingSource, WriteType } from '../../storage/types'
+import type {
+  PendingSource,
+  StorageOps,
+  WriteType,
+} from '../../storage/types'
 import type { AuditEntry, Pending } from './internal'
 
 export interface StageWriteArgs {
@@ -128,6 +133,30 @@ export interface ApproveOptions {
   publish?: boolean
   /** Who approved (recorded on the audit entry). Defaults to the proposer. */
   approver?: string
+  /**
+   * Approve even if the live document changed after the proposal was staged,
+   * overwriting those changes. Without it, a stale proposal is a `CONFLICT`.
+   */
+  force?: boolean
+}
+
+async function assertPendingCurrent(
+  tx: StorageOps,
+  pending: Pending,
+  force: boolean | undefined,
+): Promise<void> {
+  if (force) return
+  const live = await tx.getDocument(pending.collection, pending.docId)
+  const actual =
+    typeof live?.doc._revision === 'number' ? live.doc._revision : 0
+  const base = pending.baseRevision ?? 0
+  if (actual !== base) {
+    throw new CmsError(
+      `${pending.collection}/${pending.docId} changed after this proposal was staged (proposed against revision ${base}, now at revision ${actual}). Reject it, or approve with force to overwrite the newer version.`,
+      'CONFLICT',
+      { baseRevision: base, actualRevision: actual },
+    )
+  }
 }
 
 /** Commit a staged change: writes the document, a revision, and an audit entry. */
@@ -140,6 +169,7 @@ export async function approve(
   if (!pending) {
     throw new CmsError(`Unknown pending change: ${pendingId}`, 'NOT_FOUND')
   }
+  await assertPendingCurrent(storage, pending, options?.force)
   const collection = collections()[pending.collection]
   const now = new Date().toISOString()
   const auditActor = options?.approver
@@ -152,6 +182,7 @@ export async function approve(
       actor: pending.actor,
     })
     await storage.transaction(async (tx) => {
+      await assertPendingCurrent(tx, pending, options?.force)
       const revision =
         (await tx.maxRevision(pending.collection, pending.docId)) + 1
       await tx.deleteDocument(pending.collection, pending.docId)
@@ -219,6 +250,8 @@ export async function approve(
   }
 
   const committed = await storage.transaction(async (tx) => {
+    await assertPendingCurrent(tx, pending, options?.force)
+    if (collection) await assertUnique(tx, collection, pending.docId, doc)
     const revision =
       (await tx.maxRevision(pending.collection, pending.docId)) + 1
     const final: Doc = { ...doc, _revision: revision, _updatedAt: now }

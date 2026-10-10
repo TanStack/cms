@@ -194,6 +194,58 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect((await listAudit())[0]?.decision).toBe('rejected')
   })
 
+  it('refuses to approve a proposal whose document changed since staging', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, { post: { hello: { title: 'v1', published: true } } })
+
+    const staged = await stageWrite({
+      collection: 'post',
+      docId: 'hello',
+      type: 'update',
+      doc: { title: 'Agent edit', published: true },
+      actor: 'mcp',
+    })
+    expect(staged.baseRevision).toBe(1)
+    await commitDocument('post', 'hello', { title: 'Human edit', published: true })
+
+    await expect(approve(staged.id)).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { baseRevision: 1, actualRevision: 2 },
+    })
+    expect((await readDocument('post', 'hello'))?.title).toBe('Human edit')
+    expect(await listPending()).toHaveLength(1)
+
+    await approve(staged.id, { force: true })
+    expect((await readDocument('post', 'hello'))?.title).toBe('Agent edit')
+  })
+
+  it('refuses a stale delete or a create whose id was taken meanwhile', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, { post: { hello: { title: 'v1', published: true } } })
+
+    const del = await stageWrite({
+      collection: 'post',
+      docId: 'hello',
+      type: 'delete',
+      doc: {},
+      actor: 'mcp',
+    })
+    await commitDocument('post', 'hello', { title: 'v2', published: true })
+    await expect(approve(del.id)).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect(await readDocument('post', 'hello')).not.toBeNull()
+    await reject(del.id)
+
+    const create = await stageWrite({
+      collection: 'post',
+      docId: 'fresh',
+      type: 'create',
+      doc: { title: 'Agent', published: false },
+      actor: 'mcp',
+    })
+    await commitDocument('post', 'fresh', { title: 'Human', published: false })
+    await expect(approve(create.id)).rejects.toMatchObject({ code: 'CONFLICT' })
+  })
+
   it('supports scheduled publishing and auto-publishes when publishAt is reached', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {

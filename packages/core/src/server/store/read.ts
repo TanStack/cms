@@ -7,6 +7,7 @@
 import { isCollectionReadOnly } from '../../schema'
 import { getStorage } from '../storage'
 import { applyAfterRead, collections, requireCollection } from './internal'
+import { collectRelations, nestedRelationTargets } from './relations'
 import type { Collection, Doc, JsonValue } from '../../schema'
 import type {
   IndexedDocumentRecord,
@@ -421,13 +422,28 @@ export interface DocumentReference {
   field: string
 }
 
-/** Documents whose `relation` fields point at `collection/id`. */
+/** Max documents scanned for references from nested (group / array / block) fields. */
+const NESTED_REFERENCE_SCAN = 1000
+
+/**
+ * Documents whose `relation` fields point at `collection/id`, including
+ * relations inside groups, arrays, and blocks. `field` is the dotted path.
+ */
 export async function findReferences(
   collectionName: string,
   id: string,
 ): Promise<Array<DocumentReference>> {
   const storage = await getStorage()
   const out: Array<DocumentReference> = []
+  const seen = new Set<string>()
+  const add = (ref: DocumentReference) => {
+    if (ref.collection === collectionName && ref.id === id) return
+    const key = `${ref.collection}/${ref.id}/${ref.field}`
+    if (seen.has(key)) return
+    seen.add(key)
+    out.push(ref)
+  }
+  const nestedSources: Array<Collection> = []
   for (const source of Object.values(collections())) {
     for (const field of source.fields) {
       if (field.type !== 'relation' || field.collection !== collectionName) {
@@ -438,12 +454,37 @@ export async function findReferences(
         where: [{ field: field.name, value: id }],
       })
       for (const row of items) {
-        if (source.name === collectionName && row.id === id) continue
-        out.push({
+        add({
           collection: source.name,
           id: row.id,
           title: row.title,
           field: field.name,
+        })
+      }
+    }
+    if (nestedRelationTargets(source.fields).has(collectionName)) {
+      nestedSources.push(source)
+    }
+  }
+  if (nestedSources.length === 0) return out
+
+  const candidates = await storage.findDocumentsContaining(
+    JSON.stringify(id),
+    NESTED_REFERENCE_SCAN,
+  )
+  for (const source of nestedSources) {
+    const ids = candidates
+      .filter((c) => c.collection === source.name)
+      .map((c) => c.id)
+    for (const row of await storage.getDocuments(source.name, ids)) {
+      for (const rel of collectRelations(source.fields, row.doc)) {
+        if (rel.target !== collectionName || rel.id !== id) continue
+        if (!rel.path.includes('.')) continue
+        add({
+          collection: source.name,
+          id: row.id,
+          title: row.title,
+          field: rel.path,
         })
       }
     }

@@ -128,6 +128,30 @@ export function checkRule(
   return session.role != null && rule.includes(session.role)
 }
 
+/** Whether `session` may see `field` (its `access.read` rule; no rule allows it). */
+export function canReadField(
+  field: { access?: FieldAccess },
+  session: CmsSession,
+  doc?: Record<string, unknown> | null,
+): boolean {
+  return checkRule(field.access?.read, session, doc) !== false
+}
+
+/**
+ * Whether `session` may change `field`. A field the session can't read is
+ * never writable, so hidden values can't be blanked by a save.
+ */
+export function canWriteField(
+  field: { access?: FieldAccess },
+  session: CmsSession,
+  doc?: Record<string, unknown> | null,
+): boolean {
+  return (
+    canReadField(field, session, doc) &&
+    checkRule(field.access?.write, session, doc) !== false
+  )
+}
+
 /**
  * Whether `session` may perform `action` on `collection`: the global
  * permission, then the collection's own rule, then API-key collection scope.

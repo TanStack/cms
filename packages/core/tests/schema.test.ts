@@ -7,11 +7,13 @@ import {
   blocksSchema,
   cmsHead,
   collections,
+  contentLocales,
   defineBlock,
   defineCms,
   defineCollection,
   emptyBlock,
   emptyDoc,
+  fillDerivedFields,
   getBlocksField,
   getCmsConfig,
   getImageField,
@@ -596,5 +598,61 @@ describe('schema and config', () => {
       property: 'og:image',
       content: '/api/media/block-img',
     })
+  })
+})
+
+describe('configured locales', () => {
+  const note = defineCollection({
+    name: 'note',
+    label: 'Notes',
+    titleField: 'title',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+  })
+
+  it('leaves locale free-form without i18n', () => {
+    defineCms({ collections: { note }, blockTypes: [] })
+    expect(contentLocales()).toBeUndefined()
+    expect(schemaFor(note).parse({ title: 'x', locale: 'xx' }).locale).toBe(
+      'xx',
+    )
+    expect(fillDerivedFields(note, { title: 'x' })).not.toHaveProperty('locale')
+  })
+
+  it('limits locale to configured codes and fills the default', () => {
+    defineCms({
+      collections: { note },
+      blockTypes: [],
+      i18n: {
+        locales: [{ code: 'en', label: 'English' }, { code: 'de' }],
+        defaultLocale: 'de',
+      },
+    })
+    expect(contentLocales()?.defaultLocale).toBe('de')
+    expect(schemaFor(note).parse({ title: 'x', locale: 'en' }).locale).toBe(
+      'en',
+    )
+    expect(schemaFor(note).safeParse({ title: 'x', locale: 'fr' }).success).toBe(
+      false,
+    )
+    expect(fillDerivedFields(note, { title: 'x' }).locale).toBe('de')
+    expect(fillDerivedFields(note, { title: 'x', locale: 'en' }).locale).toBe(
+      'en',
+    )
+  })
+
+  it('defaults to the first locale and rejects an unknown default', () => {
+    defineCms({
+      collections: { note },
+      blockTypes: [],
+      i18n: { locales: [{ code: 'fr' }, { code: 'en' }] },
+    })
+    expect(contentLocales()?.defaultLocale).toBe('fr')
+    expect(() =>
+      defineCms({
+        collections: { note },
+        blockTypes: [],
+        i18n: { locales: [{ code: 'en' }], defaultLocale: 'de' },
+      }),
+    ).toThrow(/defaultLocale "de"/)
   })
 })

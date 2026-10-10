@@ -176,7 +176,7 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 
 Two server-side pieces in `@tanstack/cms-core/server` attach behavior:
 
-- **`runOp(name, input, actor)`** executes a tool. When a session is bound (every transport binds one), it requires `content.read` for read tools and `content.write` for write tools, checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
+- **`runOp(name, input, actor)`** executes a tool. When a session is bound (every transport binds one), it requires `content.read` for read tools and `content.write` for write tools (`content.delete` for `delete_document` and `content.publish` for `unpublish_document`, matching the human operations), checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
 - **`cmsTools(actor)`** wraps every agent tool (`agentOpSchemas()`: `opSchemas` plus your ops marked `agent`) as a `@tanstack/ai` server tool bound to an actor.
 
 | Surface | How it uses the tools | Actor |

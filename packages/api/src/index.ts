@@ -34,6 +34,7 @@ export {
   createCmsApiHandler,
   handleCmsApi,
   handleEventsApi,
+  handleHealthApi,
   handleMcpApi,
   handleMediaApi,
   handleMediaUploadApi,
@@ -41,6 +42,7 @@ export {
   handleRedirect,
   handleRobotsApi,
   handleSitemapApi,
+  requestIdFor,
 } from './http'
 export type { CmsApiHandlerOptions } from './http'
 export { buildOpenApiDocument, CMS_API_BASE, CMS_API_VERSION } from './openapi'

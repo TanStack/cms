@@ -100,6 +100,7 @@ for your app's own routes and components. See
 | [`@tanstack/cms-store-libsql`](./packages/store-libsql) | libSQL / Turso storage adapter.                                                                                  |
 | [`@tanstack/cms-media-s3`](./packages/media-s3)         | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                                  |
 | [`@tanstack/cms-cli`](./packages/cli)                   | The `tanstack-cms` command line.                                                                                 |
+| [`@tanstack/cms-ui-svelte`](./packages/ui-svelte)       | **Experimental (0.x, outside the 1.0 semver guarantee).** Svelte 5 bindings, block renderers, and layout shells. |
 
 ## A minimal app
 

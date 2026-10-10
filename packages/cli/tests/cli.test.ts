@@ -9,7 +9,7 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { main, patchRouter, patchViteConfig } from '../src/index'
 import type { Io } from '../src/index'
 
@@ -115,6 +115,50 @@ describe('tanstack-cms data commands', () => {
     const io = capture()
     expect(await main(['migrate', '--cwd', tmp()], io)).toBe(1)
     expect(io.err.join('')).toMatch(/No CMS config found/)
+  })
+
+  it('prints the version and help, and rejects unknown flags', async () => {
+    const pkg = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { version: string }
+    const version = await run(['--version'])
+    expect(version.code).toBe(0)
+    expect(version.out).toBe(pkg.version)
+    const help = await run(['--help'])
+    expect(help.code).toBe(0)
+    expect(help.out).toMatch(/tanstack-cms <command>/)
+    const none = capture()
+    expect(await main([], none)).toBe(2)
+    expect(none.out.join('')).toMatch(/tanstack-cms <command>/)
+    const bad = await run(['migrate', '--nope'])
+    expect(bad.code).toBe(2)
+    expect(bad.err).toMatch(/--nope/)
+  })
+
+  it('trims --collections lists for export and migrate', async () => {
+    const file = path.join(tmp(), 'only-posts.json')
+    const exported = await run(['export', '--out', file, '--collections', 'post, ,'])
+    expect(exported.code).toBe(0)
+    const data = JSON.parse(readFileSync(file, 'utf8')) as {
+      documents: Array<{ collection: string }>
+    }
+    expect(new Set(data.documents.map((d) => d.collection))).toEqual(
+      new Set(['post']),
+    )
+    const dry = await run(['migrate', '--dry-run', '--collections', ' post '])
+    expect(dry.code).toBe(0)
+  })
+
+  it('writes to the console by default', async () => {
+    const { consoleIo } = await import('../src/io')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    consoleIo.log('out')
+    consoleIo.error('err')
+    expect(log).toHaveBeenCalledWith('out')
+    expect(error).toHaveBeenCalledWith('err')
+    log.mockRestore()
+    error.mockRestore()
   })
 })
 

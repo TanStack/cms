@@ -127,6 +127,8 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 | `seo?` | `CmsSeoConfig` | Sitemap, robots.txt, redirects. |
 | `webhooks?` | `Array<CmsWebhook>` | Outgoing lifecycle webhooks. |
 | `admin?` | `CmsAdminConfig` | Admin base path, locale, and strings. |
+| `i18n?` | `CmsI18nConfig` | Content locales (see [`CmsI18nConfig`](#cmsi18nconfig)). |
+| `logger?` | `CmsLogger` | `{ info?, warn, error }` (console-compatible; pino and winston fit) for failures the server handles itself: webhook deliveries, AI adapter and auth setup warnings, and unexpected API errors (logged with the request id). Default `console`. `cmsLogger()` returns the active one. |
 | `plugins?` | `Array<CmsPlugin>` | Bundles of collections, block types, field types, ops, admin nav, and event hooks (see [Plugins](#plugins)). |
 
 When no `storage` is configured and `<dataDir>/cms.json` exists from an older install, it is imported once on first run.
@@ -252,6 +254,40 @@ interface CmsWebhook {
 | `basePath?` | `''` | Admin URL prefix (e.g. `/admin`). Must match `cmsVirtualRoutes({ adminBasePath })`. |
 | `locale?` | `'en'` | BCP 47 locale for admin dates and numbers. |
 | `messages?` | — | Admin string overrides keyed by message id (see `defaultAdminMessages` in `@tanstack/cms-ui-react`). `{name}` placeholders are interpolated. |
+
+### `CmsI18nConfig`
+
+```ts
+interface CmsLocale {
+  code: string // BCP 47 tag stored on documents: 'en', 'pt-BR', …
+  label?: string // shown in the admin; defaults to code
+}
+
+interface CmsI18nConfig {
+  locales: ReadonlyArray<CmsLocale>
+  defaultLocale?: string // default: the first locale
+}
+```
+
+```ts
+defineCms({
+  // …
+  i18n: {
+    locales: [
+      { code: 'en', label: 'English' },
+      { code: 'es', label: 'Español' },
+    ],
+  },
+})
+```
+
+With `i18n` set:
+
+- A document's `locale` must be one of the configured codes; anything else is `VALIDATION_FAILED`. Documents saved without a `locale` get `defaultLocale`.
+- The admin editor shows a locale picker built from `locales`, a link to the canonical document when the document is a translation (`translationOf`), and **Add translation**, which opens a new `<canonical-id>-<code>` document with `locale` and `translationOf` prefilled.
+- The content list gets a locale filter (`?locale=es`), backed by `listDocumentSummaries({ locale })`.
+
+Without `i18n`, the admin hides the locale controls and `locale` is free-form, as before. `contentLocales()` returns `{ locales, defaultLocale }`, or `undefined` when `i18n` is unset. `defineCms` throws if `defaultLocale` is not one of `locales`.
 
 ### Plugins
 

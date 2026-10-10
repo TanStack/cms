@@ -4,6 +4,7 @@ import {
   adminPath,
   canAccessCollection,
   collections,
+  contentLocales,
   hasPermission,
 } from '@tanstack/cms-core'
 import { listDocumentSummaries } from '@tanstack/cms-api/start'
@@ -29,6 +30,10 @@ export const Route = createFileRoute('/content')({
     status: STATUSES.includes(search.status as StatusFilter)
       ? (search.status as StatusFilter)
       : undefined,
+    locale:
+      typeof search.locale === 'string' && search.locale
+        ? search.locale
+        : undefined,
     page:
       typeof search.page === 'number' && search.page > 1
         ? Math.floor(search.page)
@@ -64,8 +69,9 @@ export const Route = createFileRoute('/content')({
             collection: c.name,
             search: deps.q,
             status: deps.status ?? 'all',
+            locale: deps.locale,
             sort,
-            columns: columnFields(c).map((f) => f.name),
+            columns: columnFields(c, session).map((f) => f.name),
             limit: pageSize,
             offset: (page - 1) * pageSize,
           },
@@ -99,6 +105,7 @@ function Content() {
   }, [query, search.q, navigate])
 
   const session = useCmsAuth()
+  const i18n = contentLocales()
   const all = Object.values(collections()).filter((c) =>
     canAccessCollection(session, c, 'read'),
   )
@@ -187,6 +194,31 @@ function Content() {
               )
             })}
           </div>
+          {i18n && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+              <span>{adminT('content.localeFilter')}</span>
+              <select
+                value={search.locale ?? ''}
+                onChange={(e) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      locale: e.target.value || undefined,
+                      page: undefined,
+                    }),
+                  })
+                }
+                className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="">{adminT('content.allLocales')}</option>
+                {i18n.locales.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label ?? l.code}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
         {sections.map((section) => {

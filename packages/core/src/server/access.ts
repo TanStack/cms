@@ -5,7 +5,11 @@
  * Server-only.
  */
 import { getCmsConfig } from '../config'
-import { canAccessCollection, checkRule } from '../lib/access'
+import {
+  canAccessCollection,
+  canWriteField,
+  checkRule,
+} from '../lib/access'
 import type { CollectionAction } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import { CmsError } from '../errors'
@@ -103,10 +107,10 @@ function protectValue(
   session: CmsSession,
   doc: Doc,
 ): Doc {
-  if (!hasRules(fields, 'write')) return incoming
+  if (!hasRules(fields, 'write') && !hasRules(fields, 'read')) return incoming
   const out: Doc = { ...incoming }
   for (const f of fields) {
-    if (denied(f, 'write', session, doc)) {
+    if (!canWriteField(f, session, doc)) {
       const prior = existing?.[f.name]
       if (prior !== undefined) out[f.name] = prior
       else delete out[f.name]
@@ -148,8 +152,8 @@ function protectValue(
 }
 
 /**
- * Merge an incoming write so fields `session` may not write keep their
- * existing values (or stay absent on create), including `group` and `array`
+ * Merge an incoming write so fields `session` may not write (or may not
+ * read) keep their existing values (or stay absent on create), including `group` and `array`
  * sub-fields. Array items are matched by `_key` or `id`, else by position.
  * Rules receive the stored document as `doc` (the incoming one on create),
  * so a write can't satisfy a rule by changing the values it checks.

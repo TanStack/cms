@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { getCmsConfig } from '../config'
+import { cmsLogger, getCmsConfig } from '../config'
 import { isCollectionReadOnly } from '../schema'
 import { evaluateStorageQuery } from '../storage/markdown'
 import {
@@ -314,11 +314,35 @@ function indexedFields(): Array<string> {
     )
 }
 
+const warnedPerProcess = new WeakSet<CmsConfig>()
+
+/**
+ * In production, warn once per config when rate limits or webhooks are set
+ * up without a shared `security.rateLimitStore`: both then live in one
+ * process, which multi-instance deployments need to know.
+ */
+function warnPerProcessState(config: CmsConfig): void {
+  if (process.env.NODE_ENV !== 'production') return
+  if (warnedPerProcess.has(config) || config.security?.rateLimitStore) return
+  const limits = config.security?.rateLimits !== undefined
+  const hooks = Boolean(config.webhooks?.length)
+  if (!limits && !hooks) return
+  warnedPerProcess.add(config)
+  cmsLogger().warn(
+    `[tanstack-cms] ${[limits && 'security.rateLimits', hooks && 'webhooks'].filter(Boolean).join(' and ')} ` +
+      'run per process: rate-limit counters are not shared between instances, and webhook ' +
+      'deliveries are best-effort from the instance that made the change. Set ' +
+      'security.rateLimitStore to a shared store when running more than one instance ' +
+      '(see "Deployment topologies" in the production guide).',
+  )
+}
+
 /** Ready-to-use storage: migrated, seeded, and with due schedules published. */
 export async function getStorage(): Promise<StorageAdapter> {
   const adapter = resolveStorageAdapter()
   let init = ready.get(adapter)
   if (!init) {
+    warnPerProcessState(getCmsConfig())
     init = (async () => {
       await adapter.init()
       await adapter.ensureIndexes?.(indexedFields())

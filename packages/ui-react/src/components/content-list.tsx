@@ -6,16 +6,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import {
   adminPath,
+  canReadField,
+  contentLocales,
   emptyDoc,
   getFieldTypeDefinition,
   getSlugField,
   isCollectionReadOnly,
 } from '@tanstack/cms-core'
 import { bulkDocuments, createDoc } from '@tanstack/cms-api/start'
-import { useCan } from '../lib/auth'
+import { useCan, useCmsAuth } from '../lib/auth'
 import { adminLocale, adminT } from '../lib/i18n'
 import type { ComponentType } from 'react'
 import type {
+  CmsSession,
   Collection,
   Doc,
   Field,
@@ -39,12 +42,19 @@ const COLUMN_TYPES = new Set<Field['type']>([
   'color',
 ])
 
-/** Fields that can be shown as list columns (short scalar values). */
-export function columnFields(collection: Collection): Array<Field> {
+/**
+ * Fields that can be shown as list columns (short scalar values), minus those
+ * `session` may not read. Per-document read rules are checked with no document.
+ */
+export function columnFields(
+  collection: Collection,
+  session?: CmsSession,
+): Array<Field> {
   return collection.fields.filter(
     (f) =>
       (COLUMN_TYPES.has(f.type) || getFieldTypeDefinition(f.type)?.cell) &&
-      f.name !== collection.titleField,
+      f.name !== collection.titleField &&
+      (!session || canReadField(f, session, null)),
   )
 }
 
@@ -73,6 +83,8 @@ export interface ContentSearch {
   collection?: string
   q?: string
   status?: StatusFilter
+  /** Only documents in this locale (`defineCms({ i18n })` codes). */
+  locale?: string
   page?: number
   sort?: string
   dir?: 'asc' | 'desc'
@@ -96,10 +108,10 @@ const storageKey = (collection: string) => `tanstack-cms:columns:${collection}`
 function useVisibleColumns(
   collection: Collection,
 ): [Array<string>, (next: Array<string>) => void] {
-  const available = useMemo(
-    () => columnFields(collection).map((f) => f.name),
-    [collection],
-  )
+  const names = columnFields(collection, useCmsAuth())
+    .map((f) => f.name)
+    .join('\n')
+  const available = useMemo(() => (names ? names.split('\n') : []), [names])
   const initial = (collection.admin?.columns ?? []).filter((c) =>
     available.includes(c),
   )
@@ -130,7 +142,7 @@ function useVisibleColumns(
       // Ignore unwritable storage.
     }
   }
-  return [columns, update]
+  return [columns.filter((c) => available.includes(c)), update]
 }
 
 function formatValue(field: Field | undefined, value: JsonValue | undefined) {
@@ -172,7 +184,7 @@ function ColumnPicker({
   columns: Array<string>
   onChange: (next: Array<string>) => void
 }) {
-  const fields = columnFields(collection)
+  const fields = columnFields(collection, useCmsAuth())
   const ref = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -610,7 +622,9 @@ export function CollectionSection({
                     >
                       {item.title}
                     </Link>
-                    {item.locale && item.locale !== 'en' && (
+                    {item.locale &&
+                      item.locale !==
+                        (contentLocales()?.defaultLocale ?? 'en') && (
                       <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-indigo-700">
                         {item.locale}
                       </span>

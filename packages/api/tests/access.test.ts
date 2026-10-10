@@ -448,4 +448,37 @@ describe('MCP', () => {
     expect(write.text).toMatch(/content\.write|Forbidden/)
     expect(await readDocument('post', 'x')).toBeNull()
   })
+
+  it('proposing a delete or unpublish needs delete / publish rights', async () => {
+    setupCms(twoCollections)
+    await seed()
+    const keyFor = async (role: string) =>
+      (
+        (await call('createApiKey', { name: role, role }, { role: 'admin' }))
+          .result as { key: string }
+      ).key
+    const author = await keyFor('author')
+    const editor = await keyFor('editor')
+    const tool = (key: string, name: string) =>
+      mcp(key, 'tools/call', {
+        name,
+        arguments: { collection: 'post', id: 'hello' },
+      })
+
+    const update = await mcp(author, 'tools/call', {
+      name: 'update_document',
+      arguments: { collection: 'post', id: 'hello', doc: { title: 'T' } },
+    })
+    expect(update.text).toContain('Staged')
+    expect((await tool(author, 'delete_document')).text).toMatch(
+      /content\.delete|Forbidden/,
+    )
+    expect((await tool(author, 'unpublish_document')).text).toMatch(
+      /content\.publish|Forbidden/,
+    )
+    expect((await tool(editor, 'delete_document')).text).toContain('Deletion staged')
+    expect((await tool(editor, 'unpublish_document')).text).toContain(
+      'Unpublish staged',
+    )
+  })
 })

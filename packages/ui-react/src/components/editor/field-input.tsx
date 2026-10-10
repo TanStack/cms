@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import {
   blockTypeMap,
   blockTypes,
+  canReadField,
+  canWriteField,
   collections,
   emptyArrayItem,
   emptyBlock,
@@ -14,9 +16,11 @@ import {
   normalizeFieldOptions,
 } from '@tanstack/cms-core'
 import { MarkdownEditor } from '../markdown-editor'
+import { adminT } from '../../lib/i18n'
 import type { ComponentType } from 'react'
 import type {
   Block,
+  CmsSession,
   Doc,
   Field,
   FieldInputProps,
@@ -120,19 +124,61 @@ function JsonFieldInput({
   )
 }
 
-export function FieldInput({
-  field,
-  value,
-  store,
-  changed,
-  onChange,
-}: {
+/**
+ * Field-level access for nested sub-fields: the session and the document the
+ * rules see (the stored document, or the new one on create), matching the
+ * server's `redactDoc` / `protectWrite`.
+ */
+export interface FieldAccessContext {
+  session: CmsSession
+  doc: Doc | null
+}
+
+interface FieldInputComponentProps {
   field: Field
   value: JsonValue
   store?: Record<string, Record<string, Doc>>
   changed: boolean
   onChange: (v: JsonValue) => void
-}) {
+  /** Render read-only: every control inside is disabled. */
+  disabled?: boolean
+  access?: FieldAccessContext
+}
+
+/** The `group` / `array` sub-fields `access` may see, and whether each is writable. */
+function visibleSubFields(
+  fields: ReadonlyArray<Field> | undefined,
+  access: FieldAccessContext | undefined,
+): Array<{ field: Field; writable: boolean }> {
+  return (fields ?? [])
+    .filter((f) => !access || canReadField(f, access.session, access.doc))
+    .map((f) => ({
+      field: f,
+      writable: !access || canWriteField(f, access.session, access.doc),
+    }))
+}
+
+export function FieldInput(props: FieldInputComponentProps) {
+  if (!props.disabled) return <FieldControl {...props} />
+  return (
+    <fieldset disabled className="m-0 min-w-0 border-0 p-0">
+      <FieldControl {...props} />
+      <p className="mt-1 text-xs text-neutral-400">
+        {adminT('editor.fieldReadOnly')}
+      </p>
+    </fieldset>
+  )
+}
+
+function FieldControl({
+  field,
+  value,
+  store,
+  changed,
+  onChange,
+  disabled,
+  access,
+}: FieldInputComponentProps) {
   const labelId = useId()
   const ring = changed
     ? 'border-indigo-400 ring-1 ring-indigo-200'
@@ -153,6 +199,7 @@ export function FieldInput({
           value={value}
           changed={changed}
           onChange={onChange}
+          disabled={disabled}
         />
       </div>
     )
@@ -200,13 +247,15 @@ export function FieldInput({
         <legend className="px-1 text-sm font-medium text-neutral-700">
           {field.label}
         </legend>
-        {(field.fields ?? []).map((sub) => (
+        {visibleSubFields(field.fields, access).map(({ field: sub, writable }) => (
           <FieldInput
             key={sub.name}
             field={sub}
             value={obj[sub.name] ?? null}
             store={store}
             changed={false}
+            disabled={!disabled && !writable}
+            access={access}
             onChange={(v) => onChange({ ...obj, [sub.name]: v })}
           />
         ))}
@@ -221,6 +270,8 @@ export function FieldInput({
         value={Array.isArray(value) ? (value as Array<Doc>) : []}
         store={store}
         ring={ring}
+        disabled={disabled}
+        access={access}
         onChange={onChange}
       />
     )
@@ -508,14 +559,19 @@ function ArrayFieldInput({
   value,
   store,
   ring,
+  disabled,
+  access,
   onChange,
 }: {
   field: Field
   value: Array<Doc>
   store?: Record<string, Record<string, Doc>>
   ring: string
+  disabled?: boolean
+  access?: FieldAccessContext
   onChange: (v: JsonValue) => void
 }) {
+  const subFields = visibleSubFields(field.fields, access)
   const labelId = useId()
   const atMax = field.max !== undefined && value.length >= field.max
   const update = (i: number, item: Doc) =>
@@ -569,13 +625,15 @@ function ArrayFieldInput({
                 </button>
               </span>
             </div>
-            {(field.fields ?? []).map((sub) => (
+            {subFields.map(({ field: sub, writable }) => (
               <FieldInput
                 key={sub.name}
                 field={sub}
                 value={item[sub.name] ?? null}
                 store={store}
                 changed={false}
+                disabled={!disabled && !writable}
+                access={access}
                 onChange={(v) => update(i, { ...item, [sub.name]: v })}
               />
             ))}

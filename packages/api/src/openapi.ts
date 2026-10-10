@@ -203,8 +203,78 @@ function endpointPaths(): Record<string, unknown> {
         security: [],
         responses: {
           '200': {
-            description: 'Operation index.',
-            ...json({ type: 'object' }),
+            description:
+              'Operation index (not wrapped in `{ result }`). `agent` is present for ops exposed as agent tools.',
+            ...json({
+              type: 'object',
+              required: ['version', 'ops'],
+              properties: {
+                version: { type: 'string', const: CMS_API_VERSION },
+                ops: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: [
+                      'name',
+                      'description',
+                      'method',
+                      'access',
+                      'source',
+                    ],
+                    properties: {
+                      name: { type: 'string' },
+                      description: { type: 'string' },
+                      method: { type: 'string', enum: ['GET', 'POST'] },
+                      access: { type: 'string' },
+                      source: {
+                        type: 'string',
+                        enum: ['builtin', 'agent', 'app'],
+                      },
+                      agent: { type: 'object' },
+                    },
+                  },
+                },
+              },
+            }),
+          },
+        },
+      },
+    },
+    [`${CMS_API_BASE}/health`]: {
+      get: {
+        operationId: 'health',
+        summary:
+          'Storage and schema check for load balancers and readiness probes. No auth.',
+        tags: ['meta'],
+        security: [],
+        responses: {
+          '200': {
+            description:
+              'Storage answers and its schema is current. `schema` is absent for adapters that do not report one.',
+            ...json({
+              type: 'object',
+              required: ['ok'],
+              properties: {
+                ok: { type: 'boolean', const: true },
+                schema: {
+                  type: 'object',
+                  required: ['current', 'latest'],
+                  properties: {
+                    current: { type: 'integer' },
+                    latest: { type: 'integer' },
+                  },
+                },
+              },
+            }),
+          },
+          '503': {
+            description:
+              'Storage is unreachable or needs a migration. The cause is logged, not returned.',
+            ...json({
+              type: 'object',
+              required: ['ok'],
+              properties: { ok: { type: 'boolean', const: false } },
+            }),
           },
         },
       },
@@ -367,6 +437,67 @@ function endpointPaths(): Record<string, unknown> {
           '200': {
             description: 'A JSON-RPC response, or an SSE stream of them.',
           },
+          ...unauthorized,
+          '429': errorResponse('Rate limited (`RATE_LIMITED`).'),
+        },
+      },
+    },
+    '/api/cms': {
+      get: {
+        operationId: 'listAgentTools',
+        summary:
+          'Agent tools for in-page WebMCP handlers (experimental; not covered by semver).',
+        tags: ['agent'],
+        security: [],
+        responses: {
+          '200': {
+            description: 'The agent tool list (not wrapped in `{ result }`).',
+            ...json({
+              type: 'object',
+              required: ['ops'],
+              properties: {
+                ops: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    required: ['name', 'description', 'kind'],
+                    properties: {
+                      name: { type: 'string' },
+                      description: { type: 'string' },
+                      kind: { type: 'string', enum: ['read', 'write'] },
+                    },
+                  },
+                },
+              },
+            }),
+          },
+        },
+      },
+      post: {
+        operationId: 'runAgentTool',
+        summary:
+          'Run one agent tool as the session (experimental; not covered by semver). Same-origin only; writes are staged for review.',
+        tags: ['agent'],
+        'x-cms-access': 'agent.use',
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['op'],
+            properties: {
+              op: { type: 'string' },
+              input: { type: 'object' },
+            },
+          }),
+        },
+        responses: {
+          '200': {
+            description: 'The tool result.',
+            ...json(resultEnvelope()),
+          },
+          '400': errorResponse(
+            'Unknown tool or invalid input (`BAD_REQUEST`).',
+          ),
           ...unauthorized,
           '429': errorResponse('Rate limited (`RATE_LIMITED`).'),
         },
