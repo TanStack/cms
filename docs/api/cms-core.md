@@ -1055,7 +1055,7 @@ interface StorageAdapter extends StorageOps {
   readonly name: string
   readonly readOnly?: boolean // true for read-only adapters such as markdownStorage()
   init: () => Promise<void> // create/upgrade the schema; idempotent
-  transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic and serialized
+  transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic; concurrent writes to one record serialize
   close: () => Promise<void>
   ensureIndexes?: (fields: ReadonlyArray<string>) => Promise<void> // `index` / `unique` fields
   ensureUniqueIndexes?: (
@@ -1068,6 +1068,14 @@ interface StorageAdapter extends StorageOps {
 ```
 
 `StorageOps` covers documents (`getDocument`, `getDocuments`, `findDocumentsBySlug`, `queryDocuments`, `findDueScheduled`, `findDueUnpublish`, `putDocument`, `deleteDocument`), the review queue (`getPending`, `getPendingFor`, `listPending`, `listPendingCreates`, `putPending`, `deletePending`, `deletePendingFor`), revisions (`listRevisions`, `maxRevision`, `insertRevision`), audit (`listAudit`, `insertAudit`), media metadata (`getMedia`, `listMedia`, `putMedia`, `deleteMedia`, `findDocumentsContaining`), API keys (`getApiKeyByHash`, `listApiKeys`, `putApiKey`), and key/value metadata (`getMeta`, `setMeta`). It also includes an optional `OutboxOps` surface (`insertEvent`, `claimEvents`, `markEventDone`, `markEventFailed`, `deadLetterEvent`, schedule methods) that backs the async event system; SQLite-family adapters implement it automatically, and adapters that omit it simply fall back to in-process-only delivery. Adapters only persist records; validation, hooks, the review gate, and access control stay in the engine.
+
+`StorageOps` also supports optional `count(collection, filter)` and
+`groupBy(collection, field, filter)` aggregation methods. Built-in SQL and
+Markdown adapters implement them, and composite storage routes them to the
+collection's adapter. `StorageFilter` carries `publishedOnly`, `locale`, `search`,
+and `where`; `StorageGroup` is `{ value: unknown, count: number }`. Bucket order
+is unspecified. Null and missing values share a bucket; arrays are grouped as
+whole values.
 
 ### Record and query types
 

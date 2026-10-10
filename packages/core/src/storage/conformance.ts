@@ -470,6 +470,7 @@ export function runStorageConformance(
 
     it('records revisions and audit entries', () =>
       withStorage(async (s) => {
+        await seedPosts(s)
         expect(await s.maxRevision('post', 'a')).toBe(0)
         for (const revision of [1, 2]) {
           await s.insertRevision({
@@ -509,6 +510,24 @@ export function runStorageConformance(
         expect((await s.listAudit({ limit: 1 })).map((a) => a.id)).toEqual([
           'a2',
         ])
+      }))
+
+    it('aggregates filtered counts and preserves facet value types', () =>
+      withStorage(async (s) => {
+        if (!s.count || !s.groupBy) return
+        await seedPosts(s)
+        expect(await s.count('post', { publishedOnly: true })).toBe(2)
+        expect(await s.count('post', { search: 'world' })).toBe(1)
+        expect(
+          await s.count('post', { where: [{ field: 'tags', value: 'news' }] }),
+        ).toBe(2)
+        const groups = await s.groupBy('post', 'published')
+        expect(groups.find((g) => g.value === true)?.count).toBe(2)
+        expect(groups.find((g) => g.value === false)?.count).toBe(1)
+        const ranks = await s.groupBy('post', 'rank', { publishedOnly: true })
+        expect(ranks.find((g) => g.value === 2)?.count).toBe(1)
+        expect(ranks.find((g) => g.value === null)?.count).toBe(1)
+        expect(await s.groupBy('empty', 'rank')).toEqual([])
       }))
 
     it('stores media metadata', () =>

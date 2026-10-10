@@ -23,6 +23,7 @@ import {
   sqliteStorage,
 } from '../storage/node-sqlite'
 import { denormalize } from './indexing'
+import { countFor, groupByFor } from '../storage/aggregations'
 import type { CmsConfig } from '../config'
 import type { Doc } from '../schema'
 import type {
@@ -160,6 +161,10 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       forCollection(collection).getDocuments(collection, ids),
     findDocumentsBySlug: (collection, slug) =>
       forCollection(collection).findDocumentsBySlug(collection, slug),
+    count: (collection, filter) =>
+      countFor(forCollection(collection), collection, filter),
+    groupBy: (collection, field, filter) =>
+      groupByFor(forCollection(collection), collection, field, filter),
     async queryDocuments(query) {
       if (query.collections.length === 0) return { items: [], total: 0 }
       const byAdapter = new Map<StorageAdapter, Array<string>>()
@@ -417,6 +422,9 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           getDocuments: (col, ids) => txFor(col).getDocuments(col, ids),
           findDocumentsBySlug: (col, slug) =>
             txFor(col).findDocumentsBySlug(col, slug),
+          count: (col, filter) => countFor(txFor(col), col, filter),
+          groupBy: (col, field, filter) =>
+            groupByFor(txFor(col), col, field, filter),
           async queryDocuments(query) {
             if (query.collections.length === 0) return { items: [], total: 0 }
             const [firstCol] = query.collections

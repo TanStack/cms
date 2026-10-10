@@ -490,6 +490,62 @@ function opsFor(db: SqlExecutor): StorageOps {
       return { items: rows.map(toDocRecord), total: Number(countRow?.n ?? 0) }
     },
 
+    async count(collection, filter = {}) {
+      const backend = filter.search
+        ? await db.get<{ value: string }>(
+            `SELECT value FROM meta WHERE key = 'search_backend'`,
+          )
+        : undefined
+      const { where, params } = buildQuery(
+        { ...filter, collections: [collection] },
+        backend?.value !== 'scan',
+      )
+      const row = await db.get<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM documents d WHERE ${where}`,
+        params,
+      )
+      return Number(row?.n ?? 0)
+    },
+
+    async groupBy(collection, field, filter = {}) {
+      fieldPath(field)
+      const backend = filter.search
+        ? await db.get<{ value: string }>(
+            `SELECT value FROM meta WHERE key = 'search_backend'`,
+          )
+        : undefined
+      const { where, params } = buildQuery(
+        { ...filter, collections: [collection] },
+        backend?.value !== 'scan',
+      )
+      const expr =
+        COLUMN_SQL[field] ?? `json_extract(d.doc, ${jsonPath(field)})`
+      const type = COLUMN_SQL[field]
+        ? field === 'published'
+          ? "'boolean'"
+          : "'text'"
+        : `COALESCE(json_type(d.doc, ${jsonPath(field)}), 'null')`
+      const rows = await db.all<{ value: unknown; kind: string; n: number }>(
+        `SELECT ${expr} AS value, ${type} AS kind, COUNT(*) AS n FROM documents d WHERE ${where} GROUP BY ${expr}, ${type}`,
+        params,
+      )
+      return rows.map(({ value, kind, n }) => ({
+        value:
+          value == null
+            ? null
+            : kind === 'boolean'
+              ? Boolean(value)
+              : kind === 'true'
+                ? true
+                : kind === 'false'
+                  ? false
+                  : kind === 'array' || kind === 'object'
+                    ? (JSON.parse(String(value)) as unknown)
+                    : value,
+        count: Number(n),
+      }))
+    },
+
     async findDueScheduled(nowIso) {
       const rows = await db.all<DocRow>(
         `SELECT ${DOC_COLUMNS} FROM documents d

@@ -11,6 +11,7 @@
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { getSlugField } from '../schema'
+import { groupRecords } from './aggregations'
 import { nodeImport } from './node-import'
 import { assertWhereClause, matchesWhere, recordValue } from './where'
 import type * as NodeFs from 'node:fs'
@@ -493,6 +494,18 @@ export function markdownStorage(
         all.push(...records)
       }
       return evaluateStorageQuery(all, query)
+    },
+    async count(collection, filter = {}) {
+      return (
+        await ops.queryDocuments({ ...filter, collections: [collection] })
+      ).total
+    },
+    async groupBy(collection, field, filter = {}) {
+      return groupRecords(
+        (await ops.queryDocuments({ ...filter, collections: [collection] }))
+          .items,
+        field,
+      )
     },
     async findDueScheduled() {
       return []

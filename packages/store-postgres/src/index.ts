@@ -1,0 +1,863 @@
+import { CmsError } from '@tanstack/cms-core'
+import { fieldPath } from '@tanstack/cms-core/storage'
+import type { AsyncLocalStorage } from 'node:async_hooks'
+import type * as AsyncHooks from 'node:async_hooks'
+import type * as Crypto from 'node:crypto'
+import type * as Pg from 'pg'
+import type { Pool, PoolClient, QueryResultRow } from 'pg'
+import type {
+  ApiKeyRecord,
+  AuditRecord,
+  DocumentIndex,
+  IndexedDocumentRecord,
+  MediaRecord,
+  PendingRecord,
+  RevisionRecord,
+} from '@tanstack/cms-core/storage'
+import {
+  Parameters,
+  filterQuery,
+  identifier,
+  jsonField,
+  literal,
+  orderQuery,
+  pageQuery,
+} from './query'
+import {
+  LATEST_POSTGRES_SCHEMA_VERSION,
+  runPostgresMigrations,
+  tableNames,
+} from './migrations'
+import type {
+  PostgresOps,
+  PostgresOutboxEvent,
+  PostgresStorage,
+  PostgresStorageOptions,
+} from './types'
+
+export {
+  POSTGRES_MIGRATIONS,
+  LATEST_POSTGRES_SCHEMA_VERSION,
+} from './migrations'
+export type { MigrationContext, PostgresMigration } from './migrations'
+export type {
+  PostgresFilter,
+  PostgresOps,
+  PostgresOutboxEvent,
+  PostgresStorage,
+  PostgresStorageOptions,
+} from './types'
+
+interface TransactionContext {
+  client: PoolClient
+  active: boolean
+  nesting: boolean
+}
+
+interface DocumentRow extends QueryResultRow {
+  collection: string
+  id: string
+  doc: IndexedDocumentRecord['doc']
+  index_data: DocumentIndex
+  updated_at: Date | string
+}
+
+interface RecordRow<T> extends QueryResultRow {
+  record: T
+}
+
+function toDocument(row: DocumentRow): IndexedDocumentRecord {
+  return {
+    collection: row.collection,
+    id: row.id,
+    doc: row.doc,
+    updatedAt:
+      row.updated_at instanceof Date
+        ? row.updated_at.toISOString()
+        : row.updated_at,
+    ...row.index_data,
+  }
+}
+
+function resolve(
+  value: string | (() => string | undefined) | undefined,
+): string | undefined {
+  return typeof value === 'function' ? value() : value
+}
+
+/** Hidden from browser bundlers: construction in cms.config.ts performs no Node imports or I/O. */
+function runtimeImport<T>(specifier: string): Promise<T> {
+  return import(/* @vite-ignore */ specifier) as Promise<T>
+}
+
+/** Short deterministic index identifiers, including Unicode/long collection names without truncation collisions. */
+async function indexName(
+  prefix: string,
+  kind: string,
+  key: unknown,
+): Promise<string> {
+  const { createHash } = await runtimeImport<typeof Crypto>('node:crypto')
+  return (
+    prefix +
+    kind +
+    createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0, 16)
+  )
+}
+
+export function postgresStorage(
+  options: PostgresStorageOptions,
+): PostgresStorage {
+  const prefix = options.prefix ?? 'cms_'
+  const t = tableNames(prefix)
+  if (!options.pool && !options.connectionString)
+    throw new Error(
+      'postgresStorage requires a connectionString or an existing pg Pool.',
+    )
+  if (
+    options.acquisitionTimeoutMs !== undefined &&
+    (!Number.isFinite(options.acquisitionTimeoutMs) ||
+      options.acquisitionTimeoutMs <= 0)
+  )
+    throw new Error(
+      'Postgres acquisitionTimeoutMs must be a positive finite number.',
+    )
+  let pool: Pool | undefined
+  let migrationPool: Pool | undefined
+  let opening: Promise<Pool> | undefined
+  let migrationOpening: Promise<Pool> | undefined
+  let initialized: Promise<void> | undefined
+  let closed = false
+  let context: AsyncLocalStorage<TransactionContext> | undefined
+  let savepoint = 0
+  const uniqueIndexes = new Map<string, { collection: string; field: string }>()
+
+  async function getPool(): Promise<Pool> {
+    if (closed) throw new Error('CMS Postgres storage is closed.')
+    opening ??= (async () => {
+      const { AsyncLocalStorage: Context } =
+        await runtimeImport<typeof AsyncHooks>('node:async_hooks')
+      context = new Context<TransactionContext>()
+      if (options.pool) return (pool = options.pool)
+      const pg = await runtimeImport<typeof Pg>('pg')
+      const connectionString = resolve(options.connectionString)
+      if (!connectionString)
+        throw new Error(
+          'CMS Postgres connectionString resolved to an empty value.',
+        )
+      pool = new pg.Pool({
+        max: 10,
+        connectionTimeoutMillis: 5000,
+        statement_timeout: 30_000,
+        ...options.poolOptions,
+        connectionString,
+      })
+      // Idle connection failures are otherwise unhandled EventEmitter errors.
+      pool.on('error', () => {
+        /* pg evicts the failed idle client; later operations acquire a new one. */
+      })
+      return pool
+    })().catch((error: unknown) => {
+      opening = undefined
+      throw error
+    })
+    return opening
+  }
+
+  function mapError(error: unknown): unknown {
+    if (!error || typeof error !== 'object') return error
+    const pg = error as { code?: string; constraint?: string; message?: string }
+    if (pg.code === '23505') {
+      const spec = uniqueIndexes.get(pg.constraint ?? '')
+      if (spec)
+        return new CmsError(
+          `Invalid ${spec.collection} document: ${spec.field}: must be unique.`,
+          'VALIDATION_FAILED',
+          [
+            {
+              path: [spec.field],
+              message: 'Must be unique.',
+              reason: 'unique_violation',
+            },
+          ],
+        )
+      return new CmsError(
+        'A CMS record with this unique value already exists.',
+        'CONFLICT',
+        { reason: 'unique_violation', constraint: pg.constraint },
+      )
+    }
+    if (pg.code === '23503')
+      return new CmsError(
+        'The referenced CMS document does not exist or was deleted.',
+        'CONFLICT',
+        { constraint: pg.constraint },
+      )
+    if (pg.code === '40P01' || pg.code === '40001')
+      return new CmsError(
+        'Concurrent CMS writes conflicted. Retry the operation.',
+        'CONFLICT',
+        { postgresCode: pg.code },
+      )
+    return error
+  }
+
+  async function acquire(source: Pool): Promise<PoolClient> {
+    let expired = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const connecting = source.connect()
+    // A host pool may have no timeout. Release clients granted after our deadline
+    // so an abandoned FIFO waiter never leaks a checked-out connection.
+    void connecting.then(
+      (client) => {
+        if (expired) client.release()
+      },
+      () => {},
+    )
+    try {
+      return await Promise.race([
+        connecting,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            expired = true
+            reject(new Error('CMS Postgres acquisition timeout'))
+          }, options.acquisitionTimeoutMs ?? 5000)
+        }),
+      ])
+    } catch (error) {
+      if (error instanceof Error && /timeout|timed out/i.test(error.message)) {
+        throw new CmsError(
+          'CMS Postgres connection acquisition timed out. Check pool sizing, unreleased clients, and your database connection limit.',
+          'INTERNAL',
+        )
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  function transactionContext(
+    explicit?: TransactionContext,
+  ): TransactionContext | undefined {
+    const tx = explicit ?? context?.getStore()
+    if (tx && !tx.active)
+      throw new Error('CMS Postgres transaction is no longer active.')
+    return tx
+  }
+
+  async function query<R extends QueryResultRow>(
+    sql: string,
+    values: Array<unknown> = [],
+    explicit?: TransactionContext,
+  ): Promise<Array<R>> {
+    const source = await getPool()
+    const tx = transactionContext(explicit)
+    const client = tx?.client ?? (await acquire(source))
+    try {
+      return (await client.query<R>(sql, values)).rows
+    } catch (error) {
+      throw mapError(error)
+    } finally {
+      if (!tx) client.release()
+    }
+  }
+
+  async function lock(
+    category: string,
+    key: string,
+    explicit?: TransactionContext,
+  ): Promise<void> {
+    if (transactionContext(explicit)) {
+      await query(
+        'SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))',
+        [prefix + category, key],
+        explicit,
+      )
+    }
+  }
+
+  function opsFor(explicit?: TransactionContext): PostgresOps {
+    const q = <R extends QueryResultRow>(
+      sql: string,
+      values: Array<unknown> = [],
+    ) => query<R>(sql, values, explicit)
+    const records = async <R>(sql: string, values: Array<unknown> = []) =>
+      (await q<RecordRow<R>>(sql, values)).map((row) => row.record)
+    const one = async <R>(name: string, id: string): Promise<R | null> =>
+      (
+        await records<R>(`SELECT record FROM ${t(name)} WHERE id = $1`, [id])
+      )[0] ?? null
+    const putRecord = async (
+      name: string,
+      record: { id: string },
+      timestamp: string,
+      column = 'created_at',
+    ) => {
+      await q(
+        `INSERT INTO ${t(name)}(id, record, ${column}) VALUES ($1, $2::jsonb, $3) ON CONFLICT(id) DO UPDATE SET record = excluded.record || jsonb_build_object('createdAt', ${t(name)}.record->'createdAt')`,
+        [record.id, JSON.stringify(record), timestamp],
+      )
+    }
+    return {
+      async getDocument(collection, id) {
+        await lock('document', JSON.stringify([collection, id]), explicit)
+        const [row] = await q<DocumentRow>(
+          `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND id = $2`,
+          [collection, id],
+        )
+        return row ? toDocument(row) : null
+      },
+      async getDocuments(collection, ids) {
+        if (!ids.length) return []
+        const rows = await q<DocumentRow>(
+          `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND id = ANY($2::text[])`,
+          [collection, ids],
+        )
+        const byId = new Map(rows.map((row) => [row.id, toDocument(row)]))
+        return ids.flatMap((id) => {
+          const row = byId.get(id)
+          return row ? [row] : []
+        })
+      },
+      async findDocumentsBySlug(collection, slug) {
+        return (
+          await q<DocumentRow>(
+            `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND slug = $2 ORDER BY sequence`,
+            [collection, slug.replace(/^\/+/, '')],
+          )
+        ).map(toDocument)
+      },
+      async queryDocuments(filter) {
+        if (!filter.collections.length) return { items: [], total: 0 }
+        const p = new Parameters()
+        const where = filterQuery(filter, p)
+        const [count] = await q<{ n: string }>(
+          `SELECT count(*) AS n FROM ${t('documents')} d WHERE ${where}`,
+          [...p.values],
+        )
+        const order = orderQuery(filter, p)
+        const page = pageQuery(filter, p)
+        const items = (
+          await q<DocumentRow>(
+            `SELECT d.* FROM ${t('documents')} d WHERE ${where} ORDER BY ${order}${page}`,
+            p.values,
+          )
+        ).map(toDocument)
+        return { items, total: Number(count?.n ?? 0) }
+      },
+      async findDueScheduled(nowIso) {
+        return (
+          await q<DocumentRow>(
+            `SELECT d.* FROM ${t('documents')} d WHERE publish_at <= $1 AND published = FALSE ORDER BY publish_at, sequence`,
+            [nowIso],
+          )
+        ).map(toDocument)
+      },
+      async findDueUnpublish(nowIso) {
+        return (
+          await q<DocumentRow>(
+            `SELECT d.* FROM ${t('documents')} d WHERE unpublish_at <= $1 AND published = TRUE ORDER BY unpublish_at, sequence`,
+            [nowIso],
+          )
+        ).map(toDocument)
+      },
+      async putDocument(record, index) {
+        await lock(
+          'document',
+          JSON.stringify([record.collection, record.id]),
+          explicit,
+        )
+        const parent =
+          typeof record.doc.translationOf === 'string' &&
+          record.doc.translationOf
+            ? record.doc.translationOf
+            : null
+        await q(
+          `INSERT INTO ${t('documents')}(collection, id, doc, doc_text, index_data, updated_at, publish_at, unpublish_at, translation_collection, translation_of)
+          VALUES ($1, $2, $3::text::jsonb, $3::text, $4::jsonb, $5, $6, $7, $8, $9)
+          ON CONFLICT(collection, id) DO UPDATE SET doc = excluded.doc, doc_text = excluded.doc_text, index_data = excluded.index_data,
+            updated_at = excluded.updated_at, publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at,
+            translation_collection = excluded.translation_collection, translation_of = excluded.translation_of`,
+          [
+            record.collection,
+            record.id,
+            JSON.stringify(record.doc),
+            JSON.stringify(index),
+            record.updatedAt,
+            index.publishAt,
+            index.unpublishAt,
+            parent ? record.collection : null,
+            parent,
+          ],
+        )
+      },
+      async deleteDocument(collection, id) {
+        await lock('document', JSON.stringify([collection, id]), explicit)
+        await q(
+          `DELETE FROM ${t('documents')} WHERE collection = $1 AND id = $2`,
+          [collection, id],
+        )
+      },
+      getPending: (id) => one<PendingRecord>('pending', id),
+      async getPendingFor(collection, docId) {
+        return (
+          (
+            await records<PendingRecord>(
+              `SELECT record FROM ${t('pending')} WHERE collection = $1 AND doc_id = $2 ORDER BY created_at DESC, sequence DESC LIMIT 1`,
+              [collection, docId],
+            )
+          )[0] ?? null
+        )
+      },
+      async listPending(page) {
+        const p = new Parameters()
+        return records<PendingRecord>(
+          `SELECT record FROM ${t('pending')} ORDER BY created_at DESC, sequence DESC${pageQuery(page, p)}`,
+          p.values,
+        )
+      },
+      async listPendingCreates(collection, locale) {
+        return records<PendingRecord>(
+          `SELECT p.record FROM ${t('pending')} p WHERE p.collection = $1 AND p.record->>'type' = 'create'
+          AND NOT EXISTS(SELECT 1 FROM ${t('documents')} d WHERE d.collection = p.collection AND d.id = p.doc_id)
+          ${locale ? "AND coalesce(nullif(p.record->'after'->>'locale', ''), 'en') = $2" : ''} ORDER BY p.created_at, p.sequence`,
+          locale ? [collection, locale] : [collection],
+        )
+      },
+      async putPending(record) {
+        await lock(
+          'document',
+          JSON.stringify([record.collection, record.docId]),
+          explicit,
+        )
+        await q(
+          `INSERT INTO ${t('pending')}(id, collection, doc_id, document_id, record, created_at)
+          VALUES ($1, $2, $3, CASE WHEN EXISTS(SELECT 1 FROM ${t('documents')} WHERE collection = $2 AND id = $3) OR $5 <> 'create' THEN $3 ELSE NULL END, $4::jsonb, $6)
+          ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, document_id = excluded.document_id, record = excluded.record, created_at = excluded.created_at`,
+          [
+            record.id,
+            record.collection,
+            record.docId,
+            JSON.stringify(record),
+            record.type,
+            record.createdAt,
+          ],
+        )
+      },
+      async deletePending(id) {
+        await q(`DELETE FROM ${t('pending')} WHERE id = $1`, [id])
+      },
+      async deletePendingFor(collection, docId) {
+        await q(
+          `DELETE FROM ${t('pending')} WHERE collection = $1 AND doc_id = $2`,
+          [collection, docId],
+        )
+      },
+      listRevisions: (collection, docId) =>
+        records<RevisionRecord>(
+          `SELECT record FROM ${t('revisions')} WHERE collection = $1 AND doc_id = $2 ORDER BY revision DESC`,
+          [collection, docId],
+        ),
+      async maxRevision(collection, docId) {
+        await lock('document', JSON.stringify([collection, docId]), explicit)
+        const [row] = await q<{ n: number }>(
+          `SELECT coalesce(max(revision), 0) AS n FROM ${t('revisions')} WHERE collection = $1 AND doc_id = $2`,
+          [collection, docId],
+        )
+        return Number(row?.n ?? 0)
+      },
+      async insertRevision(record) {
+        // A rejected pending create has no committed parent. Cascading stores
+        // retain its audit entry, but cannot retain a deleted-document revision.
+        if (record.doc._deleted === true) {
+          const rows = await q(
+            `SELECT id FROM ${t('documents')} WHERE collection = $1 AND id = $2`,
+            [record.collection, record.docId],
+          )
+          if (!rows.length) return
+        }
+        await q(
+          `INSERT INTO ${t('revisions')}(id, collection, doc_id, revision, record, created_at) VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
+          [
+            record.id,
+            record.collection,
+            record.docId,
+            record.revision,
+            JSON.stringify(record),
+            record.createdAt,
+          ],
+        )
+      },
+      async listAudit(page) {
+        const p = new Parameters()
+        return records<AuditRecord>(
+          `SELECT record FROM ${t('audit')} ORDER BY at DESC, sequence DESC${pageQuery(page, p)}`,
+          p.values,
+        )
+      },
+      async insertAudit(record) {
+        await q(
+          `INSERT INTO ${t('audit')}(id, collection, doc_id, record, at) VALUES ($1, $2, $3, $4::jsonb, $5)
+          ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, record = excluded.record, at = excluded.at`,
+          [
+            record.id,
+            record.collection,
+            record.docId,
+            JSON.stringify(record),
+            record.at,
+          ],
+        )
+      },
+      getMedia: (id) => one<MediaRecord>('media', id),
+      async listMedia(page) {
+        const [row] = await q<{ n: string }>(
+          `SELECT count(*) AS n FROM ${t('media')}`,
+        )
+        const p = new Parameters()
+        const items = await records<MediaRecord>(
+          `SELECT record FROM ${t('media')} ORDER BY created_at DESC, sequence DESC${pageQuery(page, p)}`,
+          p.values,
+        )
+        return { items, total: Number(row?.n ?? 0) }
+      },
+      putMedia: (record) => putRecord('media', record, record.createdAt),
+      async deleteMedia(id) {
+        await q(`DELETE FROM ${t('media')} WHERE id = $1`, [id])
+      },
+      async findDocumentsContaining(needle, limit = 50) {
+        if (!needle) return []
+        return q<{ collection: string; id: string }>(
+          `SELECT collection, id FROM ${t('documents')} WHERE strpos(doc_text, $1) > 0 ORDER BY collection, id LIMIT $2`,
+          [needle, limit],
+        )
+      },
+      async getApiKeyByHash(hash) {
+        return (
+          (
+            await records<ApiKeyRecord>(
+              `SELECT record FROM ${t('api_keys')} WHERE hash = $1`,
+              [hash],
+            )
+          )[0] ?? null
+        )
+      },
+      listApiKeys: () =>
+        records<ApiKeyRecord>(
+          `SELECT record FROM ${t('api_keys')} ORDER BY created_at DESC, id`,
+        ),
+      async putApiKey(record) {
+        await q(
+          `INSERT INTO ${t('api_keys')}(id, hash, record, created_at) VALUES ($1, $2, $3::jsonb, $4)
+          ON CONFLICT(id) DO UPDATE SET record = excluded.record || jsonb_build_object('hash', ${t('api_keys')}.hash, 'prefix', ${t('api_keys')}.record->'prefix', 'createdAt', ${t('api_keys')}.record->'createdAt')`,
+          [record.id, record.hash, JSON.stringify(record), record.createdAt],
+        )
+      },
+      async getMeta(key) {
+        await lock('meta', key, explicit)
+        const [row] = await q<{ value: string }>(
+          `SELECT value FROM ${t('meta')} WHERE key = $1`,
+          [key],
+        )
+        return row?.value ?? null
+      },
+      async setMeta(key, value) {
+        await lock('meta', key, explicit)
+        await q(
+          `INSERT INTO ${t('meta')}(key, value) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+          [key, value],
+        )
+      },
+      async count(collection, filter = {}) {
+        const p = new Parameters()
+        const [row] = await q<{ n: string }>(
+          `SELECT count(*) AS n FROM ${t('documents')} d WHERE ${filterQuery({ ...filter, collections: [collection] }, p)}`,
+          p.values,
+        )
+        return Number(row?.n ?? 0)
+      },
+      async groupBy(collection, field, filter = {}) {
+        const p = new Parameters()
+        const column: Record<string, string> = {
+          id: 'id',
+          title: 'title',
+          slug: 'slug',
+          locale: 'locale',
+          published: 'published',
+          updatedAt: 'updated_at',
+          publishAt: 'publish_at',
+          unpublishAt: 'unpublish_at',
+        }
+        fieldPath(field)
+        const expr = column[field]
+          ? `to_jsonb(d.${column[field]})`
+          : `NULLIF(${jsonField(field)}, 'null'::jsonb)`
+        const rows = await q<{ value: unknown; n: string }>(
+          `SELECT ${expr} AS value, count(*) AS n FROM ${t('documents')} d WHERE ${filterQuery({ ...filter, collections: [collection] }, p)} GROUP BY ${expr} ORDER BY ${expr} NULLS LAST`,
+          p.values,
+        )
+        return rows.map(({ value, n }) => ({
+          value: value ?? null,
+          count: Number(n),
+        }))
+      },
+      async insertOutboxEvent(event) {
+        const scoped = event.documentScoped ?? event.event !== 'delete'
+        if (scoped && (!event.collection || !event.docId))
+          throw new Error(
+            'Document-scoped outbox events require collection and docId.',
+          )
+        await q(
+          `INSERT INTO ${t('events')}(id, collection, doc_id, record, created_at, available_at, attempts) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)`,
+          [
+            event.id,
+            scoped ? event.collection : null,
+            scoped ? event.docId : null,
+            JSON.stringify(event),
+            event.createdAt,
+            event.availableAt ?? event.createdAt,
+            event.attempts ?? 0,
+          ],
+        )
+      },
+      async listOutboxEvents(filter = {}) {
+        const p = new Parameters()
+        const clauses: Array<string> = []
+        if (filter.collection)
+          clauses.push(`record->>'collection' = ${p.add(filter.collection)}`)
+        if (filter.docId)
+          clauses.push(`record->>'docId' = ${p.add(filter.docId)}`)
+        if (filter.dueAt) clauses.push(`available_at <= ${p.add(filter.dueAt)}`)
+        return records<PostgresOutboxEvent>(
+          `SELECT record FROM ${t('events')}${clauses.length ? ` WHERE ${clauses.join(' AND ')}` : ''} ORDER BY available_at, created_at, id${pageQuery(filter, p)}`,
+          p.values,
+        )
+      },
+      async deleteOutboxEvent(id) {
+        await q(`DELETE FROM ${t('events')} WHERE id = $1`, [id])
+      },
+      transact: (fn) => transact(fn, explicit),
+    }
+  }
+
+  async function transact<T>(
+    fn: (tx: PostgresOps) => Promise<T>,
+    explicit?: TransactionContext,
+  ): Promise<T> {
+    const source = await getPool()
+    const scope = context
+    if (!scope)
+      throw new Error('CMS Postgres transaction context is unavailable.')
+    const parent = transactionContext(explicit)
+    if (parent) {
+      if (parent.nesting)
+        throw new Error(
+          'Overlapping nested CMS transactions are unsupported; await each nested transaction.',
+        )
+      parent.nesting = true
+      const name = `cms_savepoint_${++savepoint}`
+      const child: TransactionContext = {
+        client: parent.client,
+        active: true,
+        nesting: false,
+      }
+      try {
+        await parent.client.query(`SAVEPOINT ${name}`)
+        try {
+          const result = await scope.run(child, () => fn(opsFor(child)))
+          await parent.client.query(`RELEASE SAVEPOINT ${name}`)
+          return result
+        } catch (error) {
+          await parent.client.query(`ROLLBACK TO SAVEPOINT ${name}`)
+          await parent.client.query(`RELEASE SAVEPOINT ${name}`)
+          throw mapError(error)
+        }
+      } finally {
+        child.active = false
+        parent.nesting = false
+      }
+    }
+    const client = await acquire(source)
+    const tx: TransactionContext = { client, active: true, nesting: false }
+    let destroyed = false
+    try {
+      await client.query('BEGIN')
+      const result = await scope.run(tx, () => fn(opsFor(tx)))
+      const committed = await client.query('COMMIT')
+      if (committed.command !== 'COMMIT')
+        throw new CmsError(
+          'CMS Postgres transaction was aborted by a failed statement. Use a nested transact() savepoint to recover from an expected database error.',
+          'CONFLICT',
+        )
+      return result
+    } catch (error) {
+      try {
+        await client.query('ROLLBACK')
+      } catch {
+        client.release(true)
+        destroyed = true
+        throw mapError(error)
+      }
+      throw mapError(error)
+    } finally {
+      tx.active = false
+      if (!destroyed) client.release()
+    }
+  }
+
+  async function getMigrationPool(): Promise<Pool> {
+    if (closed) throw new Error('CMS Postgres storage is closed.')
+    if (options.migrationPool) return options.migrationPool
+    if (!options.migrationConnectionString) return getPool()
+    migrationOpening ??= (async () => {
+      const pg = await runtimeImport<typeof Pg>('pg')
+      const connectionString = resolve(options.migrationConnectionString)
+      if (!connectionString)
+        throw new Error(
+          'CMS Postgres migrationConnectionString resolved to an empty value.',
+        )
+      migrationPool = new pg.Pool({
+        max: 1,
+        connectionTimeoutMillis: 5000,
+        ...options.poolOptions,
+        connectionString,
+      })
+      migrationPool.on('error', () => {})
+      return migrationPool
+    })().catch((error: unknown) => {
+      migrationOpening = undefined
+      throw error
+    })
+    return migrationOpening
+  }
+
+  async function migrateTo(version: number): Promise<Array<number>> {
+    if (transactionContext())
+      throw new Error(
+        'Run CMS schema migrations outside document transactions.',
+      )
+    const client = await acquire(await getMigrationPool())
+    try {
+      return await runPostgresMigrations(
+        client,
+        prefix,
+        version,
+        options.migrationLockTimeoutMs,
+      )
+    } finally {
+      client.release()
+    }
+  }
+
+  return {
+    name: 'postgres',
+    transactionMode: 'atomic',
+    ...opsFor(),
+    transaction: (fn) => transact(fn),
+    init() {
+      initialized ??= migrateTo(LATEST_POSTGRES_SCHEMA_VERSION)
+        .then(() => {})
+        .catch((error: unknown) => {
+          initialized = undefined
+          throw error
+        })
+      return initialized
+    },
+    async migrate() {
+      const versions = await migrateTo(LATEST_POSTGRES_SCHEMA_VERSION)
+      initialized = Promise.resolve()
+      return versions
+    },
+    async migrateTo(version) {
+      const versions = await migrateTo(version)
+      initialized =
+        version === LATEST_POSTGRES_SCHEMA_VERSION
+          ? Promise.resolve()
+          : undefined
+      return versions
+    },
+    async schemaStatus() {
+      const [exists] = await query<{ name: string | null }>(
+        'SELECT to_regclass($1)::text AS name',
+        [prefix + 'schema_migrations'],
+      )
+      const [row] = exists?.name
+        ? await query<{ n: number }>(
+            `SELECT coalesce(max(version), 0) AS n FROM ${t('schema_migrations')}`,
+          )
+        : []
+      return {
+        current: Number(row?.n ?? 0),
+        latest: LATEST_POSTGRES_SCHEMA_VERSION,
+      }
+    },
+    async ensureIndexes(fields) {
+      for (const field of new Set(fields)) {
+        fieldPath(field)
+        const name = await indexName(prefix, 'idx_field_', field)
+        await query(
+          `CREATE INDEX IF NOT EXISTS ${identifier(name)} ON ${t('documents')}(collection, (${jsonField(field).replace('d.doc', 'doc')}))`,
+        )
+      }
+    },
+    async ensureUniqueIndexes(specs) {
+      const wanted = new Map<string, { collection: string; field: string }>()
+      for (const spec of specs) {
+        fieldPath(spec.field)
+        wanted.set(
+          await indexName(prefix, 'uidx_', [spec.collection, spec.field]),
+          spec,
+        )
+      }
+      const source = await getPool()
+      const client = await acquire(source)
+      try {
+        await client.query('BEGIN')
+        await client.query(
+          'SELECT pg_advisory_xact_lock(hashtext(current_database()), hashtext($1))',
+          [prefix + 'unique-indexes'],
+        )
+        const existing = await client.query<{ indexname: string }>(
+          `SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND tablename = $1`,
+          [prefix + 'documents'],
+        )
+        for (const { indexname } of existing.rows)
+          if (indexname.startsWith(prefix + 'uidx_') && !wanted.has(indexname))
+            await client.query(`DROP INDEX ${identifier(indexname)}`)
+        for (const [name, spec] of wanted) {
+          const expr = jsonField(spec.field).replace('d.doc', 'doc')
+          await client.query(
+            `CREATE UNIQUE INDEX IF NOT EXISTS ${identifier(name)} ON ${t('documents')}((${expr})) WHERE collection = ${literal(spec.collection)} AND ${expr} IS NOT NULL AND ${expr} <> 'null'::jsonb AND ${expr} <> '""'::jsonb`,
+          )
+        }
+        await client.query('COMMIT')
+        uniqueIndexes.clear()
+        for (const [name, spec] of wanted) uniqueIndexes.set(name, spec)
+      } catch (error) {
+        await client.query('ROLLBACK')
+        throw new CmsError(
+          'Cannot enforce CMS unique fields. Fix duplicate existing values before migrating.',
+          'CONFLICT',
+          {
+            fields: specs,
+            cause: error instanceof Error ? error.message : String(error),
+          },
+        )
+      } finally {
+        client.release()
+      }
+    },
+    async close() {
+      if (transactionContext())
+        throw new Error(
+          'Cannot close CMS Postgres storage inside a transaction.',
+        )
+      if (closed) return
+      closed = true
+      if (opening) await opening.catch(() => {})
+      if (migrationOpening) await migrationOpening.catch(() => {})
+      if (pool && !options.pool) await pool.end()
+      if (migrationPool) await migrationPool.end()
+      context?.disable()
+    },
+  }
+}

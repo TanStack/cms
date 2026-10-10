@@ -95,6 +95,41 @@ describe('1.0 workflow invariants', () => {
     expect(await listPending()).toHaveLength(1)
   })
 
+  it('routes aggregation to collection transactions and falls back for custom adapters', async () => {
+    const secondary = sqliteStorage({ path: ':memory:' })
+    // Simulate an existing custom adapter that has not adopted aggregation.
+    secondary.count = undefined
+    secondary.groupBy = undefined
+    await setup({ collections: { post: { ...post, storage: secondary } } })
+    const storage = await getStorage()
+    await storage.transaction(async (tx) => {
+      await tx.putDocument(
+        {
+          collection: 'post',
+          id: 'one',
+          doc: { title: 'One' },
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          title: 'One',
+          published: true,
+          locale: 'en',
+          slug: null,
+          publishAt: null,
+          unpublishAt: null,
+        },
+      )
+      expect(await tx.count?.('post', { publishedOnly: true })).toBe(1)
+      expect(await tx.groupBy?.('post', 'published')).toEqual([
+        { value: true, count: 1 },
+      ])
+    })
+    expect(await storage.count?.('post')).toBe(1)
+    expect(await storage.groupBy?.('post', 'locale')).toEqual([
+      { value: 'en', count: 1 },
+    ])
+  })
+
   it('does not approve a rejected proposal, even with force', async () => {
     const entered = gate()
     const release = gate()

@@ -239,6 +239,16 @@ export interface StorageQueryResult {
   total: number
 }
 
+export type StorageFilter = Omit<
+  StorageQuery,
+  'collections' | 'sort' | 'limit' | 'offset'
+>
+
+export interface StorageGroup {
+  value: unknown
+  count: number
+}
+
 export interface Page {
   limit?: number
   offset?: number
@@ -260,6 +270,13 @@ export interface StorageOps extends OutboxOps {
     slug: string,
   ) => Promise<Array<IndexedDocumentRecord>>
   queryDocuments: (query: StorageQuery) => Promise<StorageQueryResult>
+  /** Optional native aggregation capabilities, for faceted search. */
+  count?: (collection: string, filter?: StorageFilter) => Promise<number>
+  groupBy?: (
+    collection: string,
+    field: string,
+    filter?: StorageFilter,
+  ) => Promise<Array<StorageGroup>>
   findDueScheduled: (nowIso: string) => Promise<Array<IndexedDocumentRecord>>
   /** Published documents whose `unpublishAt` has passed. */
   findDueUnpublish: (nowIso: string) => Promise<Array<IndexedDocumentRecord>>
@@ -331,8 +348,9 @@ export interface StorageAdapter extends StorageOps {
    * reads can flush writes and a later failure cannot undo earlier batches.
    * Composite adapters coordinate callbacks but cannot commit independent
    * databases atomically; a commit failure can leave another database committed.
-   * Adapters must serialize transactions so concurrent callers never
-   * interleave inside one.
+   * Each transaction must have an isolated executor. Concurrent read/modify/write
+   * operations on the same record must serialize; independent records may run
+   * concurrently on backends with multiple connections.
    */
   transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T>
   close: () => Promise<void>

@@ -30,6 +30,67 @@ In addition to `sqliteStorage()` (default `node:sqlite`), `@tanstack/cms-core/st
 
 ---
 
+## `@tanstack/cms-store-postgres`
+
+PostgreSQL storage with `pg` pooling, JSONB documents, indexed filters, literal
+substring search via `pg_trgm`, and native transactions with nested savepoints.
+Requires Node 22.13+ and Postgres 14+.
+
+```bash
+pnpm add @tanstack/cms-store-postgres pg
+```
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { postgresStorage } from '@tanstack/cms-store-postgres'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: postgresStorage({
+    connectionString: () => process.env.DATABASE_URL,
+    migrationConnectionString: () => process.env.DIRECT_DATABASE_URL,
+    prefix: 'cms_',
+  }),
+})
+```
+
+`postgresStorage({ pool })` accepts an existing `pg.Pool` and leaves it open on
+`close()`. All CMS objects use a configurable prefix. Adapter-owned pools default
+to 10 clients, a 5-second connection timeout, and a 30-second statement timeout.
+Pool acquisition is bounded to 5 seconds even with a host-owned pool; configure
+`acquisitionTimeoutMs` and budget pool sizes across all app replicas.
+
+**Use a direct connection or PgBouncer session pooling for migrations.**
+`migrationConnectionString` or `migrationPool` separates migration traffic from
+application transaction pooling. Migration session advisory locks cannot run
+through PgBouncer transaction pooling. `schemaStatus()`, `migrate()`, and the
+explicit, destructive `migrateTo(version)` manage versioned transactional DDL.
+
+`transaction()` and `transact()` atomically commit or roll back documents,
+revisions, and explicitly inserted outbox events. Nested `transact()` calls use
+savepoints. The outbox methods provide persistence primitives for the events
+layer; they do not install an event delivery worker.
+
+Document deletion cascades revisions, attached pending changes, and
+document-scoped outbox rows through database foreign keys. Audit and delete
+event records survive. Pending creates attach to a parent once committed;
+translations survive parent deletion with their links cleared. Postgres removes
+deleted-document history, while SQLite retains it. Existing SQLite workflow
+archives must exclude deleted-document revisions when imported into Postgres.
+
+`count(collection, filter)` and `groupBy(collection, field, filter)` provide
+native facet counts using the same filters as document queries. Configured
+unique field violations preserve core's `VALIDATION_FAILED` (422) error contract,
+with `reason: 'unique_violation'` in the details.
+
+See the [package README](https://github.com/TanStack/cms/tree/main/packages/store-postgres)
+for options, transaction examples, import guidance, pool sizing, `pg_dump`/PITR,
+and the 10,000-document benchmark. Back up database and external media separately;
+use compatible additive migrations before deploying code that depends on them.
+
+---
+
 ## `@tanstack/cms-store-libsql`
 
 Storage on [libSQL](https://github.com/tursodatabase/libsql): a local file, an embedded replica, or a remote [Turso](https://turso.tech) database. It shares core's SQL schema and migrations, so it behaves exactly like `sqliteStorage()` and passes the same conformance suite.

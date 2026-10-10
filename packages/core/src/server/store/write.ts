@@ -259,8 +259,6 @@ export async function commitDeletion(
   const unlinkedRevisions = await Promise.all(
     unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
   )
-  await tx.deleteDocument(collectionName, id)
-  await tx.deletePendingFor(collectionName, id)
   for (const [i, u] of unlinked.entries()) {
     const rev = (unlinkedRevisions[i] ?? 0) + 1
     const doc: Doc = { ...u.doc, _revision: rev, _updatedAt: now }
@@ -289,6 +287,10 @@ export async function commitDeletion(
     summary: `${options.summary}${options.force ? ' (forced deletion)' : ''}`,
     at: now,
   })
+  // Unlink translations and write the deletion revision while the parent still
+  // exists. Backends with cascading history can then delete it atomically.
+  await tx.deleteDocument(collectionName, id)
+  await tx.deletePendingFor(collectionName, id)
   await recordAudit(tx, {
     id: options.auditId,
     collection: collectionName,
