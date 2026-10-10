@@ -70,7 +70,7 @@
     "test:lib": "vitest run",
     "build": "tsdown",
     "test:build": "publint --strict --pack pnpm",
-    "clean": "premove ./dist ./coverage"
+    "clean": "premove ./dist ./coverage ./.generated"
   },
   "dependencies": {
     "@tanstack/cms-api": "workspace:*",

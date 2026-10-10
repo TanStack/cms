@@ -7,7 +7,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineCms, normalizeSession } from '../src/index'
 import type { CmsAuthConfig } from '../src/index'
 import {
@@ -819,5 +819,144 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     )
     expect(viewerKey.allowed).toBe(false)
     expect(viewerKey.reason).toMatch(/agent\.use/)
+  })
+
+  it('runs beforeChange and afterChange hooks and emits events with doc on scheduled publish and unpublish', async () => {
+    const dir = makeTempDir()
+    const hookCalls: Array<{ hook: string; id: string; published: unknown }> =
+      []
+    const emitted: Array<{ event: string; id: string; hasDoc: boolean }> = []
+    const { onCmsEvent } = await import('../src/server')
+
+    setupTestCms(dir, undefined, {
+      hooks: {
+        beforeChange: ({
+          id,
+          doc,
+        }: {
+          id: string
+          doc: Record<string, unknown>
+        }) => {
+          hookCalls.push({
+            hook: 'beforeChange',
+            id,
+            published: doc.published,
+          })
+          return { ...doc, hookStamped: true }
+        },
+        afterChange: ({
+          id,
+          doc,
+        }: {
+          id: string
+          doc: Record<string, unknown>
+        }) => {
+          hookCalls.push({
+            hook: 'afterChange',
+            id,
+            published: doc.published,
+          })
+        },
+      },
+    })
+
+    await commitDocument('post', 'sched-1', {
+      title: 'Scheduled Post',
+      published: false,
+      publishAt: '2099-01-01T00:00:00.000Z',
+    })
+    await commitDocument('post', 'unsched-1', {
+      title: 'Expiring Post',
+      published: true,
+      unpublishAt: '2099-01-01T00:00:00.000Z',
+    })
+    hookCalls.length = 0
+
+    const unsub = onCmsEvent((ev) => {
+      emitted.push({
+        event: ev.event,
+        id: ev.id,
+        hasDoc: Boolean(ev.doc),
+      })
+    })
+    try {
+      const res = await runScheduledPublishing('2099-06-01T00:00:00.000Z')
+      expect(res).toHaveLength(1)
+    } finally {
+      unsub()
+    }
+
+    expect(hookCalls).toEqual([
+      { hook: 'beforeChange', id: 'sched-1', published: true },
+      { hook: 'afterChange', id: 'sched-1', published: true },
+      { hook: 'beforeChange', id: 'unsched-1', published: false },
+      { hook: 'afterChange', id: 'unsched-1', published: false },
+    ])
+    expect((await readDocument('post', 'sched-1'))?.hookStamped).toBe(true)
+    expect((await readDocument('post', 'unsched-1'))?.published).toBe(false)
+    expect(emitted.every((e) => e.hasDoc)).toBe(true)
+    expect(emitted.map((e) => `${e.event}:${e.id}`)).toEqual([
+      'change:sched-1',
+      'publish:sched-1',
+      'change:unsched-1',
+      'unpublish:unsched-1',
+    ])
+    expect(
+      (await readDocument('post', 'unsched-1'))?.unpublishAt,
+    ).toBeUndefined()
+  })
+
+  it('continues the schedule sweep when one document fails and drops a hook-restored unpublishAt', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, undefined, {
+      hooks: {
+        beforeChange: ({
+          id,
+          doc,
+          actor,
+        }: {
+          id: string
+          doc: Record<string, unknown>
+          actor?: string
+        }) => {
+          if (actor !== 'scheduler') return doc
+          if (id === 'bad') throw new Error('hook failed')
+          if (id === 'expire') {
+            return {
+              ...doc,
+              unpublishAt: '2099-01-01T00:00:00.000Z',
+              published: true,
+            }
+          }
+          return doc
+        },
+      },
+    })
+    await commitDocument('post', 'bad', {
+      title: 'Bad',
+      published: false,
+      publishAt: '2099-01-01T00:00:00.000Z',
+    })
+    await commitDocument('post', 'good', {
+      title: 'Good',
+      published: false,
+      publishAt: '2099-01-01T00:00:00.000Z',
+    })
+    await commitDocument('post', 'expire', {
+      title: 'Expire',
+      published: true,
+      unpublishAt: '2099-01-01T00:00:00.000Z',
+    })
+
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const res = await runScheduledPublishing('2099-06-01T00:00:00.000Z')
+    expect(errorSpy).toHaveBeenCalledOnce()
+    errorSpy.mockRestore()
+    expect(res.map((r) => r.id)).toEqual(['good'])
+    expect((await readDocument('post', 'bad'))?.published).toBe(false)
+    expect((await readDocument('post', 'good'))?.published).toBe(true)
+    const expired = await readDocument('post', 'expire')
+    expect(expired?.published).toBe(false)
+    expect(expired?.unpublishAt).toBeUndefined()
   })
 })

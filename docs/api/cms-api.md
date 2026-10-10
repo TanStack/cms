@@ -23,9 +23,9 @@ pnpm add @tanstack/cms-api @tanstack/cms-core
 
 | Import | Contents |
 | --- | --- |
-| `@tanstack/cms-api` | `ops`, `invokeOp`, operation types, media server functions, `cmsMcp`, AI helpers, the HTTP handlers, and the OpenAPI builder. |
-| [`@tanstack/cms-api/start`](#tanstackcms-apistart) | One TanStack Start server function per operation, plus the media server functions. |
-| [`@tanstack/cms-api/http`](#tanstackcms-apihttp) | `createCmsApiHandler()` and the individual `handle*` functions, with no TanStack Start dependency. |
+| `@tanstack/cms-api` | `ops`, `allOps`, `findOp`, `invokeOp`, `invokeAnyOp`, operation types, media server functions, `cmsMcp`, AI helpers, the HTTP handlers, and the OpenAPI builder. |
+| [`@tanstack/cms-api/start`](#tanstackcms-apistart) | One TanStack Start server function per operation, `callOp`, plus the media server functions. |
+| [`@tanstack/cms-api/http`](#tanstackcms-apihttp) | `createCmsApiHandler()`, the individual `handle*` functions, and `requestIdFor`, with no TanStack Start dependency. |
 | [`@tanstack/cms-api/markdown`](#tanstackcms-apimarkdown) | `loadMarkdownDir()` and the frontmatter parser, for markdown files as a data source. No TanStack Start dependency. |
 
 Optional peer dependencies. Each one is needed only for the features listed, and is loaded the first time one of those features runs:
@@ -42,10 +42,12 @@ Without one of these, the operations that need it fail with `NOT_CONFIGURED` and
 
 ## Operations
 
-### `ops`
+### `ops`, `allOps()`, and `findOp(name)`
 
 ```ts
 const ops: Record<CmsOpName, CmsOperation>
+function allOps(): Record<string, ResolvedOp>
+function findOp(name: string): ResolvedOp | undefined
 
 interface CmsOperation<TInput = unknown, TOutput = unknown> {
   method: 'GET' | 'POST' // GET ops accept query params over HTTP, POST ops a JSON body
@@ -55,18 +57,30 @@ interface CmsOperation<TInput = unknown, TOutput = unknown> {
   output?: z.ZodType // describes the result in OpenAPI; not checked at runtime
   run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
 }
+
+interface ResolvedOp<TInput = unknown, TOutput = unknown> extends CmsOperation<TInput, TOutput> {
+  name: string
+  source: 'builtin' | 'agent' | 'app'
+  agent?: { kind: 'read' | 'write' }
+}
 ```
 
-The operation registry. Every transport is generated from it. The full list, with access levels and inputs, is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
+`ops` is the static map of built-in operations; `allOps()` returns the complete operation registry combining `ops`, the agent tool schemas (`opSchemas`), and any app/plugin operations registered via `defineCms({ ops })`. `findOp(name)` looks up a single operation across all three sources. Every transport (`createCmsApiHandler`, `buildOpenApiDocument`, `callOp`) reads `allOps()`. The full built-in list, with access levels and inputs, is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
 
-### `invokeOp(name, input, ctx?)`
+### `invokeOp(name, input, ctx?)` and `invokeAnyOp(name, input, ctx?)`
 
 ```ts
 function invokeOp<N extends CmsOpName>(
   name: N,
   input: z.output<(typeof ops)[N]['input']>,
-  ctx?: CmsContext, // { request?: Request }
+  ctx?: CmsContext, // { request?: Request; actor?: string }
 ): Promise<OpOutput<N>>
+
+function invokeAnyOp(
+  name: string,
+  input: unknown,
+  ctx?: CmsContext,
+): Promise<unknown>
 ```
 
 Runs an operation the way every transport does:
@@ -76,7 +90,7 @@ Runs an operation the way every transport does:
 3. enforces the operation's `access` (and the `ai` rate limit for `agent.use` operations),
 4. runs it with the session bound, so nested agent tools see the same caller.
 
-`input` must already match the operation's schema; parse it with `ops[name].input` first when it comes from outside.
+`invokeOp` is typed to the built-in `ops` table (`input` must already match the operation's schema; parse it with `ops[name].input` first when it comes from outside). `invokeAnyOp` looks up `name` in `allOps()` (built-in ops, agent tools, and app-defined `defineOp()` operations), validates `input` against the op's Zod schema, and runs it.
 
 ```ts validate=type
 import { invokeOp, ops } from '@tanstack/cms-api'
@@ -100,20 +114,21 @@ The caller's session plus the available AI features. This is the `getAuthSession
 
 | Type | Description |
 | --- | --- |
-| `CmsOpName` | Union of operation names. |
+| `CmsOpName` | Union of built-in operation names. |
 | `OpInput<N>` | Input accepted by operation `N` (before defaults are applied). |
 | `OpOutput<N>` | Result of operation `N`. |
-| `CmsOperation<TInput, TOutput>` | An operation definition. |
+| `CmsOperation<TInput, TOutput>` | A built-in operation definition. |
+| `ResolvedOp<TInput, TOutput>` | Any resolved operation from `allOps()` (`source: 'builtin' \| 'agent' \| 'app'`). |
 | `OpAccess` | `'public' \| Permission`. |
-| `CmsContext` | `{ request?: Request }`, the transport context. |
-| `CmsOpContext` | `CmsContext & { session: CmsSession }`, what `run` receives. |
+| `CmsContext` | `{ request?: Request; actor?: string }`, the transport context. |
+| `CmsOpContext` | `CmsContext & { session: CmsSession; actor: string }`, what `run` receives. |
 | `MediaItem` | Re-exported from `@tanstack/cms-core/server`. |
 
 ---
 
 ## `@tanstack/cms-api/start`
 
-One `createServerFn` per operation, with the same name, validating input with the operation's schema and running it through `invokeOp` with the current request. They run in-process: no HTTP hop. `@tanstack/cms-ui-react` uses them for everything.
+One `createServerFn` per operation, with the same name, validating input with the operation's schema and running it through `invokeOp` with the current request. Plus `callOp({ data: { name, input } })` to run any operation in `allOps()` (including agent tools and app-defined `defineOp()` operations). They run in-process: no HTTP hop. `@tanstack/cms-ui-react` uses them for everything.
 
 Call them with `{ data }`:
 
@@ -167,6 +182,7 @@ function Blog() {
 | `listApiKeys` | GET | `settings.manage` |
 | `createApiKey` | POST | `settings.manage` |
 | `revokeApiKey` | POST | `settings.manage` |
+| `callOp` | POST | per op (`{ name, input? }`) |
 
 Inputs and results match the [operations table](./routes-and-endpoints#operations). `/start` also re-exports the media server functions below and the operation types.
 
@@ -196,12 +212,13 @@ function createCmsApiHandler(options?: CmsApiHandlerOptions): (request: Request)
 
 interface CmsApiHandlerOptions {
   prefix?: string // stripped from the path before routing; default ''
+  config?: CmsConfig // optional config to register before handling requests
 }
 ```
 
 One handler for every endpoint: `/api/cms/v1/*`, `/api/cms`, `/api/mcp`, `/api/media`, `/api/media/:name`, `/sitemap.xml`, and `/robots.txt`. Anything else gets a `404` JSON error. Use `prefix` when the whole API lives under a path, for example `prefix: '/cms'` to serve `/cms/api/cms/v1/…` (point `createCmsClient({ baseUrl })` at `https://example.com/cms`).
 
-The app's `cms.config.ts` must be imported before the first request so `defineCms()` has registered the config.
+The app's `cms.config.ts` must be imported before the first request (or passed as `options.config`) so `defineCms()` has registered the config.
 
 ```ts validate=type
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -277,6 +294,8 @@ Use these to mount endpoints one by one (the TanStack Start route files do).
 | Function | Endpoint |
 | --- | --- |
 | `handleOpApi(request, name)` | `GET` / `POST /api/cms/v1/ops/:name` |
+| `handleHealthApi(request?)` | `GET /api/cms/v1/health` |
+| `handleEventsApi(request)` | `GET /api/cms/v1/events[?collection=…]` (SSE stream) |
 | `handleCmsApi(request)` | `GET` / `POST /api/cms` (WebMCP) |
 | `handleMcpApi(request)` | `/api/mcp` (MCP, Streamable HTTP) |
 | `handleMediaUploadApi(request)` | `POST /api/media` |
@@ -284,6 +303,7 @@ Use these to mount endpoints one by one (the TanStack Start route files do).
 | `handleSitemapApi(request)` | `GET /sitemap.xml` |
 | `handleRobotsApi(request)` | `GET /robots.txt` (synchronous) |
 | `handleRedirect(request)` | Any `GET` / `HEAD`: a `301`/`302` response when the path is in the redirects collection, else `null`. |
+| `requestIdFor(request)` | Returns the sanitized incoming `x-request-id` header or generates a fresh UUID. |
 
 ```ts validate=type
 import { createCmsApiHandler, handleRedirect } from '@tanstack/cms-api/http'

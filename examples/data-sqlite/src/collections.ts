@@ -22,6 +22,7 @@ export interface ProductRow {
 export const productsCollection = createCollection(
   createCmsCollectionOptions<ProductRow>(cms, queryClient, 'product', {
     getKey: (row) => String(row.id),
+    live: true,
     refetchInterval: 4000,
   }),
 )

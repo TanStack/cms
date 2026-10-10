@@ -10,6 +10,7 @@ import remarkGfm from 'remark-gfm'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
   adminPath,
+  canWriteField,
   collections,
   getBodyField,
   getBylineField,
@@ -71,7 +72,8 @@ export function InteractivePostContent({
   doc: Doc
   collection?: string
 }) {
-  const { ai } = useCmsAuth()
+  const session = useCmsAuth()
+  const { ai } = session
   const canWrite = useCan('update', collection)
   const canUseAgent = useCan('agent.use')
   const hasTextAi = Boolean(ai?.text)
@@ -85,10 +87,15 @@ export function InteractivePostContent({
     definition = undefined
   }
   const roles = postRoles(definition)
-  const labelOf = (name: string) =>
-    definition?.fields.find((f) => f.name === name)?.label ?? name
-  const typeOf = (name: string) =>
-    definition?.fields.find((f) => f.name === name)?.type
+  const fieldDefOf = (name: string) =>
+    definition?.fields.find((f) => f.name === name)
+  const labelOf = (name: string) => fieldDefOf(name)?.label ?? name
+  const typeOf = (name: string) => fieldDefOf(name)?.type
+  const canEditField = (name: string) => {
+    if (!canWrite) return false
+    const f = fieldDefOf(name)
+    return !f || canWriteField(f, session, doc)
+  }
 
   const [selected, setSelected] = useState<SelectedPostObject>(null)
   const modifierHeld = useEditModifierHeld(canWrite)
@@ -113,6 +120,7 @@ export function InteractivePostContent({
   const showEditMarks = canEdit && modifierHeld
   const activeDoc = (canEdit ? proposedDoc : null) ?? doc
   const hasProposal = canEdit && proposedDoc !== null
+  const shouldPublish = doc.published === true
 
   const isFieldChanged = (field: string) =>
     proposedDoc != null &&
@@ -128,7 +136,7 @@ export function InteractivePostContent({
     try {
       const nextDoc = { ...activeDoc, [field]: value }
       await saveDoc({
-        data: { collection, id, doc: nextDoc, publish: true },
+        data: { collection, id, doc: nextDoc, publish: shouldPublish },
       })
       setProposedDoc(null)
       setSelected(null)
@@ -202,7 +210,7 @@ export function InteractivePostContent({
     setError(null)
     try {
       await saveDoc({
-        data: { collection, id, doc: proposedDoc, publish: true },
+        data: { collection, id, doc: proposedDoc, publish: shouldPublish },
       })
       setProposedDoc(null)
       setInstruction('')
@@ -222,29 +230,36 @@ export function InteractivePostContent({
   const selectedLabel = selected ? labelOf(selected.field) : null
 
   /** Wrapper props shared by every editable field. */
-  const wrap = (field: string) => ({
-    canEdit,
-    showEditMarks,
-    label: labelOf(field),
-    isSelected: selected?.field === field,
-    isChanged: isFieldChanged(field),
-    showInlineAi,
-    busy,
-    isDirty: str(draftDoc[field]) !== str(doc[field]),
-    onSelect: () => setSelected({ kind: 'field', field }),
-    onToggleInlineAi: () => setShowInlineAi((v) => !v),
-    onRunAi: (prompt: string) => void runAi(prompt),
-    onSave: () => void saveFieldDirect(field, str(draftDoc[field])),
-    onCancel: () => {
-      setDraftField(field, str(doc[field]))
-      setSelected(null)
-    },
-  })
+  const wrap = (field: string) => {
+    const fieldWritable = canEditField(field)
+    return {
+      canEdit: fieldWritable,
+      showEditMarks: fieldWritable && showEditMarks,
+      label: labelOf(field),
+      isSelected: fieldWritable && selected?.field === field,
+      isChanged: isFieldChanged(field),
+      showInlineAi,
+      busy,
+      isDirty: str(draftDoc[field]) !== str(doc[field]),
+      onSelect: () => {
+        if (fieldWritable) setSelected({ kind: 'field', field })
+      },
+      onToggleInlineAi: () => setShowInlineAi((v) => !v),
+      onRunAi: (prompt: string) => void runAi(prompt),
+      onSave: () => void saveFieldDirect(field, str(draftDoc[field])),
+      onCancel: () => {
+        setDraftField(field, str(doc[field]))
+        setSelected(null)
+      },
+    }
+  }
   /** Show a field when it has a value, while editing marks show, or once selected. */
   const visible = (field: string | undefined): field is string =>
     Boolean(
       field &&
-      (str(activeDoc[field]) || showEditMarks || selected?.field === field),
+      (str(activeDoc[field]) ||
+        (canEditField(field) && showEditMarks) ||
+        selected?.field === field),
     )
 
   const markdownEditor = (field: string, rows: number) => (

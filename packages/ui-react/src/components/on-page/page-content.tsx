@@ -5,6 +5,7 @@ import {
   adminPath,
   blockTypeMap,
   blockTypes,
+  canWriteField,
   emptyBlock,
   getBlocksField,
   getCmsConfig,
@@ -19,7 +20,7 @@ import {
 import { useCan, useCmsAuth } from '../../lib/auth'
 import { BlockView } from '../blocks-view'
 import { SelectedBlockEditor } from './selected-block-editor'
-import type { Block, Doc } from '@tanstack/cms-core'
+import type { Block, Collection, Doc } from '@tanstack/cms-core'
 import {
   AddBlockPicker,
   BottomOnPageAiBar,
@@ -38,19 +39,35 @@ export function InteractivePageContent({
   doc: Doc
   collection?: string
 }) {
-  const { ai } = useCmsAuth()
+  const session = useCmsAuth()
+  const { ai } = session
   const canWrite = useCan('update', collection)
   const canUseAgent = useCan('agent.use')
   const hasTextAi = Boolean(ai?.text)
   const router = useRouter()
 
-  const collectionDef = getCmsConfig().collections[collection]
+  let collectionDef: Collection | undefined
+  try {
+    collectionDef = getCmsConfig().collections[collection]
+  } catch {
+    collectionDef = undefined
+  }
+  const titleField = collectionDef?.titleField ?? 'title'
   const blocksField =
     (collectionDef && getBlocksField(collectionDef)) ?? 'blocks'
+  const titleFieldDef = collectionDef?.fields.find((f) => f.name === titleField)
+  const blocksFieldDef = collectionDef?.fields.find(
+    (f) => f.name === blocksField,
+  )
+  const canEditTitle =
+    canWrite && (!titleFieldDef || canWriteField(titleFieldDef, session, doc))
+  const canEditBlocks =
+    canWrite && (!blocksFieldDef || canWriteField(blocksFieldDef, session, doc))
   const currentBlocks = Array.isArray(doc[blocksField])
     ? (doc[blocksField] as Array<Block>)
     : []
-  const currentTitle = str(doc.title)
+  const currentTitle = str(doc[titleField])
+  const shouldPublish = doc.published === true
 
   // Selection state
   const [selected, setSelected] = useState<SelectedPageObject>(null)
@@ -87,12 +104,12 @@ export function InteractivePageContent({
     setShowInlineAi(false)
   }, [selected?.kind, selected?.kind === 'block' ? selected.index : -1, doc])
 
-  const canEdit = canWrite
-  const showEditMarks = canEdit && modifierHeld
+  const canEdit = canEditBlocks
+  const showEditMarks = canWrite && modifierHeld
   const activeBlocks = (canEdit ? proposedBlocks : null) ?? currentBlocks
-  const activeTitle = (canEdit ? proposedTitle : null) ?? currentTitle
+  const activeTitle = (canEditTitle ? proposedTitle : null) ?? currentTitle
   const hasProposal =
-    canEdit && (proposedBlocks !== null || proposedTitle !== null)
+    canWrite && (proposedBlocks !== null || proposedTitle !== null)
 
   const isBlockChanged = (i: number) =>
     proposedBlocks != null &&
@@ -109,8 +126,12 @@ export function InteractivePageContent({
         data: {
           collection,
           id,
-          doc: { ...doc, title: nextTitle, [blocksField]: activeBlocks },
-          publish: true,
+          doc: {
+            ...doc,
+            [titleField]: nextTitle,
+            [blocksField]: activeBlocks,
+          },
+          publish: shouldPublish,
         },
       })
       setProposedTitle(null)
@@ -205,8 +226,8 @@ export function InteractivePageContent({
       if (selected?.kind === 'title') {
         const { value } = await editFieldWithAi({
           data: {
-            fieldName: 'title',
-            fieldLabel: 'Page Title',
+            fieldName: titleField,
+            fieldLabel: titleFieldDef?.label ?? 'Page Title',
             fieldType: 'text',
             currentValue: titleDraft || activeTitle,
             instruction: prompt,
@@ -259,10 +280,10 @@ export function InteractivePageContent({
           id,
           doc: {
             ...doc,
-            title: proposedTitle ?? currentTitle,
+            [titleField]: proposedTitle ?? currentTitle,
             [blocksField]: proposedBlocks ?? currentBlocks,
           },
-          publish: true,
+          publish: shouldPublish,
         },
       })
       setProposedBlocks(null)
@@ -334,9 +355,11 @@ export function InteractivePageContent({
       </div>
 
       {/* Page Title Object */}
-      {(activeTitle || showEditMarks || selected?.kind === 'title') && (
+      {(activeTitle ||
+        (canEditTitle && showEditMarks) ||
+        selected?.kind === 'title') && (
         <div className="mb-6">
-          {canEdit ? (
+          {canEditTitle ? (
             <div
               onClick={(e) => {
                 if (

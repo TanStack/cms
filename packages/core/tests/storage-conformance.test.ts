@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -23,6 +29,7 @@ import {
   stageWrite,
 } from '../src/server'
 import {
+  d1Driver,
   d1Storage,
   markdownStorage,
   parseFrontmatter,
@@ -66,10 +73,16 @@ function createMockD1Binding(): D1DatabaseLike {
       return {}
     },
     async batch(statements) {
-      for (const s of statements) {
-        await s.run()
+      db.exec('BEGIN')
+      try {
+        const results = []
+        for (const s of statements) results.push(await s.run())
+        db.exec('COMMIT')
+        return results
+      } catch (err) {
+        db.exec('ROLLBACK')
+        throw err
       }
-      return []
     },
   }
 }
@@ -347,5 +360,196 @@ describe('markdownStorage & read-only collections', () => {
     expect(resA.doc?.title).toBe('From Alpha')
     expect(resB.site).toBe('Site Beta')
     expect(resB.doc?.title).toBe('From Beta')
+  })
+
+  it('routes pending and audit across writable per-collection adapters and forwards schemaStatus/migrate/backup on composite storage', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cms-composite-'))
+    dirs.push(dir)
+    const baseDb = join(dir, 'base.db')
+    const customDb = join(dir, 'custom.db')
+
+    defineCms({
+      storage: sqliteStorage({ path: baseDb }),
+      blockTypes: [],
+      collections: {
+        post: defineCollection({
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [{ name: 'title', label: 'Title', type: 'text' }],
+        }),
+        auditCol: defineCollection({
+          name: 'auditCol',
+          label: 'Custom Stored',
+          titleField: 'title',
+          storage: sqliteStorage({ path: customDb }),
+          fields: [{ name: 'title', label: 'Title', type: 'text' }],
+        }),
+      },
+    })
+
+    const {
+      approve,
+      backupCms,
+      getPending,
+      listAudit,
+      listPending,
+      migrateStorage,
+      reject,
+      storageStatus,
+    } = await import('../src/server')
+
+    const statusBefore = await storageStatus()
+    expect(statusBefore.storage).toBe('composite')
+    expect(typeof statusBefore.latest).toBe('number')
+
+    const migrated = await migrateStorage()
+    expect(migrated.current).toBe(migrated.latest)
+
+    // Stage writes on both the base collection and the per-collection adapter
+    const pBase = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Base Post', published: true },
+      actor: 'agent',
+    })
+    const pCustom = await stageWrite({
+      collection: 'auditCol',
+      docId: 'c1',
+      type: 'create',
+      doc: { title: 'Custom Doc', published: true },
+      actor: 'agent',
+    })
+
+    expect((await getPending(pBase.id))?.docId).toBe('p1')
+    expect((await getPending(pCustom.id))?.docId).toBe('c1')
+    const allPending = await listPending()
+    expect(allPending.map((p) => p.id).sort()).toEqual(
+      [pBase.id, pCustom.id].sort(),
+    )
+
+    // Approve and reject across both adapters
+    await approve(pCustom.id)
+    await reject(pBase.id)
+    expect(await listPending()).toEqual([])
+    expect((await readDocument('auditCol', 'c1'))?.title).toBe('Custom Doc')
+    const audits = await listAudit()
+    expect(audits.map((a) => a.collection).sort()).toEqual(['auditCol', 'post'])
+
+    const backupDir = join(dir, 'backup-out')
+    const backup = await backupCms(backupDir)
+    expect(backup.database.endsWith('content.json')).toBe(true)
+    const exported = JSON.parse(readFileSync(backup.database, 'utf8')) as {
+      documents: Array<{ collection: string; id: string }>
+    }
+    expect(exported.documents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ collection: 'auditCol', id: 'c1' }),
+      ]),
+    )
+  })
+
+  it('sorts markdownStorage documents by _updatedAt and updatedAt', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'cms-md-sort-'))
+    dirs.push(dir)
+    const postsDir = join(dir, 'posts')
+    mkdirSync(postsDir, { recursive: true })
+    writeFileSync(
+      join(postsDir, 'older.md'),
+      '---\ntitle: Older\n_updatedAt: 2024-01-01T00:00:00.000Z\npublished: true\n---\nOld body',
+    )
+    writeFileSync(
+      join(postsDir, 'newer.md'),
+      '---\ntitle: Newer\n_updatedAt: 2025-06-01T00:00:00.000Z\npublished: true\n---\nNew body',
+    )
+
+    defineCms({
+      storage: markdownStorage({ dir }),
+      blockTypes: [],
+      collections: {
+        post: defineCollection({
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'body', label: 'Body', type: 'markdown' },
+          ],
+        }),
+      },
+    })
+
+    const desc = await queryDocuments({
+      collection: 'post',
+      sort: { field: '_updatedAt', dir: 'desc' },
+    })
+    expect(desc.items.map((i) => i.id)).toEqual(['newer', 'older'])
+
+    const asc = await queryDocuments({
+      collection: 'post',
+      sort: { field: '_updatedAt', dir: 'asc' },
+    })
+    expect(asc.items.map((i) => i.id)).toEqual(['older', 'newer'])
+  })
+
+  it('serializes top-level D1 operations behind active transactions', async () => {
+    const events: Array<string> = []
+    const baseBinding = createMockD1Binding()
+    const adapter = d1Storage({ binding: () => baseBinding })
+    await adapter.init()
+
+    let releaseTx!: () => void
+    const txGate = new Promise<void>((resolve) => {
+      releaseTx = resolve
+    })
+
+    const txPromise = adapter.transaction(async (tx) => {
+      events.push('tx:start')
+      await txGate
+      await tx.setMeta('in_tx', 'yes')
+      events.push('tx:end')
+    })
+
+    // Give transaction a microtask tick to acquire txLock
+    await Promise.resolve()
+    const readPromise = adapter.getMeta('in_tx').then((val) => {
+      events.push(`read:${String(val)}`)
+      return val
+    })
+
+    releaseTx()
+    const [, readVal] = await Promise.all([txPromise, readPromise])
+    expect(readVal).toBe('yes')
+    expect(events).toEqual(['tx:start', 'tx:end', 'read:yes'])
+    await adapter.close()
+  })
+
+  it('rolls back every statement in a D1 batch when a later one fails', async () => {
+    const driver = d1Driver({ binding: () => createMockD1Binding() })
+    await driver.exec(
+      `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+    )
+    await driver.transaction(async (tx) => {
+      await tx.run(`INSERT INTO meta (key, value) VALUES ('a', '1')`)
+      await tx.run(`INSERT INTO meta (key, value) VALUES ('b', '1')`)
+    })
+    await expect(
+      driver.transaction(async (tx) => {
+        await tx.run(`INSERT INTO meta (key, value) VALUES ('c', '1')`)
+        await tx.run(`INSERT INTO meta (key, value) VALUES ('a', '2')`)
+      }),
+    ).rejects.toThrow()
+    expect(
+      (
+        await driver.get<{ value: string }>(
+          `SELECT value FROM meta WHERE key = 'a'`,
+        )
+      )?.value,
+    ).toBe('1')
+    expect(
+      await driver.get(`SELECT value FROM meta WHERE key = 'c'`),
+    ).toBeUndefined()
+    await driver.close()
   })
 })

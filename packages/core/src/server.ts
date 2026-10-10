@@ -104,7 +104,12 @@ export {
   API_KEY_PREFIX,
 } from './server/auth'
 export type { CreateApiKeyInput, ApiKeySummary } from './server/auth'
-export { redactDoc, protectWrite, accessibleCollections } from './server/access'
+export {
+  redactDoc,
+  protectWrite,
+  accessibleCollections,
+  assertQueryableFields,
+} from './server/access'
 export {
   assertTrustedOrigin,
   rateLimit,

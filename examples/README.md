@@ -13,7 +13,7 @@ supply a content model (collections and block palette) through `defineCms` in
 | [`astro-starlight-after`](./astro-starlight-after) | 3013 | An Astro Starlight docs site migrated to TanStack CMS.                                               |
 | [`emdash-after`](./emdash-after)                   | 3015 | An EmDash blog migrated to TanStack CMS.                                                             |
 | [`wordpress-after`](./wordpress-after)             | 3016 | A WordPress site (WXR export) migrated to TanStack CMS.                                              |
-| [`data-markdown`](./data-markdown)                 | 3020 | Markdown files as a TanStack DB collection, loaded by a Start server function.                       |
+| [`data-markdown`](./data-markdown)                 | 3020 | Markdown files mounted via `markdownStorage()` and queried as a TanStack DB collection.              |
 | [`data-sqlite`](./data-sqlite)                     | 3021 | A CMS collection as a live, writable TanStack DB collection, next to the admin.                      |
 | [`data-ecommerce`](./data-ecommerce)               | 3022 | One live query joining CMS copy with mocked PIM, pricing, and inventory services.                    |
 

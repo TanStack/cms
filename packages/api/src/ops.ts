@@ -267,7 +267,7 @@ async function saveAsHuman(
       ok: true,
       staged: true,
       pendingId: pending.id,
-      doc: pending.after as Doc,
+      doc: redactDoc(collection, pending.after as Doc, session) as Doc,
     }
   }
   const isDraft =
@@ -283,7 +283,7 @@ async function saveAsHuman(
       staged: false,
       draft: true,
       pendingId: pending.id,
-      doc: pending.after as Doc,
+      doc: redactDoc(collection, pending.after as Doc, session) as Doc,
     }
   }
   const committed = await commitDocument(collection, id, safe, {
@@ -291,7 +291,11 @@ async function saveAsHuman(
     expectedRevision: opts.expectedRevision,
     summary: opts.summary,
   })
-  return { ok: true, staged: false, doc: committed }
+  return {
+    ok: true,
+    staged: false,
+    doc: redactDoc(collection, committed, session),
+  }
 }
 
 const _ops = {
@@ -316,7 +320,10 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
-      const result = await queryDocumentSummaries(input)
+      const result = await queryDocumentSummaries({
+        ...input,
+        session: ctx.session,
+      })
       if (!input.columns?.length) return result
       return {
         ...result,
@@ -376,6 +383,7 @@ const _ops = {
       const found = await findDocumentBySlug(input.slugOrId, {
         preferred: input.preferred,
         publishedOnly: !hasPermission(ctx.session, 'content.read'),
+        session: ctx.session,
       })
       if (
         found &&
@@ -442,6 +450,7 @@ const _ops = {
     input: docRef,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
+      const allowed = new Set(accessibleCollections(ctx.session, 'read'))
       const [revisions, translations, references] = await Promise.all([
         listRevisions(input.collection, input.id),
         listTranslations(input.collection, input.id),
@@ -453,7 +462,7 @@ const _ops = {
           doc: redactDoc(input.collection, r.doc, ctx.session),
         })),
         translations,
-        references,
+        references: references.filter((r) => allowed.has(r.collection)),
       }
     },
   },
@@ -475,9 +484,13 @@ const _ops = {
         {
           actor: 'human',
           stage: false,
+          session: ctx.session,
         },
       )
-      return { ok: true, doc }
+      return {
+        ok: true,
+        doc: redactDoc(input.collection, doc as Doc, ctx.session) as Doc,
+      }
     },
   },
 
@@ -530,7 +543,9 @@ const _ops = {
           'NOT_FOUND',
         )
       }
-      const existing = await readDocument(input.collection, input.id)
+      const existing = (
+        await readDocumentWithPending(input.collection, input.id)
+      ).doc
       if (existing) {
         throw new CmsError(
           `Document "${input.id}" already exists in ${input.collection}.`,
@@ -718,11 +733,16 @@ const _ops = {
         pending.collection,
         pending.type === 'delete' ? 'delete' : 'publish',
       )
-      return approve(input.id, {
+      const decided = await approve(input.id, {
         publish: input.publish,
         force: input.force,
         approver: ctx.session.user?.name ?? ctx.session.user?.id,
       })
+      return {
+        ...decided,
+        before: redactDoc(decided.collection, decided.before, ctx.session),
+        after: redactDoc(decided.collection, decided.after, ctx.session),
+      }
     },
   },
 
@@ -739,9 +759,14 @@ const _ops = {
       if (!pending)
         throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
       assertCollectionAccess(ctx.session, pending.collection, 'read')
-      return reject(input.id, {
+      const decided = await reject(input.id, {
         rejecter: ctx.session.user?.name ?? ctx.session.user?.id,
       })
+      return {
+        ...decided,
+        before: redactDoc(decided.collection, decided.before, ctx.session),
+        after: redactDoc(decided.collection, decided.after, ctx.session),
+      }
     },
   },
 
@@ -780,7 +805,7 @@ const _ops = {
       assertCollectionAccess(ctx.session, colName, 'write')
       const adapter = await requireTextAdapter('The on-page agent')
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)
-      const doc = await readDocument(colName, input.id)
+      const { doc } = await readDocumentWithPending(colName, input.id)
       if (!doc)
         throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
       const rawBlocks = doc[blocksFieldName]
@@ -917,7 +942,7 @@ const _ops = {
     ) => {
       const colName = input.collection ?? 'page'
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)
-      const doc = await readDocument(colName, input.id)
+      const { doc } = await readDocumentWithPending(colName, input.id)
       if (!doc)
         throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
       const saved = await saveAsHuman(

@@ -70,7 +70,11 @@ export interface CmsCollectionClient<TDoc> {
   /** Published documents (drafts too for CMS readers). */
   published: (
     options?: Without<OpInput<'listPublishedDocuments'>, 'collection'>,
-  ) => Promise<{ items: Array<{ id: string; doc: TDoc }>; total: number }>
+  ) => Promise<{
+    items: Array<{ id: string; doc: TDoc }>
+    total: number
+    nextCursor?: string
+  }>
   /** Admin listing with search, status, and locale filters. */
   list: (
     options?: Without<OpInput<'listDocumentSummaries'>, 'collection'>,
@@ -160,7 +164,11 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
         (await op('listPublishedDocuments', {
           ...opts,
           collection: name,
-        })) as { items: Array<{ id: string; doc: TDoc }>; total: number },
+        })) as {
+          items: Array<{ id: string; doc: TDoc }>
+          total: number
+          nextCursor?: string
+        },
       list: (opts) =>
         op('listDocumentSummaries', { ...opts, collection: name }),
       get: async (id) =>

@@ -168,7 +168,10 @@ async function dispatch(
         actor,
         instruction: input.instruction,
       })
-      return { ...staged(pending, QUEUED), resultingDocument: pending.after }
+      return {
+        ...staged(pending, QUEUED),
+        resultingDocument: redact(session, input.collection, pending.after),
+      }
     }
 
     case 'update_document': {
@@ -184,7 +187,10 @@ async function dispatch(
         actor,
         instruction: input.instruction,
       })
-      return { ...staged(pending, QUEUED), resultingDocument: pending.after }
+      return {
+        ...staged(pending, QUEUED),
+        resultingDocument: redact(session, input.collection, pending.after),
+      }
     }
 
     case 'delete_document': {
@@ -254,12 +260,15 @@ async function dispatch(
         input.collection,
         input.id,
         input.revision,
-        { actor, stage: true },
+        { actor, stage: true, ...(session ? { session } : {}) },
       )) as store.Pending
-      return staged(
-        pending,
-        'Revision restore staged for human approval in the review queue.',
-      )
+      return {
+        ...staged(
+          pending,
+          'Revision restore staged for human approval in the review queue.',
+        ),
+        resultingDocument: redact(session, input.collection, pending.after),
+      }
     }
 
     case 'schedule_document': {

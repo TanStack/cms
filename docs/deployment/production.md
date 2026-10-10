@@ -245,7 +245,7 @@ schedule, for example from a cron-triggered route or a Nitro scheduled task.
 ## Health checks and logging
 
 `GET /api/cms/v1/health` needs no credentials. It answers `200` with
-`{ "ok": true, "schema": { "current": 7, "latest": 7 } }` when storage answers
+`{ "ok": true, "schema": { "current": 4, "latest": 4 } }` when storage answers
 a read and its schema is current, and `503` with `{ "ok": false }` otherwise
 (for example a schema that needs `tanstack-cms migrate`). The cause goes to the
 logger, not the response. Point your load balancer or orchestrator's readiness

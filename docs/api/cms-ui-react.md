@@ -301,16 +301,17 @@ Browse `defaultAdminMessages` for the full list of ids.
 
 ---
 
-## Experimental exports
+## On-page editing and experimental exports
 
-These are exported with an `unstable_` prefix and **may change in a minor release**. The on-page editor comes from `@tanstack/cms-ui-react/site`, and `unstable_WebMcpBadge` from the package root.
+The on-page editor components are exported from `@tanstack/cms-ui-react/site` (with `unstable_*` aliases for backwards compatibility), and `unstable_WebMcpBadge` from the package root.
 
 | Export | Description |
 | --- | --- |
-| `unstable_InteractivePageContent` | `({ id, doc, collection? = 'page' })`. Renders a page's blocks with on-page editing for sessions with `content.write`: hold Ctrl or Option and click a title or block to edit inline, reorder, add, or remove blocks, or ask AI to edit the selection or the whole page. Reads and writes the collection's blocks field (`blocksField`, or its first `blocks` field). |
-| `unstable_InteractivePostContent` | `({ id, doc, collection? = 'post' })`. The same for flat documents. It edits the title (`titleField`), byline (`bylineField`, or a text field named `author`), summary (`summaryField`, or `excerpt`/`description`), featured image (`imageField`, or the first `image` field), and body (`bodyField`, or the first `markdown`, then `richtext`, field). |
-| `unstable_SelectedPageObject` | `{ kind: 'title' } \| { kind: 'block'; index; focusField? } \| null` |
-| `unstable_SelectedPostObject` | `{ kind: 'field'; field: string } \| null` |
+| `InteractiveDocument` (`unstable_InteractiveDocument`) | `({ id, doc, collection })`. Dispatches to `InteractivePageContent` when the collection defines a `blocks` field (`blocksField`, or its first `blocks` field) or to `InteractivePostContent` otherwise, and disables inline editing for read-only collections. |
+| `InteractivePageContent` (`unstable_InteractivePageContent`) | `({ id, doc, collection? = 'page' })`. Renders a page's blocks with on-page editing for sessions with `content.write`: hold Ctrl or Option and click a title or block to edit inline, reorder, add, or remove blocks, or ask AI to edit the selection or the whole page. Reads and writes the collection's blocks field (`blocksField`, or its first `blocks` field). |
+| `InteractivePostContent` (`unstable_InteractivePostContent`) | `({ id, doc, collection? = 'post' })`. The same for flat documents. It edits the title (`titleField`), byline (`bylineField`, or a text field named `author`), summary (`summaryField`, or `excerpt`/`description`), featured image (`imageField`, or the first `image` field), and body (`bodyField`, or the first `markdown`, then `richtext`, field). |
+| `SelectedPageObject` (`unstable_SelectedPageObject`) | `{ kind: 'title' } \| { kind: 'block'; index; focusField? } \| null` |
+| `SelectedPostObject` (`unstable_SelectedPostObject`) | `{ kind: 'field'; field: string } \| null` |
 | `unstable_WebMcpBadge` | Exposes the agent tools to in-browser agents through WebMCP (MCP-B), for sessions with `agent.use`. Tool calls go to `POST /api/cms` and their writes are staged for review. The package root route renders it. |
 
 Visitors without edit rights see the plain rendered content.

@@ -223,6 +223,8 @@ function FieldControl({
         <BlockEditor
           value={Array.isArray(value) ? (value as Array<Block>) : []}
           store={store}
+          disabled={disabled}
+          access={access}
           onChange={onChange}
         />
       </div>
@@ -615,10 +617,14 @@ function ArrayFieldInput({
 function BlockEditor({
   value,
   store,
+  disabled,
+  access,
   onChange,
 }: {
   value: Array<Block>
   store?: Record<string, Record<string, Doc>>
+  disabled?: boolean
+  access?: FieldAccessContext
   onChange: (v: Array<Block>) => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -650,6 +656,8 @@ function BlockEditor({
           index={i}
           count={value.length}
           store={store}
+          disabled={disabled}
+          access={access}
           onChange={(b) => update(i, b)}
           onRemove={() => remove(i)}
           onMove={(d) => move(i, d)}
@@ -658,20 +666,22 @@ function BlockEditor({
       <div>
         <button
           type="button"
+          disabled={disabled}
           onClick={() => setAdding((a) => !a)}
           aria-expanded={adding}
-          className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+          className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
         >
           {adminT('field.addBlock')}
         </button>
-        {adding && (
+        {adding && !disabled && (
           <div className="mt-1 flex flex-wrap gap-1">
             {blockTypes().map((bt) => (
               <button
                 key={bt.type}
                 type="button"
+                disabled={disabled}
                 onClick={() => add(bt.type)}
-                className="rounded-md bg-neutral-100 px-2.5 py-1 text-xs hover:bg-neutral-200"
+                className="rounded-md bg-neutral-100 px-2.5 py-1 text-xs hover:bg-neutral-200 disabled:opacity-40"
               >
                 {bt.label}
               </button>
@@ -688,6 +698,8 @@ function BlockCard({
   index,
   count,
   store,
+  disabled,
+  access,
   onChange,
   onRemove,
   onMove,
@@ -696,11 +708,14 @@ function BlockCard({
   index: number
   count: number
   store?: Record<string, Record<string, Doc>>
+  disabled?: boolean
+  access?: FieldAccessContext
   onChange: (b: Block) => void
   onRemove: () => void
   onMove: (dir: -1 | 1) => void
 }) {
   const bt = blockTypeMap()[block._type]
+  const subFields = visibleSubFields(bt?.fields, access)
   return (
     <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
       <div className="mb-2 flex items-center justify-between">
@@ -711,7 +726,7 @@ function BlockCard({
           <button
             type="button"
             onClick={() => onMove(-1)}
-            disabled={index === 0}
+            disabled={disabled || index === 0}
             aria-label={adminT('field.moveBlockUp', {
               label: bt?.label ?? block._type,
             })}
@@ -722,7 +737,7 @@ function BlockCard({
           <button
             type="button"
             onClick={() => onMove(1)}
-            disabled={index === count - 1}
+            disabled={disabled || index === count - 1}
             aria-label={adminT('field.moveBlockDown', {
               label: bt?.label ?? block._type,
             })}
@@ -733,23 +748,26 @@ function BlockCard({
           <button
             type="button"
             onClick={onRemove}
+            disabled={disabled}
             aria-label={adminT('field.removeBlock', {
               label: bt?.label ?? block._type,
             })}
-            className="px-1 hover:text-red-600"
+            className="px-1 hover:text-red-600 disabled:opacity-30"
           >
             ✕
           </button>
         </div>
       </div>
       <div className="space-y-3">
-        {bt?.fields.map((f) => (
+        {subFields.map(({ field: f, writable }) => (
           <FieldInput
             key={f.name}
             field={f}
             value={block[f.name]}
             store={store}
             changed={false}
+            disabled={!disabled && !writable}
+            access={access}
             onChange={(v) => onChange({ ...block, [f.name]: v })}
           />
         ))}

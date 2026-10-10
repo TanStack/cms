@@ -18,24 +18,23 @@
  * The data half (EmDash entries, Portable Text → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-emdash.mjs reading the EmDash seed.json.
  */
-import { defineCms } from '@tanstack/cms-core'
-import type { BlockType, Collection } from '@tanstack/cms-core'
+import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // A migrated EmDash blog body is Markdown, so the page palette needs only the
 // `richText` block (the UI renderer already handles it). Add more block types
 // (+ a renderer) only to decompose bodies into something richer.
-const blockTypes: Array<BlockType> = [
-  {
+const blockTypes = [
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
     fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  },
+  }),
 ]
 
-const collections: Record<string, Collection> = {
+const collections = {
   // from emdash-before: the `pages` collection (portableText → blocks)
-  page: {
+  page: defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -46,11 +45,11 @@ const collections: Record<string, Collection> = {
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
   // from emdash-before: the `posts` collection (featured_image → hero,
   // portableText body → flat markdown, taxonomies → multiselect, bylines →
   // relations to `author`)
-  post: {
+  post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -96,9 +95,9 @@ const collections: Record<string, Collection> = {
       },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
   // from emdash-before: the site-level `bylines` (credit records)
-  author: {
+  author: defineCollection({
     name: 'author',
     label: 'Authors',
     titleField: 'name',
@@ -107,7 +106,7 @@ const collections: Record<string, Collection> = {
       { name: 'slug', label: 'Slug', type: 'slug', unique: true },
       { name: 'guest', label: 'Guest contributor', type: 'boolean' },
     ],
-  },
+  }),
 }
 
 /**
@@ -157,3 +156,9 @@ export const cms = defineCms({
     },
   },
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}

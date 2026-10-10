@@ -20,15 +20,14 @@
  * The data half (Payload documents, Lexical → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-from-payload.mjs.
  */
-import { defineCms } from '@tanstack/cms-core'
-import type { BlockType, Collection } from '@tanstack/cms-core'
+import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // Payload `pages.layout` blocks → the core block palette. Field mapping per
 // block: Payload `upload` image → core `image`; the richText block's Lexical
 // `content` → a `markdown` field. `required` mirrors the Payload block fields.
-const blockTypes: Array<BlockType> = [
-  {
+const blockTypes = [
+  defineBlock({
     type: 'hero',
     label: 'Hero',
     fields: [
@@ -36,8 +35,8 @@ const blockTypes: Array<BlockType> = [
       { name: 'subheading', label: 'Subheading', type: 'text' },
       { name: 'image', label: 'Background image', type: 'image' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
     fields: [
@@ -48,16 +47,16 @@ const blockTypes: Array<BlockType> = [
         required: true,
       },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'image',
     label: 'Image',
     fields: [
       { name: 'image', label: 'Image', type: 'image', required: true },
       { name: 'caption', label: 'Caption', type: 'text' },
     ],
-  },
-  {
+  }),
+  defineBlock({
     type: 'cta',
     label: 'Call to action',
     fields: [
@@ -65,12 +64,12 @@ const blockTypes: Array<BlockType> = [
       { name: 'label', label: 'Button label', type: 'text' },
       { name: 'href', label: 'Button link', type: 'text' },
     ],
-  },
+  }),
 ]
 
-const collections: Record<string, Collection> = {
+const collections = {
   // from payload-before/src/collections/Pages.ts
-  page: {
+  page: defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -95,9 +94,9 @@ const collections: Record<string, Collection> = {
         defaultValue: false,
       },
     ],
-  },
+  }),
   // from payload-before/src/collections/Posts.ts
-  post: {
+  post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -116,7 +115,7 @@ const collections: Record<string, Collection> = {
         defaultValue: false,
       },
     ],
-  },
+  }),
 }
 
 /**

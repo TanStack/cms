@@ -41,6 +41,7 @@ interface CmsClientOptions {
 
 interface CmsClient {
   op<N extends CmsOpName>(name: N, input: OpInput<N>): Promise<OpOutput<N>>
+  call<T = unknown>(name: string, input?: unknown): Promise<T>
   collection<C extends RegisteredCollectionName>(name: C): CmsCollectionClient<RegisteredDoc<C>>
   fetch(path: string, init?: RequestInit): Promise<Response>
 }
@@ -58,9 +59,9 @@ const { items, total } = await cms.collection('post').published({ limit: 10 })
 console.log(`${items.length} of ${total} posts`)
 ```
 
-### `op(name, input)`
+### `op(name, input)` and `call<T>(name, input?)`
 
-Calls any operation by name: a `POST` with a JSON body to `<baseUrl>/api/cms/v1/ops/<name>`, resolving to the `result`. Input and output are typed per operation. The list of operations and their access levels is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
+`op(name, input)` calls any built-in operation by name: a `POST` with a JSON body to `<baseUrl>/api/cms/v1/ops/<name>`, resolving to the `result`. Input and output are typed per operation. `call<T>(name, input?)` hits the same endpoint for untyped or dynamic operations — including agent tools (`list_documents`, `search_documents`, …) and app-defined operations registered with `defineCms({ ops })`. The list of operations and their access levels is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
 
 ```ts validate=type
 import { createCmsClient } from '@tanstack/cms-client'
@@ -69,7 +70,8 @@ const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
 
 const found = await cms.op('getPublicDocument', { slugOrId: 'about', preferred: ['page'] })
 const redirect = await cms.op('resolveRedirect', { path: '/old-about' })
-console.log(found?.collection, redirect?.to)
+const custom = await cms.call<{ count: number }>('myCustomOp', { tag: 'news' })
+console.log(found?.collection, redirect?.to, custom.count)
 ```
 
 ### `collection(name)`
@@ -78,8 +80,8 @@ Typed helpers for one collection, wrapping the document operations:
 
 | Method | Operation | Access | Returns |
 | --- | --- | --- | --- |
-| `published(options?)` | `listPublishedDocuments` | public | `{ items: [{ id, doc }], total }`. Options: `sort`, `limit`, `offset`. |
-| `list(options?)` | `listDocumentSummaries` | `content.read` | `{ items: DocSummary[], total }`. Options: `search`, `status`, `locale`, `sort`, `limit`, `offset`, `columns`. |
+| `published(options?)` | `listPublishedDocuments` | public | `{ items: [{ id, doc }], total, nextCursor? }`. Options: `where`, `sort`, `limit`, `offset`, `cursor`. |
+| `list(options?)` | `listDocumentSummaries` | `content.read` | `{ items: DocSummary[], total }`. Options: `search`, `status`, `locale`, `ids`, `sort`, `limit`, `offset`, `columns`. |
 | `get(id)` | `getDocument` | `content.read` | The latest version, including any staged change or draft, or `null`. |
 | `save(id, doc, options?)` | `saveDoc` | `content.write` | `{ ok, staged, draft?, pendingId?, doc }`. Options: `expectedRevision`, `publish`. |
 | `create(id, doc?)` | `createDoc` | `content.write` | As `save`. Fails with `CONFLICT` when the id exists. |
@@ -194,7 +196,7 @@ interface CmsCollectionDbOptions {
   getKey?: (row: Record<string, unknown>) => string // default: row.id
   refetchInterval?: number // ms; poll so edits made elsewhere (the admin) show up
   live?: boolean // invalidate on /api/cms/v1/events; needs a session with content.read
-  readOnly?: boolean // omit the mutation handlers
+  readOnly?: boolean // omit the mutation handlers; defaults to collection's readOnly / markdownStorage status
 }
 ```
 
@@ -210,9 +212,31 @@ const cms = createCmsClient({ baseUrl: '' })
 const queryClient = new QueryClient()
 
 export const posts = createCollection(
-  createCmsCollectionOptions<{ title: string; published: boolean }>(cms, queryClient, 'post'),
+  createCmsCollectionOptions<{ title: string; published: boolean }>(cms, queryClient, 'post', {
+    live: true,
+  }),
 )
 ```
+
+### `subscribeCmsCollectionEvents(cms, queryClient, collection, options?)`
+
+```ts
+function subscribeCmsCollectionEvents(
+  cms: CmsClient,
+  queryClient: QueryClient,
+  collection: string,
+  options?: { onEvent?: (event: CmsLiveEvent) => void },
+): () => void
+
+interface CmsLiveEvent {
+  event: 'publish' | 'unpublish' | 'delete' | 'change'
+  collection: string
+  id: string
+  at: string
+}
+```
+
+Opens a browser `EventSource` against `<baseUrl>/api/cms/v1/events?collection=<collection>` and invalidates `['cms-collection', collection]` on `queryClient` whenever an event arrives. Returns an unsubscribe function that closes the stream. `createCmsCollectionOptions({ live: true })` calls this automatically on the first query in the browser; call it directly when you want a custom `onEvent` callback or explicit lifecycle control.
 
 | Collection call | Operation | Notes |
 | --- | --- | --- |
@@ -235,3 +259,4 @@ Writes follow the caller's permissions. Without publish rights the change is sta
 | `CmsApiResponse<T>` | `{ result: T }`, the success envelope. |
 | `CMS_API_PATH` | `'/api/cms/v1'`. |
 | `CmsCollectionDbOptions` | Options for `createCmsCollectionOptions`, exported from `@tanstack/cms-client/db`. |
+| `CmsLiveEvent` | Event payload delivered by `/api/cms/v1/events` and `subscribeCmsCollectionEvents`, exported from `@tanstack/cms-client/db`. |

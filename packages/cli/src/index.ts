@@ -25,7 +25,12 @@ import { consoleIo } from './io'
 import { loadCms } from './load'
 import type { Io } from './io'
 
-export { init, patchRouter, patchViteConfig } from './commands/init'
+export {
+  init,
+  installCommand,
+  patchRouter,
+  patchViteConfig,
+} from './commands/init'
 export { findConfig, loadCms } from './load'
 export type { Io } from './io'
 

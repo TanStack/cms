@@ -402,7 +402,10 @@ function endpointPaths(): Record<string, unknown> {
             name: 'format',
             in: 'query',
             required: false,
-            schema: { type: 'string', enum: ['webp', 'avif', 'png', 'jpeg'] },
+            schema: {
+              type: 'string',
+              enum: ['auto', 'webp', 'avif', 'png', 'jpeg'],
+            },
           },
           {
             name: 'q',

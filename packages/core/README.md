@@ -44,7 +44,7 @@ model is registered on both client and server.
 | ---------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `@tanstack/cms-core`                     | client + server | `defineCms`, schema helpers, `opSchemas`, auth types, theme                                                           |
 | `@tanstack/cms-core/server`              | server          | store (`readDocument`, `commitDocument`, `stageWrite`, `approve`, …), media library, `runOp`, auth guards, `CmsError` |
-| `@tanstack/cms-core/storage`             | config          | `StorageAdapter` contract, `sqliteStorage()`, `createSqlStorage()`, migrations                                        |
+| `@tanstack/cms-core/storage`             | config          | `StorageAdapter` contract, `sqliteStorage()`, `d1Storage()`, `markdownStorage()`, `createSqlStorage()`, migrations    |
 | `@tanstack/cms-core/storage/conformance` | tests           | `runStorageConformance()` for custom storage adapters                                                                 |
 | `@tanstack/cms-core/media`               | config          | `MediaAdapter` contract, `localMedia()`, image sniffing                                                               |
 | `@tanstack/cms-core/media/conformance`   | tests           | `runMediaConformance()` for custom media adapters                                                                     |
@@ -53,13 +53,16 @@ model is registered on both client and server.
 
 By default content lives in SQLite at `<dataDir>/cms.db` (Node's built-in
 `node:sqlite`, WAL mode, no native addon), with schema migrations tracked in
-the database. Swap backends with `storage`:
+the database. Swap backends globally with `defineCms({ storage })` or per
+collection with `defineCollection({ storage })`:
 
 ```ts
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { d1Storage, markdownStorage, sqliteStorage } from '@tanstack/cms-core/storage'
 import { libsqlStorage } from '@tanstack/cms-store-libsql'
 
 defineCms({ /* … */, storage: sqliteStorage({ path: '/var/lib/cms/cms.db' }) })
+defineCms({ /* … */, storage: d1Storage({ binding: () => env.DB }) })
+defineCms({ /* … */, storage: markdownStorage({ dir: 'content/posts' }) })
 defineCms({ /* … */, storage: libsqlStorage({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN }) })
 ```
 

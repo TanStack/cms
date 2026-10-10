@@ -56,7 +56,7 @@ export function SiteShell(options: SiteShellOptions = {}): string {
 
   const navLinks = nav
     .map((item) => {
-      const href = item.id === 'blog' ? '/blog' : `/${escapeHtml(item.id)}`
+      const href = item.id === 'blog' ? '/blog' : `/p/${escapeHtml(item.id)}`
       const isActive = options.active === item.id
       const style = isActive
         ? 'background: var(--cms-accent-soft); color: var(--cms-accent)'
@@ -114,14 +114,14 @@ export function DocsLayout(options: DocsLayoutOptions): string {
         .map((p) => {
           const clean = p.slug.replace(/^\/|\/$/g, '')
           const active = clean === normActive
-          const href = p.slug === '/' ? '/' : `/${clean}`
+          const href = p.slug === '/' ? '/' : `/p/${escapeHtml(clean)}`
           const style = active
             ? 'background: var(--cms-accent-soft); color: var(--cms-accent)'
             : 'color: var(--cms-fg)'
           const draftBadge = !p.published
             ? `<span class="text-[10px] uppercase" style="color: var(--cms-muted)">draft</span>`
             : ''
-          return `<li><a href="${escapeHtml(href)}" style="${style}" class="flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm font-medium transition hover:opacity-90"><span>${escapeHtml(p.sidebarLabel || p.title)}</span>${draftBadge}</a></li>`
+          return `<li><a href="${href}" style="${style}" class="flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm font-medium transition hover:opacity-90"><span>${escapeHtml(p.sidebarLabel || p.title)}</span>${draftBadge}</a></li>`
         })
         .join('')
       return `<div>${labelHtml}<ul class="space-y-0.5">${itemsHtml}</ul></div>`

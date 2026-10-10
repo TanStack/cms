@@ -93,6 +93,21 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
     return Array.from(set)
   }
 
+  function writableAdapters(): Array<StorageAdapter> {
+    return distinctAdapters(needsBaseAdapter).filter((a) => !a.readOnly)
+  }
+
+  function slicePage<T>(
+    items: Array<T>,
+    page?: { limit?: number; offset?: number },
+  ): Array<T> {
+    const offset = Math.max(0, page?.offset ?? 0)
+    if (typeof page?.limit === 'number' && page.limit >= 0) {
+      return items.slice(offset, offset + page.limit)
+    }
+    return items.slice(offset)
+  }
+
   const isReadOnly =
     !cfg.storage && allColsHaveStorage && allColAdaptersReadOnly
 
@@ -130,16 +145,14 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
     },
     async findDueScheduled(nowIso) {
       const out: Array<IndexedDocumentRecord> = []
-      for (const a of distinctAdapters(needsBaseAdapter)) {
-        if (a.readOnly) continue
+      for (const a of writableAdapters()) {
         out.push(...(await a.findDueScheduled(nowIso)))
       }
       return out
     },
     async findDueUnpublish(nowIso) {
       const out: Array<IndexedDocumentRecord> = []
-      for (const a of distinctAdapters(needsBaseAdapter)) {
-        if (a.readOnly) continue
+      for (const a of writableAdapters()) {
         out.push(...(await a.findDueUnpublish(nowIso)))
       }
       return out
@@ -148,18 +161,36 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       forCollection(record.collection).putDocument(record, index),
     deleteDocument: (collection, id) =>
       forCollection(collection).deleteDocument(collection, id),
-    getPending: async (id) =>
-      !needsBaseAdapter && !baseAdapter ? null : getBase().getPending(id),
+    async getPending(id) {
+      for (const a of writableAdapters()) {
+        const found = await a.getPending(id)
+        if (found) return found
+      }
+      return null
+    },
     getPendingFor: (collection, docId) =>
       forCollection(collection).getPendingFor(collection, docId),
-    listPending: async (page) =>
-      !needsBaseAdapter && !baseAdapter ? [] : getBase().listPending(page),
+    async listPending(page) {
+      const adapters = writableAdapters()
+      const [first] = adapters
+      if (!first) return []
+      if (adapters.length === 1) return first.listPending(page)
+      const all: Array<PendingRecord> = []
+      for (const a of adapters) {
+        all.push(...(await a.listPending()))
+      }
+      all.sort((a, b) =>
+        a.createdAt > b.createdAt ? -1 : a.createdAt < b.createdAt ? 1 : 0,
+      )
+      return slicePage(all, page)
+    },
     listPendingCreates: (collection, locale) =>
       forCollection(collection).listPendingCreates(collection, locale),
     putPending: (record) => forCollection(record.collection).putPending(record),
-    deletePending: async (id) => {
-      if (!needsBaseAdapter && !baseAdapter) return
-      await getBase().deletePending(id)
+    async deletePending(id) {
+      for (const a of writableAdapters()) {
+        await a.deletePending(id)
+      }
     },
     deletePendingFor: (collection, docId) =>
       forCollection(collection).deletePendingFor(collection, docId),
@@ -169,8 +200,18 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       forCollection(collection).maxRevision(collection, docId),
     insertRevision: (record) =>
       forCollection(record.collection).insertRevision(record),
-    listAudit: async (page) =>
-      !needsBaseAdapter && !baseAdapter ? [] : getBase().listAudit(page),
+    async listAudit(page) {
+      const adapters = writableAdapters()
+      const [first] = adapters
+      if (!first) return []
+      if (adapters.length === 1) return first.listAudit(page)
+      const all: Array<AuditRecord> = []
+      for (const a of adapters) {
+        all.push(...(await a.listAudit()))
+      }
+      all.sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0))
+      return slicePage(all, page)
+    },
     insertAudit: (record) =>
       forCollection(record.collection).insertAudit(record),
     getMedia: async (id) =>
@@ -225,55 +266,170 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       }
     },
     async ensureIndexes(fields) {
-      for (const a of distinctAdapters(needsBaseAdapter)) {
-        await a.ensureIndexes?.(fields)
+      if (needsBaseAdapter || baseAdapter) {
+        await getBase().ensureIndexes?.(fields)
       }
+      for (const col of Object.values(cfg.collections)) {
+        if (!col.storage || isCollectionReadOnly(col)) continue
+        if (col.storage === baseAdapter) continue
+        const colFields = col.fields
+          .filter((f) => f.index || f.unique)
+          .map((f) => f.name)
+        if (colFields.length > 0) {
+          await col.storage.ensureIndexes?.(colFields)
+        }
+      }
+    },
+    async schemaStatus() {
+      const adapters = distinctAdapters(needsBaseAdapter).filter(
+        (a) => !a.readOnly && a.schemaStatus,
+      )
+      if (adapters.length === 0) return { current: 0, latest: 0 }
+      let current = Number.POSITIVE_INFINITY
+      let latest = 0
+      for (const a of adapters) {
+        const readStatus = a.schemaStatus
+        if (!readStatus) continue
+        const status = await readStatus()
+        current = Math.min(current, status.current)
+        latest = Math.max(latest, status.latest)
+      }
+      return {
+        current: current === Number.POSITIVE_INFINITY ? 0 : current,
+        latest,
+      }
+    },
+    ...(isReadOnly
+      ? {}
+      : {
+          async migrate() {
+            const applied = new Set<number>()
+            for (const a of distinctAdapters(needsBaseAdapter)) {
+              if (a.readOnly) continue
+              if (a.migrate) {
+                for (const version of await a.migrate()) applied.add(version)
+              } else {
+                await a.init()
+              }
+            }
+            return [...applied].sort((a, b) => a - b)
+          },
+        }),
+    async backup(filePath: string) {
+      const adapters = distinctAdapters(needsBaseAdapter)
+      const [only] = adapters
+      if (adapters.length === 1 && only?.backup) {
+        await only.backup(filePath)
+        return
+      }
+      throw new Error(
+        'Refusing a single database snapshot: content is spread across multiple storage adapters.',
+      )
     },
     async transaction(fn) {
       if (!needsBaseAdapter && !baseAdapter) {
         return fn(ops)
       }
-      return getBase().transaction(async (baseTx) => {
+      const base = getBase()
+      return base.transaction(async (baseTx) => {
+        const txFor = (col: string): StorageOps => {
+          const a = forCollection(col)
+          return a === base ? baseTx : a
+        }
+        const txWritable = (): Array<StorageOps> =>
+          writableAdapters().map((a) => (a === base ? baseTx : a))
         const txOps: StorageOps = {
           ...ops,
-          getDocument: (col, id) =>
-            colAdapters.has(col)
-              ? forCollection(col).getDocument(col, id)
-              : baseTx.getDocument(col, id),
+          getDocument: (col, id) => txFor(col).getDocument(col, id),
+          getDocuments: (col, ids) => txFor(col).getDocuments(col, ids),
+          findDocumentsBySlug: (col, slug) =>
+            txFor(col).findDocumentsBySlug(col, slug),
+          async queryDocuments(query) {
+            if (query.collections.length === 0) return { items: [], total: 0 }
+            const [firstCol] = query.collections
+            if (
+              firstCol &&
+              query.collections.every(
+                (col) => forCollection(col) === forCollection(firstCol),
+              )
+            ) {
+              return txFor(firstCol).queryDocuments(query)
+            }
+            const all: Array<IndexedDocumentRecord> = []
+            for (const col of query.collections) {
+              const res = await txFor(col).queryDocuments({
+                collections: [col],
+                publishedOnly: query.publishedOnly,
+                locale: query.locale,
+                search: query.search,
+                where: query.where,
+              })
+              all.push(...res.items)
+            }
+            return evaluateStorageQuery(all, query)
+          },
           putDocument: (rec, idx) =>
-            colAdapters.has(rec.collection)
-              ? forCollection(rec.collection).putDocument(rec, idx)
-              : baseTx.putDocument(rec, idx),
-          deleteDocument: (col, id) =>
-            colAdapters.has(col)
-              ? forCollection(col).deleteDocument(col, id)
-              : baseTx.deleteDocument(col, id),
-          getPending: (id) => baseTx.getPending(id),
-          getPendingFor: (col, docId) =>
-            colAdapters.has(col)
-              ? forCollection(col).getPendingFor(col, docId)
-              : baseTx.getPendingFor(col, docId),
-          putPending: (rec) =>
-            colAdapters.has(rec.collection)
-              ? forCollection(rec.collection).putPending(rec)
-              : baseTx.putPending(rec),
-          deletePending: (id) => baseTx.deletePending(id),
+            txFor(rec.collection).putDocument(rec, idx),
+          deleteDocument: (col, id) => txFor(col).deleteDocument(col, id),
+          async getPending(id) {
+            for (const a of txWritable()) {
+              const found = await a.getPending(id)
+              if (found) return found
+            }
+            return null
+          },
+          getPendingFor: (col, docId) => txFor(col).getPendingFor(col, docId),
+          async listPending(page) {
+            const adapters = txWritable()
+            const [first] = adapters
+            if (!first) return []
+            if (adapters.length === 1) return first.listPending(page)
+            const all: Array<PendingRecord> = []
+            for (const a of adapters) {
+              all.push(...(await a.listPending()))
+            }
+            all.sort((a, b) =>
+              a.createdAt > b.createdAt
+                ? -1
+                : a.createdAt < b.createdAt
+                  ? 1
+                  : 0,
+            )
+            return slicePage(all, page)
+          },
+          listPendingCreates: (col, locale) =>
+            txFor(col).listPendingCreates(col, locale),
+          putPending: (rec) => txFor(rec.collection).putPending(rec),
+          async deletePending(id) {
+            for (const a of txWritable()) {
+              await a.deletePending(id)
+            }
+          },
           deletePendingFor: (col, docId) =>
-            colAdapters.has(col)
-              ? forCollection(col).deletePendingFor(col, docId)
-              : baseTx.deletePendingFor(col, docId),
-          maxRevision: (col, docId) =>
-            colAdapters.has(col)
-              ? forCollection(col).maxRevision(col, docId)
-              : baseTx.maxRevision(col, docId),
-          insertRevision: (rec) =>
-            colAdapters.has(rec.collection)
-              ? forCollection(rec.collection).insertRevision(rec)
-              : baseTx.insertRevision(rec),
-          insertAudit: (rec) =>
-            colAdapters.has(rec.collection)
-              ? forCollection(rec.collection).insertAudit(rec)
-              : baseTx.insertAudit(rec),
+            txFor(col).deletePendingFor(col, docId),
+          listRevisions: (col, docId) => txFor(col).listRevisions(col, docId),
+          maxRevision: (col, docId) => txFor(col).maxRevision(col, docId),
+          insertRevision: (rec) => txFor(rec.collection).insertRevision(rec),
+          async listAudit(page) {
+            const adapters = txWritable()
+            const [first] = adapters
+            if (!first) return []
+            if (adapters.length === 1) return first.listAudit(page)
+            const all: Array<AuditRecord> = []
+            for (const a of adapters) {
+              all.push(...(await a.listAudit()))
+            }
+            all.sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0))
+            return slicePage(all, page)
+          },
+          insertAudit: (rec) => txFor(rec.collection).insertAudit(rec),
+          getMedia: (id) => baseTx.getMedia(id),
+          listMedia: (page) => baseTx.listMedia(page),
+          putMedia: (rec) => baseTx.putMedia(rec),
+          deleteMedia: (id) => baseTx.deleteMedia(id),
+          getApiKeyByHash: (hash) => baseTx.getApiKeyByHash(hash),
+          listApiKeys: () => baseTx.listApiKeys(),
+          putApiKey: (rec) => baseTx.putApiKey(rec),
           getMeta: (k) => baseTx.getMeta(k),
           setMeta: (k, v) => baseTx.setMeta(k, v),
         }
@@ -308,7 +464,7 @@ export function resolveStorageAdapter(): StorageAdapter {
 
 function indexedFields(): Array<string> {
   return Object.values(getCmsConfig().collections)
-    .filter((c) => !isCollectionReadOnly(c))
+    .filter((c) => !isCollectionReadOnly(c) && !c.storage)
     .flatMap((c) =>
       c.fields.filter((f) => f.index || f.unique).map((f) => f.name),
     )

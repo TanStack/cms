@@ -93,9 +93,9 @@ export async function commitDocument(
     }
     await assertUnique(tx, collection, id, next)
     const revision = (await tx.maxRevision(collectionName, id)) + 1
+    const draft = await tx.getPendingFor(collectionName, id)
     const final: Doc = { ...next, _revision: revision, _updatedAt: now }
     await writeDocument(tx, collectionName, id, final, now)
-    const draft = await tx.getPendingFor(collectionName, id)
     if (draft?.source === 'draft') await tx.deletePending(draft.id)
     await recordRevision(tx, {
       collection: collectionName,

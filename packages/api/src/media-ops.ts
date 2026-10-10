@@ -12,6 +12,7 @@ import { getCmsConfig } from '@tanstack/cms-core'
 import {
   CmsError,
   DEFAULT_MAX_UPLOAD_BYTES,
+  accessibleCollections,
   deleteMediaItem,
   findMediaUsage,
   listMediaItems,
@@ -76,8 +77,11 @@ export const mediaOps = {
     access: 'content.read',
     description: 'Documents that reference a media item.',
     input: mediaUsageInput,
-    run: async (input: z.infer<typeof mediaUsageInput>) =>
-      findMediaUsage(input.urlOrId),
+    run: async (input: z.infer<typeof mediaUsageInput>, ctx: CmsOpContext) => {
+      const allowed = new Set(accessibleCollections(ctx.session, 'read'))
+      const usage = await findMediaUsage(input.urlOrId)
+      return usage.filter((u) => allowed.has(u.collection))
+    },
   },
 
   updateUploadedMedia: {

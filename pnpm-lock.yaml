@@ -396,18 +396,9 @@ importers:
 
   examples/data-markdown:
     dependencies:
-      '@tanstack/cms-api':
-        specifier: workspace:*
-        version: link:../../packages/api
-      '@tanstack/cms-client':
-        specifier: workspace:*
-        version: link:../../packages/client
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@tanstack/cms-ui-react':
-        specifier: workspace:*
-        version: link:../../packages/ui-react
       '@tanstack/db':
         specifier: 0.12.3
         version: 0.12.3(typescript@5.9.3)

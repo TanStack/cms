@@ -35,7 +35,7 @@ Each skill follows the same seven-step workflow:
 3. **Scaffold the target app** - Create a TanStack Start app that depends on `@tanstack/cms-core` and `@tanstack/cms-ui-react`, with a `vite.config.ts` that mounts `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`, a `tsconfig.json`, and a `src/router.tsx` that imports `./cms.config`.
 4. **Map the schema (`src/cms.config.ts`)** - Translate source collections and fields into `defineCms({ collections, blockTypes, seed, theme })`.
 5. **Migrate the data (`src/seed-data.ts`)** - Run the skill's converter script to transform source content and rich-text trees into `seedDocuments`, which the config passes as `seed: { documents: seedDocuments }`.
-6. **Verify parity** - Run `tsc --noEmit`, boot the dev server, query `POST /api/cms {"op":"list_documents"}`, compare document counts and `published` flags against the source, and spot-check rendered pages at `/p/$id` and `/post/$id`.
+6. **Verify parity** - Run `tsc --noEmit`, boot the dev server, query `POST /api/cms/v1/ops/listDocumentSummaries` with `{"collection":"post","status":"all"}`, compare document counts and `published` flags against the source, and spot-check rendered pages at `/p/$id` and `/post/$id`.
 7. **Write `MIGRATION.md`** - Emit the exact conversion tables used and an honest **gap report** listing everything that needs human judgment (media byte re-homing, dropped taxonomies, custom MDX/Lexical/Portable Text nodes, or custom hooks).
 
 ## Running a Skill

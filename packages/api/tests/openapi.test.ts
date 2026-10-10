@@ -75,6 +75,19 @@ describe('versioned HTTP API', () => {
     ]) {
       expect(doc.paths[path]?.get, path).toBeDefined()
     }
+    const mediaFormatParam = (
+      doc.paths['/api/media/{name}']?.get?.parameters as Array<{
+        name: string
+        schema?: { enum?: Array<string> }
+      }>
+    ).find((p) => p.name === 'format')
+    expect(mediaFormatParam?.schema?.enum).toEqual([
+      'auto',
+      'webp',
+      'avif',
+      'png',
+      'jpeg',
+    ])
     expect(doc.paths['/api/media']?.post).toBeDefined()
     expect(doc.paths['/api/mcp']?.post).toBeDefined()
   })

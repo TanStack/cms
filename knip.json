@@ -13,7 +13,7 @@
     },
     "packages/ui-react": {
       "entry": [
-        "src/{index,virtual-routes,vite}.ts",
+        "src/{index,site,virtual-routes,vite}.ts",
         "src/routes/**/*.{ts,tsx}"
       ]
     },

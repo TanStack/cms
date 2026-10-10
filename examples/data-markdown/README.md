@@ -1,16 +1,20 @@
 # data-markdown
 
-Markdown files as a [TanStack DB](https://tanstack.com/db) collection in a
-[TanStack Start](https://tanstack.com/start) app. No database and no CMS store:
-the files are the data.
+Markdown files as a read-only CMS collection (`markdownStorage()`) and a
+[TanStack DB](https://tanstack.com/db) collection in a
+[TanStack Start](https://tanstack.com/start) app. No database required:
+the `.md` files on disk are the CMS store.
 
 ## What it demonstrates
 
-- **Files in, typed documents out.** `content/posts/*.md` are read by
-  `loadMarkdownDir()` from `@tanstack/cms-api/markdown`. The file name is the
-  id, the frontmatter becomes fields, and the rest is `body`.
-- **A Start server function as the loader.** `src/docs.functions.ts` reads the
-  directory on the server; the client never touches `node:fs`.
+- **Files in, typed CMS documents out.** `src/cms.config.ts` mounts
+  `content/posts/*.md` as a read-only `post` collection via `markdownStorage({ dir })`
+  from `@tanstack/cms-core/storage`. The file name is the id, the YAML frontmatter
+  becomes fields, and the Markdown body becomes `body`. (For standalone file reading
+  outside a CMS collection, `@tanstack/cms-api/markdown` also exports `loadMarkdownDir()`.)
+- **A Start server function as the loader.** `src/docs.functions.ts` queries the
+  collection on the server with `queryDocuments({ collection: 'post' })` from
+  `@tanstack/cms-core/server`; the client never touches `node:fs`.
 - **One query collection, many live queries.** `src/collections.ts` wraps the
   server function in a `queryCollectionOptions` collection. The index filters
   to `published` posts and sorts by date, and the detail page looks a post up

@@ -5,11 +5,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '../src/index'
 import {
   closeStore,
+  commitDocument,
+  listRevisions,
+  populateRelations,
   protectWrite,
+  queryDocumentSummaries,
   queryDocuments,
   redactDoc,
+  restoreRevision,
+  runOp,
+  runWithSession,
 } from '../src/server'
-import type { Collection } from '../src/index'
+import type { BlockType, Collection } from '../src/index'
 
 const dirs: Array<string> = []
 
@@ -24,6 +31,26 @@ const as = (role: string) =>
     isAdmin: role === 'admin',
     user: { id: `u-${role}`, name: role, role },
   })
+
+const calloutBlock: BlockType = {
+  type: 'callout',
+  label: 'Callout',
+  fields: [
+    { name: 'headline', label: 'Headline', type: 'text', required: true },
+    {
+      name: 'internalTag',
+      label: 'Internal Tag',
+      type: 'text',
+      access: { read: ['admin'], write: ['admin'] },
+    },
+    {
+      name: 'reviewer',
+      label: 'Reviewer',
+      type: 'relation',
+      collection: 'author',
+    },
+  ],
+}
 
 const product: Collection = {
   name: 'product',
@@ -69,13 +96,22 @@ const product: Collection = {
         },
       ],
     },
+    {
+      name: 'blocks',
+      label: 'Blocks',
+      type: 'blocks',
+    },
   ],
 }
 
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-field-access-'))
   dirs.push(dataDir)
-  defineCms({ dataDir, collections: { product }, blockTypes: [] })
+  defineCms({
+    dataDir,
+    collections: { product },
+    blockTypes: [calloutBlock],
+  })
 }
 
 const stored = {
@@ -161,7 +197,7 @@ describe('nested and document-aware field access', () => {
           ],
         },
       },
-      blockTypes: [],
+      blockTypes: [calloutBlock],
     })
     const before = { ...stored, margin: 0.4 }
     // An editor never saw `margin`, so a save without it must not blank it.
@@ -194,5 +230,373 @@ describe('nested and document-aware field access', () => {
         session: as('editor'),
       }),
     ).resolves.toMatchObject({ total: 0 })
+  })
+
+  it('redacts, protects writes, and validates field rules inside blocks', async () => {
+    setup()
+    const docWithBlocks = {
+      ...stored,
+      blocks: [
+        {
+          _key: 'b1',
+          _type: 'callout',
+          headline: 'Hello',
+          internalTag: 'secret-tag',
+        },
+      ],
+    }
+
+    const redacted = redactDoc('product', docWithBlocks, as('editor'))
+    expect(redacted?.blocks).toEqual([
+      { _key: 'b1', _type: 'callout', headline: 'Hello' },
+    ])
+
+    const incoming = {
+      ...docWithBlocks,
+      blocks: [
+        {
+          _key: 'b1',
+          _type: 'callout',
+          headline: 'Updated',
+          internalTag: 'forged',
+        },
+        {
+          _key: 'b2',
+          _type: 'callout',
+          headline: 'Added',
+          internalTag: 'forged-new',
+        },
+      ],
+    }
+    const protectedDoc = protectWrite(
+      'product',
+      incoming,
+      docWithBlocks,
+      as('editor'),
+    )
+    expect(protectedDoc.blocks).toEqual([
+      {
+        _key: 'b1',
+        _type: 'callout',
+        headline: 'Updated',
+        internalTag: 'secret-tag',
+      },
+      {
+        _key: 'b2',
+        _type: 'callout',
+        headline: 'Added',
+      },
+    ])
+
+    const swappedType = protectWrite(
+      'product',
+      {
+        ...docWithBlocks,
+        blocks: [
+          {
+            _key: 'b1',
+            _type: 'nope',
+            headline: 'x',
+            internalTag: 'forged',
+          },
+        ],
+      },
+      docWithBlocks,
+      as('editor'),
+    )
+    expect(swappedType.blocks).toEqual(docWithBlocks.blocks)
+
+    const unknown = {
+      ...stored,
+      blocks: [
+        { _key: 'b9', _type: 'nope', headline: 'x', internalTag: 'secret' },
+      ],
+    }
+    expect(redactDoc('product', unknown, as('editor'))?.blocks).toEqual([
+      { _key: 'b9', _type: 'nope' },
+    ])
+    expect(redactDoc('product', unknown, as('admin'))?.blocks).toEqual([
+      unknown.blocks[0],
+    ])
+
+    // checkFieldRules recurses into blocks and rejects missing required block fields
+    await expect(
+      commitDocument('product', 'bad-block', {
+        name: 'Bad Block',
+        blocks: [{ _key: 'b1', _type: 'callout', headline: '' }],
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+  })
+
+  it('enforces protectWrite on restoreRevision and redacts agent op responses', async () => {
+    setup()
+    await commitDocument('product', 'w1', {
+      name: 'V1',
+      owner: 'u-admin',
+      pricing: { list: 10, cost: 4 },
+      published: true,
+    })
+    await commitDocument('product', 'w1', {
+      name: 'V2',
+      owner: 'u-admin',
+      pricing: { list: 20, cost: 9 },
+      published: true,
+    })
+    const revs = await listRevisions('product', 'w1')
+    const rev1 = revs.find((r) => r.revision === 1)!
+
+    // Editor cannot write pricing.cost, so restoring rev 1 keeps current cost=9
+    const restored = await restoreRevision('product', 'w1', rev1.id, {
+      session: as('editor'),
+      stage: false,
+    })
+    expect((restored as { name: string }).name).toBe('V1')
+    expect(
+      (restored as { pricing: { list: number; cost: number } }).pricing,
+    ).toEqual({ list: 10, cost: 9 })
+
+    // Agent tools (create_document, update_document, restore_revision) redact resultingDocument
+    const editorSession = as('editor')
+    const created = (await runWithSession(editorSession, () =>
+      runOp(
+        'create_document',
+        {
+          collection: 'product',
+          id: 'w2',
+          doc: {
+            name: 'W2',
+            owner: 'u-admin',
+            notes: 'forged',
+          },
+        },
+        'agent',
+      ),
+    )) as { resultingDocument: Record<string, unknown> }
+    expect(created.resultingDocument.notes).toBeUndefined()
+    expect(created.resultingDocument.pricing).toEqual({ list: 0 })
+
+    const updated = (await runWithSession(editorSession, () =>
+      runOp(
+        'update_document',
+        {
+          collection: 'product',
+          id: 'w1',
+          doc: {
+            name: 'V3',
+            owner: 'u-admin',
+            pricing: { list: 30, cost: 999 },
+          },
+        },
+        'agent',
+      ),
+    )) as { resultingDocument: Record<string, unknown> }
+    expect(updated.resultingDocument.pricing).toEqual({ list: 30 })
+    expect(updated.resultingDocument.notes).toBeUndefined()
+
+    const restoredViaOp = (await runWithSession(editorSession, () =>
+      runOp(
+        'restore_revision',
+        {
+          collection: 'product',
+          id: 'w1',
+          revision: '1',
+        },
+        'agent',
+      ),
+    )) as { resultingDocument: Record<string, unknown> }
+    expect(restoredViaOp.resultingDocument.pricing).toEqual({ list: 10 })
+    expect(restoredViaOp.resultingDocument.notes).toBeUndefined()
+  })
+
+  it('populates nested relations and enforces target collection & field read access', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-rel-access-'))
+    dirs.push(dataDir)
+    defineCms({
+      dataDir,
+      blockTypes: [calloutBlock],
+      collections: {
+        author: {
+          name: 'author',
+          label: 'Authors',
+          titleField: 'name',
+          fields: [
+            { name: 'name', label: 'Name', type: 'text' },
+            {
+              name: 'email',
+              label: 'Email',
+              type: 'text',
+              access: { read: ['admin'] },
+            },
+          ],
+        },
+        secretCol: {
+          name: 'secretCol',
+          label: 'Secrets',
+          titleField: 'code',
+          access: { read: ['admin'] },
+          fields: [{ name: 'code', label: 'Code', type: 'text' }],
+        },
+        article: {
+          name: 'article',
+          label: 'Articles',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            {
+              name: 'secretRef',
+              label: 'Secret Ref',
+              type: 'relation',
+              collection: 'secretCol',
+            },
+            {
+              name: 'meta',
+              label: 'Meta',
+              type: 'group',
+              fields: [
+                {
+                  name: 'editor',
+                  label: 'Editor',
+                  type: 'relation',
+                  collection: 'author',
+                },
+              ],
+            },
+            {
+              name: 'credits',
+              label: 'Credits',
+              type: 'array',
+              fields: [
+                {
+                  name: 'person',
+                  label: 'Person',
+                  type: 'relation',
+                  collection: 'author',
+                },
+              ],
+            },
+            {
+              name: 'body',
+              label: 'Body',
+              type: 'blocks',
+            },
+          ],
+        },
+      },
+    })
+
+    await commitDocument('author', 'a1', {
+      name: 'Alice',
+      email: 'alice@secret.test',
+      published: true,
+    })
+    await commitDocument('secretCol', 's1', {
+      code: 'TOP-SECRET',
+      published: true,
+    })
+    const articleDoc = await commitDocument('article', 'art1', {
+      title: 'Deep Relations',
+      secretRef: 's1',
+      meta: { editor: 'a1' },
+      credits: [{ _key: 'c1', person: 'a1' }],
+      body: [
+        {
+          _key: 'b1',
+          _type: 'callout',
+          headline: 'Hi',
+          internalTag: 'internal',
+          reviewer: 'a1',
+        },
+      ],
+      published: true,
+    })
+
+    const viewerRels = await populateRelations('article', articleDoc, {
+      session: as('viewer'),
+    })
+    // secretCol is not readable by viewer
+    expect(viewerRels.secretRef).toBeUndefined()
+    // nested relations in group, array, and blocks are populated and redacted
+    expect(viewerRels['meta.editor']).toMatchObject({
+      name: 'Alice',
+    })
+    expect(
+      (viewerRels['meta.editor'] as Record<string, unknown>).email,
+    ).toBeUndefined()
+    expect(viewerRels['credits.0.person']).toMatchObject({
+      name: 'Alice',
+    })
+    expect(viewerRels['body.0.reviewer']).toMatchObject({
+      name: 'Alice',
+    })
+
+    const adminRels = await populateRelations('article', articleDoc, {
+      session: as('admin'),
+    })
+    expect(adminRels.secretRef).toMatchObject({
+      code: 'TOP-SECRET',
+    })
+    expect((adminRels['meta.editor'] as Record<string, unknown>).email).toBe(
+      'alice@secret.test',
+    )
+  })
+
+  it('runs afterRead and validates sort fields in queryDocumentSummaries', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-summaries-'))
+    dirs.push(dataDir)
+    defineCms({
+      dataDir,
+      blockTypes: [],
+      collections: {
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            {
+              name: 'secretScore',
+              label: 'Secret Score',
+              type: 'number',
+              access: { read: ['admin'] },
+            },
+          ],
+          hooks: {
+            afterRead: ({ doc }) => ({
+              ...doc,
+              title: `${String(doc.title)} [afterRead]`,
+            }),
+          },
+        },
+      },
+    })
+    await commitDocument('post', 'p1', {
+      title: 'Original',
+      secretScore: 42,
+      published: true,
+    })
+
+    const summaries = await queryDocumentSummaries({
+      collection: 'post',
+      columns: ['title'],
+      session: as('editor'),
+    })
+    expect(summaries.items[0]?.title).toBe('Original [afterRead]')
+    expect(summaries.items[0]?.values?.title).toBe('Original [afterRead]')
+
+    await expect(
+      queryDocumentSummaries({
+        collection: 'post',
+        sort: { field: 'secretScore' },
+        session: as('editor'),
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    await expect(
+      queryDocumentSummaries({
+        collection: 'post',
+        sort: { field: 'bad;drop' },
+        session: as('admin'),
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
 })

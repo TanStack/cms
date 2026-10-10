@@ -125,6 +125,7 @@ interface DocumentSummaryQuery {
   locale?: string
   search?: string
   status?: DocStatus | 'all' // DocStatus = 'published' | 'draft' | 'scheduled'
+  ids?: ReadonlyArray<string>
   sort?: { field: string; dir?: 'asc' | 'desc' }
   limit?: number
   offset?: number

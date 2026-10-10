@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { rootRoute, index, route } from '@tanstack/virtual-file-routes'
@@ -226,16 +227,25 @@ export function cmsVirtualRoutes(
     options.routesDirectory ?? path.resolve(process.cwd(), 'src/routes'),
   )
   const adminBase = normalizeBase(options.adminBasePath)
+  const hash = createHash('sha1')
+    .update(`${routesDir}\0${adminBase}`)
+    .digest('hex')
+    .slice(0, 12)
+  const defaultGeneratedDir = () => {
+    const pkgDir = path.join(
+      path.resolve(UI_ROUTES_DIR, '../..'),
+      '.generated',
+      hash,
+    )
+    try {
+      mkdirSync(pkgDir, { recursive: true })
+      return pkgDir
+    } catch {
+      return path.join(os.tmpdir(), 'tanstack-cms-ui-react', '.generated', hash)
+    }
+  }
   const generatedDir = path.resolve(
-    options.generatedDirectory ??
-      path.join(
-        UI_ROUTES_DIR,
-        '../../.generated',
-        createHash('sha1')
-          .update(`${routesDir}\0${adminBase}`)
-          .digest('hex')
-          .slice(0, 12),
-      ),
+    options.generatedDirectory ?? defaultGeneratedDir(),
   )
 
   // Source checkouts ship `.ts`/`.tsx` routes; the published build ships `.js`.

@@ -11,10 +11,7 @@
     "test:types": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/cms-api": "workspace:*",
-    "@tanstack/cms-client": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
-    "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/db": "0.12.3",
     "@tanstack/query-core": "^5.90.2",
     "@tanstack/query-db-collection": "1.4.2",

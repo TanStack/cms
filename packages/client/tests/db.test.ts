@@ -230,4 +230,53 @@ describe('createCmsCollectionOptions', () => {
       queryKey: ['cms', 'post'],
     })
   })
+
+  it('guards live SSE subscription during SSR, deduplicates per (queryClient, collection) in browser, and cleans up via unsubscribe()', async () => {
+    let sseFetchCount = 0
+    const cms = createCmsClient({
+      baseUrl: 'http://cms.test/',
+      fetch: (input, init) => {
+        if (String(input).includes('/api/cms/v1/events')) {
+          sseFetchCount++
+        }
+        return handler(new Request(input as string, init as RequestInit))
+      },
+      getAuthHeader: () => 'Bearer editor',
+    })
+
+    const qc = new QueryClient()
+    // In Node test environment (typeof window === 'undefined'), live: true does not open SSE
+    const ssrOpts = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+    await new Promise((r) => setTimeout(r, 15))
+    expect(sseFetchCount).toBe(0)
+    expect(ssrOpts.unsubscribe).toBeUndefined()
+
+    // Simulate browser environment (window defined)
+    const g = globalThis as Record<string, unknown>
+    g.window = {}
+    try {
+      const opts1 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+      const opts2 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+      await new Promise((r) => setTimeout(r, 15))
+      expect(sseFetchCount).toBe(1)
+      expect(opts1.unsubscribe).toBeTypeOf('function')
+      expect(opts2.unsubscribe).toBeTypeOf('function')
+      expect(opts2.unsubscribe).not.toBe(opts1.unsubscribe)
+
+      opts1.unsubscribe?.()
+      opts1.unsubscribe?.()
+      const opts3 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+      await new Promise((r) => setTimeout(r, 15))
+      expect(sseFetchCount).toBe(1)
+
+      opts2.unsubscribe?.()
+      opts3.unsubscribe?.()
+      const opts4 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+      await new Promise((r) => setTimeout(r, 15))
+      expect(sseFetchCount).toBe(2)
+      opts4.unsubscribe?.()
+    } finally {
+      delete g.window
+    }
+  })
 })

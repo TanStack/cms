@@ -53,3 +53,9 @@ export const cms = defineCms({
   seed,
   auth: createMockAuth(),
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}

@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { markdownStorage } from '@tanstack/cms-core/storage'
@@ -96,10 +97,46 @@ describe('@tanstack/cms-ui-svelte', () => {
       expect(ai.current).toEqual({ text: true, image: false })
       expect(seenWrite).toEqual([false, true])
 
+      // Subscribers created BEFORE setCmsAuthContext also receive updates
+      setCmsAuthContext({
+        isAuthenticated: false,
+        isAdmin: false,
+        user: null,
+      })
+      expect(canWritePost.current).toBe(false)
+      expect(seenWrite).toEqual([false, true, false])
+
       unsub()
     })
 
-    it('supports createMockAuth cookie-backed persona switching', async () => {
+    it('replaces the previous auth-store sync instead of stacking listeners', () => {
+      const first = createCmsAuthStore({
+        isAuthenticated: true,
+        isAdmin: false,
+        user: { id: 'a', name: 'A', role: 'author' },
+      })
+      const second = createCmsAuthStore({
+        isAuthenticated: true,
+        isAdmin: true,
+        user: { id: 'b', name: 'B', role: 'admin' },
+      })
+      setCmsAuthContext(first)
+      setCmsAuthContext(second)
+      first.setSession({
+        isAuthenticated: false,
+        isAdmin: false,
+        user: null,
+      })
+      expect(getCmsAuthContext().getSession().user?.id).toBe('b')
+      second.setSession({
+        isAuthenticated: true,
+        isAdmin: false,
+        user: { id: 'c', name: 'C', role: 'editor' },
+      })
+      expect(getCmsAuthContext().getSession().user?.id).toBe('c')
+    })
+
+    it('supports createMockAuth cookie-backed persona switching and production guard', async () => {
       const store = createCmsAuthStore()
       setCmsAuthContext(store)
       const mock = createMockAuth({ defaultRole: 'viewer' })
@@ -116,6 +153,15 @@ describe('@tanstack/cms-ui-svelte', () => {
       const selected = mock.selectPersona('author', store)
       expect(selected.key).toBe('author')
       expect(store.getSession().user?.role).toBe('author')
+
+      const prevEnv = process.env.NODE_ENV
+      try {
+        process.env.NODE_ENV = 'production'
+        expect(() => createMockAuth()).toThrow(/disabled in production/)
+        expect(() => createMockAuth({ allowInProduction: true })).not.toThrow()
+      } finally {
+        process.env.NODE_ENV = prevEnv
+      }
     })
 
     it('falls back to the default persona for missing, malformed, or unknown cookies', async () => {
@@ -397,7 +443,7 @@ describe('@tanstack/cms-ui-svelte', () => {
       })
       expect(siteHtml).toContain('My &lt;Site&gt;')
       expect(siteHtml).toContain('Svelte 5 View Layer')
-      expect(siteHtml).toContain('href="/about" style="background')
+      expect(siteHtml).toContain('href="/p/about" style="background')
       expect(siteHtml).toContain('max-width: 76rem')
       expect(siteHtml).toContain('<button>switch</button>')
       expect(siteHtml).not.toContain('Admin →')
@@ -430,7 +476,7 @@ describe('@tanstack/cms-ui-svelte', () => {
       expect(docsHtml).toContain('<span>slot</span>')
       expect(docsHtml).toContain('Svelte 5 View Layer')
       expect(docsHtml).not.toContain('Edit docs →')
-      expect(docsHtml).toContain('href="/loose"')
+      expect(docsHtml).toContain('href="/p/loose"')
       expect(docsHtml).not.toContain('draft')
     })
   })

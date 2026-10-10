@@ -53,6 +53,7 @@ export interface CopyRow {
 
 export const copyCollection = createCollection(
   createCmsCollectionOptions<CopyRow>(cms, queryClient, 'productCopy', {
+    live: true,
     refetchInterval: 4000,
   }),
 )

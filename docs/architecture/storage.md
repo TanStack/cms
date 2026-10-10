@@ -72,7 +72,61 @@ export const cms = defineCms({
 })
 ```
 
-A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use libSQL/Turso.
+A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use Cloudflare D1 (`d1Storage`) or libSQL/Turso (`libsqlStorage`).
+
+### Cloudflare D1
+
+`d1Storage(bindingOrOptions)` and `d1Driver(bindingOrOptions)` from `@tanstack/cms-core/storage` wrap a Cloudflare Workers D1 binding (`env.DB`) in the standard SQL storage contract, with no extra package or `@cloudflare/workers-types` dependency required:
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { d1Storage } from '@tanstack/cms-core/storage'
+import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
+
+declare const getD1Binding: () => D1DatabaseLike
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: d1Storage({ binding: () => getD1Binding() }),
+})
+```
+
+### Read-Only Markdown Files (`markdownStorage`) and Per-Collection Storage
+
+`markdownStorage(options?)` from `@tanstack/cms-core/storage` reads `.md` files with YAML frontmatter from disk and exposes them as a read-only `StorageAdapter` (`readOnly: true`). You can pass it as the global `storage` or attach it to individual collections via `collection.storage`:
+
+```ts validate=type
+import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { markdownStorage, sqliteStorage } from '@tanstack/cms-core/storage'
+
+export const cms = defineCms({
+  storage: sqliteStorage(),
+  collections: {
+    // Backed by content/posts/*.md on disk (read-only)
+    post: defineCollection({
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      storage: markdownStorage({ dir: 'content/posts' }),
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'body', label: 'Body', type: 'markdown' },
+      ],
+    }),
+    // Backed by the global SQLite store (read/write)
+    page: defineCollection({
+      name: 'page',
+      label: 'Pages',
+      titleField: 'title',
+      fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+    }),
+  },
+  blockTypes: [],
+})
+```
+
+When any collection sets `collection.storage`, the engine automatically routes document reads, queries, and writes for that collection to its adapter while keeping shared tables (media metadata, API keys, audit log) on the primary `defineCms({ storage })`. Collections backed by `markdownStorage()` (or marked `readOnly: true`) reject writes with `FORBIDDEN` and are marked read-only in the admin UI.
 
 ### libSQL and Turso
 

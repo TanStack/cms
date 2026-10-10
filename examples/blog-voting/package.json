@@ -9,6 +9,7 @@
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",
     "test:types": "tsc --noEmit",
+    "test:lib": "vitest run",
     "test": "vitest run"
   },
   "dependencies": {

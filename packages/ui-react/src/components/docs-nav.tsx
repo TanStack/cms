@@ -6,56 +6,10 @@
  * is how a migrated Starlight site keeps its sidebar without any Starlight.
  */
 
-export interface DocPage {
-  id: string
-  title: string
-  slug: string
-  sidebarLabel: string
-  sidebarOrder: number
-  published: boolean
-}
+import { buildDocsSidebarTree } from '@tanstack/cms-core'
+import type { DocPage } from '@tanstack/cms-core'
 
-const GROUP_LABELS: Record<string, string> = {
-  start: 'Start here',
-}
-
-/** Preferred display order for well-known group segments; others follow. */
-const GROUP_ORDER = ['start', 'guides', 'guide', 'reference', 'api']
-function groupRank(key: string): number {
-  const i = GROUP_ORDER.indexOf(key)
-  return i === -1 ? GROUP_ORDER.length : i
-}
-
-function groupLabel(segment: string): string {
-  if (GROUP_LABELS[segment]) return GROUP_LABELS[segment]
-  return segment.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-}
-
-/** Build the grouped, ordered sidebar tree, excluding the home page (slug `/`). */
-function buildTree(pages: Array<DocPage>) {
-  const groups = new Map<string, Array<DocPage>>()
-  for (const p of pages) {
-    const segments = p.slug.replace(/^\/|\/$/g, '').split('/')
-    if (segments[0] === '') continue // the home page (slug `/`)
-    const key = segments.length > 1 ? segments[0] : ''
-    const list = groups.get(key) ?? []
-    list.push(p)
-    groups.set(key, list)
-  }
-  return [...groups.entries()]
-    .map(([key, list]) => ({
-      key,
-      label: key ? groupLabel(key) : '',
-      pages: list.sort(
-        (a, b) =>
-          a.sidebarOrder - b.sidebarOrder || a.title.localeCompare(b.title),
-      ),
-    }))
-    .sort(
-      (a, b) =>
-        groupRank(a.key) - groupRank(b.key) || a.key.localeCompare(b.key),
-    )
-}
+export type { DocPage }
 
 export function DocsLayout({
   pages,
@@ -66,7 +20,7 @@ export function DocsLayout({
   currentId?: string
   children: React.ReactNode
 }) {
-  const tree = buildTree(pages)
+  const tree = buildDocsSidebarTree(pages)
   return (
     <div
       className="mx-auto flex w-full gap-10 px-6"

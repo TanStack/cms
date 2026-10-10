@@ -46,7 +46,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 - **No GraphQL and no deep `depth` joins.** Relations are ids resolved one level with `populate: true` / `populateRelations`.
 - **Field-level localization.** TanStack CMS localizes whole documents (`locale`, `translationOf`), not individual fields.
 - **Access rules return booleans.** Payload access functions that return `Where` queries need rewriting, and rules can only narrow a role's permissions.
-- **Custom admin components don't carry over.** The admin renders from field types; Payload React field and view overrides need rebuilding or dropping.
+- **Custom admin components don't carry over automatically.** Rebuild custom field inputs with `field.input` or `defineFieldType()`, and custom admin views or hooks with routes or `definePlugin()`.
 - **Fewer databases.** Postgres and MongoDB adapters have no built-in equivalent.
 
 ## The 1.0 Mapping
@@ -249,7 +249,7 @@ The migrator also writes `src/seed-data.ts`. Passing it as `defineCms({ seed: { 
 - **`Where`-returning access functions**: rewrite as boolean rules.
 - **Unported hooks and endpoints**: `beforeOperation`, `afterOperation`, `afterError`, auth hooks, and custom `endpoints` (re-home as TanStack Start server routes).
 - **GraphQL consumers**: move to the REST API or `@tanstack/cms-client`.
-- **Custom admin components** and **custom Lexical nodes** beyond the converter's set.
+- **Custom admin components** (rebuild field inputs with `field.input` / `defineFieldType()`, or views with custom routes / `definePlugin()`) and **custom Lexical nodes** beyond the converter's set.
 - **Postgres/MongoDB**: no built-in adapter; use SQLite, libSQL/Turso, or a custom `StorageAdapter`.
 
 ## Next Steps

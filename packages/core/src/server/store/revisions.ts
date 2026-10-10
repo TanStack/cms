@@ -4,9 +4,12 @@
  * Server-only.
  */
 import { CmsError } from '../../errors'
+import { protectWrite } from '../access'
 import { getStorage } from '../storage'
+import { readDocumentWithPending } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
+import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending, Revision } from './internal'
 
@@ -24,7 +27,7 @@ export async function restoreRevision(
   collectionName: string,
   docId: string,
   revisionIdOrNumber: string | number,
-  options?: { actor?: string; stage?: boolean },
+  options?: { actor?: string; stage?: boolean; session?: CmsSession },
 ): Promise<Doc | Pending> {
   const revisions = await listRevisions(collectionName, docId)
   const numeric =
@@ -47,7 +50,11 @@ export async function restoreRevision(
   const { _deleted: _d, _revision: _r, _updatedAt: _u, ...rest } = target.doc
   // Revisions are kept as written; the stamp (0 if absent) lets the write
   // path upgrade an older revision to the current shape.
-  const doc = { ...rest, _contentVersion: rest._contentVersion ?? 0 }
+  let doc: Doc = { ...rest, _contentVersion: rest._contentVersion ?? 0 }
+  if (options?.session) {
+    const existing = (await readDocumentWithPending(collectionName, docId)).doc
+    doc = protectWrite(collectionName, doc, existing, options.session)
+  }
   const summary = `Restored from revision #${target.revision}`
   if (options?.stage) {
     return stageWrite({

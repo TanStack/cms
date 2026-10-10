@@ -162,9 +162,9 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 | Tool | Kind | Behavior |
 | --- | --- | --- |
 | `list_collections` | read | Collections and their fields |
-| `list_documents` | read | Document summaries, filtered by collection and locale, paginated |
+| `list_documents` | read | Document summaries, filtered by collection and locale, paginated (`limit`, `offset`, `cursor`) |
 | `read_document` | read | One document, including staged creates and updates |
-| `search_documents` | read | Full-text search with collection, locale, and published filters |
+| `search_documents` | read | Full-text search and structured `where` / `sort` queries with collection, locale, published filters, and pagination (`limit`, `offset`, `cursor`) |
 | `list_revisions` | read | Revision history, newest first |
 | `list_translations` | read | A document's locale variants |
 | `create_document` | write | Stage a new document |

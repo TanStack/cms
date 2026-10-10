@@ -124,6 +124,8 @@ export const cms = defineCms({
 | `fields` | `Array<Field>` | Ordered field descriptors. |
 | `path?` | `(doc, id) => string \| null` | Public URL of a document. Used by `/sitemap.xml` and "View" links; collections without it are left out of the sitemap. Return `null` for documents with no page. |
 | `isSingleton?` | `boolean` | Only one document may exist (site settings, navigation). The admin opens it directly; a second create fails with `CONFLICT`. Read it with `readSingleton(name)`. |
+| `readOnly?` | `boolean` | Disallow creating, updating, staging, or deleting documents in this collection (`FORBIDDEN`). Automatically `true` when `storage` is a read-only adapter such as `markdownStorage()`. |
+| `storage?` | `StorageAdapter` | Per-collection storage adapter (for example `markdownStorage({ dir: 'content/posts' })`), overriding the global `defineCms({ storage })` for this collection's documents. |
 | `slugField?` | `string` | Field used for slug lookups. Defaults to a field named `slug` (`getSlugField()`). |
 | `blocksField?` | `string` | Field holding the page body. Defaults to the first `blocks` field (`getBlocksField()`). |
 | `imageField?` | `string` | Featured image for thumbnails, `cmsHead`, and JSON-LD. Defaults to the first `image` field (`getImageField()`). |

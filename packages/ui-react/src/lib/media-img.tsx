@@ -7,26 +7,9 @@
  * mishandled, so dev fetches the bytes and shows a blob URL instead.
  */
 import { useEffect, useState } from 'react'
+import { isCmsMediaUrl, mediaSrcSet, withMediaParams } from '@tanstack/cms-core'
 
-const SRCSET_WIDTHS = [384, 640, 828, 1200, 1920]
-
-function isCmsMedia(src: string): boolean {
-  return src.startsWith('/api/media/')
-}
-
-function withParams(src: string, params: Record<string, string | number>) {
-  const qs = new URLSearchParams(
-    Object.entries(params).map(([k, v]) => [k, String(v)]),
-  )
-  return `${src}${src.includes('?') ? '&' : '?'}${qs}`
-}
-
-export function mediaSrcSet(src: string, maxWidth = 1920): string | undefined {
-  if (!isCmsMedia(src)) return undefined
-  return SRCSET_WIDTHS.filter((w) => w <= maxWidth)
-    .map((w) => `${withParams(src, { w, format: 'auto' })} ${w}w`)
-    .join(', ')
-}
+export { isCmsMediaUrl, mediaSrcSet, withMediaParams }
 
 export function MediaImg({
   src,
@@ -67,7 +50,11 @@ export function MediaImg({
   }
   return (
     <DevMediaImg
-      src={width && isCmsMedia(src) ? withParams(src, { w: width * 2 }) : src}
+      src={
+        width && isCmsMediaUrl(src)
+          ? withMediaParams(src, { w: width * 2 })
+          : src
+      }
       className={className}
       alt={alt}
       style={style}

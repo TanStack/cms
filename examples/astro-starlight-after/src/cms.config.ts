@@ -21,24 +21,28 @@
  * The data half (every docs file, frontmatter + body, MDX flattened) is
  * generated into ./seed-data.ts by scripts/migrate-starlight.mjs.
  */
-import { defineCms, redirectsCollection } from '@tanstack/cms-core'
-import type { BlockType, Collection } from '@tanstack/cms-core'
+import {
+  defineBlock,
+  defineCms,
+  defineCollection,
+  redirectsCollection,
+} from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // A docs body is Markdown, so the palette needs only the `richText` block (the
 // UI renderer already handles it). Add more block types (+ a renderer) only
 // if you decompose bodies into something richer than one Markdown blob.
-const blockTypes: Array<BlockType> = [
-  {
+const blockTypes = [
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
     fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  },
+  }),
 ]
 
-const collections: Record<string, Collection> = {
+const collections = {
   // from astro-starlight-before: the `docs` content collection
-  page: {
+  page: defineCollection({
     name: 'page',
     label: 'Docs',
     titleField: 'title',
@@ -63,7 +67,7 @@ const collections: Record<string, Collection> = {
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
   // Starlight URLs (/start/installation/) → /p/<id>, so existing links,
   // bookmarks, and the cross-page links inside the Markdown keep working.
   redirect: redirectsCollection(),
@@ -111,3 +115,9 @@ export const cms = defineCms({
     },
   },
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}

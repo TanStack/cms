@@ -150,6 +150,13 @@ function detectReadOnly(collection: string): boolean {
   return Boolean(cfg.storage?.readOnly)
 }
 
+type LiveSubscription = { stop: () => void; count: number }
+
+const liveSubscriptions = new WeakMap<
+  QueryClient,
+  Map<string, LiveSubscription>
+>()
+
 /**
  * TanStack DB collection options backed by a CMS collection over HTTP.
  * Pass the result to `createCollection()` from `@tanstack/db`.
@@ -169,8 +176,33 @@ export function createCmsCollectionOptions<
     opts.getKey ?? ((row: Record<string, unknown>) => String(row.id))
   const readOnly = opts.readOnly ?? detectReadOnly(collection)
 
-  if (opts.live) {
-    subscribeCmsCollectionEvents(cms, queryClient, collection)
+  let unsubscribe: (() => void) | undefined
+  if (opts.live && typeof window !== 'undefined') {
+    let byCol = liveSubscriptions.get(queryClient)
+    if (!byCol) {
+      byCol = new Map()
+      liveSubscriptions.set(queryClient, byCol)
+    }
+    let entry = byCol.get(collection)
+    if (!entry) {
+      entry = {
+        stop: subscribeCmsCollectionEvents(cms, queryClient, collection),
+        count: 0,
+      }
+      byCol.set(collection, entry)
+    }
+    entry.count += 1
+    const retained = entry
+    let released = false
+    unsubscribe = () => {
+      if (released) return
+      released = true
+      retained.count -= 1
+      if (retained.count === 0) {
+        retained.stop()
+        byCol.delete(collection)
+      }
+    }
   }
 
   const options = queryCollectionOptions({
@@ -223,5 +255,9 @@ export function createCmsCollectionOptions<
     delete options.onDelete
   }
 
-  return options
+  const out = options as typeof options & { unsubscribe?: () => void }
+  if (unsubscribe) {
+    out.unsubscribe = unsubscribe
+  }
+  return out
 }

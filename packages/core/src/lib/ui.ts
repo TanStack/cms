@@ -360,17 +360,28 @@ function renderGenericFieldHtml(
   }
 }
 
+export interface BlockRenderOptions {
+  blockIndex?: number
+  interactive?: boolean
+}
+
 /**
  * Render a single CMS `Block` to HTML using the theme CSS variables and
  * `data-cms-block-index` / `data-cms-field` attributes for interactive selection.
  */
 export function renderBlockToHtml(
   block: Block,
-  options: { blockIndex?: number } = {},
+  options: BlockRenderOptions = {},
 ): string {
-  const idxAttr =
+  const effectiveIndex =
     options.blockIndex !== undefined
-      ? ` data-cms-block-index="${options.blockIndex}"`
+      ? options.blockIndex
+      : options.interactive
+        ? 0
+        : undefined
+  const idxAttr =
+    effectiveIndex !== undefined
+      ? ` data-cms-block-index="${effectiveIndex}"`
       : ''
   const fieldAttr = (name: string) =>
     `${idxAttr} data-cms-field="${escapeHtml(name)}"`
@@ -385,22 +396,36 @@ export function renderBlockToHtml(
   switch (block._type) {
     case 'hero': {
       const image = str(block.image)
-      const heading = escapeHtml(str(block.heading))
-      const subheading = str(block.subheading)
+      const heading = escapeHtml(str(block.heading || block.headline))
+      const headingField =
+        block.headline !== undefined && block.heading === undefined
+          ? 'headline'
+          : 'heading'
+      const subheading = str(block.subheading || block.subheadline)
+      const subheadingField =
+        block.subheadline !== undefined && block.subheading === undefined
+          ? 'subheadline'
+          : 'subheading'
       const imgHtml = image
         ? `<img src="${escapeHtml(image)}" alt="" class="absolute inset-0 h-full w-full object-cover opacity-50" />`
         : ''
       const subHtml = subheading
-        ? `<p class="mt-2 text-lg opacity-85"${fieldAttr('subheading')}>${escapeHtml(subheading)}</p>`
+        ? `<p class="mt-2 text-lg opacity-85"${fieldAttr(subheadingField)}>${escapeHtml(subheading)}</p>`
         : ''
-      return `<section class="relative overflow-hidden" style="background: var(--cms-heading); color: var(--cms-bg); border-radius: var(--cms-radius)"${fieldAttr('image')}>${imgHtml}<div class="relative px-8 py-16"><h2 class="text-3xl font-bold"${fieldAttr('heading')}>${heading}</h2>${subHtml}</div></section>`
+      return `<section class="relative overflow-hidden" style="background: var(--cms-heading); color: var(--cms-bg); border-radius: var(--cms-radius)"${fieldAttr('image')}>${imgHtml}<div class="relative px-8 py-16"><h2 class="text-3xl font-bold"${fieldAttr(headingField)}>${heading}</h2>${subHtml}</div></section>`
     }
     case 'richText': {
-      const md = str(block.markdown)
-      return `<div class="prose-cms leading-relaxed"${fieldAttr('markdown')}>${renderMarkdownToHtml(md)}</div>`
+      const md = str(block.markdown || block.body)
+      const mdField =
+        block.body !== undefined && block.markdown === undefined
+          ? 'body'
+          : 'markdown'
+      return `<div class="prose-cms leading-relaxed"${fieldAttr(mdField)}>${renderMarkdownToHtml(md)}</div>`
     }
     case 'image': {
-      const src = str(block.src)
+      const src = str(block.src || block.image)
+      const srcField =
+        block.image !== undefined && block.src === undefined ? 'image' : 'src'
       const alt = str(block.alt)
       const caption = str(block.caption)
       const imgHtml = src
@@ -409,7 +434,21 @@ export function renderBlockToHtml(
       const capHtml = caption
         ? `<figcaption class="text-center text-sm" style="color: var(--cms-muted)"${fieldAttr('caption')}>${escapeHtml(caption)}</figcaption>`
         : ''
-      return `<figure class="space-y-2"${fieldAttr('src')}>${imgHtml}${capHtml}</figure>`
+      return `<figure class="space-y-2"${fieldAttr(srcField)}>${imgHtml}${capHtml}</figure>`
+    }
+    case 'quote': {
+      const quote = str(block.quote || block.body)
+      const quoteField =
+        block.body !== undefined && block.quote === undefined ? 'body' : 'quote'
+      const attribution = str(block.attribution || block.author)
+      const attributionField =
+        block.author !== undefined && block.attribution === undefined
+          ? 'author'
+          : 'attribution'
+      const attrHtml = attribution
+        ? `<cite class="mt-2 block text-xs not-italic" style="color: var(--cms-muted)"${fieldAttr(attributionField)}>— ${escapeHtml(attribution)}</cite>`
+        : ''
+      return `<blockquote class="border-l-4 pl-4 italic" style="border-color: var(--cms-accent)"${fieldAttr(quoteField)}><p>${escapeHtml(quote)}</p>${attrHtml}</blockquote>`
     }
     case 'cta': {
       const label = escapeHtml(str(block.label) || 'Button')
@@ -460,9 +499,7 @@ export function renderBlockToHtml(
     default: {
       if (bt && bt.fields.length > 0) {
         const fieldsHtml = bt.fields
-          .map((f) =>
-            renderGenericFieldHtml(f, block[f.name], options.blockIndex),
-          )
+          .map((f) => renderGenericFieldHtml(f, block[f.name], effectiveIndex))
           .filter(Boolean)
           .join('')
         return `<section class="space-y-3 border p-6" style="background: var(--cms-surface); border-color: var(--cms-border); border-radius: var(--cms-radius)">${fieldsHtml}</section>`
@@ -477,12 +514,17 @@ export function renderBlockToHtml(
  */
 export function renderBlocksToHtml(
   blocks: ReadonlyArray<Block>,
-  options: { className?: string } = {},
+  options: { className?: string; interactive?: boolean } = {},
 ): string {
   if (!Array.isArray(blocks) || blocks.length === 0) return ''
   const cls = escapeHtml(options.className ?? 'space-y-8')
   const inner = blocks
-    .map((b, i) => renderBlockToHtml(b, { blockIndex: i }))
+    .map((b, i) =>
+      renderBlockToHtml(b, {
+        blockIndex: i,
+        interactive: options.interactive,
+      }),
+    )
     .join('\n')
   return `<div class="${cls}">${inner}</div>`
 }

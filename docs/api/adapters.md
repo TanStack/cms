@@ -15,9 +15,18 @@ keywords:
   - conformance tests
 ---
 
-TanStack CMS keeps content in a `StorageAdapter` and image bytes in a `MediaAdapter`, both set in `defineCms()`. The defaults are SQLite (`sqliteStorage()`) and the local filesystem (`localMedia()`), from [`@tanstack/cms-core/storage`](./cms-core#tanstackcms-corestorage) and [`@tanstack/cms-core/media`](./cms-core#tanstackcms-coremedia). For serverless and multi-instance deployments, swap in the adapters below.
+TanStack CMS keeps content in a `StorageAdapter` and image bytes in a `MediaAdapter`, both set in `defineCms()` (or per collection via `collection.storage`). The defaults are SQLite (`sqliteStorage()`) and the local filesystem (`localMedia()`), from [`@tanstack/cms-core/storage`](./cms-core#tanstackcms-corestorage) and [`@tanstack/cms-core/media`](./cms-core#tanstackcms-coremedia). `@tanstack/cms-core/storage` also includes `d1Storage()` for Cloudflare D1 and `markdownStorage()` for read-only `.md` files with YAML frontmatter. For external serverless and multi-instance deployments, swap in the adapters below.
 
 Adapters are safe to construct in an isomorphic `cms.config.ts`: clients and credentials are created lazily, on the server, on first use.
+
+---
+
+## Built-in `@tanstack/cms-core/storage` Adapters
+
+In addition to `sqliteStorage()` (default `node:sqlite`), `@tanstack/cms-core/storage` ships two specialized adapters with zero extra packages:
+
+- **`d1Storage(bindingOrOptions)` / `d1Driver(bindingOrOptions)`**: Storage on a [Cloudflare D1](https://developers.cloudflare.com/d1/) SQLite database binding (`env.DB` or `{ binding: () => env.DB }`). Shares the core SQL schema, migrations, and conformance suite. See [`@tanstack/cms-core/storage`](./cms-core#cloudflare-d1-d1storage--d1driver).
+- **`markdownStorage(options?)`**: Read-only storage backed by `.md` files with YAML frontmatter on disk (`readOnly: true`). Ideal for git-backed collections or gradual migrations via per-collection `storage: markdownStorage({ dir })`. See [`@tanstack/cms-core/storage`](./cms-core#read-only-markdown-files-markdownstorage).
 
 ---
 
@@ -186,7 +195,7 @@ Thrown when the object store rejects a request. The message includes the operati
 
 A `StorageAdapter` persists records; validation, hooks, the review queue, and access control stay in the engine. The full interface is in the [`@tanstack/cms-core/storage` reference](./cms-core#storageadapter).
 
-- **SQLite-family databases** (D1, other libSQL hosts, bun:sqlite): implement the small [`SqlDriver`](./cms-core#sql-adapter-kit) interface (`all`, `get`, `run`, `exec`, `transaction`, `close`) and wrap it with `createSqlStorage(driver)`. You get the schema, migrations, indexes, and search for free. `@tanstack/cms-store-libsql` is about 150 lines built this way.
+- **SQLite-family databases** (other libSQL hosts, `bun:sqlite`): implement the small [`SqlDriver`](./cms-core#sql-adapter-kit) interface (`all`, `get`, `run`, `exec`, `transaction`, `close`) and wrap it with `createSqlStorage(driver)`. You get the schema, migrations, indexes, and search for free. `d1Storage()` and `@tanstack/cms-store-libsql` are ~150 lines each built this way.
 - **Other databases**: implement `StorageAdapter` directly. `transaction()` must be atomic and serialized; `init()` must be idempotent. `ensureIndexes`, `schemaStatus`, `migrate`, and `backup` are optional.
 
 ### Media

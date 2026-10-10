@@ -24,3 +24,9 @@ export const cms = defineCms({
   },
   blockTypes: [],
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}

@@ -256,19 +256,22 @@ A small component: up arrow, score, down arrow. Requirements:
      `createFileRoute('/post/$id')`. Start from the package's
      `routes/post.$id.tsx` and add the buttons.
      Don't fork the UI package.
-- Import UI primitives (`SiteShell`, `useCmsAuth`, …) from the
-  `@tanstack/cms-ui-react` entry, not deep paths — the exports map exposes
-  `.`, `./virtual-routes`, `./vite`, `./routes/*`, and `./styles.css`.
+- Import admin and auth primitives (`useCmsAuth`, `AdminShell`, …) from
+  `@tanstack/cms-ui-react` and public-site primitives (`SiteShell`,
+  `BlocksView`, `InteractivePostContent`, …) from `@tanstack/cms-ui-react/site`
+  — the exports map exposes `.`, `./site`, `./virtual-routes`, `./vite`,
+  `./routes/*`, and `./styles.css`.
 
 ## 7. MCP
 
-The built-in MCP server (`/api/mcp`) and WebMCP expose the CMS's own
-operations; there is no hook to register app-defined tools on it. Agents can
-read `post` scores through the standard tools, but casting votes stays in your
-server function. If agents must vote, serve your own MCP endpoint (replace the
-`apiMcp` route or add a child route) that checks `verifyMcpAccess(request)`
-from `@tanstack/cms-core/server` and calls `castVoteForVoter` with the
-resolved session's user id — and list it in the gap report.
+Agents can read `post` scores through the standard tools, and you can expose
+voting as a first-class operation and MCP/WebMCP/content-agent tool with
+`defineOp({ name: 'cast_vote', access: 'content.write', agent: { kind: 'write' }, input, run })`
+in `defineCms({ ops })` (where `ctx.session.user?.id` provides the authenticated
+voter id). Alternatively, keep `castVote` as a Start server function for the UI
+only, or serve a custom MCP endpoint that checks `verifyMcpAccess(request)` from
+`@tanstack/cms-core/server` and calls `castVoteForVoter` with the resolved
+session's user id.
 
 ## 8. Verify
 
@@ -288,6 +291,6 @@ a temp `dataDir` per test via `defineCms({ ...config, dataDir })` and
 Then write the **gap report**: every place where you reached for something
 the core doesn't have. Known ones in 1.0: composable transactions across
 document writes, composite uniqueness, aggregation queries ("top voters",
-"votes today" mean scanning with `queryDocuments`), app-defined rate-limit
-buckets, app-defined MCP tools, and real-time vote updates. Be specific: name
-the primitive, the use case, and the workaround you used.
+"votes today" mean scanning with `queryDocuments`), and app-defined rate-limit
+buckets. Be specific: name the primitive, the use case, and the workaround you
+used.

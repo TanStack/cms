@@ -25,20 +25,37 @@ const SECTION_ORDER = [
 
 // Special label overrides for specific folder names
 const LABEL_OVERRIDES: Record<string, string> = {
-  api: 'API Reference',
-  mcp: 'MCP & WebMCP',
+  api: 'API',
+  mcp: 'MCP & Tool Surfaces',
   schema: 'Schema & Content Model',
-  agents: 'Agent Surfaces & Review Queue',
+  agents: 'Authoring & AI Agents',
+  architecture: 'Architecture & Auth',
+}
+
+const DEFAULT_SECTION_TABS: Record<string, string> = {
+  'getting-started': 'get-started',
+  tutorials: 'tutorial',
+  comparison: 'get-started',
+  schema: 'guides',
+  agents: 'guides',
+  mcp: 'guides',
+  architecture: 'guides',
+  deployment: 'guides',
+  migration: 'guides',
+  api: 'api',
 }
 
 interface DocChild {
   label: string
   to: string
   order?: number
+  addedAt?: string
+  updatedAt?: string
 }
 
 interface DocSection {
   label: string
+  tab?: string
   children: Array<DocChild>
   collapsible?: boolean
   defaultCollapsed?: boolean
@@ -185,6 +202,7 @@ function generateSections(): Array<DocSection> {
       if (children.length > 0) {
         sectionsMap.set(entry, {
           label: folderNameToLabel(entry),
+          tab: DEFAULT_SECTION_TABS[entry],
           children,
         })
       }
@@ -224,26 +242,58 @@ function updateConfig(newSections: Array<DocSection>): void {
     return
   }
 
-  const newSectionLabels = new Set(newSections.map((s) => s.label))
+  const existingSectionByLabel = new Map(
+    config.sections.map((section) => [section.label, section]),
+  )
+  const existingChildByTo = new Map<string, DocChild>()
+  for (const section of config.sections) {
+    for (const child of section.children) {
+      existingChildByTo.set(child.to, child)
+    }
+  }
+
+  const mergedNewSections = newSections.map((section) => {
+    const existingSection = existingSectionByLabel.get(section.label)
+    return {
+      ...existingSection,
+      ...section,
+      tab: existingSection?.tab ?? section.tab,
+      children: section.children.map((child) => {
+        const existingChild = existingChildByTo.get(child.to)
+        return {
+          label: existingChild?.label ?? child.label,
+          to: child.to,
+          ...(existingChild?.addedAt ? { addedAt: existingChild.addedAt } : {}),
+          ...(existingChild?.updatedAt
+            ? { updatedAt: existingChild.updatedAt }
+            : {}),
+        }
+      }),
+    }
+  })
+
+  const newSectionLabels = new Set(mergedNewSections.map((s) => s.label))
 
   const preservedSections = config.sections.filter(
     (section) => !newSectionLabels.has(section.label),
   )
 
-  const firstCollapsibleIndex = preservedSections.findIndex(
-    (s) => s.collapsible,
+  const examplesSection = preservedSections.find((s) => s.label === 'Examples')
+  const remainingPreserved = preservedSections.filter(
+    (s) => s.label !== 'Examples',
   )
 
-  let updatedSections: Array<DocSection>
-
-  if (firstCollapsibleIndex === -1) {
-    updatedSections = [...newSections, ...preservedSections]
-  } else {
-    updatedSections = [
-      ...newSections,
-      ...preservedSections.slice(firstCollapsibleIndex),
-    ]
+  const updatedSections: Array<DocSection> = []
+  for (const section of mergedNewSections) {
+    updatedSections.push(section)
+    if (section.label === 'Tutorials' && examplesSection) {
+      updatedSections.push(examplesSection)
+    }
   }
+  if (examplesSection && !updatedSections.some((s) => s.label === 'Examples')) {
+    updatedSections.push(examplesSection)
+  }
+  updatedSections.push(...remainingPreserved)
 
   config.sections = updatedSections
 

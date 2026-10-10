@@ -7,13 +7,100 @@ import { emitCmsEvent } from '../events'
 import { CmsError } from '../../errors'
 import { upgradeStoredDoc } from '../content-migrations'
 import { getStorage, registerScheduledSweep } from '../storage'
-import { recordAudit, recordRevision, writeDocument } from './internal'
+import {
+  checkFieldRules,
+  collections,
+  recordAudit,
+  recordRevision,
+  runBeforeValidate,
+  validate,
+  writeDocument,
+} from './internal'
 import { readDocument } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
 import type { Doc } from '../../schema'
-import type { StorageAdapter } from '../../storage/types'
+import type { IndexedDocumentRecord, StorageAdapter } from '../../storage/types'
 import type { Pending } from './internal'
+
+function sealScheduledDoc(doc: Doc, mode: 'publish' | 'unpublish'): Doc {
+  if (mode === 'publish') return { ...doc, published: true }
+  const { unpublishAt: _done, ...rest } = doc
+  return { ...rest, published: false }
+}
+
+async function applyScheduledDocument(
+  storage: StorageAdapter,
+  row: IndexedDocumentRecord,
+  nowIso: string,
+  mode: 'publish' | 'unpublish',
+  summary: string,
+): Promise<void> {
+  const col = collections()[row.collection]
+  const current = await upgradeStoredDoc(row.collection, row.id, row.doc)
+  let next = sealScheduledDoc(current, mode)
+  if (col) {
+    next = validate(
+      col,
+      await runBeforeValidate(col, next, row.id, 'update', 'scheduler'),
+    )
+    await checkFieldRules(storage, col, row.id, next)
+  }
+  const hooked = await col?.hooks?.beforeChange?.({
+    doc: next,
+    id: row.id,
+    operation: 'update',
+    actor: 'scheduler',
+  })
+  if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
+  next = sealScheduledDoc(next, mode)
+  const committed = await storage.transaction(async (tx) => {
+    const revision = (await tx.maxRevision(row.collection, row.id)) + 1
+    const doc: Doc = {
+      ...sealScheduledDoc(next, mode),
+      _revision: revision,
+      _updatedAt: nowIso,
+    }
+    await writeDocument(tx, row.collection, row.id, doc, nowIso)
+    await recordRevision(tx, {
+      collection: row.collection,
+      docId: row.id,
+      revision,
+      doc,
+      actor: 'scheduler',
+      summary,
+      at: nowIso,
+    })
+    await recordAudit(tx, {
+      collection: row.collection,
+      docId: row.id,
+      type: 'update',
+      actor: 'scheduler',
+      decision: 'approved',
+      at: nowIso,
+    })
+    return doc
+  })
+  await col?.hooks?.afterChange?.({
+    doc: committed,
+    id: row.id,
+    operation: 'update',
+    actor: 'scheduler',
+  })
+  const event = mode === 'publish' ? 'publish' : 'unpublish'
+  emitCmsEvent('change', {
+    collection: row.collection,
+    id: row.id,
+    actor: 'scheduler',
+    doc: committed,
+  })
+  emitCmsEvent(event, {
+    collection: row.collection,
+    id: row.id,
+    actor: 'scheduler',
+    doc: committed,
+  })
+}
 
 export interface ScheduledPublishResult {
   collection: string
@@ -31,79 +118,40 @@ async function publishDue(
     const publishAt =
       typeof row.doc.publishAt === 'string' ? row.doc.publishAt : ''
     if (!publishAt || row.doc.published || publishAt > nowIso) continue
-    const current = await upgradeStoredDoc(row.collection, row.id, row.doc)
-    await storage.transaction(async (tx) => {
-      const revision = (await tx.maxRevision(row.collection, row.id)) + 1
-      const doc: Doc = {
-        ...current,
-        published: true,
-        _revision: revision,
-        _updatedAt: nowIso,
-      }
-      await writeDocument(tx, row.collection, row.id, doc, nowIso)
-      await recordRevision(tx, {
-        collection: row.collection,
-        docId: row.id,
-        revision,
-        doc,
-        actor: 'scheduler',
-        summary: `Auto-published on schedule (${publishAt})`,
-        at: nowIso,
-      })
-      await recordAudit(tx, {
-        collection: row.collection,
-        docId: row.id,
-        type: 'update',
-        actor: 'scheduler',
-        decision: 'approved',
-        at: nowIso,
-      })
-    })
-    out.push({ collection: row.collection, id: row.id, publishedAt: nowIso })
-    emitCmsEvent('publish', {
-      collection: row.collection,
-      id: row.id,
-      actor: 'scheduler',
-    })
+    try {
+      await applyScheduledDocument(
+        storage,
+        row,
+        nowIso,
+        'publish',
+        `Auto-published on schedule (${publishAt})`,
+      )
+      out.push({ collection: row.collection, id: row.id, publishedAt: nowIso })
+    } catch (err) {
+      console.error(
+        `[tanstack-cms] scheduled publish failed for ${row.collection}/${row.id}:`,
+        err,
+      )
+    }
   }
 
   for (const row of await storage.findDueUnpublish(nowIso)) {
     const unpublishAt = row.unpublishAt ?? ''
     if (!unpublishAt || unpublishAt > nowIso) continue
-    const current = await upgradeStoredDoc(row.collection, row.id, row.doc)
-    await storage.transaction(async (tx) => {
-      const revision = (await tx.maxRevision(row.collection, row.id)) + 1
-      const { unpublishAt: _done, ...rest } = current
-      const doc: Doc = {
-        ...rest,
-        published: false,
-        _revision: revision,
-        _updatedAt: nowIso,
-      }
-      await writeDocument(tx, row.collection, row.id, doc, nowIso)
-      await recordRevision(tx, {
-        collection: row.collection,
-        docId: row.id,
-        revision,
-        doc,
-        actor: 'scheduler',
-        summary: `Auto-unpublished on schedule (${unpublishAt})`,
-        at: nowIso,
-      })
-      await recordAudit(tx, {
-        collection: row.collection,
-        docId: row.id,
-        type: 'update',
-        actor: 'scheduler',
-        decision: 'approved',
-        at: nowIso,
-      })
-    })
-    emitCmsEvent('unpublish', {
-      collection: row.collection,
-      id: row.id,
-      actor: 'scheduler',
-    })
+    try {
+      await applyScheduledDocument(
+        storage,
+        row,
+        nowIso,
+        'unpublish',
+        `Auto-unpublished on schedule (${unpublishAt})`,
+      )
+    } catch (err) {
+      console.error(
+        `[tanstack-cms] scheduled unpublish failed for ${row.collection}/${row.id}:`,
+        err,
+      )
+    }
   }
   return out
 }

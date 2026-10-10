@@ -247,6 +247,7 @@ export async function queryDocuments(
     for (const item of page) {
       item.relations = await populateRelations(item.collection, item.doc, {
         publishedOnly: options.publishedOnly,
+        session: options.session,
       })
     }
   }

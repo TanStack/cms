@@ -15,15 +15,16 @@ keywords:
   - savePageBlocks
 ---
 
-> [!WARNING]
-> The on-page editor is **experimental**. Its components are exported with an `unstable_` prefix and may change in a minor release.
+> [!NOTE]
+> The on-page editor components are exported from `@tanstack/cms-ui-react/site` both as `InteractiveDocument`, `InteractivePageContent`, and `InteractivePostContent` and with `unstable_` prefixes for backwards compatibility.
 
 The public page routes (`/p/$id`, `/post/$id`, and the `docs` variant home page) double as visual editing canvases. Readers see clean public HTML; users who can edit content get click-to-edit, block controls, and scoped AI rewrites in place.
 
-Two components from `@tanstack/cms-ui-react` drive this:
+Three components from `@tanstack/cms-ui-react/site` drive this:
 
-- **`unstable_InteractivePageContent({ id, doc, collection? })`** renders and edits a page's title and `blocks` array. `collection` defaults to `page`.
-- **`unstable_InteractivePostContent({ id, doc })`** renders and edits a `post` document's title, author, excerpt, hero image, and Markdown body.
+- **`InteractiveDocument({ id, doc, collection })`** (also exported as `unstable_InteractiveDocument`) automatically dispatches to `InteractivePageContent` when the collection defines a `blocks` field (`collection.blocksField` or its first `blocks` field), or `InteractivePostContent` otherwise, and disables inline editing for read-only collections (such as `markdownStorage`).
+- **`InteractivePageContent({ id, doc, collection? })`** (also `unstable_InteractivePageContent`) renders and edits a page's title and blocks array (`collection.blocksField`, default `'blocks'`). `collection` defaults to `'page'`.
+- **`InteractivePostContent({ id, doc, collection? })`** (also `unstable_InteractivePostContent`) renders and edits a flat document's configured field roles: `titleField`, `bylineField` (fallback `author`), `summaryField` (fallback `excerpt`/`description`), `imageField` (fallback first `image` field), and `bodyField` (fallback first `markdown` or `richtext` field). `collection` defaults to `'post'`.
 
 ## Who Sees What
 
@@ -44,7 +45,7 @@ So that normal browsing, link clicks, and text selection keep working for editor
 - Clicking a region selects it. Clicking a specific part of a block (a hero's subheading, a call-to-action's label) also focuses that input in the inline editor.
 - Modifier state resets when the window loses focus or the tab is hidden.
 
-The selection types are exported as `unstable_SelectedPageObject` and `unstable_SelectedPostObject`:
+The selection types are exported as `SelectedPageObject` and `SelectedPostObject` (and `unstable_SelectedPageObject` / `unstable_SelectedPostObject`):
 
 ```ts
 type SelectedPageObject =
@@ -54,7 +55,7 @@ type SelectedPageObject =
 
 type SelectedPostObject = {
   kind: 'field'
-  field: 'title' | 'author' | 'excerpt' | 'hero' | 'body'
+  field: string
 } | null
 ```
 
@@ -62,8 +63,8 @@ type SelectedPostObject = {
 
 Once selected, an element's inline editor replaces it on the page:
 
-- **Text fields** (titles, author, block headings, captions, link labels) become inputs styled like the page. **Enter** saves, **Escape** cancels.
-- **Markdown fields** (rich text blocks and the post body) open the full `MarkdownEditor` with write, split, and preview modes, a formatting toolbar, and **Save** / **Cancel**.
+- **Text fields** (titles, byline, block headings, captions, link labels) become inputs styled like the page. **Enter** saves, **Escape** cancels.
+- **Markdown fields** (rich text blocks, summary, and the document body) open the full `MarkdownEditor` with write, split, and preview modes, a formatting toolbar, and **Save** / **Cancel**.
 - **Image fields** open an inline control to upload an image or, with an image adapter, generate or edit one with AI.
 - **Blocks** can be moved up or down, deleted, or inserted at any position from your block palette.
 
@@ -96,10 +97,15 @@ If you replace the CMS `page` or `post` route (`cmsVirtualRoutes({ routes: { pos
 
 ```tsx validate=type
 import {
-  unstable_InteractivePageContent as InteractivePageContent,
-  unstable_InteractivePostContent as InteractivePostContent,
+  InteractiveDocument,
+  InteractivePageContent,
+  InteractivePostContent,
 } from '@tanstack/cms-ui-react/site'
 import type { Doc } from '@tanstack/cms-core'
+
+export function AnyDocument({ id, doc, collection }: { id: string; doc: Doc; collection: string }) {
+  return <InteractiveDocument id={id} doc={doc} collection={collection} />
+}
 
 export function LandingPage({ id, doc }: { id: string; doc: Doc }) {
   return <InteractivePageContent id={id} doc={doc} collection="landing" />

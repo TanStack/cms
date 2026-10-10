@@ -513,6 +513,64 @@ describe('field access', () => {
       columnFields(secret, sessionFor('author')).map((f) => f.name),
     ).toEqual(['author', 'tags'])
   })
+
+  it('enforces field access and disabled state inside BlockEditor', async () => {
+    defineCms({
+      collections: { post },
+      blockTypes: [
+        {
+          type: 'hero',
+          label: 'Hero',
+          fields: [
+            { name: 'heading', label: 'Heading', type: 'text' },
+            {
+              name: 'secretNote',
+              label: 'Secret note',
+              type: 'text',
+              access: { read: ['admin'] },
+            },
+            {
+              name: 'lockedTagline',
+              label: 'Locked tagline',
+              type: 'text',
+              access: { write: ['admin'] },
+            },
+          ],
+        },
+      ],
+    })
+    const authorSession = sessionFor('author')
+    await renderWithCms(
+      () => (
+        <FieldInput
+          field={{ name: 'blocks', label: 'Blocks', type: 'blocks' }}
+          value={[
+            {
+              _type: 'hero',
+              heading: 'Hi',
+              secretNote: 'shh',
+              lockedTagline: 'locked',
+            },
+          ]}
+          changed={false}
+          access={{ session: authorSession, doc: null }}
+          onChange={() => {}}
+        />
+      ),
+      { session: authorSession },
+    )
+    expect(screen.queryByRole('textbox', { name: /Secret note/ })).toBeNull()
+    expect(
+      screen
+        .getByRole('textbox', { name: /Heading/ })
+        .closest('fieldset[disabled]'),
+    ).toBeNull()
+    expect(
+      screen
+        .getByRole('textbox', { name: /Locked tagline/ })
+        .closest('fieldset[disabled]'),
+    ).toBeTruthy()
+  })
 })
 
 describe('LocaleControls', () => {

@@ -9,6 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../../config'
 import { CmsError } from '../../errors'
 import {
+  blockTypeMap,
   fillDerivedFields,
   isCollectionReadOnly,
   schemaFor,
@@ -194,6 +195,24 @@ export async function checkFieldRules(
             ...at,
             String(i),
           ])
+        }
+      }
+      if (f.type === 'blocks' && Array.isArray(v)) {
+        const types = blockTypeMap()
+        for (const [i, block] of v.entries()) {
+          if (!block || typeof block !== 'object' || Array.isArray(block))
+            continue
+          const b = block as Record<string, unknown>
+          const typeName =
+            typeof b._type === 'string'
+              ? b._type
+              : typeof b.type === 'string'
+                ? b.type
+                : undefined
+          const bt = typeName ? types[typeName] : undefined
+          if (bt) {
+            await walk(bt.fields, b, [...at, String(i)])
+          }
         }
       }
     }

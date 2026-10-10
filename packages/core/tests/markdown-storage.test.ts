@@ -48,7 +48,7 @@ describe('markdownStorage read-only surface', () => {
     expect(await s.listPending()).toEqual([])
     expect(await s.listPendingCreates('post')).toEqual([])
     expect(await s.listRevisions('post', 'alpha')).toEqual([])
-    expect(await s.maxRevision('post', 'alpha')).toBe(1)
+    expect(await s.maxRevision('post', 'alpha')).toBe(0)
     expect(await s.listAudit()).toEqual([])
     expect(await s.getMedia('m')).toBeNull()
     expect(await s.listMedia({})).toEqual({ items: [], total: 0 })

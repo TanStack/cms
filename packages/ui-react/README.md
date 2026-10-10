@@ -93,6 +93,25 @@ loaded by the CMS root route. Theme it with design tokens via `defineCms({ theme
 Admin paths move under `adminBasePath` when set. Collections set list defaults
 with `admin: { columns: ['author', 'category'], defaultSort: { field: 'title' } }`.
 
+## `@tanstack/cms-ui-react/site`
+
+Building blocks for public site routes:
+
+- **Layout shells**: `SiteShell` (site header, page navigation, auth header control, footer) and `DocsLayout` (sidebar tree + article layout for `docs` sites).
+- **Block rendering**: `BlocksView` and `BlockView`.
+- **On-page visual & AI editors**: `InteractiveDocument` (dispatches by collection schema), `InteractivePageContent`, and `InteractivePostContent` (plus `unstable_*` aliases).
+
+```tsx
+import {
+  BlocksView,
+  DocsLayout,
+  InteractiveDocument,
+  InteractivePageContent,
+  InteractivePostContent,
+  SiteShell,
+} from '@tanstack/cms-ui-react/site'
+```
+
 ## License
 
 MIT

@@ -132,6 +132,14 @@ function safeSitePath(collection: Collection, doc: Doc, id: string) {
   }
 }
 
+export function toDatetimeLocalValue(iso: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 16)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 function Editor() {
   const auth = useCmsAuth()
   const { ai } = auth
@@ -148,6 +156,7 @@ function Editor() {
     store,
     revisions,
     translations,
+    references,
     hasDraft,
     livePublished,
     hasCollection,
@@ -313,7 +322,11 @@ function Editor() {
       const res = await restoreDocRevision({
         data: { collection: collectionName, id, revisionId },
       })
-      setDoc(res.doc as Doc)
+      const restored = res.doc as Doc
+      setDoc(restored)
+      setBaseRevision(
+        typeof restored._revision === 'number' ? restored._revision : undefined,
+      )
       setSaved(true)
       await router.invalidate()
     } catch (e) {
@@ -389,7 +402,11 @@ function Editor() {
                     className="flex items-center gap-1.5 rounded-md bg-red-50 px-2.5 py-1 ring-1 ring-red-200"
                   >
                     <span className="text-xs font-medium text-red-800">
-                      {adminT('editor.deleteConfirm')}
+                      {references.length > 0
+                        ? adminT('editor.deleteConfirmReferenced', {
+                            count: references.length,
+                          })
+                        : adminT('editor.deleteConfirm')}
                     </span>
                     <button
                       type="button"
@@ -572,7 +589,7 @@ function Editor() {
               <div className="flex gap-1.5">
                 <input
                   type="datetime-local"
-                  value={publishAt ? publishAt.slice(0, 16) : ''}
+                  value={toDatetimeLocalValue(publishAt)}
                   onChange={(e) => {
                     const val = e.target.value
                     set('publishAt', val ? new Date(val).toISOString() : '')
@@ -597,7 +614,7 @@ function Editor() {
               <div className="flex gap-1.5">
                 <input
                   type="datetime-local"
-                  value={unpublishAt ? unpublishAt.slice(0, 16) : ''}
+                  value={toDatetimeLocalValue(unpublishAt)}
                   onChange={(e) => {
                     const val = e.target.value
                     set('unpublishAt', val ? new Date(val).toISOString() : '')
@@ -657,6 +674,33 @@ function Editor() {
               </div>
             )}
           </div>
+
+          {references.length > 0 && (
+            <div className="rounded-lg border border-neutral-200 bg-white p-4">
+              <h3 className="mb-2 text-sm font-semibold">
+                {adminT('editor.referencedBy', { count: references.length })}
+              </h3>
+              <ul className="max-h-48 divide-y divide-neutral-100 overflow-y-auto text-xs">
+                {references.map((ref) => (
+                  <li
+                    key={`${ref.collection}/${ref.id}/${ref.field}`}
+                    className="flex items-center justify-between py-1.5 first:pt-0 last:pb-0"
+                  >
+                    <Link
+                      to={adminPath('/edit/$collection/$id')}
+                      params={{ collection: ref.collection, id: ref.id }}
+                      className="text-indigo-600 hover:underline"
+                    >
+                      {ref.title || ref.id}
+                    </Link>
+                    <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-500">
+                      {ref.collection}.{ref.field}
+                    </code>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {revisions.length > 0 && (
             <div className="rounded-lg border border-neutral-200 bg-white p-4">

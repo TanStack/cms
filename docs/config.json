@@ -61,6 +61,11 @@
           "addedAt": "2026-10-04"
         },
         {
+          "label": "Blog Voting",
+          "to": "framework/react/examples/blog-voting",
+          "addedAt": "2026-10-08"
+        },
+        {
           "label": "Payload CMS Migration",
           "to": "framework/react/examples/payload-after",
           "addedAt": "2026-10-05"

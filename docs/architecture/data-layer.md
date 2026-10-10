@@ -9,6 +9,7 @@ keywords:
   - live queries
   - createCmsCollectionOptions
   - "@tanstack/cms-client/db"
+  - markdownStorage
   - "@tanstack/cms-api/markdown"
   - loadMarkdownDir
   - query collection
@@ -30,7 +31,7 @@ The repo has an example for each kind of source. All three read data with `useLi
 
 | Example | Port | Source | Collections |
 | --- | --- | --- | --- |
-| [`data-markdown`](https://github.com/TanStack/cms/tree/main/examples/data-markdown) | 3020 | `.md` files with frontmatter | One read-only query collection loaded by a server function. No database. |
+| [`data-markdown`](https://github.com/TanStack/cms/tree/main/examples/data-markdown) | 3020 | `.md` files with frontmatter (`markdownStorage()`) | One read-only CMS collection backed by `.md` files on disk, loaded into a TanStack DB query collection. No SQLite database. |
 | [`data-sqlite`](https://github.com/TanStack/cms/tree/main/examples/data-sqlite) | 3021 | The CMS store (SQLite) | One CMS collection, readable and writable from the page and from `/content`. |
 | [`data-ecommerce`](https://github.com/TanStack/cms/tree/main/examples/data-ecommerce) | 3022 | The CMS plus three services | Product attributes, prices, and stock from mocked services, joined with localized copy from the CMS. |
 
@@ -65,10 +66,13 @@ export interface ProductRow {
 
 export const productsCollection = createCollection(
   createCmsCollectionOptions<ProductRow>(cms, queryClient, 'product', {
-    refetchInterval: 4000, // pick up edits made in the admin
+    live: true, // subscribe to /api/cms/v1/events SSE stream to invalidate on server writes
+    refetchInterval: 4000, // optional fallback polling
   }),
 )
 ```
+
+Passing `live: true` opens a browser `EventSource` against `/api/cms/v1/events?collection=product` (via `subscribeCmsCollectionEvents(cms, queryClient, collection)`) and invalidates the query whenever a document in that collection is published, unpublished, changed, or deleted. Collections backed by a read-only storage adapter such as `markdownStorage()` (or configured with `readOnly: true`) automatically omit `onInsert`, `onUpdate`, and `onDelete` handlers unless overridden.
 
 Components query it live and mutate it directly:
 
@@ -126,18 +130,54 @@ tanstackStart({
 
 ## Markdown Files as a Collection
 
-`loadMarkdownDir()` from [`@tanstack/cms-api/markdown`](../api/cms-api#tanstackcms-apimarkdown) reads a directory of `.md` files into documents. Wrap it in a Start server function and load it with a TanStack DB query collection:
+`markdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocuments()` inside a Start server function (`examples/data-markdown`):
+
+```ts
+// src/cms.config.ts
+import { join } from 'node:path'
+import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { markdownStorage } from '@tanstack/cms-core/storage'
+
+export const cms = defineCms({
+  collections: {
+    post: defineCollection({
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      storage: markdownStorage({
+        dir: () => join(process.cwd(), 'content', 'posts'),
+      }),
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'date', label: 'Date', type: 'date' },
+        { name: 'author', label: 'Author', type: 'text' },
+        { name: 'tags', label: 'Tags', type: 'multiselect' },
+        { name: 'summary', label: 'Summary', type: 'textarea' },
+        { name: 'body', label: 'Body', type: 'markdown' },
+        { name: 'published', label: 'Published', type: 'boolean' },
+      ],
+    }),
+  },
+  blockTypes: [],
+})
+```
 
 ```ts
 // src/docs.functions.ts
-import { join } from 'node:path'
 import { createServerFn } from '@tanstack/react-start'
-import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
+import { queryDocuments } from '@tanstack/cms-core/server'
+import './cms.config'
 
-export const listMarkdownDocs = createServerFn({ method: 'GET' }).handler(() =>
-  Object.values(loadMarkdownDir(join(process.cwd(), 'content', 'posts'))),
-)
+export const listMarkdownDocs = createServerFn({ method: 'GET' }).handler(async () => {
+  const { items } = await queryDocuments({
+    collection: 'post',
+    sort: { field: 'date', dir: 'desc' },
+  })
+  return items.map(({ id, doc }) => ({ id, ...doc }))
+})
 ```
+
+> If you don't need a CMS collection definition and just want to read `.md` files into plain objects, [`loadMarkdownDir()`](../api/cms-api#tanstackcms-apimarkdown) from `@tanstack/cms-api/markdown` reads a directory directly.
 
 ```ts
 // src/collections.ts

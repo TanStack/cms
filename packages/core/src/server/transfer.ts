@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getCmsConfig } from '../config'
+import { isCollectionReadOnly } from '../schema'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
 import { getStorage, resolveStorageAdapter } from './storage'
@@ -250,6 +251,10 @@ export async function importContent(
 
   await storage.transaction(async (tx) => {
     for (const entry of data.documents) {
+      if (isCollectionReadOnly(configured[entry.collection])) {
+        result.skipped++
+        continue
+      }
       const existing = await tx.getDocument(entry.collection, entry.id)
       if (existing && mode === 'skip-existing') {
         result.skipped++
@@ -272,6 +277,7 @@ export async function importContent(
       )
       const imported = [...new Set(data.documents.map((d) => d.collection))]
       for (const collection of imported) {
+        if (isCollectionReadOnly(configured[collection])) continue
         for (let offset = 0; ; offset += PAGE) {
           const { items } = await tx.queryDocuments({
             collections: [collection],
@@ -308,16 +314,22 @@ export async function seedContent(
   options: { force?: boolean } = {},
 ): Promise<{ seeded: number; skipped: boolean }> {
   const storage = await getStorage()
+  const configured = getCmsConfig().collections
+  const writableNames = Object.keys(configured).filter(
+    (name) => !isCollectionReadOnly(configured[name]),
+  )
   const seed = getCmsConfig().seed?.documents ?? {}
   if (!options.force && (await storage.getMeta('seeded')) === '1') {
+    if (writableNames.length === 0) return { seeded: 0, skipped: true }
     const anyDoc = await storage.queryDocuments({
-      collections: Object.keys(getCmsConfig().collections),
+      collections: writableNames,
       limit: 1,
     })
     if (anyDoc.total > 0) return { seeded: 0, skipped: true }
   }
   const documents: Array<CmsExportDocument> = []
   for (const [collection, docs] of Object.entries(seed)) {
+    if (isCollectionReadOnly(configured[collection])) continue
     for (const [id, doc] of Object.entries(docs)) {
       documents.push({ collection, id, doc })
     }
@@ -390,9 +402,11 @@ export async function migrateStorage(): Promise<
   const adapter = resolveStorageAdapter()
   const applied = adapter.migrate ? await adapter.migrate() : []
   if (!adapter.migrate) await adapter.init()
-  const indexed = Object.values(getCmsConfig().collections).flatMap((c) =>
-    c.fields.filter((f) => f.index || f.unique).map((f) => f.name),
-  )
+  const indexed = Object.values(getCmsConfig().collections)
+    .filter((c) => !c.storage && !isCollectionReadOnly(c))
+    .flatMap((c) =>
+      c.fields.filter((f) => f.index || f.unique).map((f) => f.name),
+    )
   await adapter.ensureIndexes?.(indexed)
   const status = await adapter.schemaStatus?.()
   return { storage: adapter.name, ...status, applied }

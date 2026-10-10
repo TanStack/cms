@@ -123,7 +123,8 @@ export async function importCommand(
     )
   }
   const file = path.resolve(options.cwd, options.file)
-  const data = core.parseCmsExport(JSON.parse(readFileSync(file, 'utf8')))
+  const raw: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  const data = core.parseCmsExport(raw)
   const r = await core.importContent(data, { mode: options.mode })
   io.log(
     `Imported: ${r.created} created, ${r.updated} updated, ${r.skipped} skipped, ` +

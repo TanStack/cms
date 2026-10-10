@@ -78,6 +78,10 @@ for (const { dir, pkg } of packages) {
 
 const thirdParty = [
   '@libsql/client',
+  '@tanstack/ai',
+  '@tanstack/db',
+  '@tanstack/query-core',
+  '@tanstack/query-db-collection',
   '@tanstack/react-router',
   '@tanstack/react-start',
   '@types/node',
@@ -168,14 +172,17 @@ writeFileSync(
   `import './cms.config'
 import { adminPath, defineCollection } from '@tanstack/cms-core'
 import { commitDocument } from '@tanstack/cms-core/server'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { d1Storage, markdownStorage, sqliteStorage } from '@tanstack/cms-core/storage'
 import { localMedia } from '@tanstack/cms-core/media'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
 import { listDocumentSummaries } from '@tanstack/cms-api/start'
 import { createCmsClient } from '@tanstack/cms-client'
+import { subscribeCmsCollectionEvents } from '@tanstack/cms-client/db'
 import { libsqlStorage } from '@tanstack/cms-store-libsql'
 import { s3Media } from '@tanstack/cms-media-s3'
 import { AdminShell, adminT } from '@tanstack/cms-ui-react'
+import { BlocksView, InteractiveDocument, SiteShell } from '@tanstack/cms-ui-react/site'
 import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 import { main } from '@tanstack/cms-cli'
@@ -193,13 +200,20 @@ export const used = [
   defineCollection,
   commitDocument,
   sqliteStorage,
+  d1Storage,
+  markdownStorage,
   localMedia,
   createCmsApiHandler,
+  loadMarkdownDir,
   listDocumentSummaries,
+  subscribeCmsCollectionEvents,
   libsqlStorage,
   s3Media,
   AdminShell,
   adminT,
+  SiteShell,
+  BlocksView,
+  InteractiveDocument,
   cmsVirtualRoutes,
   tanstackCms,
   main,
@@ -220,13 +234,22 @@ import {
   commitDocument,
   readDocument,
 } from '@tanstack/cms-core/server'
+import { d1Storage, markdownStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
 import { createCmsClient } from '@tanstack/cms-client'
+import { subscribeCmsCollectionEvents } from '@tanstack/cms-client/db'
 import { libsqlStorage } from '@tanstack/cms-store-libsql'
 import { s3Media } from '@tanstack/cms-media-s3'
-import '@tanstack/cms-core/storage'
+import { SiteShell } from '@tanstack/cms-ui-react/site'
 import '@tanstack/cms-core/media'
 import '@tanstack/cms-cli'
+
+assert.equal(typeof d1Storage, 'function')
+assert.equal(typeof markdownStorage, 'function')
+assert.equal(typeof loadMarkdownDir, 'function')
+assert.equal(typeof subscribeCmsCollectionEvents, 'function')
+assert.equal(typeof SiteShell, 'function')
 
 const dataDir = mkdtempSync(join(tmpdir(), 'cms-consumer-data-'))
 defineCms({

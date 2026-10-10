@@ -35,8 +35,9 @@ TanStack Start app, and your UI reads its content through TanStack DB.
   collection. Components query it with `useLiveQuery`, join it with data from
   other services, and mutate it optimistically. Every write still runs through
   the CMS operations, so validation, revisions, access rules, and the review
-  queue apply. Markdown files can feed the same queries through
-  `loadMarkdownDir()` from `@tanstack/cms-api/markdown`.
+  queue apply. Markdown files can be mounted as a read-only collection via
+  `markdownStorage()` from `@tanstack/cms-core/storage` (or loaded directly via
+  `loadMarkdownDir()` from `@tanstack/cms-api/markdown`).
 
 ```ts
 // A CMS collection as a TanStack DB collection
@@ -72,7 +73,9 @@ for your app's own routes and components. See
   `author`, `editor`, and `admin` roles plus custom roles, per-collection and
   per-field access, scoped API keys, CSRF checks, rate limits, upload limits,
   and SVG sanitization. Bring any identity provider through `auth.getUser`.
-- **Pluggable storage and media.** node:sqlite out of the box, libSQL/Turso via
+- **Pluggable storage and media.** `node:sqlite` (`sqliteStorage()`), Cloudflare D1
+  (`d1Storage()`), and read-only Markdown files (`markdownStorage()`) out of the
+  box (including per-collection storage), plus libSQL/Turso via
   `@tanstack/cms-store-libsql`; local disk or S3/R2 via
   `@tanstack/cms-media-s3`. Image resizing and WebP/AVIF with `sharp`.
 - **A versioned API.** `/api/cms/v1` with an OpenAPI document, structured error

@@ -24,7 +24,7 @@ EmDash and TanStack CMS are close neighbours: both are TypeScript, SQL-backed, a
 | Layer | EmDash | TanStack CMS |
 |---|---|---|
 | **Framework** | Astro integration with page templates in your repo | TanStack Start; routes come from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()` and can be replaced or dropped |
-| **Runtime & storage** | Cloudflare Workers with D1, or SQLite/libSQL/Postgres | Node with `sqliteStorage()` by default or `libsqlStorage()` for Turso; local or S3-compatible media (including R2) |
+| **Runtime & storage** | Cloudflare Workers with D1, or SQLite/libSQL/Postgres | Node with `sqliteStorage()` by default, `d1Storage()` for Cloudflare D1, or `libsqlStorage()` for Turso; local or S3-compatible media (including R2) |
 | **Schema** | Collections described as JSON (`seed.json`, admin-editable) | TypeScript schema-as-code in `defineCms({ collections, blockTypes })` |
 | **Rich text** | Portable Text JSON | GitHub-Flavored Markdown plus typed blocks |
 | **Taxonomies & bylines** | First-class `taxonomies` and `bylines` | `multiselect` fields (or a collection + `relation`) and an `author` collection with a `relation` |
@@ -44,7 +44,7 @@ EmDash and TanStack CMS are close neighbours: both are TypeScript, SQL-backed, a
 
 - **Hierarchical taxonomies flatten.** A `multiselect` holds term slugs without parents.
 - **Site chrome isn't data.** Menus, widget areas, and sections move into app code.
-- **Different deployment target.** EmDash targets Cloudflare Workers + D1; TanStack CMS targets Node with SQLite or Turso, and D1 needs a custom `StorageAdapter`.
+- **Different framework target.** EmDash is an Astro integration on Cloudflare Workers + D1; TanStack CMS runs on TanStack Start (with `sqliteStorage()` on Node, `libsqlStorage()` on Turso, or `d1Storage()` from `@tanstack/cms-core/storage` for Cloudflare D1).
 
 ## The 1.0 Mapping
 
@@ -194,7 +194,7 @@ The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: see
 - **Media bytes**: images stay remote URLs until uploaded to the media library.
 - **Per-entry SEO**: not in the seed export; add `seoField()` and fill it in.
 - **Users and roles**: configure `auth.getUser` and roles.
-- **Cloudflare D1/Workers**: no built-in D1 adapter.
+- **Cloudflare D1/Workers**: `d1Storage()` from `@tanstack/cms-core/storage` and `s3Media()` from `@tanstack/cms-media-s3` (for R2) are built in; wire the Worker's `env.DB` binding into `defineCms({ storage: d1Storage({ binding: () => env.DB }) })`.
 
 ## Next Steps
 

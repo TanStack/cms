@@ -120,14 +120,18 @@ export function webMcpBadge(
       return
     }
     if (!activeHandle) {
-      void startWebMcpServer({ endpoint: options.endpoint }).then((handle) => {
-        if (cancelled || !store.can('agent.use')) {
-          void handle.close()
-          return
-        }
-        activeHandle = handle
-        renderBadge(handle.toolCount)
-      })
+      void startWebMcpServer({ endpoint: options.endpoint })
+        .then((handle) => {
+          if (cancelled || !store.can('agent.use')) {
+            void handle.close()
+            return
+          }
+          activeHandle = handle
+          renderBadge(handle.toolCount)
+        })
+        .catch(() => {
+          renderBadge(0)
+        })
     }
   })
 

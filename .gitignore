@@ -14,6 +14,7 @@ dist-ts
 .nitro
 .tanstack
 .data
+.generated
 
 # Secrets — never commit real API keys
 .env

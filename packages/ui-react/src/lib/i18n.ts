@@ -115,6 +115,9 @@ export const defaultAdminMessages = {
   'editor.restoreFailed': 'Restore failed.',
   'editor.revisions': 'Revisions ({count})',
   'editor.restore': 'Restore',
+  'editor.referencedBy': 'Referenced by ({count})',
+  'editor.deleteConfirmReferenced':
+    'Delete document? Referenced by {count} document(s).',
 
   'field.invalidJson': 'Invalid JSON: {error}',
   'field.select': '— Select —',

@@ -171,14 +171,22 @@ export function parseFrontmatter(text: string): {
   return { data, body: match[2] ?? '' }
 }
 
+function parseMarkdownDoc(text: string, bodyField = 'body'): Doc {
+  const { data, body } = parseFrontmatter(text)
+  return {
+    [bodyField]: body.trim(),
+    ...(data as Doc),
+  }
+}
+
 /** Parse one markdown file into a document. */
 export function parseMarkdownFile(
   id: string,
   text: string,
   bodyField = 'body',
 ): MarkdownDoc {
-  const { data, body } = parseFrontmatter(text)
-  return { id, body: body.trim(), [bodyField]: body.trim(), ...data }
+  const doc = parseMarkdownDoc(text, bodyField)
+  return { id, body: String(doc[bodyField] ?? ''), ...doc }
 }
 
 function indexForMarkdownDoc(
@@ -223,6 +231,7 @@ function extractSortValue(
     case 'title':
       return r.title
     case 'updatedAt':
+    case '_updatedAt':
       return r.updatedAt
     case 'publishAt':
       return r.publishAt
@@ -419,11 +428,7 @@ export function markdownStorage(
           continue
         }
         const text = fs.readFileSync(full, 'utf8')
-        const { data, body } = parseFrontmatter(text)
-        const doc: Doc = {
-          [bodyField]: body.trim(),
-          ...(data as Doc),
-        }
+        const doc: Doc = parseMarkdownDoc(text, bodyField)
         if (doc.published === undefined) {
           doc.published = defaultPublished
         }
@@ -526,7 +531,7 @@ export function markdownStorage(
       return []
     },
     async maxRevision() {
-      return 1
+      return 0
     },
     async insertRevision() {
       return readOnlyError()

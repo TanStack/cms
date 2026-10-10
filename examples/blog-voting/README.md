@@ -63,14 +63,13 @@ Things TanStack CMS 1.0 doesn't provide, found by following the skill:
 4. **No app-defined rate-limit buckets.** `rateLimit()` from
    `@tanstack/cms-core/server` has fixed buckets (`ai`, `upload`, `mcp`,
    `auth`); throttling `castVote` per voter is app or proxy work.
-5. **No app-defined MCP tools.** The built-in MCP server exposes the CMS's
-   own operations; agents can't cast votes without a separate endpoint.
-6. **Concurrent tallies race.** Two votes on one post can each recount before
+5. **Concurrent tallies race.** Two votes on one post can each recount before
    the other's write; `commitDocument`'s `expectedRevision` option can turn
    that into a retryable conflict (not used here).
-7. **Child-route paths are relative to `src/routes`.**
+6. **Child-route paths are relative to `src/routes`.**
    `route('/top', './top.tsx')` — not `./routes/top.tsx`. A docs papercut.
 
 Resolved since the first version of this example: field-level `unique`
-constraints, a core rate limiter (for its own buckets), and route overrides
-(`cmsVirtualRoutes({ routes })`).
+constraints, a core rate limiter (for its own buckets), route overrides
+(`cmsVirtualRoutes({ routes })`), and app-defined operations / MCP tools via
+`defineOp({ agent })` in `defineCms({ ops })`.

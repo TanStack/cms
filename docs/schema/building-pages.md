@@ -250,19 +250,21 @@ const structured = cmsJsonLd(doc, { type: 'NewsArticle', url: 'https://example.c
 
 ## Layout components
 
-`@tanstack/cms-ui-react` exports the shells the built-in routes use, so custom routes look the same:
+`@tanstack/cms-ui-react/site` exports the shells the built-in routes use, so custom routes look the same:
 
 - **`SiteShell`** — header with the site name, tagline, page nav, the auth header control, and an "Admin" link for sessions with `content.read`; theme-aware `<main>` and footer. Props: `nav?: Array<{ id, label }>` (links to `/p/$id`), `children`.
 - **`DocsLayout`** — the docs variant's three columns: a sidebar grouped by the first slug segment and ordered by `sidebarOrder`, the content, and an "On this page" outline. Props: `pages: Array<DocPage>` (`{ id, title, slug, sidebarLabel, sidebarOrder, published }`), `currentId?`, `children`.
 
 ## On-page editing in custom routes
 
-The built-in `/p/$id` and `/post/$id` routes let editors Ctrl/Option-click any field to edit it in place, with AI assistance. The same components are exported as experimental APIs:
+The built-in `/p/$id` and `/post/$id` routes let editors Ctrl/Option-click any field to edit it in place, with AI assistance. The same components are exported from `@tanstack/cms-ui-react/site` (with `unstable_*` aliases for backwards compatibility):
 
 ```tsx
 import {
+  InteractiveDocument,
+  InteractivePageContent,
+  InteractivePostContent,
   SiteShell,
-  unstable_InteractivePageContent as InteractivePageContent,
 } from '@tanstack/cms-ui-react/site'
 
 function SolutionPage() {
@@ -275,7 +277,11 @@ function SolutionPage() {
 }
 ```
 
-`unstable_InteractivePageContent` takes `{ id, doc, collection? }` (default `'page'`) and edits the document's `blocks` field; `unstable_InteractivePostContent` takes `{ id, doc }`. Editing requires `content.write`; changes from users without publish rights go to the review queue. The `unstable_` prefix means the props may change in a minor release. See [On-Page Visual & AI Editor](../agents/on-page-editor).
+- **`InteractiveDocument({ id, doc, collection })`** (or `unstable_InteractiveDocument`) automatically dispatches to `InteractivePageContent` when the collection defines a `blocks` field (`collection.blocksField` or its first `blocks` field) or to `InteractivePostContent` otherwise, and disables inline editing for read-only collections.
+- **`InteractivePageContent({ id, doc, collection? })`** (or `unstable_InteractivePageContent`) defaults `collection` to `'page'` and edits the collection's `blocksField` (default `'blocks'`).
+- **`InteractivePostContent({ id, doc, collection? })`** (or `unstable_InteractivePostContent`) defaults `collection` to `'post'` and edits the collection's configured `titleField`, `bylineField`, `summaryField`, `imageField`, and `bodyField`.
+
+Editing requires `content.write`; changes from users without publish rights go to the review queue. See [On-Page Visual & AI Editor](../agents/on-page-editor).
 
 ## Next steps
 

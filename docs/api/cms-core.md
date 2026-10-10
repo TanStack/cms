@@ -600,7 +600,7 @@ function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<Norm
 | `FieldValidator` | `StandardSchemaV1Like \| FieldValidatorFn`. |
 | `FieldValidatorFn` | `(value, { doc, id, collection }) => string \| true \| null \| undefined \| void` (or a Promise of it). A non-empty string is an error. |
 | `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |
-| `Collection` | A collection definition. See [Collection options](../schema/collections-and-fields#collection-options). |
+| `Collection` | A collection definition (`name`, `label`, `titleField`, `fields`, `path?`, `isSingleton?`, `readOnly?`, `storage?`, `migrations?`, `access?`, `hooks?`, `admin?`, and field-role overrides). See [Collection options](../schema/collections-and-fields#collection-options). |
 | `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
 | `CollectionHooks` | `beforeValidate`, `beforeChange`, `afterChange`, `afterRead`, `beforeDelete`, `afterDelete`. See [Hooks](../schema/collections-and-fields#hooks). |
 | `BlockType` | `{ type, label, fields, component? }`. |
@@ -879,7 +879,7 @@ try {
 
 ## `@tanstack/cms-core/storage`
 
-The storage contract plus the built-in SQLite adapter. Safe to import in `cms.config.ts`: Node built-ins load lazily on first use, on the server only.
+The storage contract plus the built-in SQLite, Cloudflare D1, and read-only Markdown adapters. Safe to import in `cms.config.ts`: Node built-ins load lazily on first use, on the server only.
 
 ### `sqliteStorage(options?)`
 
@@ -904,9 +904,83 @@ export const cms = defineCms({
 })
 ```
 
+### Cloudflare D1: `d1Storage` & `d1Driver`
+
+```ts
+function d1Storage(options: D1StorageOptions | D1DatabaseLike): StorageAdapter
+function d1Driver(options: D1StorageOptions | D1DatabaseLike): SqlDriver
+
+type D1BindingSource =
+  | D1DatabaseLike
+  | (() => D1DatabaseLike | Promise<D1DatabaseLike>)
+
+interface D1StorageOptions {
+  binding: D1BindingSource
+}
+
+interface D1DatabaseLike {
+  prepare: (query: string) => D1PreparedStatementLike
+  exec: (query: string) => Promise<unknown>
+  batch?: (statements: Array<D1PreparedStatementLike>) => Promise<Array<unknown>>
+}
+```
+
+Wraps any Cloudflare Workers D1 binding (`env.DB`) in the standard `SqlDriver` / `createSqlStorage` contract without requiring `@cloudflare/workers-types` at compile time. Pass a lazy `{ binding: () => env.DB }` so `cms.config.ts` stays isomorphic.
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { d1Storage } from '@tanstack/cms-core/storage'
+import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
+
+declare const getD1Binding: () => D1DatabaseLike
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: d1Storage({ binding: () => getD1Binding() }),
+})
+```
+
+### Read-only Markdown files: `markdownStorage`
+
+```ts
+function markdownStorage(options?: MarkdownStorageOptions): StorageAdapter
+
+interface MarkdownStorageOptions {
+  dir?: string | (() => string) // default `<cwd>/content`
+  collections?: Record<string, string | (() => string)> // explicit collection → directory map
+  bodyField?: string // default 'body'
+  recursive?: boolean // default false
+  defaultPublished?: boolean // default true
+}
+```
+
+A read-only `StorageAdapter` (`readOnly: true`) backed by `.md` files with YAML frontmatter on disk. Attach it to a single collection (`defineCollection({ storage: markdownStorage({ dir }) })`) to mix git-backed Markdown with database-backed collections, or pass it to `defineCms({ storage })`. Collections backed by `markdownStorage()` automatically behave as `readOnly: true` (create, update, stage, and delete are rejected with `FORBIDDEN`, and the admin hides editing controls). Also exports `parseFrontmatter`, `parseMarkdownFile`, `evaluateStorageQuery`, and `MarkdownDoc`.
+
+```ts validate=type
+import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { markdownStorage } from '@tanstack/cms-core/storage'
+
+export const cms = defineCms({
+  collections: {
+    post: defineCollection({
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      storage: markdownStorage({ dir: 'content/posts' }),
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        { name: 'body', label: 'Body', type: 'markdown' },
+      ],
+    }),
+  },
+  blockTypes: [],
+})
+```
+
 ### SQL adapter kit
 
-For SQLite-family backends: implement a `SqlDriver` and wrap it with `createSqlStorage()` to get a complete `StorageAdapter` (this is how `@tanstack/cms-store-libsql` works).
+For SQLite-family backends: implement a `SqlDriver` and wrap it with `createSqlStorage()` to get a complete `StorageAdapter` (this is how `d1Storage()` and `@tanstack/cms-store-libsql` work).
 
 ```ts
 function createSqlStorage(driver: SqlDriver): StorageAdapter
@@ -951,6 +1025,7 @@ Versioned schema migrations for the SQL adapters. `createSqlStorage` runs them o
 ```ts
 interface StorageAdapter extends StorageOps {
   readonly name: string
+  readonly readOnly?: boolean // true for read-only adapters such as markdownStorage()
   init: () => Promise<void> // create/upgrade the schema; idempotent
   transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic and serialized
   close: () => Promise<void>

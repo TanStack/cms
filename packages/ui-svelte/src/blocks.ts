@@ -73,6 +73,7 @@ export function blocksView(
   const render = () => {
     node.innerHTML = renderBlocksToHtml(current.blocks, {
       className: current.className,
+      interactive: Boolean(current.onSelectField),
     })
   }
 

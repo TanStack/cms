@@ -113,7 +113,7 @@ The framework-agnostic engine. No React, no TanStack Start.
 
 - `@tanstack/cms-core` (client-safe): `defineCms`, `defineCollection`, `defineBlock`, schema utilities, `seoField`, `redirectsCollection`, `cmsHead`, theme helpers, roles and permissions (`ROLE_PERMISSIONS`, `hasPermission`), structured errors (`CmsError`, `CMS_ERROR_CODES`), and the `opSchemas` agent tool registry.
 - `@tanstack/cms-core/server` (server-only): the content store and query engine, the review queue and workflow, auth guards (`resolveSession`, `requirePermission`, `assertCollectionAccess`), API keys, media, SEO, webhooks, and import/export.
-- `@tanstack/cms-core/storage`: `sqliteStorage()` (the `node:sqlite` default) and the SQL adapter kit for custom stores.
+- `@tanstack/cms-core/storage`: `sqliteStorage()` (the `node:sqlite` default), `d1Storage()`, `markdownStorage()`, and the SQL adapter kit for custom stores.
 - `@tanstack/cms-core/media`: `localMedia()` (the default) and the `MediaAdapter` types.
 
 ### `@tanstack/cms-api`
@@ -122,14 +122,15 @@ The operations registry (`ops`, `invokeOp`), the MCP server (`cmsMcp`), and AI c
 
 ### `@tanstack/cms-ui-react`
 
-The React admin and public UI: `SiteShell`, `AdminShell`, `BlocksView`, `MarkdownEditor`, `MediaImg`, auth bindings (`CmsAuthProvider`, `useCmsAuth`, `useCan`, `createMockAuth`), and the experimental `unstable_InteractivePageContent`, `unstable_InteractivePostContent`, and `unstable_WebMcpBadge`. Mount its routes with `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`, and add the `tanstackCms()` Vite plugin from `@tanstack/cms-ui-react/vite`.
+The React admin and public UI: `AdminShell`, `MarkdownEditor`, `MediaImg`, auth bindings (`CmsAuthProvider`, `useCmsAuth`, `useCan`, `createMockAuth`), and `unstable_WebMcpBadge` from `@tanstack/cms-ui-react`; public site shells (`SiteShell`, `DocsLayout`), block renderers (`BlocksView`, `BlockView`), and the on-page editors (`InteractiveDocument`, `InteractivePageContent`, `InteractivePostContent`, plus their `unstable_*` aliases) from `@tanstack/cms-ui-react/site`. Mount its routes with `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`, and add the `tanstackCms()` Vite plugin from `@tanstack/cms-ui-react/vite`.
 
 ### Optional packages
 
-- `@tanstack/cms-client` - `createCmsClient({ baseUrl })`, a typed client for the HTTP API.
+- `@tanstack/cms-client` - `createCmsClient({ baseUrl })`, a typed client for the HTTP API, plus TanStack DB bindings (`@tanstack/cms-client/db`).
 - `@tanstack/cms-store-libsql` - `libsqlStorage({ url, authToken })` for Turso, libSQL servers, embedded replicas, or `file:` databases.
 - `@tanstack/cms-media-s3` - `s3Media({ bucket, ... })` for S3, Cloudflare R2, MinIO, or Backblaze B2.
 - `@tanstack/cms-cli` - the `tanstack-cms` command (`init`, `migrate`, `seed`, `export`, `import`, `backup`).
+- `@tanstack/cms-ui-svelte` (experimental) - Svelte 5 bindings, block renderers, and layout shells (0.x, outside the 1.0 semver guarantee).
 
 ## Built on TanStack AI
 

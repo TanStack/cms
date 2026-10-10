@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { main, patchRouter, patchViteConfig } from '../src/index'
+import { init, main, patchRouter, patchViteConfig } from '../src/index'
 import type { Io } from '../src/index'
 
 const APP = fileURLToPath(new URL('./fixtures/app', import.meta.url))
@@ -204,5 +204,33 @@ describe('tanstack-cms init', () => {
     expect(patchRouter("import './cms.config'\n", './cms.config')).toBe(
       "import './cms.config'\n",
     )
+  })
+
+  it('rejects malformed export bundles on import', async () => {
+    const outDir = tmp()
+    const badFile = path.join(outDir, 'bad.json')
+    writeFileSync(badFile, JSON.stringify({ version: 1, collections: null }))
+    const bad = await run(['import', badFile])
+    expect(bad.code).toBe(1)
+    expect(bad.err).toContain('Not a TanStack CMS export')
+  })
+
+  it('includes -w in pnpm install instructions when in a workspace root', () => {
+    const dir = tmp()
+    writeFileSync(
+      path.join(dir, 'pnpm-workspace.yaml'),
+      'packages:\n  - packages/*\n',
+    )
+    const io = capture()
+    init({ dir }, io)
+    expect(io.out.join('\n')).toContain('pnpm add -w @tanstack/cms-core')
+  })
+
+  it('prints npm install when the project has a package-lock.json', () => {
+    const dir = tmp()
+    writeFileSync(path.join(dir, 'package-lock.json'), '{}')
+    const io = capture()
+    init({ dir }, io)
+    expect(io.out.join('\n')).toContain('npm install @tanstack/cms-core')
   })
 })

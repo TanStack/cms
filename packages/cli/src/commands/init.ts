@@ -104,6 +104,22 @@ export function patchRouter(source: string, importPath: string): string {
   return `${source.slice(0, end)}\n${line.trimEnd()}${source.slice(end)}`
 }
 
+const CMS_INSTALL_PACKAGES =
+  '@tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react'
+
+/** Install command for the lockfile (or package manager) in `dir`. */
+export function installCommand(dir: string): string {
+  const has = (name: string) => existsSync(path.join(dir, name))
+  if (has('pnpm-lock.yaml') || has('pnpm-workspace.yaml')) {
+    const workspace = has('pnpm-workspace.yaml') ? '-w ' : ''
+    return `pnpm add ${workspace}${CMS_INSTALL_PACKAGES}`
+  }
+  if (has('yarn.lock')) return `yarn add ${CMS_INSTALL_PACKAGES}`
+  if (has('bun.lockb') || has('bun.lock'))
+    return `bun add ${CMS_INSTALL_PACKAGES}`
+  return `npm install ${CMS_INSTALL_PACKAGES}`
+}
+
 export function init(options: InitOptions, io: Io): InitResult {
   const dir = path.resolve(options.dir)
   const result: InitResult = { created: [], patched: [], manual: [] }
@@ -170,7 +186,7 @@ export function init(options: InitOptions, io: Io): InitResult {
   for (const f of result.patched) io.log(`✓ updated ${f}`)
   for (const m of result.manual) io.log(`\n! ${m}`)
   io.log(
-    '\nInstall the packages:\n\n  pnpm add @tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react\n\nThen run your dev server and open /content.',
+    `\nInstall the packages:\n\n  ${installCommand(dir)}\n\nThen run your dev server and open /content.`,
   )
   return result
 }

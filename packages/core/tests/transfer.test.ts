@@ -170,4 +170,65 @@ describe('seed, migrate, backup', () => {
     ) as { storage: string; mediaFiles: number }
     expect(manifest).toMatchObject({ storage: 'sqlite', mediaFiles: 1 })
   })
+
+  it('skips read-only collections in seedContent, importContent, and migrateStorage', async () => {
+    const docsDir = tmp()
+    const { markdownStorage } = await import('../src/storage')
+    setup({
+      collections: {
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text', index: true },
+          ],
+        },
+        docs: {
+          name: 'docs',
+          label: 'Docs',
+          titleField: 'title',
+          storage: markdownStorage({ dir: docsDir }),
+          fields: [
+            { name: 'title', label: 'Title', type: 'text', index: true },
+            { name: 'body', label: 'Body', type: 'markdown' },
+          ],
+        },
+      },
+      seed: {
+        documents: {
+          post: { p1: { title: 'Seeded Post', published: true } },
+          docs: { d1: { title: 'Read-only Doc', body: 'Ignored' } },
+        },
+      },
+    })
+
+    expect(await seedContent()).toEqual({ seeded: 0, skipped: true })
+    expect(await seedContent({ force: true })).toEqual({
+      seeded: 1,
+      skipped: false,
+    })
+    expect((await readDocument('post', 'p1'))?.title).toBe('Seeded Post')
+
+    const imported = await importContent(
+      parseCmsExport({
+        format: 'tanstack-cms-export',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        documents: [
+          { collection: 'post', id: 'p2', doc: { title: 'Imported Post' } },
+          { collection: 'docs', id: 'd2', doc: { title: 'Read-only Import' } },
+        ],
+      }),
+      { mode: 'replace' },
+    )
+    expect(imported).toMatchObject({
+      created: 1,
+      skipped: 1,
+      deleted: 1,
+    })
+
+    const migrated = await migrateStorage()
+    expect(migrated.storage).toBe('composite')
+  })
 })

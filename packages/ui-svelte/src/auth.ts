@@ -47,11 +47,23 @@ export interface ReadableStore<T> {
   subscribe: (run: (value: T) => void) => () => void
 }
 
-let activeStore: CmsAuthStore = createCmsAuthStore(DEFAULT_UNCONFIGURED_SESSION)
+const activeStore: CmsAuthStore = createCmsAuthStore(
+  DEFAULT_UNCONFIGURED_SESSION,
+)
+let syncedFrom: CmsAuthStore | undefined
+let stopSync: (() => void) | undefined
+
+function clearAuthSync(): void {
+  stopSync?.()
+  stopSync = undefined
+  syncedFrom = undefined
+}
 
 /**
- * Initialize or replace the active CMS auth store in the current Svelte tree.
+ * Initialize or update the active CMS auth store in the current Svelte tree.
  * Returns the store so components can subscribe via `$auth`.
+ * For SSR per-request isolation, create a scoped store via `createCmsAuthStore(session)`
+ * and pass it to `useCmsAuth(store)` / `useCan(what, col, store)` / `useCmsAi(store)`.
  */
 export function setCmsAuthContext(
   initial:
@@ -60,10 +72,19 @@ export function setCmsAuthContext(
     | CmsAuthStore = DEFAULT_UNCONFIGURED_SESSION,
 ): CmsAuthStore {
   if ('subscribe' in initial) {
-    activeStore = initial
+    if (initial === activeStore) {
+      clearAuthSync()
+      return activeStore
+    }
+    if (syncedFrom !== initial) {
+      clearAuthSync()
+      syncedFrom = initial
+      stopSync = initial.subscribe((s) => activeStore.setSession(s))
+    }
     return activeStore
   }
-  activeStore = createCmsAuthStore(initial)
+  clearAuthSync()
+  activeStore.setSession(initial)
   return activeStore
 }
 
@@ -235,6 +256,11 @@ export interface CreateMockAuthOptions {
   cookieName?: string
   /** Override the built-in persona list. */
   personas?: Array<MockPersona>
+  /**
+   * Mock auth lets anyone pick any persona, so it throws when
+   * `NODE_ENV === 'production'` unless this is set (e.g. a public demo).
+   */
+  allowInProduction?: boolean
 }
 
 export interface MockAuthController extends CmsAuthConfig {
@@ -253,6 +279,15 @@ export interface MockAuthController extends CmsAuthConfig {
 export function createMockAuth(
   options: CreateMockAuthOptions = {},
 ): MockAuthController {
+  if (
+    !options.allowInProduction &&
+    typeof process !== 'undefined' &&
+    process.env.NODE_ENV === 'production'
+  ) {
+    throw new Error(
+      '[tanstack-cms] createMockAuth() is disabled in production. Configure real auth, or pass { allowInProduction: true } for a demo.',
+    )
+  }
   const cookieName = options.cookieName ?? 'cms_mock_role'
   const personas = options.personas ?? DEFAULT_MOCK_PERSONAS
   const defaultRole: MockRoleKey = options.defaultRole ?? 'admin'
@@ -275,6 +310,13 @@ export function createMockAuth(
     defaultRole,
     resolvePersona,
     getUser: ({ request }) => {
+      if (
+        !options.allowInProduction &&
+        typeof process !== 'undefined' &&
+        process.env.NODE_ENV === 'production'
+      ) {
+        return UNAUTHENTICATED_SESSION
+      }
       const cookieHeader =
         request?.headers.get('cookie') ??
         (typeof document !== 'undefined' ? document.cookie : null)

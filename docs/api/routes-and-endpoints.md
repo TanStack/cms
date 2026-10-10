@@ -175,7 +175,7 @@ Each op lists `name`, `description`, `method`, `access`, `source` (`builtin`, `a
 
 ### `GET /api/cms/v1/health`
 
-No authentication. `200 { "ok": true, "schema": { "current": 7, "latest": 7 } }` when storage answers a read and its schema is current (`schema` is absent for adapters that don't report one); `503 { "ok": false }` otherwise, with the cause sent to `defineCms({ logger })`. Responses are `cache-control: no-store`. See [Health checks and logging](../deployment/production#health-checks-and-logging).
+No authentication. `200 { "ok": true, "schema": { "current": 4, "latest": 4 } }` when storage answers a read and its schema is current (`schema` is absent for adapters that don't report one); `503 { "ok": false }` otherwise, with the cause sent to `defineCms({ logger })`. Responses are `cache-control: no-store`. See [Health checks and logging](../deployment/production#health-checks-and-logging).
 
 ### `GET /api/cms/v1/openapi.json`
 
@@ -212,7 +212,7 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `getDocument` | GET | `content.read` | `{ collection, id }` | `{ doc, isPending, pendingId?, pendingSource?, livePublished }`, including any staged change. |
 | `resolveRedirect` | GET | public | `{ path }` | `{ to, status }` or `null` |
 | `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Published only, except for callers with `content.read`. |
-| `listPublishedDocuments` | GET | public | `{ collection, sort?: { field, dir? }, limit? (≤ 500, default 100), offset? }` | `{ items: [{ id, doc }], total }` |
+| `listPublishedDocuments` | GET | public | `{ collection, where?, sort?: { field, dir? }, limit? (≤ 500, default 100), offset?, cursor? }` | `{ items: [{ id, doc }], total, nextCursor? }` |
 | `getDocEditorMeta` | GET | `content.read` | `{ collection, id }` | `{ revisions, translations, references }` |
 | `restoreDocRevision` | POST | `content.publish` | `{ collection, id, revisionId }` | `{ ok, doc }` |
 | `saveDoc` | POST | `content.write` | `{ collection, id, doc, expectedRevision?, publish? }` | `{ ok, staged, draft?, pendingId?, doc }`. Staged for review without publish rights; a draft when the document is published and `publish` is not set. |

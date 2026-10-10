@@ -4,11 +4,16 @@
  *
  * Server-only.
  */
-import { isCollectionReadOnly } from '../../schema'
+import { CmsError } from '../../errors'
+import { canAccessCollection } from '../../lib/access'
+import { blockTypeMap, isCollectionReadOnly } from '../../schema'
+import { fieldPath } from '../../storage/where'
+import { assertQueryableFields, redactDoc } from '../access'
 import { getStorage } from '../storage'
 import { applyAfterRead, collections, requireCollection } from './internal'
 import { collectRelations, nestedRelationTargets } from './relations'
-import type { Collection, Doc, JsonValue } from '../../schema'
+import type { CmsSession } from '../../lib/auth'
+import type { Collection, Doc, Field, JsonValue } from '../../schema'
 import type {
   IndexedDocumentRecord,
   PendingSource,
@@ -78,16 +83,21 @@ export function listCollectionsMeta() {
   }))
 }
 
-function summarize(
+async function summarize(
+  collection: Collection,
   row: IndexedDocumentRecord,
   columns?: ReadonlyArray<string>,
-): DocSummary {
-  const translationOf = row.doc.translationOf
-  const revision = row.doc._revision
+): Promise<DocSummary> {
+  const doc = await applyAfterRead(collection.name, row.id, row.doc)
+  const rawTitle = doc[collection.titleField]
+  const title =
+    typeof rawTitle === 'string' && rawTitle ? rawTitle : row.title || row.id
+  const translationOf = doc.translationOf
+  const revision = doc._revision
   return {
     id: row.id,
     collection: row.collection,
-    title: row.title,
+    title,
     published: row.published,
     pending: false,
     ...(row.publishAt
@@ -99,7 +109,7 @@ function summarize(
       : {}),
     ...(typeof revision === 'number' ? { revision } : {}),
     updatedAt: row.updatedAt,
-    ...columnValues(row.doc, columns),
+    ...columnValues(doc, columns),
   }
 }
 
@@ -117,6 +127,8 @@ export interface DocumentSummaryQuery {
   offset?: number
   /** Field names whose values to include in each summary's `values`. */
   columns?: Array<string>
+  /** When set, sorting on fields `session` may not read is `FORBIDDEN`. */
+  session?: CmsSession
 }
 
 /**
@@ -127,6 +139,17 @@ export async function queryDocumentSummaries(
   q: DocumentSummaryQuery,
 ): Promise<{ items: Array<DocSummary>; total: number }> {
   const collection = requireCollection(q.collection)
+  const sortField = q.sort?.field
+  if (sortField) {
+    try {
+      fieldPath(sortField)
+    } catch {
+      throw new CmsError(`Invalid sort field: ${sortField}`, 'BAD_REQUEST')
+    }
+  }
+  if (q.session) {
+    assertQueryableFields([collection.name], undefined, sortField, q.session)
+  }
   const storage = await getStorage()
   const where: Array<WhereClause> = []
   if (q.ids) where.push({ field: 'id', op: 'in', value: q.ids })
@@ -149,7 +172,9 @@ export async function queryDocumentSummaries(
   const columns = q.columns?.filter((name) =>
     collection.fields.some((f) => f.name === name),
   )
-  let items = result.items.map((row) => summarize(row, columns))
+  let items = await Promise.all(
+    result.items.map((row) => summarize(collection, row, columns)),
+  )
   let total = result.total
   if ((q.offset ?? 0) === 0 && (q.status ?? 'all') !== 'published') {
     const pendingCreates = await pendingCreateSummaries(
@@ -178,25 +203,29 @@ async function pendingCreateSummaries(
 ): Promise<Array<DocSummary>> {
   const rows = await storage.listPendingCreates(collection.name, locale)
   const needle = search?.trim().toLowerCase()
-  return rows
-    .map((p): DocSummary => {
-      const after = p.after as Record<string, unknown>
-      return {
-        id: p.docId,
-        collection: collection.name,
-        title: String(after[collection.titleField] ?? p.docId),
-        published: Boolean(after.published),
-        pending: true,
-        ...(typeof after.locale === 'string' ? { locale: after.locale } : {}),
-        ...columnValues(after, columns),
-      }
+  const summaries: Array<DocSummary> = []
+  for (const p of rows) {
+    const after = (await applyAfterRead(
+      collection.name,
+      p.docId,
+      p.after,
+    )) as Record<string, unknown>
+    summaries.push({
+      id: p.docId,
+      collection: collection.name,
+      title: String(after[collection.titleField] ?? p.docId),
+      published: Boolean(after.published),
+      pending: true,
+      ...(typeof after.locale === 'string' ? { locale: after.locale } : {}),
+      ...columnValues(after, columns),
     })
-    .filter(
-      (s) =>
-        !needle ||
-        s.title.toLowerCase().includes(needle) ||
-        s.id.toLowerCase().includes(needle),
-    )
+  }
+  return summaries.filter(
+    (s) =>
+      !needle ||
+      s.title.toLowerCase().includes(needle) ||
+      s.id.toLowerCase().includes(needle),
+  )
 }
 
 /** All document summaries (optionally one collection / locale), including pending creates. */
@@ -279,35 +308,110 @@ export async function readDocumentWithPending(
   }
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
 /**
- * Resolve every `relation` field on a document into its target `Doc` (or
- * `Array<Doc>` for `many: true`), keyed by field name. One query per field.
+ * Resolve every `relation` field on a document (including inside `group`,
+ * `array`, and `blocks`) into its target `Doc` (or `Array<Doc>` for
+ * `many: true`), keyed by field name or dotted path.
  */
 export async function populateRelations(
   collectionName: string,
   doc: Doc,
-  options?: { publishedOnly?: boolean },
+  options?: { publishedOnly?: boolean; session?: CmsSession } | CmsSession,
 ): Promise<Record<string, Doc | Array<Doc> | null>> {
   const collection = collections()[collectionName]
   if (!collection) return {}
+  const opts: { publishedOnly?: boolean; session?: CmsSession } =
+    options && 'isAuthenticated' in options
+      ? { session: options }
+      : (options ?? {})
+  const session = opts.session
+  const sourceDoc = session ? redactDoc(collectionName, doc, session) : doc
   const storage = await getStorage()
   const resolved: Record<string, Doc | Array<Doc> | null> = {}
-  for (const field of collection.fields) {
-    if (field.type !== 'relation' || !field.collection) continue
-    const raw = doc[field.name]
+
+  const resolveField = async (
+    field: Field,
+    raw: unknown,
+    path: string,
+    isNested: boolean,
+  ) => {
+    if (!field.collection) return
+    const targetCol = collections()[field.collection]
+    if (
+      session &&
+      !canAccessCollection(
+        session,
+        targetCol ?? { name: field.collection },
+        'read',
+      )
+    ) {
+      return
+    }
     const ids = field.many
       ? (Array.isArray(raw) ? raw.map(String) : []).filter(Boolean)
       : typeof raw === 'string' && raw
         ? [raw]
         : []
+    if (isNested && ids.length === 0) return
     const rows = await storage.getDocuments(field.collection, ids)
     const docs: Array<Doc> = []
     for (const row of rows) {
-      if (options?.publishedOnly && !row.published) continue
-      docs.push(await applyAfterRead(field.collection, row.id, row.doc))
+      if (opts.publishedOnly && !row.published) continue
+      let targetDoc = await applyAfterRead(field.collection, row.id, row.doc)
+      if (opts.publishedOnly && !targetDoc.published) continue
+      if (session) {
+        targetDoc = redactDoc(field.collection, targetDoc, session)
+      }
+      docs.push(targetDoc)
     }
-    resolved[field.name] = field.many ? docs : (docs[0] ?? null)
+    resolved[path] = field.many ? docs : (docs[0] ?? null)
   }
+
+  const walk = async (
+    fields: ReadonlyArray<Field>,
+    value: Record<string, unknown> | undefined,
+    prefix: Array<string>,
+  ): Promise<void> => {
+    if (!value) return
+    for (const f of fields) {
+      if (!(f.name in value) && prefix.length > 0) continue
+      const v = value[f.name]
+      const at = [...prefix, f.name]
+      const path = at.join('.')
+      if (f.type === 'relation' && f.collection) {
+        await resolveField(f, v, path, prefix.length > 0)
+      } else if (f.type === 'group' && f.fields && isRecord(v)) {
+        await walk(f.fields, v, at)
+      } else if (f.type === 'array' && f.fields && Array.isArray(v)) {
+        for (const [i, item] of v.entries()) {
+          if (isRecord(item)) {
+            await walk(f.fields, item, [...at, String(i)])
+          }
+        }
+      } else if (f.type === 'blocks' && Array.isArray(v)) {
+        const types = blockTypeMap()
+        for (const [i, block] of v.entries()) {
+          if (!isRecord(block)) continue
+          const typeName =
+            typeof block._type === 'string'
+              ? block._type
+              : typeof block.type === 'string'
+                ? block.type
+                : undefined
+          const bt = typeName ? types[typeName] : undefined
+          if (bt) {
+            await walk(bt.fields, block, [...at, String(i)])
+          }
+        }
+      }
+    }
+  }
+
+  await walk(collection.fields, sourceDoc, [])
   return resolved
 }
 
@@ -339,7 +443,11 @@ export async function readSingleton(
 export async function readDocumentBySlug(
   collectionName: string,
   slugOrId: string,
-  options?: { publishedOnly?: boolean; populate?: boolean },
+  options?: {
+    publishedOnly?: boolean
+    populate?: boolean
+    session?: CmsSession
+  },
 ): Promise<{
   id: string
   doc: Doc
@@ -353,6 +461,7 @@ export async function readDocumentBySlug(
       ? {
           relations: await populateRelations(collectionName, doc, {
             publishedOnly: options.publishedOnly,
+            session: options.session,
           }),
         }
       : {}),
@@ -385,8 +494,18 @@ export async function readDocumentBySlug(
  */
 export async function findDocumentBySlug(
   slugOrId: string,
-  options?: { preferred?: Array<string>; publishedOnly?: boolean },
-): Promise<{ collection: string; id: string; doc: Doc } | null> {
+  options?: {
+    preferred?: Array<string>
+    publishedOnly?: boolean
+    populate?: boolean
+    session?: CmsSession
+  },
+): Promise<{
+  collection: string
+  id: string
+  doc: Doc
+  relations?: Record<string, Doc | Array<Doc> | null>
+} | null> {
   const preferred = (options?.preferred ?? []).filter((c) => collections()[c])
   const order = [
     ...preferred,
@@ -395,6 +514,8 @@ export async function findDocumentBySlug(
   for (const collection of order) {
     const found = await readDocumentBySlug(collection, slugOrId, {
       publishedOnly: options?.publishedOnly,
+      populate: options?.populate,
+      session: options?.session,
     })
     if (found) return { collection, ...found }
   }

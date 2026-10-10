@@ -49,29 +49,102 @@ export interface D1StorageOptions {
   binding: D1BindingSource
 }
 
-function createD1Executor(db: D1DatabaseLike): SqlExecutor {
-  const bindStmt = (sql: string, params: Array<SqlValue> = []) => {
-    const stmt = db.prepare(sql)
-    return params.length > 0 ? stmt.bind(...params) : stmt
-  }
+function bindStmt(
+  db: D1DatabaseLike,
+  sql: string,
+  params: Array<SqlValue> = [],
+): D1PreparedStatementLike {
+  const stmt = db.prepare(sql)
+  return params.length > 0 ? stmt.bind(...params) : stmt
+}
 
+function createD1Executor(db: D1DatabaseLike): SqlExecutor {
   return {
     async all<T>(sql: string, params: Array<SqlValue> = []): Promise<Array<T>> {
-      const res = await bindStmt(sql, params).all<T>()
+      const res = await bindStmt(db, sql, params).all<T>()
       return res.results ?? []
     },
     async get<T>(
       sql: string,
       params: Array<SqlValue> = [],
     ): Promise<T | undefined> {
-      const row = await bindStmt(sql, params).first<T>()
+      const row = await bindStmt(db, sql, params).first<T>()
       return row ?? undefined
     },
     async run(sql: string, params: Array<SqlValue> = []): Promise<void> {
-      await bindStmt(sql, params).run()
+      await bindStmt(db, sql, params).run()
     },
     async exec(sql: string): Promise<void> {
       await db.exec(sql)
+    },
+  }
+}
+
+type PendingSql =
+  | { op: 'run'; sql: string; params: Array<SqlValue> }
+  | { op: 'exec'; sql: string }
+
+/**
+ * Journal writes and submit each contiguous run of prepared statements with
+ * `db.batch()`, which is D1's atomic transaction. D1 auto-commits every
+ * individual `prepare().run()`, so SAVEPOINT across round trips does not roll
+ * back. A read flushes the journal first (D1 cannot see uncommitted writes
+ * from the same Worker); statements flushed that way are already committed
+ * if a later statement throws.
+ */
+function createBatchingExecutor(db: D1DatabaseLike): {
+  executor: SqlExecutor
+  finish: () => Promise<void>
+  discard: () => void
+} {
+  const pending: Array<PendingSql> = []
+  const direct = createD1Executor(db)
+
+  async function flush(): Promise<void> {
+    if (pending.length === 0) return
+    const ops = pending.splice(0, pending.length)
+    let runs: Array<{ sql: string; params: Array<SqlValue> }> = []
+    const emitRuns = async () => {
+      if (runs.length === 0) return
+      const stmts = runs.map((r) => bindStmt(db, r.sql, r.params))
+      runs = []
+      if (db.batch) {
+        await db.batch(stmts)
+      } else {
+        for (const stmt of stmts) await stmt.run()
+      }
+    }
+    for (const op of ops) {
+      if (op.op === 'run') {
+        runs.push({ sql: op.sql, params: op.params })
+      } else {
+        await emitRuns()
+        await db.exec(op.sql)
+      }
+    }
+    await emitRuns()
+  }
+
+  return {
+    executor: {
+      async all<T>(sql: string, params: Array<SqlValue> = []) {
+        await flush()
+        return direct.all<T>(sql, params)
+      },
+      async get<T>(sql: string, params: Array<SqlValue> = []) {
+        await flush()
+        return direct.get<T>(sql, params)
+      },
+      async run(sql: string, params: Array<SqlValue> = []) {
+        pending.push({ op: 'run', sql, params })
+      },
+      async exec(sql: string) {
+        pending.push({ op: 'exec', sql })
+      },
+    },
+    finish: flush,
+    discard() {
+      pending.length = 0
     },
   }
 }
@@ -98,35 +171,36 @@ export function d1Driver(
     return opening
   }
 
-  async function direct(): Promise<SqlExecutor> {
-    return createD1Executor(await resolveDb())
+  async function locked<T>(fn: (ex: SqlExecutor) => Promise<T>): Promise<T> {
+    const db = await resolveDb()
+    return txLock(() => fn(createD1Executor(db)))
   }
 
   return {
     name: 'd1',
-    all: async (sql, params) => (await direct()).all(sql, params),
-    get: async (sql, params) => (await direct()).get(sql, params),
-    run: async (sql, params) => (await direct()).run(sql, params),
-    exec: async (sql) => (await direct()).exec(sql),
+    all: (sql, params) => locked((ex) => ex.all(sql, params)),
+    get: (sql, params) => locked((ex) => ex.get(sql, params)),
+    run: (sql, params) => locked((ex) => ex.run(sql, params)),
+    exec: (sql) => locked((ex) => ex.exec(sql)),
     async transaction(fn) {
       const db = await resolveDb()
-      const exec = createD1Executor(db)
       return txLock(async () => {
-        await exec.run('SAVEPOINT cms_d1_tx')
+        const batch = createBatchingExecutor(db)
         try {
-          const result = await fn(exec)
-          await exec.run('RELEASE SAVEPOINT cms_d1_tx')
+          const result = await fn(batch.executor)
+          await batch.finish()
           return result
         } catch (err) {
-          await exec.run('ROLLBACK TO SAVEPOINT cms_d1_tx').catch(() => {})
-          await exec.run('RELEASE SAVEPOINT cms_d1_tx').catch(() => {})
+          batch.discard()
           throw err
         }
       })
     },
     async close() {
-      resolvedDb = typeof source === 'function' ? null : source
-      opening = null
+      await txLock(async () => {
+        resolvedDb = typeof source === 'function' ? null : source
+        opening = null
+      })
     },
   }
 }

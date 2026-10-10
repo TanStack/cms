@@ -327,6 +327,248 @@ describe('collection and field access', () => {
     const list = await call('listPublishedDocuments', { collection: 'post' })
     expect(JSON.stringify(list.result)).not.toContain('secret')
   })
+
+  it('redacts write, review, and revision restore responses and enforces write rules on restore', async () => {
+    setupCms({
+      collections: {
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            {
+              name: 'adminOnly',
+              label: 'Admin Only',
+              type: 'text',
+              access: { read: ['admin'], write: ['admin'] },
+            },
+          ],
+        },
+      },
+    })
+    await commitDocument('post', 'p1', {
+      title: 'V1',
+      adminOnly: 'secret-v1',
+      published: true,
+    })
+
+    // Author staged save redacts adminOnly from response
+    const stagedSave = await call(
+      'saveDoc',
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Author Draft', published: true },
+      },
+      { role: 'author' },
+    )
+    expect(stagedSave.status).toBe(200)
+    expect(JSON.stringify(stagedSave.result)).not.toContain('secret-v1')
+    const pendingId = (stagedSave.result as { pendingId: string }).pendingId
+
+    // Editor approving the change gets redacted before/after
+    const approved = await call(
+      'approveChange',
+      { id: pendingId, publish: true },
+      { role: 'editor' },
+    )
+    expect(approved.status).toBe(200)
+    expect(JSON.stringify(approved.result)).not.toContain('secret-v1')
+
+    // Admin updates adminOnly to secret-v2
+    await commitDocument('post', 'p1', {
+      title: 'V2',
+      adminOnly: 'secret-v2',
+      published: true,
+    })
+    const meta = (
+      await call(
+        'getDocEditorMeta',
+        { collection: 'post', id: 'p1' },
+        { role: 'editor' },
+      )
+    ).result as { revisions: Array<{ id: string; revision: number }> }
+    const rev1 = meta.revisions.find((r) => r.revision === 1)!
+
+    // Editor restoring revision 1 cannot overwrite adminOnly ('secret-v2' stays) and response is redacted
+    const restored = await call(
+      'restoreDocRevision',
+      { collection: 'post', id: 'p1', revisionId: rev1.id },
+      { role: 'editor' },
+    )
+    expect(restored.status).toBe(200)
+    expect(JSON.stringify(restored.result)).not.toContain('secret-v')
+    expect((await readDocument('post', 'p1'))?.adminOnly).toBe('secret-v2')
+  })
+
+  it('filters inbound references in getDocEditorMeta, media usage in getMediaUsage, and blocks sorting on hidden fields in listDocumentSummaries', async () => {
+    setupCms({
+      collections: {
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'hero', label: 'Hero', type: 'image' },
+            {
+              name: 'secretRank',
+              label: 'Secret Rank',
+              type: 'number',
+              access: { read: ['admin'] },
+            },
+          ],
+        },
+        secretPage: {
+          name: 'secretPage',
+          label: 'Secret Pages',
+          titleField: 'title',
+          access: { read: ['admin'], write: ['admin'] },
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'hero', label: 'Hero', type: 'image' },
+            {
+              name: 'featuredPost',
+              label: 'Featured Post',
+              type: 'relation',
+              collection: 'post',
+            },
+          ],
+        },
+      },
+    })
+    await commitDocument('post', 'p1', {
+      title: 'Public Post',
+      hero: '/api/media/shared.png',
+      secretRank: 10,
+      published: true,
+    })
+    await commitDocument('secretPage', 'sp1', {
+      title: 'Top Secret Page',
+      hero: '/api/media/shared.png',
+      featuredPost: 'p1',
+      published: true,
+    })
+
+    const editorMeta = (
+      await call(
+        'getDocEditorMeta',
+        { collection: 'post', id: 'p1' },
+        { role: 'editor' },
+      )
+    ).result as { references: Array<{ collection: string; id: string }> }
+    expect(editorMeta.references).toEqual([])
+
+    const adminMeta = (
+      await call(
+        'getDocEditorMeta',
+        { collection: 'post', id: 'p1' },
+        { role: 'admin' },
+      )
+    ).result as { references: Array<{ collection: string; id: string }> }
+    expect(adminMeta.references.map((r) => r.collection)).toEqual([
+      'secretPage',
+    ])
+
+    const editorMediaUsage = (
+      await call(
+        'getMediaUsage',
+        { urlOrId: '/api/media/shared.png' },
+        { role: 'editor' },
+      )
+    ).result as Array<{ collection: string; id: string }>
+    expect(editorMediaUsage.map((u) => u.collection)).toEqual(['post'])
+
+    const adminMediaUsage = (
+      await call(
+        'getMediaUsage',
+        { urlOrId: '/api/media/shared.png' },
+        { role: 'admin' },
+      )
+    ).result as Array<{ collection: string; id: string }>
+    expect(adminMediaUsage.map((u) => u.collection).sort()).toEqual([
+      'post',
+      'secretPage',
+    ])
+
+    const hiddenSort = await call(
+      'listDocumentSummaries',
+      { collection: 'post', sort: { field: 'secretRank', dir: 'desc' } },
+      { role: 'editor' },
+    )
+    expect(hiddenSort.status).toBe(403)
+    expect(hiddenSort.code).toBe('FORBIDDEN')
+  })
+
+  it('rejects duplicate createDoc when a pending create exists and preserves pending draft fields in savePageBlocks', async () => {
+    setupCms({
+      blockTypes: [
+        {
+          type: 'hero',
+          label: 'Hero',
+          fields: [{ name: 'heading', label: 'Heading', type: 'text' }],
+        },
+      ],
+      collections: {
+        page: {
+          name: 'page',
+          label: 'Pages',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'blocks', label: 'Blocks', type: 'blocks' },
+          ],
+        },
+      },
+    })
+
+    // Author creates a staged new document
+    const firstCreate = await call(
+      'createDoc',
+      { collection: 'page', id: 'new-page', doc: { title: 'Staged Page' } },
+      { role: 'author' },
+    )
+    expect(firstCreate.status).toBe(200)
+
+    // Second createDoc with the same id fails with CONFLICT even before approval
+    const duplicateCreate = await call(
+      'createDoc',
+      { collection: 'page', id: 'new-page', doc: { title: 'Collide' } },
+      { role: 'editor' },
+    )
+    expect(duplicateCreate.status).toBe(409)
+    expect(duplicateCreate.code).toBe('CONFLICT')
+
+    // savePageBlocks reads pending draft so draft title edits are not lost
+    await commitDocument('page', 'home', {
+      title: 'Live Title',
+      blocks: [],
+      published: true,
+    })
+    await call(
+      'saveDoc',
+      {
+        collection: 'page',
+        id: 'home',
+        doc: { title: 'Draft Title', blocks: [], published: true },
+        publish: false,
+      },
+      { role: 'editor' },
+    )
+    const savedBlocks = await call(
+      'savePageBlocks',
+      {
+        collection: 'page',
+        id: 'home',
+        blocks: [{ _key: 'b1', _type: 'hero', heading: 'Welcome' }],
+      },
+      { role: 'editor' },
+    )
+    expect(savedBlocks.status).toBe(200)
+    const afterSave = await readDocument('page', 'home')
+    expect(afterSave?.title).toBe('Draft Title')
+  })
 })
 
 describe('API keys', () => {

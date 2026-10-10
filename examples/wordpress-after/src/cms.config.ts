@@ -19,23 +19,27 @@
  * The data half (WXR entries, Gutenberg/HTML → markdown) is generated into
  * ./seed-data.ts by scripts/migrate-wordpress.mjs.
  */
-import { defineCms, redirectsCollection } from '@tanstack/cms-core'
-import type { BlockType, Collection } from '@tanstack/cms-core'
+import {
+  defineBlock,
+  defineCms,
+  defineCollection,
+  redirectsCollection,
+} from '@tanstack/cms-core'
 import { seedDocuments } from './seed-data'
 
 // WordPress bodies become Markdown, so the page palette needs only the
 // `richText` block (the UI renderer already handles it).
-const blockTypes: Array<BlockType> = [
-  {
+const blockTypes = [
+  defineBlock({
     type: 'richText',
     label: 'Rich text',
     fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  },
+  }),
 ]
 
-const collections: Record<string, Collection> = {
+const collections = {
   // from wordpress-before: `page` post type (Gutenberg → blocks)
-  page: {
+  page: defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -46,9 +50,9 @@ const collections: Record<string, Collection> = {
       { name: 'blocks', label: 'Content', type: 'blocks' },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
   // from wordpress-before: `post` post type (Gutenberg/classic HTML → markdown)
-  post: {
+  post: defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -82,7 +86,7 @@ const collections: Record<string, Collection> = {
       },
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-  },
+  }),
   // Old WordPress permalinks (/<post_name>) → the new public URLs. The
   // catch-all route follows these with a 301.
   redirect: redirectsCollection(),
@@ -136,3 +140,9 @@ export const cms = defineCms({
     },
   },
 })
+
+declare module '@tanstack/cms-core' {
+  interface Register {
+    cms: typeof cms
+  }
+}

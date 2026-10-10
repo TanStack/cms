@@ -210,6 +210,33 @@ describe('block rendering', () => {
     expect(renderBlockToHtml({ _type: 'richText' })).not.toContain(
       'data-cms-block-index',
     )
+    expect(
+      renderBlockToHtml(
+        { _type: 'richText', markdown: 'hi' },
+        { interactive: true },
+      ),
+    ).toContain('data-cms-block-index="0" data-cms-field="markdown"')
+    expect(
+      renderBlockToHtml({
+        _type: 'quote',
+        quote: 'To be',
+        attribution: 'Will',
+      }),
+    ).toContain('data-cms-field="attribution"')
+    expect(
+      renderBlockToHtml({
+        _type: 'quote',
+        body: 'Aliased',
+        author: 'Ada',
+      }),
+    ).toContain('data-cms-field="body"')
+    expect(
+      renderBlockToHtml({
+        _type: 'quote',
+        body: 'Aliased',
+        author: 'Ada',
+      }),
+    ).toContain('data-cms-field="author"')
   })
 
   it('renders registered block types field by field, and unknown ones as JSON', () => {

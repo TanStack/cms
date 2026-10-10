@@ -9,27 +9,30 @@ import { canAccessCollection, canWriteField, checkRule } from '../lib/access'
 import type { CollectionAction } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import { CmsError } from '../errors'
+import { blockTypeMap } from '../schema'
 import type { Doc, Field } from '../schema'
 import type { WhereClause } from '../storage/where'
 
 type Rules = 'read' | 'write'
 
-const restricted = new WeakMap<ReadonlyArray<Field>, Record<Rules, boolean>>()
-
-/** Whether any field in `fields`, at any depth, has a `kind` rule. */
-function hasRules(fields: ReadonlyArray<Field>, kind: Rules): boolean {
-  let cached = restricted.get(fields)
-  if (!cached) {
-    const scan = (k: Rules): boolean =>
-      fields.some(
-        (f) =>
-          f.access?.[k] !== undefined ||
-          (f.fields ? hasRules(f.fields, k) : false),
+/** Whether any field in `fields`, at any depth (including `blocks`), has a `kind` rule. */
+function hasRules(
+  fields: ReadonlyArray<Field>,
+  kind: Rules,
+  seen = new Set<ReadonlyArray<Field>>(),
+): boolean {
+  if (seen.has(fields)) return false
+  seen.add(fields)
+  return fields.some((f) => {
+    if (f.access?.[kind] !== undefined) return true
+    if (f.fields && hasRules(f.fields, kind, seen)) return true
+    if (f.type === 'blocks') {
+      return getCmsConfig().blockTypes.some((bt) =>
+        hasRules(bt.fields, kind, new Set(seen)),
       )
-    cached = { read: scan('read'), write: scan('write') }
-    restricted.set(fields, cached)
-  }
-  return cached[kind]
+    }
+    return false
+  })
 }
 
 function fieldsOf(collectionName: string): ReadonlyArray<Field> {
@@ -38,6 +41,53 @@ function fieldsOf(collectionName: string): ReadonlyArray<Field> {
 
 const isRecord = (v: unknown): v is Doc =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
+
+const BLOCK_STRUCTURAL_KEYS = ['_type', '_key', 'id', 'type'] as const
+
+function blockTypeName(item: Doc): string | undefined {
+  if (typeof item._type === 'string') return item._type
+  if (typeof item.type === 'string') return item.type
+  return undefined
+}
+
+function structuralBlock(item: Doc): Doc {
+  const out: Doc = {}
+  for (const key of BLOCK_STRUCTURAL_KEYS) {
+    if (key in item) out[key] = item[key]
+  }
+  return out
+}
+
+function pickBlockFields(item: Doc, fields: ReadonlyArray<Field>): Doc {
+  const allow = new Set<string>(fields.map((f) => f.name))
+  for (const key of BLOCK_STRUCTURAL_KEYS) allow.add(key)
+  const out: Doc = {}
+  for (const [key, value] of Object.entries(item)) {
+    if (allow.has(key)) out[key] = value as Doc[string]
+  }
+  return out
+}
+
+function fieldsAreReadable(
+  fields: ReadonlyArray<Field>,
+  session: CmsSession,
+  doc: Doc,
+  seen = new Set<ReadonlyArray<Field>>(),
+): boolean {
+  if (seen.has(fields)) return true
+  seen.add(fields)
+  return fields.every((f) => {
+    if (denied(f, 'read', session, doc)) return false
+    return !f.fields || fieldsAreReadable(f.fields, session, doc, seen)
+  })
+}
+
+/** True when `session` may read every field of every block type. */
+function sessionCanReadAllBlockFields(session: CmsSession, doc: Doc): boolean {
+  return getCmsConfig().blockTypes.every((bt) =>
+    fieldsAreReadable(bt.fields, session, doc),
+  )
+}
 
 function denied(
   field: Field,
@@ -62,8 +112,25 @@ function redactValue(
       delete out[f.name]
       continue
     }
-    const sub = f.fields
     const v = out[f.name]
+    if (f.type === 'blocks' && Array.isArray(v)) {
+      const types = blockTypeMap()
+      let readableAll: boolean | undefined
+      const canReadAll = () => {
+        readableAll ??= sessionCanReadAllBlockFields(session, doc)
+        return readableAll
+      }
+      out[f.name] = v.map((item) => {
+        if (!isRecord(item)) return item
+        const typeName = blockTypeName(item)
+        const bt = typeName ? types[typeName] : undefined
+        if (!bt) return canReadAll() ? item : structuralBlock(item)
+        const redacted = redactValue(bt.fields, item, session, doc)
+        return canReadAll() ? redacted : pickBlockFields(redacted, bt.fields)
+      })
+      continue
+    }
+    const sub = f.fields
     if (!sub) continue
     if (isRecord(v)) out[f.name] = redactValue(sub, v, session, doc)
     else if (Array.isArray(v)) {
@@ -76,8 +143,8 @@ function redactValue(
 }
 
 /**
- * Remove fields `session` may not read, including `group` and `array`
- * sub-fields. Rules receive the whole document as `doc`.
+ * Remove fields `session` may not read, including `group`, `array`, and
+ * `blocks` sub-fields. Rules receive the whole document as `doc`.
  */
 export function redactDoc<T extends Doc | null | undefined>(
   collectionName: string,
@@ -112,10 +179,41 @@ function protectValue(
       else delete out[f.name]
       continue
     }
-    const sub = f.fields
+    if (!(f.name in out)) continue
     const v = out[f.name]
-    if (!sub || !(f.name in out)) continue
     const prior = existing?.[f.name]
+    if (f.type === 'blocks' && Array.isArray(v)) {
+      const types = blockTypeMap()
+      const before = new Map(
+        (Array.isArray(prior) ? prior : []).map((item, i) => [
+          itemKey(item, i),
+          item,
+        ]),
+      )
+      out[f.name] = v.map((item, i) => {
+        if (!isRecord(item)) return item
+        const typeName = blockTypeName(item)
+        const bt = typeName ? types[typeName] : undefined
+        const match = before.get(itemKey(item, i))
+        if (!bt) return isRecord(match) ? match : structuralBlock(item)
+        const matchType = isRecord(match) ? blockTypeName(match) : undefined
+        return pickBlockFields(
+          protectValue(
+            bt.fields,
+            item,
+            isRecord(match) && (!matchType || matchType === typeName)
+              ? match
+              : null,
+            session,
+            doc,
+          ),
+          bt.fields,
+        )
+      })
+      continue
+    }
+    const sub = f.fields
+    if (!sub) continue
     if (isRecord(v)) {
       out[f.name] = protectValue(
         sub,
@@ -149,8 +247,8 @@ function protectValue(
 
 /**
  * Merge an incoming write so fields `session` may not write (or may not
- * read) keep their existing values (or stay absent on create), including `group` and `array`
- * sub-fields. Array items are matched by `_key` or `id`, else by position.
+ * read) keep their existing values (or stay absent on create), including `group`, `array`,
+ * and `blocks` sub-fields. Array/block items are matched by `_key` or `id`, else by position.
  * Rules receive the stored document as `doc` (the incoming one on create),
  * so a write can't satisfy a rule by changing the values it checks.
  */
@@ -169,15 +267,20 @@ export function protectWrite(
   )
 }
 
-/** The field at a dotted `path`, descending through `group`/`array` sub-fields. */
+/** The field(s) at a dotted `path`, descending through `group`/`array`/`blocks` sub-fields. */
 function fieldTrail(fields: ReadonlyArray<Field>, path: string): Array<Field> {
   const trail: Array<Field> = []
-  let level: ReadonlyArray<Field> | undefined = fields
+  let level: ReadonlyArray<Field> = fields
   for (const segment of path.split('.')) {
-    const f: Field | undefined = level?.find((x) => x.name === segment)
-    if (!f) break
-    trail.push(f)
-    level = f.fields
+    if (/^\d+$/.test(segment)) continue
+    const matches = level.filter((x) => x.name === segment)
+    if (!matches.length) break
+    trail.push(...matches)
+    level = matches.flatMap((f) =>
+      f.type === 'blocks'
+        ? getCmsConfig().blockTypes.flatMap((bt) => bt.fields)
+        : (f.fields ?? []),
+    )
   }
   return trail
 }
@@ -196,12 +299,12 @@ function clauseFields(clause: WhereClause, out: Set<string>): Set<string> {
  */
 export function assertQueryableFields(
   collectionNames: ReadonlyArray<string>,
-  where: ReadonlyArray<WhereClause>,
+  where: ReadonlyArray<WhereClause> | undefined,
   sortField: string | undefined,
   session: CmsSession,
 ): void {
   const paths = new Set<string>()
-  for (const clause of where) clauseFields(clause, paths)
+  for (const clause of where ?? []) clauseFields(clause, paths)
   if (sortField) paths.add(sortField)
   if (!paths.size) return
   for (const name of collectionNames) {

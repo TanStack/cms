@@ -66,7 +66,7 @@ afterEach(async () => {
 describe('emdash → tanstack cms parity', () => {
   it('every migrated document validates against its collection schema', () => {
     for (const [name, docs] of Object.entries(seedDocuments)) {
-      const collection = cms.collections[name]
+      const collection = cms.collections[name as keyof typeof cms.collections]
       expect(collection, `collection ${name}`).toBeDefined()
       const schema = schemaFor(collection!)
       for (const [id, doc] of Object.entries(docs)) {
