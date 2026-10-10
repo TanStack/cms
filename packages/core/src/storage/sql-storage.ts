@@ -296,7 +296,11 @@ function buildQuery(q: StorageQuery): {
       clauses.push(
         `d.rowid IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)`,
       )
-      params.push(JSON.stringify(search))
+      // Pass the term as an FTS5 phrase: wrap in double quotes and escape any
+      // embedded quote by doubling it (`"` -> `""`). JSON.stringify uses
+      // backslash escapes, which FTS5 cannot parse and would throw on, e.g.
+      // searching `he said "hi"`.
+      params.push(`"${search.replace(/"/g, '""')}"`)
     } else {
       // Trigram FTS needs 3+ characters; short terms fall back to LIKE.
       clauses.push(

@@ -160,6 +160,10 @@ function queryFingerprint(value: unknown): string {
   return (h >>> 0).toString(36)
 }
 
+// NOTE: the cursor encodes a numeric offset, not a keyset. Paging is therefore
+// not stable across concurrent inserts/deletes or re-sorts (rows at the moving
+// boundary can be skipped or duplicated). The fingerprint only prevents a
+// cursor from being replayed against a different query.
 function encodeCursor(offset: number, fingerprint: string): string {
   return btoa(JSON.stringify({ o: offset, f: fingerprint }))
     .replace(/\+/g, '-')

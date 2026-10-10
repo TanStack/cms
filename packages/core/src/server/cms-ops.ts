@@ -236,12 +236,28 @@ async function dispatch(
         ...(session ? { session } : {}),
       })
       if (!session) return result
+      const redacted = result.items.map((i) => ({
+        ...i,
+        doc: redactDoc(i.collection, i.doc, session),
+      }))
+      // Full-text search matches the entire stored document, including fields
+      // this session may not read. Returning (or counting) a document that
+      // matched only on a redacted field leaks its hidden content via
+      // match/no-match inference. Keep only documents whose *redacted* form
+      // still contains the term, and never report more matches than survive.
+      const searchTerm = input?.query?.trim()
+      if (!searchTerm) return { ...result, items: redacted }
+      const needle = searchTerm.toLowerCase()
+      const visibleItems = redacted.filter((i) =>
+        `${i.title ?? ''}\n${JSON.stringify(i.doc)}`
+          .toLowerCase()
+          .includes(needle),
+      )
+      const dropped = redacted.length - visibleItems.length
       return {
         ...result,
-        items: result.items.map((i) => ({
-          ...i,
-          doc: redactDoc(i.collection, i.doc, session),
-        })),
+        items: visibleItems,
+        total: Math.max(0, result.total - dropped),
       }
     }
 

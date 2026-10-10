@@ -518,6 +518,15 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(searchAi.total).toBe(1)
     expect(searchAi.items[0]?.id).toBe('gamma')
 
+    // A double-quote in the term is a valid FTS5 phrase, not a syntax error:
+    // it must not crash the query (regression for JSON.stringify escaping).
+    await expect(
+      queryDocuments({ collection: 'post', query: 'a"b' }),
+    ).resolves.toMatchObject({ total: expect.any(Number) })
+    await expect(
+      queryDocuments({ collection: 'post', query: 'he said "hi"' }),
+    ).resolves.toBeDefined()
+
     const pubOnly = await queryDocuments({
       collection: 'post',
       publishedOnly: true,

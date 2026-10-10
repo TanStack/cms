@@ -112,6 +112,19 @@ describe('svg sanitizer', () => {
     expect(clean).toContain('href="#ok"')
     expect(clean).toContain('.a{fill:red}')
   })
+
+  it('strips event handlers separated by non-whitespace (slash / quote)', () => {
+    const payloads = [
+      '<svg/onload=alert(1)>',
+      '<image/onerror=alert(1) href=x>',
+      '<svg xmlns="http://www.w3.org/2000/svg"/onload=alert(document.domain)><circle r="10"/></svg>',
+      '<rect width="1"onmouseover=alert(1)/>',
+      '<svg\tonload=alert(1)>',
+    ]
+    for (const dirty of payloads) {
+      expect(sanitizeSvg(dirty)).not.toMatch(/on\w+\s*=/i)
+    }
+  })
 })
 
 describe('media library', () => {

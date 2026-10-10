@@ -102,7 +102,9 @@ An unknown operator, a malformed field path, or a bad value is rejected with `BA
 
 #### Paging
 
-`offset` paging works as before. For stable iteration, pass the previous result's `nextCursor` as `cursor` with the same query. A cursor is opaque, and it is bound to the query's filters, sort, search, and locale, so reusing it with a different query is `BAD_REQUEST`:
+`offset` paging works as before. To page through results, pass the previous result's `nextCursor` as `cursor` with the same query. A cursor is opaque, and it is bound to the query's filters, sort, search, and locale, so reusing it with a different query is `BAD_REQUEST`.
+
+> **Note:** a cursor encodes a position (offset) into the result set, not a keyset. If documents are inserted or deleted — or re-sorted under a mutable sort like `updatedAt` — while you page, rows at the shifting boundary can be skipped or seen twice. For a consistent snapshot of a large, changing collection (e.g. an export), collect ids first and then fetch, rather than relying on cursor stability across concurrent writes.
 
 ```ts validate=type
 import { queryDocuments } from '@tanstack/cms-core/server'

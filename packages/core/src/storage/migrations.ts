@@ -194,6 +194,19 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       )
     },
   },
+  {
+    version: 5,
+    name: 'unique revision numbers per document',
+    up: async (db) => {
+      // Single-process writes are serialized, so revision numbers are already
+      // unique. This constraint is a backstop: if two processes ever share one
+      // database file, a colliding revision hard-fails instead of silently
+      // overwriting history (a lost update). Clean databases are unaffected.
+      await db.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_revisions_unique ON revisions (collection, doc_id, revision)`,
+      )
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

@@ -232,6 +232,50 @@ describe('nested and document-aware field access', () => {
     ).resolves.toMatchObject({ total: 0 })
   })
 
+  it('does not leak field-restricted content through full-text search', async () => {
+    setup()
+    await commitDocument('product', 'p1', {
+      name: 'PublicWidget',
+      owner: 'u-admin',
+      variants: [{ _key: 'a', sku: 'W-1', supplier: 'ZontarSupplier' }],
+      published: true,
+    })
+
+    const editor = as('editor')
+    // `supplier` is admin-only. A value that lives only in a restricted field
+    // must not reveal the document to an editor — otherwise match/no-match
+    // leaks the hidden content.
+    const secret = (await runWithSession(editor, () =>
+      runOp(
+        'search_documents',
+        { collection: 'product', query: 'ZontarSupplier' },
+        'agent',
+      ),
+    )) as { items: Array<{ id: string }>; total: number }
+    expect(secret.items).toHaveLength(0)
+    expect(secret.total).toBe(0)
+
+    // A value in a readable field still matches for the same editor.
+    const readable = (await runWithSession(editor, () =>
+      runOp(
+        'search_documents',
+        { collection: 'product', query: 'PublicWidget' },
+        'agent',
+      ),
+    )) as { items: Array<{ id: string }> }
+    expect(readable.items.map((i) => i.id)).toEqual(['p1'])
+
+    // An admin (who can read `supplier`) still finds it by the restricted value.
+    const admin = (await runWithSession(as('admin'), () =>
+      runOp(
+        'search_documents',
+        { collection: 'product', query: 'ZontarSupplier' },
+        'agent',
+      ),
+    )) as { items: Array<{ id: string }> }
+    expect(admin.items.map((i) => i.id)).toEqual(['p1'])
+  })
+
   it('redacts, protects writes, and validates field rules inside blocks', async () => {
     setup()
     const docWithBlocks = {

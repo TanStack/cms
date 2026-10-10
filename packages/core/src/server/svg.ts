@@ -32,11 +32,17 @@ export function sanitizeSvg(input: string): string {
     const single = new RegExp(`<${el}\\b[^>]*\\/?>`, 'gi')
     svg = svg.replace(paired, '').replace(single, '')
   }
-  // event handler attributes (onload=, onclick=, …)
-  svg = svg.replace(/\s+on[a-z0-9_-]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+  // event handler attributes (onload=, onclick=, …). The attribute may be
+  // separated from the previous token by whitespace, `/`, or a closing quote,
+  // all of which browsers accept — so anchor on a non-identifier boundary
+  // rather than requiring whitespace (`<svg/onload=…>` must not slip through).
+  svg = svg.replace(
+    /(?<![\w-])on[a-z0-9_-]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,
+    '',
+  )
   // href / xlink:href / src to anything but fragments or inline raster images
   svg = svg.replace(
-    /\s+((?:xlink:)?href|src)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi,
+    /(?<![\w-])((?:xlink:)?href|src)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/gi,
     (match, _attr, _q, dq?: string, sq?: string, bare?: string) => {
       const value = (dq ?? sq ?? bare ?? '').trim()
       if (value.startsWith('#')) return match
