@@ -30,6 +30,7 @@ function index(
     slug: string | null
     publishAt: string | null
     unpublishAt: string | null
+    deletedAt: string | null
   }> = {},
 ) {
   return {
@@ -39,6 +40,7 @@ function index(
     title,
     publishAt: extra.publishAt ?? null,
     unpublishAt: extra.unpublishAt ?? null,
+    deletedAt: extra.deletedAt ?? null,
   }
 }
 
@@ -142,6 +144,50 @@ export function runStorageConformance(
         expect((await s.findDocumentsBySlug('post', '/hello'))[0]?.id).toBe('a')
         expect((await s.findDocumentsBySlug('post', 'hello'))[0]?.id).toBe('a')
         expect(await s.findDocumentsBySlug('post', 'nope')).toEqual([])
+      }))
+
+    it('hides soft-deleted documents from queries and slug lookups', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        // Trash post 'a'.
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'a',
+            doc: {
+              title: 'Hello world',
+              published: true,
+              deletedAt: now,
+            } as never,
+            updatedAt: now,
+          },
+          index('Hello world', {
+            published: true,
+            slug: 'hello',
+            deletedAt: now,
+          }),
+        )
+        // Default queries exclude it.
+        const live = await s.queryDocuments({ collections: ['post'] })
+        expect(live.total).toBe(2)
+        expect(live.items.map((i) => i.id)).toEqual(['b', 'c'])
+        // Slug lookup excludes it.
+        expect(await s.findDocumentsBySlug('post', 'hello')).toEqual([])
+        // trashedOnly returns only it, carrying deletedAt.
+        const trash = await s.queryDocuments({
+          collections: ['post'],
+          trashedOnly: true,
+        })
+        expect(trash.items.map((i) => i.id)).toEqual(['a'])
+        expect(trash.items[0]?.deletedAt).toBe(now)
+        // includeDeleted returns everything.
+        const both = await s.queryDocuments({
+          collections: ['post'],
+          includeDeleted: true,
+        })
+        expect(both.total).toBe(3)
+        // A direct id read still sees the trashed document (for restore).
+        expect((await s.getDocument('post', 'a'))?.deletedAt).toBe(now)
       }))
 
     it('queries with filters, search, sort, and pagination', () =>

@@ -45,6 +45,7 @@ import {
   discardDraft,
   saveDraft,
   deleteDocument,
+  restoreDocument,
   findDocumentBySlug,
   findReferences,
   listAudit,
@@ -131,7 +132,9 @@ const saveDocInput = docRef.extend({
 const listDocumentSummariesInput = z.object({
   collection: z.string(),
   search: z.string().optional(),
-  status: z.enum(['all', 'published', 'draft', 'scheduled']).optional(),
+  status: z
+    .enum(['all', 'published', 'draft', 'scheduled', 'trash'])
+    .optional(),
   locale: z.string().optional(),
   ids: z.array(z.string().min(1)).max(500).optional(),
   sort: z
@@ -144,7 +147,7 @@ const listDocumentSummariesInput = z.object({
 const bulkDocumentsInput = z.object({
   collection: z.string(),
   ids: z.array(z.string().min(1)).min(1).max(100),
-  action: z.enum(['publish', 'unpublish', 'delete']),
+  action: z.enum(['publish', 'unpublish', 'delete', 'restore', 'purge']),
 })
 const getPublicDocumentInput = z.object({
   slugOrId: z.string(),
@@ -178,6 +181,7 @@ const rejectChangeInput = z.object({
   expectedVersion: z.number().int().min(0).optional(),
 })
 const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
+const purgeDocInput = docRef.extend({ force: z.boolean().optional() })
 const agentChatInput = z.object({
   messages: z
     .array(
@@ -700,7 +704,7 @@ const _ops = {
     method: 'POST',
     access: 'content.delete',
     description:
-      'Delete a document. Fails while other documents reference it unless `force`.',
+      'Move a document to the trash (reversible soft delete). Fails while other documents reference it unless `force`. Restore with restoreDoc, or remove permanently with purgeDoc.',
     input: deleteDocInput,
     output: okOutput,
     run: async (input: z.infer<typeof deleteDocInput>, ctx: CmsOpContext) => {
@@ -722,6 +726,52 @@ const _ops = {
     },
   },
 
+  restoreDoc: {
+    method: 'POST',
+    access: 'content.delete',
+    description:
+      'Restore a soft-deleted (trashed) document, bringing it back out of the trash.',
+    input: docRef,
+    output: okOutput,
+    run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(ctx.session, input.collection, 'delete', live)
+      await restoreDocument(input.collection, input.id, {
+        session: ctx.session,
+        actor: 'human',
+        stage: false,
+      })
+      return { ok: true }
+    },
+  },
+
+  purgeDoc: {
+    method: 'POST',
+    access: 'content.delete',
+    description:
+      'Permanently delete a document (hard delete), removing it and its trash entry for good. Fails while other documents reference it unless `force`.',
+    input: purgeDocInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof purgeDocInput>, ctx: CmsOpContext) => {
+      const current = await readDocumentWithPending(input.collection, input.id)
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(
+        ctx.session,
+        input.collection,
+        'delete',
+        live ?? current.doc,
+      )
+      await deleteDocument(input.collection, input.id, {
+        session: ctx.session,
+        actor: 'human',
+        stage: false,
+        force: input.force,
+        purge: true,
+      })
+      return { ok: true }
+    },
+  },
+
   bulkDocuments: {
     method: 'POST',
     access: 'content.write',
@@ -733,7 +783,7 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       const { collection, action } = input
-      if (action === 'delete') {
+      if (action === 'delete' || action === 'restore' || action === 'purge') {
         await requirePermission('content.delete', ctx.session)
         assertCollectionAccess(ctx.session, collection, 'delete')
       } else await requirePermission('content.publish', ctx.session)
@@ -744,10 +794,19 @@ const _ops = {
       }> = []
       for (const id of [...new Set(input.ids)]) {
         try {
-          if (action === 'delete') {
+          if (action === 'delete' || action === 'purge') {
             const live = await readDocument(collection, id)
             assertCollectionAccess(ctx.session, collection, 'delete', live)
             await deleteDocument(collection, id, {
+              session: ctx.session,
+              actor: 'human',
+              stage: false,
+              purge: action === 'purge',
+            })
+          } else if (action === 'restore') {
+            const live = await readDocument(collection, id)
+            assertCollectionAccess(ctx.session, collection, 'delete', live)
+            await restoreDocument(collection, id, {
               session: ctx.session,
               actor: 'human',
               stage: false,

@@ -202,6 +202,7 @@ describe('1.0 request invariants', () => {
         slug: null,
         publishAt: null,
         unpublishAt: null,
+        deletedAt: null,
       },
     )
     const response = await createCmsApiHandler()(

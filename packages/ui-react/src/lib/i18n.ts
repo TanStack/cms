@@ -32,6 +32,7 @@ export const defaultAdminMessages = {
   'content.status.published': 'published',
   'content.status.draft': 'draft',
   'content.status.scheduled': 'scheduled',
+  'content.status.trash': 'trash',
   'content.scheduledOn': 'scheduled ({date})',
   'content.awaitingReview': 'awaiting review',
   'content.singleton': 'singleton',
@@ -56,8 +57,12 @@ export const defaultAdminMessages = {
   'content.bulk.publish': 'Publish',
   'content.bulk.unpublish': 'Unpublish',
   'content.bulk.delete': 'Delete',
+  'content.bulk.restore': 'Restore',
+  'content.bulk.purge': 'Delete permanently',
   'content.bulk.confirmDelete':
-    'Delete {count} document(s)? This cannot be undone.',
+    'Move {count} document(s) to the trash? You can restore them later.',
+  'content.bulk.confirmPurge':
+    'Permanently delete {count} document(s)? This cannot be undone.',
   'content.bulk.done': '{action}: {ok} succeeded, {failed} failed.',
   'content.bulk.clear': 'Clear selection',
   'content.create.title': 'Title',

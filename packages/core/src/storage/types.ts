@@ -52,6 +52,8 @@ export interface DocumentIndex {
   title: string
   publishAt: string | null
   unpublishAt: string | null
+  /** ISO datetime the document was soft-deleted (in trash); `null` when live. */
+  deletedAt: string | null
 }
 
 export interface IndexedDocumentRecord extends DocumentRecord, DocumentIndex {}
@@ -244,6 +246,14 @@ export interface StorageQuery {
   /** Collections to search (at least one). */
   collections: Array<string>
   publishedOnly?: boolean
+  /**
+   * Soft-deleted (trashed) documents are excluded by default. Set
+   * `includeDeleted` to return them alongside live ones, or `trashedOnly` to
+   * return only trashed documents (the trash listing). `trashedOnly` implies
+   * `includeDeleted`.
+   */
+  includeDeleted?: boolean
+  trashedOnly?: boolean
   locale?: string
   /** Substring search over title + document body. */
   search?: string

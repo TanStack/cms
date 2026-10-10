@@ -333,6 +333,20 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       ])
     },
   },
+  {
+    version: 10,
+    name: 'soft delete (trash): deleted_at column',
+    up: async (db) => {
+      await addColumns(db, 'documents', [['deleted_at', 'TEXT']])
+      await db.exec(`
+        UPDATE documents
+          SET deleted_at = NULLIF(json_extract(doc, '$.deletedAt'), '')
+          WHERE deleted_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_documents_deleted_at
+          ON documents (collection, deleted_at);
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

@@ -438,6 +438,8 @@ export interface SystemMetadata {
   locale?: string
   translationOf?: string
   translations?: Record<string, string>
+  /** ISO datetime the document was soft-deleted (moved to trash); absent when live. */
+  deletedAt?: string
   _revision?: number
   _updatedAt?: string
   /** Data-migration version the document was written at (`Collection.migrations`). */
@@ -1223,6 +1225,12 @@ const systemMetadataShape: Record<string, z.ZodTypeAny> = {
     .record(z.string(), z.string())
     .optional()
     .describe('Map of locale code to translated document ID.'),
+  deletedAt: z
+    .string()
+    .optional()
+    .describe(
+      'ISO datetime when this document was soft-deleted (moved to trash). Absent for live documents.',
+    ),
   _revision: z.number().optional(),
   _updatedAt: z.string().optional(),
 }

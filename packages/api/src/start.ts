@@ -71,6 +71,14 @@ export const deleteDoc = createServerFn({ method: 'POST' })
   .validator(ops.deleteDoc.input)
   .handler(({ data }) => invokeOp('deleteDoc', data, req()))
 
+export const restoreDoc = createServerFn({ method: 'POST' })
+  .validator(ops.restoreDoc.input)
+  .handler(({ data }) => invokeOp('restoreDoc', data, req()))
+
+export const purgeDoc = createServerFn({ method: 'POST' })
+  .validator(ops.purgeDoc.input)
+  .handler(({ data }) => invokeOp('purgeDoc', data, req()))
+
 export const bulkDocuments = createServerFn({ method: 'POST' })
   .validator(ops.bulkDocuments.input)
   .handler(({ data }) => invokeOp('bulkDocuments', data, req()))
