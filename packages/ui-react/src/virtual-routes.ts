@@ -14,6 +14,7 @@ export type CmsRouteKey =
   | 'index'
   | 'page'
   | 'post'
+  | 'preview'
   | 'sitemap'
   | 'robots'
   | 'notFound'
@@ -40,6 +41,12 @@ const ROUTES: ReadonlyArray<{
   { key: 'index', group: 'public', path: null, file: 'index.tsx' },
   { key: 'page', group: 'public', path: '/p/$id', file: 'p.$id.tsx' },
   { key: 'post', group: 'public', path: '/post/$id', file: 'post.$id.tsx' },
+  {
+    key: 'preview',
+    group: 'public',
+    path: '/preview/$collection/$id',
+    file: 'preview.$collection.$id.tsx',
+  },
   {
     key: 'sitemap',
     group: 'public',

@@ -13,17 +13,18 @@ import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesIndexRouteImpo
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSplatRouteImport } from './../../../packages/ui-react/src/routes/$'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRouteImport } from './../../../packages/ui-react/src/routes/robots.txt'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRouteImport } from './../../../packages/ui-react/src/routes/sitemap.xml'
-import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRouteImport } from './../../../packages/ui-react/.generated/0ad698d1be0a/agent'
-import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRouteImport } from './../../../packages/ui-react/.generated/0ad698d1be0a/content'
-import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRouteImport } from './../../../packages/ui-react/.generated/0ad698d1be0a/review'
-import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRouteImport } from './../../../packages/ui-react/.generated/0ad698d1be0a/settings'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRouteImport } from './../../../packages/ui-react/.generated/a0620e371e0c/agent'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRouteImport } from './../../../packages/ui-react/.generated/a0620e371e0c/content'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRouteImport } from './../../../packages/ui-react/.generated/a0620e371e0c/review'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRouteImport } from './../../../packages/ui-react/.generated/a0620e371e0c/settings'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRouteImport } from './../../../packages/ui-react/src/routes/api.cms'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRouteImport } from './../../../packages/ui-react/src/routes/api.mcp'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaRouteImport } from './../../../packages/ui-react/src/routes/api.media'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRouteImport } from './../../../packages/ui-react/src/routes/p.$id'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRouteImport } from './../../../packages/ui-react/src/routes/post.$id'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRouteImport } from './../../../packages/ui-react/src/routes/api.media.$name'
-import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRouteImport } from './../../../packages/ui-react/.generated/0ad698d1be0a/edit.$collection.$id'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport } from './../../../packages/ui-react/src/routes/preview.$collection.$id'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRouteImport } from './../../../packages/ui-react/.generated/a0620e371e0c/edit.$collection.$id'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRouteImport } from './../../../packages/ui-react/src/routes/api.cms.v1.$'
 
 const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesIndexRoute =
@@ -54,32 +55,32 @@ const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute =
       getParentRoute: () => rootRouteImport,
     } as any,
   )
-const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute =
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRouteImport.update(
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRouteImport.update(
     {
       id: '/admin/agent',
       path: '/admin/agent',
       getParentRoute: () => rootRouteImport,
     } as any,
   )
-const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute =
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRouteImport.update(
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRouteImport.update(
     {
       id: '/admin/content',
       path: '/admin/content',
       getParentRoute: () => rootRouteImport,
     } as any,
   )
-const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute =
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRouteImport.update(
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRouteImport.update(
     {
       id: '/admin/review',
       path: '/admin/review',
       getParentRoute: () => rootRouteImport,
     } as any,
   )
-const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute =
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRouteImport.update(
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRouteImport.update(
     {
       id: '/admin/settings',
       path: '/admin/settings',
@@ -126,8 +127,16 @@ const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute =
       getParentRoute: () => rootRouteImport,
     } as any,
   )
-const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute =
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRouteImport.update(
+const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport.update(
+    {
+      id: '/preview/$collection/$id',
+      path: '/preview/$collection/$id',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRouteImport.update(
     {
       id: '/admin/edit/$collection/$id',
       path: '/admin/edit/$collection/$id',
@@ -148,17 +157,18 @@ export interface FileRoutesByFullPath {
   '/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSplatRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   '/sitemap.xml': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
-  '/admin/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute
-  '/admin/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute
-  '/admin/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute
-  '/admin/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute
+  '/admin/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute
+  '/admin/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute
+  '/admin/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute
+  '/admin/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute
   '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
   '/api/mcp': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRoute
   '/api/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaRoute
   '/p/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRoute
   '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
-  '/admin/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute
+  '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
+  '/admin/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 export interface FileRoutesByTo {
@@ -166,17 +176,18 @@ export interface FileRoutesByTo {
   '/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSplatRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   '/sitemap.xml': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
-  '/admin/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute
-  '/admin/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute
-  '/admin/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute
-  '/admin/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute
+  '/admin/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute
+  '/admin/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute
+  '/admin/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute
+  '/admin/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute
   '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
   '/api/mcp': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRoute
   '/api/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaRoute
   '/p/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRoute
   '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
-  '/admin/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute
+  '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
+  '/admin/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 export interface FileRoutesById {
@@ -185,17 +196,18 @@ export interface FileRoutesById {
   '/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSplatRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   '/sitemap.xml': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
-  '/admin/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute
-  '/admin/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute
-  '/admin/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute
-  '/admin/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute
+  '/admin/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute
+  '/admin/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute
+  '/admin/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute
+  '/admin/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute
   '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
   '/api/mcp': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRoute
   '/api/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaRoute
   '/p/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRoute
   '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
-  '/admin/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute
+  '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
+  '/admin/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 export interface FileRouteTypes {
@@ -215,6 +227,7 @@ export interface FileRouteTypes {
     | '/p/$id'
     | '/post/$id'
     | '/api/media/$name'
+    | '/preview/$collection/$id'
     | '/admin/edit/$collection/$id'
     | '/api/cms/v1/$'
   fileRoutesByTo: FileRoutesByTo
@@ -233,6 +246,7 @@ export interface FileRouteTypes {
     | '/p/$id'
     | '/post/$id'
     | '/api/media/$name'
+    | '/preview/$collection/$id'
     | '/admin/edit/$collection/$id'
     | '/api/cms/v1/$'
   id:
@@ -251,6 +265,7 @@ export interface FileRouteTypes {
     | '/p/$id'
     | '/post/$id'
     | '/api/media/$name'
+    | '/preview/$collection/$id'
     | '/admin/edit/$collection/$id'
     | '/api/cms/v1/$'
   fileRoutesById: FileRoutesById
@@ -260,17 +275,18 @@ export interface RootRouteChildren {
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSplatRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSplatRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 
@@ -308,28 +324,28 @@ declare module '@tanstack/react-router' {
       id: '/admin/agent'
       path: '/admin/agent'
       fullPath: '/admin/agent'
-      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/content': {
       id: '/admin/content'
       path: '/admin/content'
       fullPath: '/admin/content'
-      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/review': {
       id: '/admin/review'
       path: '/admin/review'
       fullPath: '/admin/review'
-      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/settings': {
       id: '/admin/settings'
       path: '/admin/settings'
       fullPath: '/admin/settings'
-      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cms': {
@@ -374,11 +390,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preview/$collection/$id': {
+      id: '/preview/$collection/$id'
+      path: '/preview/$collection/$id'
+      fullPath: '/preview/$collection/$id'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/edit/$collection/$id': {
       id: '/admin/edit/$collection/$id'
       path: '/admin/edit/$collection/$id'
       fullPath: '/admin/edit/$collection/$id'
-      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRouteImport
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/cms/v1/$': {
@@ -400,14 +423,14 @@ const rootRouteChildren: RootRouteChildren = {
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute,
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute:
-    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aAgentRoute,
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute:
-    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aContentRoute,
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute:
-    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aReviewRoute,
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute:
-    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aSettingsRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cAgentRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cContentRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cReviewRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cSettingsRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmcpRoute:
@@ -420,8 +443,10 @@ const rootRouteChildren: RootRouteChildren = {
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute,
-  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute:
-    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated0ad698d1be0aEditDotcollectionDotidRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgeneratedA0620e371e0cEditDotcollectionDotidRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute,
 }

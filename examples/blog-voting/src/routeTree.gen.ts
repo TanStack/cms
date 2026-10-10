@@ -25,6 +25,7 @@ import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPDotidRouteImp
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRouteImport } from './../../../packages/ui-react/src/routes/post.$id'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRouteImport } from './../../../packages/ui-react/src/routes/api.media.$name'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRouteImport } from './../../../packages/ui-react/src/routes/edit.$collection.$id'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport } from './../../../packages/ui-react/src/routes/preview.$collection.$id'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRouteImport } from './../../../packages/ui-react/src/routes/api.cms.v1.$'
 
 const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesIndexRoute =
@@ -132,6 +133,14 @@ const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRout
       getParentRoute: () => rootRouteImport,
     } as any,
   )
+const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport.update(
+    {
+      id: '/preview/$collection/$id',
+      path: '/preview/$collection/$id',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
 const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute =
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRouteImport.update(
     {
@@ -158,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   '/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute
+  '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 export interface FileRoutesByTo {
@@ -177,6 +187,7 @@ export interface FileRoutesByTo {
   '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   '/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute
+  '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 export interface FileRoutesById {
@@ -197,6 +208,7 @@ export interface FileRoutesById {
   '/post/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   '/edit/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute
+  '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 export interface FileRouteTypes {
@@ -218,6 +230,7 @@ export interface FileRouteTypes {
     | '/post/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
+    | '/preview/$collection/$id'
     | '/api/cms/v1/$'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -237,6 +250,7 @@ export interface FileRouteTypes {
     | '/post/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
+    | '/preview/$collection/$id'
     | '/api/cms/v1/$'
   id:
     | '__root__'
@@ -256,6 +270,7 @@ export interface FileRouteTypes {
     | '/post/$id'
     | '/api/media/$name'
     | '/edit/$collection/$id'
+    | '/preview/$collection/$id'
     | '/api/cms/v1/$'
   fileRoutesById: FileRoutesById
 }
@@ -276,6 +291,7 @@ export interface RootRouteChildren {
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPostDotidRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
 }
 
@@ -393,6 +409,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preview/$collection/$id': {
+      id: '/preview/$collection/$id'
+      path: '/preview/$collection/$id'
+      fullPath: '/preview/$collection/$id'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cms/v1/$': {
       id: '/api/cms/v1/$'
       path: '/api/cms/v1/$'
@@ -435,6 +458,8 @@ const rootRouteChildren: RootRouteChildren = {
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesEditDotcollectionDotidRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute,
 }
