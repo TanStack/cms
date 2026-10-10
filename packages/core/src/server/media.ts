@@ -12,13 +12,21 @@ import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { localMedia } from '../media/local'
-import { MIME_BY_EXT, imageDimensions, sniffImage } from '../media/sniff'
+import {
+  DEFAULT_ACCEPT_EXTS,
+  MIME_BY_EXT,
+  NON_IMAGE_MIME_BY_EXT,
+  imageDimensions,
+  kindForExt,
+  sniffMedia,
+} from '../media/sniff'
 import { nodeImport } from '../storage/node-import'
 import { resolveDataDir } from '../storage/node-sqlite'
 import { getStorage } from './storage'
 import { sanitizeSvg } from './svg'
 import type { MediaAdapter } from '../media/types'
-import type { MediaRecord } from '../storage/types'
+import type { MediaKind } from '../media/sniff'
+import type { MediaListFilter, MediaRecord } from '../storage/types'
 
 export const MEDIA_URL_PREFIX = '/api/media/'
 export const DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -47,13 +55,15 @@ export function mediaUrl(id: string): string {
   return `${MEDIA_URL_PREFIX}${id}`
 }
 
+const KNOWN_EXT_RE = new RegExp(`\\.(${DEFAULT_ACCEPT_EXTS.join('|')})$`, 'i')
+
 /** Media id from a `/api/media/<id>` URL or bare id; null when malformed. */
 export function mediaIdFromUrl(urlOrId: string): string | null {
   const raw = urlOrId
     .replace(/^https?:\/\/[^/]+/, '')
     .replace(/[?#].*$/, '')
     .replace(/^\/api\/media\//, '')
-    .replace(/\.(png|jpe?g|gif|webp|svg|avif)$/i, '')
+    .replace(KNOWN_EXT_RE, '')
   return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(raw) ? raw : null
 }
 
@@ -75,7 +85,11 @@ async function ensureIndexed(adapter: MediaAdapter): Promise<void> {
     if (dot <= 0) continue
     const id = entry.key.slice(0, dot)
     const ext = entry.key.slice(dot + 1).toLowerCase()
-    if (!MIME_BY_EXT[ext] || mediaIdFromUrl(id) !== id) continue
+    if (
+      (!MIME_BY_EXT[ext] && !NON_IMAGE_MIME_BY_EXT[ext]) ||
+      mediaIdFromUrl(id) !== id
+    )
+      continue
     if (await storage.getMedia(id)) continue
     await registerExisting(
       adapter,
@@ -97,9 +111,13 @@ async function registerExisting(
   const obj = await adapter.get(key)
   if (!obj) return null
   const ext = key.slice(key.lastIndexOf('.') + 1).toLowerCase()
-  const sniffed = sniffImage(obj.bytes) ?? {
+  const sniffed = sniffMedia(obj.bytes, { hintExt: ext }) ?? {
     ext: ext === 'jpeg' ? 'jpg' : ext,
-    mime: MIME_BY_EXT[ext] ?? 'application/octet-stream',
+    mime:
+      MIME_BY_EXT[ext] ??
+      NON_IMAGE_MIME_BY_EXT[ext]?.mime ??
+      'application/octet-stream',
+    kind: kindForExt(ext),
   }
   const dims = imageDimensions(obj.bytes, sniffed.ext)
   const record: MediaRecord = {
@@ -109,6 +127,7 @@ async function registerExisting(
     ext: sniffed.ext,
     mime: sniffed.mime,
     sizeBytes: size ?? obj.bytes.byteLength,
+    kind: sniffed.kind,
     ...(dims ?? {}),
     createdAt: (lastModified ?? new Date()).toISOString(),
   }
@@ -124,7 +143,10 @@ async function findRecord(id: string): Promise<MediaRecord | null> {
   // Remote stores are indexed via `list()` only — probing costs a request each.
   const adapter = resolveMediaAdapter()
   if (adapter.name !== 'local') return null
-  for (const ext of Object.keys(MIME_BY_EXT)) {
+  for (const ext of [
+    ...Object.keys(MIME_BY_EXT),
+    ...Object.keys(NON_IMAGE_MIME_BY_EXT),
+  ]) {
     const key = `${id}.${ext}`
     const found = await registerExisting(adapter, id, key)
     if (found) return found
@@ -133,13 +155,39 @@ async function findRecord(id: string): Promise<MediaRecord | null> {
 }
 
 export interface SaveMediaOptions {
-  /** Client-declared MIME; only used to disambiguate SVG / AVIF. */
+  /** Client-declared MIME; used to disambiguate SVG / AVIF and non-sniffable docs. */
   hintMime?: string
   filename?: string
   alt?: string
+  caption?: string
+  credit?: string
+  description?: string
+  tags?: Array<string>
 }
 
-/** Validate, sanitize, and store an uploaded image. */
+/** Normalize `uploads.accept` into a predicate over a sniffed type. */
+function acceptsType(ext: string, kind: MediaKind): boolean {
+  const accept = getCmsConfig().uploads?.accept
+  if (accept === undefined || accept === 'all') return true
+  if (accept === 'images-only') return kind === 'image'
+  if (!Array.isArray(accept)) return true
+  const set = new Set(accept.map((a) => a.toLowerCase()))
+  return set.has(kind) || set.has(ext.toLowerCase())
+}
+
+function cleanTags(tags?: Array<string>): Array<string> | undefined {
+  if (!tags) return undefined
+  const out = [
+    ...new Set(
+      tags
+        .map((t) => String(t).trim().slice(0, 50))
+        .filter((t) => t.length > 0),
+    ),
+  ].slice(0, 50)
+  return out.length ? out : undefined
+}
+
+/** Validate, sanitize, and store an uploaded asset (image or non-image). */
 export async function saveMedia(
   input: Uint8Array,
   options: SaveMediaOptions = {},
@@ -156,10 +204,14 @@ export async function saveMedia(
       { maxBytes },
     )
   }
-  const sniffed = sniffImage(input, options.hintMime)
+  const hintExt = extFromName(options.filename)
+  const sniffed = sniffMedia(input, { hintMime: options.hintMime, hintExt })
   if (!sniffed) {
+    throw new CmsError('Unsupported file type.', 'UNSUPPORTED_MEDIA_TYPE')
+  }
+  if (!acceptsType(sniffed.ext, sniffed.kind)) {
     throw new CmsError(
-      'Unsupported file type: expected PNG, JPEG, GIF, WebP, AVIF, or SVG.',
+      `Uploads of type "${sniffed.ext}" are not accepted.`,
       'UNSUPPORTED_MEDIA_TYPE',
     )
   }
@@ -176,7 +228,9 @@ export async function saveMedia(
   const key = `${id}.${sniffed.ext}`
   const adapter = resolveMediaAdapter()
   await adapter.put(key, bytes, { contentType: sniffed.mime })
-  const dims = imageDimensions(bytes, sniffed.ext)
+  const dims =
+    sniffed.kind === 'image' ? imageDimensions(bytes, sniffed.ext) : null
+  const tags = cleanTags(options.tags)
   const record: MediaRecord = {
     id,
     key,
@@ -184,8 +238,15 @@ export async function saveMedia(
     ext: sniffed.ext,
     mime: sniffed.mime,
     sizeBytes: bytes.byteLength,
+    kind: sniffed.kind,
     ...(dims ?? {}),
     ...(options.alt ? { alt: options.alt.slice(0, 1000) } : {}),
+    ...(options.caption ? { caption: options.caption.slice(0, 1000) } : {}),
+    ...(options.credit ? { credit: options.credit.slice(0, 500) } : {}),
+    ...(options.description
+      ? { description: options.description.slice(0, 5000) }
+      : {}),
+    ...(tags ? { tags } : {}),
     createdAt: new Date().toISOString(),
   }
   try {
@@ -195,6 +256,14 @@ export async function saveMedia(
     throw err
   }
   return toItem(record)
+}
+
+function extFromName(name?: string): string | undefined {
+  if (!name) return undefined
+  const dot = name.lastIndexOf('.')
+  if (dot <= 0 || dot === name.length - 1) return undefined
+  const ext = name.slice(dot + 1).toLowerCase()
+  return /^[a-z0-9]+$/.test(ext) ? ext : undefined
 }
 
 function sanitizeFilename(name?: string): string | undefined {
@@ -215,33 +284,64 @@ export async function getMediaItem(urlOrId: string): Promise<MediaItem | null> {
 }
 
 export async function listMediaItems(
-  options: { limit?: number; offset?: number } = {},
+  options: {
+    limit?: number
+    offset?: number
+    search?: string
+    kind?: MediaKind
+  } = {},
 ): Promise<{ items: Array<MediaItem>; total: number }> {
   const adapter = resolveMediaAdapter()
   await ensureIndexed(adapter)
-  const page = await (
-    await getStorage()
-  ).listMedia({
+  const filter: MediaListFilter = {
     limit: Math.min(Math.max(options.limit ?? 100, 1), 500),
     offset: Math.max(options.offset ?? 0, 0),
-  })
+    ...(options.search ? { search: options.search.slice(0, 200) } : {}),
+    ...(options.kind ? { kind: options.kind } : {}),
+  }
+  const page = await (await getStorage()).listMedia(filter)
   return { items: page.items.map(toItem), total: page.total }
+}
+
+export interface UpdateMediaPatch {
+  alt?: string
+  filename?: string
+  caption?: string
+  credit?: string
+  description?: string
+  tags?: Array<string>
 }
 
 export async function updateMediaItem(
   urlOrId: string,
-  patch: { alt?: string; filename?: string },
+  patch: UpdateMediaPatch,
 ): Promise<MediaItem> {
   const item = await getMediaItem(urlOrId)
   if (!item) throw new CmsError('Media not found.', 'NOT_FOUND')
   const { url: _url, ...record } = item
+  const tags = patch.tags !== undefined ? cleanTags(patch.tags) : undefined
   const next: MediaRecord = {
     ...record,
     ...(patch.alt !== undefined ? { alt: patch.alt.slice(0, 1000) } : {}),
     ...(patch.filename !== undefined
       ? { filename: sanitizeFilename(patch.filename) ?? record.filename }
       : {}),
+    ...(patch.caption !== undefined
+      ? { caption: patch.caption.slice(0, 1000) }
+      : {}),
+    ...(patch.credit !== undefined
+      ? { credit: patch.credit.slice(0, 500) }
+      : {}),
+    ...(patch.description !== undefined
+      ? { description: patch.description.slice(0, 5000) }
+      : {}),
+    ...(patch.tags !== undefined ? { tags: tags ?? [] } : {}),
   }
+  // Drop emptied optional fields so blanking a value clears it.
+  for (const k of ['alt', 'caption', 'credit', 'description'] as const) {
+    if (next[k] === '') delete next[k]
+  }
+  if (next.tags && next.tags.length === 0) delete next.tags
   await (await getStorage()).putMedia(next)
   return toItem(next)
 }

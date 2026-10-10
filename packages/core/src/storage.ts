@@ -40,6 +40,8 @@ export type {
   EventRecord,
   EventStatus,
   IndexedDocumentRecord,
+  MediaKind,
+  MediaListFilter,
   MediaRecord,
   OutboxOps,
   Page,

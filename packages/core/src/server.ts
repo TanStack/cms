@@ -31,6 +31,7 @@ export type {
   MediaItem,
   MediaRead,
   SaveMediaOptions,
+  UpdateMediaPatch,
   ImageFormat,
   ImageTransform,
   ReadMediaOptions,

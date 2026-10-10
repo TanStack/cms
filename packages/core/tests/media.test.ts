@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
-import { imageDimensions, localMedia, sniffImage } from '../src/media'
+import {
+  imageDimensions,
+  localMedia,
+  sniffImage,
+  sniffMedia,
+} from '../src/media'
 import { runMediaConformance } from '../src/media/conformance'
 import {
   closeStore,
@@ -46,6 +51,20 @@ const PNG = new Uint8Array([
   0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x08, 0x06,
   0x00, 0x00, 0x00,
 ])
+
+// %PDF-1.4 header + a little trailing content.
+const PDF = new Uint8Array([
+  0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf,
+  0xd3, 0x0a,
+])
+// ID3-tagged MP3.
+const MP3 = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00, 0x00, 0x00, 0x00])
+// ISO base-media ftyp box with an mp4 brand.
+const MP4 = new Uint8Array([
+  0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0, 0, 0, 0,
+])
+// EBML header -> WebM.
+const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00])
 
 function setup(extra: Record<string, unknown> = {}) {
   const dataDir = makeTempDir()
@@ -205,7 +224,8 @@ describe('media library', () => {
     const dataDir = setup()
     mkdirSync(join(dataDir, 'uploads'), { recursive: true })
     writeFileSync(join(dataDir, 'uploads', 'legacy-1.png'), PNG)
-    writeFileSync(join(dataDir, 'uploads', 'notes.txt'), 'nope')
+    // `.bin` is not an accepted media extension, so it is not indexed.
+    writeFileSync(join(dataDir, 'uploads', 'notes.bin'), 'nope')
     const list = await listMediaItems()
     expect(list.items.map((m) => m.id)).toEqual(['legacy-1'])
     expect(list.items[0]?.width).toBe(2)
@@ -221,5 +241,144 @@ describe('media library', () => {
     const read = await readMedia(svg.url, { width: 640, format: 'webp' })
     expect(read?.transformed).toBe(false)
     expect(read?.mime).toBe('image/svg+xml')
+  })
+})
+
+describe('non-image media', () => {
+  it('sniffs video, audio, and PDF from magic bytes', () => {
+    expect(sniffMedia(PDF)).toMatchObject({
+      ext: 'pdf',
+      mime: 'application/pdf',
+      kind: 'doc',
+    })
+    expect(sniffMedia(MP3)).toMatchObject({ ext: 'mp3', kind: 'audio' })
+    expect(sniffMedia(MP4)).toMatchObject({ ext: 'mp4', kind: 'video' })
+    expect(sniffMedia(WEBM)).toMatchObject({ ext: 'webm', kind: 'video' })
+    expect(sniffMedia(PNG)).toMatchObject({ ext: 'png', kind: 'image' })
+  })
+
+  it('accepts a sniffable non-image upload and skips image transforms', async () => {
+    setup()
+    const item = await saveMedia(PDF, { filename: 'report.pdf' })
+    expect(item.kind).toBe('doc')
+    expect(item.ext).toBe('pdf')
+    expect(item.mime).toBe('application/pdf')
+    expect(item.width).toBeUndefined()
+    // No sharp transform for a PDF: original bytes, original mime.
+    const read = await readMedia(item.url, { width: 640, format: 'webp' })
+    expect(read?.transformed).toBe(false)
+    expect(read?.mime).toBe('application/pdf')
+    expect(Array.from(read!.bytes)).toEqual(Array.from(PDF))
+  })
+
+  it('accepts allow-listed documents by name when bytes are not sniffable', async () => {
+    setup()
+    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2, 3]) // zip (docx)
+    const item = await saveMedia(bytes, {
+      filename: 'notes.docx',
+      hintMime:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    })
+    expect(item.ext).toBe('docx')
+    expect(item.kind).toBe('doc')
+  })
+
+  it('rejects unknown types and honors the accept policy', async () => {
+    setup({ uploads: { accept: 'images-only' } })
+    // A real PDF, but images-only policy rejects it.
+    await expect(saveMedia(PDF, { filename: 'x.pdf' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    })
+    // Still accepts images.
+    const png = await saveMedia(PNG)
+    expect(png.kind).toBe('image')
+  })
+
+  it('accepts only the explicitly listed kinds/extensions', async () => {
+    setup({ uploads: { accept: ['image', 'pdf'] } })
+    expect((await saveMedia(PDF, { filename: 'x.pdf' })).kind).toBe('doc')
+    await expect(saveMedia(MP3, { filename: 'x.mp3' })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_MEDIA_TYPE',
+    })
+  })
+})
+
+describe('media metadata', () => {
+  it('round-trips caption, credit, description, and tags', async () => {
+    setup()
+    const item = await saveMedia(PNG, {
+      filename: 'cat.png',
+      alt: 'A cat',
+      caption: 'My cat',
+      credit: 'Jane Doe',
+      description: 'A ginger cat on a sofa.',
+      tags: ['pets', 'cat', 'cat', ' '],
+    })
+    expect(item.caption).toBe('My cat')
+    expect(item.credit).toBe('Jane Doe')
+    expect(item.description).toBe('A ginger cat on a sofa.')
+    expect(item.tags).toEqual(['pets', 'cat'])
+
+    const reloaded = await getMediaItem(item.url)
+    expect(reloaded?.tags).toEqual(['pets', 'cat'])
+    expect(reloaded?.credit).toBe('Jane Doe')
+
+    const updated = await updateMediaItem(item.url, {
+      caption: 'Updated caption',
+      tags: ['sofa'],
+      credit: '',
+    })
+    expect(updated.caption).toBe('Updated caption')
+    expect(updated.tags).toEqual(['sofa'])
+    expect(updated.credit).toBeUndefined()
+    expect((await getMediaItem(item.url))?.caption).toBe('Updated caption')
+  })
+})
+
+describe('media library search and filter', () => {
+  it('searches by name/alt/tags and filters by kind, paginating past caps', async () => {
+    setup()
+    await saveMedia(PNG, { filename: 'sunset.png', alt: 'beach at dusk' })
+    await saveMedia(PNG, { filename: 'mountain.png', tags: ['nature'] })
+    await saveMedia(PDF, { filename: 'invoice.pdf' })
+    await saveMedia(MP3, { filename: 'song.mp3' })
+
+    const all = await listMediaItems()
+    expect(all.total).toBe(4)
+
+    const byName = await listMediaItems({ search: 'sunset' })
+    expect(byName.total).toBe(1)
+    expect(byName.items[0]?.filename).toBe('sunset.png')
+
+    const byAlt = await listMediaItems({ search: 'dusk' })
+    expect(byAlt.items[0]?.filename).toBe('sunset.png')
+
+    const byTag = await listMediaItems({ search: 'nature' })
+    expect(byTag.items[0]?.filename).toBe('mountain.png')
+
+    const images = await listMediaItems({ kind: 'image' })
+    expect(images.total).toBe(2)
+    const docs = await listMediaItems({ kind: 'doc' })
+    expect(docs.items.map((i) => i.filename)).toEqual(['invoice.pdf'])
+    const audio = await listMediaItems({ kind: 'audio' })
+    expect(audio.items.map((i) => i.filename)).toEqual(['song.mp3'])
+
+    // Pagination: total stays 4, pages stitch back together.
+    const page1 = await listMediaItems({ limit: 2, offset: 0 })
+    const page2 = await listMediaItems({ limit: 2, offset: 2 })
+    expect(page1.total).toBe(4)
+    expect(page1.items.length).toBe(2)
+    expect(page2.items.length).toBe(2)
+    const ids = new Set([...page1.items, ...page2.items].map((i) => i.id))
+    expect(ids.size).toBe(4)
+  })
+
+  it('treats rows without a kind column as images', async () => {
+    const dataDir = setup()
+    // A legacy file indexed from disk gets kind inferred from its bytes.
+    mkdirSync(join(dataDir, 'uploads'), { recursive: true })
+    writeFileSync(join(dataDir, 'uploads', 'legacy-1.png'), PNG)
+    const images = await listMediaItems({ kind: 'image' })
+    expect(images.items.map((i) => i.id)).toContain('legacy-1')
   })
 })

@@ -93,6 +93,9 @@ export interface RevisionRecord {
   createdAt: string
 }
 
+/** Broad media class, used for library filtering. */
+export type MediaKind = 'image' | 'video' | 'audio' | 'doc'
+
 export interface MediaRecord {
   id: string
   /** Backend object key (e.g. `<id>.png`). */
@@ -101,10 +104,28 @@ export interface MediaRecord {
   ext: string
   mime: string
   sizeBytes: number
+  /** Broad class for filtering. Older rows without it are treated as `image`. */
+  kind?: MediaKind
   width?: number
   height?: number
+  /** Alternative text (images). */
   alt?: string
+  /** Visible caption shown alongside the asset. */
+  caption?: string
+  /** Attribution / source credit. */
+  credit?: string
+  /** Longer free-form description. */
+  description?: string
+  /** Free-form tags, for organizing and searching the library. */
+  tags?: Array<string>
   createdAt: string
+}
+
+/** Filters for `listMedia`: free-text search and a media-kind narrow. */
+export interface MediaListFilter extends Page {
+  /** Case-insensitive substring over filename, alt, and tags. */
+  search?: string
+  kind?: MediaKind
 }
 
 export interface ApiKeyRecord {
@@ -318,7 +339,7 @@ export interface StorageOps extends OutboxOps {
   // media metadata
   getMedia: (id: string) => Promise<MediaRecord | null>
   listMedia: (
-    page?: Page,
+    filter?: MediaListFilter,
   ) => Promise<{ items: Array<MediaRecord>; total: number }>
   putMedia: (record: MediaRecord) => Promise<void>
   deleteMedia: (id: string) => Promise<void>

@@ -13,6 +13,7 @@ import type {
   EventRecord,
   EventStatus,
   IndexedDocumentRecord,
+  MediaListFilter,
   MediaRecord,
   PendingRecord,
   RevisionRecord,
@@ -601,13 +602,54 @@ export function postgresStorage(
         )
       },
       getMedia: (id) => one<MediaRecord>('media', id),
-      async listMedia(page) {
+      async listMedia(filter?: MediaListFilter) {
+        const where: Array<string> = []
+        const countParams = new Parameters()
+        if (filter?.kind) {
+          where.push(
+            filter.kind === 'image'
+              ? `(record->>'kind' = ${countParams.add(filter.kind)} OR record->>'kind' IS NULL)`
+              : `record->>'kind' = ${countParams.add(filter.kind)}`,
+          )
+        }
+        if (filter?.search) {
+          const like = `%${filter.search.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+          const pat = countParams.add(like)
+          where.push(
+            `(lower(record->>'filename') LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'alt', '')) LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'tags', '')) LIKE ${pat} ESCAPE '\\')`,
+          )
+        }
+        const whereClause = where.length ? ` WHERE ${where.join(' AND ')}` : ''
         const [row] = await q<{ n: string }>(
-          `SELECT count(*) AS n FROM ${t('media')}`,
+          `SELECT count(*) AS n FROM ${t('media')}${whereClause}`,
+          countParams.values,
         )
+        // Rebuild params for the data query (same predicates, fresh placeholders).
         const p = new Parameters()
+        const dataWhere: Array<string> = []
+        if (filter?.kind) {
+          dataWhere.push(
+            filter.kind === 'image'
+              ? `(record->>'kind' = ${p.add(filter.kind)} OR record->>'kind' IS NULL)`
+              : `record->>'kind' = ${p.add(filter.kind)}`,
+          )
+        }
+        if (filter?.search) {
+          const like = `%${filter.search.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+          const pat = p.add(like)
+          dataWhere.push(
+            `(lower(record->>'filename') LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'alt', '')) LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'tags', '')) LIKE ${pat} ESCAPE '\\')`,
+          )
+        }
+        const dataWhereClause = dataWhere.length
+          ? ` WHERE ${dataWhere.join(' AND ')}`
+          : ''
         const items = await records<MediaRecord>(
-          `SELECT record FROM ${t('media')} ORDER BY created_at DESC, sequence DESC${pageQuery(page, p)}`,
+          `SELECT record FROM ${t('media')}${dataWhereClause} ORDER BY created_at DESC, sequence DESC${pageQuery(filter, p)}`,
           p.values,
         )
         return { items, total: Number(row?.n ?? 0) }

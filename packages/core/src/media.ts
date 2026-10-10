@@ -7,6 +7,15 @@
  */
 export { localMedia, isSafeMediaKey } from './media/local'
 export type { LocalMediaOptions } from './media/local'
-export { sniffImage, imageDimensions, MIME_BY_EXT } from './media/sniff'
-export type { SniffResult } from './media/sniff'
+export {
+  sniffImage,
+  sniffNonImage,
+  sniffMedia,
+  imageDimensions,
+  kindForExt,
+  MIME_BY_EXT,
+  NON_IMAGE_MIME_BY_EXT,
+  DEFAULT_ACCEPT_EXTS,
+} from './media/sniff'
+export type { SniffResult, MediaSniffResult, MediaKind } from './media/sniff'
 export type { MediaAdapter, MediaObject, MediaListEntry } from './media/types'

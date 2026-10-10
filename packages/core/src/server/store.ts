@@ -19,6 +19,8 @@ export type {
   AuditRecord,
   RevisionRecord,
   MediaRecord,
+  MediaKind,
+  MediaListFilter,
   ApiKeyRecord,
   DocumentRecord,
   DocumentIndex,

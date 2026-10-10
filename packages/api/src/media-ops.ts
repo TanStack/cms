@@ -80,17 +80,25 @@ function maxUploadBytes(): number {
   return getCmsConfig().uploads?.maxBytes ?? DEFAULT_MAX_UPLOAD_BYTES
 }
 
+const mediaKind = z.enum(['image', 'video', 'audio', 'doc'])
 const listMediaInput = z
   .object({
     limit: z.coerce.number().int().min(1).max(500).optional(),
     offset: z.coerce.number().int().min(0).optional(),
+    search: z.string().max(200).optional(),
+    kind: mediaKind.optional(),
   })
   .default({})
 const mediaUsageInput = z.object({ urlOrId: z.string() })
+const mediaTags = z.array(z.string().max(50)).max(50)
 const updateMediaInput = z.object({
   urlOrId: z.string(),
   alt: z.string().max(1000).optional(),
   filename: z.string().max(200).optional(),
+  caption: z.string().max(1000).optional(),
+  credit: z.string().max(500).optional(),
+  description: z.string().max(5000).optional(),
+  tags: mediaTags.optional(),
 })
 const deleteMediaInput = z.object({
   urlOrId: z.string(),
@@ -100,6 +108,10 @@ const uploadImageInput = z.object({
   dataUrl: z.string(),
   filename: z.string().max(200).optional(),
   alt: z.string().max(1000).optional(),
+  caption: z.string().max(1000).optional(),
+  credit: z.string().max(500).optional(),
+  description: z.string().max(5000).optional(),
+  tags: mediaTags.optional(),
 })
 const aiImageInput = z.object({
   instruction: z.string().min(1).max(4000),
@@ -173,7 +185,7 @@ export const mediaOps = {
     method: 'POST',
     access: 'media.upload',
     description:
-      'Upload an image as a base64 data URL. For large files prefer multipart `POST /api/media`.',
+      'Upload a file (image, video, audio, PDF, or document) as a base64 data URL. For large files prefer multipart `POST /api/media`.',
     input: uploadImageInput,
     output: uploadOutput,
     run: async (input: z.infer<typeof uploadImageInput>, ctx: CmsOpContext) => {
@@ -182,14 +194,23 @@ export const mediaOps = {
       if (input.dataUrl.length > Math.ceil(maxUploadBytes() * 1.37) + 64) {
         throw new CmsError('Upload is too large.', 'PAYLOAD_TOO_LARGE')
       }
-      const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(
-        input.dataUrl,
-      )
-      if (!match) throw new CmsError('Expected a base64 image data URL.')
+      const match =
+        /^data:([a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+)?;base64,(.+)$/.exec(
+          input.dataUrl,
+        )
+      if (!match) throw new CmsError('Expected a base64 data URL.')
       const [, mime, b64] = match
       const item = await saveMedia(
         new Uint8Array(Buffer.from(b64 ?? '', 'base64')),
-        { hintMime: mime, filename: input.filename, alt: input.alt },
+        {
+          hintMime: mime,
+          filename: input.filename,
+          alt: input.alt,
+          caption: input.caption,
+          credit: input.credit,
+          description: input.description,
+          tags: input.tags,
+        },
       )
       return { url: item.url, item }
     },
