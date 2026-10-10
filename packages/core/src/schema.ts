@@ -185,6 +185,24 @@ export type JsonValue =
   | { [key: string]: JsonValue }
   | Array<JsonValue>
 
+/**
+ * A declarative visibility condition for a field: the field is shown only when
+ * a *sibling* field (resolved within the same scope — the collection root, the
+ * enclosing `group` object, or the current `array` item) matches. Prefer the
+ * declarative shape; it stays serializable and keeps full type inference.
+ *
+ * Exactly the matching rule(s) you set apply; when both `equals` and `oneOf`
+ * are given, the field is visible when *either* matches.
+ */
+export interface FieldCondition {
+  /** Name of the sibling field to test, within the same scope. */
+  field: string
+  /** Visible when the sibling value strictly equals this. */
+  equals?: JsonValue
+  /** Visible when the sibling value is one of these. */
+  oneOf?: ReadonlyArray<JsonValue>
+}
+
 /** Optional search metadata; structurally compatible with @tanstack/search-core. */
 export type FieldFacet =
   | true
@@ -231,6 +249,13 @@ export interface Field {
   validate?: FieldValidator
   /** Admin editor input for this one field, overriding its type's input. */
   input?: (props: FieldInputProps) => unknown
+  /**
+   * Show this field only when a sibling field matches `showWhen`. A hidden
+   * field is not rendered in the admin form and is not validated: its
+   * `required`, `validate`, and bounds never block a save while it is hidden,
+   * and its stored value is left as-is (not cleared). See `isFieldVisible`.
+   */
+  showWhen?: FieldCondition
 }
 
 type MaybePromise<T> = T | Promise<T>
@@ -583,6 +608,40 @@ export function normalizeFieldOptions(
   )
 }
 
+function jsonEquals(a: JsonValue | undefined, b: JsonValue): boolean {
+  if (a === b) return true
+  if (
+    (typeof a === 'object' && a !== null) ||
+    (typeof b === 'object' && b !== null)
+  ) {
+    return JSON.stringify(a) === JSON.stringify(b)
+  }
+  return false
+}
+
+/**
+ * Whether a field is visible given its `showWhen` condition and the values of
+ * its sibling fields (the enclosing object: the collection root, the `group`
+ * object, or the current `array` item). A field with no `showWhen` is always
+ * visible. When both `equals` and `oneOf` are set, either matching shows it.
+ */
+export function isFieldVisible(
+  field: Field,
+  siblings: Record<string, JsonValue | undefined> | undefined,
+): boolean {
+  const cond = field.showWhen
+  if (!cond) return true
+  const actual = siblings?.[cond.field]
+  let matched = false
+  if ('equals' in cond && cond.equals !== undefined) {
+    matched = jsonEquals(actual, cond.equals)
+  }
+  if (!matched && cond.oneOf) {
+    matched = cond.oneOf.some((v) => jsonEquals(actual, v))
+  }
+  return matched
+}
+
 /** The app's block palette (from `defineCms`). */
 export function blockTypes(): Array<BlockType> {
   return getCmsConfig().blockTypes
@@ -736,7 +795,14 @@ function fieldsShape(fields: ReadonlyArray<Field>) {
   return shape
 }
 
-function fieldZod(field: Field): z.ZodTypeAny {
+function fieldZod(rawField: Field): z.ZodTypeAny {
+  // A conditionally-visible field is never hard-required in the base Zod
+  // schema: its `required` / bounds are enforced only when visible, in
+  // `checkFieldRules` (which has access to sibling values). This keeps a save
+  // from being blocked by a hidden field.
+  const field: Field = rawField.showWhen
+    ? { ...rawField, required: false }
+    : rawField
   const isOptionalScalar =
     field.required === false || field.defaultValue !== undefined
 

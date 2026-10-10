@@ -12,6 +12,7 @@ import {
   blockTypeMap,
   fillDerivedFields,
   isCollectionReadOnly,
+  isFieldVisible,
   schemaFor,
 } from '../../schema'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
@@ -196,6 +197,13 @@ export function isScalarField(field: Field | undefined): boolean {
   return SCALAR_TYPES.has(field.type)
 }
 
+/** Whether a value counts as "empty" for a `required` check. */
+function isEmptyFieldValue(v: JsonValue | undefined): boolean {
+  if (v === undefined || v === null || v === '') return true
+  if (Array.isArray(v)) return v.length === 0
+  return false
+}
+
 /**
  * Server-side field rules the Zod schema can't express: custom `validate`
  * functions / Standard Schemas (at any depth), relation targets that must
@@ -218,6 +226,14 @@ export async function checkFieldRules(
     for (const f of fields) {
       const v = value?.[f.name] as JsonValue | undefined
       const at = [...path, f.name]
+      // A hidden conditional field is not validated at all: skip its
+      // `required`, `validate`, and any nested sub-field checks.
+      if (f.showWhen && !isFieldVisible(f, value as Doc | undefined)) continue
+      // `required` for conditional fields is enforced here (the base Zod
+      // schema relaxed it so a hidden field can never block a save).
+      if (f.showWhen && f.required === true && isEmptyFieldValue(v)) {
+        issues.push({ path: at, message: `${f.label} is required` })
+      }
       if (f.validate && options?.validators !== false) {
         const message = await runValidator(f.validate, v, ctx)
         if (message) issues.push({ path: at, message })

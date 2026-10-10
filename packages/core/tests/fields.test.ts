@@ -9,6 +9,7 @@ import {
   defineCollection,
   emptyDoc,
   fillDerivedFields,
+  isFieldVisible,
   schemaFor,
   slugify,
 } from '../src/index'
@@ -313,5 +314,165 @@ describe('server-side field rules', () => {
     const doc = await readDocument('product', 'p1')
     expect(doc?.name).toBe('Spaced')
     expect(doc?.readAt).toBe('now')
+  })
+})
+
+/** A collection exercising `showWhen` at the root, in a group, and in an array. */
+const link: Collection = {
+  name: 'link',
+  label: 'Links',
+  titleField: 'label',
+  fields: [
+    { name: 'label', label: 'Label', type: 'text', required: true },
+    {
+      name: 'linkType',
+      label: 'Link type',
+      type: 'select',
+      options: ['internal', 'external'],
+      required: true,
+    },
+    {
+      name: 'externalUrl',
+      label: 'External URL',
+      type: 'url',
+      required: true,
+      showWhen: { field: 'linkType', equals: 'external' },
+    },
+    {
+      name: 'cta',
+      label: 'CTA',
+      type: 'group',
+      fields: [
+        { name: 'style', label: 'Style', type: 'text' },
+        {
+          name: 'variant',
+          label: 'Variant',
+          type: 'text',
+          required: true,
+          showWhen: { field: 'style', oneOf: ['button', 'pill'] },
+        },
+      ],
+    },
+    {
+      name: 'rows',
+      label: 'Rows',
+      type: 'array',
+      fields: [
+        { name: 'kind', label: 'Kind', type: 'text' },
+        {
+          name: 'detail',
+          label: 'Detail',
+          type: 'text',
+          required: true,
+          showWhen: { field: 'kind', equals: 'rich' },
+        },
+      ],
+    },
+  ],
+}
+
+describe('conditional fields (showWhen)', () => {
+  it('evaluates equals and oneOf against siblings', () => {
+    const external = link.fields[2]! // externalUrl
+    expect(isFieldVisible(external, { linkType: 'external' })).toBe(true)
+    expect(isFieldVisible(external, { linkType: 'internal' })).toBe(false)
+    expect(isFieldVisible(external, {})).toBe(false)
+    expect(isFieldVisible(external, undefined)).toBe(false)
+
+    const variant = (link.fields[3]!.fields ?? [])[1]! // cta.variant
+    expect(isFieldVisible(variant, { style: 'button' })).toBe(true)
+    expect(isFieldVisible(variant, { style: 'pill' })).toBe(true)
+    expect(isFieldVisible(variant, { style: 'plain' })).toBe(false)
+
+    // A field with no condition is always visible.
+    expect(isFieldVisible(link.fields[0]!, {})).toBe(true)
+  })
+
+  function setupLink() {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-cond-'))
+    dirs.push(dataDir)
+    defineCms({ dataDir, collections: { link }, blockTypes: [] })
+  }
+
+  it('does not block a save when a required field is hidden (root)', async () => {
+    setupLink()
+    // linkType is internal, so externalUrl is hidden and its `required` is moot.
+    const saved = await commitDocument('link', 'l1', {
+      label: 'Home',
+      linkType: 'internal',
+    })
+    expect(saved.linkType).toBe('internal')
+  })
+
+  it('enforces required when the condition is met (root)', async () => {
+    setupLink()
+    const err = await failure(
+      commitDocument('link', 'l2', {
+        label: 'Docs',
+        linkType: 'external',
+        externalUrl: '',
+      }),
+    )
+    expect(err.code).toBe('VALIDATION_FAILED')
+    expect(err.details.map((d) => d.path.join('.'))).toContain('externalUrl')
+  })
+
+  it('leaves a hidden field value as-is (not cleared)', async () => {
+    setupLink()
+    const saved = await commitDocument('link', 'l3', {
+      label: 'Keep',
+      linkType: 'internal',
+      externalUrl: 'https://kept.example',
+    })
+    expect(saved.externalUrl).toBe('https://kept.example')
+  })
+
+  it('resolves conditions within group scope', async () => {
+    setupLink()
+    // style is 'plain' → cta.variant hidden, required ignored.
+    await commitDocument('link', 'g1', {
+      label: 'Grouped',
+      linkType: 'internal',
+      cta: { style: 'plain', variant: '' },
+    })
+    // style is 'button' → cta.variant required and empty → fails.
+    const err = await failure(
+      commitDocument('link', 'g2', {
+        label: 'Grouped2',
+        linkType: 'internal',
+        cta: { style: 'button', variant: '' },
+      }),
+    )
+    expect(err.details.map((d) => d.path.join('.'))).toContain('cta.variant')
+  })
+
+  it('resolves conditions per array item', async () => {
+    setupLink()
+    // Row 0: kind plain → detail hidden; Row 1: kind rich → detail required.
+    const err = await failure(
+      commitDocument('link', 'a1', {
+        label: 'Arr',
+        linkType: 'internal',
+        rows: [
+          { kind: 'plain', detail: '' },
+          { kind: 'rich', detail: '' },
+        ],
+      }),
+    )
+    expect(err.details.map((d) => d.path.join('.'))).toContain('rows.1.detail')
+    expect(err.details.map((d) => d.path.join('.'))).not.toContain(
+      'rows.0.detail',
+    )
+
+    // Both rows satisfied: row 1 hidden detail, row 1 rich with detail.
+    const saved = await commitDocument('link', 'a2', {
+      label: 'Arr2',
+      linkType: 'internal',
+      rows: [
+        { kind: 'plain', detail: '' },
+        { kind: 'rich', detail: 'present' },
+      ],
+    })
+    expect(Array.isArray(saved.rows)).toBe(true)
   })
 })

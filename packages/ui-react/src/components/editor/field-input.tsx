@@ -13,6 +13,7 @@ import {
   emptyBlock,
   getFieldTypeDefinition,
   isBuiltInFieldType,
+  isFieldVisible,
   normalizeFieldOptions,
 } from '@tanstack/cms-core'
 import { MarkdownEditor } from '../markdown-editor'
@@ -154,13 +155,20 @@ interface FieldInputComponentProps {
   error?: string
 }
 
-/** The `group` / `array` sub-fields `access` may see, and whether each is writable. */
+/**
+ * The `group` / `array` / block sub-fields visible in the editor: filtered by
+ * field-level read `access` and by each field's `showWhen` condition, which is
+ * resolved against `siblings` — the enclosing object (the group value, the
+ * array item, or the block). Also reports whether each field is writable.
+ */
 function visibleSubFields(
   fields: ReadonlyArray<Field> | undefined,
   access: FieldAccessContext | undefined,
+  siblings: Record<string, JsonValue | undefined> | undefined,
 ): Array<{ field: Field; writable: boolean }> {
   return (fields ?? [])
     .filter((f) => !access || canReadField(f, access.session, access.doc))
+    .filter((f) => isFieldVisible(f, siblings))
     .map((f) => ({
       field: f,
       writable: !access || canWriteField(f, access.session, access.doc),
@@ -275,7 +283,7 @@ function FieldControl({
         <legend className="px-1 text-sm font-medium text-neutral-700">
           {field.label}
         </legend>
-        {visibleSubFields(field.fields, access).map(
+        {visibleSubFields(field.fields, access, obj).map(
           ({ field: sub, writable }) => (
             <FieldInput
               key={sub.name}
@@ -562,7 +570,6 @@ function ArrayFieldInput({
   access?: FieldAccessContext
   onChange: (v: JsonValue) => void
 }) {
-  const subFields = visibleSubFields(field.fields, access)
   const labelId = useId()
   const atMax = field.max !== undefined && value.length >= field.max
   const atMin = field.min !== undefined && value.length <= field.min
@@ -618,18 +625,20 @@ function ArrayFieldInput({
                 </button>
               </span>
             </div>
-            {subFields.map(({ field: sub, writable }) => (
-              <FieldInput
-                key={sub.name}
-                field={sub}
-                value={item[sub.name] ?? null}
-                store={store}
-                changed={false}
-                disabled={!disabled && !writable}
-                access={access}
-                onChange={(v) => update(i, { ...item, [sub.name]: v })}
-              />
-            ))}
+            {visibleSubFields(field.fields, access, item).map(
+              ({ field: sub, writable }) => (
+                <FieldInput
+                  key={sub.name}
+                  field={sub}
+                  value={item[sub.name] ?? null}
+                  store={store}
+                  changed={false}
+                  disabled={!disabled && !writable}
+                  access={access}
+                  onChange={(v) => update(i, { ...item, [sub.name]: v })}
+                />
+              ),
+            )}
           </li>
         ))}
         <li>
@@ -748,7 +757,7 @@ function BlockCard({
   onMove: (dir: -1 | 1) => void
 }) {
   const bt = blockTypeMap()[block._type]
-  const subFields = visibleSubFields(bt?.fields, access)
+  const subFields = visibleSubFields(bt?.fields, access, block)
   return (
     <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
       <div className="mb-2 flex items-center justify-between">
