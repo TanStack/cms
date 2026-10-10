@@ -24,6 +24,7 @@ import type {
   EventRecord,
   EventStatus,
   IndexedDocumentRecord,
+  MediaKind,
   MediaRecord,
   Page,
   PendingRecord,
@@ -82,9 +83,14 @@ interface MediaRow {
   ext: string
   mime: string
   size_bytes: number
+  kind: string | null
   width: number | null
   height: number | null
   alt: string | null
+  caption: string | null
+  credit: string | null
+  description: string | null
+  tags: string | null
   created_at: string
 }
 
@@ -138,7 +144,20 @@ function toPending(r: PendingRow): PendingRecord {
   }
 }
 
+function parseTags(raw: string | null): Array<string> | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.length)
+      return parsed.map((t) => String(t))
+  } catch {
+    // not JSON — ignore
+  }
+  return undefined
+}
+
 function toMedia(r: MediaRow): MediaRecord {
+  const tags = parseTags(r.tags)
   return {
     id: r.id,
     key: r.key,
@@ -146,9 +165,14 @@ function toMedia(r: MediaRow): MediaRecord {
     ext: r.ext,
     mime: r.mime,
     sizeBytes: Number(r.size_bytes),
+    ...(r.kind ? { kind: r.kind as MediaKind } : {}),
     ...(r.width != null ? { width: Number(r.width) } : {}),
     ...(r.height != null ? { height: Number(r.height) } : {}),
     ...(r.alt ? { alt: r.alt } : {}),
+    ...(r.caption ? { caption: r.caption } : {}),
+    ...(r.credit ? { credit: r.credit } : {}),
+    ...(r.description ? { description: r.description } : {}),
+    ...(tags ? { tags } : {}),
     createdAt: r.created_at,
   }
 }
@@ -816,13 +840,31 @@ function opsFor(db: SqlExecutor): StorageOps {
       return row ? toMedia(row) : null
     },
 
-    async listMedia(page) {
+    async listMedia(filter) {
+      const where: Array<string> = []
+      const whereParams: Array<SqlValue> = []
+      if (filter?.kind) {
+        // Rows predating the `kind` column are images.
+        where.push(
+          filter.kind === 'image' ? `(kind = ? OR kind IS NULL)` : `kind = ?`,
+        )
+        whereParams.push(filter.kind)
+      }
+      if (filter?.search) {
+        const like = `%${escapeLike(filter.search.toLowerCase())}%`
+        where.push(
+          `(lower(filename) LIKE ? ESCAPE '\\' OR lower(ifnull(alt, '')) LIKE ? ESCAPE '\\' OR lower(ifnull(tags, '')) LIKE ? ESCAPE '\\')`,
+        )
+        whereParams.push(like, like, like)
+      }
+      const whereClause = where.length ? ` WHERE ${where.join(' AND ')}` : ''
       const countRow = await db.get<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM media`,
+        `SELECT COUNT(*) AS n FROM media${whereClause}`,
+        whereParams,
       )
-      const params: Array<SqlValue> = []
+      const params: Array<SqlValue> = [...whereParams]
       const rows = await db.all<MediaRow>(
-        `SELECT * FROM media ORDER BY created_at DESC, rowid DESC${pageClause(page, params)}`,
+        `SELECT * FROM media${whereClause} ORDER BY created_at DESC, rowid DESC${pageClause(filter, params)}`,
         params,
       )
       return { items: rows.map(toMedia), total: Number(countRow?.n ?? 0) }
@@ -830,12 +872,14 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async putMedia(m: MediaRecord) {
       await db.run(
-        `INSERT INTO media (id, key, filename, ext, mime, size_bytes, width, height, alt, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO media (id, key, filename, ext, mime, size_bytes, kind, width, height, alt, caption, credit, description, tags, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            key = excluded.key, filename = excluded.filename, ext = excluded.ext,
-           mime = excluded.mime, size_bytes = excluded.size_bytes,
-           width = excluded.width, height = excluded.height, alt = excluded.alt`,
+           mime = excluded.mime, size_bytes = excluded.size_bytes, kind = excluded.kind,
+           width = excluded.width, height = excluded.height, alt = excluded.alt,
+           caption = excluded.caption, credit = excluded.credit,
+           description = excluded.description, tags = excluded.tags`,
         [
           m.id,
           m.key,
@@ -843,9 +887,14 @@ function opsFor(db: SqlExecutor): StorageOps {
           m.ext,
           m.mime,
           m.sizeBytes,
+          m.kind ?? null,
           m.width ?? null,
           m.height ?? null,
           m.alt ?? null,
+          m.caption ?? null,
+          m.credit ?? null,
+          m.description ?? null,
+          m.tags && m.tags.length ? JSON.stringify(m.tags) : null,
           m.createdAt,
         ],
       )

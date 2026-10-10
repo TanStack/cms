@@ -23,6 +23,7 @@ import type {
 import type { CmsAuthConfig } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
+import type { MediaKind } from './media/sniff'
 import type { Permission } from './lib/access'
 import type { CmsOpDefinition } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
@@ -426,6 +427,15 @@ export interface CmsUploadsConfig {
   maxBytes?: number
   /** Accept SVG uploads (sanitized: scripts, handlers, external refs removed). Default true. */
   allowSvg?: boolean
+  /**
+   * Accepted upload types. Defaults to images plus common video/audio/PDF and
+   * document formats (see `DEFAULT_ACCEPT_EXTS`). Narrow by listing media
+   * kinds (`'image' | 'video' | 'audio' | 'doc'`) and/or individual lowercase
+   * file extensions (`'mp4'`, `'pdf'`, …); an upload is accepted when its
+   * sniffed kind or extension is in the list. `images-only` restores the
+   * pre-1.0 behaviour. An empty array rejects everything.
+   */
+  accept?: 'all' | 'images-only' | Array<MediaKind | string>
 }
 
 /**

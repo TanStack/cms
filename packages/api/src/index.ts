@@ -29,7 +29,7 @@ export type {
   ResolvedOp,
 } from './ops'
 export { cmsMcp } from './mcp'
-export type { MediaItem } from '@tanstack/cms-core/server'
+export type { MediaItem, MediaKind } from '@tanstack/cms-core/server'
 export {
   createCmsApiHandler,
   handleCmsApi,

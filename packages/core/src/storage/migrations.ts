@@ -320,6 +320,19 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    version: 9,
+    name: 'richer media metadata (kind, caption, credit, description, tags)',
+    up: async (db) => {
+      await addColumns(db, 'media', [
+        ['kind', 'TEXT'],
+        ['caption', 'TEXT'],
+        ['credit', 'TEXT'],
+        ['description', 'TEXT'],
+        ['tags', 'TEXT'],
+      ])
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

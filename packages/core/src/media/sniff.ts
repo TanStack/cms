@@ -13,9 +13,72 @@ export const MIME_BY_EXT: Record<string, string> = {
   avif: 'image/avif',
 }
 
+/** Broad media class, used for library filtering and skipping image transforms. */
+export type MediaKind = 'image' | 'video' | 'audio' | 'doc'
+
 export interface SniffResult {
   ext: string
   mime: string
+}
+
+export interface MediaSniffResult extends SniffResult {
+  kind: MediaKind
+}
+
+/**
+ * The non-image types the uploader can accept. Video/audio/PDF are detected by
+ * magic bytes; the remaining document formats are structured containers (Office
+ * OOXML is a zip; legacy formats have no portable signature) so they fall back
+ * to an extension + client-MIME allow-list in `sniffMedia`.
+ */
+export const NON_IMAGE_MIME_BY_EXT: Record<
+  string,
+  { mime: string; kind: Exclude<MediaKind, 'image'> }
+> = {
+  mp4: { mime: 'video/mp4', kind: 'video' },
+  webm: { mime: 'video/webm', kind: 'video' },
+  mp3: { mime: 'audio/mpeg', kind: 'audio' },
+  wav: { mime: 'audio/wav', kind: 'audio' },
+  pdf: { mime: 'application/pdf', kind: 'doc' },
+  txt: { mime: 'text/plain', kind: 'doc' },
+  csv: { mime: 'text/csv', kind: 'doc' },
+  md: { mime: 'text/markdown', kind: 'doc' },
+  json: { mime: 'application/json', kind: 'doc' },
+  doc: { mime: 'application/msword', kind: 'doc' },
+  docx: {
+    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'doc',
+  },
+  xls: { mime: 'application/vnd.ms-excel', kind: 'doc' },
+  xlsx: {
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    kind: 'doc',
+  },
+  ppt: { mime: 'application/vnd.ms-powerpoint', kind: 'doc' },
+  pptx: {
+    mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    kind: 'doc',
+  },
+}
+
+/** Every extension the uploader can accept by default (images + non-images). */
+export const DEFAULT_ACCEPT_EXTS: ReadonlyArray<string> = [
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'avif',
+  'svg',
+  ...Object.keys(NON_IMAGE_MIME_BY_EXT),
+]
+
+/** Map any supported extension to its media kind. */
+export function kindForExt(ext: string): MediaKind {
+  const e = ext.toLowerCase()
+  if (e === 'jpeg') return 'image'
+  if (MIME_BY_EXT[e]) return 'image'
+  return NON_IMAGE_MIME_BY_EXT[e]?.kind ?? 'doc'
 }
 
 /** Detect an image type from magic bytes. Returns null when not an image. */
@@ -63,6 +126,92 @@ export function sniffImage(
     (hintMime === 'image/svg+xml' && head.startsWith('<'))
   )
     return { ext: 'svg', mime: 'image/svg+xml' }
+  return null
+}
+
+function ftypBrand(b: Uint8Array): string | null {
+  // ISO base media: `....ftyp<brand>` with the box size in the first 4 bytes.
+  if (
+    b.length >= 12 &&
+    b[4] === 0x66 &&
+    b[5] === 0x74 &&
+    b[6] === 0x79 &&
+    b[7] === 0x70
+  ) {
+    return String.fromCharCode(b[8] ?? 0, b[9] ?? 0, b[10] ?? 0, b[11] ?? 0)
+  }
+  return null
+}
+
+/**
+ * Detect a non-image media type from magic bytes. Covers the formats with a
+ * reliable signature (mp4/webm video, mp3/wav audio, PDF); returns null for
+ * everything else, including container formats whose bytes are indistinct
+ * (Office OOXML looks like a plain zip) — `sniffMedia` handles those by name.
+ */
+export function sniffNonImage(bytes: Uint8Array): MediaSniffResult | null {
+  const b = bytes
+  // %PDF
+  if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46)
+    return { ext: 'pdf', mime: 'application/pdf', kind: 'doc' }
+  // EBML header -> WebM (also Matroska, served as video/webm here).
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)
+    return { ext: 'webm', mime: 'video/webm', kind: 'video' }
+  // RIFF....WAVE
+  if (
+    b[0] === 0x52 &&
+    b[1] === 0x49 &&
+    b[2] === 0x46 &&
+    b[3] === 0x46 &&
+    b[8] === 0x57 &&
+    b[9] === 0x41 &&
+    b[10] === 0x56 &&
+    b[11] === 0x45
+  )
+    return { ext: 'wav', mime: 'audio/wav', kind: 'audio' }
+  // MP3: ID3 tag or an MPEG audio frame sync (0xFF 0xEx/0xFx).
+  if (
+    (b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) ||
+    (b[0] === 0xff && (b[1] ?? 0) >= 0xe0)
+  )
+    return { ext: 'mp3', mime: 'audio/mpeg', kind: 'audio' }
+  const brand = ftypBrand(b)
+  if (brand) {
+    // mp4 / m4v / qt brands all stored as video/mp4.
+    return { ext: 'mp4', mime: 'video/mp4', kind: 'video' }
+  }
+  return null
+}
+
+/**
+ * Detect any supported upload. Images and sniffable non-images come straight
+ * from the bytes; types without a portable signature (Office documents, text)
+ * are accepted only when `hintExt`/`hintMime` names an allow-listed type, so a
+ * renamed executable still cannot slip through as, say, a `.docx`.
+ */
+export function sniffMedia(
+  bytes: Uint8Array,
+  options: { hintMime?: string; hintExt?: string } = {},
+): MediaSniffResult | null {
+  const image = sniffImage(bytes, options.hintMime)
+  if (image) return { ...image, kind: 'image' }
+  const nonImage = sniffNonImage(bytes)
+  if (nonImage) return nonImage
+  const ext = options.hintExt?.toLowerCase().replace(/^\./, '')
+  if (ext && NON_IMAGE_MIME_BY_EXT[ext]) {
+    const { mime, kind } = NON_IMAGE_MIME_BY_EXT[ext]
+    return { ext, mime, kind }
+  }
+  // Fall back to the client MIME when it names a known non-image type.
+  const byMime = options.hintMime
+    ? Object.entries(NON_IMAGE_MIME_BY_EXT).find(
+        ([, v]) => v.mime === options.hintMime,
+      )
+    : undefined
+  if (byMime) {
+    const [extName, { mime, kind }] = byMime
+    return { ext: extName, mime, kind }
+  }
   return null
 }
 

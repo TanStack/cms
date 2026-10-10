@@ -402,7 +402,9 @@ async function readBodyLimited(
 
 /**
  * Upload media: `POST /api/media` with `multipart/form-data` (`file`, plus
- * optional `alt`) or a raw image body. Returns `{ result: MediaItem }`.
+ * optional `alt`, `caption`, `credit`, `description`, `tags`) or a raw body.
+ * Accepts images and non-images (video, audio, PDF, documents) subject to the
+ * `uploads.accept` policy. Returns `{ result: MediaItem }`.
  */
 export async function handleMediaUploadApi(
   request: Request,
@@ -425,7 +427,15 @@ export async function handleMediaUploadApi(
     let bytes: Uint8Array
     let hintMime: string | undefined
     let filename: string | undefined
-    let alt: string | undefined
+    const meta: {
+      alt?: string
+      caption?: string
+      credit?: string
+      description?: string
+      tags?: Array<string>
+    } = {}
+    const str = (v: FormDataEntryValue | string | null) =>
+      typeof v === 'string' && v ? v : undefined
     if (type.includes('multipart/form-data')) {
       const form = await new Response(body as BodyInit, {
         headers: { 'content-type': type },
@@ -437,16 +447,24 @@ export async function handleMediaUploadApi(
       bytes = new Uint8Array(await file.arrayBuffer())
       hintMime = file.type
       filename = file.name
-      const altField = form.get('alt')
-      alt = typeof altField === 'string' ? altField : undefined
+      meta.alt = str(form.get('alt'))
+      meta.caption = str(form.get('caption'))
+      meta.credit = str(form.get('credit'))
+      meta.description = str(form.get('description'))
+      const tags = str(form.get('tags'))
+      if (tags)
+        meta.tags = tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
     } else {
       bytes = body
       hintMime = type.split(';')[0]
       const params = new URL(request.url).searchParams
       filename = params.get('filename') ?? undefined
-      alt = params.get('alt') ?? undefined
+      meta.alt = str(params.get('alt'))
     }
-    const item = await saveMedia(bytes, { hintMime, filename, alt })
+    const item = await saveMedia(bytes, { hintMime, filename, ...meta })
     return json({ result: item }, 201)
   } catch (e) {
     return opError(e, request)
