@@ -15,6 +15,7 @@ import {
   contentLocales,
   emptyDoc,
   isCollectionReadOnly,
+  isFieldVisible,
 } from '@tanstack/cms-core'
 import * as api from '@tanstack/cms-api/start'
 import {
@@ -622,6 +623,7 @@ function Editor() {
           >
             {collection.fields
               .filter((field) => canReadField(field, auth, fieldAccess.doc))
+              .filter((field) => isFieldVisible(field, doc))
               .map((field) => (
                 <FieldInput
                   key={field.name}

@@ -182,6 +182,7 @@ export const cms = defineCms({
 | `unique?` | `boolean` | Reject a value another document in the collection already has (top-level fields). Uniqueness spans every locale, so translations need distinct values. Empty values are ignored. |
 | `index?` | `boolean` | Create a database index on this top-level field for fast `where` filters and sorting. |
 | `validate?` | `FieldValidator` | Extra server-side validation (see below). |
+| `showWhen?` | `{ field, equals?, oneOf? }` | Show this field only when a sibling matches (see [Conditional fields](#conditional-fields)). |
 | `access?` | `{ read?, write? }` | Field-level access rules (see [Access control](#access-control)). |
 | `input?` | `ComponentType<FieldInputProps>` | Admin editor input for this one field, overriding its type's input. |
 
@@ -277,6 +278,46 @@ export const event = defineCollection({
 ```
 
 Failures throw a `CmsError` with code `VALIDATION_FAILED` (HTTP 422) and `details: Array<{ path: Array<string>, message: string }>`, which the admin maps back onto the fields.
+
+## Conditional fields
+
+A field can declare `showWhen` to appear only when a *sibling* field matches. The condition is declarative (and serializable), so it works the same in the admin form and on the server:
+
+```ts validate=type
+import { defineCollection } from '@tanstack/cms-core'
+
+export const link = defineCollection({
+  name: 'link',
+  label: 'Links',
+  titleField: 'label',
+  fields: [
+    { name: 'label', label: 'Label', type: 'text', required: true },
+    {
+      name: 'linkType',
+      label: 'Link type',
+      type: 'select',
+      options: ['internal', 'external'],
+      required: true,
+    },
+    {
+      name: 'externalUrl',
+      label: 'External URL',
+      type: 'url',
+      required: true,
+      // Shown (and required) only when linkType === 'external'.
+      showWhen: { field: 'linkType', equals: 'external' },
+    },
+  ],
+})
+```
+
+- `field` — the sibling field name to test.
+- `equals` — visible when the sibling value strictly equals this (deep-equal for arrays/objects).
+- `oneOf` — visible when the sibling value is one of these. When both `equals` and `oneOf` are given, either match shows the field.
+
+**Scope.** Siblings resolve within the enclosing object: the collection root, the `group` value, or the current `array` item (and block fields). So an `array` item can show one of its sub-fields based on another sub-field in the *same* item.
+
+**Semantics for a hidden field.** A hidden field is not rendered in the admin form, and it is skipped entirely by validation: its `required`, `validate`, and `min`/`max` never block a save while it is hidden, and nested sub-fields of a hidden `group`/`array` are not validated either. The stored value of a hidden field is **left as-is** (not cleared), so toggling the controlling field back makes previous input reappear. `required` is enforced only when the field is visible.
 
 ## Access control
 
