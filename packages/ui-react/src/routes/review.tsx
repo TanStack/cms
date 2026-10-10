@@ -148,12 +148,7 @@ function ReviewPage() {
                           {canDecide && (
                             <button
                               onClick={() =>
-                                void act(
-                                  p.id,
-                                  'approve',
-                                  error.publish,
-                                  true,
-                                )
+                                void act(p.id, 'approve', error.publish, true)
                               }
                               disabled={busy === p.id}
                               className="mt-2 rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-40"

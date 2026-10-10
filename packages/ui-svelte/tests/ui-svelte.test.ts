@@ -122,7 +122,9 @@ describe('@tanstack/cms-ui-svelte', () => {
       const mock = createMockAuth({ cookieName: 'role', defaultRole: 'viewer' })
       const roleFor = async (cookie: string | null) => {
         const headers = new Headers(cookie ? [['cookie', cookie]] : [])
-        const s = await mock.getUser({ request: { headers } as unknown as Request })
+        const s = await mock.getUser({
+          request: { headers } as unknown as Request,
+        })
         return s && 'user' in s ? s.user?.role : undefined
       }
       expect(await roleFor('junk; other=1; role=editor')).toBe('editor')
@@ -134,7 +136,9 @@ describe('@tanstack/cms-ui-svelte', () => {
         personas: [DEFAULT_MOCK_PERSONAS[0]!],
         defaultRole: 'admin',
       })
-      expect(custom.resolvePersona('admin').key).toBe(DEFAULT_MOCK_PERSONAS[0]!.key)
+      expect(custom.resolvePersona('admin').key).toBe(
+        DEFAULT_MOCK_PERSONAS[0]!.key,
+      )
       const empty = createMockAuth({ personas: [] })
       expect(empty.resolvePersona('admin').key).toBe('unauthenticated')
     })
@@ -375,7 +379,11 @@ describe('@tanstack/cms-ui-svelte', () => {
 
     it('applies SiteShell and DocsLayout options and auth defaults', () => {
       setCmsAuthContext(
-        createCmsAuthStore({ isAuthenticated: false, isAdmin: false, user: null }),
+        createCmsAuthStore({
+          isAuthenticated: false,
+          isAdmin: false,
+          user: null,
+        }),
       )
       const siteHtml = SiteShell({
         brand: 'My <Site>',
@@ -393,12 +401,28 @@ describe('@tanstack/cms-ui-svelte', () => {
       expect(siteHtml).toContain('max-width: 76rem')
       expect(siteHtml).toContain('<button>switch</button>')
       expect(siteHtml).not.toContain('Admin →')
-      expect(SiteShell()).toContain('<main class="mx-auto px-6 py-10" style="max-width: var(--cms-content-width)"></main>')
+      expect(SiteShell()).toContain(
+        '<main class="mx-auto px-6 py-10" style="max-width: var(--cms-content-width)"></main>',
+      )
 
       const docsHtml = DocsLayout({
         pages: [
-          { id: '1', title: 'Root', slug: '/', sidebarLabel: '', sidebarOrder: 0, published: true },
-          { id: '2', title: 'Loose', slug: 'loose', sidebarLabel: '', sidebarOrder: 1, published: true },
+          {
+            id: '1',
+            title: 'Root',
+            slug: '/',
+            sidebarLabel: '',
+            sidebarOrder: 0,
+            published: true,
+          },
+          {
+            id: '2',
+            title: 'Loose',
+            slug: 'loose',
+            sidebarLabel: '',
+            sidebarOrder: 1,
+            published: true,
+          },
         ],
         activeSlug: '/',
         headerSlotHtml: '<span>slot</span>',

@@ -422,9 +422,9 @@ describe('field access', () => {
         },
       ],
     }
-    expect(columnFields(secret, sessionFor('admin')).map((f) => f.name)).toEqual(
-      ['author', 'tags', 'cost'],
-    )
+    expect(
+      columnFields(secret, sessionFor('admin')).map((f) => f.name),
+    ).toEqual(['author', 'tags', 'cost'])
     expect(
       columnFields(secret, sessionFor('author')).map((f) => f.name),
     ).toEqual(['author', 'tags'])
@@ -486,7 +486,9 @@ describe('LocaleControls', () => {
     ).toEqual(['', 'de'])
     fireEvent.change(add, { target: { value: 'de' } })
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Translate into Deutsch' }))
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Translate into Deutsch' }),
+      )
     })
     expect(router.state.location.pathname).toBe('/edit/post/hello-de')
     expect(router.state.location.search).toEqual({
@@ -510,7 +512,9 @@ describe('LocaleControls', () => {
     expect(
       screen.getByRole('link', { name: 'hello' }).getAttribute('href'),
     ).toBe('/edit/post/hello')
-    expect(screen.queryByRole('combobox', { name: 'Add translation' })).toBeNull()
+    expect(
+      screen.queryByRole('combobox', { name: 'Add translation' }),
+    ).toBeNull()
   })
 })
 

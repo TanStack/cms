@@ -83,9 +83,7 @@ describe('request ids', () => {
     const generated = await handler(
       req('/api/cms/v1', { headers: { 'x-request-id': 'bad id\n' } }),
     )
-    expect(generated.headers.get('x-request-id')).toMatch(
-      /^[0-9a-f-]{36}$/,
-    )
+    expect(generated.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/)
     const missing = await handler(req('/nope'))
     expect(missing.status).toBe(404)
     expect(missing.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/)
@@ -185,7 +183,9 @@ describe('logger', () => {
     await commitDocument('post', 'a', { title: 'A' })
     await flushWebhooks()
     expect(log.warn).toHaveBeenCalledWith(
-      expect.stringMatching(/webhook change → https:\/\/hooks.test\/cms failed/),
+      expect.stringMatching(
+        /webhook change → https:\/\/hooks.test\/cms failed/,
+      ),
       { event: 'change', collection: 'post', id: 'a' },
     )
   })

@@ -22,11 +22,7 @@ import {
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto'
-import {
-  cmsLogger,
-  getCmsConfig,
-  registerAsyncConfigStorage,
-} from '../config'
+import { cmsLogger, getCmsConfig, registerAsyncConfigStorage } from '../config'
 import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { rateLimit } from './security'

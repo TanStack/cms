@@ -49,7 +49,8 @@ export function collectRelations(
       for (const [i, block] of v.entries()) {
         if (!isRecord(block) || typeof block._type !== 'string') continue
         const bt = types[block._type]
-        if (bt) out.push(...collectRelations(bt.fields, block, [...at, String(i)]))
+        if (bt)
+          out.push(...collectRelations(bt.fields, block, [...at, String(i)]))
       }
     }
   }

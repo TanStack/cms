@@ -19,8 +19,10 @@ function setup(security?: CmsConfig['security']) {
   defineCms({ collections: {}, blockTypes: [], security })
 }
 
-const post = (headers: Record<string, string> = {}, url = 'https://cms.test/x') =>
-  new Request(url, { method: 'POST', headers })
+const post = (
+  headers: Record<string, string> = {},
+  url = 'https://cms.test/x',
+) => new Request(url, { method: 'POST', headers })
 
 describe('assertTrustedOrigin', () => {
   it('lets safe methods, missing requests, and credentialed headers through', () => {
@@ -53,14 +55,20 @@ describe('assertTrustedOrigin', () => {
     expect(() =>
       assertTrustedOrigin(
         post(
-          { origin: 'https://public.test', 'x-forwarded-host': 'public.test, a' },
+          {
+            origin: 'https://public.test',
+            'x-forwarded-host': 'public.test, a',
+          },
           'http://internal:3000/x',
         ),
       ),
     ).not.toThrow()
     expect(() =>
       assertTrustedOrigin(
-        post({ origin: 'https://vhost.test', host: 'vhost.test' }, 'http://10.0.0.1/x'),
+        post(
+          { origin: 'https://vhost.test', host: 'vhost.test' },
+          'http://10.0.0.1/x',
+        ),
       ),
     ).not.toThrow()
     expect(() =>
@@ -97,9 +105,9 @@ describe('assertTrustedOrigin', () => {
 describe('clientKey', () => {
   it('prefers the API key, then the user, then the client IP', () => {
     const user = normalizeSession({ id: 'u1', name: 'U', role: 'author' })
-    expect(
-      clientKey(undefined, { ...user, scope: { apiKeyId: 'k1' } }),
-    ).toBe('key:k1')
+    expect(clientKey(undefined, { ...user, scope: { apiKeyId: 'k1' } })).toBe(
+      'key:k1',
+    )
     expect(clientKey(undefined, user)).toBe('user:u1')
     const ip = (headers: Record<string, string>) =>
       clientKey(new Request('https://cms.test', { headers }))
@@ -123,7 +131,12 @@ describe('rateLimit', () => {
       await rateLimit('ai', from('9.9.9.1'))
       await expect(rateLimit('ai', from('9.9.9.1'))).rejects.toMatchObject({
         code: 'RATE_LIMITED',
-        details: { bucket: 'ai', limit: 2, windowMs: 1000, retryAfterSeconds: 1 },
+        details: {
+          bucket: 'ai',
+          limit: 2,
+          windowMs: 1000,
+          retryAfterSeconds: 1,
+        },
       })
       await rateLimit('ai', from('9.9.9.2'))
       await rateLimit('upload', from('9.9.9.1'))

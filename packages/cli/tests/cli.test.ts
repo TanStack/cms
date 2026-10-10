@@ -137,7 +137,13 @@ describe('tanstack-cms data commands', () => {
 
   it('trims --collections lists for export and migrate', async () => {
     const file = path.join(tmp(), 'only-posts.json')
-    const exported = await run(['export', '--out', file, '--collections', 'post, ,'])
+    const exported = await run([
+      'export',
+      '--out',
+      file,
+      '--collections',
+      'post, ,',
+    ])
     expect(exported.code).toBe(0)
     const data = JSON.parse(readFileSync(file, 'utf8')) as {
       documents: Array<{ collection: string }>

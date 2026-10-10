@@ -206,7 +206,10 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       actor: 'mcp',
     })
     expect(staged.baseRevision).toBe(1)
-    await commitDocument('post', 'hello', { title: 'Human edit', published: true })
+    await commitDocument('post', 'hello', {
+      title: 'Human edit',
+      published: true,
+    })
 
     await expect(approve(staged.id)).rejects.toMatchObject({
       code: 'CONFLICT',

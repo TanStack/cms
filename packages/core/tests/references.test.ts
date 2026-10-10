@@ -147,7 +147,10 @@ describe('referential integrity', () => {
       code: 'VALIDATION_FAILED',
       details: [
         { path: ['author'], message: 'No author document with id "ghost".' },
-        { path: ['body', '0', 'by'], message: 'No author document with id "nobody".' },
+        {
+          path: ['body', '0', 'by'],
+          message: 'No author document with id "nobody".',
+        },
       ],
     })
     await expect(

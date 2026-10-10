@@ -625,10 +625,10 @@ export function CollectionSection({
                     {item.locale &&
                       item.locale !==
                         (contentLocales()?.defaultLocale ?? 'en') && (
-                      <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-indigo-700">
-                        {item.locale}
-                      </span>
-                    )}
+                        <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-indigo-700">
+                          {item.locale}
+                        </span>
+                      )}
                     {typeof item.revision === 'number' && (
                       <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
                         v{item.revision}

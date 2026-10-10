@@ -175,7 +175,11 @@ function conforms(value: unknown, schema: Schema, path = '$'): Array<string> {
 }
 
 describe('endpoint contracts', () => {
-  async function documented(path: string, method: 'get' | 'post', status: string) {
+  async function documented(
+    path: string,
+    method: 'get' | 'post',
+    status: string,
+  ) {
     const doc = buildOpenApiDocument() as {
       paths: Record<string, Record<string, any>>
     }
@@ -189,9 +193,9 @@ describe('endpoint contracts', () => {
     const res = await handler(new Request('https://cms.test/api/cms/v1'))
     const body = await res.json()
     expect(body).not.toHaveProperty('result')
-    expect(conforms(body, await documented('/api/cms/v1', 'get', '200'))).toEqual(
-      [],
-    )
+    expect(
+      conforms(body, await documented('/api/cms/v1', 'get', '200')),
+    ).toEqual([])
   })
 
   it('health matches its documented shape', async () => {
@@ -199,7 +203,10 @@ describe('endpoint contracts', () => {
     const res = await handler(new Request('https://cms.test/api/cms/v1/health'))
     expect(res.status).toBe(200)
     expect(
-      conforms(await res.json(), await documented('/api/cms/v1/health', 'get', '200')),
+      conforms(
+        await res.json(),
+        await documented('/api/cms/v1/health', 'get', '200'),
+      ),
     ).toEqual([])
     expect(await documented('/api/cms/v1/health', 'get', '503')).toBeDefined()
   })

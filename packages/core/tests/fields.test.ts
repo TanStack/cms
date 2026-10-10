@@ -247,8 +247,16 @@ describe('server-side field rules', () => {
     setup()
     await commitDocument('product', 'warm', { ...base, sku: 'W-0' })
     const results = await Promise.allSettled([
-      commitDocument('product', 'a', { name: 'A', sku: 'RACE', published: true }),
-      commitDocument('product', 'b', { name: 'B', sku: 'RACE', published: true }),
+      commitDocument('product', 'a', {
+        name: 'A',
+        sku: 'RACE',
+        published: true,
+      }),
+      commitDocument('product', 'b', {
+        name: 'B',
+        sku: 'RACE',
+        published: true,
+      }),
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
     const rejected = results.find((r) => r.status === 'rejected')

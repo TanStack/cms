@@ -476,7 +476,9 @@ describe('MCP', () => {
     expect((await tool(author, 'unpublish_document')).text).toMatch(
       /content\.publish|Forbidden/,
     )
-    expect((await tool(editor, 'delete_document')).text).toContain('Deletion staged')
+    expect((await tool(editor, 'delete_document')).text).toContain(
+      'Deletion staged',
+    )
     expect((await tool(editor, 'unpublish_document')).text).toContain(
       'Unpublish staged',
     )

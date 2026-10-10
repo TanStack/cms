@@ -188,7 +188,9 @@ describe('block rendering', () => {
       { _type: 'embed' },
     ]
     const html = blocks.map((b, i) => renderBlockToHtml(b, { blockIndex: i }))
-    expect(html[0]).toContain('<h2 class="text-3xl font-bold" data-cms-block-index="0" data-cms-field="heading">Hi</h2>')
+    expect(html[0]).toContain(
+      '<h2 class="text-3xl font-bold" data-cms-block-index="0" data-cms-field="heading">Hi</h2>',
+    )
     expect(html[0]).toContain('There')
     expect(html[1]).not.toContain('<img')
     expect(html[2]).toContain('<strong>x</strong>')

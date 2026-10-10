@@ -31,11 +31,7 @@ import {
 } from './internal'
 import { readDocument } from './read'
 import type { Doc } from '../../schema'
-import type {
-  PendingSource,
-  StorageOps,
-  WriteType,
-} from '../../storage/types'
+import type { PendingSource, StorageOps, WriteType } from '../../storage/types'
 import type { AuditEntry, Pending } from './internal'
 
 export interface StageWriteArgs {

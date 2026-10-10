@@ -247,18 +247,20 @@ function FieldControl({
         <legend className="px-1 text-sm font-medium text-neutral-700">
           {field.label}
         </legend>
-        {visibleSubFields(field.fields, access).map(({ field: sub, writable }) => (
-          <FieldInput
-            key={sub.name}
-            field={sub}
-            value={obj[sub.name] ?? null}
-            store={store}
-            changed={false}
-            disabled={!disabled && !writable}
-            access={access}
-            onChange={(v) => onChange({ ...obj, [sub.name]: v })}
-          />
-        ))}
+        {visibleSubFields(field.fields, access).map(
+          ({ field: sub, writable }) => (
+            <FieldInput
+              key={sub.name}
+              field={sub}
+              value={obj[sub.name] ?? null}
+              store={store}
+              changed={false}
+              disabled={!disabled && !writable}
+              access={access}
+              onChange={(v) => onChange({ ...obj, [sub.name]: v })}
+            />
+          ),
+        )}
       </fieldset>
     )
   }

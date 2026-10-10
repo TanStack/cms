@@ -5,11 +5,7 @@
  * Server-only.
  */
 import { getCmsConfig } from '../config'
-import {
-  canAccessCollection,
-  canWriteField,
-  checkRule,
-} from '../lib/access'
+import { canAccessCollection, canWriteField, checkRule } from '../lib/access'
 import type { CollectionAction } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import { CmsError } from '../errors'

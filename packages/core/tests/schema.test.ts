@@ -631,9 +631,9 @@ describe('configured locales', () => {
     expect(schemaFor(note).parse({ title: 'x', locale: 'en' }).locale).toBe(
       'en',
     )
-    expect(schemaFor(note).safeParse({ title: 'x', locale: 'fr' }).success).toBe(
-      false,
-    )
+    expect(
+      schemaFor(note).safeParse({ title: 'x', locale: 'fr' }).success,
+    ).toBe(false)
     expect(fillDerivedFields(note, { title: 'x' }).locale).toBe('de')
     expect(fillDerivedFields(note, { title: 'x', locale: 'en' }).locale).toBe(
       'en',

@@ -16,7 +16,10 @@ function setup() {
   const posts = join(dir, 'posts')
   mkdirSync(posts)
   writeFileSync(join(posts, 'alpha.md'), '---\ntitle: Alpha\n---\nAbout cats.')
-  writeFileSync(join(posts, 'beta.md'), '---\ntitle: Beta\n---\nAbout cats too.')
+  writeFileSync(
+    join(posts, 'beta.md'),
+    '---\ntitle: Beta\n---\nAbout cats too.',
+  )
   defineCms({
     collections: {
       post: {
@@ -85,7 +88,9 @@ describe('markdownStorage read-only surface', () => {
     expect(all.map((r) => r.id).sort()).toEqual(['alpha', 'beta'])
     expect(await s.findDocumentsContaining('cats', 1)).toHaveLength(1)
     expect(await s.findDocumentsContaining('dogs')).toEqual([])
-    const viaTx = await s.transaction((tx) => tx.getDocuments('post', ['alpha']))
+    const viaTx = await s.transaction((tx) =>
+      tx.getDocuments('post', ['alpha']),
+    )
     expect(viaTx.map((r) => r.id)).toEqual(['alpha'])
   })
 })

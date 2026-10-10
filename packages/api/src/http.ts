@@ -127,8 +127,7 @@ export function requestIdFor(request: Request): string {
   let id = requestIds.get(request)
   if (!id) {
     const incoming = request.headers.get('x-request-id')
-    id =
-      incoming && REQUEST_ID.test(incoming) ? incoming : crypto.randomUUID()
+    id = incoming && REQUEST_ID.test(incoming) ? incoming : crypto.randomUUID()
     requestIds.set(request, id)
   }
   return id

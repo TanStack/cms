@@ -111,9 +111,9 @@ test('field access hides and locks fields an author may not change', async ({
 
   await signInAs(context, 'author')
   await open(page, '/edit/post/e2e-field-access')
-  await expect(page.getByRole('textbox', { name: /^Editor notes/ })).toHaveCount(
-    0,
-  )
+  await expect(
+    page.getByRole('textbox', { name: /^Editor notes/ }),
+  ).toHaveCount(0)
   const featured = page.getByRole('checkbox', { name: /^Featured on home/ })
   await expect(featured).toBeChecked()
   await expect(featured).toBeDisabled()
@@ -126,7 +126,9 @@ test('field access hides and locks fields an author may not change', async ({
 
   await signInAs(context, 'editor')
   await open(page, '/review')
-  await expect(page.getByText('E2E field access, by author').first()).toBeVisible()
+  await expect(
+    page.getByText('E2E field access, by author').first(),
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Approve & publish' }).first().click()
   await expect(
     page.getByRole('button', { name: 'Approve & publish' }),
@@ -161,7 +163,9 @@ test('an admin adds a translation in a configured locale', async ({
   await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
 
   await open(page, '/content?collection=post&locale=es')
-  await expect(page.getByRole('link', { name: 'Lanzamiento E2E' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Lanzamiento E2E' }),
+  ).toBeVisible()
   await expect(
     page.getByRole('link', { name: 'E2E launch, revised' }),
   ).toHaveCount(0)
