@@ -223,6 +223,14 @@ export interface Field {
   many?: boolean
   /** Whether the field is required. When explicitly `false`, scalar fields become optional with a default. */
   required?: boolean
+  /**
+   * Store a per-locale value map (field-level localization) instead of a single
+   * value. Requires `defineCms({ i18n })`. The admin edits one locale at a time
+   * and reads resolve the requested locale through the fallback chain; the
+   * resolved value keeps the field's normal type, so `InferDoc` is unchanged.
+   * `required` and format rules apply to the default locale only.
+   */
+  localized?: boolean
   /** Explicit default value for new documents/blocks. */
   defaultValue?: JsonValue
   /** Optional description appended to the schema description for forms and AI tools. */
@@ -797,7 +805,58 @@ function fieldsShape(fields: ReadonlyArray<Field>) {
   return shape
 }
 
+/**
+ * Wrap a field's value schema so a `localized: true` field validates as a
+ * tagged per-locale map (`{ _i18n: true, values: { <code>: <value> } }`).
+ *
+ * The default (primary) locale's entry is validated by the field's real schema
+ * — so `required` and format rules bind there — while other locales are
+ * validated loosely (any JSON) because a missing or empty translation is
+ * allowed and resolves through the fallback chain on read. The whole map is
+ * optional: a field with no translations yet stores a plain default value, and
+ * the input is accepted either way (plain value or map).
+ */
+function localizedFieldZod(field: Field, base: z.ZodTypeAny): z.ZodTypeAny {
+  const i18n = contentLocales()
+  // Without configured locales there is nothing to key a map on; behave as a
+  // normal field so `localized` is a no-op rather than an error.
+  if (!i18n) return base
+  const defaultLocale = i18n.defaultLocale
+  const map = z
+    .object({
+      _i18n: z.literal(true),
+      values: z
+        .record(z.string(), z.unknown())
+        .superRefine((values, ctx) => {
+          const parsed = base.safeParse(
+            (values as Record<string, unknown>)[defaultLocale],
+          )
+          if (!parsed.success) {
+            for (const issue of parsed.error.issues) {
+              ctx.addIssue({
+                code: 'custom',
+                message: issue.message,
+                path: [defaultLocale, ...issue.path],
+              })
+            }
+          }
+        }),
+    })
+    .describe(describeField(`${field.label} (localized)`, field))
+  // Accept either the tagged map or a plain value (pre-localization content,
+  // or a non-localized write); plain values are validated by the base schema.
+  // Optional at the object level so an omitted localized field is allowed (the
+  // inner `base` already carries the field's own required/default rules).
+  return z.union([map, base]).optional()
+}
+
 function fieldZod(rawField: Field): z.ZodTypeAny {
+  if (rawField.localized) {
+    return localizedFieldZod(
+      rawField,
+      fieldZod({ ...rawField, localized: false }),
+    )
+  }
   // A conditionally-visible field is never hard-required in the base Zod
   // schema: its `required` / bounds are enforced only when visible, in
   // `checkFieldRules` (which has access to sibling values). This keeps a save

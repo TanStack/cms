@@ -5,8 +5,9 @@
  *
  * Server-only.
  */
-import { getCmsConfig } from '../config'
+import { contentLocales, getCmsConfig } from '../config'
 import { getSlugField } from '../schema'
+import { isLocalizedValue, primaryLocaleValue } from '../i18n'
 import type { Doc } from '../schema'
 import type { DocumentIndex } from '../storage/types'
 
@@ -20,16 +21,23 @@ export function denormalize(
   const slugField =
     (collection ? getSlugField(collection) : undefined) ?? 'slug'
   const raw = doc as Record<string, unknown>
-  const rawSlug = raw[slugField] ?? raw.slug
+  // A localized title/slug indexes against the default locale's value.
+  const defaultLocale = contentLocales()?.defaultLocale ?? 'en'
+  const resolve = (value: unknown): unknown =>
+    isLocalizedValue(value)
+      ? primaryLocaleValue(value, defaultLocale)
+      : value
+  const rawSlug = resolve(raw[slugField]) ?? resolve(raw.slug)
   const slug = typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
   const publishAt = raw.publishAt
   const unpublishAt = raw.unpublishAt
   const deletedAt = raw.deletedAt
+  const title = resolve(raw[titleField])
   return {
     published: Boolean(raw.published),
     locale: typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
     slug: slug || null,
-    title: String(raw[titleField] ?? id),
+    title: String(title ?? id),
     publishAt: typeof publishAt === 'string' && publishAt ? publishAt : null,
     unpublishAt:
       typeof unpublishAt === 'string' && unpublishAt ? unpublishAt : null,

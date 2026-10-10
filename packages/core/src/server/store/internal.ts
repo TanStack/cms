@@ -6,7 +6,7 @@
  * Server-only.
  */
 import { randomUUID } from 'node:crypto'
-import { getCmsConfig } from '../../config'
+import { contentLocales, getCmsConfig } from '../../config'
 import { CmsError } from '../../errors'
 import {
   blockTypeMap,
@@ -15,6 +15,7 @@ import {
   isFieldVisible,
   schemaFor,
 } from '../../schema'
+import { isLocalizedValue, primaryLocaleValue } from '../../i18n'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { emitCmsEvent } from '../events'
@@ -224,11 +225,19 @@ export async function checkFieldRules(
     path: Array<string>,
   ): Promise<void> => {
     for (const f of fields) {
-      const v = value?.[f.name] as JsonValue | undefined
+      let v = value?.[f.name] as JsonValue | undefined
       const at = [...path, f.name]
       // A hidden conditional field is not validated at all: skip its
       // `required`, `validate`, and any nested sub-field checks.
       if (f.showWhen && !isFieldVisible(f, value as Doc | undefined)) continue
+      // A localized field validates against its default (primary) locale: a
+      // missing non-default translation is allowed (it falls back on read).
+      if (f.localized && isLocalizedValue(v)) {
+        v = primaryLocaleValue(
+          v,
+          contentLocales()?.defaultLocale ?? 'en',
+        ) as JsonValue | undefined
+      }
       // `required` for conditional fields is enforced here (the base Zod
       // schema relaxed it so a hidden field can never block a save).
       if (f.showWhen && f.required === true && isEmptyFieldValue(v)) {

@@ -132,6 +132,19 @@ export type {
   StandardSchemaV1Like,
 } from './schema'
 
+// Field-level localization: per-locale value maps + fallback-chain resolution.
+export {
+  LOCALIZED_MARKER,
+  isLocalizedField,
+  isLocalizedValue,
+  makeLocalizedValue,
+  localeFallbackChain,
+  resolveLocalizedValue,
+  primaryLocaleValue,
+  resolveDocumentLocale,
+} from './i18n'
+export type { LocalizedValue } from './i18n'
+
 // The CMS operation registry (client-safe: names, descriptions, input schemas).
 export {
   agentOpSchemas,

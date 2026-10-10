@@ -97,6 +97,13 @@ async function addColumns(
   }
 }
 
+/**
+ * Version of the field-level-localization migration. Kept as a single named
+ * constant (not inlined) so a later integration step can renumber it in one
+ * place if another branch also claims the next integer.
+ */
+const FIELD_I18N_MIGRATION_VERSION = 11
+
 export const SQL_MIGRATIONS: Array<SqlMigration> = [
   {
     version: 1,
@@ -345,6 +352,20 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
         CREATE INDEX IF NOT EXISTS idx_documents_deleted_at
           ON documents (collection, deleted_at);
       `)
+    },
+  },
+  {
+    // Field-level localization (`localized: true` fields) stores a per-locale
+    // value map inside the JSON `doc` column, so no new tables or columns are
+    // needed. The denormalized title/slug/locale columns are recomputed from
+    // config on every write (and by `reindexDocuments()`), so a localized
+    // title/slug tracks its default locale automatically. This entry reserves
+    // the version and advances `schema_version`. Idempotent (may run on any
+    // database); expand it here if a dedicated column is ever added.
+    version: FIELD_I18N_MIGRATION_VERSION,
+    name: 'field-level localization (per-locale value maps live in the JSON doc column)',
+    up: async (db) => {
+      await db.exec(`SELECT 1`)
     },
   },
 ]
