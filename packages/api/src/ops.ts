@@ -62,6 +62,9 @@ import {
   createApiKey,
   listApiKeys,
   revokeApiKey,
+  createPreviewToken,
+  revokePreviewToken,
+  verifyPreviewToken,
   getPending,
   stageWrite,
   CmsError,
@@ -226,6 +229,13 @@ const createApiKeyInput = z.object({
   collections: z.array(z.string()).optional(),
 })
 const revokeApiKeyInput = z.object({ id: z.string() })
+
+const createPreviewTokenInput = docRef.extend({
+  /** Lifetime in hours (clamped server-side to 30 days). */
+  ttlHours: z.number().int().min(1).max(24 * 30).optional(),
+})
+const revokePreviewTokenInput = z.object({ id: z.string() })
+const getPreviewDocumentInput = docRef.extend({ token: z.string().min(1) })
 
 function canPublish(
   session: CmsSession,
@@ -1192,6 +1202,85 @@ const _ops = {
     run: async (input: z.infer<typeof revokeApiKeyInput>) => ({
       ok: await revokeApiKey(input.id),
     }),
+  },
+
+  createPreviewToken: {
+    method: 'POST',
+    access: 'content.write',
+    description:
+      'Mint a shareable, expiring, read-only preview link for one document’s draft/pending version. The token is shown once.',
+    input: createPreviewTokenInput,
+    run: async (
+      input: z.infer<typeof createPreviewTokenInput>,
+      ctx: CmsOpContext,
+    ) => {
+      // Minting a preview link requires the right to read the document (and, as
+      // the editor affordance, to write it). Scope the check to this document.
+      const live = await readDocument(input.collection, input.id)
+      const current = live ?? (await readDocumentWithPending(input.collection, input.id)).doc
+      if (!current) {
+        throw new CmsError(
+          `No ${input.collection} with id "${input.id}".`,
+          'NOT_FOUND',
+        )
+      }
+      assertCollectionAccess(ctx.session, input.collection, 'read', current)
+      assertCollectionAccess(ctx.session, input.collection, 'update', current)
+      const { token, record } = await createPreviewToken({
+        collection: input.collection,
+        docId: input.id,
+        ttlMs: input.ttlHours ? input.ttlHours * 60 * 60 * 1000 : undefined,
+        createdBy: ctx.session.user?.name ?? ctx.session.user?.id ?? 'human',
+      })
+      return { token, record }
+    },
+  },
+
+  revokePreviewToken: {
+    method: 'POST',
+    access: 'content.write',
+    description: 'Revoke a shareable preview token by id.',
+    input: revokePreviewTokenInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof revokePreviewTokenInput>) => ({
+      ok: await revokePreviewToken(input.id),
+    }),
+  },
+
+  getPreviewDocument: {
+    method: 'GET',
+    access: 'public',
+    description:
+      'Resolve a document’s draft/pending version using a shareable preview token. No session required; the token must be valid, unexpired, and bound to exactly this document.',
+    input: getPreviewDocumentInput,
+    run: async (
+      input: z.infer<typeof getPreviewDocumentInput>,
+      ctx: CmsOpContext,
+    ) => {
+      // Rate-limit every attempt (valid or not) so tokens can't be brute-forced.
+      await rateLimit('preview', ctx.request, ctx.session)
+      const verified = await verifyPreviewToken(
+        input.token,
+        input.collection,
+        input.id,
+      )
+      if (!verified.ok) {
+        // Never distinguish unknown/expired/mismatch to a caller: all 404.
+        throw new CmsError('Preview not found.', 'NOT_FOUND')
+      }
+      const result = await readDocumentWithPending(input.collection, input.id)
+      if (!result.doc) throw new CmsError('Preview not found.', 'NOT_FOUND')
+      // Read-only, single document: return the draft/pending version as-is,
+      // with no session-scoped relations or sibling exposure.
+      return {
+        collection: input.collection,
+        id: input.id,
+        doc: result.doc,
+        isPending: result.isPending,
+        livePublished: result.livePublished,
+        expiresAt: verified.record.expiresAt,
+      }
+    },
   },
 
   ...mediaOps,

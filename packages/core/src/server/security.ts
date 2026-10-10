@@ -13,7 +13,13 @@ import type { CmsSession } from '../lib/auth'
 /** Prefix of every CMS API key. */
 export const API_KEY_PREFIX = 'tscms_'
 
-export type RateLimitBucket = 'ai' | 'upload' | 'mcp' | 'auth' | 'transform'
+export type RateLimitBucket =
+  | 'ai'
+  | 'upload'
+  | 'mcp'
+  | 'auth'
+  | 'transform'
+  | 'preview'
 
 const MINUTE = 60_000
 
@@ -23,6 +29,7 @@ export const DEFAULT_RATE_LIMITS: Record<RateLimitBucket, CmsRateLimit> = {
   mcp: { limit: 300, windowMs: MINUTE },
   auth: { limit: 20, windowMs: MINUTE },
   transform: { limit: 120, windowMs: MINUTE },
+  preview: { limit: 60, windowMs: MINUTE },
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])

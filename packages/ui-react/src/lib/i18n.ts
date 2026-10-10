@@ -70,6 +70,9 @@ export const defaultAdminMessages = {
 
   'editor.draftBadge': 'Draft · live unchanged',
   'editor.viewOnSite': 'View on site ↗',
+  'editor.sharePreview': 'Share preview link',
+  'editor.previewLinkCopied': 'Preview link copied ✓',
+  'editor.previewLinkFailed': 'Could not create a preview link.',
   'editor.deleteConfirm': 'Delete document?',
   'editor.confirm': 'Confirm',
   'editor.cancel': 'Cancel',

@@ -123,6 +123,18 @@ export const revokeApiKey = createServerFn({ method: 'POST' })
   .validator(ops.revokeApiKey.input)
   .handler(({ data }) => invokeOp('revokeApiKey', data, req()))
 
+export const createPreviewToken = createServerFn({ method: 'POST' })
+  .validator(ops.createPreviewToken.input)
+  .handler(({ data }) => invokeOp('createPreviewToken', data, req()))
+
+export const revokePreviewToken = createServerFn({ method: 'POST' })
+  .validator(ops.revokePreviewToken.input)
+  .handler(({ data }) => invokeOp('revokePreviewToken', data, req()))
+
+export const getPreviewDocument = createServerFn({ method: 'GET' })
+  .validator(ops.getPreviewDocument.input)
+  .handler(({ data }) => invokeOp('getPreviewDocument', data, req()))
+
 export const listUploadedMedia = createServerFn({ method: 'GET' })
   .validator(ops.listUploadedMedia.input)
   .handler(({ data }) => invokeOp('listUploadedMedia', data, req()))

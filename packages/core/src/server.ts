@@ -134,6 +134,20 @@ export {
 } from './server/auth'
 export type { CreateApiKeyInput, ApiKeySummary } from './server/auth'
 export {
+  createPreviewToken,
+  verifyPreviewToken,
+  revokePreviewToken,
+  PREVIEW_TOKEN_PREFIX,
+  DEFAULT_PREVIEW_TTL_MS,
+  MAX_PREVIEW_TTL_MS,
+} from './server/preview-tokens'
+export type {
+  CreatePreviewTokenInput,
+  PreviewTokenRecord,
+  PreviewTokenSummary,
+  PreviewTokenFailure,
+} from './server/preview-tokens'
+export {
   redactDoc,
   protectWrite,
   accessibleCollections,

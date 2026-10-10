@@ -409,7 +409,10 @@ export interface CmsSecurityConfig {
    * transforms) 120/min.
    */
   rateLimits?: Partial<
-    Record<'ai' | 'upload' | 'mcp' | 'auth' | 'transform', CmsRateLimit | false>
+    Record<
+      'ai' | 'upload' | 'mcp' | 'auth' | 'transform' | 'preview',
+      CmsRateLimit | false
+    >
   >
   rateLimitStore?: RateLimitStore
   /** Largest JSON request body the HTTP API and MCP accept. Default 4 MiB. */
