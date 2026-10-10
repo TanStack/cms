@@ -1,0 +1,240 @@
+import type { PoolClient } from 'pg'
+import { identifier } from './query'
+
+export interface MigrationContext {
+  client: PoolClient
+  /** Quoted table/function name, including this adapter's prefix. */
+  table: (name: string) => string
+}
+
+export interface PostgresMigration {
+  version: number
+  name: string
+  up: (context: MigrationContext) => Promise<void>
+  down: (context: MigrationContext) => Promise<void>
+}
+
+export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
+  {
+    version: 1,
+    name: 'documents, workflow, media, keys, trigram search, and outbox',
+    async up({ client, table: t }) {
+      // Different CMS prefixes can bootstrap the same database concurrently.
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtext(current_database()), hashtext('tanstack-cms:pg_trgm'))",
+      )
+      await client.query('CREATE EXTENSION IF NOT EXISTS pg_trgm')
+      await client.query(`
+      CREATE TABLE ${t('documents')} (
+        collection TEXT NOT NULL, id TEXT NOT NULL, doc JSONB NOT NULL,
+        doc_text TEXT NOT NULL, index_data JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL,
+        sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
+        published BOOLEAN GENERATED ALWAYS AS ((index_data->>'published')::boolean) STORED NOT NULL,
+        locale TEXT GENERATED ALWAYS AS (index_data->>'locale') STORED NOT NULL,
+        slug TEXT GENERATED ALWAYS AS (index_data->>'slug') STORED,
+        title TEXT GENERATED ALWAYS AS (index_data->>'title') STORED NOT NULL,
+        publish_at TIMESTAMPTZ, unpublish_at TIMESTAMPTZ,
+        translation_collection TEXT, translation_of TEXT,
+        PRIMARY KEY (collection, id),
+        FOREIGN KEY (translation_collection, translation_of) REFERENCES ${t('documents')}(collection, id)
+          ON DELETE SET NULL DEFERRABLE INITIALLY DEFERRED
+      );
+      CREATE INDEX ${t('idx_published')} ON ${t('documents')}(collection, published);
+      CREATE INDEX ${t('idx_locale')} ON ${t('documents')}(collection, locale);
+      CREATE INDEX ${t('idx_slug')} ON ${t('documents')}(collection, slug);
+      CREATE INDEX ${t('idx_publish_at')} ON ${t('documents')}(publish_at) WHERE published = FALSE;
+      CREATE INDEX ${t('idx_unpublish_at')} ON ${t('documents')}(unpublish_at) WHERE published = TRUE;
+      CREATE INDEX ${t('idx_translation')} ON ${t('documents')}(translation_collection, translation_of);
+      CREATE INDEX ${t('idx_search_title')} ON ${t('documents')} USING gin(title gin_trgm_ops);
+      CREATE INDEX ${t('idx_search_body')} ON ${t('documents')} USING gin(doc_text gin_trgm_ops);
+
+      CREATE TABLE ${t('pending')} (
+        id TEXT PRIMARY KEY, collection TEXT NOT NULL, doc_id TEXT NOT NULL,
+        document_id TEXT, record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
+        sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE,
+        CHECK (document_id IS NULL OR document_id = doc_id),
+        CHECK (document_id IS NOT NULL OR record->>'type' = 'create'),
+        FOREIGN KEY (collection, document_id) REFERENCES ${t('documents')}(collection, id) ON DELETE CASCADE
+      );
+      CREATE INDEX ${t('idx_pending')} ON ${t('pending')}(collection, doc_id);
+      CREATE TABLE ${t('revisions')} (
+        id TEXT PRIMARY KEY, collection TEXT NOT NULL, doc_id TEXT NOT NULL,
+        revision INTEGER NOT NULL, record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
+        UNIQUE (collection, doc_id, revision),
+        FOREIGN KEY (collection, doc_id) REFERENCES ${t('documents')}(collection, id) ON DELETE CASCADE
+      );
+      CREATE TABLE ${t('audit')} (
+        id TEXT PRIMARY KEY, collection TEXT NOT NULL, doc_id TEXT NOT NULL,
+        record JSONB NOT NULL, at TIMESTAMPTZ NOT NULL,
+        sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE
+      );
+      CREATE TABLE ${t('media')} (
+        id TEXT PRIMARY KEY, record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
+        sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE
+      );
+      CREATE TABLE ${t('api_keys')} (
+        id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE TABLE ${t('meta')} (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE ${t('events')} (
+        id TEXT PRIMARY KEY, collection TEXT, doc_id TEXT,
+        record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL,
+        available_at TIMESTAMPTZ NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+        CHECK ((collection IS NULL) = (doc_id IS NULL)),
+        FOREIGN KEY (collection, doc_id) REFERENCES ${t('documents')}(collection, id) ON DELETE CASCADE
+      );
+      CREATE INDEX ${t('idx_events_due')} ON ${t('events')}(available_at, created_at);
+      CREATE INDEX ${t('idx_events_doc')} ON ${t('events')}(collection, doc_id);
+      CREATE TABLE ${t('dead_letters')} (
+        id TEXT PRIMARY KEY, record JSONB NOT NULL, failed_at TIMESTAMPTZ NOT NULL
+      );
+
+      CREATE FUNCTION ${t('unlink_translation')}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        UPDATE ${t('documents')}
+          SET doc = doc - 'translationOf', doc_text = (doc - 'translationOf')::text,
+              translation_collection = NULL, translation_of = NULL
+          WHERE translation_collection = OLD.collection AND translation_of = OLD.id
+            AND id <> OLD.id;
+        RETURN OLD;
+      END;
+      $$;
+      CREATE TRIGGER unlink_translation BEFORE DELETE ON ${t('documents')}
+        FOR EACH ROW EXECUTE FUNCTION ${t('unlink_translation')}();
+
+      CREATE FUNCTION ${t('attach_pending')}() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        UPDATE ${t('pending')} SET document_id = NEW.id
+          WHERE collection = NEW.collection AND doc_id = NEW.id AND document_id IS NULL;
+        RETURN NEW;
+      END;
+      $$;
+      CREATE TRIGGER attach_pending AFTER INSERT ON ${t('documents')}
+        FOR EACH ROW EXECUTE FUNCTION ${t('attach_pending')}();
+    `)
+    },
+    async down({ client, table: t }) {
+      // The extension is shared with the host application, so leave it installed.
+      for (const name of [
+        'dead_letters',
+        'events',
+        'api_keys',
+        'media',
+        'audit',
+        'revisions',
+        'pending',
+        'documents',
+        'meta',
+      ]) {
+        await client.query(`DROP TABLE ${t(name)}`)
+      }
+      await client.query(
+        `DROP FUNCTION ${t('unlink_translation')}(); DROP FUNCTION ${t('attach_pending')}()`,
+      )
+    },
+  },
+]
+
+export const LATEST_POSTGRES_SCHEMA_VERSION =
+  POSTGRES_MIGRATIONS.at(-1)?.version ?? 0
+
+export function tableNames(prefix: string): (name: string) => string {
+  if (!/^[a-z][a-z0-9_]{0,31}$/.test(prefix)) {
+    throw new Error(
+      'Postgres table prefix must start with a lowercase letter and contain at most 32 lowercase letters, digits, or underscores.',
+    )
+  }
+  return (name) => identifier(prefix + name)
+}
+
+/** All version checks and DDL run while holding one session lock on one direct client. */
+export async function runPostgresMigrations(
+  client: PoolClient,
+  prefix: string,
+  target = LATEST_POSTGRES_SCHEMA_VERSION,
+  lockTimeoutMs = 10_000,
+): Promise<Array<number>> {
+  if (
+    !Number.isInteger(target) ||
+    target < 0 ||
+    target > LATEST_POSTGRES_SCHEMA_VERSION
+  ) {
+    throw new Error(`Invalid Postgres migration target: ${target}`)
+  }
+  const t = tableNames(prefix)
+  const lockParams = [prefix + 'migrations']
+  const deadline = Date.now() + lockTimeoutMs
+  let locked = false
+  try {
+    while (!locked) {
+      const result = await client.query<{ locked: boolean }>(
+        'SELECT pg_try_advisory_lock(hashtext(current_database()), hashtext($1)) AS locked',
+        lockParams,
+      )
+      locked = result.rows[0]?.locked ?? false
+      if (!locked) {
+        if (Date.now() >= deadline)
+          throw new Error(
+            'Timed out waiting for the CMS Postgres migration lock. Check other migrators and use a direct connection or PgBouncer session pooling.',
+          )
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+    }
+    await client.query('BEGIN')
+    try {
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS ${t('schema_migrations')} (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      )
+      const versions = await client.query<{ version: number }>(
+        `SELECT version FROM ${t('schema_migrations')} ORDER BY version`,
+      )
+      const current = versions.rows.at(-1)?.version ?? 0
+      if (current > LATEST_POSTGRES_SCHEMA_VERSION)
+        throw new Error(
+          'The CMS Postgres schema is newer than this adapter. Upgrade the adapter before migrating.',
+        )
+      const changed: Array<number> = []
+      const migrations =
+        current > target
+          ? [...POSTGRES_MIGRATIONS].reverse()
+          : POSTGRES_MIGRATIONS
+      for (const migration of migrations) {
+        if (
+          current > target &&
+          migration.version > target &&
+          migration.version <= current
+        ) {
+          await migration.down({ client, table: t })
+          await client.query(
+            `DELETE FROM ${t('schema_migrations')} WHERE version = $1`,
+            [migration.version],
+          )
+          changed.push(migration.version)
+        } else if (
+          current <= target &&
+          migration.version > current &&
+          migration.version <= target
+        ) {
+          await migration.up({ client, table: t })
+          await client.query(
+            `INSERT INTO ${t('schema_migrations')}(version, name) VALUES ($1, $2)`,
+            [migration.version, migration.name],
+          )
+          changed.push(migration.version)
+        }
+      }
+      await client.query('COMMIT')
+      return changed
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    }
+  } finally {
+    if (locked)
+      await client.query(
+        'SELECT pg_advisory_unlock(hashtext(current_database()), hashtext($1))',
+        lockParams,
+      )
+  }
+}

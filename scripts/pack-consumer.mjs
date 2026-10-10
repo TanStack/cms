@@ -83,6 +83,7 @@ const thirdParty = [
   '@mcp-b/transports',
   '@modelcontextprotocol/sdk',
   '@libsql/client',
+  'pg',
   '@tanstack/ai',
   '@tanstack/ai-mcp',
   '@tanstack/db',
@@ -191,6 +192,7 @@ import { listDocumentSummaries } from '@tanstack/cms-api/start'
 import { createCmsClient } from '@tanstack/cms-client'
 import { subscribeCmsCollectionEvents } from '@tanstack/cms-client/db'
 import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { postgresStorage } from '@tanstack/cms-store-postgres'
 import { s3Media } from '@tanstack/cms-media-s3'
 import { AdminShell, adminT } from '@tanstack/cms-ui-react'
 import { BlocksView, InteractiveDocument, SiteShell } from '@tanstack/cms-ui-react/site'
@@ -219,6 +221,7 @@ export const used = [
   listDocumentSummaries,
   subscribeCmsCollectionEvents,
   libsqlStorage,
+  postgresStorage,
   s3Media,
   AdminShell,
   adminT,
@@ -251,11 +254,14 @@ import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
 import { createCmsClient } from '@tanstack/cms-client'
 import { subscribeCmsCollectionEvents } from '@tanstack/cms-client/db'
 import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { postgresStorage } from '@tanstack/cms-store-postgres'
 import { s3Media } from '@tanstack/cms-media-s3'
 import { SiteShell } from '@tanstack/cms-ui-react/site'
 import '@tanstack/cms-core/media'
 import '@tanstack/cms-cli'
 
+assert.equal(typeof postgresStorage, 'function')
+assert.equal(postgresStorage({ connectionString: 'postgres://unused' }).name, 'postgres')
 assert.equal(typeof d1Storage, 'function')
 assert.equal(typeof markdownStorage, 'function')
 assert.equal(typeof loadMarkdownDir, 'function')

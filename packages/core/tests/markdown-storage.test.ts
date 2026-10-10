@@ -38,6 +38,25 @@ function setup() {
 }
 
 describe('markdownStorage read-only surface', () => {
+  it('counts filtered files and groups indexed fields and missing values', async () => {
+    const s = setup()
+    await s.init()
+    expect(await s.count?.('post', { search: 'cats' })).toBe(2)
+    expect(
+      await s.count?.('post', { where: [{ field: 'title', value: 'Alpha' }] }),
+    ).toBe(1)
+    expect(await s.groupBy?.('post', 'locale')).toEqual([
+      { value: 'en', count: 2 },
+    ])
+    expect(await s.groupBy?.('post', 'missing')).toEqual([
+      { value: null, count: 2 },
+    ])
+    await expect(s.groupBy?.('post', 'invalid-field')).rejects.toThrow(
+      'field path',
+    )
+    await s.close()
+  })
+
   it('answers workflow reads with empty results', async () => {
     const s = setup()
     await s.init()

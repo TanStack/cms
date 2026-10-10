@@ -43,6 +43,8 @@ export type {
   PendingSource,
   RevisionRecord,
   StorageAdapter,
+  StorageFilter,
+  StorageGroup,
   StorageOps,
   StorageQuery,
   StorageQueryResult,

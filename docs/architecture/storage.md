@@ -23,7 +23,7 @@ TanStack CMS separates the content engine from where bytes live:
 - A **`StorageAdapter`** persists documents, the review queue, revisions, the audit log, media metadata, and API keys.
 - A **`MediaAdapter`** stores uploaded image bytes.
 
-The engine in `@tanstack/cms-core/server` owns all domain logic (validation, hooks, the review gate, scheduling, access control), so an adapter only implements plain reads and writes. Swapping adapters never changes CMS behavior, and documents always reference media by the portable URL `/api/media/<id>`.
+The engine in `@tanstack/cms-core/server` owns all domain logic (validation, hooks, the review gate, scheduling, access control), so an adapter only implements plain reads and writes. Adapters share the engine and query contract; retention of deleted-document history can differ by backend. Documents always reference media by the portable URL `/api/media/<id>`.
 
 ## Defaults
 
@@ -72,9 +72,42 @@ export const cms = defineCms({
 })
 ```
 
-A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use Cloudflare D1 (`d1Storage`) or libSQL/Turso (`libsqlStorage`).
+A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use Postgres (`postgresStorage`), Cloudflare D1 (`d1Storage`), or libSQL/Turso (`libsqlStorage`).
 
 On SQLite builds without FTS5 (including Node 22.13), search uses SQL substring scans instead of the trigram index. Content, revisions and workflows continue to work; large collection searches can be slower. Opening the database on a runtime with FTS5 restores and rebuilds the index. Disable concurrent writers using different SQLite feature sets while switching runtimes.
+
+### PostgreSQL
+
+`postgresStorage()` from `@tanstack/cms-store-postgres` accepts a connection string
+or an existing `pg.Pool`. It uses JSONB documents, generated hot columns from the
+engine's normalized index values, GIN trigram search, and native transactions
+with savepoints. All database objects use a configurable prefix (default `cms_`).
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { postgresStorage } from '@tanstack/cms-store-postgres'
+
+export const cms = defineCms({
+  collections: {},
+  blockTypes: [],
+  storage: postgresStorage({
+    connectionString: () => process.env.DATABASE_URL,
+    migrationConnectionString: () => process.env.DIRECT_DATABASE_URL,
+  }),
+})
+```
+
+Application traffic can use PgBouncer transaction pooling; **migrations require
+a direct connection or session pooling** for their session advisory lock.
+Configure pool sizes across all replicas, connection acquisition deadlines,
+and statement timeouts. Use `pg_dump` and your provider's PITR for backups.
+
+Database foreign keys cascade revisions, attached pending changes, and
+document-scoped outbox records on deletion. Audit records and explicit delete
+events survive. Pending creates attach once their document is committed;
+translations are unlinked and survive. Postgres deliberately removes deleted
+history, whereas SQLite retains it. See the [adapter reference](../api/adapters#tanstackcms-store-postgres)
+for transactions, aggregation, migration, and import guidance.
 
 ### Cloudflare D1
 

@@ -21,6 +21,9 @@
       "@tanstack/cms-ui-react/vite": ["./packages/ui-react/src/vite.ts"],
       "@tanstack/cms-ui-svelte": ["./packages/ui-svelte/src/index.ts"],
       "@tanstack/cms-ui-svelte/vite": ["./packages/ui-svelte/src/vite.ts"],
+      "@tanstack/cms-store-postgres": [
+        "./packages/store-postgres/src/index.ts"
+      ],
       "@tanstack/cms-store-libsql": ["./packages/store-libsql/src/index.ts"],
       "@tanstack/cms-media-s3": ["./packages/media-s3/src/index.ts"],
       "@tanstack/cms-cli": ["./packages/cli/src/index.ts"],
