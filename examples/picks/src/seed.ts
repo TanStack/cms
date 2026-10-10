@@ -1,0 +1,116 @@
+import type { Doc } from '@tanstack/cms-core'
+/** Public specifications, accessed 2026-10-10. Notes are original demo search tags.
+ * Unknown widths/scan outlines are null: this is not holder-generation geometry.
+ */
+export const pickDocuments: Record<string, Doc> = {
+  'jazz-iii': {
+    vendor: 'Dunlop',
+    name: 'Jazz III Nylon',
+    code: '47-3N',
+    thickness_mm: 1.38,
+    material: 'plastic/nylon',
+    color: 'red',
+    notes: 'warm lead compact pointed tip',
+    source_url: 'https://www.jimdunlop.com/products/guitar-picks/jazz/',
+  },
+  'tortex-073': {
+    vendor: 'Dunlop',
+    name: 'Tortex Standard .73',
+    code: '418-073',
+    thickness_mm: 0.73,
+    material: 'plastic/delrin',
+    color: 'yellow',
+    notes: 'bright strumming rhythm flexible matte grip',
+    source_url: 'https://www.jimdunlop.com/products/guitar-picks/tortex/',
+  },
+  'tortex-088': {
+    vendor: 'Dunlop',
+    name: 'Tortex Standard .88',
+    code: '418-088',
+    thickness_mm: 0.88,
+    material: 'plastic/delrin',
+    color: 'green',
+    notes: 'bright rhythm balanced matte grip',
+    source_url: 'https://www.jimdunlop.com/products/guitar-picks/tortex/',
+  },
+  'tortex-100': {
+    vendor: 'Dunlop',
+    name: 'Tortex Standard 1.0',
+    code: '418-100',
+    thickness_mm: 1,
+    material: 'plastic/delrin',
+    color: 'blue',
+    notes: 'bright lead firm matte grip',
+    source_url: 'https://www.jimdunlop.com/products/guitar-picks/tortex/',
+  },
+  'ultex-100': {
+    vendor: 'Dunlop',
+    name: 'Ultex Standard 1.0',
+    code: '421-100',
+    thickness_mm: 1,
+    material: 'plastic/ultex',
+    color: 'amber',
+    notes: 'bright attack articulate lead durable',
+    source_url: 'https://www.jimdunlop.com/ultex-standard-pick-1-0mm/',
+  },
+  'primetone-130': {
+    vendor: 'Dunlop',
+    name: 'Primetone Semi Round Grip 1.3',
+    code: '514-130',
+    thickness_mm: 1.3,
+    material: 'plastic/ultex',
+    color: 'brown',
+    notes: 'rounded tip sculpted bevel strumming grip',
+    source_url:
+      'https://www.jimdunlop.com/products/guitar-picks/primetone/semi-round/',
+  },
+  'fender-medium': {
+    vendor: 'Fender',
+    name: '351 Premium Celluloid Medium',
+    code: '351-medium',
+    thickness_mm: 0.71,
+    material: 'plastic/celluloid',
+    color: 'white moto',
+    notes: 'warm strumming traditional flexible rhythm',
+    source_url:
+      'https://www.fender.com/products/premium-celluloid-picks-351-shape-12-pack',
+  },
+  'honey-kirinite-150': {
+    vendor: 'Honey Picks',
+    name: 'Kirinite Beehive 1.5',
+    code: 'kirinite-beehive-1.5',
+    thickness_mm: 1.5,
+    material: 'plastic/acrylic/kirinite',
+    color: 'swirl',
+    notes: 'boutique acrylic standard bevel grip',
+    source_url: 'https://www.honey-picks.com/products/kirinite-1-5mm-new',
+  },
+  'honey-kirinite-200': {
+    vendor: 'Honey Picks',
+    name: 'Kirinite Beehive 2.0',
+    code: 'kirinite-beehive-2.0',
+    thickness_mm: 2,
+    material: 'plastic/acrylic/kirinite',
+    color: 'swirl',
+    notes: 'boutique acrylic thick standard bevel grip',
+    source_url: 'https://www.honey-picks.com/products/kirinite-1-5mm-new',
+  },
+  'fretlook-ebony': {
+    vendor: 'fretlook',
+    name: 'Ebony Pick',
+    code: 'ebony',
+    thickness_mm: 2.5,
+    material: 'wood/ebony',
+    color: 'dark wood',
+    notes: 'boutique wood articulate dense engraved grip',
+    source_url:
+      'https://fretlook.com/collections/accessories/products/ebony-pick',
+  },
+}
+for (const document of Object.values(pickDocuments))
+  Object.assign(document, {
+    width_mm: null,
+    outline_json: null,
+    crop_file: null,
+    published: true,
+  })

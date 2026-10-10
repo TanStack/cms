@@ -1,0 +1,58 @@
+{
+  "version": "0.1.0",
+  "author": "Tanner Linsley",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanStack/cms.git",
+    "directory": "packages/search-headless"
+  },
+  "bugs": {
+    "url": "https://github.com/TanStack/cms/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/tannerlinsley"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
+    "test:lib": "vitest run",
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware",
+    "build": "tsdown",
+    "test:build": "publint --strict --pack pnpm",
+    "clean": "premove ./dist ./coverage"
+  },
+  "name": "@tanstack/search-headless",
+  "description": "Subscribable framework-agnostic search state.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@tanstack/search-core": "workspace:*"
+  }
+}

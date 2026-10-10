@@ -48,6 +48,11 @@
           "label": "Connect MCP & WebMCP Agents",
           "to": "tutorials/mcp-and-webmcp",
           "addedAt": "2026-10-07"
+        },
+        {
+          "label": "Faceted Search",
+          "to": "tutorials/faceted-search",
+          "addedAt": "2026-10-10"
         }
       ]
     },

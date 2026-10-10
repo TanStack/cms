@@ -400,6 +400,32 @@ function buildQuery(
       params.push(like, like)
     }
   }
+  if (q.textQuery?.terms.length) {
+    const textQuery = q.textQuery
+    const indexedTerms = textQuery.terms.filter((term) =>
+      /^[a-z0-9]{3,}$/i.test(term),
+    )
+    if (indexedSearch && indexedTerms.length) {
+      clauses.push(
+        'd.rowid IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)',
+      )
+      params.push(indexedTerms.map((term) => `"${term}"`).join(' AND '))
+    }
+    for (const term of textQuery.terms)
+      clauses.push(
+        compileClause(
+          {
+            or: textQuery.fields.map((field) => ({
+              field,
+              op: 'contains',
+              value: term,
+              scalar: true,
+            })),
+          },
+          params,
+        ),
+      )
+  }
   for (const clause of q.where ?? []) {
     clauses.push(compileClause(clause, params))
   }
@@ -411,6 +437,21 @@ function buildQuery(
       : ''
   if (cols.length > 1) cols.forEach((c, i) => orderParams.push(c, i))
   let orderBy = `${collectionOrder}d.rowid`
+  if (!q.sort && q.relevance?.terms.length && q.relevance.fields.length) {
+    const relevance = q.relevance
+    const scores = relevance.fields.flatMap((field) =>
+      relevance.terms.map((term) => {
+        const predicate = compileClause(
+          { field, op: 'contains', value: term, scalar: true },
+          orderParams,
+        )
+        return `CASE WHEN ${predicate} THEN 1 ELSE 0 END`
+      }),
+    )
+    orderBy = `(${scores.join(' + ')}) DESC, d.rowid`
+    // Ranking does not use the collection-order placeholders.
+    orderParams.splice(0, cols.length > 1 ? cols.length * 2 : 0)
+  }
   if (q.sort?.field) {
     const dir = q.sort.dir === 'desc' ? 'DESC' : 'ASC'
     const f = q.sort.field
@@ -436,6 +477,14 @@ function buildQuery(
 }
 
 function opsFor(db: SqlExecutor): StorageOps {
+  // The backend is fixed after initialization; share the lookup across facet queries.
+  let searchBackend: Promise<boolean> | undefined
+  const indexedSearch = () =>
+    (searchBackend ??= db
+      .get<{ value: string }>(
+        `SELECT value FROM meta WHERE key = 'search_backend'`,
+      )
+      .then((row) => row?.value !== 'scan'))
   return {
     async getDocument(collection, id) {
       const row = await db.get<DocRow>(
@@ -468,15 +517,9 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async queryDocuments(q) {
       if (q.collections.length === 0) return { items: [], total: 0 }
-      const backend = q.search
-        ? await db.get<{ value: string }>(
-            `SELECT value FROM meta WHERE key = 'search_backend'`,
-          )
-        : undefined
-      const { where, params, orderBy, orderParams } = buildQuery(
-        q,
-        backend?.value !== 'scan',
-      )
+      const indexed =
+        q.search || q.textQuery?.terms.length ? await indexedSearch() : true
+      const { where, params, orderBy, orderParams } = buildQuery(q, indexed)
       const countRow = await db.get<{ n: number }>(
         `SELECT COUNT(*) AS n FROM documents d WHERE ${where}`,
         params,
@@ -491,14 +534,13 @@ function opsFor(db: SqlExecutor): StorageOps {
     },
 
     async count(collection, filter = {}) {
-      const backend = filter.search
-        ? await db.get<{ value: string }>(
-            `SELECT value FROM meta WHERE key = 'search_backend'`,
-          )
-        : undefined
+      const indexed =
+        filter.search || filter.textQuery?.terms.length
+          ? await indexedSearch()
+          : true
       const { where, params } = buildQuery(
         { ...filter, collections: [collection] },
-        backend?.value !== 'scan',
+        indexed,
       )
       const row = await db.get<{ n: number }>(
         `SELECT COUNT(*) AS n FROM documents d WHERE ${where}`,
@@ -509,14 +551,13 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async groupBy(collection, field, filter = {}) {
       fieldPath(field)
-      const backend = filter.search
-        ? await db.get<{ value: string }>(
-            `SELECT value FROM meta WHERE key = 'search_backend'`,
-          )
-        : undefined
+      const indexed =
+        filter.search || filter.textQuery?.terms.length
+          ? await indexedSearch()
+          : true
       const { where, params } = buildQuery(
         { ...filter, collections: [collection] },
-        backend?.value !== 'scan',
+        indexed,
       )
       const expr =
         COLUMN_SQL[field] ?? `json_extract(d.doc, ${jsonPath(field)})`

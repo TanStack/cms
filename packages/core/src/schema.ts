@@ -185,10 +185,18 @@ export type JsonValue =
   | { [key: string]: JsonValue }
   | Array<JsonValue>
 
+/** Optional search metadata; structurally compatible with @tanstack/search-core. */
+export type FieldFacet =
+  | true
+  | { type: 'exact' }
+  | { type: 'range'; buckets?: ReadonlyArray<number>; quantiles?: number }
+  | { type: 'hierarchy'; separator?: string }
+
 export interface Field {
   name: string
   label: string
   type: FieldType
+  facet?: FieldFacet
   /** Allowed options for `select` and `multiselect` fields. */
   options?: ReadonlyArray<FieldOption>
   /** Target collection name for `relation` fields. */
@@ -328,6 +336,8 @@ export interface ContentMigration {
 }
 
 export interface Collection {
+  /** Fields used by the optional search adapter, independent of the admin UI. */
+  search?: { fields: ReadonlyArray<string> }
   name: string
   label: string
   /** Field used as the row title in lists. */

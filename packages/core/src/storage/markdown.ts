@@ -279,10 +279,40 @@ export function evaluateStorageQuery(
       const hay = `${r.title}\n${r.id}\n${JSON.stringify(r.doc)}`.toLowerCase()
       if (!hay.includes(needle)) return false
     }
+    if (
+      query.textQuery &&
+      !query.textQuery.terms.every((term) =>
+        query.textQuery?.fields.some((field) => {
+          const value = recordValue(r, field)
+          return (
+            typeof value === 'string' &&
+            value.toLowerCase().includes(term.toLowerCase())
+          )
+        }),
+      )
+    )
+      return false
     return matchesWhere(r, query.where)
   })
 
+  const relevance = query.relevance
+  const score = (record: IndexedDocumentRecord) =>
+    relevance?.fields.reduce((sum, field) => {
+      const value = recordValue(record, field)
+      return (
+        sum +
+        (typeof value === 'string'
+          ? relevance.terms.filter((term) =>
+              value.toLowerCase().includes(term.toLowerCase()),
+            ).length
+          : 0)
+      )
+    }, 0) ?? 0
   const sorted = [...filtered].sort((a, b) => {
+    if (!query.sort && relevance) {
+      const difference = score(b) - score(a)
+      if (difference) return difference
+    }
     if (query.sort) {
       const dir = query.sort.dir === 'desc' ? -1 : 1
       const va = extractSortValue(a, query.sort.field)

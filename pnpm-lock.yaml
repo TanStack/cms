@@ -720,6 +720,91 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  examples/picks:
+    dependencies:
+      '@tanstack/cms-api':
+        specifier: workspace:*
+        version: link:../../packages/api
+      '@tanstack/cms-client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@tanstack/cms-ui-react':
+        specifier: workspace:*
+        version: link:../../packages/ui-react
+      '@tanstack/flags':
+        specifier: workspace:*
+        version: link:../../packages/flags
+      '@tanstack/react-router':
+        specifier: ^1.158.4
+        version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/react-start':
+        specifier: ^1.159.0
+        version: 1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      '@tanstack/search-ai':
+        specifier: workspace:*
+        version: link:../../packages/search-ai
+      '@tanstack/search-client':
+        specifier: workspace:*
+        version: link:../../packages/search-client
+      '@tanstack/search-cms':
+        specifier: workspace:*
+        version: link:../../packages/search-cms
+      '@tanstack/search-core':
+        specifier: workspace:*
+        version: link:../../packages/search-core
+      '@tanstack/search-headless':
+        specifier: workspace:*
+        version: link:../../packages/search-headless
+      '@tanstack/search-ui-react':
+        specifier: workspace:*
+        version: link:../../packages/search-ui-react
+      nitro:
+        specifier: 3.0.260610-beta
+        version: 3.0.260610-beta(@libsql/client@0.15.15)(aws4fetch@1.0.20)(chokidar@5.0.0)(dotenv@16.4.7)(drizzle-orm@0.45.2(@libsql/client@0.15.15)(@types/pg@8.23.1)(pg@8.23.1))(jiti@2.7.0)(lru-cache@11.5.3)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      react:
+        specifier: ^19.2.3
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.2.3
+        version: 19.3.0(react@19.3.0)
+    devDependencies:
+      '@playwright/test':
+        specifier: ^1.64.0
+        version: 1.64.0
+      '@tailwindcss/vite':
+        specifier: ^4.1.18
+        version: 4.3.3(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      '@tanstack/router-plugin':
+        specifier: ^1.158.4
+        version: 1.168.42(@tanstack/react-router@1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(esbuild@0.28.2)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      '@tanstack/virtual-file-routes':
+        specifier: ^1.162.0
+        version: 1.162.0
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.19.1
+      '@types/react':
+        specifier: ^19.2.7
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.3.0(@types/react@19.3.0)
+      '@vitejs/plugin-react':
+        specifier: ^5.2.0
+        version: 5.2.0(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      tailwindcss:
+        specifier: ^4.1.18
+        version: 4.3.3
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.2.1
+        version: 8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)
+
   examples/wordpress-after:
     dependencies:
       '@mcp-b/transports':
@@ -871,6 +956,12 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/flags:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/media-s3:
     dependencies:
       '@tanstack/cms-core':
@@ -883,6 +974,86 @@ importers:
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.1
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/search-ai:
+    dependencies:
+      '@tanstack/search-core':
+        specifier: workspace:*
+        version: link:../search-core
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/search-client:
+    dependencies:
+      '@tanstack/search-core':
+        specifier: workspace:*
+        version: link:../search-core
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/search-cms:
+    dependencies:
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tanstack/search-core':
+        specifier: workspace:*
+        version: link:../search-core
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/search-core:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/search-headless:
+    dependencies:
+      '@tanstack/search-core':
+        specifier: workspace:*
+        version: link:../search-core
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/search-ui-react:
+    dependencies:
+      '@tanstack/search-core':
+        specifier: workspace:*
+        version: link:../search-core
+      '@tanstack/search-headless':
+        specifier: workspace:*
+        version: link:../search-headless
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@types/react':
+        specifier: ^19.2.7
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: ^19.2.3
+        version: 19.3.0(@types/react@19.3.0)
+      happy-dom:
+        specifier: ^20.14.5
+        version: 20.14.5
+      react:
+        specifier: ^19.2.3
+        version: 19.3.0
+      react-dom:
+        specifier: ^19.2.3
+        version: 19.3.0(react@19.3.0)
       typescript:
         specifier: 5.9.3
         version: 5.9.3

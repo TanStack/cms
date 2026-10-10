@@ -111,6 +111,7 @@ export type {
   FieldOption,
   NormalizedFieldOption,
   Field,
+  FieldFacet,
   BlockType,
   Collection,
   CollectionAdmin,

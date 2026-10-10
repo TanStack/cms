@@ -1,0 +1,233 @@
+@import 'tailwindcss';
+:root {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  color: #292722;
+  background: #f7f5f0;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 1180px;
+  margin: auto;
+  padding: 40px 28px;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+}
+h1 {
+  font-size: clamp(2.2rem, 5vw, 3.5rem);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  margin: 10px 0;
+}
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  color: #806331;
+  font-weight: 700;
+}
+header p:not(.eyebrow) {
+  color: #726c60;
+}
+.search-bar {
+  margin: 32px 0;
+}
+.search-bar label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+input[type='search'] {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  border: 1px solid #d9d2c5;
+  background: white;
+  padding: 17px 20px;
+  border-radius: 10px;
+  font-size: 17px;
+  font-weight: 400;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: 235px minmax(0, 1fr);
+  gap: 36px;
+}
+aside {
+  border-right: 1px solid #e2ddd2;
+  padding-right: 24px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 26px;
+}
+legend {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+}
+fieldset ul {
+  list-style: none;
+  padding: 0;
+  font-size: 13px;
+}
+fieldset li {
+  margin-bottom: 8px;
+}
+fieldset label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+input[type='checkbox'] {
+  accent-color: #7c653d;
+}
+input[type='number'] {
+  width: 70px;
+  background: white;
+  border: 1px solid #d9d2c5;
+  border-radius: 5px;
+  padding: 5px;
+  margin: 4px 0;
+}
+.search-facet-count {
+  color: #92897a;
+  margin-left: auto;
+}
+.results-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.results-toolbar label {
+  font-size: 13px;
+}
+select {
+  margin-left: 8px;
+  padding: 6px;
+  border: 1px solid #d9d2c5;
+  border-radius: 5px;
+}
+ul[aria-label='Active filters'] {
+  display: flex;
+  list-style: none;
+  padding: 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pick-results > ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  list-style: none;
+  padding: 0;
+}
+article {
+  background: #fff;
+  border: 1px solid #e5dfd4;
+  border-radius: 12px;
+  padding: 22px;
+  height: 100%;
+}
+.pick-art {
+  width: 80px;
+  height: 94px;
+  margin: 6px auto 22px;
+  border-radius: 45% 45% 45% 45% / 25% 25% 70% 70%;
+  box-shadow:
+    inset 0 0 0 2px #ffffff40,
+    0 6px 12px #30241313;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+.maker {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: #978467;
+}
+article h2 {
+  font-size: 17px;
+  font-weight: 650;
+  margin: 7px 0;
+}
+article p {
+  font-size: 12px;
+  line-height: 1.7;
+  color: #797161;
+}
+article .spec {
+  color: #4c473e;
+}
+article a {
+  font-size: 11px;
+  color: #816330;
+  text-decoration: underline;
+  display: inline-block;
+  margin-top: 12px;
+}
+button {
+  background: white;
+  border: 1px solid #d9d2c5;
+  border-radius: 6px;
+  padding: 7px 11px;
+  cursor: pointer;
+  font-size: 12px;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+nav[aria-label='Search pagination'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin: 28px 0;
+  font-size: 12px;
+}
+footer {
+  border-top: 1px solid #e2ddd2;
+  margin-top: 32px;
+  padding-top: 20px;
+  color: #92897a;
+  font-size: 11px;
+}
+@media (max-width: 850px) {
+  .pick-results > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  main {
+    padding: 22px 16px;
+  }
+  .catalog {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    border-right: 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    padding: 0;
+  }
+  .pick-results > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  header {
+    flex-direction: column;
+  }
+}

@@ -4,6 +4,8 @@
  *
  * Server-only.
  */
+import { groupRecords, groupByFor } from '../../storage/aggregations'
+import { canAccessCollection } from '../../lib/access'
 import { CmsError } from '../../errors'
 import { isCollectionReadOnly } from '../../schema'
 import {
@@ -23,6 +25,7 @@ import { populateRelations } from './read'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type {
+  StorageGroup,
   WhereClause,
   WhereOperator,
   WherePredicate,
@@ -34,6 +37,7 @@ export interface QueryDocumentsOptions {
   /** Restrict a cross-collection query to these collections. */
   collections?: Array<string>
   query?: string
+  textQuery?: { fields: ReadonlyArray<string>; terms: ReadonlyArray<string> }
   locale?: string
   publishedOnly?: boolean
   populate?: boolean
@@ -45,6 +49,7 @@ export interface QueryDocumentsOptions {
    */
   where?: WhereInput
   sort?: { field: string; dir?: 'asc' | 'desc' }
+  relevance?: { fields: ReadonlyArray<string>; terms: ReadonlyArray<string> }
   limit?: number
   offset?: number
   /** Continue from a previous result's `nextCursor` (replaces `offset`). */
@@ -213,10 +218,26 @@ export async function queryDocuments(
   if (options?.session) {
     assertQueryableFields(names, where, sortField, options.session)
   }
+  for (const text of [options?.relevance, options?.textQuery]) {
+    if (!text) continue
+    for (const field of text.fields) {
+      fieldPath(field)
+      if (options?.session)
+        assertQueryableFields(names, undefined, field, options.session)
+    }
+    if (
+      text.fields.length > 32 ||
+      text.terms.length > 32 ||
+      text.terms.some((term) => typeof term !== 'string' || term.length > 2000)
+    )
+      throw new CmsError('Invalid relevance query.', 'BAD_REQUEST')
+  }
   const fingerprint = queryFingerprint([
     names,
     where,
     options?.sort ?? null,
+    options?.relevance ?? null,
+    options?.textQuery ?? null,
     options?.query ?? null,
     options?.locale ?? null,
     options?.publishedOnly ?? null,
@@ -232,8 +253,10 @@ export async function queryDocuments(
       publishedOnly: options?.publishedOnly,
       locale: options?.locale,
       search: options?.query,
+      textQuery: options?.textQuery,
       where,
       sort: options?.sort,
+      relevance: options?.relevance,
       limit,
       offset,
     },
@@ -300,4 +323,67 @@ export async function reindexDocuments(): Promise<number> {
     })
   }
   return count
+}
+
+/** Aggregate persisted values with the same read constraints as document queries. */
+export async function groupDocuments(
+  field: string,
+  options: QueryDocumentsOptions,
+): Promise<Array<StorageGroup>> {
+  const names = (
+    options.collection
+      ? [options.collection]
+      : (options.collections ?? Object.keys(collections()))
+  ).filter((name) => collections()[name])
+  fieldPath(field)
+  const where = normalizeWhere(names, options.where)
+  if (options.session) {
+    assertQueryableFields(names, where, field, options.session)
+    for (const textField of options.textQuery?.fields ?? [])
+      assertQueryableFields(names, undefined, textField, options.session)
+  }
+  const storage = await getStorage()
+  const groups = await Promise.all(
+    names.map(async (name) => {
+      const collection = collections()[name]
+      const filter = {
+        where,
+        search: options.query,
+        textQuery: options.textQuery,
+        locale: options.locale,
+        publishedOnly: options.publishedOnly,
+      }
+      if (
+        options.session &&
+        !options.publicRead &&
+        !canAccessCollection(options.session, collection, 'read')
+      )
+        return []
+      const publicPublished = options.publicRead && options.publishedOnly
+      const restricted =
+        options.session &&
+        ((!publicPublished &&
+          (typeof collection.access?.read === 'function' ||
+            options.publicRead)) ||
+          Boolean(options.query))
+      if (restricted) {
+        const result = await queryReadableDocuments(
+          storage,
+          { ...filter, collections: [name] },
+          options.session,
+          options.publicRead,
+        )
+        return groupRecords(result.items, field)
+      }
+      return groupByFor(storage, name, field, filter)
+    }),
+  )
+  const merged = new Map<string, StorageGroup>()
+  for (const group of groups.flat()) {
+    const key = JSON.stringify(group.value)
+    const current = merged.get(key)
+    if (current) current.count += group.count
+    else merged.set(key, { ...group })
+  }
+  return [...merged.values()]
 }

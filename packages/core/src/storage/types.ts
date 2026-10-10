@@ -226,10 +226,14 @@ export interface StorageQuery {
   locale?: string
   /** Substring search over title + document body. */
   search?: string
+  /** Case-insensitive terms, AND across terms, OR across declared text fields. */
+  textQuery?: { fields: ReadonlyArray<string>; terms: ReadonlyArray<string> }
   /** Filters, AND-ed (see `WhereClause`). A `WhereEq` is an `eq` predicate. */
   where?: ReadonlyArray<WhereClause>
   /** `id`, `title`, `updatedAt`, `publishAt`, or a document field path (`seo.title`). */
   sort?: { field: string; dir?: 'asc' | 'desc' }
+  /** Descending count of matching (text field, term) pairs; stable backend tie order. */
+  relevance?: { fields: ReadonlyArray<string>; terms: ReadonlyArray<string> }
   limit?: number
   offset?: number
 }

@@ -17,6 +17,8 @@ supply a content model (collections and block palette) through `defineCms` in
 | [`data-sqlite`](./data-sqlite)                     | 3021 | A CMS collection as a live, writable TanStack DB collection, next to the admin.                      |
 | [`data-ecommerce`](./data-ecommerce)               | 3022 | One live query joining CMS copy with mocked PIM, pricing, and inventory services.                    |
 
+| [`picks`](./picks) | 3023 | Standalone faceted search controls over a CMS guitar-pick catalog, with optional flag-gated AI. |
+
 Run one with `pnpm --filter <name> dev`.
 
 ## Data layer

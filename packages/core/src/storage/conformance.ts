@@ -512,6 +512,67 @@ export function runStorageConformance(
         ])
       }))
 
+    it('combines declared-field text terms, relevance, pagination and aggregation', () =>
+      withStorage(async (s) => {
+        for (const [id, title, notes] of [
+          ['a', 'warm', 'strumming'],
+          ['b', 'warm strumming', 'warm'],
+          ['c', 'bright', 'warm strumming'],
+        ]) {
+          await s.putDocument(
+            {
+              collection: 'pick',
+              id,
+              doc: {
+                title,
+                notes,
+                vendor: id === 'c' ? 'B' : 'A',
+                secret: 'private',
+              },
+              updatedAt: now,
+            },
+            index(title, { published: true }),
+          )
+        }
+        const textQuery = {
+          fields: ['title', 'notes'],
+          terms: ['warm', 'strumming'],
+        }
+        const result = await s.queryDocuments({
+          collections: ['pick'],
+          textQuery,
+          relevance: textQuery,
+          limit: 1,
+        })
+        expect(result.total).toBe(3)
+        expect(result.items.map((r) => r.id)).toEqual(['b'])
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['pick'],
+              textQuery: { fields: ['title'], terms: ['private'] },
+            })
+          ).total,
+        ).toBe(0)
+        if (s.count) expect(await s.count('pick', { textQuery })).toBe(3)
+        if (s.groupBy)
+          expect(
+            (await s.groupBy('pick', 'vendor', { textQuery })).find(
+              (group) => group.value === 'A',
+            )?.count,
+          ).toBe(2)
+        const fieldQuery = { fields: ['notes'], terms: ['strumming'] }
+        expect(
+          (
+            await s.queryDocuments({
+              collections: ['pick'],
+              textQuery: fieldQuery,
+              where: [{ field: 'vendor', value: 'B' }],
+            })
+          ).items.map((r) => r.id),
+        ).toEqual(['c'])
+      }))
+
     it('aggregates filtered counts and preserves facet value types', () =>
       withStorage(async (s) => {
         if (!s.count || !s.groupBy) return

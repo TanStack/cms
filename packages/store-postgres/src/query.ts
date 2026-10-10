@@ -116,6 +116,25 @@ export function filterQuery(query: StorageQuery, params: Parameters): string {
       `(d.title ILIKE ${pattern} ESCAPE ${literal('\\')} OR d.doc_text ILIKE ${pattern} ESCAPE ${literal('\\')})`,
     )
   }
+  for (const term of query.textQuery?.terms ?? []) {
+    if (/^[a-z0-9]{3,}$/i.test(term)) {
+      const pattern = params.add(`%${term}%`)
+      clauses.push(`(d.title ILIKE ${pattern} OR d.doc_text ILIKE ${pattern})`)
+    }
+    clauses.push(
+      compileClause(
+        {
+          or: (query.textQuery?.fields ?? []).map((field) => ({
+            field,
+            op: 'contains',
+            value: term,
+            scalar: true,
+          })),
+        },
+        params,
+      ),
+    )
+  }
   for (const clause of query.where ?? [])
     clauses.push(compileClause(clause, params))
   return clauses.join(' AND ')
@@ -126,6 +145,20 @@ export function orderQuery(query: StorageQuery, params: Parameters): string {
     query.collections.length > 1
       ? `array_position(${params.add(query.collections)}::text[], d.collection), `
       : ''
+  if (
+    !query.sort &&
+    query.relevance?.terms.length &&
+    query.relevance.fields.length
+  ) {
+    const relevance = query.relevance
+    const scores = relevance.fields.flatMap((field) =>
+      relevance.terms.map(
+        (term) =>
+          `CASE WHEN ${compileClause({ field, op: 'contains', value: term, scalar: true }, params)} THEN 1 ELSE 0 END`,
+      ),
+    )
+    return `(${scores.join(' + ')}) DESC, ${collectionOrder}d.sequence`
+  }
   if (!query.sort) return `${collectionOrder}d.sequence`
   const dir = query.sort.dir === 'desc' ? 'DESC' : 'ASC'
   const field =
