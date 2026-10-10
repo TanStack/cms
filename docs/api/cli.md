@@ -118,7 +118,7 @@ Exports committed documents and media metadata as a portable JSON file (`format:
 tanstack-cms import <file> [--mode merge|skip-existing|replace] [--yes]
 ```
 
-Imports an export file. Documents are written as-is: no hooks, validation, or review queue.
+Imports an export file. Documents are written as-is: no hooks, validation, reference checks, or review queue, so relations in the file may point at documents that don't exist. `unique` fields are still enforced by the SQL stores' indexes, and a violation aborts the whole import.
 
 | Option | Description |
 | --- | --- |

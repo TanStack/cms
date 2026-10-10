@@ -554,7 +554,12 @@ function deleteMediaItem(urlOrId: string, options?: { force?: boolean }): Promis
 ### Serving and transforms
 
 ```ts
-function readMedia(urlOrId: string, transform?: ImageTransform): Promise<MediaRead | null>
+function readMedia(
+  urlOrId: string,
+  transform?: ImageTransform,
+  options?: { beforeTransform?: () => Promise<void> }, // e.g. a rate limit, awaited before an uncached transform
+): Promise<MediaRead | null>
+function snapQuality(quality: number): number // nearest of IMAGE_QUALITIES (30, 50, 65, 80, 90, 100)
 function mediaResponseHeaders(read: Pick<MediaRead, 'mime' | 'record' | 'bytes'>, etag: string): Record<string, string>
 function snapWidth(width: number): number // next width in IMAGE_WIDTHS
 
@@ -912,7 +917,7 @@ type RateLimitBucket = 'ai' | 'upload' | 'mcp' | 'auth'
 const DEFAULT_RATE_LIMITS: Record<RateLimitBucket, CmsRateLimit> // ai 30, upload 60, mcp 300, auth 20 per minute
 ```
 
-- `assertTrustedOrigin` blocks cross-site writes that rely on cookies: for non-GET requests it requires the `Origin` (or `Sec-Fetch-Site`) to match the request host or `security.allowedOrigins`. Requests with an `Authorization` or `x-cms-api-key` header are exempt. Throws `FORBIDDEN`.
+- `assertTrustedOrigin` blocks cross-site writes that rely on cookies: for non-GET requests it requires the `Origin` (or `Sec-Fetch-Site`) to match the request host or `security.allowedOrigins`. Requests carrying a CMS API key (`tscms_…`) or the shared MCP key are exempt. Throws `FORBIDDEN`.
 - `rateLimit` counts a hit for the client in `bucket` and throws `RATE_LIMITED` (with `details.retryAfterSeconds`) over the limit. Limits and the counter store come from `defineCms({ security })`.
 
 Apply both to your own mutating endpoints:

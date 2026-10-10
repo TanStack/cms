@@ -15,6 +15,7 @@ import { FieldInput } from '../src/components/editor/field-input'
 import { RelationSearchContext } from '../src/components/editor/relation-picker'
 import { LocaleControls } from '../src/components/editor/locale-controls'
 import { BlocksView } from '../src/components/blocks-view'
+import { editorError } from '../src/lib/editor-errors'
 import { renderWithCms, sessionFor } from './render'
 import type { Collection } from '@tanstack/cms-core'
 import type { DocSummary } from '@tanstack/cms-core/server'
@@ -289,6 +290,94 @@ describe('FieldInput variants', () => {
       target: { value: 'y' },
     })
     expect(onChange).toHaveBeenCalledWith({ title: 'y' })
+  })
+
+  it('datetime shows local time and saves ISO', async () => {
+    const stored = new Date(2026, 4, 3, 9, 30).toISOString()
+    const onChange = await field(
+      { name: 'startsAt', label: 'Starts at', type: 'datetime' },
+      stored,
+    )
+    const input = document.querySelector<HTMLInputElement>(
+      'input[type="datetime-local"]',
+    )!
+    expect(input.value).toBe('2026-05-03T09:30')
+    fireEvent.change(input, { target: { value: '2026-05-04T18:15' } })
+    expect(onChange).toHaveBeenCalledWith(
+      new Date(2026, 4, 4, 18, 15).toISOString(),
+    )
+  })
+
+  it('array keeps at least `min` items', async () => {
+    await field(
+      {
+        name: 'links',
+        label: 'Links',
+        type: 'array',
+        min: 1,
+        fields: [{ name: 'href', label: 'Href', type: 'text' }],
+      },
+      [{ href: '/a' }],
+    )
+    const remove = screen.getByRole('button', { name: 'Remove item 1' })
+    expect((remove as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows a validation message under the field', async () => {
+    await renderWithCms(() => (
+      <FieldInput
+        field={{ name: 'title', label: 'Title', type: 'text' }}
+        value=""
+        changed={false}
+        error="Required"
+        onChange={() => {}}
+      />
+    ))
+    expect(
+      document.querySelector('[data-field-error="title"]')?.textContent,
+    ).toBe('Required')
+  })
+})
+
+describe('editorError', () => {
+  it('reads CmsError code and issue details', () => {
+    const e = Object.assign(
+      new Error('Invalid post document: title: Required'),
+      {
+        code: 'VALIDATION_FAILED',
+        details: [
+          { path: ['title'], message: 'Required' },
+          { path: ['links', '0', 'href'], message: 'Invalid url' },
+        ],
+      },
+    )
+    expect(editorError(e, 'fallback')).toEqual({
+      message: 'Invalid post document: title: Required',
+      code: 'VALIDATION_FAILED',
+      fieldErrors: { title: 'Required', links: '0.href: Invalid url' },
+    })
+  })
+
+  it('falls back to parsing the message and spotting conflicts', () => {
+    expect(
+      editorError(
+        new Error('Invalid post document: slug: Taken; title: Too short'),
+        'x',
+      ).fieldErrors,
+    ).toEqual({ slug: 'Taken', title: 'Too short' })
+    expect(
+      editorError(
+        new Error(
+          'This document was changed by someone else (now at revision 3).',
+        ),
+        'x',
+      ).code,
+    ).toBe('CONFLICT')
+    expect(editorError('boom', 'Save failed.')).toEqual({
+      message: 'Save failed.',
+      code: undefined,
+      fieldErrors: {},
+    })
   })
 })
 

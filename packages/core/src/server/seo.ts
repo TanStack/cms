@@ -3,7 +3,7 @@
  */
 import { adminBasePath, getCmsConfig } from '../config'
 import { collections } from '../schema'
-import { seoOverrides } from '../lib/seo'
+import { isSafeRedirectTarget, seoOverrides } from '../lib/seo'
 import { queryDocuments } from './store'
 
 const PAGE = 500
@@ -128,7 +128,7 @@ export async function resolveRedirect(
     })
     const doc = items[0]?.doc
     const to = typeof doc?.to === 'string' ? doc.to.trim() : ''
-    if (to && to !== pathname) {
+    if (to && to !== pathname && isSafeRedirectTarget(to)) {
       return { to, status: doc?.permanent === false ? 302 : 301 }
     }
   }

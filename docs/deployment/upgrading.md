@@ -148,13 +148,15 @@ export const cms = defineCms({
 Without an adapter, the AI UI is hidden and AI operations return
 `NOT_CONFIGURED`.
 
-### 7. Experimental exports are marked `unstable_`
+### 7. On-page editor and WebMCP export names
 
-| 0.x | 1.0 |
-| --- | --- |
-| `WebMcpBadge` | `unstable_WebMcpBadge` |
-| `InteractivePageContent` | `unstable_InteractivePageContent` |
-| `InteractivePostContent` | `unstable_InteractivePostContent` |
+`WebMcpBadge` (from `@tanstack/cms-ui-react`) and `InteractiveDocument`,
+`InteractivePageContent`, and `InteractivePostContent` (from
+`@tanstack/cms-ui-react/site`, see section 10) keep their 0.x names. Each is
+also exported with an `unstable_` prefix (`unstable_WebMcpBadge`, …) for code
+written against the pre-1.0 previews; the two names are the same component.
+The on-page editor is covered by semver; WebMCP is still experimental (see
+[Versioning policy](#versioning-policy)).
 
 ### 8. Storage and media are pluggable
 
@@ -242,6 +244,16 @@ onCmsEvent(({ event, collection, id }) => purge(event, collection, id))
 
 New: `defineCms({ plugins: [definePlugin({ … })] })` bundles collections, block types, field types, ops, admin nav links, routes, and an `onEvent` hook. Nothing changes for apps that don't use it. See [Plugins](../api/cms-core#plugins).
 
+### 19. Request hardening
+
+- **CSRF exemption.** Only requests that carry a CMS API key (`tscms_…`) or the shared MCP key skip the origin check. Before, any `Authorization` header did, even on cookie-authenticated requests.
+- **`X-Forwarded-Host`.** The origin check ignores it unless `security.trustForwardedHost: true`. Set that if your proxy rewrites `Host` and same-origin admin saves start failing with `FORBIDDEN`.
+- **Client IP.** Rate limits still read `X-Forwarded-For` and friends; set `security.clientIp` when your edge doesn't overwrite them.
+- **Image transforms.** `?q=` snaps to 30, 50, 65, 80, 90, or 100, and uncached transforms count against a new `transform` rate limit (120 per minute).
+- **Caching.** Operation responses send `Cache-Control: private, no-store`.
+- **Unique fields.** SQL stores enforce `unique: true` with database indexes. `tanstack-cms migrate` fails if existing documents already share a value; fix them and rerun.
+- **Redirects.** `redirect.to` must be a site path (`/…`) or an `http(s)` URL; other stored values are ignored.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The
@@ -285,8 +297,10 @@ client).
 - The latest 1.x minor receives bug fixes and security fixes.
 - When 2.0 ships, the last 1.x minor receives security fixes for six months.
 - Supported runtimes: active and maintenance LTS versions of Node.js, starting
-  at 22.13 (required by `node:sqlite`), plus any runtime supported by
-  TanStack Start when you use `libsqlStorage` and `s3Media`.
+  at 22.13 (required by `node:sqlite`). CI runs on Node 22.13 and the current
+  `.nvmrc` version. Bun, Deno, and Cloudflare Workers (with `nodejs_compat`)
+  are expected to work with `libsqlStorage` or `d1Storage` and `s3Media`, but
+  are not tested in CI; bugs on them are fixed on a best-effort basis.
 - Pre-releases (`alpha`, `beta`, `rc`) are published under those npm tags and
   are not supported once the next stage ships.
 

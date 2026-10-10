@@ -21,7 +21,9 @@ export {
   mediaIdFromUrl,
   resolveMediaAdapter,
   snapWidth,
+  snapQuality,
   IMAGE_WIDTHS,
+  IMAGE_QUALITIES,
   MEDIA_URL_PREFIX,
   DEFAULT_MAX_UPLOAD_BYTES,
 } from './server/media'
@@ -31,6 +33,7 @@ export type {
   SaveMediaOptions,
   ImageFormat,
   ImageTransform,
+  ReadMediaOptions,
 } from './server/media'
 export { sanitizeSvg } from './server/svg'
 export {

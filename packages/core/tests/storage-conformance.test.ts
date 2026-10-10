@@ -525,6 +525,40 @@ describe('markdownStorage & read-only collections', () => {
     await adapter.close()
   })
 
+  it('imports into D1 as one batch: a failing document leaves nothing behind', async () => {
+    const binding = createMockD1Binding()
+    defineCms({
+      storage: d1Storage({ binding }),
+      blockTypes: [],
+      collections: {
+        post: defineCollection({
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'slug', label: 'Slug', type: 'slug', unique: true },
+          ],
+        }),
+      },
+    })
+    const { importContent, parseCmsExport } = await import('../src/server')
+    const file = parseCmsExport({
+      format: 'tanstack-cms-export',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      documents: [
+        { collection: 'post', id: 'a', doc: { title: 'A', slug: 'same' } },
+        { collection: 'post', id: 'b', doc: { title: 'B', slug: 'same' } },
+      ],
+    })
+    await expect(importContent(file)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    })
+    expect(await readDocument('post', 'a')).toBeNull()
+    expect(await readDocument('post', 'b')).toBeNull()
+  })
+
   it('rolls back every statement in a D1 batch when a later one fails', async () => {
     const driver = d1Driver({ binding: () => createMockD1Binding() })
     await driver.exec(

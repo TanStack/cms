@@ -84,6 +84,16 @@ function json(body: unknown, status = 200): Response {
   })
 }
 
+/**
+ * Op results depend on the session (drafts, field access), so shared caches
+ * must never store them.
+ */
+function uncacheable(res: Response): Response {
+  res.headers.set('cache-control', 'private, no-store')
+  res.headers.append('vary', 'Cookie, Authorization')
+  return res
+}
+
 /** Every API error body: `{ error: { code, message, details? } }`. */
 function errorJson(
   code: CmsErrorCode,
@@ -167,6 +177,10 @@ export async function handleOpApi(
   request: Request,
   name: string,
 ): Promise<Response> {
+  return uncacheable(await runOpRequest(request, name))
+}
+
+async function runOpRequest(request: Request, name: string): Promise<Response> {
   let op: ResolvedOp | undefined
   try {
     op = findOp(name)
@@ -219,6 +233,10 @@ export async function handleOpApi(
  * touch the server store directly).
  */
 export async function handleCmsApi(request: Request): Promise<Response> {
+  return uncacheable(await dispatchCmsApi(request))
+}
+
+async function dispatchCmsApi(request: Request): Promise<Response> {
   if (request.method === 'GET') {
     return json({
       ops: agentOpSchemas().map((o) => ({
@@ -313,7 +331,9 @@ export async function handleMediaApi(
   }
   let file
   try {
-    file = await readMedia(name, transform)
+    file = await readMedia(name, transform, {
+      beforeTransform: () => rateLimit('transform', request),
+    })
   } catch (e) {
     return opError(e, request)
   }
@@ -342,6 +362,37 @@ export async function handleMediaApi(
   return new Response(file.bytes as BodyInit, { headers })
 }
 
+async function readBodyLimited(
+  request: Request,
+  limit: number,
+): Promise<Uint8Array> {
+  const tooLarge = () =>
+    new CmsError('Upload is too large.', 'PAYLOAD_TOO_LARGE', {
+      maxBytes: limit,
+    })
+  if (!request.body) return new Uint8Array()
+  const reader = request.body.getReader()
+  const chunks: Array<Uint8Array> = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > limit) {
+      await reader.cancel().catch(() => {})
+      throw tooLarge()
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return out
+}
+
 /**
  * Upload media: `POST /api/media` with `multipart/form-data` (`file`, plus
  * optional `alt`) or a raw image body. Returns `{ result: MediaItem }`.
@@ -362,12 +413,16 @@ export async function handleMediaUploadApi(
       })
     }
     const type = request.headers.get('content-type') ?? ''
+    // Count bytes as they arrive: Content-Length can be absent or understated.
+    const body = await readBodyLimited(request, maxBytes + 64 * 1024)
     let bytes: Uint8Array
     let hintMime: string | undefined
     let filename: string | undefined
     let alt: string | undefined
     if (type.includes('multipart/form-data')) {
-      const form = await request.formData()
+      const form = await new Response(body as BodyInit, {
+        headers: { 'content-type': type },
+      }).formData()
       const file = form.get('file')
       if (!file || typeof file === 'string') {
         throw new CmsError('Expected a `file` field.', 'BAD_REQUEST')
@@ -378,7 +433,7 @@ export async function handleMediaUploadApi(
       const altField = form.get('alt')
       alt = typeof altField === 'string' ? altField : undefined
     } else {
-      bytes = new Uint8Array(await request.arrayBuffer())
+      bytes = body
       hintMime = type.split(';')[0]
       const params = new URL(request.url).searchParams
       filename = params.get('filename') ?? undefined

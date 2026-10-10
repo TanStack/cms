@@ -15,7 +15,7 @@ import { collections, isCollectionReadOnly, schemaFor } from '../schema'
 import { denormalize } from './indexing'
 import { getStorage, resolveStorageAdapter } from './storage'
 import type { Collection, ContentMigration, Doc } from '../schema'
-import type { StorageOps } from '../storage/types'
+import type { PendingRecord, StorageOps } from '../storage/types'
 import type { WhereClause } from '../storage/where'
 
 export const CONTENT_VERSION_FIELD = '_contentVersion'
@@ -232,9 +232,17 @@ export async function migrateContent(
       if (!schema.safeParse(doc).success) invalid.push(id)
     }
 
+    // Read and upgrade everything first, then write: adapters that commit
+    // queued writes on a read (D1) would otherwise apply a partial migration.
     const run = async (tx: StorageOps) => {
-      let documents = 0
-      for (let offset = 0; ;) {
+      if (
+        !options.dryRun &&
+        Number((await tx.getMeta(metaKey(collection.name))) ?? 0) >= latest
+      ) {
+        return { documents: 0, pending: 0 }
+      }
+      const docs: Array<{ id: string; doc: Doc; updatedAt: string }> = []
+      for (let offset = 0; ; offset += BATCH) {
         const page = await tx.queryDocuments({
           collections: [collection.name],
           where: staleWhere(latest),
@@ -245,25 +253,12 @@ export async function migrateContent(
         for (const row of page.items) {
           const doc = await upgradeStoredDoc(collection.name, row.id, row.doc)
           check(row.id, doc)
-          if (!options.dryRun) {
-            await tx.putDocument(
-              {
-                collection: collection.name,
-                id: row.id,
-                doc,
-                updatedAt: row.updatedAt,
-              },
-              denormalize(collection.name, row.id, doc),
-            )
-          }
-          documents++
+          docs.push({ id: row.id, doc, updatedAt: row.updatedAt })
         }
         if (page.items.length < BATCH) break
-        // Rewritten rows drop out of the filter; a dry run has to step past them.
-        if (options.dryRun) offset += BATCH
       }
 
-      let pending = 0
+      const pendingUpdates: Array<PendingRecord> = []
       for (const p of await tx.listPending()) {
         if (p.collection !== collection.name) continue
         const after = await upgradeStoredDoc(p.collection, p.docId, p.after)
@@ -272,8 +267,7 @@ export async function migrateContent(
           : p.before
         if (after === p.after && before === p.before) continue
         if (p.type !== 'delete') check(`${p.docId} (pending)`, after)
-        if (!options.dryRun) await tx.putPending({ ...p, after, before })
-        pending++
+        pendingUpdates.push({ ...p, after, before })
       }
 
       if (invalid.length) {
@@ -284,9 +278,17 @@ export async function migrateContent(
           { collection: collection.name, ids: invalid },
         )
       }
-      if (!options.dryRun)
+      if (!options.dryRun) {
+        for (const { id, doc, updatedAt } of docs) {
+          await tx.putDocument(
+            { collection: collection.name, id, doc, updatedAt },
+            denormalize(collection.name, id, doc),
+          )
+        }
+        for (const p of pendingUpdates) await tx.putPending(p)
         await tx.setMeta(metaKey(collection.name), String(latest))
-      return { documents, pending }
+      }
+      return { documents: docs.length, pending: pendingUpdates.length }
     }
 
     const counts = options.dryRun

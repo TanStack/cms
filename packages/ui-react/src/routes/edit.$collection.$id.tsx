@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, createFileRoute, useRouter } from '@tanstack/react-router'
+import {
+  Link,
+  createFileRoute,
+  useBlocker,
+  useRouter,
+} from '@tanstack/react-router'
 import {
   adminPath,
   canAccessCollection,
@@ -24,6 +29,9 @@ import {
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { AdminShell } from '../components/admin-shell'
 import { adminT } from '../lib/i18n'
+import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/datetime'
+import { editorError } from '../lib/editor-errors'
+import type { EditorError } from '../lib/editor-errors'
 import { FieldInput } from '../components/editor/field-input'
 import type { FieldAccessContext } from '../components/editor/field-input'
 import { LocaleControls } from '../components/editor/locale-controls'
@@ -132,14 +140,6 @@ function safeSitePath(collection: Collection, doc: Doc, id: string) {
   }
 }
 
-export function toDatetimeLocalValue(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso.slice(0, 16)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-
 function Editor() {
   const auth = useCmsAuth()
   const { ai } = auth
@@ -180,11 +180,34 @@ function Editor() {
   const [instruction, setInstruction] = useState('')
   const [proposed, setProposed] = useState<Doc | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setErrorState] = useState<
+    (EditorError & { publish?: boolean }) | null
+  >(null)
+  const setError = (e: unknown, fallback?: string, publish?: boolean) =>
+    setErrorState(
+      e === null
+        ? null
+        : {
+            ...editorError(e, fallback ?? adminT('editor.saveFailed')),
+            publish,
+          },
+    )
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [baseRevision, setBaseRevision] = useState<number | undefined>(
     typeof loaded?._revision === 'number' ? loaded._revision : undefined,
   )
+  // The last loaded or saved state; edits that differ from it are unsaved.
+  const [cleanJson, setCleanJson] = useState(() => JSON.stringify(doc))
+  const markClean = (d: Doc) => setCleanJson(JSON.stringify(d))
+  const dirty = canWrite && JSON.stringify(doc) !== cleanJson
+  const dirtyRef = useRef(dirty)
+  dirtyRef.current = dirty
+  const leaving = useRef(false)
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirtyRef.current && !leaving.current,
+    enableBeforeUnload: () => dirtyRef.current && !leaving.current,
+    withResolver: true,
+  })
   const saveShortcut = useRef<() => void>(() => {})
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -230,13 +253,14 @@ function Editor() {
       })
       setProposed(next)
     } catch (e) {
-      setError(e instanceof Error ? e.message : adminT('agent.failed'))
+      setError(e, adminT('agent.failed'))
     } finally {
       setBusy(false)
     }
   }
 
-  async function onSave(publish?: boolean) {
+  /** `overwrite` drops the optimistic-concurrency check after a CONFLICT. */
+  async function onSave(publish?: boolean, overwrite?: boolean) {
     setBusy(true)
     setError(null)
     try {
@@ -245,7 +269,7 @@ function Editor() {
           collection: collectionName,
           id,
           doc,
-          expectedRevision: baseRevision,
+          expectedRevision: overwrite ? undefined : baseRevision,
           publish,
         },
       })
@@ -259,9 +283,34 @@ function Editor() {
         }
         setSaved(true)
       }
+      markClean(doc)
       await router.invalidate()
     } catch (e) {
-      setError(e instanceof Error ? e.message : adminT('editor.saveFailed'))
+      setError(e, adminT('editor.saveFailed'), publish)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onReloadLatest() {
+    setBusy(true)
+    setError(null)
+    try {
+      await router.invalidate()
+      const fresh = await getDocument({
+        data: { collection: collectionName, id },
+      })
+      const next = { ...emptyDoc(collection), ...fresh.doc }
+      setDoc(next)
+      markClean(next)
+      setBaseRevision(
+        typeof fresh.doc?._revision === 'number'
+          ? fresh.doc._revision
+          : undefined,
+      )
+      setSaved(false)
+    } catch (e) {
+      setError(e, adminT('editor.saveFailed'))
     } finally {
       setBusy(false)
     }
@@ -281,10 +330,12 @@ function Editor() {
       const fresh = await getDocument({
         data: { collection: collectionName, id },
       })
-      setDoc({ ...emptyDoc(collection), ...fresh.doc })
+      const next = { ...emptyDoc(collection), ...fresh.doc }
+      setDoc(next)
+      markClean(next)
       setSaved(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : adminT('editor.discardFailed'))
+      setError(e, adminT('editor.discardFailed'))
     } finally {
       setBusy(false)
     }
@@ -305,10 +356,12 @@ function Editor() {
         throw new Error(adminT('editor.deleteUnavailable'))
       }
       await deleteDocFn({ data: { collection: collectionName, id } })
+      leaving.current = true
       await router.invalidate()
       await router.navigate({ to: adminPath('/content') })
     } catch (e) {
-      setError(e instanceof Error ? e.message : adminT('editor.deleteFailed'))
+      leaving.current = false
+      setError(e, adminT('editor.deleteFailed'))
       setConfirmingDelete(false)
     } finally {
       setBusy(false)
@@ -324,13 +377,14 @@ function Editor() {
       })
       const restored = res.doc as Doc
       setDoc(restored)
+      markClean(restored)
       setBaseRevision(
         typeof restored._revision === 'number' ? restored._revision : undefined,
       )
       setSaved(true)
       await router.invalidate()
     } catch (e) {
-      setError(e instanceof Error ? e.message : adminT('editor.restoreFailed'))
+      setError(e, adminT('editor.restoreFailed'))
     } finally {
       setBusy(false)
     }
@@ -490,6 +544,74 @@ function Editor() {
                   ? adminT('editor.saved')
                   : ''}
           </p>
+          {blocker.status === 'blocked' && (
+            <div
+              role="alertdialog"
+              aria-label={adminT('editor.unsavedChanges')}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              <span>{adminT('editor.unsavedChanges')}</span>
+              <span className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => blocker.reset()}
+                  className="rounded-md bg-white px-3 py-1 text-xs font-medium ring-1 ring-amber-300 hover:bg-amber-100"
+                >
+                  {adminT('editor.keepEditing')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => blocker.proceed()}
+                  className="rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700"
+                >
+                  {adminT('editor.leaveWithoutSaving')}
+                </button>
+              </span>
+            </div>
+          )}
+          {error && (
+            <div
+              role="alert"
+              className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            >
+              <p>
+                {error.code === 'CONFLICT'
+                  ? adminT('editor.conflict')
+                  : Object.keys(error.fieldErrors).length > 0
+                    ? adminT('editor.fieldErrors')
+                    : error.message}
+              </p>
+              <div className="flex gap-2">
+                {error.code === 'CONFLICT' && canWrite && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onReloadLatest()}
+                      className="rounded-md bg-white px-3 py-1 text-xs font-medium ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-40"
+                    >
+                      {adminT('editor.reloadLatest')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSave(error.publish, true)}
+                      className="rounded-md bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
+                    >
+                      {adminT('editor.overwrite')}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setError(null)}
+                  className="rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
+                >
+                  {adminT('editor.dismiss')}
+                </button>
+              </div>
+            </div>
+          )}
           <fieldset
             disabled={!canWrite}
             className="m-0 min-w-0 space-y-5 border-0 p-0"
@@ -509,6 +631,7 @@ function Editor() {
                   }
                   disabled={!canWriteField(field, auth, fieldAccess.doc)}
                   access={fieldAccess}
+                  error={error?.fieldErrors[field.name]}
                   onChange={(v) => set(field.name, v)}
                 />
               ))}
@@ -536,11 +659,6 @@ function Editor() {
               >
                 {busy ? adminT('editor.thinking') : adminT('editor.propose')}
               </button>
-              {error && (
-                <p role="alert" className="mt-2 text-xs text-red-600">
-                  {error}
-                </p>
-              )}
             </div>
           )}
 
@@ -591,8 +709,7 @@ function Editor() {
                   type="datetime-local"
                   value={toDatetimeLocalValue(publishAt)}
                   onChange={(e) => {
-                    const val = e.target.value
-                    set('publishAt', val ? new Date(val).toISOString() : '')
+                    set('publishAt', fromDatetimeLocalValue(e.target.value))
                   }}
                   className="flex-1 rounded-md border border-neutral-300 px-2 py-1 text-xs"
                 />
@@ -616,8 +733,7 @@ function Editor() {
                   type="datetime-local"
                   value={toDatetimeLocalValue(unpublishAt)}
                   onChange={(e) => {
-                    const val = e.target.value
-                    set('unpublishAt', val ? new Date(val).toISOString() : '')
+                    set('unpublishAt', fromDatetimeLocalValue(e.target.value))
                   }}
                   className="flex-1 rounded-md border border-neutral-300 px-2 py-1 text-xs"
                 />

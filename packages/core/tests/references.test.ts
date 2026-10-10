@@ -8,6 +8,8 @@ import {
   commitDocument,
   deleteDocument,
   findReferences,
+  importContent,
+  parseCmsExport,
   queryDocumentSummaries,
   readDocument,
   stageWrite,
@@ -133,6 +135,32 @@ describe('referential integrity', () => {
     })
     expect(await findReferences('author', 'ann')).toEqual([])
     expect(await deleteDocument('author', 'ann')).toBe(true)
+  })
+
+  it('finds a nested reference past the substring scan cap', async () => {
+    setup()
+    await authors('ann')
+    await importContent(
+      parseCmsExport({
+        format: 'tanstack-cms-export',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        documents: [
+          ...Array.from({ length: 1000 }, (_, i) => ({
+            collection: 'post',
+            id: `a${String(i).padStart(4, '0')}`,
+            doc: { title: 'ann' },
+          })),
+          { collection: 'post', id: 'zz', doc: { meta: { editor: 'ann' } } },
+        ],
+      }),
+    )
+    expect((await findReferences('author', 'ann')).map((r) => r.id)).toEqual([
+      'zz',
+    ])
+    await expect(deleteDocument('author', 'ann')).rejects.toMatchObject({
+      code: 'CONFLICT',
+    })
   })
 
   it('rejects writes that reference a missing document, at any depth', async () => {

@@ -2,8 +2,9 @@
 
 S3-compatible media storage for TanStack CMS: AWS S3, Cloudflare R2, MinIO,
 Backblaze B2, and Tigris. Requests are signed with SigV4 via
-[`aws4fetch`](https://github.com/mhart/aws4fetch). There's no AWS SDK, and it
-runs on Node, Workers, Bun, and Deno.
+[`aws4fetch`](https://github.com/mhart/aws4fetch). There's no AWS SDK; it needs only
+`fetch` and Web Crypto, so it should run on Workers, Bun, and Deno as well as
+Node. CI tests it on Node.
 
 ```bash
 pnpm add @tanstack/cms-media-s3

@@ -38,4 +38,9 @@ export async function createDocument(
   await page.getByPlaceholder(/title…$/).fill(title)
   await page.getByRole('button', { name: 'Create & Edit →' }).click()
   await page.waitForURL(/\/edit\//)
+  // The URL changes before the editor renders; the list's create form also
+  // has a "Title" box.
+  await expect(
+    page.getByRole('button', { name: /^(Save|Publish changes|Save draft)$/ }),
+  ).toBeVisible()
 }

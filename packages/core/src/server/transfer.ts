@@ -11,7 +11,7 @@ import { getCmsConfig } from '../config'
 import { isCollectionReadOnly } from '../schema'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
-import { getStorage, resolveStorageAdapter } from './storage'
+import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
 import type { Doc } from '../schema'
 import type { MediaRecord, RevisionRecord, StorageOps } from '../storage/types'
 
@@ -168,11 +168,11 @@ async function writeDocument(
   tx: StorageOps,
   entry: CmsExportDocument,
   revisions: Array<RevisionRecord>,
+  existingMax: number,
   actor: string,
   now: string,
-): Promise<number> {
+): Promise<{ inserted: number; revision: number }> {
   const { collection, id } = entry
-  const existingMax = await tx.maxRevision(collection, id)
   const fileRevision =
     typeof entry.doc._revision === 'number' ? entry.doc._revision : 0
   let inserted = 0
@@ -206,7 +206,7 @@ async function writeDocument(
     })
     inserted++
   }
-  return inserted
+  return { inserted, revision }
 }
 
 /**
@@ -249,35 +249,31 @@ export async function importContent(
     media: 0,
   }
 
+  // Every read happens before the first write, so adapters that commit
+  // queued writes on a read (D1) still apply the import as one batch.
   await storage.transaction(async (tx) => {
-    for (const entry of data.documents) {
-      if (isCollectionReadOnly(configured[entry.collection])) {
-        result.skipped++
-        continue
-      }
-      const existing = await tx.getDocument(entry.collection, entry.id)
-      if (existing && mode === 'skip-existing') {
-        result.skipped++
-        continue
-      }
-      result.revisions += await writeDocument(
-        tx,
-        entry,
-        revisionsByDoc.get(`${entry.collection}\u0000${entry.id}`) ?? [],
-        actor,
-        now,
-      )
-      if (existing) result.updated++
-      else result.created++
+    const key = (collection: string, id: string) => `${collection}\u0000${id}`
+    const writable = data.documents.filter(
+      (d) => !isCollectionReadOnly(configured[d.collection]),
+    )
+    result.skipped += data.documents.length - writable.length
+
+    const existing = new Set<string>()
+    const maxRevision = new Map<string, number>()
+    for (const entry of writable) {
+      const k = key(entry.collection, entry.id)
+      if (maxRevision.has(k)) continue
+      if (await tx.getDocument(entry.collection, entry.id)) existing.add(k)
+      maxRevision.set(k, await tx.maxRevision(entry.collection, entry.id))
     }
 
+    const stale: Array<{ collection: string; id: string }> = []
     if (mode === 'replace') {
-      const keep = new Set(
-        data.documents.map((d) => `${d.collection}\u0000${d.id}`),
-      )
-      const imported = [...new Set(data.documents.map((d) => d.collection))]
+      const keep = new Set(data.documents.map((d) => key(d.collection, d.id)))
+      const imported = [...new Set(writable.map((d) => d.collection))]
       for (const collection of imported) {
-        if (isCollectionReadOnly(configured[collection])) continue
+        // Collect every stale id before deleting: deleting while paging
+        // shifts the offset window and skips rows.
         for (let offset = 0; ; offset += PAGE) {
           const { items } = await tx.queryDocuments({
             collections: [collection],
@@ -286,18 +282,50 @@ export async function importContent(
             offset,
           })
           for (const row of items) {
-            if (keep.has(`${collection}\u0000${row.id}`)) continue
-            await tx.deletePendingFor(collection, row.id)
-            await tx.deleteDocument(collection, row.id)
-            result.deleted++
+            if (!keep.has(key(collection, row.id))) {
+              stale.push({ collection, id: row.id })
+            }
           }
           if (items.length < PAGE) break
         }
       }
     }
 
+    const newMedia = new Map<string, MediaRecord>()
     for (const m of data.media ?? []) {
-      if (await tx.getMedia(m.id)) continue
+      if (!newMedia.has(m.id) && !(await tx.getMedia(m.id))) {
+        newMedia.set(m.id, m)
+      }
+    }
+
+    for (const entry of writable) {
+      const k = key(entry.collection, entry.id)
+      if (existing.has(k) && mode === 'skip-existing') {
+        result.skipped++
+        continue
+      }
+      const written = await writeDocument(
+        tx,
+        entry,
+        revisionsByDoc.get(k) ?? [],
+        maxRevision.get(k) ?? 0,
+        actor,
+        now,
+      )
+      maxRevision.set(k, written.revision)
+      result.revisions += written.inserted
+      if (existing.has(k)) result.updated++
+      else {
+        result.created++
+        existing.add(k)
+      }
+    }
+    for (const { collection, id } of stale) {
+      await tx.deletePendingFor(collection, id)
+      await tx.deleteDocument(collection, id)
+      result.deleted++
+    }
+    for (const m of newMedia.values()) {
       await tx.putMedia(m)
       result.media++
     }
@@ -408,6 +436,10 @@ export async function migrateStorage(): Promise<
       c.fields.filter((f) => f.index || f.unique).map((f) => f.name),
     )
   await adapter.ensureIndexes?.(indexed)
+  // Unlike startup, `migrate` reports duplicates that block a unique index.
+  if (!adapter.readOnly) {
+    await adapter.ensureUniqueIndexes?.(uniqueFieldSpecs())
+  }
   const status = await adapter.schemaStatus?.()
   return { storage: adapter.name, ...status, applied }
 }

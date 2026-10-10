@@ -61,6 +61,7 @@ export {
   seoField,
   seoOverrides,
   redirectsCollection,
+  isSafeRedirectTarget,
 } from './lib/seo'
 export type {
   CmsHeadOptions,

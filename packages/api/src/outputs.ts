@@ -88,4 +88,6 @@ export const mediaListOutput = z.object({
 
 export const mediaItemOutput = mediaItem
 
+export const maybeMediaItemOutput = mediaItem.nullable()
+
 export const uploadOutput = z.object({ url: z.string(), item: mediaItem })

@@ -6,6 +6,7 @@
  * against the denormalized document columns, so read cost scales with the
  * page size rather than the table size.
  */
+import { CmsError } from '../errors'
 import {
   LATEST_SCHEMA_VERSION,
   currentSchemaVersion,
@@ -716,18 +717,97 @@ function opsFor(db: SqlExecutor): StorageOps {
   }
 }
 
+const UNIQUE_INDEX_PREFIX = 'uidx_'
+
+function uniqueIndexName(collection: string, field: string): string {
+  return `${UNIQUE_INDEX_PREFIX}${collection.replace(/[^A-Za-z0-9_]/g, '_')}__${field}`
+}
+
+/** A violated `ensureUniqueIndexes` index becomes `VALIDATION_FAILED`. */
+function mapUniqueViolation(err: unknown, names: Map<string, UniqueSpec>) {
+  const message = err instanceof Error ? err.message : ''
+  const match = /UNIQUE constraint failed: index '([^']+)'/.exec(message)
+  const spec = match?.[1] ? names.get(match[1]) : undefined
+  if (!spec) return err
+  return new CmsError(
+    `Invalid ${spec.collection} document: ${spec.field}: must be unique.`,
+    'VALIDATION_FAILED',
+    [{ path: [spec.field], message: 'Must be unique.' }],
+  )
+}
+
+interface UniqueSpec {
+  collection: string
+  field: string
+}
+
 /** Build a `StorageAdapter` on any SQLite-dialect driver. */
 export function createSqlStorage(driver: SqlDriver): StorageAdapter {
   let initialized: Promise<void> | null = null
+  const uniqueIndexes = new Map<string, UniqueSpec>()
+  const base = opsFor(driver)
   return {
     name: driver.name,
-    ...opsFor(driver),
+    ...base,
+    async putDocument(record, index) {
+      try {
+        await base.putDocument(record, index)
+      } catch (err) {
+        throw mapUniqueViolation(err, uniqueIndexes)
+      }
+    },
     init() {
       initialized ??= runSqlMigrations(driver).then(() => undefined)
       return initialized
     },
-    transaction(fn) {
-      return driver.transaction((tx) => fn(opsFor(tx)))
+    async transaction(fn) {
+      try {
+        return await driver.transaction((tx) => fn(opsFor(tx)))
+      } catch (err) {
+        throw mapUniqueViolation(err, uniqueIndexes)
+      }
+    },
+    async ensureUniqueIndexes(specs) {
+      const wanted = new Map<string, UniqueSpec>()
+      for (const spec of specs) {
+        if (!SAFE_FIELD.test(spec.field)) {
+          throw new Error(`Unsafe field name for an index: ${spec.field}`)
+        }
+        wanted.set(uniqueIndexName(spec.collection, spec.field), spec)
+      }
+      const existing = await driver.all<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE ?`,
+        [`${UNIQUE_INDEX_PREFIX}%`],
+      )
+      for (const { name } of existing) {
+        if (!wanted.has(name))
+          await driver.exec(`DROP INDEX IF EXISTS "${name}"`)
+      }
+      const failed: Array<UniqueSpec> = []
+      uniqueIndexes.clear()
+      for (const [name, spec] of wanted) {
+        const path = `json_extract(doc, '$."${spec.field}"')`
+        const collection = spec.collection.replace(/'/g, "''")
+        try {
+          await driver.exec(
+            `CREATE UNIQUE INDEX IF NOT EXISTS "${name}" ON documents(${path}) WHERE collection = '${collection}' AND ${path} IS NOT NULL AND ${path} <> ''`,
+          )
+          uniqueIndexes.set(name, spec)
+        } catch {
+          failed.push(spec)
+        }
+      }
+      if (failed.length > 0) {
+        throw new CmsError(
+          `Existing documents have duplicate values for unique field(s) ${failed
+            .map((f) => `${f.collection}.${f.field}`)
+            .join(
+              ', ',
+            )}; the database cannot enforce them until the duplicates are fixed.`,
+          'CONFLICT',
+          failed,
+        )
+      }
     },
     async ensureIndexes(fields) {
       for (const field of new Set(fields)) {

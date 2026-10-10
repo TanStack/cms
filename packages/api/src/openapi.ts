@@ -411,7 +411,9 @@ function endpointPaths(): Record<string, unknown> {
             name: 'q',
             in: 'query',
             required: false,
-            schema: { type: 'integer', minimum: 1, maximum: 100 },
+            schema: { type: 'integer', minimum: 30, maximum: 100 },
+            description:
+              'Encoder quality, rounded up to 30, 50, 65, 80, 90, or 100 (default 80).',
           },
         ],
         responses: {

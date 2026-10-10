@@ -26,7 +26,7 @@ For porting an existing Payload, Starlight, EmDash, or WordPress site, open [Mig
 ## Prerequisites
 
 - An existing TanStack Start app (React) with a `vite.config.ts` and a `src/router.tsx`.
-- Node.js 22.13 or newer. The default storage adapter uses the built-in `node:sqlite` module.
+- Node.js 22.13 or newer. The default storage adapter uses the built-in `node:sqlite` module, so Node may print a one-time `ExperimentalWarning` about SQLite at startup; it is safe to ignore.
 
 ## 1. Install
 

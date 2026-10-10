@@ -217,7 +217,9 @@ interface RateLimitStore {
 | --- | --- | --- |
 | `allowedOrigins?` | `[]` | Extra origins allowed to make cookie-authenticated writes. Same-origin is always allowed. |
 | `disableCsrfCheck?` | `false` | Turn off the origin check (not recommended). |
-| `rateLimits?` | ai 30/min, upload 60/min, mcp 300/min, auth 20/min | Per-client limits, keyed by API key, user, or IP. Set a bucket to `false` to disable it. `auth` counts failed API key attempts. |
+| `trustForwardedHost?` | `false` | Accept `X-Forwarded-Host` as the site host in the origin check (behind a proxy that rewrites `Host`). |
+| `clientIp?` | forwarded headers | `(request) => string \| null \| undefined`: the IP rate limits count against when there is no API key or user. |
+| `rateLimits?` | ai 30/min, upload 60/min, mcp 300/min, auth 20/min, transform 120/min | Per-client limits, keyed by API key, user, or IP. Set a bucket to `false` to disable it. `auth` counts failed API key attempts; `transform` counts uncached image transforms. |
 | `rateLimitStore?` | in-memory | Shared counter store (Redis, etc.). The default is per process, so use a shared store when running several instances. |
 | `maxJsonBytes?` | 4 MiB | Largest JSON request body the HTTP API accepts. |
 | `eventStreams?` | `{ max: 1000, perClient: 10 }` | Open `/api/cms/v1/events` streams allowed per instance and per client. |
@@ -302,6 +304,7 @@ interface CmsPlugin {
   ops?: Array<CmsOpDefinition> // defineOp(); served over HTTP, Start, OpenAPI, and as agent tools
   adminNav?: Array<{ label: string; to: string; permission?: Permission }>
   routes?: Array<VirtualRouteNode> // read by cmsVirtualRoutes({ plugins }), not defineCms
+  adminRoutes?: Array<VirtualRouteNode> // same, mounted under admin.basePath
   onEvent?: (event: CmsEvent) => void // server-side, after every content change
 }
 ```
@@ -345,7 +348,7 @@ export const cms = defineCms({
 ```
 
 - **Admin nav** links appear after the built-in ones, for sessions with `permission` (default `content.read`). `to` is relative to the admin base path.
-- **Routes** are compiled into the router, so give the same plugin to `cmsVirtualRoutes({ plugins: [analytics] })` in `vite.config.ts` (see [Routes](./routes-and-endpoints#cmsvirtualroutesoptions)). An admin page route should render inside `AdminShell`.
+- **Routes** are compiled into the router, so give the same plugin to `cmsVirtualRoutes({ plugins: [analytics] })` in `vite.config.ts` (see [Routes](./routes-and-endpoints#cmsvirtualroutesoptions)). `routes` keep their paths as written. Put admin pages in `adminRoutes` instead: they are mounted under `adminBasePath`, matching `adminNav`, so `adminRoutes: [route('/analytics', …)]` serves `/admin/analytics` when the base path is `/admin`. A route file shipped inside the plugin's package is copied with the prefixed path, like the built-in admin routes. An admin page route should render inside `AdminShell`.
 - **`onEvent`** receives the same events as [`onCmsEvent`](./cms-core-server#oncmseventlistener), on the server only.
 
 `cms.config.ts` also runs in the browser, so keep server-only code (SDK clients, secrets) inside op `run` functions behind lazy `import()`s, as with your own ops.
@@ -1030,6 +1033,9 @@ interface StorageAdapter extends StorageOps {
   transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic and serialized
   close: () => Promise<void>
   ensureIndexes?: (fields: ReadonlyArray<string>) => Promise<void> // `index` / `unique` fields
+  ensureUniqueIndexes?: (
+    fields: ReadonlyArray<{ collection: string; field: string }>,
+  ) => Promise<void> // database-enforced `unique`; violations throw VALIDATION_FAILED
   schemaStatus?: () => Promise<{ current: number; latest: number }>
   migrate?: () => Promise<Array<number>>
   backup?: (path: string) => Promise<void> // consistent snapshot; else backups use a JSON export

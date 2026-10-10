@@ -56,7 +56,7 @@ Admin paths move under `adminBasePath` when one is set (for example `/admin/cont
 | `generatedDirectory` | `string` | `<routesDirectory>/../.tanstack-cms` | Where prefixed admin route files are generated when `adminBasePath` is set. |
 | `routes` | `Partial<Record<CmsRouteKey, string \| false>>` | none | Replace a route with your own file (relative to `routesDirectory`, or absolute; it must call `createFileRoute` with the same path) or drop it with `false`. |
 | `children` | `Array<VirtualRouteNode>` | none | Your own routes, built with `route()` / `physical()` from `@tanstack/virtual-file-routes`. |
-| `plugins` | `Array<CmsPlugin>` | none | Plugins whose `routes` are attached after the CMS routes and before `children` (see [Plugins](./cms-core#plugins)). |
+| `plugins` | `Array<CmsPlugin>` | none | Plugins whose `routes` and `adminRoutes` are attached after the CMS routes and before `children`; `adminRoutes` get the `adminBasePath` prefix (see [Plugins](./cms-core#plugins)). |
 
 ```ts validate=type
 import { defineConfig } from 'vite'
@@ -95,11 +95,15 @@ Each operation declares the [permission](./cms-core#roles-and-permissions) it ne
 
 ### CSRF
 
-Cookie-authenticated writes must be same-origin: non-GET requests whose `Origin` (or `Sec-Fetch-Site`) doesn't match the request host or `security.allowedOrigins` fail with `403 FORBIDDEN`. Requests with an `Authorization` or `x-cms-api-key` header are exempt, since browsers never attach those on their own. `security.disableCsrfCheck` turns the check off.
+Cookie-authenticated writes must be same-origin: non-GET requests whose `Origin` (or `Sec-Fetch-Site`) doesn't match the request host or `security.allowedOrigins` fail with `403 FORBIDDEN`. Requests authenticated by a CMS API key (`tscms_…` in `Authorization: Bearer` or `x-cms-api-key`) or the shared MCP key are exempt, since browsers never attach those on their own. `X-Forwarded-Host` is honored only with `security.trustForwardedHost`. `security.disableCsrfCheck` turns the check off.
+
+### Caching
+
+Operation responses (`/api/cms/v1/ops/*` and `/api/cms`) carry `Cache-Control: private, no-store` and `Vary: Cookie, Authorization`, because their content depends on the session (drafts, field access).
 
 ### Rate limits
 
-Limits count per API key, else per user, else per client IP (`x-forwarded-for`, `x-real-ip`, or `cf-connecting-ip`).
+Limits count per API key, else per user, else per client IP (`x-forwarded-for`, `x-real-ip`, or `cf-connecting-ip`, or `security.clientIp(request)` when set).
 
 | Bucket | Default | Applies to |
 | --- | --- | --- |
@@ -107,6 +111,7 @@ Limits count per API key, else per user, else per client IP (`x-forwarded-for`, 
 | `upload` | 60 per minute | Media uploads. |
 | `mcp` | 300 per minute | `/api/mcp` and `POST /api/cms`. |
 | `auth` | 20 per minute | Available to app auth endpoints through `rateLimit('auth')`. |
+| `transform` | 120 per minute | Uncached image transforms on `GET /api/media/:id`. |
 
 Change them with `defineCms({ security: { rateLimits } })`; plug in a shared counter store with `security.rateLimitStore` when running several instances. Over the limit, the response is `429 RATE_LIMITED` with a `retry-after` header.
 
@@ -232,6 +237,13 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `listApiKeys` | GET | `settings.manage` | `{}` | `ApiKeySummary[]` |
 | `createApiKey` | POST | `settings.manage` | `{ name, role, collections? }` | `{ key, record }`. The plaintext key is returned once. |
 | `revokeApiKey` | POST | `settings.manage` | `{ id }` | `{ ok }` |
+| `listUploadedMedia` | GET | `content.read` | `{ limit? (1–500), offset? }` | `{ items: MediaItem[], total }`, newest first. |
+| `getUploadedMedia` | GET | `content.read` | `{ urlOrId }` | `MediaItem` or `null` |
+| `getMediaUsage` | GET | `content.read` | `{ urlOrId }` | `[{ collection, id }]`: documents (and pending changes) that use it, limited to readable collections. |
+| `updateUploadedMedia` | POST | `media.upload` | `{ urlOrId, alt? (≤ 1000), filename? (≤ 200) }` | `MediaItem` |
+| `deleteUploadedMedia` | POST | `media.delete` | `{ urlOrId, force? }` | `{ ok }`. `CONFLICT` with `details.usage` while documents use it, unless `force`. |
+| `uploadImage` | POST | `media.upload` | `{ dataUrl, filename?, alt? }` | `{ url, item }`. Base64 data URL; prefer multipart `POST /api/media` for large files. Counts against the `upload` limit. |
+| `aiImage` | POST | `agent.use` | `{ instruction, src? }` | `{ url, item }`. Generates an image, or edits the stored one at `src`; saved as a new media item. Also needs `media.upload`. |
 
 Operations that need `agent.use` also count against the `ai` rate limit and return `501 NOT_CONFIGURED` when no AI adapter is configured.
 

@@ -255,8 +255,8 @@ An unknown or revoked key resolves to an unauthenticated session, and failed att
 
 Cookie-authenticated writes must come from your own origin. For every request that is not `GET`, `HEAD`, or `OPTIONS`, the CMS (`assertTrustedOrigin`) checks:
 
-- Requests carrying an `Authorization` or `x-cms-api-key` header are exempt, because browsers never attach those automatically.
-- If an `Origin` header is present, its host must match the request host (or `X-Forwarded-Host` / `Host`), or the origin must be listed in `security.allowedOrigins`.
+- Requests authenticated by a CMS API key (`Authorization: Bearer tscms_…` or `x-cms-api-key: tscms_…`) or by the shared MCP key are exempt, because browsers never attach those automatically. Any other `Authorization` value doesn't exempt the request, since cookie auth still applies to it.
+- If an `Origin` header is present, its host must match the request URL's host or the `Host` header, or the origin must be listed in `security.allowedOrigins`. `X-Forwarded-Host` counts only with `security.trustForwardedHost: true`; enable it behind a proxy that rewrites `Host` and sets that header itself.
 - Without an `Origin` header, a `Sec-Fetch-Site` of `cross-site` or `same-site` is rejected.
 
 Rejected requests fail with `FORBIDDEN`. Allow additional origins, such as a separately hosted admin, explicitly:
@@ -277,7 +277,7 @@ export const cms = defineCms({
 
 ## Rate Limits
 
-Per-client limits protect the expensive and sensitive endpoints. A client is identified by its API key, then its user id, then its IP (`X-Forwarded-For`, `X-Real-IP`, or `CF-Connecting-IP`).
+Per-client limits protect the expensive and sensitive endpoints. A client is identified by its API key, then its user id, then its IP (`X-Forwarded-For`, `X-Real-IP`, or `CF-Connecting-IP`). Those headers are only trustworthy when your edge overwrites them; otherwise pass `security.clientIp: (request) => …` to read the address your platform vouches for.
 
 | Bucket | Counts | Default |
 | --- | --- | --- |
@@ -285,6 +285,7 @@ Per-client limits protect the expensive and sensitive endpoints. A client is ide
 | `upload` | Media uploads | 60 per minute |
 | `mcp` | `/api/mcp` and WebMCP (`/api/cms`) requests | 300 per minute |
 | `auth` | Failed API key and shared MCP key attempts | 20 per minute |
+| `transform` | Image transforms (`/api/media/:id?w=…`) not already in the transform cache | 120 per minute |
 
 Over the limit, requests fail with `RATE_LIMITED` (HTTP 429) and a `Retry-After` header. Configure each bucket with `{ limit, windowMs }`, or `false` to disable it:
 

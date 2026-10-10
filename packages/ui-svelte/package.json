@@ -51,6 +51,9 @@
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts"
   },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "test:types": "tsc --noEmit",
     "test:oxlint": "oxlint src --type-aware",
@@ -61,16 +64,22 @@
     "clean": "premove ./dist ./coverage"
   },
   "dependencies": {
-    "@mcp-b/transports": "^5.1.0",
-    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/cms-core": "workspace:*",
     "zod": "^4.2.0"
   },
   "peerDependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "svelte": "^5.0.0",
     "tailwindcss": "^4.0.0"
   },
   "peerDependenciesMeta": {
+    "@mcp-b/transports": {
+      "optional": true
+    },
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
     "svelte": {
       "optional": true
     },
@@ -79,6 +88,8 @@
     }
   },
   "devDependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@types/node": "^24.10.1",
     "happy-dom": "^20.14.5",
     "typescript": "5.9.3"

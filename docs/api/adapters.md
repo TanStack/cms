@@ -96,7 +96,7 @@ The underlying [`SqlDriver`](./cms-core#sql-adapter-kit). `libsqlStorage(options
 
 ## `@tanstack/cms-media-s3`
 
-Media on any S3-compatible object store: AWS S3, Cloudflare R2, MinIO, Backblaze B2, Tigris. Requests are signed with SigV4 via [`aws4fetch`](https://github.com/mhart/aws4fetch), with no AWS SDK, so it runs on Node, Workers, Bun, and Deno.
+Media on any S3-compatible object store: AWS S3, Cloudflare R2, MinIO, Backblaze B2, Tigris. Requests are signed with SigV4 via [`aws4fetch`](https://github.com/mhart/aws4fetch), with no AWS SDK. It needs only `fetch` and Web Crypto, so it should run on Workers, Bun, and Deno as well as Node; CI tests it on Node.
 
 ```bash
 pnpm add @tanstack/cms-media-s3

@@ -195,6 +195,7 @@ Exported from both `@tanstack/cms-api` and `@tanstack/cms-api/start`.
 | `uploadImage` | POST | `{ dataUrl, filename?, alt? }` | `{ url, item }` | `media.upload`, `upload` rate limit |
 | `aiImage` | POST | `{ instruction, src? }` (generate, or edit `src`) | `{ url, item }` | `media.upload` and `agent.use`, `ai` rate limit |
 | `listUploadedMedia` | GET | `{ limit?, offset? }` (optional) | `{ items, total }` | `content.read` |
+| `getUploadedMedia` | GET | `{ urlOrId }` | `MediaItem \| null` | `content.read` |
 | `getMediaUsage` | GET | `{ urlOrId }` | `[{ collection, id }]` | `content.read` |
 | `updateUploadedMedia` | POST | `{ urlOrId, alt?, filename? }` | `MediaItem` | `media.upload` |
 | `deleteUploadedMedia` | POST | `{ urlOrId, force? }` | `{ ok }`; `CONFLICT` while used unless `force` | `media.delete` |

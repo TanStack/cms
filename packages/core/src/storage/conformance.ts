@@ -565,6 +565,46 @@ export function runStorageConformance(
         expect(await s.findDocumentsContaining('')).toEqual([])
       }))
 
+    it('enforces unique indexes per collection, ignoring empty values', () =>
+      withStorage(async (s) => {
+        if (!s.ensureUniqueIndexes) return
+        const put = (collection: string, id: string, slug: unknown) =>
+          s.putDocument(
+            { collection, id, doc: { slug } as never, updatedAt: now },
+            index(id),
+          )
+        await s.ensureUniqueIndexes([{ collection: 'post', field: 'slug' }])
+        await s.ensureUniqueIndexes([{ collection: 'post', field: 'slug' }])
+        await put('post', 'a', 'same')
+        await put('post', 'a', 'same')
+        await put('page', 'p', 'same')
+        await put('post', 'e1', '')
+        await put('post', 'e2', '')
+        await expect(put('post', 'b', 'same')).rejects.toMatchObject({
+          code: 'VALIDATION_FAILED',
+        })
+        await expect(
+          s.transaction(async (tx) => {
+            await tx.putDocument(
+              {
+                collection: 'post',
+                id: 'c',
+                doc: { slug: 'same' } as never,
+                updatedAt: now,
+              },
+              index('c'),
+            )
+          }),
+        ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+        expect(await s.getDocument('post', 'c')).toBeNull()
+
+        await s.ensureUniqueIndexes([])
+        await put('post', 'b', 'same')
+        await expect(
+          s.ensureUniqueIndexes([{ collection: 'post', field: 'slug' }]),
+        ).rejects.toMatchObject({ code: 'CONFLICT' })
+      }))
+
     it('stores API keys by hash', () =>
       withStorage(async (s) => {
         await s.putApiKey({

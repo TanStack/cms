@@ -342,6 +342,18 @@ export function snapWidth(width: number): number {
   return IMAGE_WIDTHS.find((w) => w >= width) ?? 3840
 }
 
+/** Qualities transforms snap to, for the same reason as `IMAGE_WIDTHS`. */
+export const IMAGE_QUALITIES = [30, 50, 65, 80, 90, 100]
+
+export function snapQuality(quality: number): number {
+  return IMAGE_QUALITIES.find((q) => q >= quality) ?? 100
+}
+
+export interface ReadMediaOptions {
+  /** Runs before an uncached transform is computed (rate limiting). */
+  beforeTransform?: () => Promise<void>
+}
+
 /**
  * Read media bytes, optionally resized / re-encoded. Transforms need the
  * optional `sharp` package; without it the original is returned.
@@ -349,6 +361,7 @@ export function snapWidth(width: number): number {
 export async function readMedia(
   urlOrId: string,
   transform: ImageTransform = {},
+  options: ReadMediaOptions = {},
 ): Promise<MediaRead | null> {
   const id = mediaIdFromUrl(urlOrId)
   if (!id) return null
@@ -378,11 +391,12 @@ export async function readMedia(
 
   const width = transform.width ? snapWidth(transform.width) : undefined
   const format = transform.format
-  const quality = Math.min(Math.max(transform.quality ?? 80, 30), 100)
+  const quality = snapQuality(transform.quality ?? 80)
   const cacheKey = `${id}|${width ?? ''}|${format ?? ''}|${quality}`
   const cached = transformCache.get(cacheKey)
   if (cached) return { record, ...cached, transformed: true }
 
+  await options.beforeTransform?.()
   const sharp = await loadSharp()
   if (!sharp) {
     return { record, bytes: obj.bytes, mime: record.mime, transformed: false }

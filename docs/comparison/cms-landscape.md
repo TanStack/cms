@@ -91,7 +91,7 @@ TanStack CMS includes four tested migration skills (`.claude/skills/*-to-tanstac
 - **You want a hosted content platform.** TanStack CMS is a library you deploy with your app; there is no managed cloud, CDN-backed content lake, or hosted Studio.
 - **You need real-time co-editing.** Concurrent edits are protected by optimistic concurrency (a stale save gets `CONFLICT`), not merged live.
 - **You rely on a large third-party plugin ecosystem.** WordPress and Payload have years of community plugins; TanStack CMS provides first-class extension APIs (`definePlugin`, `defineFieldType`, `defineOp`, collection hooks, webhooks, custom routes, and storage/media adapters), but its third-party ecosystem is newer.
-- **You want stable visual editing APIs today.** The on-page editor (`InteractiveDocument`, `InteractivePageContent`, `InteractivePostContent` in `@tanstack/cms-ui-react/site`) and WebMCP badge (`unstable_WebMcpStatusBadge`) are recently stabilized or still carry `unstable_` aliases.
+- **You want long-proven visual editing APIs.** The on-page editor (`InteractiveDocument`, `InteractivePageContent`, `InteractivePostContent` in `@tanstack/cms-ui-react/site`) was stabilized for 1.0, and the WebMCP badge (`WebMcpBadge`) is still experimental.
 
 ## Performance
 

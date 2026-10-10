@@ -17,6 +17,10 @@ import {
 } from '@tanstack/cms-core'
 import { MarkdownEditor } from '../markdown-editor'
 import { adminT } from '../../lib/i18n'
+import {
+  fromDatetimeLocalValue,
+  toDatetimeLocalValue,
+} from '../../lib/datetime'
 import { RelationPicker } from './relation-picker'
 import type { ComponentType } from 'react'
 import type {
@@ -146,6 +150,8 @@ interface FieldInputComponentProps {
   /** Render read-only: every control inside is disabled. */
   disabled?: boolean
   access?: FieldAccessContext
+  /** A server validation message for this field, shown under the control. */
+  error?: string
 }
 
 /** The `group` / `array` sub-fields `access` may see, and whether each is writable. */
@@ -162,13 +168,30 @@ function visibleSubFields(
 }
 
 export function FieldInput(props: FieldInputComponentProps) {
-  if (!props.disabled) return <FieldControl {...props} />
+  const errorMessage = props.error ? (
+    <p
+      data-field-error={props.field.name}
+      className="mt-1 text-xs text-red-600"
+    >
+      {props.error}
+    </p>
+  ) : null
+  if (!props.disabled) {
+    if (!errorMessage) return <FieldControl {...props} />
+    return (
+      <div>
+        <FieldControl {...props} />
+        {errorMessage}
+      </div>
+    )
+  }
   return (
     <fieldset disabled className="m-0 min-w-0 border-0 p-0">
       <FieldControl {...props} />
       <p className="mt-1 text-xs text-neutral-400">
         {adminT('editor.fieldReadOnly')}
       </p>
+      {errorMessage}
     </fieldset>
   )
 }
@@ -471,15 +494,23 @@ function FieldControl({
 
   if (fieldType === 'date' || fieldType === 'datetime') {
     const strVal = String(value ?? '')
-    const inputVal =
-      fieldType === 'datetime' ? strVal.slice(0, 16) : strVal.slice(0, 10)
+    const isDatetime = fieldType === 'datetime'
+    const inputVal = isDatetime
+      ? toDatetimeLocalValue(strVal)
+      : strVal.slice(0, 10)
     return (
       <label className="block">
         <FieldHeader field={field} />
         <input
-          type={fieldType === 'datetime' ? 'datetime-local' : 'date'}
+          type={isDatetime ? 'datetime-local' : 'date'}
           value={inputVal}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) =>
+            onChange(
+              isDatetime
+                ? fromDatetimeLocalValue(e.target.value)
+                : e.target.value,
+            )
+          }
           className={`w-full rounded-md border p-2 ${ring}`}
         />
       </label>
@@ -534,6 +565,7 @@ function ArrayFieldInput({
   const subFields = visibleSubFields(field.fields, access)
   const labelId = useId()
   const atMax = field.max !== undefined && value.length >= field.max
+  const atMin = field.min !== undefined && value.length <= field.min
   const update = (i: number, item: Doc) =>
     onChange(value.map((x, idx) => (idx === i ? item : x)))
   const move = (i: number, dir: -1 | 1) => {
@@ -578,8 +610,9 @@ function ArrayFieldInput({
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((_, idx) => idx !== i))}
+                  disabled={atMin}
                   aria-label={adminT('field.removeItem', { n: i + 1 })}
-                  className="rounded px-1.5 text-red-600 hover:bg-red-50"
+                  className="rounded px-1.5 text-red-600 hover:bg-red-50 disabled:opacity-30"
                 >
                   ✕
                 </button>

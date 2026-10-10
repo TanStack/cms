@@ -4,6 +4,7 @@ import {
   CmsError,
   defineCms,
   isCmsError,
+  isSafeRedirectTarget,
   normalizeSession,
   statusForCode,
 } from '../src/index'
@@ -37,18 +38,47 @@ describe('assertTrustedOrigin', () => {
     ).not.toThrow()
     expect(() =>
       assertTrustedOrigin(
-        post({ origin: 'https://evil.test', authorization: 'Bearer k' }),
+        post({ origin: 'https://evil.test', authorization: 'Bearer tscms_k' }),
       ),
     ).not.toThrow()
     expect(() =>
       assertTrustedOrigin(
-        post({ origin: 'https://evil.test', 'x-cms-api-key': 'k' }),
+        post({ origin: 'https://evil.test', 'x-cms-api-key': 'tscms_k' }),
       ),
     ).not.toThrow()
   })
 
+  it('still checks the origin for other Authorization values', () => {
+    setup()
+    for (const authorization of ['Bearer k', 'Basic dXNlcjpwYXNz', '']) {
+      expect(() =>
+        assertTrustedOrigin(
+          post({ origin: 'https://evil.test', authorization }),
+        ),
+      ).toThrowError(expect.objectContaining({ code: 'FORBIDDEN' }))
+    }
+    defineCms({ collections: {}, blockTypes: [], mcp: { apiKey: 'shared' } })
+    expect(() =>
+      assertTrustedOrigin(
+        post({ origin: 'https://evil.test', authorization: 'Bearer shared' }),
+      ),
+    ).not.toThrow()
+  })
+
+  it('ignores X-Forwarded-Host unless trustForwardedHost is set', () => {
+    setup()
+    const spoofed = () =>
+      assertTrustedOrigin(
+        post(
+          { origin: 'https://evil.test', 'x-forwarded-host': 'evil.test' },
+          'https://cms.test/x',
+        ),
+      )
+    expect(spoofed).toThrowError(expect.objectContaining({ code: 'FORBIDDEN' }))
+  })
+
   it('accepts same-origin, forwarded-host, host, and allowed origins', () => {
-    setup({ allowedOrigins: ['https://admin.test/'] })
+    setup({ allowedOrigins: ['https://admin.test/'], trustForwardedHost: true })
     expect(() =>
       assertTrustedOrigin(post({ origin: 'https://cms.test' })),
     ).not.toThrow()
@@ -102,6 +132,29 @@ describe('assertTrustedOrigin', () => {
   })
 })
 
+describe('isSafeRedirectTarget', () => {
+  it('allows site paths and http(s) URLs only', () => {
+    for (const ok of [
+      '/docs',
+      '/a?b=1',
+      'https://example.com/x',
+      'http://e.co',
+    ]) {
+      expect(isSafeRedirectTarget(ok)).toBe(true)
+    }
+    for (const bad of [
+      'javascript:alert(1)',
+      '//evil.test',
+      '/\\evil.test',
+      'data:text/html,hi',
+      'docs',
+      42,
+    ]) {
+      expect(isSafeRedirectTarget(bad)).toBe(false)
+    }
+  })
+})
+
 describe('clientKey', () => {
   it('prefers the API key, then the user, then the client IP', () => {
     const user = normalizeSession({ id: 'u1', name: 'U', role: 'author' })
@@ -116,6 +169,17 @@ describe('clientKey', () => {
     expect(ip({ 'cf-connecting-ip': '4.4.4.4' })).toBe('ip:4.4.4.4')
     expect(ip({})).toBe('anon')
     expect(clientKey()).toBe('anon')
+  })
+
+  it('uses security.clientIp when configured', () => {
+    setup({ clientIp: (r) => r.headers.get('fly-client-ip') })
+    const key = clientKey(
+      new Request('https://cms.test', {
+        headers: { 'x-forwarded-for': '6.6.6.6', 'fly-client-ip': '5.5.5.5' },
+      }),
+    )
+    expect(key).toBe('ip:5.5.5.5')
+    setup()
   })
 })
 

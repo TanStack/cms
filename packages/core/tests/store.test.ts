@@ -277,6 +277,43 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(afterDoc?.published).toBe(true)
   })
 
+  it('clears translation links that point at a deleted document', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, {
+      post: {
+        welcome: {
+          title: 'Welcome',
+          published: true,
+          locale: 'en',
+          translations: { es: 'welcome-es', fr: 'welcome-fr' },
+        },
+        'welcome-es': {
+          title: 'Bienvenidos',
+          published: true,
+          locale: 'es',
+          translationOf: 'welcome',
+        },
+        'welcome-fr': {
+          title: 'Bienvenue',
+          published: true,
+          locale: 'fr',
+          translationOf: 'welcome',
+        },
+      },
+    })
+
+    await deleteDocument('post', 'welcome-es')
+    const canonical = await readDocument('post', 'welcome')
+    expect(canonical?.translations).toEqual({ fr: 'welcome-fr' })
+    expect(canonical?._revision).toBe(2)
+
+    await deleteDocument('post', 'welcome')
+    const fr = await readDocument('post', 'welcome-fr')
+    expect(fr?.translationOf).toBeUndefined()
+    expect(fr?.title).toBe('Bienvenue')
+    expect(await listTranslations('post', 'welcome-fr')).toHaveLength(1)
+  })
+
   it('tracks multi-locale document variants and exposes new ops via runOp', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {

@@ -37,11 +37,11 @@ export type { Io } from './io'
 const HELP = `tanstack-cms <command> [options]
 
 Commands:
-  init                     Add TanStack CMS to this TanStack Start app
+  init                     Add TanStack CMS to this TanStack Start app (--dir <app>, --force to overwrite cms.config.ts)
   migrate                  Apply storage and content migrations (--status, --dry-run, --collections)
   seed                     Write defineCms({ seed }) documents (--force to re-apply)
   export                   Export content as JSON (--out, --collections, --revisions)
-  import <file>            Import a JSON export (--mode merge|skip-existing|replace, --yes)
+  import <file>            Import a JSON export as-is, skipping hooks, validation, and reference checks (--mode merge|skip-existing|replace, --yes)
   backup                   Snapshot the database and media files (--out <dir>)
 
 Options:

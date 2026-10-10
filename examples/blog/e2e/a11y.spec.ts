@@ -33,6 +33,31 @@ async function blockingViolations(page: Page, selector?: string) {
     }))
 }
 
+const PUBLIC_PAGES = ['/', '/post/hello-world', '/no-such-page']
+
+for (const path of PUBLIC_PAGES) {
+  test(`public ${path} has no serious accessibility violations`, async ({
+    page,
+    context,
+  }) => {
+    await signInAs(context, 'unauthenticated')
+    await open(page, path)
+    expect(await blockingViolations(page)).toEqual([])
+  })
+}
+
+test('the media library has no serious accessibility violations', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'admin')
+  await open(page, '/edit/page/home')
+  const field = page.getByRole('group', { name: 'Featured image' })
+  await field.getByRole('button', { name: 'Media library' }).click()
+  await expect(field.getByText(/^Media library \(\d+\)$/)).toBeVisible()
+  expect(await blockingViolations(page)).toEqual([])
+})
+
 for (const path of ADMIN_PAGES) {
   test(`${path} has no serious accessibility violations`, async ({
     page,

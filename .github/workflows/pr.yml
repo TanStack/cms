@@ -128,6 +128,30 @@ jobs:
           name: playwright-traces
           path: examples/blog/test-results
           retention-days: 7
+  min-node:
+    name: Minimum Node (22.13)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Tools
+        uses: TanStack/config/.github/setup@190f659075ff0845850e330883eb26d7ffd0671f # main
+      # Build on the repo's Node, then run the tests on the oldest supported
+      # one: `node:sqlite` and the default store are what 22.13 gates.
+      - name: Build
+        run: pnpm exec nx run-many --targets=build --projects=@tanstack/cms-core,@tanstack/cms-api,@tanstack/cms-client --outputStyle=static
+      - name: Switch to Node 22.13
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.13.0
+      - name: Test core, API, and CLI
+        run: |
+          node --version
+          for pkg in core api cli; do
+            (cd "packages/$pkg" && pnpm exec vitest run)
+          done
   pack:
     name: Packed Consumer
     runs-on: ubuntu-latest

@@ -138,11 +138,16 @@ export interface CmsVirtualRoutesOptions {
    */
   children?: Array<VirtualRouteNode>
   /**
-   * Plugins whose `routes` (built with `route()` / `physical()`) are attached
-   * after the CMS routes. Only `routes` is read, so pass the same plugin
-   * objects you give `defineCms({ plugins })`.
+   * Plugins whose `routes` and `adminRoutes` (built with `route()` /
+   * `physical()`) are attached after the CMS routes; `adminRoutes` are
+   * prefixed with `adminBasePath`. Only those two fields are read, so pass
+   * the same plugin objects you give `defineCms({ plugins })`.
    */
-  plugins?: ReadonlyArray<{ name: string; routes?: ReadonlyArray<object> }>
+  plugins?: ReadonlyArray<{
+    name: string
+    routes?: ReadonlyArray<object>
+    adminRoutes?: ReadonlyArray<object>
+  }>
 }
 
 const UI_ROUTES_DIR = fileURLToPath(new URL('./routes', import.meta.url))
@@ -284,9 +289,35 @@ export function cmsVirtualRoutes(
     uiChildren.push(urlPath === null ? index(file) : route(urlPath, file))
   }
 
-  const pluginChildren = (options.plugins ?? []).flatMap(
-    (p) => (p.routes ?? []) as ReadonlyArray<VirtualRouteNode>,
-  )
+  const underAdmin = (
+    node: VirtualRouteNode,
+    outDir: string,
+  ): VirtualRouteNode => {
+    if (!adminBase) return node
+    if (node.type === 'physical') {
+      return { ...node, pathPrefix: `${adminBase}${node.pathPrefix}` }
+    }
+    if (node.type !== 'route') return route(adminBase, [node])
+    const urlPath = `${adminBase}${node.path}`
+    if (!node.file) return { ...node, path: urlPath }
+    const absolute = path.resolve(routesDir, node.file)
+    // The generator rewrites the path literal in place, which must not
+    // happen to files shipped inside a package.
+    const file = rel(absolute).startsWith('..')
+      ? rel(writePrefixedRouteFile(absolute, urlPath, outDir))
+      : node.file
+    return { ...node, path: urlPath, file }
+  }
+
+  const pluginChildren = (options.plugins ?? []).flatMap((p) => [
+    ...((p.routes ?? []) as ReadonlyArray<VirtualRouteNode>),
+    ...((p.adminRoutes ?? []) as ReadonlyArray<VirtualRouteNode>).map((n) =>
+      underAdmin(
+        n,
+        path.join(generatedDir, 'plugins', p.name.replace(/[^\w.-]/g, '_')),
+      ),
+    ),
+  ])
   const allChildren = [
     ...uiChildren,
     ...pluginChildren,

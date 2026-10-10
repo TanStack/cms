@@ -15,6 +15,7 @@ import {
   accessibleCollections,
   deleteMediaItem,
   findMediaUsage,
+  getMediaItem,
   listMediaItems,
   loadTanstackAi,
   rateLimit,
@@ -25,6 +26,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { requireImageAdapter } from './ai'
 import {
+  maybeMediaItemOutput,
   mediaItemOutput,
   mediaListOutput,
   okOutput,
@@ -70,6 +72,16 @@ export const mediaOps = {
     input: listMediaInput,
     output: mediaListOutput,
     run: async (input: z.infer<typeof listMediaInput>) => listMediaItems(input),
+  },
+
+  getUploadedMedia: {
+    method: 'GET',
+    access: 'content.read',
+    description: 'One media item by URL or id, or null.',
+    input: mediaUsageInput,
+    output: maybeMediaItemOutput,
+    run: async (input: z.infer<typeof mediaUsageInput>) =>
+      getMediaItem(input.urlOrId),
   },
 
   getMediaUsage: {

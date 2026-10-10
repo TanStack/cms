@@ -1,12 +1,14 @@
 /** Image field: preview, upload, media library picker, and AI generate/edit. */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   aiImage,
   deleteUploadedMedia,
+  getUploadedMedia,
   listUploadedMedia,
+  updateUploadedMedia,
   uploadImage,
 } from '@tanstack/cms-api/start'
-import { MediaImg } from '../../lib/media-img'
+import { MediaImg, isCmsMediaUrl } from '../../lib/media-img'
 import { useCmsAuth } from '../../lib/auth'
 import { adminT } from '../../lib/i18n'
 import type { MediaItem } from '@tanstack/cms-api'
@@ -28,6 +30,46 @@ export function ImageField({
   const [showLibrary, setShowLibrary] = useState(false)
   const [libraryItems, setLibraryItems] = useState<Array<MediaItem>>([])
   const [libraryBusy, setLibraryBusy] = useState(false)
+  const [current, setCurrent] = useState<MediaItem | null>(null)
+  const [alt, setAlt] = useState('')
+  const [altState, setAltState] = useState<null | 'saving' | 'saved'>(null)
+
+  useEffect(() => {
+    setCurrent(null)
+    setAlt('')
+    setAltState(null)
+    if (!value || !isCmsMediaUrl(value)) return
+    let cancelled = false
+    getUploadedMedia({ data: { urlOrId: value } })
+      .then((item) => {
+        if (cancelled || !item) return
+        setCurrent(item)
+        setAlt(item.alt ?? '')
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [value])
+
+  async function saveAlt() {
+    if (!current || alt === (current.alt ?? '')) return
+    setAltState('saving')
+    setError(null)
+    try {
+      const item = await updateUploadedMedia({
+        data: { urlOrId: current.url, alt },
+      })
+      setCurrent(item)
+      setLibraryItems((items) =>
+        items.map((i) => (i.id === item.id ? item : i)),
+      )
+      setAltState('saved')
+    } catch (e) {
+      setAltState(null)
+      setError(e instanceof Error ? e.message : adminT('media.altFailed'))
+    }
+  }
 
   async function toggleLibrary() {
     if (showLibrary) {
@@ -122,6 +164,7 @@ export function ImageField({
           {value ? (
             <MediaImg
               src={value}
+              alt={current?.alt ?? ''}
               width={128}
               className="h-full w-full object-cover"
             />
@@ -170,6 +213,40 @@ export function ImageField({
               }}
             />
           </div>
+          {current && (
+            <label className="block text-xs text-neutral-600">
+              <span className="mb-1 flex items-center gap-2">
+                {adminT('media.altText')}
+                {altState && (
+                  <span className="text-neutral-400" aria-live="polite">
+                    {adminT(
+                      altState === 'saving'
+                        ? 'media.altSaving'
+                        : 'media.altSaved',
+                    )}
+                  </span>
+                )}
+              </span>
+              <input
+                value={alt}
+                maxLength={1000}
+                onChange={(e) => {
+                  setAlt(e.target.value)
+                  setAltState(null)
+                }}
+                onBlur={() => void saveAlt()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void saveAlt()
+                  }
+                }}
+                placeholder={adminT('media.altPlaceholder')}
+                data-testid="media-alt"
+                className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-xs"
+              />
+            </label>
+          )}
           {hasImageAi && (
             <>
               <div className="flex gap-2">

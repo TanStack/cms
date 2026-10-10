@@ -280,6 +280,21 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
         }
       }
     },
+    async ensureUniqueIndexes(specs) {
+      const byAdapter = new Map<
+        StorageAdapter,
+        Array<{ collection: string; field: string }>
+      >()
+      for (const a of writableAdapters()) byAdapter.set(a, [])
+      for (const spec of specs) {
+        byAdapter.get(forCollection(spec.collection))?.push(spec)
+      }
+      const errors: Array<unknown> = []
+      for (const [a, list] of byAdapter) {
+        await a.ensureUniqueIndexes?.(list).catch((err) => errors.push(err))
+      }
+      if (errors[0]) throw errors[0]
+    },
     async schemaStatus() {
       const adapters = distinctAdapters(needsBaseAdapter).filter(
         (a) => !a.readOnly && a.schemaStatus,
@@ -470,6 +485,35 @@ function indexedFields(): Array<string> {
     )
 }
 
+/** Every writable collection's `unique: true` fields. */
+export function uniqueFieldSpecs(): Array<{
+  collection: string
+  field: string
+}> {
+  return Object.values(getCmsConfig().collections)
+    .filter((c) => !isCollectionReadOnly(c))
+    .flatMap((c) =>
+      c.fields
+        .filter((f) => f.unique)
+        .map((f) => ({ collection: c.name, field: f.name })),
+    )
+}
+
+/**
+ * Create database unique indexes. Existing duplicates only warn: the engine
+ * still checks uniqueness on every write, and the site keeps booting.
+ */
+async function ensureUniqueIndexes(adapter: StorageAdapter): Promise<void> {
+  if (!adapter.ensureUniqueIndexes || adapter.readOnly) return
+  try {
+    await adapter.ensureUniqueIndexes(uniqueFieldSpecs())
+  } catch (err) {
+    cmsLogger().warn(
+      `[tanstack-cms] ${err instanceof Error ? err.message : String(err)}`,
+    )
+  }
+}
+
 const warnedPerProcess = new WeakSet<CmsConfig>()
 
 /**
@@ -502,6 +546,7 @@ export async function getStorage(): Promise<StorageAdapter> {
     init = (async () => {
       await adapter.init()
       await adapter.ensureIndexes?.(indexedFields())
+      await ensureUniqueIndexes(adapter)
       await seedIfNeeded(adapter)
     })()
     ready.set(adapter, init)

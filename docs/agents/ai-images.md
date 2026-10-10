@@ -45,6 +45,7 @@ Each media item stores its filename, MIME type, size, dimensions, and **alt text
 | `listUploadedMedia({ data: { limit?, offset? } })` | `content.read` | Paginated media items, newest first |
 | `uploadImage({ data: { dataUrl, filename?, alt? } })` | `media.upload` | Upload a base64 data URL; returns `{ url, item }` |
 | `updateUploadedMedia({ data: { urlOrId, alt?, filename? } })` | `media.upload` | Edit alt text or filename |
+| `getUploadedMedia({ data: { urlOrId } })` | `content.read` | One media item, or `null` |
 | `getMediaUsage({ data: { urlOrId } })` | `content.read` | Documents that reference the image |
 | `deleteUploadedMedia({ data: { urlOrId, force? } })` | `media.delete` | Delete; fails while in use unless `force` |
 

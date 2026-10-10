@@ -550,8 +550,26 @@ export interface DocumentReference {
   field: string
 }
 
-/** Max documents scanned for references from nested (group / array / block) fields. */
+/** Max substring candidates checked for nested (group / array / block) references. */
 const NESTED_REFERENCE_SCAN = 1000
+
+async function scanCollection(
+  storage: StorageOps,
+  collection: string,
+): Promise<Array<IndexedDocumentRecord>> {
+  const PAGE = 500
+  const out: Array<IndexedDocumentRecord> = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { items } = await storage.queryDocuments({
+      collections: [collection],
+      sort: { field: 'id' },
+      limit: PAGE,
+      offset,
+    })
+    out.push(...items)
+    if (items.length < PAGE) return out
+  }
+}
 
 /**
  * Documents whose `relation` fields point at `collection/id`, including
@@ -600,11 +618,19 @@ export async function findReferences(
     JSON.stringify(id),
     NESTED_REFERENCE_SCAN,
   )
+  // A full candidate list may be truncated: scan the sources instead, so a
+  // reference past the cap can't let a delete through.
+  const truncated = candidates.length >= NESTED_REFERENCE_SCAN
   for (const source of nestedSources) {
-    const ids = candidates
-      .filter((c) => c.collection === source.name)
-      .map((c) => c.id)
-    for (const row of await storage.getDocuments(source.name, ids)) {
+    const rows = truncated
+      ? await scanCollection(storage, source.name)
+      : await storage.getDocuments(
+          source.name,
+          candidates
+            .filter((c) => c.collection === source.name)
+            .map((c) => c.id),
+        )
+    for (const row of rows) {
       for (const rel of collectRelations(source.fields, row.doc)) {
         if (rel.target !== collectionName || rel.id !== id) continue
         if (!rel.path.includes('.')) continue

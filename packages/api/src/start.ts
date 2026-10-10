@@ -127,6 +127,10 @@ export const listUploadedMedia = createServerFn({ method: 'GET' })
   .validator(ops.listUploadedMedia.input)
   .handler(({ data }) => invokeOp('listUploadedMedia', data, req()))
 
+export const getUploadedMedia = createServerFn({ method: 'GET' })
+  .validator(ops.getUploadedMedia.input)
+  .handler(({ data }) => invokeOp('getUploadedMedia', data, req()))
+
 export const getMediaUsage = createServerFn({ method: 'GET' })
   .validator(ops.getMediaUsage.input)
   .handler(({ data }) => invokeOp('getMediaUsage', data, req()))

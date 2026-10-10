@@ -31,10 +31,18 @@ export async function startWebMcpServer(options?: {
   endpoint?: string
   origin?: string
 }): Promise<WebMcpServerHandle> {
-  const [{ McpServer }, { TabServerTransport }] = await Promise.all([
-    import('@modelcontextprotocol/sdk/server/mcp.js'),
-    import('@mcp-b/transports'),
-  ])
+  let mods
+  try {
+    mods = await Promise.all([
+      import('@modelcontextprotocol/sdk/server/mcp.js'),
+      import('@mcp-b/transports'),
+    ])
+  } catch {
+    throw new Error(
+      'WebMCP needs the optional peers @modelcontextprotocol/sdk and @mcp-b/transports. Install them to enable it.',
+    )
+  }
+  const [{ McpServer }, { TabServerTransport }] = mods
 
   const server = new McpServer(
     { name: 'tanstack-cms-web', version: '0.1.0' },

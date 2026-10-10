@@ -60,6 +60,22 @@ export function seoField(): Field {
 }
 
 /**
+ * A redirect target the site will send: a same-site path (`/docs`, not the
+ * protocol-relative `//host`) or an absolute `http:` / `https:` URL.
+ */
+export function isSafeRedirectTarget(to: unknown): to is string {
+  if (typeof to !== 'string') return false
+  const t = to.trim()
+  if (t.startsWith('/')) return !/^\/[/\\]/.test(t)
+  try {
+    const { protocol } = new URL(t)
+    return protocol === 'https:' || protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+/**
  * A collection of redirects (`from` path → `to` path or URL). Add it to
  * `defineCms({ collections })`; the public catch-all route and
  * `handleRedirect` consult it for unmatched paths.
@@ -82,7 +98,16 @@ export function redirectsCollection(name = 'redirect'): Collection {
             ? undefined
             : 'Must be a path starting with /',
       },
-      { name: 'to', label: 'To (path or URL)', type: 'text', required: true },
+      {
+        name: 'to',
+        label: 'To (path or URL)',
+        type: 'text',
+        required: true,
+        validate: (v) =>
+          isSafeRedirectTarget(v)
+            ? undefined
+            : 'Must be a path starting with / or an http(s) URL',
+      },
       {
         name: 'permanent',
         label: 'Permanent (301)',

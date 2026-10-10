@@ -69,6 +69,7 @@ interface CmsOperation<TInput, TOutput> {
 | `revokeApiKey` | POST | `settings.manage` | Revoke an API key |
 
 | `listUploadedMedia` | GET | `content.read` | The media library |
+| `getUploadedMedia` | GET | `content.read` | One media item (alt text, size, filename) |
 | `getMediaUsage` | GET | `content.read` | Documents that reference a media item |
 | `updateUploadedMedia` | POST | `media.upload` | Edit alt text or filename |
 | `uploadImage` | POST | `media.upload` | Upload an image as a base64 data URL |
@@ -106,7 +107,7 @@ export async function latestPosts(request: Request) {
 The same registry is served three ways:
 
 - **`@tanstack/cms-api/start`** exports one TanStack Start server function per operation, with the same name (`saveDoc`, `reviewSnapshot`, ...). `@tanstack/cms-ui-react` uses these in-process, with no HTTP hop.
-- **`@tanstack/cms-api/http`** exports `createCmsApiHandler()`, a `(request: Request) => Promise<Response>` handler for any WinterTC-compatible server (Nitro, Hono, Bun, Workers). In a Start app the CMS route `/api/cms/v1/$` mounts it for you.
+- **`@tanstack/cms-api/http`** exports `createCmsApiHandler()`, a `(request: Request) => Promise<Response>` handler for any WinterTC-compatible server (Nitro, Hono, and others). Node is the tested runtime; Bun and Deno provide the Node built-ins it imports, and Workers need `nodejs_compat`. In a Start app the CMS route `/api/cms/v1/$` mounts it for you.
 - **`@tanstack/cms-client`** calls the HTTP API with types inferred from the `ops` table.
 
 ## The Versioned HTTP API

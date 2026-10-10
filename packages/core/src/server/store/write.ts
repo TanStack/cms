@@ -25,6 +25,7 @@ import { findReferences, readDocument, readDocumentWithPending } from './read'
 import { stageWrite } from './review'
 import type { Doc } from '../../schema'
 import type { Pending } from './internal'
+import type { StorageOps } from '../../storage/types'
 
 export interface CommitOptions {
   actor?: string
@@ -173,9 +174,28 @@ export async function deleteDocument(
   const now = new Date().toISOString()
   await collection.hooks?.beforeDelete?.({ id, actor })
   await storage.transaction(async (tx) => {
+    // All reads come first: on D1 a read commits the writes queued before it.
     const revision = (await tx.maxRevision(collectionName, id)) + 1
+    const unlinked = await unlinkTranslations(tx, collectionName, id)
+    const unlinkedRevisions = await Promise.all(
+      unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
+    )
     await tx.deleteDocument(collectionName, id)
     await tx.deletePendingFor(collectionName, id)
+    for (const [i, u] of unlinked.entries()) {
+      const rev = (unlinkedRevisions[i] ?? 0) + 1
+      const doc: Doc = { ...u.doc, _revision: rev, _updatedAt: now }
+      await writeDocument(tx, collectionName, u.id, doc, now)
+      await recordRevision(tx, {
+        collection: collectionName,
+        docId: u.id,
+        revision: rev,
+        doc,
+        actor,
+        summary: `Unlinked deleted translation ${id}`,
+        at: now,
+      })
+    }
     await recordRevision(tx, {
       collection: collectionName,
       docId: id,
@@ -202,6 +222,50 @@ export async function deleteDocument(
   await collection.hooks?.afterDelete?.({ id, actor })
   emitCmsEvent('delete', { collection: collectionName, id, actor })
   return true
+}
+
+/**
+ * Siblings whose `translations` / `translationOf` point at `id`, with those
+ * links removed. Nothing is written.
+ */
+async function unlinkTranslations(
+  tx: StorageOps,
+  collectionName: string,
+  id: string,
+): Promise<Array<{ id: string; doc: Doc }>> {
+  const out: Array<{ id: string; doc: Doc }> = []
+  const self = await tx.getDocument(collectionName, id)
+  const canonicalId = self?.doc.translationOf
+  if (typeof canonicalId === 'string' && canonicalId && canonicalId !== id) {
+    const row = await tx.getDocument(collectionName, canonicalId)
+    const map = row?.doc.translations
+    if (row && map && typeof map === 'object' && !Array.isArray(map)) {
+      const entries = Object.entries(map as Record<string, string>)
+      const kept = entries.filter(([, v]) => v !== id)
+      if (kept.length !== entries.length) {
+        const doc = await upgradeStoredDoc(collectionName, row.id, row.doc)
+        out.push({
+          id: row.id,
+          doc: { ...doc, translations: Object.fromEntries(kept) },
+        })
+      }
+    }
+  }
+  const linked = await tx.queryDocuments({
+    collections: [collectionName],
+    where: [{ field: 'translationOf', value: id }],
+    limit: 1000,
+  })
+  for (const row of linked.items) {
+    if (row.id === id) continue
+    const { translationOf: _gone, ...doc } = await upgradeStoredDoc(
+      collectionName,
+      row.id,
+      row.doc,
+    )
+    out.push({ id: row.id, doc: doc as Doc })
+  }
+  return out
 }
 
 /** Unpublish (`published: false`, schedule cleared), staged or immediate. */

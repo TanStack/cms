@@ -46,7 +46,10 @@ describe('CSRF origin check', () => {
 
   it('allows same-origin, header-less, and allow-listed origins', async () => {
     setupCms({
-      security: { allowedOrigins: ['https://admin.example.com'] },
+      security: {
+        allowedOrigins: ['https://admin.example.com'],
+        trustForwardedHost: true,
+      },
     })
     expect((await save({ origin: 'http://localhost' })).status).toBe(200)
     expect((await save({})).status).toBe(200)
@@ -79,6 +82,22 @@ describe('CSRF origin check', () => {
       authorization: 'Bearer tscms_nope',
     })
     expect(bearer.status).not.toBe(403)
+  })
+
+  it('keeps checking cookie-authenticated writes that carry a non-key Authorization header', async () => {
+    setupCms()
+    const res = await save({
+      origin: 'https://evil.example',
+      authorization: 'Bearer whatever',
+    })
+    expect(res.status).toBe(403)
+  })
+
+  it('marks op responses private and uncacheable', async () => {
+    setupCms()
+    const res = await save({})
+    expect(res.headers.get('cache-control')).toBe('private, no-store')
+    expect(res.headers.get('vary')).toMatch(/Cookie/)
   })
 
   it('covers uploads and MCP', async () => {
@@ -114,6 +133,21 @@ describe('request size', () => {
   it('rejects oversized JSON bodies', async () => {
     setupCms({ security: { maxJsonBytes: 64 } })
     const res = await save({})
+    expect(res.status).toBe(413)
+  })
+
+  it('counts upload bytes even when Content-Length understates them', async () => {
+    setupCms({ uploads: { maxBytes: 16 } })
+    const big = new Uint8Array(200 * 1024)
+    big.set(PNG.slice(0, 8))
+    const res = await handler(
+      req('/api/media?filename=a.png', {
+        method: 'POST',
+        role: 'admin',
+        headers: { 'content-type': 'image/png', 'content-length': '10' },
+        body: big as BodyInit,
+      }),
+    )
     expect(res.status).toBe(413)
   })
 })

@@ -25,7 +25,7 @@ import {
 import { cmsLogger, getCmsConfig, registerAsyncConfigStorage } from '../config'
 import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
-import { rateLimit } from './security'
+import { API_KEY_PREFIX, rateLimit } from './security'
 import { canAccessCollection, hasPermission } from '../lib/access'
 import {
   DEFAULT_UNCONFIGURED_SESSION,
@@ -37,7 +37,7 @@ import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import type { ApiKeyRecord } from '../storage/types'
 
-export const API_KEY_PREFIX = 'tscms_'
+export { API_KEY_PREFIX }
 
 const configContext = new AsyncLocalStorage<CmsConfig>()
 registerAsyncConfigStorage({
@@ -298,10 +298,11 @@ export async function revokeApiKey(id: string): Promise<boolean> {
 
 // ---- MCP ----------------------------------------------------------------
 
+/** Constant-time compare that doesn't leak the expected length. */
 function safeEqual(a: string, b: string): boolean {
-  const x = Buffer.from(a)
-  const y = Buffer.from(b)
-  return x.length === y.length && timingSafeEqual(x, y)
+  const x = createHash('sha256').update(a).digest()
+  const y = createHash('sha256').update(b).digest()
+  return timingSafeEqual(x, y)
 }
 
 /** MCP clients when `mcp.requireAuth: false`: read + stage writes, nothing more. */

@@ -4,12 +4,16 @@
  *
  * Server-only.
  */
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import type { CmsConfig, CmsRateLimit, RateLimitStore } from '../config'
 import type { CmsSession } from '../lib/auth'
 
-export type RateLimitBucket = 'ai' | 'upload' | 'mcp' | 'auth'
+/** Prefix of every CMS API key. */
+export const API_KEY_PREFIX = 'tscms_'
+
+export type RateLimitBucket = 'ai' | 'upload' | 'mcp' | 'auth' | 'transform'
 
 const MINUTE = 60_000
 
@@ -18,17 +22,39 @@ export const DEFAULT_RATE_LIMITS: Record<RateLimitBucket, CmsRateLimit> = {
   upload: { limit: 60, windowMs: MINUTE },
   mcp: { limit: 300, windowMs: MINUTE },
   auth: { limit: 20, windowMs: MINUTE },
+  transform: { limit: 120, windowMs: MINUTE },
 }
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 function requestHosts(request: Request): Array<string> {
   const hosts = [new URL(request.url).host]
-  const forwarded = request.headers.get('x-forwarded-host')?.split(',')[0]
-  if (forwarded) hosts.push(forwarded.trim())
+  if (getCmsConfig().security?.trustForwardedHost) {
+    const forwarded = request.headers.get('x-forwarded-host')?.split(',')[0]
+    if (forwarded) hosts.push(forwarded.trim())
+  }
   const host = request.headers.get('host')
   if (host) hosts.push(host)
   return hosts
+}
+
+/**
+ * Whether the request carries a credential a browser never attaches on its
+ * own: a CMS API key, or the shared MCP key. Any other `Authorization`
+ * value (or none) still leaves cookie auth in play.
+ */
+function presentsApiCredential(request: Request): boolean {
+  const header = request.headers.get('authorization') ?? ''
+  const token =
+    (header.startsWith('Bearer ') ? header.slice(7).trim() : '') ||
+    request.headers.get('x-cms-api-key')?.trim() ||
+    ''
+  if (!token) return false
+  if (token.startsWith(API_KEY_PREFIX)) return true
+  const shared = getCmsConfig().mcp?.apiKey ?? process.env.CMS_MCP_API_KEY
+  if (!shared) return false
+  const digest = (s: string) => createHash('sha256').update(s).digest()
+  return timingSafeEqual(digest(token), digest(shared))
 }
 
 function originAllowed(origin: string, request: Request): boolean {
@@ -45,18 +71,14 @@ function originAllowed(origin: string, request: Request): boolean {
 
 /**
  * Reject cross-site writes that ride on ambient credentials (cookies).
- * Requests carrying an `Authorization` or API key header are exempt, since
- * browsers never attach those automatically. Throws `FORBIDDEN`.
+ * Requests authenticated by a CMS API key (or the shared MCP key) are
+ * exempt, since browsers never attach those automatically. Throws
+ * `FORBIDDEN`.
  */
 export function assertTrustedOrigin(request: Request | undefined): void {
   if (!request || SAFE_METHODS.has(request.method.toUpperCase())) return
   if (getCmsConfig().security?.disableCsrfCheck) return
-  if (
-    request.headers.has('authorization') ||
-    request.headers.has('x-cms-api-key')
-  ) {
-    return
-  }
+  if (presentsApiCredential(request)) return
   const origin = request.headers.get('origin')
   if (origin) {
     if (origin !== 'null' && originAllowed(origin, request)) return
@@ -110,10 +132,14 @@ export function clientKey(request?: Request, session?: CmsSession): string {
   if (session?.isAuthenticated && session.user?.id) {
     return `user:${session.user.id}`
   }
-  const ip =
-    request?.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request?.headers.get('x-real-ip') ||
-    request?.headers.get('cf-connecting-ip')
+  const clientIp = getCmsConfig().security?.clientIp
+  const ip = request
+    ? clientIp
+      ? clientIp(request)
+      : request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+        request.headers.get('x-real-ip') ||
+        request.headers.get('cf-connecting-ip')
+    : undefined
   return ip ? `ip:${ip}` : 'anon'
 }
 

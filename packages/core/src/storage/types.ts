@@ -249,6 +249,16 @@ export interface StorageAdapter extends StorageOps {
    * `unique: true`). Idempotent; optional for adapters that index differently.
    */
   ensureIndexes?: (fields: ReadonlyArray<string>) => Promise<void>
+  /**
+   * Enforce `unique: true` fields in the database, per collection, ignoring
+   * empty values. Optional: the engine always checks uniqueness inside the
+   * write transaction; this closes the gap for concurrent writers in other
+   * processes. A violation must reject the write with a `VALIDATION_FAILED`
+   * `CmsError`. Idempotent.
+   */
+  ensureUniqueIndexes?: (
+    fields: ReadonlyArray<{ collection: string; field: string }>,
+  ) => Promise<void>
   /** Applied and latest schema version. Optional (`tanstack-cms migrate --status`). */
   schemaStatus?: () => Promise<{ current: number; latest: number }>
   /** Apply pending schema migrations; returns the versions applied. Optional. */

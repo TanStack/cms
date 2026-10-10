@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -102,5 +102,48 @@ describe('cmsVirtualRoutes', () => {
     expect(source).toContain("createFileRoute('/admin/content')")
     expect(source).not.toMatch(/from '\.\.?\//)
     expect(source).toMatch(/from '\/.*\/components\/admin-shell'/)
+  })
+
+  it('mounts plugin adminRoutes under the admin base path', () => {
+    const routesDirectory = tmp()
+    const generatedDirectory = tmp()
+    const pkg = tmp()
+    const shipped = path.join(pkg, 'report.tsx')
+    writeFileSync(
+      shipped,
+      "import { x } from './x'\nexport const Route = createFileRoute('/report')({})\n",
+    )
+    const plugin = {
+      name: '@acme/analytics',
+      routes: [route('/feed.xml', 'feed.ts')],
+      adminRoutes: [
+        route('/analytics', 'analytics.tsx'),
+        route('/report', shipped),
+      ],
+    }
+
+    const flat = cmsVirtualRoutes({ routesDirectory, plugins: [plugin] })
+    expect(fileOf(flat.children, '/analytics')).toBe('analytics.tsx')
+
+    const root = cmsVirtualRoutes({
+      routesDirectory,
+      generatedDirectory,
+      adminBasePath: '/admin',
+      plugins: [plugin],
+    })
+    const p = paths(root.children)
+    expect(p).toContain('/feed.xml')
+    expect(fileOf(root.children, '/admin/analytics')).toBe('analytics.tsx')
+    const copy = path.resolve(
+      routesDirectory,
+      fileOf(root.children, '/admin/report') ?? '',
+    )
+    expect(copy.startsWith(generatedDirectory)).toBe(true)
+    const source = readFileSync(copy, 'utf8')
+    expect(source).toContain("createFileRoute('/admin/report')")
+    expect(source).toContain(`from '${pkg.split(path.sep).join('/')}/x'`)
+    expect(readFileSync(shipped, 'utf8')).toContain(
+      "createFileRoute('/report')",
+    )
   })
 })

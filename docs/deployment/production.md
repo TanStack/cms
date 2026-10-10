@@ -23,6 +23,10 @@ leaves your laptop.
 ## Checklist
 
 - Node **22.13 or newer** (the default storage uses the built-in `node:sqlite`).
+  Node prints `ExperimentalWarning: SQLite is an experimental feature` once at
+  startup on the versions where `node:sqlite` is still flagged experimental. It
+  is harmless; silence it with `NODE_OPTIONS=--disable-warning=ExperimentalWarning`,
+  or use `libsqlStorage` instead.
 - An `auth` configuration. Without it, production builds have **no admin
   access at all** (see [Authentication](#authentication)).
 - A persistent home for content: a mounted volume for `node:sqlite`, or a
@@ -319,8 +323,11 @@ export const cms = defineCms({
 })
 ```
 
-Rate limits key on `x-forwarded-for` (or `cf-connecting-ip`), so run behind a
-proxy that sets it.
+Rate limits key on `x-forwarded-for` (or `x-real-ip`, `cf-connecting-ip`), so
+run behind a proxy that overwrites it, or set `security.clientIp` to read the
+client address your platform provides. If your proxy rewrites `Host`, set
+`security.trustForwardedHost: true` so the CSRF check accepts
+`X-Forwarded-Host`.
 
 Per instance, by design:
 

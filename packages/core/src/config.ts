@@ -214,8 +214,15 @@ export interface CmsPlugin<
    * Route nodes from `@tanstack/virtual-file-routes` (`route()`,
    * `physical()`). The router is built at compile time, so these are read by
    * `cmsVirtualRoutes({ plugins })` in `vite.config.ts`, not by `defineCms`.
+   * Paths are absolute; use `adminRoutes` for admin pages.
    */
   routes?: ReadonlyArray<object>
+  /**
+   * Like `routes`, but mounted under the admin base path, so `route('/analytics', …)`
+   * serves the `adminNav` link `{ to: '/analytics' }` at `/admin/analytics`
+   * when `admin.basePath` is `/admin`.
+   */
+  adminRoutes?: ReadonlyArray<object>
   /** Called on the server for every content event (see `onCmsEvent`). Errors are ignored. */
   onEvent?: (event: CmsEvent) => void
 }
@@ -372,12 +379,27 @@ export interface CmsSecurityConfig {
   /** Turn off the CSRF origin check (not recommended). */
   disableCsrfCheck?: boolean
   /**
+   * Accept `X-Forwarded-Host` as the site's host in the CSRF origin check.
+   * Enable only behind a proxy that sets (or strips) the header and rewrites
+   * `Host`. Default `false`.
+   */
+  trustForwardedHost?: boolean
+  /**
+   * The client IP rate limits count against when there is no API key or
+   * user. Default: the first `X-Forwarded-For` hop, then `X-Real-IP`, then
+   * `CF-Connecting-IP`; those headers are only trustworthy when your edge
+   * overwrites them, so supply this to read the address your platform
+   * vouches for.
+   */
+  clientIp?: (request: Request) => string | null | undefined
+  /**
    * Per-client limits, keyed by API key, user, or IP. Set a bucket to `false`
    * to disable it. Defaults: ai 30/min, upload 60/min, mcp 300/min,
-   * auth (failed API key attempts) 20/min.
+   * auth (failed API key attempts) 20/min, transform (uncached image
+   * transforms) 120/min.
    */
   rateLimits?: Partial<
-    Record<'ai' | 'upload' | 'mcp' | 'auth', CmsRateLimit | false>
+    Record<'ai' | 'upload' | 'mcp' | 'auth' | 'transform', CmsRateLimit | false>
   >
   rateLimitStore?: RateLimitStore
   /** Largest JSON request body the HTTP API accepts. Default 4 MiB. */

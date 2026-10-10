@@ -92,6 +92,10 @@ export const cms = defineCms({
 })
 ```
 
+D1 has no interactive transactions. Inside `transaction()`, `d1Storage` queues writes and sends them as one atomic `batch()` when the callback returns. A read inside the callback first flushes the queue, so it sees earlier writes, but those writes are then committed even if a later step throws. The built-in transactions (publish, review approval, import, content migrations) read everything first and write last, so they stay atomic; custom code that calls `transaction()` on D1 should do the same.
+
+The server code imports Node built-ins (`node:crypto`, `node:fs`, `node:async_hooks`, `node:buffer`), so a Worker needs the [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) compatibility flag.
+
 ### Read-Only Markdown Files (`markdownStorage`) and Per-Collection Storage
 
 `markdownStorage(options?)` from `@tanstack/cms-core/storage` reads `.md` files with YAML frontmatter from disk and exposes them as a read-only `StorageAdapter` (`readOnly: true`). You can pass it as the global `storage` or attach it to individual collections via `collection.storage`:
@@ -127,6 +131,8 @@ export const cms = defineCms({
 ```
 
 When any collection sets `collection.storage`, the engine automatically routes document reads, queries, and writes for that collection to its adapter while keeping shared tables (media metadata, API keys, audit log) on the primary `defineCms({ storage })`. Collections backed by `markdownStorage()` (or marked `readOnly: true`) reject writes with `FORBIDDEN` and are marked read-only in the admin UI.
+
+Transactions (publishing, approving a review item, `tanstack-cms import`) run on the primary adapter. A write that touches a collection on a different writable adapter goes straight to that adapter, so it is not rolled back if the rest of the transaction fails. Keep collections that must change together on the same adapter.
 
 ### libSQL and Turso
 
@@ -281,6 +287,7 @@ The engine denormalizes `published`, `locale`, `slug`, `title`, `publishAt`, and
 
 - **Full-text search** uses a SQLite FTS5 index with the `trigram` tokenizer over each document's title and body. It keeps substring semantics (searching `ack` finds `TanStack`) while staying indexed. Terms shorter than three characters fall back to a `LIKE` scan.
 - **Field indexes**: mark a top-level field with `index: true` (or `unique: true`) and the adapter creates a JSON expression index on it, which speeds up `where` filters and sorting on that field.
+- **Unique indexes**: for `unique: true` fields the SQL adapters also create a partial `UNIQUE` index per collection (`ensureUniqueIndexes`), skipping empty values. A violating write fails with `VALIDATION_FAILED`, even from another process. Custom adapters may omit `ensureUniqueIndexes`; the engine still checks uniqueness inside each write transaction.
 
 ```ts validate=type
 import { defineCollection } from '@tanstack/cms-core'
@@ -376,7 +383,7 @@ export const cms = defineCms({
 
 ### S3, Cloudflare R2, and Other S3-Compatible Stores
 
-`@tanstack/cms-media-s3` works with AWS S3, Cloudflare R2, MinIO, Backblaze B2, and other S3-compatible stores. It signs requests with SigV4 over `fetch` (no AWS SDK), so it runs on Node, Workers, Bun, and Deno.
+`@tanstack/cms-media-s3` works with AWS S3, Cloudflare R2, MinIO, Backblaze B2, and other S3-compatible stores. It signs requests with SigV4 over `fetch` (no AWS SDK), so it needs nothing beyond `fetch` and Web Crypto. CI tests it on Node.
 
 ```bash
 pnpm add @tanstack/cms-media-s3
@@ -421,7 +428,7 @@ Custom media adapters can be checked with `runMediaConformance(name, create, { d
 - **Uploads** go through `POST /api/media` (multipart `file` plus optional `alt`, or a raw image body) or the `uploadImage` server function, and require `media.upload`. The CMS sniffs the file's magic bytes (PNG, JPEG, GIF, WebP, AVIF, SVG), enforces `uploads.maxBytes` (default 10 MiB), sanitizes SVGs (scripts, event handlers, and external references are removed; disable SVG uploads with `uploads.allowSvg: false`), and applies the `upload` rate limit.
 - **Serving**: `GET /api/media/<id>` returns the bytes with `Cache-Control: public, max-age=31536000, immutable` and an `ETag`. URLs never carry a file extension, so the request always reaches the CMS route instead of a static file handler.
 - **Transforms**: `?w=<width>` resizes and `?format=webp|avif|jpeg|png` re-encodes; `format=auto` picks AVIF or WebP from the `Accept` header. Widths snap to `IMAGE_WIDTHS` (64 to 3840) so arbitrary widths can't fill the cache. Transforms use the optional `sharp` peer dependency; without it, the original image is served. `MediaImg` from `@tanstack/cms-ui-react` renders a responsive `srcSet` from these URLs.
-- **Library**: the editor's image field has a media library for picking existing images. Deleting media that documents (or pending changes) still reference fails with `CONFLICT` unless forced; the library asks for confirmation first. The server functions `listUploadedMedia`, `updateUploadedMedia` (alt text, filename), `getMediaUsage`, and `deleteUploadedMedia` are exported from `@tanstack/cms-api` and `@tanstack/cms-api/start`.
+- **Library**: the editor's image field has a media library for picking existing images. Deleting media that documents (or pending changes) still reference fails with `CONFLICT` unless forced; the library asks for confirmation first. The field also edits the selected image's alt text, which is stored on the media item. The server functions `listUploadedMedia`, `getUploadedMedia`, `updateUploadedMedia` (alt text, filename), `getMediaUsage`, and `deleteUploadedMedia` are exported from `@tanstack/cms-api` and `@tanstack/cms-api/start`.
 
 See [Media & AI Images](../agents/ai-images) for AI image generation and editing.
 

@@ -179,7 +179,7 @@ export const cms = defineCms({
 | `fields?` | `Array<Field>` | Sub-fields of a `group` or `array`. |
 | `from?` | `string` | Source field for a `slug` (default: `titleField`). |
 | `min?` / `max?` | `number` | The value for `number`, the length for text types, the item count for `multiselect`, `array`, and `relation` with `many`. |
-| `unique?` | `boolean` | Reject a value another document in the collection already has (top-level fields). |
+| `unique?` | `boolean` | Reject a value another document in the collection already has (top-level fields). Uniqueness spans every locale, so translations need distinct values. Empty values are ignored. |
 | `index?` | `boolean` | Create a database index on this top-level field for fast `where` filters and sorting. |
 | `validate?` | `FieldValidator` | Extra server-side validation (see below). |
 | `access?` | `{ read?, write? }` | Field-level access rules (see [Access control](#access-control)). |
@@ -240,7 +240,7 @@ Augmenting `CustomFieldTypes` makes `InferDoc` type the value (`stars: number`);
 Validation runs in two layers:
 
 1. **Schema** — `schemaFor(collection)` checks types, `required`, `min`/`max`, `select` options, and the `slug`/`email`/`url`/`color` formats. It is plain Zod, so it also works on the client.
-2. **Server rules** — before every save, staged change, and approval, the engine runs each field's `validate` (at any depth, including inside `group` and `array` items), checks that every `relation` value (at any depth, including inside blocks) names an existing document, and checks `unique`. Uniqueness is checked again inside the commit transaction, so two concurrent saves can't both claim the same value.
+2. **Server rules** — before every save, staged change, and approval, the engine runs each field's `validate` (at any depth, including inside `group` and `array` items), checks that every `relation` value (at any depth, including inside blocks) names an existing document, and checks `unique`. Uniqueness is checked again inside the commit transaction, so two concurrent saves can't both claim the same value. The SQL adapters also create a partial unique index per `unique` field, which covers writers in other processes. If existing documents already share a value, startup logs a warning and only the engine's check applies; `tanstack-cms migrate` fails with the duplicated fields until you fix them.
 
 `validate` is either a function or any [Standard Schema](https://standardschema.dev) (Zod, Valibot, ArkType, …). A function receives the value and `{ doc, id, collection }` and returns an error message, or nothing when the value is valid. It may be async.
 
