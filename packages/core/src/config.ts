@@ -291,6 +291,14 @@ export interface CmsLocale {
   code: string
   /** Name shown in the admin. Defaults to `code`. */
   label?: string
+  /**
+   * Locale(s) a read falls back to when this locale has no value for a
+   * field-level localized field — a code or an ordered list, applied
+   * transitively (`en-GB → en → defaultLocale`). When omitted, the fallback is
+   * derived from the BCP-47 parent tags (`en-GB → en`), then the default
+   * locale. The default locale is always tried last regardless.
+   */
+  fallback?: string | ReadonlyArray<string>
 }
 
 export interface CmsI18nConfig {

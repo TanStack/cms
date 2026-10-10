@@ -129,6 +129,7 @@ export const defaultAdminMessages = {
     'Delete document? Referenced by {count} document(s).',
 
   'field.invalidJson': 'Invalid JSON: {error}',
+  'field.localeTabs': '{label} language',
   'field.select': '— Select —',
   'field.none': '— None —',
   'field.tagsPlaceholder': 'Comma-separated tags…',

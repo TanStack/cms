@@ -28,6 +28,7 @@ import {
   getCmsConfig,
   hasPermission,
   normalizeBlocks,
+  resolveDocumentLocale,
   scalarSchemaFor,
   schemaFor,
   sortInput,
@@ -146,6 +147,11 @@ const bulkDocumentsInput = z.object({
 const getPublicDocumentInput = z.object({
   slugOrId: z.string(),
   preferred: z.array(z.string()).optional(),
+  /**
+   * Requested content locale. Field-level localized fields are resolved to
+   * this locale (through the fallback chain) before the document is returned.
+   */
+  locale: z.string().optional(),
 })
 const listPublishedInput = z.object({
   collection: z.string(),
@@ -154,6 +160,8 @@ const listPublishedInput = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
   cursor: z.string().optional(),
+  /** Requested content locale for field-level localized fields (see `getPublicDocument`). */
+  locale: z.string().optional(),
 })
 const createDocInput = docRef.extend({
   doc: z.record(z.string(), z.unknown()).optional(),
@@ -226,6 +234,22 @@ const createApiKeyInput = z.object({
   collections: z.array(z.string()).optional(),
 })
 const revokeApiKeyInput = z.object({ id: z.string() })
+
+/**
+ * Resolve field-level localized fields in a document to `locale` (through the
+ * fallback chain) for public rendering. A no-op without a requested locale or
+ * when the collection has no localized fields.
+ */
+function localizeDoc(
+  collection: string,
+  doc: Doc | null,
+  locale: string | undefined,
+): Doc | null {
+  if (!doc || !locale) return doc
+  const fields = getCmsConfig().collections[collection]?.fields
+  if (!fields) return doc
+  return resolveDocumentLocale(fields, doc, locale) as Doc
+}
 
 function canPublish(
   session: CmsSession,
@@ -422,7 +446,11 @@ const _ops = {
       return found
         ? {
             ...found,
-            doc: redactDoc(found.collection, found.doc, ctx.session),
+            doc: localizeDoc(
+              found.collection,
+              redactDoc(found.collection, found.doc, ctx.session),
+              input.locale,
+            ) as Doc,
           }
         : null
     },
@@ -458,7 +486,11 @@ const _ops = {
       return {
         items: result.items.map((i) => ({
           id: i.id,
-          doc: redactDoc(input.collection, i.doc, ctx.session),
+          doc: localizeDoc(
+            input.collection,
+            redactDoc(input.collection, i.doc, ctx.session),
+            input.locale,
+          ) as Doc,
         })),
         total: result.total,
         ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),

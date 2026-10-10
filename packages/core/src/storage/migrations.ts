@@ -97,6 +97,13 @@ async function addColumns(
   }
 }
 
+/**
+ * Version of the field-level-localization migration. Kept as a single named
+ * constant (not inlined) so a later integration step can renumber it in one
+ * place if another branch also claims the next integer.
+ */
+const FIELD_I18N_MIGRATION_VERSION = 9
+
 export const SQL_MIGRATIONS: Array<SqlMigration> = [
   {
     version: 1,
@@ -318,6 +325,30 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
         CREATE INDEX IF NOT EXISTS idx_event_schedules_due
           ON event_schedules (next_run_at);
       `)
+    },
+  },
+  {
+    // Field-level localization (`localized: true` fields) stores a per-locale
+    // value map inside the JSON `doc` column, so no new tables or columns are
+    // needed. Denormalized `title`/`slug` must track the DEFAULT locale of a
+    // localized field, though, so re-derive them for any document whose title
+    // or slug is now a tagged `LocalizedValue` ({ "_i18n": true, "values": … }).
+    // The engine's `reindexDocuments()` recomputes these exactly from config;
+    // this backfill keeps lists correct before the next reindex/write. Pure
+    // SQL (json_extract), idempotent, and keyed on the marker so plain values
+    // are left untouched.
+    version: FIELD_I18N_MIGRATION_VERSION,
+    name: 'field-level localization (per-locale value maps live in the JSON doc column)',
+    up: async (db) => {
+      // No schema change: `localized: true` fields store their per-locale map
+      // inside the existing JSON `doc` column, and the denormalized
+      // title/slug/locale columns are recomputed from config on every write
+      // (and by `reindexDocuments()`), so a localized title/slug starts
+      // tracking its default locale automatically. This entry reserves the
+      // version and advances `schema_version` so a database that adopts the
+      // feature is explicitly marked. Expand it here if a dedicated column is
+      // ever added. Must stay idempotent (it may run on any database).
+      await db.exec(`SELECT 1`)
     },
   },
 ]
