@@ -274,6 +274,48 @@ export const opSchemas: Array<OpSchema> = [
     }),
   },
   {
+    name: 'assign_document',
+    kind: 'write',
+    description:
+      'Assign a document to a user (by user id), or unassign it with an empty string. Commits immediately (audited and revisioned); it is not a staged change.',
+    inputSchema: z.object({
+      collection: z.string(),
+      id: z.string(),
+      assignee: z
+        .string()
+        .describe('User id to assign to, or "" to unassign.'),
+    }),
+  },
+  {
+    name: 'list_comments',
+    kind: 'read',
+    description:
+      'List the editorial comments on a document, oldest first. Each has id, author, body, fieldPath, parentId (for threaded replies), resolved state, and timestamps.',
+    inputSchema: z.object({
+      collection: z.string(),
+      id: z.string(),
+    }),
+  },
+  {
+    name: 'add_comment',
+    kind: 'write',
+    description:
+      'Add an editorial comment (or threaded reply) to a document, optionally pinned to a field path. Comments are feedback, not content: adding one does not change the document and is not a staged change.',
+    inputSchema: z.object({
+      collection: z.string(),
+      id: z.string(),
+      body: z.string().min(1).describe('The comment text.'),
+      fieldPath: z
+        .string()
+        .optional()
+        .describe('Optional dotted field path the comment annotates, e.g. "seo.title".'),
+      parentId: z
+        .string()
+        .optional()
+        .describe('Id of the comment this replies to (threading).'),
+    }),
+  },
+  {
     name: 'search_documents',
     kind: 'read',
     description:

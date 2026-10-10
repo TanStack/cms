@@ -45,6 +45,10 @@ export interface DocSummary {
   translationOf?: string
   revision?: number
   updatedAt?: string
+  /** User id this document is assigned to (editorial workflow). */
+  assignee?: string
+  /** Count of open (unresolved) editorial comments. */
+  openComments?: number
   /** Values of the requested list columns (scalars and string lists only). */
   values?: Record<string, JsonValue>
 }
@@ -113,6 +117,9 @@ async function summarize(
       ? { translationOf }
       : {}),
     ...(typeof revision === 'number' ? { revision } : {}),
+    ...(typeof doc._assignee === 'string' && doc._assignee
+      ? { assignee: doc._assignee }
+      : {}),
     updatedAt: row.updatedAt,
     ...columnValues(doc, columns),
   }
@@ -132,6 +139,8 @@ export interface DocumentSummaryQuery {
   offset?: number
   /** Field names whose values to include in each summary's `values`. */
   columns?: Array<string>
+  /** Only documents assigned to this user id ("assigned to me" filter). */
+  assignedTo?: string
   /** When set, sorting on fields `session` may not read is `FORBIDDEN`. */
   session?: CmsSession
 }
@@ -158,6 +167,8 @@ export async function queryDocumentSummaries(
   const storage = await getStorage()
   const where: Array<WhereClause> = []
   if (q.ids) where.push({ field: 'id', op: 'in', value: q.ids })
+  if (q.assignedTo)
+    where.push({ field: '_assignee', value: q.assignedTo, scalar: true })
   if (q.status === 'published') where.push({ field: 'published', value: true })
   if (q.status === 'draft' || q.status === 'scheduled') {
     where.push(
@@ -183,6 +194,7 @@ export async function queryDocumentSummaries(
   const matching = pendingCreates.filter(
     (summary) =>
       (!wanted || wanted.has(summary.id)) &&
+      (!q.assignedTo || summary.assignee === q.assignedTo) &&
       (q.status !== 'scheduled' || summary.scheduled) &&
       (q.status !== 'draft' || !summary.scheduled),
   )
@@ -210,8 +222,20 @@ export async function queryDocumentSummaries(
   const items = await Promise.all(
     result.items.map((row) => summarize(collection, row, columns, q.session)),
   )
+  const all = [...pendingPage, ...items]
+  // Annotate each row with its open-comment count, for the list badge.
+  if (storage.countOpenComments && all.length) {
+    const counts = await storage.countOpenComments(
+      collection.name,
+      all.map((s) => s.id),
+    )
+    for (const s of all) {
+      const n = counts[s.id]
+      if (n) s.openComments = n
+    }
+  }
   return {
-    items: [...pendingPage, ...items],
+    items: all,
     total: result.total + matching.length,
   }
 }
@@ -244,6 +268,9 @@ async function pendingCreateSummaries(
         ? { publishAt: after.publishAt, scheduled: !after.published }
         : {}),
       ...(typeof after.locale === 'string' ? { locale: after.locale } : {}),
+      ...(typeof after._assignee === 'string' && after._assignee
+        ? { assignee: after._assignee }
+        : {}),
       ...columnValues(after, columns),
     })
   }

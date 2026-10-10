@@ -7,6 +7,7 @@ import {
   reviewSnapshot,
 } from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
+import { CommentsPanel } from '../components/editor/comments-panel'
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { adminRich, adminT } from '../lib/i18n'
 import type { AdminMessageId } from '../lib/i18n'
@@ -122,7 +123,13 @@ function ReviewPage() {
                       <span className="font-semibold">{collectionLabel}</span> /{' '}
                       {p.docId}
                     </div>
-                    <div className="text-xs text-neutral-400">
+                    <div className="flex items-center gap-2 text-xs text-neutral-400">
+                      {typeof p.after._assignee === 'string' &&
+                        p.after._assignee && (
+                          <span className="rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
+                            {adminT('assignee.label')}: {p.after._assignee}
+                          </span>
+                        )}
                       {actorLabel(p.actor)}
                     </div>
                   </div>
@@ -143,6 +150,11 @@ function ReviewPage() {
                     </p>
                   )}
                   <PendingDiff pending={p} />
+                  {!isDelete && (
+                    <div className="mt-3">
+                      <CommentsPanel collection={p.collection} id={p.docId} />
+                    </div>
+                  )}
                   {error && (
                     <div
                       role="alert"

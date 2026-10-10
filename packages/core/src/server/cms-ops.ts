@@ -54,6 +54,9 @@ const TOOL_ACCESS: Record<
   update_document: { permission: 'content.write', action: 'update' },
   delete_document: { permission: 'content.delete', action: 'delete' },
   unpublish_document: { permission: 'content.publish', action: 'publish' },
+  // Anyone who can read a document can comment on it.
+  add_comment: { permission: 'content.read', action: 'read' },
+  list_comments: { permission: 'content.read', action: 'read' },
 }
 
 /** The built-in agent tools as operations, so every transport can serve them. */
@@ -320,6 +323,35 @@ async function dispatch(
 
     case 'list_translations':
       return store.listTranslations(input.collection, input.id, session)
+
+    case 'assign_document': {
+      const doc = await store.assignDocument({
+        collection: input.collection,
+        docId: input.id,
+        assignee: input.assignee ?? '',
+        ...(session?.user ? {} : { actor }),
+        ...(session ? { session } : {}),
+      })
+      return { ok: true, assignee: input.assignee || null, document: doc }
+    }
+
+    case 'list_comments':
+      return store.listComments(input.collection, input.id, session)
+
+    case 'add_comment': {
+      // The author is the session user when there is one; fall back to the
+      // transport actor (e.g. `api`, `mcp`) for an unauthenticated caller.
+      const comment = await store.addComment({
+        collection: input.collection,
+        docId: input.id,
+        body: input.body,
+        fieldPath: input.fieldPath ?? null,
+        parentId: input.parentId ?? null,
+        ...(session?.user ? {} : { author: actor }),
+        ...(session ? { session } : {}),
+      })
+      return comment
+    }
 
     default:
       throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')

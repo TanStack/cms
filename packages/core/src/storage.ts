@@ -34,6 +34,8 @@ export type { SqlMigration } from './storage/migrations'
 export type {
   ApiKeyRecord,
   AuditRecord,
+  CommentOps,
+  CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
   DocumentRecord,

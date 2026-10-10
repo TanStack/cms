@@ -266,6 +266,27 @@ export const defaultAdminMessages = {
   'review.imageRemoved': '(image removed)',
   'review.imageUpdated': '(image updated)',
 
+  // Editorial collaboration: comments + assignment
+  'comments.title': 'Comments',
+  'comments.titleCount': 'Comments ({count})',
+  'comments.empty': 'No comments yet.',
+  'comments.placeholder': 'Leave a comment…',
+  'comments.add': 'Comment',
+  'comments.reply': 'Reply',
+  'comments.replyPlaceholder': 'Reply…',
+  'comments.resolve': 'Resolve',
+  'comments.reopen': 'Reopen',
+  'comments.resolved': 'Resolved',
+  'comments.delete': 'Delete',
+  'comments.onField': 'on {field}',
+  'assignee.label': 'Assigned to',
+  'assignee.unassigned': 'Unassigned',
+  'assignee.assign': 'Assign',
+  'assignee.placeholder': 'User id',
+  'assignee.save': 'Save',
+  'assignee.clear': 'Unassign',
+  'content.assignedToMe': 'Assigned to me',
+
   'agent.intro':
     'Ask it to create or edit content. Every write is staged to the {reviewQueue} for your approval — nothing publishes on its own.',
   'agent.reviewQueue': 'review queue',

@@ -123,6 +123,18 @@ export const revokeApiKey = createServerFn({ method: 'POST' })
   .validator(ops.revokeApiKey.input)
   .handler(({ data }) => invokeOp('revokeApiKey', data, req()))
 
+export const listComments = createServerFn({ method: 'GET' })
+  .validator(ops.listComments.input)
+  .handler(({ data }) => invokeOp('listComments', data, req()))
+
+export const resolveComment = createServerFn({ method: 'POST' })
+  .validator(ops.resolveComment.input)
+  .handler(({ data }) => invokeOp('resolveComment', data, req()))
+
+export const deleteComment = createServerFn({ method: 'POST' })
+  .validator(ops.deleteComment.input)
+  .handler(({ data }) => invokeOp('deleteComment', data, req()))
+
 export const listUploadedMedia = createServerFn({ method: 'GET' })
   .validator(ops.listUploadedMedia.input)
   .handler(({ data }) => invokeOp('listUploadedMedia', data, req()))

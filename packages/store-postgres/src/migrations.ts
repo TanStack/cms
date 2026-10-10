@@ -183,6 +183,32 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       }
     },
   },
+  {
+    version: 3,
+    name: 'editorial comments + assignee index',
+    async up({ client, table: t }) {
+      await client.query(`
+      CREATE TABLE ${t('comments')} (
+        id TEXT PRIMARY KEY,
+        collection TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        parent_id TEXT,
+        resolved BOOLEAN NOT NULL DEFAULT false,
+        record JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE
+      );
+      CREATE INDEX ${t('idx_comments_doc')} ON ${t('comments')}(collection, doc_id, created_at);
+      CREATE INDEX ${t('idx_comments_parent')} ON ${t('comments')}(parent_id);
+      CREATE INDEX ${t('idx_documents_assignee')}
+        ON ${t('documents')}((doc->>'_assignee'));
+    `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`DROP INDEX ${t('idx_documents_assignee')}`)
+      await client.query(`DROP TABLE ${t('comments')}`)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

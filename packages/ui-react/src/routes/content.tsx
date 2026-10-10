@@ -34,6 +34,7 @@ export const Route = createFileRoute('/content')({
       typeof search.locale === 'string' && search.locale
         ? search.locale
         : undefined,
+    assignedToMe: search.assignedToMe === true ? true : undefined,
     page:
       typeof search.page === 'number' && search.page > 1
         ? Math.floor(search.page)
@@ -70,6 +71,7 @@ export const Route = createFileRoute('/content')({
             search: deps.q,
             status: deps.status ?? 'all',
             locale: deps.locale,
+            ...(deps.assignedToMe ? { assignedTo: 'me' } : {}),
             sort,
             columns: columnFields(c, session).map((f) => f.name),
             limit: pageSize,
@@ -217,6 +219,24 @@ function Content() {
                   </option>
                 ))}
               </select>
+            </label>
+          )}
+          {session.user && (
+            <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+              <input
+                type="checkbox"
+                checked={Boolean(search.assignedToMe)}
+                onChange={(e) =>
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      assignedToMe: e.target.checked ? true : undefined,
+                      page: undefined,
+                    }),
+                  })
+                }
+              />
+              <span>{adminT('content.assignedToMe')}</span>
             </label>
           )}
         </div>

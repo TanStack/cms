@@ -8,6 +8,7 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import type {
   ApiKeyRecord,
   AuditRecord,
+  CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
   EventRecord,
@@ -599,6 +600,59 @@ export function postgresStorage(
             record.at,
           ],
         )
+      },
+      async insertComment(record) {
+        await q(
+          `INSERT INTO ${t('comments')}(id, collection, doc_id, parent_id, resolved, record, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+          [
+            record.id,
+            record.collection,
+            record.docId,
+            record.parentId,
+            record.resolved,
+            JSON.stringify(record),
+            record.createdAt,
+          ],
+        )
+      },
+      getComment: (id) => one<CommentRecord>('comments', id),
+      listComments: (collection, docId) =>
+        records<CommentRecord>(
+          `SELECT record FROM ${t('comments')} WHERE collection = $1 AND doc_id = $2 ORDER BY created_at, sequence`,
+          [collection, docId],
+        ),
+      async setCommentResolved(id, resolved, resolvedBy, resolvedAt) {
+        await q(
+          `UPDATE ${t('comments')} SET resolved = $2,
+             record = record || jsonb_build_object('resolved', $2::boolean, 'resolvedBy', $3::text, 'resolvedAt', $4::text)
+           WHERE id = $1`,
+          [id, resolved, resolvedBy, resolvedAt],
+        )
+      },
+      async deleteComment(id) {
+        await q(
+          `DELETE FROM ${t('comments')} WHERE id = $1 OR parent_id = $1`,
+          [id],
+        )
+      },
+      async deleteCommentsFor(collection, docId) {
+        await q(
+          `DELETE FROM ${t('comments')} WHERE collection = $1 AND doc_id = $2`,
+          [collection, docId],
+        )
+      },
+      async countOpenComments(collection, docIds) {
+        if (docIds.length === 0) return {}
+        const rows = await q<{ doc_id: string; n: string }>(
+          `SELECT doc_id, count(*) AS n FROM ${t('comments')}
+           WHERE collection = $1 AND resolved = false AND doc_id = ANY($2::text[])
+           GROUP BY doc_id`,
+          [collection, [...docIds]],
+        )
+        const out: Record<string, number> = {}
+        for (const row of rows) out[row.doc_id] = Number(row.n)
+        return out
       },
       getMedia: (id) => one<MediaRecord>('media', id),
       async listMedia(page) {

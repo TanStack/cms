@@ -32,6 +32,8 @@ export type {
   CmsVariant,
   CmsAiConfig,
   CmsMcpConfig,
+  CmsNotification,
+  CmsNotificationsConfig,
   CmsUploadsConfig,
   CmsSecurityConfig,
   CmsSeoConfig,

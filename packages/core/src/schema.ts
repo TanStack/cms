@@ -417,6 +417,10 @@ export interface SystemMetadata {
   _updatedAt?: string
   /** Data-migration version the document was written at (`Collection.migrations`). */
   _contentVersion?: number
+  /** User id this document is assigned to (editorial workflow). */
+  _assignee?: string
+  /** User id that owns this document (editorial workflow). */
+  _owner?: string
 }
 
 type InferSelectOption<TOpt> = TOpt extends string
@@ -1159,6 +1163,14 @@ const systemMetadataShape: Record<string, z.ZodTypeAny> = {
     .describe('Map of locale code to translated document ID.'),
   _revision: z.number().optional(),
   _updatedAt: z.string().optional(),
+  _assignee: z
+    .string()
+    .optional()
+    .describe('User id this document is assigned to (editorial workflow).'),
+  _owner: z
+    .string()
+    .optional()
+    .describe('User id that owns this document (editorial workflow).'),
 }
 
 /** System metadata, with `locale` limited to `defineCms({ i18n })` codes when set. */

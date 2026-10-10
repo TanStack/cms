@@ -18,6 +18,7 @@ import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
 import type {
   ApiKeyRecord,
   AuditRecord,
+  CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
   DocumentRecord,
@@ -230,6 +231,36 @@ function toSchedule(r: ScheduleRow): ScheduleRecord {
     cron: r.cron,
     nextRunAt: r.next_run_at,
     payload: r.payload ? (JSON.parse(r.payload) as JsonValue) : null,
+  }
+}
+
+interface CommentRow {
+  id: string
+  collection: string
+  doc_id: string
+  field_path: string | null
+  parent_id: string | null
+  author: string
+  body: string
+  created_at: string
+  resolved: number
+  resolved_by: string | null
+  resolved_at: string | null
+}
+
+function toComment(r: CommentRow): CommentRecord {
+  return {
+    id: r.id,
+    collection: r.collection,
+    docId: r.doc_id,
+    fieldPath: r.field_path,
+    parentId: r.parent_id,
+    author: r.author,
+    body: r.body,
+    createdAt: r.created_at,
+    resolved: Number(r.resolved) === 1,
+    resolvedBy: r.resolved_by,
+    resolvedAt: r.resolved_at,
   }
 }
 
@@ -994,6 +1025,80 @@ function opsFor(db: SqlExecutor): StorageOps {
         `SELECT * FROM event_schedules ORDER BY next_run_at`,
       )
       return rows.map(toSchedule)
+    },
+
+    async insertComment(c: CommentRecord) {
+      await db.run(
+        `INSERT INTO comments
+           (id, collection, doc_id, field_path, parent_id, author, body, created_at, resolved, resolved_by, resolved_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          c.id,
+          c.collection,
+          c.docId,
+          c.fieldPath,
+          c.parentId,
+          c.author,
+          c.body,
+          c.createdAt,
+          c.resolved ? 1 : 0,
+          c.resolvedBy,
+          c.resolvedAt,
+        ],
+      )
+    },
+
+    async getComment(id) {
+      const row = await db.get<CommentRow>(
+        `SELECT * FROM comments WHERE id = ?`,
+        [id],
+      )
+      return row ? toComment(row) : null
+    },
+
+    async listComments(collection, docId) {
+      const rows = await db.all<CommentRow>(
+        `SELECT * FROM comments WHERE collection = ? AND doc_id = ?
+         ORDER BY created_at, rowid`,
+        [collection, docId],
+      )
+      return rows.map(toComment)
+    },
+
+    async setCommentResolved(id, resolved, resolvedBy, resolvedAt) {
+      await db.run(
+        `UPDATE comments SET resolved = ?, resolved_by = ?, resolved_at = ? WHERE id = ?`,
+        [resolved ? 1 : 0, resolvedBy, resolvedAt, id],
+      )
+    },
+
+    async deleteComment(id) {
+      // Remove the comment and any direct replies to it.
+      await db.run(`DELETE FROM comments WHERE id = ? OR parent_id = ?`, [
+        id,
+        id,
+      ])
+    },
+
+    async deleteCommentsFor(collection, docId) {
+      await db.run(`DELETE FROM comments WHERE collection = ? AND doc_id = ?`, [
+        collection,
+        docId,
+      ])
+    },
+
+    async countOpenComments(collection, docIds) {
+      if (docIds.length === 0) return {}
+      const rows = await db.all<{ doc_id: string; n: number }>(
+        `SELECT doc_id, COUNT(*) AS n FROM comments
+         WHERE collection = ? AND resolved = 0
+           AND doc_id IN (${docIds.map(() => '?').join(', ')})
+         GROUP BY doc_id`,
+        [collection, ...docIds],
+      )
+      const out: Record<string, number> = {}
+      for (const r of rows) out[r.doc_id] = Number(r.n)
+      return out
     },
 
     async getMeta(key) {

@@ -36,6 +36,8 @@ import { FieldInput } from '../components/editor/field-input'
 import type { FieldAccessContext } from '../components/editor/field-input'
 import { LocaleControls } from '../components/editor/locale-controls'
 import { Diff } from '../components/editor/diff'
+import { CommentsPanel } from '../components/editor/comments-panel'
+import { AssigneePanel } from '../components/editor/assignee-panel'
 import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
 
 /** Prefill for a new document, used by "Add translation". */
@@ -679,6 +681,19 @@ function Editor() {
               onReject={() => setProposed(null)}
             />
           )}
+
+          {loaded && (
+            <AssigneePanel
+              collection={collectionName}
+              id={id}
+              {...(typeof doc._assignee === 'string' && doc._assignee
+                ? { assignee: doc._assignee }
+                : {})}
+              canWrite={canWrite}
+            />
+          )}
+
+          {loaded && <CommentsPanel collection={collectionName} id={id} />}
 
           <div className="rounded-lg border border-neutral-200 bg-white p-4 space-y-3">
             <h3 className="text-sm font-semibold">

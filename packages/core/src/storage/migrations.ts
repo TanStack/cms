@@ -320,6 +320,40 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    // NOTE: integration may renumber this (another branch may add a migration
+    // first). This is the only place the number is written; `SqlMigration.up`
+    // is idempotent and `LATEST_SCHEMA_VERSION` is derived from the array, so
+    // bumping the `version` below is the only change a renumber needs.
+    version: 9,
+    name: 'editorial comments + assignee index',
+    up: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS comments (
+          id TEXT PRIMARY KEY,
+          collection TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          field_path TEXT,
+          parent_id TEXT,
+          author TEXT NOT NULL,
+          body TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          resolved INTEGER NOT NULL DEFAULT 0,
+          resolved_by TEXT,
+          resolved_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_comments_doc
+          ON comments (collection, doc_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_comments_parent
+          ON comments (parent_id);
+      `)
+      // Speed up the "assigned to me" content-list filter (a JSON field query).
+      await db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_documents_assignee
+           ON documents (collection, json_extract(doc, '$."_assignee"'))`,
+      )
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =
