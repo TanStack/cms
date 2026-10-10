@@ -8,11 +8,15 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import type {
   ApiKeyRecord,
   AuditRecord,
+  DeadLetterRecord,
   DocumentIndex,
+  EventRecord,
+  EventStatus,
   IndexedDocumentRecord,
   MediaRecord,
   PendingRecord,
   RevisionRecord,
+  ScheduleRecord,
 } from '@tanstack/cms-core/storage'
 import {
   Parameters,
@@ -76,6 +80,94 @@ function toDocument(row: DocumentRow): IndexedDocumentRecord {
         ? row.updated_at.toISOString()
         : row.updated_at,
     ...row.index_data,
+  }
+}
+
+/** Postgres returns TIMESTAMPTZ columns as `Date`; the engine works in ISO strings. */
+function iso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : value
+}
+function isoOrNull(value: Date | string | null): string | null {
+  return value === null ? null : iso(value)
+}
+
+interface EventOutboxRow extends QueryResultRow {
+  id: string
+  type: string
+  collection: string | null
+  doc_id: string | null
+  actor: string
+  occurred_at: Date | string
+  data: EventRecord['data']
+  status: EventStatus
+  attempts: number
+  next_attempt_at: Date | string | null
+  causation_id: string | null
+  causation_depth: number
+}
+
+interface DeadLetterRow extends QueryResultRow {
+  id: string
+  type: string
+  collection: string | null
+  doc_id: string | null
+  actor: string
+  occurred_at: Date | string
+  data: DeadLetterRecord['data']
+  attempts: number
+  causation_id: string | null
+  error: string
+  failed_at: Date | string
+}
+
+interface ScheduleRow extends QueryResultRow {
+  id: string
+  handler_id: string
+  cron: string
+  next_run_at: Date | string
+  payload: ScheduleRecord['payload']
+}
+
+function toEventRecord(row: EventOutboxRow): EventRecord {
+  return {
+    id: row.id,
+    type: row.type,
+    collection: row.collection,
+    docId: row.doc_id,
+    actor: row.actor,
+    occurredAt: iso(row.occurred_at),
+    data: row.data,
+    status: row.status,
+    attempts: Number(row.attempts),
+    nextAttemptAt: isoOrNull(row.next_attempt_at),
+    causationId: row.causation_id,
+    causationDepth: Number(row.causation_depth),
+  }
+}
+
+function toDeadLetterRecord(row: DeadLetterRow): DeadLetterRecord {
+  return {
+    id: row.id,
+    type: row.type,
+    collection: row.collection,
+    docId: row.doc_id,
+    actor: row.actor,
+    occurredAt: iso(row.occurred_at),
+    data: row.data,
+    attempts: Number(row.attempts),
+    causationId: row.causation_id,
+    error: row.error,
+    failedAt: iso(row.failed_at),
+  }
+}
+
+function toScheduleRecord(row: ScheduleRow): ScheduleRecord {
+  return {
+    id: row.id,
+    handlerId: row.handler_id,
+    cron: row.cron,
+    nextRunAt: iso(row.next_run_at),
+    payload: row.payload ?? null,
   }
 }
 
@@ -635,6 +727,150 @@ export function postgresStorage(
       async deleteOutboxEvent(id) {
         await q(`DELETE FROM ${t('events')} WHERE id = $1`, [id])
       },
+
+      // --- Engine async-event outbox (core `OutboxOps`) --------------------
+      async insertEvent(event: EventRecord) {
+        await q(
+          `INSERT INTO ${t('event_outbox')}
+             (id, type, collection, doc_id, actor, occurred_at, data, status, attempts, next_attempt_at, causation_id, causation_depth)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)`,
+          [
+            event.id,
+            event.type,
+            event.collection,
+            event.docId,
+            event.actor,
+            event.occurredAt,
+            JSON.stringify(event.data),
+            event.status,
+            event.attempts,
+            event.nextAttemptAt,
+            event.causationId,
+            event.causationDepth,
+          ],
+        )
+      },
+      async claimEvents(nowIso, limit) {
+        // Atomic claim: `FOR UPDATE SKIP LOCKED` lets many dispatchers pull
+        // disjoint rows without blocking each other (one statement = one tx).
+        const rows = await q<EventOutboxRow>(
+          `UPDATE ${t('event_outbox')} SET status = 'claimed', claimed_at = $1
+           WHERE id IN (
+             SELECT id FROM ${t('event_outbox')}
+             WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
+             ORDER BY occurred_at
+             FOR UPDATE SKIP LOCKED
+             LIMIT $2
+           )
+           RETURNING *`,
+          [nowIso, limit],
+        )
+        return rows.map(toEventRecord)
+      },
+      async markEventDone(id) {
+        await q(`DELETE FROM ${t('event_outbox')} WHERE id = $1`, [id])
+      },
+      async markEventFailed(id, attempts, nextAttemptAt) {
+        await q(
+          `UPDATE ${t('event_outbox')}
+             SET status = 'pending', attempts = $2, next_attempt_at = $3, claimed_at = NULL
+           WHERE id = $1`,
+          [id, attempts, nextAttemptAt],
+        )
+      },
+      async deadLetterEvent(event: EventRecord, error: string) {
+        // Move to the dead-letter table and drop from the outbox, atomically.
+        // `q` is bound to `explicit`; inside `transact` with no explicit
+        // context it still resolves the async-local transaction client.
+        await transact(async () => {
+          await q(
+            `INSERT INTO ${t('event_dead_letters')}
+               (id, type, collection, doc_id, actor, occurred_at, data, attempts, causation_id, error, failed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
+             ON CONFLICT(id) DO UPDATE SET error = excluded.error, failed_at = excluded.failed_at`,
+            [
+              event.id,
+              event.type,
+              event.collection,
+              event.docId,
+              event.actor,
+              event.occurredAt,
+              JSON.stringify(event.data),
+              event.attempts,
+              event.causationId,
+              error,
+              new Date().toISOString(),
+            ],
+          )
+          await q(`DELETE FROM ${t('event_outbox')} WHERE id = $1`, [event.id])
+        }, explicit)
+      },
+      async reclaimStaleEvents(olderThanIso: string) {
+        const rows = await q<{ id: string }>(
+          `UPDATE ${t('event_outbox')} SET status = 'pending', claimed_at = NULL
+           WHERE status = 'claimed' AND claimed_at IS NOT NULL AND claimed_at < $1
+           RETURNING id`,
+          [olderThanIso],
+        )
+        return rows.length
+      },
+      async listDeadLetters(page) {
+        const p = new Parameters()
+        return (
+          await q<DeadLetterRow>(
+            `SELECT * FROM ${t('event_dead_letters')} ORDER BY failed_at DESC, id${pageQuery(page ?? {}, p)}`,
+            p.values,
+          )
+        ).map(toDeadLetterRecord)
+      },
+      async upsertSchedule(schedule: ScheduleRecord) {
+        await q(
+          `INSERT INTO ${t('event_schedules')}(id, handler_id, cron, next_run_at, payload)
+           VALUES ($1, $2, $3, $4, $5::jsonb)
+           ON CONFLICT(id) DO UPDATE SET
+             handler_id = excluded.handler_id, cron = excluded.cron,
+             next_run_at = excluded.next_run_at, payload = excluded.payload`,
+          [
+            schedule.id,
+            schedule.handlerId,
+            schedule.cron,
+            schedule.nextRunAt,
+            schedule.payload === null ? null : JSON.stringify(schedule.payload),
+          ],
+        )
+      },
+      async deleteSchedulesExcept(ids) {
+        if (ids.length === 0) {
+          await q(`DELETE FROM ${t('event_schedules')}`)
+          return
+        }
+        await q(
+          `DELETE FROM ${t('event_schedules')} WHERE id <> ALL($1::text[])`,
+          [[...ids]],
+        )
+      },
+      async dueSchedules(nowIso) {
+        return (
+          await q<ScheduleRow>(
+            `SELECT * FROM ${t('event_schedules')} WHERE next_run_at <= $1 ORDER BY next_run_at`,
+            [nowIso],
+          )
+        ).map(toScheduleRecord)
+      },
+      async setScheduleNextRun(id, nextRunAt) {
+        await q(
+          `UPDATE ${t('event_schedules')} SET next_run_at = $2 WHERE id = $1`,
+          [id, nextRunAt],
+        )
+      },
+      async listSchedules() {
+        return (
+          await q<ScheduleRow>(
+            `SELECT * FROM ${t('event_schedules')} ORDER BY next_run_at`,
+          )
+        ).map(toScheduleRecord)
+      },
+
       transact: (fn) => transact(fn, explicit),
     }
   }

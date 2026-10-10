@@ -726,14 +726,14 @@ describe.skipIf(!url)('Postgres migrations', () => {
     const prefix = newPrefix()
     const first = createStorage(prefix)
     const second = createStorage(prefix)
-    expect(await first.schemaStatus()).toEqual({ current: 0, latest: 1 })
+    expect(await first.schemaStatus()).toEqual({ current: 0, latest: 2 })
     const applied = await Promise.all([first.migrate(), second.migrate()])
-    expect(applied.flat()).toEqual([1])
-    expect(await first.schemaStatus()).toEqual({ current: 1, latest: 1 })
-    expect(await first.migrateTo(0)).toEqual([1])
-    expect(await first.schemaStatus()).toEqual({ current: 0, latest: 1 })
+    expect(applied.flat()).toEqual([1, 2])
+    expect(await first.schemaStatus()).toEqual({ current: 2, latest: 2 })
+    expect(await first.migrateTo(0)).toEqual([2, 1])
+    expect(await first.schemaStatus()).toEqual({ current: 0, latest: 2 })
     await first.init()
-    expect(await first.schemaStatus()).toEqual({ current: 1, latest: 1 })
+    expect(await first.schemaStatus()).toEqual({ current: 2, latest: 2 })
     await expect(first.migrateTo(99)).rejects.toThrow('Invalid')
     await first.transact(async () => {
       await expect(first.migrate()).rejects.toThrow(
@@ -761,7 +761,7 @@ describe.skipIf(!url)('Postgres migrations', () => {
     }
     try {
       await s.init()
-      expect(await s.schemaStatus()).toEqual({ current: 1, latest: 1 })
+      expect(await s.schemaStatus()).toEqual({ current: 2, latest: 2 })
     } finally {
       await s.close()
     }
@@ -793,7 +793,7 @@ describe.skipIf(!url)('Postgres migrations', () => {
     try {
       expect(
         (await Promise.all([owned.migrate(), owned.migrate()])).flat(),
-      ).toEqual([1])
+      ).toEqual([1, 2])
       expect(reads).toBe(1)
     } finally {
       await owned.close()

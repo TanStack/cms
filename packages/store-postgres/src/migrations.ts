@@ -134,6 +134,55 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       )
     },
   },
+  {
+    version: 2,
+    name: 'async event engine: outbox, dead letters, and cron schedules',
+    async up({ client, table: t }) {
+      // The engine's durable event system (`@tanstack/cms-core` dispatcher).
+      // These are independent of the lifecycle `events` table above: rows are
+      // standalone facts (no document FK), claimed with FOR UPDATE SKIP LOCKED,
+      // retried with backoff, and dead-lettered.
+      await client.query(`
+      CREATE TABLE ${t('event_outbox')} (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        collection TEXT,
+        doc_id TEXT,
+        actor TEXT NOT NULL,
+        occurred_at TIMESTAMPTZ NOT NULL,
+        data JSONB NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        next_attempt_at TIMESTAMPTZ,
+        causation_id TEXT,
+        causation_depth INTEGER NOT NULL DEFAULT 0,
+        claimed_at TIMESTAMPTZ
+      );
+      CREATE INDEX ${t('idx_event_outbox_claim')} ON ${t('event_outbox')}(status, next_attempt_at);
+      CREATE TABLE ${t('event_dead_letters')} (
+        id TEXT PRIMARY KEY, type TEXT NOT NULL, collection TEXT, doc_id TEXT,
+        actor TEXT NOT NULL, occurred_at TIMESTAMPTZ NOT NULL, data JSONB NOT NULL,
+        attempts INTEGER NOT NULL, causation_id TEXT, error TEXT NOT NULL,
+        failed_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX ${t('idx_event_dead_letters_failed')} ON ${t('event_dead_letters')}(failed_at DESC);
+      CREATE TABLE ${t('event_schedules')} (
+        id TEXT PRIMARY KEY, handler_id TEXT NOT NULL, cron TEXT NOT NULL,
+        next_run_at TIMESTAMPTZ NOT NULL, payload JSONB
+      );
+      CREATE INDEX ${t('idx_event_schedules_due')} ON ${t('event_schedules')}(next_run_at);
+    `)
+    },
+    async down({ client, table: t }) {
+      for (const name of [
+        'event_schedules',
+        'event_dead_letters',
+        'event_outbox',
+      ]) {
+        await client.query(`DROP TABLE ${t(name)}`)
+      }
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =
