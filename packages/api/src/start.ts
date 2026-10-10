@@ -142,6 +142,29 @@ export const revokePreviewToken = createServerFn({ method: 'POST' })
 export const getPreviewDocument = createServerFn({ method: 'GET' })
   .validator(ops.getPreviewDocument.input)
   .handler(({ data }) => invokeOp('getPreviewDocument', data, req()))
+export const listUserRoleMappings = createServerFn({ method: 'GET' })
+  .validator(ops.listUserRoleMappings.input)
+  .handler(({ data }) => invokeOp('listUserRoleMappings', data, req()))
+
+export const setUserRole = createServerFn({ method: 'POST' })
+  .validator(ops.setUserRole.input)
+  .handler(({ data }) => invokeOp('setUserRole', data, req()))
+
+export const removeUserRole = createServerFn({ method: 'POST' })
+  .validator(ops.removeUserRole.input)
+  .handler(({ data }) => invokeOp('removeUserRole', data, req()))
+
+export const listDbUsers = createServerFn({ method: 'GET' })
+  .validator(ops.listDbUsers.input)
+  .handler(({ data }) => invokeOp('listDbUsers', data, req()))
+
+export const createDbUser = createServerFn({ method: 'POST' })
+  .validator(ops.createDbUser.input)
+  .handler(({ data }) => invokeOp('createDbUser', data, req()))
+
+export const setDbUserDisabled = createServerFn({ method: 'POST' })
+  .validator(ops.setDbUserDisabled.input)
+  .handler(({ data }) => invokeOp('setDbUserDisabled', data, req()))
 
 export const listUploadedMedia = createServerFn({ method: 'GET' })
   .validator(ops.listUploadedMedia.input)

@@ -8,6 +8,7 @@ import type { Pool, PoolClient, QueryResultRow } from 'pg'
 import type {
   ApiKeyRecord,
   AuditRecord,
+  AuthUserRecord,
   DeadLetterRecord,
   DocumentIndex,
   EventRecord,
@@ -18,6 +19,7 @@ import type {
   PendingRecord,
   RevisionRecord,
   ScheduleRecord,
+  UserRoleMappingRecord,
 } from '@tanstack/cms-core/storage'
 import {
   Parameters,
@@ -684,6 +686,95 @@ export function postgresStorage(
           `INSERT INTO ${t('api_keys')}(id, hash, record, created_at) VALUES ($1, $2, $3::jsonb, $4)
           ON CONFLICT(id) DO UPDATE SET record = excluded.record || jsonb_build_object('hash', ${t('api_keys')}.hash, 'prefix', ${t('api_keys')}.record->'prefix', 'createdAt', ${t('api_keys')}.record->'createdAt')`,
           [record.id, record.hash, JSON.stringify(record), record.createdAt],
+        )
+      },
+      listUserRoleMappings: () =>
+        records<UserRoleMappingRecord>(
+          `SELECT record FROM ${t('user_roles')} ORDER BY created_at DESC, id`,
+        ),
+      async getUserRoleMappingByUserId(userId) {
+        return (
+          (
+            await records<UserRoleMappingRecord>(
+              `SELECT record FROM ${t('user_roles')} WHERE user_id = $1`,
+              [userId],
+            )
+          )[0] ?? null
+        )
+      },
+      async getUserRoleMappingByEmail(email) {
+        return (
+          (
+            await records<UserRoleMappingRecord>(
+              `SELECT record FROM ${t('user_roles')} WHERE email = $1`,
+              [email],
+            )
+          )[0] ?? null
+        )
+      },
+      async putUserRoleMapping(record) {
+        await q(
+          `INSERT INTO ${t('user_roles')}(id, user_id, email, record, created_at) VALUES ($1, $2, $3, $4::jsonb, $5)
+          ON CONFLICT(id) DO UPDATE SET user_id = excluded.user_id, email = excluded.email,
+            record = excluded.record || jsonb_build_object('createdAt', ${t('user_roles')}.record->'createdAt')`,
+          [
+            record.id,
+            record.userId ?? null,
+            record.email ?? null,
+            JSON.stringify(record),
+            record.createdAt,
+          ],
+        )
+      },
+      async deleteUserRoleMapping(id) {
+        await q(`DELETE FROM ${t('user_roles')} WHERE id = $1`, [id])
+      },
+      async getAuthUserById(id) {
+        return (
+          (
+            await records<AuthUserRecord>(
+              `SELECT record FROM ${t('auth_users')} WHERE id = $1`,
+              [id],
+            )
+          )[0] ?? null
+        )
+      },
+      async getAuthUserByEmail(email) {
+        return (
+          (
+            await records<AuthUserRecord>(
+              `SELECT record FROM ${t('auth_users')} WHERE email = $1`,
+              [email],
+            )
+          )[0] ?? null
+        )
+      },
+      async getAuthUserByInviteTokenHash(hash) {
+        return (
+          (
+            await records<AuthUserRecord>(
+              `SELECT record FROM ${t('auth_users')} WHERE invite_token_hash = $1`,
+              [hash],
+            )
+          )[0] ?? null
+        )
+      },
+      listAuthUsers: () =>
+        records<AuthUserRecord>(
+          `SELECT record FROM ${t('auth_users')} ORDER BY created_at DESC, id`,
+        ),
+      async putAuthUser(record) {
+        await q(
+          `INSERT INTO ${t('auth_users')}(id, email, invite_token_hash, record, created_at) VALUES ($1, $2, $3, $4::jsonb, $5)
+          ON CONFLICT(id) DO UPDATE SET email = excluded.email, invite_token_hash = excluded.invite_token_hash,
+            record = excluded.record || jsonb_build_object('createdAt', ${t('auth_users')}.record->'createdAt')`,
+          [
+            record.id,
+            record.email,
+            record.inviteTokenHash ?? null,
+            JSON.stringify(record),
+            record.createdAt,
+          ],
         )
       },
       async getMeta(key) {

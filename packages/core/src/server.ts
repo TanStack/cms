@@ -149,6 +149,34 @@ export type {
   PreviewTokenFailure,
 } from './server/preview-tokens'
 export {
+  resolveUserRole,
+  listUserRoleMappings,
+  setUserRole,
+  removeUserRole,
+} from './server/user-roles'
+export type {
+  SetUserRoleInput,
+  ResolvedUserRole,
+  UserRoleMappingSummary,
+} from './server/user-roles'
+export {
+  createDbAuth,
+  createDbUser,
+  acceptInvite,
+  listDbUsers,
+  setDbUserDisabled,
+  verifyCredentials,
+  hashPassword,
+  verifyPassword,
+  issueSessionCookie,
+  clearSessionCookie,
+} from './server/db-auth'
+export type {
+  DbAuthOptions,
+  CreateUserInput,
+  DbAuthUserSummary,
+} from './server/db-auth'
+export {
   redactDoc,
   protectWrite,
   accessibleCollections,

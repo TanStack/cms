@@ -33,6 +33,7 @@ import {
   normalizeSession,
 } from '../lib/auth'
 import { getStorage } from './storage'
+import { resolveUserRole } from './user-roles'
 import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import type { ApiKeyRecord } from '../storage/types'
@@ -129,6 +130,37 @@ async function sessionFromApiKey(
   })
 }
 
+/**
+ * When `auth.roleMapping` is enabled, consult the stored user→role mapping.
+ * `'override'` always prefers the mapping; `true`/`'fallback'` only fill in a
+ * role when the provider left the session without one. The resolved role runs
+ * back through `normalizeSession` so unknown roles still fall through to
+ * `defaultRole` and permissions stay in sync.
+ */
+async function applyRoleMapping(
+  session: CmsSession,
+  mode: boolean | 'fallback' | 'override',
+): Promise<CmsSession> {
+  if (!session.isAuthenticated || !session.user) return session
+  if (mode !== 'override' && session.role) return session
+  const resolved = await resolveUserRole(session.user).catch((error) => {
+    cmsLogger().error('[tanstack-cms] user role mapping lookup failed:', error)
+    return null
+  })
+  if (!resolved) return session
+  // Preserve any provider-supplied scope (e.g. an API key) by merging, with
+  // the mapping's collection scope taking precedence when present.
+  const scope = resolved.scope ?? session.scope
+  return normalizeSession({
+    isAuthenticated: true,
+    isAdmin: false,
+    role: resolved.role,
+    user: session.user,
+    ...(scope ? { scope } : {}),
+    ...(session.ai ? { ai: session.ai } : {}),
+  })
+}
+
 async function computeSession(
   request: Request | undefined,
 ): Promise<CmsSession> {
@@ -141,7 +173,9 @@ async function computeSession(
   const result = await auth.getUser({
     request: request ?? new Request('http://localhost/'),
   })
-  return normalizeSession(result)
+  const session = normalizeSession(result)
+  if (auth.roleMapping) return applyRoleMapping(session, auth.roleMapping)
+  return session
 }
 
 /**

@@ -625,6 +625,36 @@ export function markdownStorage(
     async putApiKey() {
       return readOnlyError()
     },
+    async listUserRoleMappings() {
+      return []
+    },
+    async getUserRoleMappingByUserId() {
+      return null
+    },
+    async getUserRoleMappingByEmail() {
+      return null
+    },
+    async putUserRoleMapping() {
+      return readOnlyError()
+    },
+    async deleteUserRoleMapping() {
+      return readOnlyError()
+    },
+    async getAuthUserById() {
+      return null
+    },
+    async getAuthUserByEmail() {
+      return null
+    },
+    async getAuthUserByInviteTokenHash() {
+      return null
+    },
+    async listAuthUsers() {
+      return []
+    },
+    async putAuthUser() {
+      return readOnlyError()
+    },
     async getMeta(key) {
       return key === 'seeded' ? '1' : null
     },
