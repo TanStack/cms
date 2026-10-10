@@ -45,10 +45,7 @@ export function currentCausation(): CausationContext | undefined {
 }
 
 /** Run `fn` with writes attributed to `ctx` (used while a handler executes). */
-export function runWithCausation<T>(
-  ctx: CausationContext,
-  fn: () => T,
-): T {
+export function runWithCausation<T>(ctx: CausationContext, fn: () => T): T {
   return causation.run(ctx, fn)
 }
 

@@ -142,7 +142,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           getBase().reclaimStaleEvents?.(older) ?? Promise.resolve(0),
         listDeadLetters: (page) =>
           getBase().listDeadLetters?.(page) ?? Promise.resolve([]),
-        upsertSchedule: (s) => getBase().upsertSchedule?.(s) ?? Promise.resolve(),
+        upsertSchedule: (s) =>
+          getBase().upsertSchedule?.(s) ?? Promise.resolve(),
         deleteSchedulesExcept: (ids) =>
           getBase().deleteSchedulesExcept?.(ids) ?? Promise.resolve(),
         dueSchedules: (now) =>

@@ -50,7 +50,9 @@ describe.skipIf(!url)('async events over Postgres', () => {
       blockTypes: [],
       storage: postgresStorage({ pool: pool!, prefix: options.prefix }),
       events: { dispatch: 'manual', ...options.events },
-      ...(options.eventHandlers ? { eventHandlers: options.eventHandlers } : {}),
+      ...(options.eventHandlers
+        ? { eventHandlers: options.eventHandlers }
+        : {}),
     })
   }
 
@@ -102,7 +104,12 @@ describe.skipIf(!url)('async events over Postgres', () => {
     const disabled: Array<any> = []
     setup({
       prefix: newPrefix(),
-      events: { maxAttempts: 3, disableAfter: 3, baseRetryMs: 1, maxRetryMs: 5 },
+      events: {
+        maxAttempts: 3,
+        disableAfter: 3,
+        baseRetryMs: 1,
+        maxRetryMs: 5,
+      },
       eventHandlers: [
         defineEventHandler({
           id: 'boom',
@@ -209,7 +216,8 @@ describe.skipIf(!url)('async events over Postgres', () => {
           collection: 'post',
           run: async ({ event, cms }) => {
             created.push(event.documentId as string)
-            if (n++ === 0) await cms.createDocument('post', 'child', { title: 'Child' })
+            if (n++ === 0)
+              await cms.createDocument('post', 'child', { title: 'Child' })
           },
         }),
       ],

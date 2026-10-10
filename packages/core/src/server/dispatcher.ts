@@ -33,7 +33,11 @@ import type {
 } from '../events'
 import type { Doc } from '../schema'
 import type { EventData } from './outbox'
-import type { EventRecord, ScheduleRecord, StorageAdapter } from '../storage/types'
+import type {
+  EventRecord,
+  ScheduleRecord,
+  StorageAdapter,
+} from '../storage/types'
 
 const DEFAULTS = {
   batchSize: 20,
@@ -93,7 +97,10 @@ async function getHandlerState(
   if (!raw) return { disabled: false, failures: 0 }
   try {
     const parsed = JSON.parse(raw) as Partial<HandlerState>
-    return { disabled: Boolean(parsed.disabled), failures: parsed.failures ?? 0 }
+    return {
+      disabled: Boolean(parsed.disabled),
+      failures: parsed.failures ?? 0,
+    }
   } catch {
     return { disabled: false, failures: 0 }
   }
@@ -139,10 +146,7 @@ function toEnvelope(rec: EventRecord): CmsEventEnvelope {
   }
 }
 
-function whereAllows(
-  def: ResolvedHandler,
-  env: CmsEventEnvelope,
-): boolean {
+function whereAllows(def: ResolvedHandler, env: CmsEventEnvelope): boolean {
   if (!def.where) return true
   try {
     return def.where(env) !== false
@@ -214,7 +218,9 @@ function scopedClient(def: ResolvedHandler): ScopedCmsClient {
     },
     async deleteDocument(collection, id) {
       assertWrite(collection)
-      const result = await deleteDocument(collection, id, { actor: SYSTEM_ACTOR })
+      const result = await deleteDocument(collection, id, {
+        actor: SYSTEM_ACTOR,
+      })
       return result === true
     },
     unpublishDocument(collection, id) {
@@ -379,7 +385,9 @@ async function syncSchedules(
       })
     }
   }
-  await storage.deleteSchedulesExcept?.(cronHandlers.map((h) => scheduleId(h.id)))
+  await storage.deleteSchedulesExcept?.(
+    cronHandlers.map((h) => scheduleId(h.id)),
+  )
 }
 
 /**
@@ -387,7 +395,10 @@ async function syncSchedules(
  * dispatchers never double-fire the same tick (the transaction that advances
  * `next_run_at` is the one that enqueues the event).
  */
-async function tickCron(storage: StorageAdapter, nowIso: string): Promise<void> {
+async function tickCron(
+  storage: StorageAdapter,
+  nowIso: string,
+): Promise<void> {
   if (!storage.dueSchedules) return
   await syncSchedules(storage, nowIso)
   await storage.transaction(async (tx) => {
@@ -399,7 +410,11 @@ async function tickCron(storage: StorageAdapter, nowIso: string): Promise<void> 
         type: 'cron',
         actor: 'scheduler',
         occurredAt: nowIso,
-        payload: { schedule: s.cron, runAt: s.nextRunAt, handlerId: s.handlerId },
+        payload: {
+          schedule: s.cron,
+          runAt: s.nextRunAt,
+          handlerId: s.handlerId,
+        },
       })
     }
   })

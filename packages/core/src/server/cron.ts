@@ -11,11 +11,27 @@
  */
 
 const MONTHS: Record<string, number> = {
-  JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,
-  JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12,
+  JAN: 1,
+  FEB: 2,
+  MAR: 3,
+  APR: 4,
+  MAY: 5,
+  JUN: 6,
+  JUL: 7,
+  AUG: 8,
+  SEP: 9,
+  OCT: 10,
+  NOV: 11,
+  DEC: 12,
 }
 const DAYS: Record<string, number> = {
-  SUN: 0, MON: 1, TUE: 2, WED: 3, THU: 4, FRI: 5, SAT: 6,
+  SUN: 0,
+  MON: 1,
+  TUE: 2,
+  WED: 3,
+  THU: 4,
+  FRI: 5,
+  SAT: 6,
 }
 
 interface CronField {
@@ -57,7 +73,8 @@ function parseField(
       const resolve = (token: string): number => {
         const named = names?.[token.toUpperCase()]
         const n = named ?? Number(token)
-        if (!Number.isInteger(n)) throw new Error(`Invalid cron value "${token}"`)
+        if (!Number.isInteger(n))
+          throw new Error(`Invalid cron value "${token}"`)
         return n
       }
       lo = resolve(bounds[0] as string)
@@ -80,7 +97,11 @@ export function parseCron(expr: string): CronExpr {
     )
   }
   const [minute, hour, dom, month, dow] = fields as [
-    string, string, string, string, string,
+    string,
+    string,
+    string,
+    string,
+    string,
   ]
   return {
     minute: parseField(minute, 0, 59),

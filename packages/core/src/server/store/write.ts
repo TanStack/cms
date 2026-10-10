@@ -83,7 +83,13 @@ export async function commitDocument(
     await runBeforeValidate(collection, merged, id, operation, actor),
   )
   await checkFieldRules(storage, collection, id, parsed)
-  let next: Doc = await runPostValidate(collection, parsed, id, operation, actor)
+  let next: Doc = await runPostValidate(
+    collection,
+    parsed,
+    id,
+    operation,
+    actor,
+  )
   next = { ...next, ...validate(collection, next) }
   await checkFieldRules(storage, collection, id, next)
 

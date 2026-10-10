@@ -63,7 +63,9 @@ describe('async events: outbox, dispatcher, hooks', () => {
       blockTypes: [],
       // Manual dispatch keeps delivery deterministic in tests.
       events: { dispatch: 'manual', ...options.events },
-      ...(options.eventHandlers ? { eventHandlers: options.eventHandlers } : {}),
+      ...(options.eventHandlers
+        ? { eventHandlers: options.eventHandlers }
+        : {}),
     })
   }
 
@@ -93,9 +95,9 @@ describe('async events: outbox, dispatcher, hooks', () => {
         },
       },
     })
-    await expect(
-      commitDocument('post', 'p1', { title: 'Hi' }),
-    ).rejects.toThrow('nope')
+    await expect(commitDocument('post', 'p1', { title: 'Hi' })).rejects.toThrow(
+      'nope',
+    )
     expect(await readDocument('post', 'p1')).toBeNull()
     const result = await runEventDispatch()
     // Nothing was ever enqueued.
@@ -158,7 +160,8 @@ describe('async events: outbox, dispatcher, hooks', () => {
   // --- Acceptance #5: write-back does not refire; causationId chain visible
   it('prevents loops via a depth cap while exposing the causation chain', async () => {
     const created: Array<string> = []
-    const chain: Array<{ id: string; depth?: number; causationId?: string }> = []
+    const chain: Array<{ id: string; depth?: number; causationId?: string }> =
+      []
     let n = 0
     setup({
       dataDir: makeTempDir(),
@@ -221,7 +224,12 @@ describe('async events: outbox, dispatcher, hooks', () => {
     const disabledEvents: Array<any> = []
     setup({
       dataDir: makeTempDir(),
-      events: { maxAttempts: 3, disableAfter: 3, baseRetryMs: 1, maxRetryMs: 5 },
+      events: {
+        maxAttempts: 3,
+        disableAfter: 3,
+        baseRetryMs: 1,
+        maxRetryMs: 5,
+      },
       eventHandlers: [
         defineEventHandler({
           id: 'always-throws',
@@ -329,10 +337,7 @@ describe('async events: outbox, dispatcher, hooks', () => {
     // Simulate a dispatcher that claimed the batch and then crashed before
     // delivering anything.
     const storage = await getStorage()
-    const claimed = await storage.claimEvents!(
-      new Date().toISOString(),
-      10,
-    )
+    const claimed = await storage.claimEvents!(new Date().toISOString(), 10)
     expect(claimed.length).toBeGreaterThanOrEqual(2)
     expect(delivered).toEqual([])
 
@@ -375,9 +380,9 @@ describe('async events: outbox, dispatcher, hooks', () => {
     await runEventDispatch()
     expect(await readDocument('log', 'l1')).not.toBeNull()
     expect(await readDocument('post', 'nope')).toBeNull()
-    expect(failures.some((f) => String(f.error).includes('may not write'))).toBe(
-      true,
-    )
+    expect(
+      failures.some((f) => String(f.error).includes('may not write')),
+    ).toBe(true)
   })
 
   // --- deletes produce document.deleted with the last snapshot ------------
