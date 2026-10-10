@@ -36,6 +36,8 @@ export type {
   AuthUserRecord,
   UserRoleMappingRecord,
   AuditRecord,
+  CommentOps,
+  CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
   DocumentRecord,

@@ -72,6 +72,8 @@ export async function commitDocument(
           locale: existing.locale,
           translationOf: existing.translationOf,
           translations: existing.translations,
+          _assignee: existing._assignee,
+          _owner: existing._owner,
         }
       : {}),
     ...doc,
@@ -397,6 +399,7 @@ export async function commitDeletion(
   // exists. Backends with cascading history can then delete it atomically.
   await tx.deleteDocument(collectionName, id)
   await tx.deletePendingFor(collectionName, id)
+  await tx.deleteCommentsFor?.(collectionName, id)
   await recordAudit(tx, {
     id: options.auditId,
     collection: collectionName,

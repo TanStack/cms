@@ -27,8 +27,13 @@ export type CmsEventType =
   | CmsDocumentEventType
   | 'revision.created'
   | 'revision.restored'
+  /** A write was staged for human review ("entered review"). */
+  | 'review.submitted'
   | 'review.approved'
   | 'review.rejected'
+  /** A document was assigned to (or unassigned from) a user. */
+  | 'document.assigned'
+  | 'comment.created'
   | 'media.uploaded'
   | 'media.deleted'
   | 'import.document'

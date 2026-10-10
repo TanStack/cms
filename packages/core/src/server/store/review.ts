@@ -6,7 +6,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { emitCmsEvent } from '../events'
-import { enqueueDocumentChange } from '../outbox'
+import { queueNotification } from '../notifications'
+import { enqueueDocumentChange, enqueueEvent } from '../outbox'
 import { CmsError } from '../../errors'
 import { emptyDoc } from '../../schema'
 import {
@@ -102,7 +103,10 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
     typeof beforeRow?.doc._revision === 'number'
       ? beforeRow.doc._revision
       : undefined
-  return storage.transaction(async (tx) => {
+  const source = args.source ?? 'agent'
+  // A draft is the author's own private save; it has not "entered review".
+  const entersReview = source !== 'draft'
+  const pending = await storage.transaction(async (tx) => {
     const current = await tx.getDocument(args.collection, args.docId)
     assertExpectedRevision(
       current?.doc ?? null,
@@ -122,7 +126,7 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
         'The pending document changed. Reload it before saving.',
         'CONFLICT',
       )
-    const pending: Pending = {
+    const record: Pending = {
       id: latest?.id ?? randomUUID(),
       version: (latest?.version ?? 0) + 1,
       collection: args.collection,
@@ -133,12 +137,49 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
       actor: args.actor,
       instruction: args.instruction,
       createdAt: new Date().toISOString(),
-      source: args.source ?? 'agent',
+      source,
       baseRevision: latest?.baseRevision ?? baseRevision,
     }
-    await tx.putPending(pending)
-    return pending
+    await tx.putPending(record)
+    // Record the "entered review" event in the same transaction as the stage,
+    // so a durable handler and the notifier see every submission exactly once.
+    if (entersReview && !latest) {
+      await enqueueEvent(tx, {
+        type: 'review.submitted',
+        collection: record.collection,
+        documentId: record.docId,
+        actor: record.actor,
+        occurredAt: record.createdAt,
+        payload: {
+          pendingId: record.id,
+          type: record.type,
+          source: record.source,
+          ...(record.instruction ? { instruction: record.instruction } : {}),
+        },
+      })
+    }
+    return record
   })
+  // Fire the notification off the write path (coalesced re-stages of an
+  // existing proposal do not re-notify — only the first submission does).
+  if (entersReview && pending.version === 1) {
+    const assignee =
+      typeof pending.after._assignee === 'string'
+        ? pending.after._assignee
+        : typeof before?._assignee === 'string'
+          ? before._assignee
+          : undefined
+    queueNotification({
+      type: 'review.submitted',
+      collection: pending.collection,
+      documentId: pending.docId,
+      actor: pending.actor,
+      ...(assignee ? { recipient: assignee } : {}),
+      title: `${pending.collection}/${pending.docId} entered review (${pending.type})`,
+      at: pending.createdAt,
+    })
+  }
+  return pending
 }
 
 export async function listPending(options?: {
@@ -238,6 +279,14 @@ export async function approve(
         },
         now,
       )
+      await enqueueEvent(tx, {
+        type: 'review.approved',
+        collection: pending.collection,
+        documentId: pending.docId,
+        actor: auditActor,
+        occurredAt: now,
+        payload: { pendingId: pending.id, type: pending.type },
+      })
     })
     await collection?.hooks?.afterDelete?.({
       id: pending.docId,
@@ -347,6 +396,14 @@ export async function approve(
       after: final,
       occurredAt: now,
     })
+    await enqueueEvent(tx, {
+      type: 'review.approved',
+      collection: pending.collection,
+      documentId: pending.docId,
+      actor: auditActor,
+      occurredAt: now,
+      payload: { pendingId: pending.id, type: pending.type },
+    })
     return final
   })
   await collection?.hooks?.afterChange?.({
@@ -436,16 +493,25 @@ export async function reject(
       )
     }
     await tx.deletePending(pendingId)
+    const rejectActor = options?.rejecter
+      ? `${pending.actor} (rejected by ${options.rejecter})`
+      : pending.actor
     await recordAudit(tx, {
       id: pending.id,
       collection: pending.collection,
       docId: pending.docId,
       type: pending.type,
-      actor: options?.rejecter
-        ? `${pending.actor} (rejected by ${options.rejecter})`
-        : pending.actor,
+      actor: rejectActor,
       decision: 'rejected',
       at: now,
+    })
+    await enqueueEvent(tx, {
+      type: 'review.rejected',
+      collection: pending.collection,
+      documentId: pending.docId,
+      actor: rejectActor,
+      occurredAt: now,
+      payload: { pendingId: pending.id, type: pending.type },
     })
   })
   return pending

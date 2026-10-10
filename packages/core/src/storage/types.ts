@@ -226,6 +226,61 @@ export interface DeadLetterRecord {
   failedAt: string
 }
 
+/**
+ * An editorial comment / annotation attached to a document (and optionally to
+ * a specific field path). Threaded via `parentId`; `resolved` tracks the
+ * review state. Collaboration metadata, persisted alongside audit/revisions —
+ * not a content document.
+ */
+export interface CommentRecord {
+  id: string
+  collection: string
+  docId: string
+  /** Dotted field path the comment annotates (e.g. `seo.title`), or null for the whole document. */
+  fieldPath: string | null
+  /** The comment this one replies to (a root comment has `null`). */
+  parentId: string | null
+  /** User id / name of the author. */
+  author: string
+  body: string
+  createdAt: string
+  resolved: boolean
+  resolvedBy: string | null
+  resolvedAt: string | null
+}
+
+/**
+ * The editorial-comment surface, optional so read-only and bespoke adapters
+ * need not implement it (the engine reports `comments are not supported by this
+ * storage backend` when it is absent). SQLite-family adapters get it for free
+ * from `createSqlStorage`.
+ */
+export interface CommentOps {
+  insertComment?: (record: CommentRecord) => Promise<void>
+  getComment?: (id: string) => Promise<CommentRecord | null>
+  /** Comments on one document, oldest first (thread order). */
+  listComments?: (
+    collection: string,
+    docId: string,
+  ) => Promise<Array<CommentRecord>>
+  /** Mark a comment resolved/unresolved. */
+  setCommentResolved?: (
+    id: string,
+    resolved: boolean,
+    resolvedBy: string | null,
+    resolvedAt: string | null,
+  ) => Promise<void>
+  /** Delete a comment and any direct replies to it. */
+  deleteComment?: (id: string) => Promise<void>
+  /** Delete every comment on a document (called when the document is deleted). */
+  deleteCommentsFor?: (collection: string, docId: string) => Promise<void>
+  /** Open comment counts grouped by document, for list badges. */
+  countOpenComments?: (
+    collection: string,
+    docIds: ReadonlyArray<string>,
+  ) => Promise<Record<string, number>>
+}
+
 /** A persisted cron schedule for a `cron` event handler. */
 export interface ScheduleRecord {
   id: string
@@ -332,7 +387,7 @@ export interface Page {
 }
 
 /** Every read/write available both on the adapter and inside a transaction. */
-export interface StorageOps extends OutboxOps {
+export interface StorageOps extends OutboxOps, CommentOps {
   // documents
   getDocument: (
     collection: string,

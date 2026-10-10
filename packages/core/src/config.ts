@@ -95,6 +95,55 @@ export interface CmsAiConfig {
   imageAdapter?: () => unknown
 }
 
+/**
+ * A single editorial notification, handed to `notifications.notify`. A thin,
+ * provider-agnostic envelope over the events that trigger it — enough for an
+ * app to send an email/Slack message, with no CMS internals leaking in.
+ */
+export interface CmsNotification {
+  /**
+   * Why the notification fired:
+   * - `review.submitted` — a write entered the review queue.
+   * - `document.assigned` — a document was assigned to a user.
+   */
+  type: 'review.submitted' | 'document.assigned'
+  collection: string
+  documentId: string
+  /** Who caused it (the proposer / the person who assigned). */
+  actor: string
+  /** The user the notification is addressed to (the assignee), when there is one. */
+  recipient?: string
+  /** A short human-readable summary, safe to use as an email subject. */
+  title: string
+  /** ISO timestamp. */
+  at: string
+}
+
+/**
+ * Editorial notifications seam. Plug in email/Slack by supplying `notify`; it
+ * is invoked off the write path (from an async event handler) when work enters
+ * review or is assigned to someone, so it never blocks or fails a write. Ship
+ * nothing and the engine logs each notification to the configured logger.
+ *
+ * ```ts
+ * defineCms({
+ *   notifications: {
+ *     notify: async (n) => {
+ *       if (n.type === 'document.assigned' && n.recipient)
+ *         await sendEmail(n.recipient, n.title)
+ *     },
+ *   },
+ * })
+ * ```
+ */
+export interface CmsNotificationsConfig {
+  notify?: (notification: CmsNotification) => void | Promise<void>
+  /** Fire on review submission. Default true. */
+  onReviewSubmitted?: boolean
+  /** Fire on assignment. Default true. */
+  onAssigned?: boolean
+}
+
 /** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */
 export interface CmsMcpConfig {
   /**
@@ -175,6 +224,11 @@ export interface CmsConfig {
   eventHandlers?: ReadonlyArray<EventHandlerDefinition>
   /** Async event delivery settings (dispatch mode, retries, batch size). */
   events?: CmsEventsConfig
+  /**
+   * Editorial notifications seam (email / Slack / …). Wired to the review and
+   * assignment events; `notify` runs off the write path. Default: log only.
+   */
+  notifications?: CmsNotificationsConfig
   /** Admin UI mount point and translations. */
   admin?: CmsAdminConfig
   /**

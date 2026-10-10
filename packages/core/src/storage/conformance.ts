@@ -558,6 +558,90 @@ export function runStorageConformance(
         ])
       }))
 
+    it('stores threaded editorial comments with open counts', () =>
+      withStorage(async (s) => {
+        // Comment ops are an optional capability; skip adapters without them.
+        const insertComment = s.insertComment
+        const listComments = s.listComments
+        const getComment = s.getComment
+        const setCommentResolved = s.setCommentResolved
+        const deleteComment = s.deleteComment
+        const deleteCommentsFor = s.deleteCommentsFor
+        const countOpenComments = s.countOpenComments
+        if (
+          !insertComment ||
+          !listComments ||
+          !getComment ||
+          !setCommentResolved ||
+          !deleteComment ||
+          !deleteCommentsFor ||
+          !countOpenComments
+        ) {
+          return
+        }
+        await insertComment({
+          id: 'c1',
+          collection: 'post',
+          docId: 'a',
+          fieldPath: null,
+          parentId: null,
+          author: 'ada',
+          body: 'Needs a stronger intro.',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        })
+        await insertComment({
+          id: 'c2',
+          collection: 'post',
+          docId: 'a',
+          fieldPath: 'title',
+          parentId: 'c1',
+          author: 'linus',
+          body: 'Agreed.',
+          createdAt: '2026-01-02T00:00:00.000Z',
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        })
+        await insertComment({
+          id: 'c3',
+          collection: 'post',
+          docId: 'b',
+          fieldPath: null,
+          parentId: null,
+          author: 'ada',
+          body: 'Other doc.',
+          createdAt: '2026-01-03T00:00:00.000Z',
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        })
+
+        const list = await listComments('post', 'a')
+        expect(list.map((c) => c.id)).toEqual(['c1', 'c2'])
+        expect(list[1]?.parentId).toBe('c1')
+
+        expect(await countOpenComments('post', ['a', 'b'])).toEqual({
+          a: 2,
+          b: 1,
+        })
+
+        await setCommentResolved('c1', true, 'editor', now)
+        const resolved = await getComment('c1')
+        expect(resolved?.resolved).toBe(true)
+        expect(resolved?.resolvedBy).toBe('editor')
+        expect(await countOpenComments('post', ['a'])).toEqual({ a: 1 })
+
+        // Deleting a root comment removes its direct replies too.
+        await deleteComment('c1')
+        expect((await listComments('post', 'a')).map((c) => c.id)).toEqual([])
+
+        await deleteCommentsFor('post', 'b')
+        expect(await listComments('post', 'b')).toEqual([])
+      }))
+
     it('combines declared-field text terms, relevance, pagination and aggregation', () =>
       withStorage(async (s) => {
         for (const [id, title, notes] of [

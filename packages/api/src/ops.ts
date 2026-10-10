@@ -75,6 +75,9 @@ import {
   setDbUserDisabled,
   getPending,
   stageWrite,
+  listComments,
+  resolveComment,
+  deleteComment,
   CmsError,
   rateLimit,
   reject,
@@ -150,6 +153,8 @@ const listDocumentSummariesInput = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
   columns: z.array(z.string()).max(20).optional(),
+  /** `"me"` resolves to the current user; any other value filters by that user id. */
+  assignedTo: z.string().optional(),
 })
 const bulkDocumentsInput = z.object({
   collection: z.string(),
@@ -196,6 +201,12 @@ const rejectChangeInput = z.object({
 })
 const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
 const purgeDocInput = docRef.extend({ force: z.boolean().optional() })
+const listCommentsInput = docRef
+const resolveCommentInput = z.object({
+  id: z.string(),
+  resolved: z.boolean().optional(),
+})
+const deleteCommentInput = z.object({ id: z.string() })
 const agentChatInput = z.object({
   messages: z
     .array(
@@ -416,8 +427,14 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
+      // `"me"` is resolved on the server so the client never guesses the id.
+      const assignedTo =
+        input.assignedTo === 'me'
+          ? (ctx.session.user?.id ?? ctx.session.user?.name)
+          : input.assignedTo
       return queryDocumentSummaries({
         ...input,
+        ...(assignedTo ? { assignedTo } : {}),
         session: ctx.session,
       })
     },
@@ -1458,6 +1475,45 @@ const _ops = {
     run: async (input: z.infer<typeof setUserDisabledInput>) => ({
       ok: await setDbUserDisabled(input.id, input.disabled),
     }),
+  },
+
+  listComments: {
+    method: 'GET',
+    access: 'content.read',
+    description: 'List the editorial comments on a document (admin).',
+    input: listCommentsInput,
+    run: async (input: z.infer<typeof listCommentsInput>, ctx: CmsOpContext) => {
+      assertCollectionAccess(ctx.session, input.collection, 'read')
+      return listComments(input.collection, input.id, ctx.session)
+    },
+  },
+
+  resolveComment: {
+    method: 'POST',
+    access: 'content.read',
+    description:
+      'Resolve or reopen an editorial comment. The author or a reviewer only.',
+    input: resolveCommentInput,
+    run: async (
+      input: z.infer<typeof resolveCommentInput>,
+      ctx: CmsOpContext,
+    ) =>
+      resolveComment(input.id, {
+        session: ctx.session,
+        ...(input.resolved !== undefined ? { resolved: input.resolved } : {}),
+      }),
+  },
+
+  deleteComment: {
+    method: 'POST',
+    access: 'content.read',
+    description: 'Delete an editorial comment. The author or a reviewer only.',
+    input: deleteCommentInput,
+    output: okOutput,
+    run: async (
+      input: z.infer<typeof deleteCommentInput>,
+      ctx: CmsOpContext,
+    ) => ({ ok: await deleteComment(input.id, { session: ctx.session }) }),
   },
 
   ...mediaOps,

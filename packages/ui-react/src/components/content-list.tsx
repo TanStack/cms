@@ -90,6 +90,8 @@ export interface ContentSearch {
   status?: StatusFilter
   /** Only documents in this locale (`defineCms({ i18n })` codes). */
   locale?: string
+  /** Only documents assigned to the current user. */
+  assignedToMe?: boolean
   page?: number
   sort?: string
   dir?: 'asc' | 'desc'
@@ -315,6 +317,22 @@ function StatusBadge({ item }: { item: DocSummary }) {
             : adminT('content.status.draft')}
         </span>
       )}
+      {item.assignee && (
+        <span
+          className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700"
+          title={adminT('assignee.label')}
+        >
+          @{item.assignee}
+        </span>
+      )}
+      {item.openComments ? (
+        <span
+          className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600"
+          title={adminT('comments.title')}
+        >
+          {adminT('comments.titleCount', { count: item.openComments })}
+        </span>
+      ) : null}
     </span>
   )
 }

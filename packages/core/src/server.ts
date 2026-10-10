@@ -53,6 +53,10 @@ export {
   verifyWebhookSignature,
 } from './server/webhooks'
 export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
+export {
+  queueNotification,
+  flushNotifications,
+} from './server/notifications'
 export { onCmsEvent } from './server/events'
 export type { CmsEvent, CmsEventListener, CmsEventName } from './server/events'
 // Async event dispatcher (durable, retried, at-least-once delivery).
@@ -80,6 +84,8 @@ export type {
   DeadLetterRecord,
   ScheduleRecord,
   OutboxOps,
+  CommentRecord,
+  CommentOps,
 } from './storage/types'
 export {
   CMS_EXPORT_FORMAT,
