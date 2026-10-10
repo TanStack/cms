@@ -171,6 +171,33 @@ test('an admin adds a translation in a configured locale', async ({
   ).toHaveCount(0)
 })
 
+test('the relation picker searches and links related posts', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'admin')
+  await open(page, '/edit/post/e2e-field-access')
+  const picker = page.getByRole('combobox', { name: /^Related posts/ })
+  await picker.fill('launch')
+  await page.getByRole('option', { name: /\(e2e-launch-post\)/ }).click()
+  await expect(
+    page.getByRole('button', { name: /^Remove E2E launch, revised/ }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: /^(Save|Publish changes)$/ }).click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: /^Remove E2E launch, revised/ }),
+  ).toBeVisible()
+  const saved = await page.request.get(
+    '/api/cms/v1/ops/getDocument?collection=post&id=e2e-field-access',
+  )
+  expect((await saved.json()).result.doc.relatedPosts).toContain(
+    'e2e-launch-post',
+  )
+})
+
 test('an editor uploads an image to the media library', async ({
   page,
   context,

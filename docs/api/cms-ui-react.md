@@ -274,15 +274,16 @@ From `@tanstack/cms-core`: `normalizeSession`, `DEFAULT_UNCONFIGURED_SESSION`, `
 
 ## Admin i18n
 
-The admin UI's strings are message ids with English defaults. Translate them with `defineCms({ admin: { locale, messages } })`; missing ids fall back to English.
+Every user-visible admin string (shell, content list, editor, review queue, content agent, settings, media library, and Markdown editor) is a message id with an English default. Translate them with `defineCms({ admin: { locale, messages } })`; missing ids fall back to English.
 
 ```ts
 function adminT(id: AdminMessageId, vars?: Record<string, string | number>): string
+function adminRich(id: AdminMessageId, nodes: Record<string, ReactNode>): ReactNode
 const defaultAdminMessages: Record<AdminMessageId, string>
 type AdminMessageId = keyof typeof defaultAdminMessages
 ```
 
-`adminT` returns the configured message (or the default) with `{name}` placeholders filled from `vars`. Use it in custom admin pages so they follow the same translations.
+`adminT` returns the configured message (or the default) with `{name}` placeholders filled from `vars`. `adminRich` does the same with React nodes, for sentences that contain a link or `<code>`, so a translation can move the placeholder anywhere in the sentence. Use them in custom admin pages so they follow the same translations.
 
 ```ts validate=type
 import { adminT, defaultAdminMessages } from '@tanstack/cms-ui-react'

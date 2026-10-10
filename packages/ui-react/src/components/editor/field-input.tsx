@@ -17,6 +17,7 @@ import {
 } from '@tanstack/cms-core'
 import { MarkdownEditor } from '../markdown-editor'
 import { adminT } from '../../lib/i18n'
+import { RelationPicker } from './relation-picker'
 import type { ComponentType } from 'react'
 import type {
   Block,
@@ -118,7 +119,9 @@ function JsonFieldInput({
         }`}
       />
       {jsonError && (
-        <p className="text-xs text-red-600">Invalid JSON: {jsonError}</p>
+        <p className="text-xs text-red-600">
+          {adminT('field.invalidJson', { error: jsonError })}
+        </p>
       )}
     </div>
   )
@@ -322,7 +325,7 @@ function FieldControl({
           onChange={(e) => onChange(e.target.value)}
           className={`w-full rounded-md border bg-white p-2 ${ring}`}
         >
-          <option value="">— Select —</option>
+          <option value="">{adminT('field.select')}</option>
           {opts.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
@@ -371,7 +374,7 @@ function FieldControl({
             <input
               type="text"
               value={selected.join(', ')}
-              placeholder="Comma-separated tags…"
+              placeholder={adminT('field.tagsPlaceholder')}
               onChange={(e) =>
                 onChange(
                   e.target.value
@@ -390,72 +393,25 @@ function FieldControl({
 
   if (fieldType === 'relation') {
     const targetColName = field.collection ?? ''
-    const targetCol = collections()[targetColName]
-    const targetDocs = store?.[targetColName] ?? {}
-    const entries = Object.entries(targetDocs).map(([docId, d]) => ({
-      id: docId,
-      label: String(targetCol ? (d[targetCol.titleField] ?? docId) : docId),
-    }))
-
-    if (field.many) {
-      const selected = Array.isArray(value) ? value.map(String) : []
-      const toggle = (docId: string) => {
-        if (selected.includes(docId)) {
-          onChange(selected.filter((x) => x !== docId))
-        } else {
-          onChange([...selected, docId])
-        }
-      }
-      return (
-        <div role="group" aria-labelledby={labelId} className="block">
-          <FieldHeader field={field} id={labelId} />
-          <div
-            className={`flex flex-wrap gap-2 rounded-md border bg-white p-2.5 ${ring}`}
-          >
-            {entries.map((entry) => {
-              const active = selected.includes(entry.id)
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  onClick={() => toggle(entry.id)}
-                  aria-pressed={active}
-                  className={
-                    active
-                      ? 'rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white'
-                      : 'rounded-md bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200'
-                  }
-                >
-                  {entry.label}
-                </button>
-              )
-            })}
-            {entries.length === 0 && (
-              <span className="text-xs text-neutral-400">
-                No {targetCol?.label ?? targetColName} documents available
-              </span>
-            )}
-          </div>
-        </div>
-      )
-    }
-
+    const titleField = collections()[targetColName]?.titleField ?? 'title'
+    const titles = Object.fromEntries(
+      Object.entries(store?.[targetColName] ?? {}).map(([docId, d]) => [
+        docId,
+        String(d[titleField] ?? docId),
+      ]),
+    )
     return (
-      <label className="block">
-        <FieldHeader field={field} />
-        <select
-          value={String(value ?? '')}
-          onChange={(e) => onChange(e.target.value)}
-          className={`w-full rounded-md border bg-white p-2 ${ring}`}
-        >
-          <option value="">— None —</option>
-          {entries.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.label} ({entry.id})
-            </option>
-          ))}
-        </select>
-      </label>
+      <div role="group" aria-labelledby={labelId} className="block">
+        <FieldHeader field={field} id={labelId} />
+        <RelationPicker
+          field={field}
+          value={value}
+          titles={titles}
+          onChange={onChange}
+          labelId={labelId}
+          ring={ring}
+        />
+      </div>
     )
   }
 
@@ -469,7 +425,7 @@ function FieldControl({
             type="color"
             value={/^#[0-9a-f]{6}$/i.test(strVal) ? strVal : '#000000'}
             onChange={(e) => onChange(e.target.value)}
-            aria-label={`${field.label} picker`}
+            aria-label={adminT('field.colorPicker', { label: field.label })}
             className="h-9 w-12 cursor-pointer rounded border border-neutral-300"
           />
           <input
@@ -499,9 +455,9 @@ function FieldControl({
           value={String(value ?? '')}
           placeholder={
             fieldType === 'slug'
-              ? 'Generated from the title when empty'
+              ? adminT('field.slugPlaceholder')
               : fieldType === 'url'
-                ? 'https://… or /path'
+                ? adminT('field.urlPlaceholder')
                 : undefined
           }
           onChange={(e) => onChange(e.target.value)}
@@ -603,7 +559,7 @@ function ArrayFieldInput({
                   type="button"
                   onClick={() => move(i, -1)}
                   disabled={i === 0}
-                  aria-label={`Move item ${i + 1} up`}
+                  aria-label={adminT('field.moveItemUp', { n: i + 1 })}
                   className="rounded px-1.5 hover:bg-neutral-100 disabled:opacity-30"
                 >
                   ↑
@@ -612,7 +568,7 @@ function ArrayFieldInput({
                   type="button"
                   onClick={() => move(i, 1)}
                   disabled={i === value.length - 1}
-                  aria-label={`Move item ${i + 1} down`}
+                  aria-label={adminT('field.moveItemDown', { n: i + 1 })}
                   className="rounded px-1.5 hover:bg-neutral-100 disabled:opacity-30"
                 >
                   ↓
@@ -620,7 +576,7 @@ function ArrayFieldInput({
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((_, idx) => idx !== i))}
-                  aria-label={`Remove item ${i + 1}`}
+                  aria-label={adminT('field.removeItem', { n: i + 1 })}
                   className="rounded px-1.5 text-red-600 hover:bg-red-50"
                 >
                   ✕
@@ -648,7 +604,7 @@ function ArrayFieldInput({
             onClick={() => onChange([...value, emptyArrayItem(field)])}
             className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
           >
-            + Add {field.label.toLowerCase()}
+            {adminT('field.addItem', { label: field.label.toLowerCase() })}
           </button>
         </li>
       </ol>
@@ -684,7 +640,7 @@ function BlockEditor({
     <div className="space-y-3">
       {value.length === 0 && (
         <p className="rounded-md border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-400">
-          No blocks yet. Add one below.
+          {adminT('field.noBlocks')}
         </p>
       )}
       {value.map((block, i) => (
@@ -706,7 +662,7 @@ function BlockEditor({
           aria-expanded={adding}
           className="rounded-md border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
         >
-          + Add block
+          {adminT('field.addBlock')}
         </button>
         {adding && (
           <div className="mt-1 flex flex-wrap gap-1">
@@ -756,7 +712,9 @@ function BlockCard({
             type="button"
             onClick={() => onMove(-1)}
             disabled={index === 0}
-            aria-label={`Move ${bt?.label ?? block._type} block up`}
+            aria-label={adminT('field.moveBlockUp', {
+              label: bt?.label ?? block._type,
+            })}
             className="px-1 disabled:opacity-30"
           >
             ↑
@@ -765,7 +723,9 @@ function BlockCard({
             type="button"
             onClick={() => onMove(1)}
             disabled={index === count - 1}
-            aria-label={`Move ${bt?.label ?? block._type} block down`}
+            aria-label={adminT('field.moveBlockDown', {
+              label: bt?.label ?? block._type,
+            })}
             className="px-1 disabled:opacity-30"
           >
             ↓
@@ -773,7 +733,9 @@ function BlockCard({
           <button
             type="button"
             onClick={onRemove}
-            aria-label={`Remove ${bt?.label ?? block._type} block`}
+            aria-label={adminT('field.removeBlock', {
+              label: bt?.label ?? block._type,
+            })}
             className="px-1 hover:text-red-600"
           >
             ✕

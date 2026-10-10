@@ -129,6 +129,7 @@ const listDocumentSummariesInput = z.object({
   search: z.string().optional(),
   status: z.enum(['all', 'published', 'draft', 'scheduled']).optional(),
   locale: z.string().optional(),
+  ids: z.array(z.string().min(1)).max(500).optional(),
   sort: z
     .object({ field: z.string(), dir: z.enum(['asc', 'desc']).optional() })
     .optional(),

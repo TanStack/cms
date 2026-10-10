@@ -1,5 +1,6 @@
 /** Side-by-side field diff for an agent's proposed edit. */
 import type { Collection, Doc } from '@tanstack/cms-core'
+import { adminT } from '../../lib/i18n'
 
 export function Diff({
   collection,
@@ -25,24 +26,22 @@ export function Diff({
           ? '∅'
           : v.join(', ')
         : typeof v === 'object'
-          ? '(updated)'
+          ? adminT('diff.updated')
           : String(v)
   return (
     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
       <h3 className="mb-2 text-sm font-semibold text-indigo-900">
-        Proposed changes
+        {adminT('diff.title')}
       </h3>
       {changes.length === 0 ? (
-        <p className="text-xs text-indigo-700">
-          The agent did not change anything.
-        </p>
+        <p className="text-xs text-indigo-700">{adminT('diff.noChanges')}</p>
       ) : (
         <ul className="space-y-2 text-xs">
           {changes.map((f) => (
             <li key={f.name}>
               <div className="font-medium text-indigo-900">{f.label}</div>
               {f.type === 'blocks' || f.type === 'image' ? (
-                <div className="text-green-700">(updated)</div>
+                <div className="text-green-700">{adminT('diff.updated')}</div>
               ) : (
                 <>
                   <div className="text-red-700 line-through">
@@ -63,13 +62,13 @@ export function Diff({
           disabled={changes.length === 0}
           className="flex-1 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
         >
-          Approve
+          {adminT('diff.approve')}
         </button>
         <button
           onClick={onReject}
           className="flex-1 rounded-md bg-white px-3 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300"
         >
-          Reject
+          {adminT('diff.reject')}
         </button>
       </div>
     </div>

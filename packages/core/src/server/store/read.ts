@@ -110,6 +110,8 @@ export interface DocumentSummaryQuery {
   locale?: string
   search?: string
   status?: DocStatus | 'all'
+  /** Only these document ids (e.g. resolving titles for selected relations). */
+  ids?: ReadonlyArray<string>
   sort?: { field: string; dir?: 'asc' | 'desc' }
   limit?: number
   offset?: number
@@ -127,6 +129,7 @@ export async function queryDocumentSummaries(
   const collection = requireCollection(q.collection)
   const storage = await getStorage()
   const where: Array<WhereClause> = []
+  if (q.ids) where.push({ field: 'id', op: 'in', value: q.ids })
   if (q.status === 'published') where.push({ field: 'published', value: true })
   if (q.status === 'draft' || q.status === 'scheduled') {
     where.push(
@@ -156,8 +159,12 @@ export async function queryDocumentSummaries(
       q.search,
       columns,
     )
-    items = [...pendingCreates, ...items]
-    total += pendingCreates.length
+    const wanted = q.ids && new Set(q.ids)
+    const matching = wanted
+      ? pendingCreates.filter((s) => wanted.has(s.id))
+      : pendingCreates
+    items = [...matching, ...items]
+    total += matching.length
   }
   return { items, total }
 }

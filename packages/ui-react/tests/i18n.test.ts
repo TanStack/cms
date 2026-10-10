@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { adminBasePath, adminPath, defineCms } from '@tanstack/cms-core'
-import { adminLocale, adminT, defaultAdminMessages } from '../src/lib/i18n'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import {
+  adminLocale,
+  adminRich,
+  adminT,
+  defaultAdminMessages,
+} from '../src/lib/i18n'
 
 describe('admin messages', () => {
   it('falls back to English and interpolates', () => {
@@ -26,6 +33,22 @@ describe('admin messages', () => {
     expect(adminT('content.selected', { count: 2 })).toBe('2 ausgewählt')
     expect(adminT('nav.review')).toBe('Review queue')
     expect(adminLocale()).toBe('de')
+  })
+
+  it('fills rich placeholders with nodes in the translated order', () => {
+    defineCms({
+      collections: {},
+      blockTypes: [],
+      admin: {
+        messages: { 'agent.intro': '{reviewQueue} prüft alles. {unknown}' },
+      },
+    })
+    const parts = adminRich('agent.intro', {
+      reviewQueue: createElement('a', { href: '/review' }, 'Prüfliste'),
+    })
+    expect(renderToStaticMarkup(createElement('p', null, parts))).toBe(
+      '<p><a href="/review">Prüfliste</a> prüft alles. {unknown}</p>',
+    )
   })
 })
 

@@ -29,6 +29,7 @@
     "sharp": "^0.34.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.64.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/cms-cli": "workspace:*",

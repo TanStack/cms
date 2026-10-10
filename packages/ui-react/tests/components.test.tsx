@@ -1,10 +1,18 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineCms } from '@tanstack/cms-core'
 import { AdminShell } from '../src/components/admin-shell'
 import { CollectionSection, columnFields } from '../src/components/content-list'
 import { FieldInput } from '../src/components/editor/field-input'
+import { RelationSearchContext } from '../src/components/editor/relation-picker'
 import { LocaleControls } from '../src/components/editor/locale-controls'
 import { BlocksView } from '../src/components/blocks-view'
 import { renderWithCms, sessionFor } from './render'
@@ -282,9 +290,23 @@ describe('FieldInput variants', () => {
     })
     expect(onChange).toHaveBeenCalledWith({ title: 'y' })
   })
+})
 
-  it('relation', async () => {
-    const onChange = vi.fn()
+describe('relation picker', () => {
+  const authors = Array.from({ length: 250 }, (_, i) => ({
+    id: `author-${i}`,
+    title: `Author ${i}`,
+  }))
+  const search = vi.fn(
+    async (_collection: string, query: string, limit: number) => {
+      const hits = authors.filter((a) => !query || a.title.includes(query))
+      return { items: hits.slice(0, limit), total: hits.length }
+    },
+  )
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    search.mockClear()
     defineCms({
       collections: {
         post,
@@ -297,22 +319,84 @@ describe('FieldInput variants', () => {
       },
       blockTypes: [],
     })
-    await renderWithCms(() => (
-      <FieldInput
-        field={{
-          name: 'author',
-          label: 'Author',
-          type: 'relation',
-          collection: 'author',
-        }}
-        value=""
-        store={{ author: { ada: { name: 'Ada' } } }}
-        changed={false}
-        onChange={onChange}
-      />
-    ))
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ada' } })
-    expect(onChange).toHaveBeenCalledWith('ada')
+  })
+  afterEach(() => vi.useRealTimers())
+
+  async function picker(many: boolean, value: unknown) {
+    const onChange = vi.fn()
+    await act(async () => {
+      render(
+        <RelationSearchContext.Provider value={search}>
+          <FieldInput
+            field={{
+              name: 'author',
+              label: 'Author',
+              type: 'relation',
+              collection: 'author',
+              many,
+            }}
+            value={value as never}
+            store={{ author: { 'author-3': { name: 'Author 3' } } }}
+            changed={false}
+            onChange={onChange}
+          />
+        </RelationSearchContext.Provider>,
+      )
+    })
+    return onChange
+  }
+
+  async function typeQuery(text: string) {
+    const box = screen.getByRole('combobox', { name: 'Author' })
+    await act(async () => {
+      fireEvent.focus(box)
+      fireEvent.change(box, { target: { value: text } })
+      await vi.advanceTimersByTimeAsync(250)
+    })
+    return box
+  }
+
+  it('finds a target past the first 200 by searching the server', async () => {
+    const onChange = await picker(false, '')
+    await typeQuery('Author 24')
+    expect(search).toHaveBeenLastCalledWith('author', 'Author 24', 20)
+    const options = screen.getAllByRole('option')
+    expect(options.map((o) => o.textContent)).toContain(
+      'Author 240 (author-240)',
+    )
+    fireEvent.click(screen.getByRole('option', { name: /author-248/ }))
+    expect(onChange).toHaveBeenCalledWith('author-248')
+  })
+
+  it('pages large result sets and supports the keyboard', async () => {
+    const onChange = await picker(false, '')
+    const box = await typeQuery('')
+    expect(screen.getAllByRole('option')).toHaveLength(20)
+    expect(screen.getByRole('status').textContent).toMatch(/first 20 matches/)
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(box.getAttribute('aria-activedescendant')).toMatch(/author-1$/)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onChange).toHaveBeenCalledWith('author-1')
+    expect(box.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('shows selected titles and adds or removes many-relation values', async () => {
+    const onChange = await picker(true, ['author-3'])
+    expect(screen.getByText('Author 3')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Author 3' }))
+    expect(onChange).toHaveBeenLastCalledWith([])
+    await typeQuery('Author 249')
+    fireEvent.click(screen.getByRole('option', { name: /author-249/ }))
+    expect(onChange).toHaveBeenLastCalledWith(['author-3', 'author-249'])
+  })
+
+  it('reports when nothing matches', async () => {
+    await picker(false, '')
+    await typeQuery('nobody')
+    expect(screen.queryAllByRole('option')).toHaveLength(0)
+    expect(screen.getByRole('status').textContent).toBe(
+      'No matching Authors documents',
+    )
   })
 })
 

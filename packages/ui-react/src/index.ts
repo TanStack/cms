@@ -18,7 +18,7 @@ export type {
 export { MediaImg } from './lib/media-img'
 
 // Admin UI strings (override via `defineCms({ admin: { messages } })`).
-export { adminT, defaultAdminMessages } from './lib/i18n'
+export { adminRich, adminT, defaultAdminMessages } from './lib/i18n'
 export type { AdminMessageId } from './lib/i18n'
 
 // In-page WebMCP server (stable + backwards-compatible `unstable_` alias).

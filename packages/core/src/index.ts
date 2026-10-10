@@ -176,6 +176,10 @@ export type {
   AccessRuleContext,
 } from './lib/access'
 
+// Relation values at any depth (client-safe).
+export { collectRelations } from './lib/relations'
+export type { RelationValue } from './lib/relations'
+
 // Structured errors (client-safe; thrown by the server, parsed by clients).
 export { CMS_ERROR_CODES, CmsError, isCmsError, statusForCode } from './errors'
 export type { CmsErrorCode, CmsErrorJson } from './errors'

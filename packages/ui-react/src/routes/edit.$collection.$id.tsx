@@ -5,6 +5,7 @@ import {
   canAccessCollection,
   canReadField,
   canWriteField,
+  collectRelations,
   collections,
   contentLocales,
   emptyDoc,
@@ -27,10 +28,7 @@ import { FieldInput } from '../components/editor/field-input'
 import type { FieldAccessContext } from '../components/editor/field-input'
 import { LocaleControls } from '../components/editor/locale-controls'
 import { Diff } from '../components/editor/diff'
-import type { Collection, Doc, Field, JsonValue } from '@tanstack/cms-core'
-
-/** Relation pickers list at most this many options per target collection. */
-const RELATION_OPTION_LIMIT = 200
+import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
 
 /** Prefill for a new document, used by "Add translation". */
 interface EditSearch {
@@ -67,35 +65,43 @@ export const Route = createFileRoute('/edit/$collection/$id')({
         hasCollection: false,
       }
     }
-    const relationTargets = [
-      ...new Set(
-        collectFields(collection)
-          .filter((f) => f.type === 'relation' && f.collection)
-          .map((f) => f.collection as string),
-      ),
-    ].filter((target) =>
-      canAccessCollection(routeSession(context), collections()[target], 'read'),
-    )
-    const [loaded, meta, ...relationLists] = await Promise.all([
+    const [loaded, meta] = await Promise.all([
       getDocument({ data: { collection: params.collection, id: params.id } }),
       getDocEditorMeta({
         data: { collection: params.collection, id: params.id },
       }),
-      ...relationTargets.map((target) =>
-        listDocumentSummaries({
-          data: { collection: target, limit: RELATION_OPTION_LIMIT },
-        }),
-      ),
     ])
-    // Relation pickers only need id → title per target collection.
-    const store: Record<string, Record<string, Doc>> = {}
-    relationTargets.forEach((target, i) => {
-      const titleField = collections()[target]?.titleField ?? 'title'
-      store[target] = {}
-      for (const item of relationLists[i]?.items ?? []) {
-        store[target][item.id] = { [titleField]: item.title }
+    // Relation pickers search on demand; preload titles for the selected ids.
+    const selected = new Map<string, Set<string>>()
+    for (const ref of collectRelations(
+      collection.fields,
+      loaded.doc ?? undefined,
+    )) {
+      if (
+        !canAccessCollection(
+          routeSession(context),
+          collections()[ref.target],
+          'read',
+        )
+      ) {
+        continue
       }
-    })
+      const ids = selected.get(ref.target) ?? new Set<string>()
+      ids.add(ref.id)
+      selected.set(ref.target, ids)
+    }
+    const store: Record<string, Record<string, Doc>> = {}
+    await Promise.all(
+      [...selected].map(async ([target, ids]) => {
+        const titleField = collections()[target]?.titleField ?? 'title'
+        const { items } = await listDocumentSummaries({
+          data: { collection: target, ids: [...ids], limit: 500 },
+        })
+        store[target] = Object.fromEntries(
+          items.map((item) => [item.id, { [titleField]: item.title }]),
+        )
+      }),
+    )
     return {
       doc: loaded.doc ?? undefined,
       isPending: loaded.isPending,
@@ -115,19 +121,6 @@ export const Route = createFileRoute('/edit/$collection/$id')({
 function EditorRoute() {
   const { collection, id } = Route.useParams()
   return <Editor key={`${collection}/${id}`} />
-}
-
-/** Fields of a collection, including those nested in `group`/`array` fields. */
-function collectFields(collection: Collection): Array<Field> {
-  const out: Array<Field> = []
-  const walk = (fields: ReadonlyArray<Field>) => {
-    for (const f of fields) {
-      out.push(f)
-      if (f.fields) walk(f.fields)
-    }
-  }
-  walk(collection.fields)
-  return out
 }
 
 /** The document's public URL from `collection.path`, if the app defines one. */
@@ -202,7 +195,9 @@ function Editor() {
   if (!hasCollection || !collection) {
     return (
       <AdminShell>
-        <p className="text-red-600">Unknown collection: {collectionName}</p>
+        <p className="text-red-600">
+          {adminT('editor.unknownCollection', { name: collectionName })}
+        </p>
       </AdminShell>
     )
   }
@@ -226,7 +221,7 @@ function Editor() {
       })
       setProposed(next)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'The agent failed.')
+      setError(e instanceof Error ? e.message : adminT('agent.failed'))
     } finally {
       setBusy(false)
     }
@@ -257,7 +252,7 @@ function Editor() {
       }
       await router.invalidate()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Save failed.')
+      setError(e instanceof Error ? e.message : adminT('editor.saveFailed'))
     } finally {
       setBusy(false)
     }
@@ -280,7 +275,7 @@ function Editor() {
       setDoc({ ...emptyDoc(collection), ...fresh.doc })
       setSaved(false)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Discard failed.')
+      setError(e instanceof Error ? e.message : adminT('editor.discardFailed'))
     } finally {
       setBusy(false)
     }
@@ -298,13 +293,13 @@ function Editor() {
         }
       ).deleteDoc
       if (!deleteDocFn) {
-        throw new Error('Delete operation is not available.')
+        throw new Error(adminT('editor.deleteUnavailable'))
       }
       await deleteDocFn({ data: { collection: collectionName, id } })
       await router.invalidate()
       await router.navigate({ to: adminPath('/content') })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Delete failed.')
+      setError(e instanceof Error ? e.message : adminT('editor.deleteFailed'))
       setConfirmingDelete(false)
     } finally {
       setBusy(false)
@@ -322,7 +317,7 @@ function Editor() {
       setSaved(true)
       await router.invalidate()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Restore failed.')
+      setError(e instanceof Error ? e.message : adminT('editor.restoreFailed'))
     } finally {
       setBusy(false)
     }
@@ -666,7 +661,7 @@ function Editor() {
           {revisions.length > 0 && (
             <div className="rounded-lg border border-neutral-200 bg-white p-4">
               <h3 className="mb-2 text-sm font-semibold">
-                Revisions ({revisions.length})
+                {adminT('editor.revisions', { count: revisions.length })}
               </h3>
               <ul className="max-h-56 divide-y divide-neutral-100 overflow-y-auto text-xs">
                 {revisions.map((r) => (
@@ -697,7 +692,7 @@ function Editor() {
                         onClick={() => void onRestoreRevision(r.id)}
                         className="rounded border border-neutral-300 px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
                       >
-                        Restore
+                        {adminT('editor.restore')}
                       </button>
                     )}
                   </li>

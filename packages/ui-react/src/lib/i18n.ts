@@ -3,6 +3,8 @@
  * `defineCms({ admin: { locale: 'de', messages: { 'nav.content': 'Inhalte', … } } })`;
  * missing ids fall back to English.
  */
+import { Fragment, createElement } from 'react'
+import type { ReactNode } from 'react'
 import { getCmsConfig } from '@tanstack/cms-core'
 
 export const defaultAdminMessages = {
@@ -103,16 +105,211 @@ export const defaultAdminMessages = {
   'editor.addTranslationIn': 'Translate into {locale}',
   'content.localeFilter': 'Locale',
   'content.allLocales': 'All locales',
+  'content.create.titlePlaceholder': 'New {label} title…',
+  'content.create.idPlaceholder': 'url-safe-id',
+  'editor.unknownCollection': 'Unknown collection: {name}',
+  'editor.saveFailed': 'Save failed.',
+  'editor.discardFailed': 'Discard failed.',
+  'editor.deleteFailed': 'Delete failed.',
+  'editor.deleteUnavailable': 'Delete operation is not available.',
+  'editor.restoreFailed': 'Restore failed.',
+  'editor.revisions': 'Revisions ({count})',
+  'editor.restore': 'Restore',
+
+  'field.invalidJson': 'Invalid JSON: {error}',
+  'field.select': '— Select —',
+  'field.none': '— None —',
+  'field.tagsPlaceholder': 'Comma-separated tags…',
+  'field.relationEmpty': 'No {label} documents available',
+  'field.relationSearch': 'Search {label}…',
+  'field.relationNoMatches': 'No matching {label} documents',
+  'field.relationMore':
+    'Showing the first {count} matches. Keep typing to narrow the list.',
+  'field.relationRemove': 'Remove {title}',
+  'field.colorPicker': '{label} picker',
+  'field.slugPlaceholder': 'Generated from the title when empty',
+  'field.urlPlaceholder': 'https://… or /path',
+  'field.moveItemUp': 'Move item {n} up',
+  'field.moveItemDown': 'Move item {n} down',
+  'field.removeItem': 'Remove item {n}',
+  'field.addItem': '+ Add {label}',
+  'field.noBlocks': 'No blocks yet. Add one below.',
+  'field.addBlock': '+ Add block',
+  'field.moveBlockUp': 'Move {label} block up',
+  'field.moveBlockDown': 'Move {label} block down',
+  'field.removeBlock': 'Remove {label} block',
+
+  'diff.title': 'Proposed changes',
+  'diff.noChanges': 'The agent did not change anything.',
+  'diff.updated': '(updated)',
+  'diff.approve': 'Approve',
+  'diff.reject': 'Reject',
+
+  'media.noImage': 'no image',
+  'media.upload': 'Upload',
+  'media.uploading': 'Uploading…',
+  'media.uploadFailed': 'Upload failed.',
+  'media.library': 'Media library',
+  'media.libraryCount': 'Media library ({count})',
+  'media.hideLibrary': 'Hide library',
+  'media.loading': 'Loading…',
+  'media.empty': 'No uploaded media files yet.',
+  'media.remove': 'Remove',
+  'media.use': 'Use {name}',
+  'media.delete': 'Delete {name}',
+  'media.deleteFile': 'Delete file',
+  'media.confirmForceDelete': '{message} Delete it anyway?',
+  'media.aiEditPlaceholder': 'Edit with AI, e.g. "make it sunset, add fog"',
+  'media.aiGeneratePlaceholder':
+    'Generate with AI, e.g. "a cozy homelab server rack"',
+  'media.aiFailed': 'Image AI failed.',
+  'media.generate': 'Generate',
+  'media.edit': 'Edit',
+  'media.generating': 'Generating…',
+  'media.proposed': 'Proposed image — approve to use it',
+  'media.discard': 'Discard',
+
+  'markdown.label': 'Markdown',
+  'markdown.placeholder': 'Write Markdown here…',
+  'markdown.h1': 'Heading 1',
+  'markdown.h2': 'Heading 2',
+  'markdown.h3': 'Heading 3',
+  'markdown.bold': 'Bold (Cmd/Ctrl+B)',
+  'markdown.italic': 'Italic (Cmd/Ctrl+I)',
+  'markdown.strike': 'Strikethrough',
+  'markdown.bulletList': 'Bullet list',
+  'markdown.bulletListShort': '• List',
+  'markdown.numberedList': 'Numbered list',
+  'markdown.numberedListShort': '1. List',
+  'markdown.taskList': 'Task list',
+  'markdown.taskListShort': '☑ Task',
+  'markdown.quote': 'Blockquote',
+  'markdown.quoteShort': '❝ Quote',
+  'markdown.inlineCode': 'Inline code',
+  'markdown.codeBlock': 'Code block',
+  'markdown.codeBlockShort': 'Code block',
+  'markdown.link': 'Link (Cmd/Ctrl+K)',
+  'markdown.linkShort': 'Link',
+  'markdown.table': 'Insert table',
+  'markdown.tableShort': 'Table',
+  'markdown.rule': 'Horizontal rule',
+  'markdown.aiAssist': 'AI Assist',
+  'markdown.mode.write': 'Write',
+  'markdown.mode.split': 'Split',
+  'markdown.mode.preview': 'Preview',
+  'markdown.previewingAi':
+    'Previewing AI-proposed Markdown changes — review below and approve or discard.',
+  'markdown.approveAi': 'Approve AI edit',
+  'markdown.aiPlaceholder':
+    'Ask AI to edit this {label} — e.g. "add an intro paragraph and bullet points"',
+  'markdown.aiFailed': 'Markdown AI edit failed.',
+  'markdown.writing': 'Writing…',
+  'markdown.rewrite': '✨ Rewrite with AI',
+  'markdown.quickActions': 'Quick actions:',
+  'markdown.prompt.clarity': 'Improve clarity and flow',
+  'markdown.prompt.concise': 'Make it more concise',
+  'markdown.prompt.examples': 'Expand with concrete examples',
+  'markdown.prompt.bullets': 'Format key points as a bullet list',
+  'markdown.prompt.table': 'Add a comparison table',
+  'markdown.livePreview': 'Live Preview',
+  'markdown.nothingToPreview': 'Nothing to preview yet…',
+  'markdown.words': '{count} words',
+  'markdown.lines': '{count} lines',
+  'markdown.chars': '{count} chars',
+  'markdown.gfmHint': 'Markdown & GFM tables supported',
+  'markdown.save': 'Save Markdown',
+  'markdown.saving': 'Saving…',
+
+  'review.intro':
+    'Every change proposed by an agent — in-app, MCP, or WebMCP — waits here for human approval. Nothing is published until you approve it.',
+  'review.empty':
+    'Nothing waiting for review. Changes proposed by external agents or MCP will appear here.',
+  'review.emptyWithAgent':
+    'Nothing waiting for review. Ask the content agent to create something.',
+  'review.actor.contentAgent': 'Content agent',
+  'review.actor.mcp': 'MCP (external agent)',
+  'review.actor.webmcp': 'WebMCP (browser agent)',
+  'review.type.create': 'create',
+  'review.type.update': 'update',
+  'review.type.delete': 'delete',
+  'review.deleteWarning':
+    'Approving this change will permanently delete {target}. The fields below will be removed:',
+  'review.conflict': 'The live document changed after this was proposed.',
+  'review.conflictHelp':
+    'Approving now would overwrite those newer changes. Reject the proposal, or approve it anyway.',
+  'review.approveAnyway': 'Approve anyway',
+  'review.approvePublish': 'Approve & publish',
+  'review.approveDelete': 'Approve & delete',
+  'review.approveDraft': 'Approve as draft',
+  'review.reject': 'Reject',
+  'review.audit': 'Audit trail',
+  'review.decision.approved': 'approved',
+  'review.decision.rejected': 'rejected',
+  'review.blockCount': '{count} block(s)',
+  'review.imageRemoved': '(image removed)',
+  'review.imageUpdated': '(image updated)',
+
+  'agent.intro':
+    'Ask it to create or edit content. Every write is staged to the {reviewQueue} for your approval — nothing publishes on its own.',
+  'agent.reviewQueue': 'review queue',
+  'agent.reviewChanges': 'Review changes →',
+  'agent.notConfigured': 'AI Content Agent Not Configured',
+  'agent.notConfiguredHelp':
+    'To use the conversational content agent, pass a {package} text adapter as {option} in your CMS config.',
+  'agent.goToContent': 'Go to Content Manager',
+  'agent.tryThese': 'Try one of these:',
+  'agent.suggestion1':
+    'Write a blog post announcing our new SQLite-backed self-hosting mode.',
+  'agent.suggestion2':
+    'Create an FAQ page covering install, backups, and Tailscale remote access.',
+  'agent.suggestion3':
+    'Draft a short "pricing" page: metered AI credits, no per-seat fees.',
+  'agent.working': 'Working…',
+  'agent.failed': 'The agent failed.',
+  'agent.placeholder': 'Ask the content agent to create or edit something…',
+  'agent.send': 'Send',
+
+  'settings.adminOnly': 'Settings are limited to administrators.',
+  'settings.apiKeys': 'API keys',
+  'settings.intro':
+    'Give each agent, MCP client, or integration its own key. A key acts with its role’s permissions, optionally limited to some collections. Send it as {header}.',
+  'settings.copyNow': 'Copy this key now. It won’t be shown again.',
+  'settings.done': 'Done',
+  'settings.createForm': 'Create API key',
+  'settings.createFailed': 'Could not create key.',
+  'settings.name': 'Name',
+  'settings.namePlaceholder': 'e.g. Claude Desktop',
+  'settings.role': 'Role',
+  'settings.collections': 'Collections',
+  'settings.collectionsHint': '(none selected = all)',
+  'settings.create': 'Create key',
+  'settings.activeKeys': 'Active keys',
+  'settings.noKeys': 'No keys yet.',
+  'settings.lastUsed': 'last used {date}',
+  'settings.neverUsed': 'never used',
+  'settings.revoke': 'Revoke',
+  'settings.revokeKey': 'Revoke {name}',
+  'settings.revokedCount': '{count} revoked key(s).',
 } as const
 
 export type AdminMessageId = keyof typeof defaultAdminMessages
 
+function template(id: AdminMessageId): string {
+  let overrides: Record<string, string> | undefined
+  try {
+    overrides = getCmsConfig().admin?.messages
+  } catch {
+    overrides = undefined
+  }
+  return overrides?.[id] ?? defaultAdminMessages[id]
+}
+
 function interpolate(
-  template: string,
+  text: string,
   vars?: Record<string, string | number>,
 ): string {
-  if (!vars) return template
-  return template.replace(/\{(\w+)\}/g, (m, key: string) =>
+  if (!vars) return text
+  return text.replace(/\{(\w+)\}/g, (m, key: string) =>
     key in vars ? String(vars[key]) : m,
   )
 }
@@ -122,13 +319,27 @@ export function adminT(
   id: AdminMessageId,
   vars?: Record<string, string | number>,
 ): string {
-  let overrides: Record<string, string> | undefined
-  try {
-    overrides = getCmsConfig().admin?.messages
-  } catch {
-    overrides = undefined
-  }
-  return interpolate(overrides?.[id] ?? defaultAdminMessages[id], vars)
+  return interpolate(template(id), vars)
+}
+
+/**
+ * Translate a message whose `{name}` placeholders are React nodes (links,
+ * `<code>`), so translators can reorder them within the sentence.
+ */
+export function adminRich(
+  id: AdminMessageId,
+  nodes: Record<string, ReactNode>,
+): ReactNode {
+  return template(id)
+    .split(/(\{\w+\})/)
+    .map((part, i) => {
+      const key = /^\{(\w+)\}$/.exec(part)?.[1]
+      return createElement(
+        Fragment,
+        { key: i },
+        key !== undefined && key in nodes ? nodes[key] : part,
+      )
+    })
 }
 
 /** The admin UI locale (`defineCms({ admin: { locale } })`), default `en`. */

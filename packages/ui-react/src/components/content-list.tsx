@@ -808,7 +808,9 @@ function CreateForm({
               setTitle(e.target.value)
               if (!idTouched) setId(slugify(e.target.value))
             }}
-            placeholder={`New ${collection.label.toLowerCase()} title…`}
+            placeholder={adminT('content.create.titlePlaceholder', {
+              label: collection.label.toLowerCase(),
+            })}
             className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
           />
         </label>
@@ -823,7 +825,7 @@ function CreateForm({
               setIdTouched(true)
               setId(slugify(e.target.value))
             }}
-            placeholder="url-safe-id"
+            placeholder={adminT('content.create.idPlaceholder')}
             className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 font-mono text-sm outline-none focus:border-indigo-500"
           />
         </label>

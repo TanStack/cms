@@ -8,6 +8,7 @@ import {
 } from '@tanstack/cms-api/start'
 import { MediaImg } from '../../lib/media-img'
 import { useCmsAuth } from '../../lib/auth'
+import { adminT } from '../../lib/i18n'
 import type { MediaItem } from '@tanstack/cms-api'
 
 export function ImageField({
@@ -52,10 +53,11 @@ export function ImageField({
       try {
         await deleteUploadedMedia({ data: { urlOrId } })
       } catch (e) {
-        const message = e instanceof Error ? e.message : 'Delete failed.'
+        const message =
+          e instanceof Error ? e.message : adminT('editor.deleteFailed')
         if (
           !/used by/i.test(message) ||
-          !window.confirm(`${message} Delete it anyway?`)
+          !window.confirm(adminT('media.confirmForceDelete', { message }))
         ) {
           setError(message)
           return
@@ -90,7 +92,7 @@ export function ImageField({
         setLibraryItems(items)
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed.')
+      setError(e instanceof Error ? e.message : adminT('media.uploadFailed'))
     } finally {
       setBusy(null)
     }
@@ -105,7 +107,7 @@ export function ImageField({
       })
       setProposed(url)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Image AI failed.')
+      setError(e instanceof Error ? e.message : adminT('media.aiFailed'))
     } finally {
       setBusy(null)
     }
@@ -124,7 +126,7 @@ export function ImageField({
               className="h-full w-full object-cover"
             />
           ) : (
-            'no image'
+            adminT('media.noImage')
           )}
         </div>
         <div className="flex-1 space-y-2">
@@ -135,14 +137,14 @@ export function ImageField({
               disabled={busy !== null}
               className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
             >
-              {busy === 'upload' ? 'Uploading…' : 'Upload'}
+              {adminT(busy === 'upload' ? 'media.uploading' : 'media.upload')}
             </button>
             <button
               type="button"
               onClick={() => void toggleLibrary()}
               className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50"
             >
-              {showLibrary ? 'Hide library' : 'Media library'}
+              {adminT(showLibrary ? 'media.hideLibrary' : 'media.library')}
             </button>
             {value && (
               <button
@@ -153,7 +155,7 @@ export function ImageField({
                 }}
                 className="rounded-md px-3 py-1.5 text-xs font-medium text-neutral-500 ring-1 ring-neutral-300"
               >
-                Remove
+                {adminT('media.remove')}
               </button>
             )}
             <input
@@ -174,11 +176,16 @@ export function ImageField({
                 <input
                   value={instruction}
                   onChange={(e) => setInstruction(e.target.value)}
-                  placeholder={
+                  placeholder={adminT(
                     editing
-                      ? 'Edit with AI, e.g. "make it sunset, add fog"'
-                      : 'Generate with AI, e.g. "a cozy homelab server rack"'
-                  }
+                      ? 'media.aiEditPlaceholder'
+                      : 'media.aiGeneratePlaceholder',
+                  )}
+                  aria-label={adminT(
+                    editing
+                      ? 'media.aiEditPlaceholder'
+                      : 'media.aiGeneratePlaceholder',
+                  )}
                   className="flex-1 rounded-md border border-neutral-300 px-2 py-1.5 text-xs"
                 />
                 <button
@@ -187,11 +194,13 @@ export function ImageField({
                   disabled={busy !== null || instruction.trim() === ''}
                   className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
                 >
-                  {busy === 'ai'
-                    ? 'Generating…'
-                    : editing
-                      ? 'Edit'
-                      : 'Generate'}
+                  {adminT(
+                    busy === 'ai'
+                      ? 'media.generating'
+                      : editing
+                        ? 'media.edit'
+                        : 'media.generate',
+                  )}
                 </button>
               </div>
             </>
@@ -202,13 +211,17 @@ export function ImageField({
       {showLibrary && (
         <div className="mt-3 rounded-md border border-neutral-200 bg-neutral-50 p-3">
           <div className="mb-2 flex items-center justify-between text-xs font-medium text-neutral-700">
-            <span>Media library ({libraryItems.length})</span>
-            {libraryBusy && <span className="text-neutral-400">Loading…</span>}
+            <span>
+              {adminT('media.libraryCount', { count: libraryItems.length })}
+            </span>
+            {libraryBusy && (
+              <span className="text-neutral-400">
+                {adminT('media.loading')}
+              </span>
+            )}
           </div>
           {libraryItems.length === 0 ? (
-            <p className="text-xs text-neutral-400">
-              No uploaded media files yet.
-            </p>
+            <p className="text-xs text-neutral-400">{adminT('media.empty')}</p>
           ) : (
             <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
               {libraryItems.map((item) => {
@@ -230,7 +243,9 @@ export function ImageField({
                       }}
                       className="block aspect-square w-full overflow-hidden"
                       title={item.filename}
-                      aria-label={`Use ${item.alt || item.filename}`}
+                      aria-label={adminT('media.use', {
+                        name: item.alt || item.filename,
+                      })}
                     >
                       <MediaImg
                         src={item.url}
@@ -244,8 +259,10 @@ export function ImageField({
                       onClick={() => void handleDeleteMedia(item.url)}
                       disabled={libraryBusy}
                       className="absolute top-1 right-1 hidden rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white group-hover:block hover:bg-red-600"
-                      title="Delete file"
-                      aria-label={`Delete ${item.filename}`}
+                      title={adminT('media.deleteFile')}
+                      aria-label={adminT('media.delete', {
+                        name: item.filename,
+                      })}
                     >
                       ✕
                     </button>
@@ -262,11 +279,12 @@ export function ImageField({
       {proposed && (
         <div className="mt-3 rounded-md border border-indigo-200 bg-indigo-50 p-3">
           <p className="mb-2 text-xs font-semibold text-indigo-900">
-            Proposed image — approve to use it
+            {adminT('media.proposed')}
           </p>
           <div className="flex items-center gap-4">
             <MediaImg
               src={proposed}
+              alt={adminT('media.proposed')}
               className="h-32 w-32 rounded-md object-cover"
             />
             <div className="flex gap-2">
@@ -278,14 +296,14 @@ export function ImageField({
                 }}
                 className="rounded-md bg-green-600 px-3 py-1.5 text-xs font-medium text-white"
               >
-                Approve
+                {adminT('diff.approve')}
               </button>
               <button
                 type="button"
                 onClick={() => setProposed(null)}
                 className="rounded-md bg-white px-3 py-1.5 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300"
               >
-                Discard
+                {adminT('media.discard')}
               </button>
             </div>
           </div>

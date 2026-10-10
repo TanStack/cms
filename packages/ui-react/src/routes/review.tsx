@@ -8,6 +8,8 @@ import {
 } from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
+import { adminRich, adminT } from '../lib/i18n'
+import type { AdminMessageId } from '../lib/i18n'
 import type { Pending } from '@tanstack/cms-core/server'
 
 export const Route = createFileRoute('/review')({
@@ -18,11 +20,22 @@ export const Route = createFileRoute('/review')({
   component: ReviewPage,
 })
 
-const ACTOR_LABELS: Record<string, string> = {
-  'content-agent': 'Content agent',
-  mcp: 'MCP (external agent)',
-  webmcp: 'WebMCP (browser agent)',
+const ACTOR_LABELS: Record<string, AdminMessageId> = {
+  'content-agent': 'review.actor.contentAgent',
+  mcp: 'review.actor.mcp',
+  webmcp: 'review.actor.webmcp',
 }
+
+function actorLabel(actor: string): string {
+  const id = ACTOR_LABELS[actor]
+  return id ? adminT(id) : actor
+}
+
+const TYPE_LABELS = {
+  create: 'review.type.create',
+  update: 'review.type.update',
+  delete: 'review.type.delete',
+} as const satisfies Record<Pending['type'], AdminMessageId>
 
 function ReviewPage() {
   const { pending, audit } = Route.useLoaderData()
@@ -66,25 +79,20 @@ function ReviewPage() {
     <AdminShell>
       <div className="space-y-8">
         <div>
-          <h2 className="text-lg font-semibold">Review queue</h2>
-          <p className="text-sm text-neutral-500">
-            Every change proposed by an agent — in-app, MCP, or WebMCP — waits
-            here for human approval. Nothing is published until you approve it.
-          </p>
+          <h2 className="text-lg font-semibold">{adminT('nav.review')}</h2>
+          <p className="text-sm text-neutral-500">{adminT('review.intro')}</p>
         </div>
 
         {pending.length === 0 ? (
           <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-400">
-            {ai?.text
-              ? 'Nothing waiting for review. Ask the content agent to create something.'
-              : 'Nothing waiting for review. Changes proposed by external agents or MCP will appear here.'}
+            {adminT(ai?.text ? 'review.emptyWithAgent' : 'review.empty')}
           </p>
         ) : (
           <ul className="space-y-4">
             {pending.map((p) => {
               const error = errors[p.id]
-              const isDelete = (p.type as string) === 'delete'
-              const isCreate = (p.type as string) === 'create'
+              const isDelete = p.type === 'delete'
+              const isCreate = p.type === 'create'
               const isDraftProposal =
                 !isDelete && !p.after.published && !p.after.publishAt
               const collectionLabel =
@@ -107,22 +115,24 @@ function ReviewPage() {
                               : 'bg-indigo-100 text-indigo-700'
                         }`}
                       >
-                        {p.type}
+                        {adminT(TYPE_LABELS[p.type])}
                       </span>{' '}
                       <span className="font-semibold">{collectionLabel}</span> /{' '}
                       {p.docId}
                     </div>
                     <div className="text-xs text-neutral-400">
-                      {ACTOR_LABELS[p.actor] ?? p.actor}
+                      {actorLabel(p.actor)}
                     </div>
                   </div>
                   {isDelete && (
                     <div className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800">
-                      Approving this change will permanently delete{' '}
-                      <span className="font-semibold">
-                        {collectionLabel}/{p.docId}
-                      </span>
-                      . The fields below will be removed:
+                      {adminRich('review.deleteWarning', {
+                        target: (
+                          <span className="font-semibold">
+                            {collectionLabel}/{p.docId}
+                          </span>
+                        ),
+                      })}
                     </div>
                   )}
                   {p.instruction && (
@@ -139,11 +149,10 @@ function ReviewPage() {
                       {error.conflict ? (
                         <>
                           <p className="font-medium">
-                            The live document changed after this was proposed.
+                            {adminT('review.conflict')}
                           </p>
                           <p className="mt-1">
-                            Approving now would overwrite those newer changes.
-                            Reject the proposal, or approve it anyway.
+                            {adminT('review.conflictHelp')}
                           </p>
                           {canDecide && (
                             <button
@@ -153,7 +162,7 @@ function ReviewPage() {
                               disabled={busy === p.id}
                               className="mt-2 rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-40"
                             >
-                              Approve anyway
+                              {adminT('review.approveAnyway')}
                             </button>
                           )}
                         </>
@@ -183,7 +192,11 @@ function ReviewPage() {
                             : 'bg-green-600 hover:bg-green-700'
                         }`}
                       >
-                        {isDelete ? 'Approve & delete' : 'Approve & publish'}
+                        {adminT(
+                          isDelete
+                            ? 'review.approveDelete'
+                            : 'review.approvePublish',
+                        )}
                       </button>
                       {isDraftProposal && (
                         <button
@@ -191,7 +204,7 @@ function ReviewPage() {
                           disabled={busy === p.id}
                           className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
                         >
-                          Approve as draft
+                          {adminT('review.approveDraft')}
                         </button>
                       )}
                       <button
@@ -199,7 +212,7 @@ function ReviewPage() {
                         disabled={busy === p.id}
                         className="rounded-md bg-white px-4 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 disabled:opacity-40"
                       >
-                        Reject
+                        {adminT('review.reject')}
                       </button>
                     </div>
                   )}
@@ -212,7 +225,7 @@ function ReviewPage() {
         {audit.length > 0 && (
           <div>
             <h3 className="mb-2 text-sm font-semibold text-neutral-700">
-              Audit trail
+              {adminT('review.audit')}
             </h3>
             <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 bg-white text-xs">
               {audit.map((a) => {
@@ -231,7 +244,11 @@ function ReviewPage() {
                             : 'font-medium text-neutral-400'
                         }
                       >
-                        {a.decision}
+                        {adminT(
+                          a.decision === 'approved'
+                            ? 'review.decision.approved'
+                            : 'review.decision.rejected',
+                        )}
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${
@@ -242,14 +259,14 @@ function ReviewPage() {
                               : 'bg-indigo-50 text-indigo-700'
                         }`}
                       >
-                        {a.type}
+                        {adminT(TYPE_LABELS[a.type])}
                       </span>
                       <span>
                         {a.collection}/{a.docId}
                       </span>
                     </span>
                     <span className="text-neutral-400">
-                      {ACTOR_LABELS[a.actor] ?? a.actor} ·{' '}
+                      {actorLabel(a.actor)} ·{' '}
                       {new Date(a.at).toLocaleTimeString()}
                     </span>
                   </li>
@@ -269,10 +286,10 @@ function PendingDiff({ pending }: { pending: Pending }) {
     ...(collection?.fields ?? []),
     {
       name: 'publishAt',
-      label: 'Scheduled publish',
+      label: adminT('editor.scheduledPublish'),
       type: 'datetime' as const,
     },
-    { name: 'locale', label: 'Locale', type: 'text' as const },
+    { name: 'locale', label: adminT('editor.locale'), type: 'text' as const },
   ]
   const isDelete = (pending.type as string) === 'delete'
   const beforeDoc = pending.before ?? null
@@ -304,8 +321,14 @@ function PendingDiff({ pending }: { pending: Pending }) {
             {f.type === 'blocks' || f.type === 'image' ? (
               <div className="text-red-700 line-through">
                 {f.type === 'blocks'
-                  ? `${Array.isArray(beforeDoc?.[f.name]) ? (beforeDoc[f.name] as Array<unknown>).length : 0} block(s)`
-                  : String(beforeDoc?.[f.name] ?? '(image removed)')}
+                  ? adminT('review.blockCount', {
+                      count: Array.isArray(beforeDoc?.[f.name])
+                        ? (beforeDoc[f.name] as Array<unknown>).length
+                        : 0,
+                    })
+                  : String(
+                      beforeDoc?.[f.name] ?? adminT('review.imageRemoved'),
+                    )}
               </div>
             ) : (
               <div className="text-red-700 line-through">
@@ -332,8 +355,12 @@ function PendingDiff({ pending }: { pending: Pending }) {
           {f.type === 'blocks' || f.type === 'image' ? (
             <div className="text-green-700">
               {f.type === 'blocks'
-                ? `${Array.isArray(afterDoc[f.name]) ? (afterDoc[f.name] as Array<unknown>).length : 0} block(s)`
-                : '(image updated)'}
+                ? adminT('review.blockCount', {
+                    count: Array.isArray(afterDoc[f.name])
+                      ? (afterDoc[f.name] as Array<unknown>).length
+                      : 0,
+                  })
+                : adminT('review.imageUpdated')}
             </div>
           ) : (
             <>

@@ -15,6 +15,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { editFieldWithAi } from '@tanstack/cms-api/start'
 import { useCmsAuth } from '../lib/auth'
+import { adminT } from '../lib/i18n'
 
 export type MarkdownEditorMode = 'write' | 'split' | 'preview'
 
@@ -38,21 +39,21 @@ export interface MarkdownEditorProps {
 }
 
 const AI_QUICK_PROMPTS = [
-  'Improve clarity and flow',
-  'Make it more concise',
-  'Expand with concrete examples',
-  'Format key points as a bullet list',
-  'Add a comparison table',
-]
+  'markdown.prompt.clarity',
+  'markdown.prompt.concise',
+  'markdown.prompt.examples',
+  'markdown.prompt.bullets',
+  'markdown.prompt.table',
+] as const
 
 export function MarkdownEditor({
   value,
   onChange,
-  label = 'Markdown',
+  label = adminT('markdown.label'),
   fieldName = 'markdown',
   contextTitle,
   rows = 10,
-  placeholder = 'Write Markdown here…',
+  placeholder = adminT('markdown.placeholder'),
   defaultMode = 'split',
   onSave,
   onCancel,
@@ -246,7 +247,7 @@ export function MarkdownEditor({
       })
       setAiProposed(nextVal)
     } catch (e) {
-      setAiError(e instanceof Error ? e.message : 'Markdown AI edit failed.')
+      setAiError(e instanceof Error ? e.message : adminT('markdown.aiFailed'))
     } finally {
       setAiBusy(false)
     }
@@ -271,21 +272,21 @@ export function MarkdownEditor({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 bg-neutral-50 px-2.5 py-1.5">
         <div className="flex flex-wrap items-center gap-0.5">
           <ToolbarBtn
-            title="Heading 1"
+            title={adminT('markdown.h1')}
             onClick={() => prefixLines('# ')}
             disabled={mode === 'preview'}
           >
             H1
           </ToolbarBtn>
           <ToolbarBtn
-            title="Heading 2"
+            title={adminT('markdown.h2')}
             onClick={() => prefixLines('## ')}
             disabled={mode === 'preview'}
           >
             H2
           </ToolbarBtn>
           <ToolbarBtn
-            title="Heading 3"
+            title={adminT('markdown.h3')}
             onClick={() => prefixLines('### ')}
             disabled={mode === 'preview'}
           >
@@ -293,21 +294,21 @@ export function MarkdownEditor({
           </ToolbarBtn>
           <span className="mx-1 h-4 w-px bg-neutral-200" />
           <ToolbarBtn
-            title="Bold (Cmd/Ctrl+B)"
+            title={adminT('markdown.bold')}
             onClick={() => wrapSelection('**', '**', 'bold')}
             disabled={mode === 'preview'}
           >
             <strong>B</strong>
           </ToolbarBtn>
           <ToolbarBtn
-            title="Italic (Cmd/Ctrl+I)"
+            title={adminT('markdown.italic')}
             onClick={() => wrapSelection('*', '*', 'italic')}
             disabled={mode === 'preview'}
           >
             <em>I</em>
           </ToolbarBtn>
           <ToolbarBtn
-            title="Strikethrough"
+            title={adminT('markdown.strike')}
             onClick={() => wrapSelection('~~', '~~', 'struck')}
             disabled={mode === 'preview'}
           >
@@ -315,57 +316,57 @@ export function MarkdownEditor({
           </ToolbarBtn>
           <span className="mx-1 h-4 w-px bg-neutral-200" />
           <ToolbarBtn
-            title="Bullet list"
+            title={adminT('markdown.bulletList')}
             onClick={() => prefixLines('- ')}
             disabled={mode === 'preview'}
           >
-            • List
+            {adminT('markdown.bulletListShort')}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Numbered list"
+            title={adminT('markdown.numberedList')}
             onClick={() => prefixLines('1. ')}
             disabled={mode === 'preview'}
           >
-            1. List
+            {adminT('markdown.numberedListShort')}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Task list"
+            title={adminT('markdown.taskList')}
             onClick={() => prefixLines('- [ ] ')}
             disabled={mode === 'preview'}
           >
-            ☑ Task
+            {adminT('markdown.taskListShort')}
           </ToolbarBtn>
           <span className="mx-1 h-4 w-px bg-neutral-200" />
           <ToolbarBtn
-            title="Blockquote"
+            title={adminT('markdown.quote')}
             onClick={() => prefixLines('> ')}
             disabled={mode === 'preview'}
           >
-            ❝ Quote
+            {adminT('markdown.quoteShort')}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Inline code"
+            title={adminT('markdown.inlineCode')}
             onClick={() => wrapSelection('`', '`', 'code')}
             disabled={mode === 'preview'}
           >
             {'<>'}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Code block"
+            title={adminT('markdown.codeBlock')}
             onClick={() => insertBlock('```ts\n// code here\n```')}
             disabled={mode === 'preview'}
           >
-            Code block
+            {adminT('markdown.codeBlockShort')}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Link (Cmd/Ctrl+K)"
+            title={adminT('markdown.link')}
             onClick={() => wrapSelection('[', '](https://)', 'link text')}
             disabled={mode === 'preview'}
           >
-            Link
+            {adminT('markdown.linkShort')}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Insert table"
+            title={adminT('markdown.table')}
             onClick={() =>
               insertBlock(
                 '| Column 1 | Column 2 |\n| --- | --- |\n| Cell 1 | Cell 2 |',
@@ -373,10 +374,10 @@ export function MarkdownEditor({
             }
             disabled={mode === 'preview'}
           >
-            Table
+            {adminT('markdown.tableShort')}
           </ToolbarBtn>
           <ToolbarBtn
-            title="Horizontal rule"
+            title={adminT('markdown.rule')}
             onClick={() => insertBlock('---')}
             disabled={mode === 'preview'}
           >
@@ -397,7 +398,7 @@ export function MarkdownEditor({
               }`}
             >
               <span>✨</span>
-              <span>AI Assist</span>
+              <span>{adminT('markdown.aiAssist')}</span>
             </button>
           )}
 
@@ -413,7 +414,7 @@ export function MarkdownEditor({
                     : 'text-neutral-600 hover:text-neutral-900'
                 }`}
               >
-                {m}
+                {adminT(`markdown.mode.${m}`)}
               </button>
             ))}
           </div>
@@ -427,10 +428,7 @@ export function MarkdownEditor({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-medium text-indigo-900">
                 <span className="inline-block h-2 w-2 rounded-full bg-indigo-600" />
-                <span>
-                  Previewing AI-proposed Markdown changes — review below and
-                  approve or discard.
-                </span>
+                <span>{adminT('markdown.previewingAi')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -442,14 +440,14 @@ export function MarkdownEditor({
                   }}
                   className="rounded-md bg-green-600 px-3 py-1 text-xs font-medium text-white hover:bg-green-700"
                 >
-                  Approve AI edit
+                  {adminT('markdown.approveAi')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setAiProposed(null)}
                   className="rounded-md bg-white px-3 py-1 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50"
                 >
-                  Discard
+                  {adminT('media.discard')}
                 </button>
               </div>
             </div>
@@ -465,7 +463,12 @@ export function MarkdownEditor({
                       void runAiEdit()
                     }
                   }}
-                  placeholder={`Ask AI to edit this ${label.toLowerCase()} — e.g. "add an intro paragraph and bullet points"`}
+                  placeholder={adminT('markdown.aiPlaceholder', {
+                    label: label.toLowerCase(),
+                  })}
+                  aria-label={adminT('markdown.aiPlaceholder', {
+                    label: label.toLowerCase(),
+                  })}
                   className="flex-1 rounded-md border border-indigo-200 bg-white px-2.5 py-1.5 text-xs text-neutral-900 placeholder:text-neutral-400 focus:border-indigo-500 focus:outline-none"
                 />
                 <button
@@ -474,25 +477,26 @@ export function MarkdownEditor({
                   disabled={aiBusy || !aiInstruction.trim()}
                   className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
                 >
-                  {aiBusy ? 'Writing…' : '✨ Rewrite with AI'}
+                  {adminT(aiBusy ? 'markdown.writing' : 'markdown.rewrite')}
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-indigo-700/80">
-                  Quick actions:
+                  {adminT('markdown.quickActions')}
                 </span>
-                {AI_QUICK_PROMPTS.map((q) => (
+                {AI_QUICK_PROMPTS.map((id) => (
                   <button
-                    key={q}
+                    key={id}
                     type="button"
                     disabled={aiBusy}
                     onClick={() => {
+                      const q = adminT(id)
                       setAiInstruction(q)
                       void runAiEdit(q)
                     }}
                     className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
                   >
-                    {q}
+                    {adminT(id)}
                   </button>
                 ))}
               </div>
@@ -526,6 +530,7 @@ export function MarkdownEditor({
               onKeyDown={handleKeyDown}
               rows={rows}
               placeholder={placeholder}
+              aria-label={label}
               className="block w-full resize-y bg-white p-3.5 font-mono text-sm leading-relaxed text-neutral-900 focus:outline-none"
               style={{ minHeight: `${Math.max(rows * 1.5, 10)}rem` }}
             />
@@ -539,7 +544,7 @@ export function MarkdownEditor({
           >
             {mode === 'split' && (
               <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
-                Live Preview
+                {adminT('markdown.livePreview')}
               </div>
             )}
             {displayValue.trim() ? (
@@ -550,7 +555,7 @@ export function MarkdownEditor({
               </div>
             ) : (
               <p className="italic text-sm text-neutral-400">
-                Nothing to preview yet…
+                {adminT('markdown.nothingToPreview')}
               </p>
             )}
           </div>
@@ -560,13 +565,15 @@ export function MarkdownEditor({
       {/* Footer / Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50 px-3 py-1.5 text-[11px] text-neutral-500">
         <div className="flex items-center gap-3">
-          <span>{wordCount} words</span>
+          <span>{adminT('markdown.words', { count: wordCount })}</span>
           <span>·</span>
-          <span>{lineCount} lines</span>
+          <span>{adminT('markdown.lines', { count: lineCount })}</span>
           <span>·</span>
-          <span>{displayValue.length} chars</span>
+          <span>
+            {adminT('markdown.chars', { count: displayValue.length })}
+          </span>
           <span className="hidden sm:inline text-neutral-400">
-            · Markdown & GFM tables supported
+            · {adminT('markdown.gfmHint')}
           </span>
         </div>
 
@@ -579,7 +586,7 @@ export function MarkdownEditor({
                 disabled={saving}
                 className="rounded-md bg-white px-2.5 py-1 text-xs font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-100"
               >
-                Cancel
+                {adminT('editor.cancel')}
               </button>
             )}
             {onSave && (
@@ -589,7 +596,7 @@ export function MarkdownEditor({
                 disabled={saving}
                 className="rounded-md bg-neutral-900 px-3 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-40"
               >
-                {saving ? 'Saving…' : 'Save Markdown'}
+                {adminT(saving ? 'markdown.saving' : 'markdown.save')}
               </button>
             )}
           </div>

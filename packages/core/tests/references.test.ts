@@ -8,6 +8,7 @@ import {
   commitDocument,
   deleteDocument,
   findReferences,
+  queryDocumentSummaries,
   readDocument,
   stageWrite,
 } from '../src/server'
@@ -181,5 +182,40 @@ describe('referential integrity', () => {
       actor: 'mcp',
     })
     expect(staged.after.author).toBe('new')
+  })
+})
+
+describe('relation targets in large collections', () => {
+  it('searches past the first 200 and resolves titles by id', async () => {
+    setup()
+    for (let i = 0; i < 250; i++) {
+      await commitDocument('author', `a${i}`, { name: `Writer ${i}` })
+    }
+    await stageWrite({
+      collection: 'author',
+      docId: 'pending-one',
+      type: 'create',
+      doc: { name: 'Writer pending' },
+      actor: 'mcp',
+    })
+
+    const hit = await queryDocumentSummaries({
+      collection: 'author',
+      search: 'Writer 247',
+      limit: 20,
+    })
+    expect(hit.items.map((i) => i.id)).toContain('a247')
+
+    const byId = await queryDocumentSummaries({
+      collection: 'author',
+      ids: ['a3', 'a249', 'pending-one', 'missing'],
+      limit: 500,
+    })
+    expect(byId.total).toBe(3)
+    expect(Object.fromEntries(byId.items.map((i) => [i.id, i.title]))).toEqual({
+      a3: 'Writer 3',
+      a249: 'Writer 249',
+      'pending-one': 'Writer pending',
+    })
   })
 })

@@ -8,6 +8,7 @@ import {
 } from '@tanstack/cms-api/start'
 import { AdminShell } from '../components/admin-shell'
 import { useCan } from '../lib/auth'
+import { adminRich, adminT } from '../lib/i18n'
 
 export const Route = createFileRoute('/settings')({
   loader: async () => {
@@ -45,7 +46,7 @@ function SettingsPage() {
     return (
       <AdminShell>
         <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500">
-          Settings are limited to administrators.
+          {adminT('settings.adminOnly')}
         </p>
       </AdminShell>
     )
@@ -68,7 +69,9 @@ function SettingsPage() {
       setScope([])
       await router.invalidate()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create key.')
+      setError(
+        err instanceof Error ? err.message : adminT('settings.createFailed'),
+      )
     } finally {
       setBusy(false)
     }
@@ -91,11 +94,13 @@ function SettingsPage() {
     <AdminShell>
       <div className="space-y-8">
         <div>
-          <h2 className="text-lg font-semibold">API keys</h2>
+          <h2 className="text-lg font-semibold">
+            {adminT('settings.apiKeys')}
+          </h2>
           <p className="text-sm text-neutral-500">
-            Give each agent, MCP client, or integration its own key. A key acts
-            with its role&apos;s permissions, optionally limited to some
-            collections. Send it as <code>Authorization: Bearer …</code>.
+            {adminRich('settings.intro', {
+              header: <code>Authorization: Bearer …</code>,
+            })}
           </p>
         </div>
 
@@ -105,7 +110,7 @@ function SettingsPage() {
             className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm"
           >
             <p className="font-medium text-emerald-900">
-              Copy this key now. It won&apos;t be shown again.
+              {adminT('settings.copyNow')}
             </p>
             <code className="mt-2 block break-all rounded bg-white px-3 py-2 font-mono text-xs text-neutral-900 ring-1 ring-emerald-200">
               {created}
@@ -115,7 +120,7 @@ function SettingsPage() {
               onClick={() => setCreated(null)}
               className="mt-2 text-xs font-medium text-emerald-800 hover:underline"
             >
-              Done
+              {adminT('settings.done')}
             </button>
           </div>
         )}
@@ -123,24 +128,24 @@ function SettingsPage() {
         <form
           onSubmit={(e) => void onCreate(e)}
           className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4"
-          aria-label="Create API key"
+          aria-label={adminT('settings.createForm')}
         >
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-neutral-700">
-                Name
+                {adminT('settings.name')}
               </span>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Claude Desktop"
+                placeholder={adminT('settings.namePlaceholder')}
                 required
                 className="w-full rounded-md border border-neutral-300 px-3 py-1.5"
               />
             </label>
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-neutral-700">
-                Role
+                {adminT('settings.role')}
               </span>
               <select
                 value={role}
@@ -157,9 +162,9 @@ function SettingsPage() {
           </div>
           <fieldset className="text-sm">
             <legend className="mb-1 font-medium text-neutral-700">
-              Collections{' '}
+              {adminT('settings.collections')}{' '}
               <span className="font-normal text-neutral-400">
-                (none selected = all)
+                {adminT('settings.collectionsHint')}
               </span>
             </legend>
             <div className="flex flex-wrap gap-3">
@@ -187,16 +192,18 @@ function SettingsPage() {
             disabled={busy || !name.trim()}
             className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
           >
-            Create key
+            {adminT('settings.create')}
           </button>
         </form>
 
         <section aria-labelledby="active-keys">
           <h3 id="active-keys" className="mb-2 text-sm font-semibold">
-            Active keys
+            {adminT('settings.activeKeys')}
           </h3>
           {active.length === 0 ? (
-            <p className="text-sm text-neutral-400">No keys yet.</p>
+            <p className="text-sm text-neutral-400">
+              {adminT('settings.noKeys')}
+            </p>
           ) : (
             <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 bg-white">
               {active.map((k) => (
@@ -211,18 +218,20 @@ function SettingsPage() {
                       {k.collections ? ` · ${k.collections.join(', ')}` : ''}
                       {' · '}
                       {k.lastUsedAt
-                        ? `last used ${new Date(k.lastUsedAt).toLocaleString()}`
-                        : 'never used'}
+                        ? adminT('settings.lastUsed', {
+                            date: new Date(k.lastUsedAt).toLocaleString(),
+                          })
+                        : adminT('settings.neverUsed')}
                     </div>
                   </div>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void onRevoke(k.id)}
-                    aria-label={`Revoke ${k.name}`}
+                    aria-label={adminT('settings.revokeKey', { name: k.name })}
                     className="rounded-md px-3 py-1 text-xs font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50 disabled:opacity-40"
                   >
-                    Revoke
+                    {adminT('settings.revoke')}
                   </button>
                 </li>
               ))}
@@ -230,7 +239,7 @@ function SettingsPage() {
           )}
           {revoked.length > 0 && (
             <p className="mt-2 text-xs text-neutral-400">
-              {revoked.length} revoked key{revoked.length === 1 ? '' : 's'}.
+              {adminT('settings.revokedCount', { count: revoked.length })}
             </p>
           )}
         </section>
