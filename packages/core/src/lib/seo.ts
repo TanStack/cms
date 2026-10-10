@@ -160,6 +160,12 @@ export interface CmsHeadOptions {
   /** When true (default), unpublished drafts emit `noindex, nofollow`. */
   noIndexDrafts?: boolean
   /**
+   * Force `noindex, nofollow` regardless of publish state. Use for pages that
+   * must never be indexed even when the document is published (e.g. shareable
+   * draft previews).
+   */
+  noindex?: boolean
+  /**
    * Emit a JSON-LD `<script>`: `true` derives one with `cmsJsonLd`, an
    * object is used as-is.
    */
@@ -381,7 +387,7 @@ export function cmsHead<TDoc extends object = Doc>(
   }
 
   const noIndexDrafts = options?.noIndexDrafts ?? true
-  if ((noIndexDrafts && rec && !rec.published) || seo.noindex) {
+  if (options?.noindex || (noIndexDrafts && rec && !rec.published) || seo.noindex) {
     meta.push({ name: 'robots', content: 'noindex, nofollow' })
   }
 
