@@ -487,7 +487,7 @@ interface CmsEvent {
 }
 ```
 
-The content event bus, emitted after commits in this process. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
+The in-process content event bus, emitted after commits in this process. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
 
 ```ts validate=type
 import { onCmsEvent } from '@tanstack/cms-core/server'
@@ -496,6 +496,31 @@ const stop = onCmsEvent(({ event, collection, id }) => {
   if (event === 'publish' || event === 'unpublish') console.log(`purge /${collection}/${id}`)
 })
 ```
+
+For **durable, retried** delivery to app-defined handlers (as opposed to this best-effort in-process bus), use the async event system below.
+
+### Async events (dispatcher)
+
+Handlers are declared with `defineEventHandler` ([`@tanstack/cms-core`](./cms-core#events)) and delivered from a transactional outbox: at-least-once, retried with backoff, dead-lettered after `maxAttempts`, and auto-disabled after repeated failures. See [Events & Hooks](../architecture/events-and-hooks) for the full model.
+
+```ts
+function runEventDispatch(options?: { now?: string; limit?: number }): Promise<DispatchResult>
+interface DispatchResult { claimed: number; delivered: number; retried: number; deadLettered: number }
+```
+
+Drains the outbox once — the cron tick, then claims and delivers due events in batches. In `auto` dispatch mode (the default) this runs in the background after each change; in `manual` mode call it yourself from a worker, a cron job, or a test. Safe to call concurrently (the claim protocol hands disjoint rows to each caller).
+
+| Export | Description |
+| --- | --- |
+| `runEventDispatch(options?)` | Drain the outbox once; returns a `DispatchResult`. |
+| `kickDispatch()` | Nudge a background drain (no-op in `manual` mode or with no handlers). |
+| `eventHandlers()` | The registered handlers with a stable id resolved for each. |
+| `listDeadLetterEvents(page?)` | Events that exhausted their retries. |
+| `listEventSchedules()` | The persisted `cron` schedules. |
+| `isHandlerDisabled(id)` / `enableHandler(id)` | Inspect and clear a handler's auto-disabled state. |
+| `enqueueEvent`, `runWithCausation`, `currentCausation`, `changedFields` | Lower-level outbox primitives. |
+| `parseCron`, `cronMatches`, `nextCronRun`, `CronExpr` | The 5-field (UTC) cron utilities. |
+| `EventRecord`, `EventStatus`, `DeadLetterRecord`, `ScheduleRecord`, `OutboxOps` | Outbox storage types (re-exported from `/storage`). |
 
 ### Workflow types
 

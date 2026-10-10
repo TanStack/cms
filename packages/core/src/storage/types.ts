@@ -13,7 +13,7 @@
  *
  * Client-safe (types only).
  */
-import type { Doc } from '../schema'
+import type { Doc, JsonValue } from '../schema'
 import type { WhereClause } from './where'
 
 export type {
@@ -122,6 +122,92 @@ export interface ApiKeyRecord {
   revokedAt?: string
 }
 
+/** Lifecycle of an outbox event row. */
+export type EventStatus = 'pending' | 'claimed' | 'done' | 'failed' | 'dead'
+
+/**
+ * A durable async-event row (the transactional outbox). Inserted in the same
+ * transaction as the content change that fired it, then claimed and delivered
+ * by the dispatcher. `data` holds the event-specific payload plus optional
+ * `previous` / `changedFields` (the envelope's non-column fields).
+ */
+export interface EventRecord {
+  id: string
+  type: string
+  collection: string | null
+  docId: string | null
+  actor: string
+  occurredAt: string
+  data: JsonValue
+  status: EventStatus
+  attempts: number
+  nextAttemptAt: string | null
+  causationId: string | null
+  causationDepth: number
+}
+
+/** A dead-lettered event: delivery gave up after the maximum attempts. */
+export interface DeadLetterRecord {
+  id: string
+  type: string
+  collection: string | null
+  docId: string | null
+  actor: string
+  occurredAt: string
+  data: JsonValue
+  attempts: number
+  causationId: string | null
+  error: string
+  failedAt: string
+}
+
+/** A persisted cron schedule for a `cron` event handler. */
+export interface ScheduleRecord {
+  id: string
+  handlerId: string
+  cron: string
+  nextRunAt: string
+  payload: JsonValue | null
+}
+
+/**
+ * The transactional-outbox surface, optional so read-only and bespoke
+ * adapters need not implement it (the engine falls back to in-process-only
+ * delivery when it is absent). SQLite-family adapters get it for free from
+ * `createSqlStorage`.
+ */
+export interface OutboxOps {
+  /** Insert a pending event row (called inside the content-change transaction). */
+  insertEvent?: (record: EventRecord) => Promise<void>
+  /**
+   * Atomically claim up to `limit` due pending events (`SELECT … FOR UPDATE
+   * SKIP LOCKED` on Postgres, a serialized select+update on SQLite), marking
+   * them `claimed` so a concurrent dispatcher cannot take the same rows.
+   */
+  claimEvents?: (nowIso: string, limit: number) => Promise<Array<EventRecord>>
+  /** Mark a delivered event `done`. */
+  markEventDone?: (id: string) => Promise<void>
+  /** Record a failed attempt and reschedule it for `nextAttemptAt`. */
+  markEventFailed?: (
+    id: string,
+    attempts: number,
+    nextAttemptAt: string,
+    error: string,
+  ) => Promise<void>
+  /** Move an event to the dead-letter table and remove it from the outbox. */
+  deadLetterEvent?: (record: EventRecord, error: string) => Promise<void>
+  /** Re-queue events stuck in `claimed` (e.g. a dispatcher crashed mid-batch). */
+  reclaimStaleEvents?: (olderThanIso: string) => Promise<number>
+  listDeadLetters?: (page?: Page) => Promise<Array<DeadLetterRecord>>
+
+  // cron schedules (survive restarts)
+  upsertSchedule?: (record: ScheduleRecord) => Promise<void>
+  deleteSchedulesExcept?: (ids: ReadonlyArray<string>) => Promise<void>
+  dueSchedules?: (nowIso: string) => Promise<Array<ScheduleRecord>>
+  setScheduleNextRun?: (id: string, nextRunAt: string) => Promise<void>
+  listSchedules?: () => Promise<Array<ScheduleRecord>>
+}
+
 /** A scalar equality filter. Array-valued fields match when they contain `value`. */
 export interface WhereEq {
   field: string
@@ -159,7 +245,7 @@ export interface Page {
 }
 
 /** Every read/write available both on the adapter and inside a transaction. */
-export interface StorageOps {
+export interface StorageOps extends OutboxOps {
   // documents
   getDocument: (
     collection: string,

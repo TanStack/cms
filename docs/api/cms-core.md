@@ -605,7 +605,8 @@ function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<Norm
 | `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |
 | `Collection` | A collection definition (`name`, `label`, `titleField`, `fields`, `path?`, `isSingleton?`, `readOnly?`, `storage?`, `migrations?`, `access?`, `hooks?`, `admin?`, and field-role overrides). See [Collection options](../schema/collections-and-fields#collection-options). |
 | `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
-| `CollectionHooks` | `beforeValidate`, `beforeChange`, `afterChange`, `afterRead`, `beforeDelete`, `afterDelete`. See [Hooks](../schema/collections-and-fields#hooks). |
+| `CollectionHooks` | Synchronous lifecycle hooks: `preValidate`, `postValidate`, `preDelete`, `postRead` (and the legacy aliases `beforeValidate`, `beforeChange`, `beforeDelete`, `afterRead`), plus `afterChange` / `afterDelete`. See [Events & Hooks](../architecture/events-and-hooks). |
+| `ChangeHookArgs` | `{ doc, id, operation, actor }` — what a pre-commit mutating hook receives. |
 | `BlockType` | `{ type, label, fields, component? }`. |
 | `Block` | `{ _type: string } & { [key: string]: JsonValue }`. |
 | `Doc` | `{ [key: string]: JsonValue }`. |
@@ -635,6 +636,27 @@ const opSchemas: Array<OpSchema>
 The agent tool set, shared by the content agent, the HTTP MCP server, and WebMCP: `list_collections`, `list_documents`, `read_document`, `search_documents`, `list_revisions`, `list_translations` (read), and `create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document` (write, always staged for review). The server runs them with `runOp()` from `@tanstack/cms-core/server`. See [Shared Operation Registry](../mcp/operations-registry).
 
 These agent tools are separate from the HTTP API operations (`saveDoc`, `getPublicDocument`, …) in [`@tanstack/cms-api`](./cms-api).
+
+---
+
+## Events
+
+### `defineEventHandler(definition)`
+
+Registers a durable async event handler, installed via `defineCms({ eventHandlers })`. Handlers run after commit, off the write path, with at-least-once delivery and retries. See [Events & Hooks](../architecture/events-and-hooks) for the full model; the runtime (`runEventDispatch`) lives in [`@tanstack/cms-core/server`](./cms-core-server#events).
+
+```ts
+function defineEventHandler(definition: EventHandlerDefinition): EventHandlerDefinition
+```
+
+| Type | Notes |
+| --- | --- |
+| `EventHandlerDefinition` | `{ on, collection?, where?, run?, schedule?, maxAttempts?, disableAfter?, maxDepth?, access?, ai?, budget?, onLowConfidence? }`. |
+| `EventHandlerContext` | `{ event, cms }` passed to `run`. |
+| `CmsEventEnvelope` | The immutable event: `{ id, type, collection?, documentId?, actor, occurredAt, payload, previous?, changedFields?, causationId? }`. |
+| `CmsEventType` / `CmsEventTypeInput` | The event catalog (`document.*`, `revision.*`, `review.*`, `media.*`, `import.*`, `cron`, `handler.*`), plus a free-form string. |
+| `ScopedCmsClient` | The capability-scoped write client handed to `run` (`readDocument`, `listDocuments`, `createDocument`, `updateDocument`, `deleteDocument`, `unpublishDocument`). |
+| `CmsEventsConfig` | `defineCms({ events })`: `{ dispatch?, batchSize?, maxAttempts?, disableAfter?, baseRetryMs?, maxRetryMs? }`. |
 
 ---
 
@@ -1045,7 +1067,7 @@ interface StorageAdapter extends StorageOps {
 }
 ```
 
-`StorageOps` covers documents (`getDocument`, `getDocuments`, `findDocumentsBySlug`, `queryDocuments`, `findDueScheduled`, `findDueUnpublish`, `putDocument`, `deleteDocument`), the review queue (`getPending`, `getPendingFor`, `listPending`, `listPendingCreates`, `putPending`, `deletePending`, `deletePendingFor`), revisions (`listRevisions`, `maxRevision`, `insertRevision`), audit (`listAudit`, `insertAudit`), media metadata (`getMedia`, `listMedia`, `putMedia`, `deleteMedia`, `findDocumentsContaining`), API keys (`getApiKeyByHash`, `listApiKeys`, `putApiKey`), and key/value metadata (`getMeta`, `setMeta`). Adapters only persist records; validation, hooks, the review gate, and access control stay in the engine.
+`StorageOps` covers documents (`getDocument`, `getDocuments`, `findDocumentsBySlug`, `queryDocuments`, `findDueScheduled`, `findDueUnpublish`, `putDocument`, `deleteDocument`), the review queue (`getPending`, `getPendingFor`, `listPending`, `listPendingCreates`, `putPending`, `deletePending`, `deletePendingFor`), revisions (`listRevisions`, `maxRevision`, `insertRevision`), audit (`listAudit`, `insertAudit`), media metadata (`getMedia`, `listMedia`, `putMedia`, `deleteMedia`, `findDocumentsContaining`), API keys (`getApiKeyByHash`, `listApiKeys`, `putApiKey`), and key/value metadata (`getMeta`, `setMeta`). It also includes an optional `OutboxOps` surface (`insertEvent`, `claimEvents`, `markEventDone`, `markEventFailed`, `deadLetterEvent`, schedule methods) that backs the async event system; SQLite-family adapters implement it automatically, and adapters that omit it simply fall back to in-process-only delivery. Adapters only persist records; validation, hooks, the review gate, and access control stay in the engine.
 
 ### Record and query types
 

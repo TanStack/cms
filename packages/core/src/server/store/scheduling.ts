@@ -4,6 +4,7 @@
  * Server-only.
  */
 import { emitCmsEvent } from '../events'
+import { enqueueDocumentChange } from '../outbox'
 import { CmsError } from '../../errors'
 import { cmsLogger } from '../../config'
 import { upgradeStoredDoc } from '../content-migrations'
@@ -14,6 +15,7 @@ import {
   recordAudit,
   recordRevision,
   runBeforeValidate,
+  runPostValidate,
   validate,
   writeDocument,
 } from './internal'
@@ -47,13 +49,7 @@ async function applyScheduledDocument(
     )
     await checkFieldRules(storage, col, row.id, next)
   }
-  const hooked = await col?.hooks?.beforeChange?.({
-    doc: next,
-    id: row.id,
-    operation: 'update',
-    actor: 'scheduler',
-  })
-  if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
+  next = await runPostValidate(col, next, row.id, 'update', 'scheduler')
   next = sealScheduledDoc(next, mode)
   if (col) next = { ...next, ...validate(col, next) }
   if (col) await checkFieldRules(storage, col, row.id, next)
@@ -91,6 +87,14 @@ async function applyScheduledDocument(
       actor: 'scheduler',
       decision: 'approved',
       at: nowIso,
+    })
+    await enqueueDocumentChange(tx, {
+      collection: row.collection,
+      id: row.id,
+      actor: 'scheduler',
+      before: current,
+      after: doc,
+      occurredAt: nowIso,
     })
     return doc
   })

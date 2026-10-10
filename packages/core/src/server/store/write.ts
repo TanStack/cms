@@ -4,6 +4,7 @@
  * Server-only.
  */
 import { emitCmsEvent } from '../events'
+import { enqueueDocumentChange, enqueueDocumentDelete } from '../outbox'
 import { CmsError } from '../../errors'
 import { emptyDoc } from '../../schema'
 import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
@@ -17,6 +18,8 @@ import {
   recordRevision,
   requireWritableCollection,
   runBeforeValidate,
+  runPostValidate,
+  runPreDelete,
   validate,
   writeDocument,
 } from './internal'
@@ -80,14 +83,7 @@ export async function commitDocument(
     await runBeforeValidate(collection, merged, id, operation, actor),
   )
   await checkFieldRules(storage, collection, id, parsed)
-  let next: Doc = parsed
-  const hooked = await collection.hooks?.beforeChange?.({
-    doc: next,
-    id,
-    operation,
-    actor,
-  })
-  if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
+  let next: Doc = await runPostValidate(collection, parsed, id, operation, actor)
   next = { ...next, ...validate(collection, next) }
   await checkFieldRules(storage, collection, id, next)
 
@@ -136,6 +132,14 @@ export async function commitDocument(
       summary:
         options?.summary ?? (existing ? 'Edited document' : 'Created document'),
       at: now,
+    })
+    await enqueueDocumentChange(tx, {
+      collection: collectionName,
+      id,
+      actor,
+      before: existing,
+      after: final,
+      occurredAt: now,
     })
     return final
   })
@@ -186,7 +190,7 @@ export async function deleteDocument(
   if (!existingRow && !pendingRow) return false
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
-  await collection.hooks?.beforeDelete?.({ id, actor })
+  await runPreDelete(collection, id, actor)
   await storage.transaction(async (tx) => {
     await commitDeletion(
       tx,
@@ -293,6 +297,13 @@ export async function commitDeletion(
     actor: options.auditActor ?? actor,
     decision: 'approved',
     at: now,
+  })
+  await enqueueDocumentDelete(tx, {
+    collection: collectionName,
+    id,
+    actor,
+    last: existingRow?.doc ?? pendingRow?.after ?? null,
+    occurredAt: now,
   })
 }
 

@@ -224,6 +224,11 @@
           "label": "Data Layer with TanStack DB",
           "to": "architecture/data-layer",
           "addedAt": "2026-10-08"
+        },
+        {
+          "label": "Events & Hooks",
+          "to": "architecture/events-and-hooks",
+          "addedAt": "2026-10-10"
         }
       ]
     },

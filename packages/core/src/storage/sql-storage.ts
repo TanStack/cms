@@ -13,19 +13,23 @@ import {
   runSqlMigrations,
   ensureSqlSearchIndex,
 } from './migrations'
-import type { Doc } from '../schema'
+import type { Doc, JsonValue } from '../schema'
 import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
 import type {
   ApiKeyRecord,
   AuditRecord,
+  DeadLetterRecord,
   DocumentIndex,
   DocumentRecord,
+  EventRecord,
+  EventStatus,
   IndexedDocumentRecord,
   MediaRecord,
   Page,
   PendingRecord,
   PendingSource,
   RevisionRecord,
+  ScheduleRecord,
   StorageAdapter,
   StorageOps,
   StorageQuery,
@@ -146,6 +150,86 @@ function toMedia(r: MediaRow): MediaRecord {
     ...(r.height != null ? { height: Number(r.height) } : {}),
     ...(r.alt ? { alt: r.alt } : {}),
     createdAt: r.created_at,
+  }
+}
+
+interface EventRow {
+  id: string
+  type: string
+  collection: string | null
+  doc_id: string | null
+  actor: string
+  occurred_at: string
+  data: string
+  status: EventStatus
+  attempts: number
+  next_attempt_at: string | null
+  causation_id: string | null
+  causation_depth: number
+}
+
+interface DeadLetterRow {
+  id: string
+  type: string
+  collection: string | null
+  doc_id: string | null
+  actor: string
+  occurred_at: string
+  data: string
+  attempts: number
+  causation_id: string | null
+  error: string
+  failed_at: string
+}
+
+interface ScheduleRow {
+  id: string
+  handler_id: string
+  cron: string
+  next_run_at: string
+  payload: string | null
+}
+
+function toEvent(r: EventRow): EventRecord {
+  return {
+    id: r.id,
+    type: r.type,
+    collection: r.collection,
+    docId: r.doc_id,
+    actor: r.actor,
+    occurredAt: r.occurred_at,
+    data: JSON.parse(r.data) as JsonValue,
+    status: r.status,
+    attempts: Number(r.attempts),
+    nextAttemptAt: r.next_attempt_at,
+    causationId: r.causation_id,
+    causationDepth: Number(r.causation_depth),
+  }
+}
+
+function toDeadLetter(r: DeadLetterRow): DeadLetterRecord {
+  return {
+    id: r.id,
+    type: r.type,
+    collection: r.collection,
+    docId: r.doc_id,
+    actor: r.actor,
+    occurredAt: r.occurred_at,
+    data: JSON.parse(r.data) as JsonValue,
+    attempts: Number(r.attempts),
+    causationId: r.causation_id,
+    error: r.error,
+    failedAt: r.failed_at,
+  }
+}
+
+function toSchedule(r: ScheduleRow): ScheduleRecord {
+  return {
+    id: r.id,
+    handlerId: r.handler_id,
+    cron: r.cron,
+    nextRunAt: r.next_run_at,
+    payload: r.payload ? (JSON.parse(r.payload) as JsonValue) : null,
   }
 }
 
@@ -720,6 +804,101 @@ function opsFor(db: SqlExecutor): StorageOps {
       )
     },
 
+    async insertEvent(e: EventRecord) {
+      await db.run(
+        `INSERT INTO events
+           (id, type, collection, doc_id, actor, occurred_at, data, status, attempts, next_attempt_at, causation_id, causation_depth)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          e.id,
+          e.type,
+          e.collection,
+          e.docId,
+          e.actor,
+          e.occurredAt,
+          JSON.stringify(e.data),
+          e.status,
+          e.attempts,
+          e.nextAttemptAt,
+          e.causationId,
+          e.causationDepth,
+        ],
+      )
+    },
+
+    async markEventDone(id) {
+      await db.run(
+        `UPDATE events SET status = 'done', claimed_at = NULL WHERE id = ?`,
+        [id],
+      )
+    },
+
+    async markEventFailed(id, attempts, nextAttemptAt) {
+      await db.run(
+        `UPDATE events SET status = 'pending', attempts = ?, next_attempt_at = ?, claimed_at = NULL WHERE id = ?`,
+        [attempts, nextAttemptAt, id],
+      )
+    },
+
+    async listDeadLetters(page) {
+      const params: Array<SqlValue> = []
+      const rows = await db.all<DeadLetterRow>(
+        `SELECT * FROM event_dead_letters ORDER BY failed_at DESC, rowid DESC${pageClause(page, params)}`,
+        params,
+      )
+      return rows.map(toDeadLetter)
+    },
+
+    async upsertSchedule(s: ScheduleRecord) {
+      await db.run(
+        `INSERT INTO event_schedules (id, handler_id, cron, next_run_at, payload)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           handler_id = excluded.handler_id, cron = excluded.cron,
+           next_run_at = excluded.next_run_at, payload = excluded.payload`,
+        [
+          s.id,
+          s.handlerId,
+          s.cron,
+          s.nextRunAt,
+          s.payload === null ? null : JSON.stringify(s.payload),
+        ],
+      )
+    },
+
+    async deleteSchedulesExcept(ids) {
+      if (ids.length === 0) {
+        await db.run(`DELETE FROM event_schedules`)
+        return
+      }
+      await db.run(
+        `DELETE FROM event_schedules WHERE id NOT IN (${ids.map(() => '?').join(', ')})`,
+        [...ids],
+      )
+    },
+
+    async dueSchedules(nowIso) {
+      const rows = await db.all<ScheduleRow>(
+        `SELECT * FROM event_schedules WHERE next_run_at <= ? ORDER BY next_run_at`,
+        [nowIso],
+      )
+      return rows.map(toSchedule)
+    },
+
+    async setScheduleNextRun(id, nextRunAt) {
+      await db.run(`UPDATE event_schedules SET next_run_at = ? WHERE id = ?`, [
+        nextRunAt,
+        id,
+      ])
+    },
+
+    async listSchedules() {
+      const rows = await db.all<ScheduleRow>(
+        `SELECT * FROM event_schedules ORDER BY next_run_at`,
+      )
+      return rows.map(toSchedule)
+    },
+
     async getMeta(key) {
       const row = await db.get<{ value: string }>(
         `SELECT value FROM meta WHERE key = ?`,
@@ -789,6 +968,68 @@ export function createSqlStorage(driver: SqlDriver): StorageAdapter {
       } catch (err) {
         throw mapUniqueViolation(err, uniqueIndexes)
       }
+    },
+    async claimEvents(nowIso, limit) {
+      // Select-then-claim atomically so two dispatchers never take the same
+      // rows (the SQLite equivalent of `FOR UPDATE SKIP LOCKED`: the driver
+      // serializes transactions, so the window between SELECT and UPDATE is
+      // not observable to a concurrent claimer).
+      return driver.transaction(async (tx) => {
+        const rows = await tx.all<EventRow>(
+          `SELECT * FROM events
+           WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+           ORDER BY occurred_at, rowid LIMIT ?`,
+          [nowIso, limit],
+        )
+        if (rows.length === 0) return []
+        const ids = rows.map((r) => r.id)
+        await tx.run(
+          `UPDATE events SET status = 'claimed', claimed_at = ?
+           WHERE id IN (${ids.map(() => '?').join(', ')})`,
+          [nowIso, ...ids],
+        )
+        return rows.map(toEvent)
+      })
+    },
+    async deadLetterEvent(record: EventRecord, error: string) {
+      await driver.transaction(async (tx) => {
+        await tx.run(
+          `INSERT OR REPLACE INTO event_dead_letters
+             (id, type, collection, doc_id, actor, occurred_at, data, attempts, causation_id, error, failed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            record.id,
+            record.type,
+            record.collection,
+            record.docId,
+            record.actor,
+            record.occurredAt,
+            JSON.stringify(record.data),
+            record.attempts,
+            record.causationId,
+            error,
+            new Date().toISOString(),
+          ],
+        )
+        await tx.run(`UPDATE events SET status = 'dead' WHERE id = ?`, [
+          record.id,
+        ])
+      })
+    },
+    async reclaimStaleEvents(olderThanIso: string) {
+      return driver.transaction(async (tx) => {
+        const rows = await tx.all<{ id: string }>(
+          `SELECT id FROM events WHERE status = 'claimed' AND claimed_at IS NOT NULL AND claimed_at < ?`,
+          [olderThanIso],
+        )
+        if (rows.length === 0) return 0
+        await tx.run(
+          `UPDATE events SET status = 'pending', claimed_at = NULL
+           WHERE id IN (${rows.map(() => '?').join(', ')})`,
+          rows.map((r) => r.id),
+        )
+        return rows.length
+      })
     },
     async ensureUniqueIndexes(specs) {
       const wanted = new Map<string, UniqueSpec>()

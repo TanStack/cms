@@ -65,12 +65,13 @@ export async function applyAfterRead(
   id: string,
   stored: Doc,
 ): Promise<Doc> {
-  const doc = await upgradeStoredDoc(collectionName, id, stored)
-  const result = await collections()[collectionName]?.hooks?.afterRead?.({
-    doc,
-    id,
-  })
-  return result && typeof result === 'object' ? (result as Doc) : doc
+  let doc = await upgradeStoredDoc(collectionName, id, stored)
+  const hooks = collections()[collectionName]?.hooks
+  for (const hook of [hooks?.postRead, hooks?.afterRead]) {
+    const result = await hook?.({ doc, id })
+    if (result && typeof result === 'object') doc = result as Doc
+  }
+  return doc
 }
 
 export function stripUndefined(obj: Record<string, unknown>): Doc {
@@ -88,13 +89,47 @@ export async function runBeforeValidate(
   operation: 'create' | 'update',
   actor: string,
 ): Promise<Record<string, unknown>> {
-  const result = await collection.hooks?.beforeValidate?.({
-    doc: doc as Doc,
-    id,
-    operation,
-    actor,
-  })
-  return result && typeof result === 'object' ? { ...doc, ...result } : doc
+  let next = doc
+  for (const hook of [
+    collection.hooks?.preValidate,
+    collection.hooks?.beforeValidate,
+  ]) {
+    const result = await hook?.({ doc: next as Doc, id, operation, actor })
+    if (result && typeof result === 'object') next = { ...next, ...result }
+  }
+  return next
+}
+
+/**
+ * The `postValidate` stage (and its `beforeChange` alias): runs after Zod,
+ * before the write. Returns the merged doc; callers re-validate it with Zod.
+ */
+export async function runPostValidate(
+  collection: Collection | undefined,
+  doc: Doc,
+  id: string,
+  operation: 'create' | 'update',
+  actor: string,
+): Promise<Doc> {
+  let next = doc
+  for (const hook of [
+    collection?.hooks?.postValidate,
+    collection?.hooks?.beforeChange,
+  ]) {
+    const result = await hook?.({ doc: next, id, operation, actor })
+    if (result && typeof result === 'object') next = { ...next, ...result }
+  }
+  return next
+}
+
+/** The `preDelete` stage (and its `beforeDelete` alias). Throwing vetoes the delete. */
+export async function runPreDelete(
+  collection: Collection | undefined,
+  id: string,
+  actor: string,
+): Promise<void> {
+  await collection?.hooks?.preDelete?.({ id, actor })
+  await collection?.hooks?.beforeDelete?.({ id, actor })
 }
 
 export function validate(

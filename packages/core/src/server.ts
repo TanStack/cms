@@ -54,6 +54,32 @@ export {
 export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
 export { onCmsEvent } from './server/events'
 export type { CmsEvent, CmsEventListener, CmsEventName } from './server/events'
+// Async event dispatcher (durable, retried, at-least-once delivery).
+export {
+  runEventDispatch,
+  eventHandlers,
+  listDeadLetterEvents,
+  listEventSchedules,
+  isHandlerDisabled,
+  enableHandler,
+  kickDispatch,
+} from './server/dispatcher'
+export type { DispatchResult } from './server/dispatcher'
+export {
+  enqueueEvent,
+  runWithCausation,
+  currentCausation,
+  changedFields,
+} from './server/outbox'
+export { parseCron, cronMatches, nextCronRun } from './server/cron'
+export type { CronExpr } from './server/cron'
+export type {
+  EventRecord,
+  EventStatus,
+  DeadLetterRecord,
+  ScheduleRecord,
+  OutboxOps,
+} from './storage/types'
 export {
   CMS_EXPORT_FORMAT,
   CMS_EXPORT_VERSION,

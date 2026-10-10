@@ -6,6 +6,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { emitCmsEvent } from '../events'
+import { enqueueDocumentChange } from '../outbox'
 import { CmsError } from '../../errors'
 import { emptyDoc } from '../../schema'
 import {
@@ -24,6 +25,8 @@ import {
   recordRevision,
   requireWritableCollection,
   runBeforeValidate,
+  runPostValidate,
+  runPreDelete,
   validate,
   writeDocument,
 } from './internal'
@@ -217,10 +220,7 @@ export async function approve(
     : pending.actor
 
   if (pending.type === 'delete') {
-    await collection?.hooks?.beforeDelete?.({
-      id: pending.docId,
-      actor: pending.actor,
-    })
+    await runPreDelete(collection, pending.docId, pending.actor)
     await storage.transaction(async (tx) => {
       await assertPendingCurrent(tx, pending, options?.force)
       await commitDeletion(
@@ -273,13 +273,13 @@ export async function approve(
       existingRow?.doc,
       options.session,
     )
-  const hooked = await collection?.hooks?.beforeChange?.({
+  doc = await runPostValidate(
+    collection,
     doc,
-    id: pending.docId,
+    pending.docId,
     operation,
-    actor: pending.actor,
-  })
-  if (hooked && typeof hooked === 'object') doc = { ...doc, ...hooked }
+    pending.actor,
+  )
   doc = { ...doc, ...validate(collection, doc) }
   if (collection) {
     await checkFieldRules(storage, collection, pending.docId, doc)
@@ -338,6 +338,14 @@ export async function approve(
       actor: auditActor,
       decision: 'approved',
       at: now,
+    })
+    await enqueueDocumentChange(tx, {
+      collection: pending.collection,
+      id: pending.docId,
+      actor: pending.actor,
+      before: existingRow?.doc ?? null,
+      after: final,
+      occurredAt: now,
     })
     return final
   })

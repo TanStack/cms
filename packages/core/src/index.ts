@@ -115,6 +115,7 @@ export type {
   Collection,
   CollectionAdmin,
   CollectionHooks,
+  ChangeHookArgs,
   ContentMigration,
   SystemMetadata,
   InferFieldValue,
@@ -138,6 +139,21 @@ export {
   whereInput,
 } from './ops'
 export type { CmsOpContext, CmsOpDefinition, OpAccess, OpSchema } from './ops'
+
+// Async events: the post-commit, durable half of the eventing design. The
+// catalog, the typed envelope, and `defineEventHandler` are client-safe (the
+// handler runtime lives in `@tanstack/cms-core/server`).
+export { defineEventHandler } from './events'
+export type {
+  CmsDocumentEventType,
+  CmsEventType,
+  CmsEventTypeInput,
+  CmsEventEnvelope,
+  CmsEventsConfig,
+  EventHandlerContext,
+  EventHandlerDefinition,
+  ScopedCmsClient,
+} from './events'
 
 // Framework-agnostic authorization contract. React bindings (context, hooks,
 // mock auth switcher) live in `@tanstack/cms-ui-react`.

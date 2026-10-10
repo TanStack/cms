@@ -25,6 +25,7 @@ import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { Permission } from './lib/access'
 import type { CmsOpDefinition } from './ops'
+import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -166,6 +167,13 @@ export interface CmsConfig {
   seo?: CmsSeoConfig
   /** HTTP callbacks on publish / unpublish / delete (and optionally every change). */
   webhooks?: Array<CmsWebhook>
+  /**
+   * Durable async event handlers (see `defineEventHandler`). Each runs after
+   * commit, off the write path, with at-least-once delivery and retries.
+   */
+  eventHandlers?: ReadonlyArray<EventHandlerDefinition>
+  /** Async event delivery settings (dispatch mode, retries, batch size). */
+  events?: CmsEventsConfig
   /** Admin UI mount point and translations. */
   admin?: CmsAdminConfig
   /**
@@ -209,6 +217,8 @@ export interface CmsPlugin<
   blockTypes?: ReadonlyArray<BlockType>
   fieldTypes?: ReadonlyArray<FieldTypeDefinition>
   ops?: ReadonlyArray<CmsOpDefinition>
+  /** Durable async event handlers contributed by the plugin. */
+  eventHandlers?: ReadonlyArray<EventHandlerDefinition>
   adminNav?: ReadonlyArray<CmsAdminNavItem>
   /**
    * Route nodes from `@tanstack/virtual-file-routes` (`route()`,
@@ -530,6 +540,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
   const blockTypes = [...config.blockTypes]
   const fieldTypes = [...(config.fieldTypes ?? [])]
   const ops = [...(config.ops ?? [])]
+  const eventHandlers = [...(config.eventHandlers ?? [])]
   const plugins = new Set<string>()
   const taken = {
     collection: new Set(Object.keys(collections)),
@@ -558,8 +569,18 @@ export function applyPlugins<TConfig extends CmsConfig>(
       claim(taken.op, 'op', o.name, plugin.name)
       ops.push(o)
     }
+    for (const h of plugin.eventHandlers ?? []) {
+      eventHandlers.push(h)
+    }
   }
-  const out: CmsConfig = { ...config, collections, blockTypes, fieldTypes, ops }
+  const out: CmsConfig = {
+    ...config,
+    collections,
+    blockTypes,
+    fieldTypes,
+    ops,
+    eventHandlers,
+  }
   merged.add(out)
   withPlugins.set(config, out)
   return out as WithPlugins<TConfig>

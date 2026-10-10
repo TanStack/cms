@@ -28,6 +28,7 @@ import type { Doc } from '../schema'
 import type {
   AuditRecord,
   IndexedDocumentRecord,
+  OutboxOps,
   PendingRecord,
   StorageAdapter,
   StorageOps,
@@ -50,6 +51,17 @@ export function registerScheduledSweep(
   fn: (adapter: StorageAdapter, nowIso?: string) => Promise<unknown>,
 ): void {
   scheduledSweep = fn
+}
+
+let dispatchKick: (() => void) | null = null
+
+/**
+ * Registered by the event dispatcher so this file doesn't import it (cycle).
+ * Called (not awaited) on every `getStorage()` so committed events drain in
+ * the background without adding latency to the write path.
+ */
+export function registerDispatchKick(fn: () => void): void {
+  dispatchKick = fn
 }
 
 function getDefaultSqliteAdapter(): StorageAdapter {
@@ -111,7 +123,37 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
   const isReadOnly =
     !cfg.storage && allColsHaveStorage && allColAdaptersReadOnly
 
+  // Async events live in one place (the base adapter), not per collection.
+  const hasBase = needsBaseAdapter || Boolean(baseAdapter)
+  const outbox: OutboxOps = hasBase
+    ? {
+        insertEvent: (r) => getBase().insertEvent?.(r) ?? Promise.resolve(),
+        claimEvents: (now, limit) =>
+          getBase().claimEvents?.(now, limit) ?? Promise.resolve([]),
+        markEventDone: (id) =>
+          getBase().markEventDone?.(id) ?? Promise.resolve(),
+        markEventFailed: (id, attempts, next, error) =>
+          getBase().markEventFailed?.(id, attempts, next, error) ??
+          Promise.resolve(),
+        deadLetterEvent: (r, error) =>
+          getBase().deadLetterEvent?.(r, error) ?? Promise.resolve(),
+        reclaimStaleEvents: (older) =>
+          getBase().reclaimStaleEvents?.(older) ?? Promise.resolve(0),
+        listDeadLetters: (page) =>
+          getBase().listDeadLetters?.(page) ?? Promise.resolve([]),
+        upsertSchedule: (s) => getBase().upsertSchedule?.(s) ?? Promise.resolve(),
+        deleteSchedulesExcept: (ids) =>
+          getBase().deleteSchedulesExcept?.(ids) ?? Promise.resolve(),
+        dueSchedules: (now) =>
+          getBase().dueSchedules?.(now) ?? Promise.resolve([]),
+        setScheduleNextRun: (id, next) =>
+          getBase().setScheduleNextRun?.(id, next) ?? Promise.resolve(),
+        listSchedules: () => getBase().listSchedules?.() ?? Promise.resolve([]),
+      }
+    : {}
+
   const ops: StorageOps = {
+    ...outbox,
     getDocument: (collection, id) =>
       forCollection(collection).getDocument(collection, id),
     getDocuments: (collection, ids) =>
@@ -463,6 +505,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           putApiKey: (rec) => baseTx.putApiKey(rec),
           getMeta: (k) => baseTx.getMeta(k),
           setMeta: (k, v) => baseTx.setMeta(k, v),
+          // Event rows commit with the content change, inside the base tx.
+          insertEvent: (r) => baseTx.insertEvent?.(r) ?? Promise.resolve(),
         }
         return fn(txOps)
       }
@@ -578,6 +622,14 @@ export async function getStorage(): Promise<StorageAdapter> {
   ) {
     lastScheduledRun.set(adapter, now)
     await scheduledSweep(adapter)
+  }
+  // Fire-and-forget: deliver any pending events without blocking this caller.
+  if (dispatchKick && !adapter.readOnly) {
+    try {
+      dispatchKick()
+    } catch {
+      // the dispatcher owns its own error handling
+    }
   }
   return adapter
 }

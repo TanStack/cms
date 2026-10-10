@@ -1,0 +1,187 @@
+---
+title: Events & Hooks
+id: events-and-hooks
+order: 5
+description: "The two halves of reacting to content changes in TanStack CMS: synchronous collection hooks that run inside the write transaction and may mutate or veto, and durable asynchronous event handlers delivered after commit with at-least-once retries, loop prevention, and cron schedules."
+keywords:
+  - tanstack cms
+  - events
+  - hooks
+  - defineEventHandler
+  - transactional outbox
+  - dispatcher
+  - cron
+  - at-least-once
+  - causationId
+---
+
+TanStack CMS reacts to content changes on two sides of one bright line — **the commit**.
+
+- **Before commit:** synchronous **hooks** run inside the write request (and, for the pre-commit stages, inside the database transaction). They may rewrite the document and they may veto the write by throwing. Use them for work that must be fast, deterministic, and part of the write itself — normalizing input, deriving fields, enforcing an invariant.
+- **After commit:** asynchronous **event handlers** run off the write path. They receive an immutable record of what already happened. They can cause *new* writes but can never alter or undo the change that fired them. Use them for anything slow, networked, or allowed to fail — sending mail, calling an API, recomputing a derived collection.
+
+The rule of thumb: *if it can be slow or fail, it is an event, not a hook.*
+
+## Synchronous hooks
+
+Hooks live on a collection. Every hook may be async; the engine awaits it. Throwing from a pre-commit hook aborts the write and rolls back the transaction — no document, no revision, no events.
+
+```ts
+import { defineCollection, slugify } from '@tanstack/cms-core'
+
+export const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text' },
+    { name: 'slug', label: 'Slug', type: 'slug' },
+  ],
+  hooks: {
+    // Before Zod validation: normalize raw input, fill defaults, slugify.
+    preValidate: ({ doc }) => ({ slug: slugify(String(doc.title)) }),
+    // After Zod, before the write transaction: derive fields. The returned
+    // doc is re-validated with Zod before it is written.
+    postValidate: ({ doc }) => ({ /* ...derived fields... */ }),
+    // Before a delete transaction: throw to veto.
+    preDelete: ({ id }) => { /* ...guard... */ },
+    // After a read, before the response: transform the response only.
+    postRead: ({ doc }) => doc,
+  },
+})
+```
+
+| Stage | When | May mutate? | May veto? |
+|---|---|---|---|
+| `preValidate` | before Zod | yes — raw input | throw → request fails, nothing persisted |
+| `postValidate` | after Zod, before the transaction | yes — re-validated after | throw → rollback, no events |
+| `preDelete` | before the delete transaction | — | throw → rollback |
+| `postRead` | after a read, before the response | yes — response only, never stored | — |
+
+The older names `beforeValidate`, `beforeChange`, `beforeDelete`, and `afterRead` remain as stable aliases for `preValidate`, `postValidate`, `preDelete`, and `postRead`. When both a new name and its alias are set, the new name runs first and the alias sees its output (a pipeline). `afterChange` / `afterDelete` still fire post-commit, but prefer an async handler for anything that can be slow or fail.
+
+> **The 50ms guideline.** Synchronous hooks must be fast and deterministic. Network calls, LLM calls, or any unbounded work in a hook blocks the writer and risks the transaction — move it to an event handler.
+
+## Asynchronous event handlers
+
+`defineEventHandler` registers a handler, and `defineCms({ eventHandlers })` installs it. Handlers are delivered **at-least-once** from a durable outbox, so they must be idempotent (check-then-write is the blessed pattern).
+
+```ts
+import { defineCms, defineEventHandler } from '@tanstack/cms-core'
+
+export const cms = defineCms({
+  collections: { /* ... */ },
+  blockTypes: [],
+  eventHandlers: [
+    defineEventHandler({
+      on: 'document.published',
+      collection: 'post',
+      where: (event) => event.changedFields?.includes('published') ?? true,
+      run: async ({ event, cms }) => {
+        // Side effects go here; writes go through `cms` (see below).
+        await notifySubscribers(event.documentId)
+      },
+    }),
+  ],
+})
+```
+
+### The envelope
+
+Every handler receives an immutable `event`:
+
+```ts
+interface CmsEventEnvelope {
+  id: string                 // the outbox row id
+  type: string               // e.g. 'document.updated'
+  collection?: string
+  documentId?: string
+  actor: string              // human | agent | scheduler | system | ...
+  occurredAt: string         // ISO timestamp, recorded in the firing transaction
+  payload: unknown           // event-specific; a full doc snapshot for document.*
+  previous?: unknown         // the prior snapshot on document.updated
+  changedFields?: string[]   // top-level fields that changed on document.updated
+  causationId?: string       // the event whose handler produced this write
+}
+```
+
+### The event catalog
+
+| Event | Payload |
+|---|---|
+| `document.created` | full doc snapshot |
+| `document.updated` | full doc snapshot + `previous` + `changedFields` |
+| `document.deleted` | `{ id }` + last snapshot in `previous` |
+| `document.published` / `document.unpublished` | full doc snapshot |
+| `cron` | `{ schedule, runAt, handlerId }` |
+| `handler.failed` / `handler.disabled` | `{ handlerId, error, attempts }` |
+
+### Writing back with the scoped client
+
+`ctx.cms` is a capability-scoped operations client. Writes go through as the **system actor**, so they are audited and revisioned like any other write. Declare `access.collections` to restrict where a handler may write — attempts to write elsewhere fail closed.
+
+```ts
+defineEventHandler({
+  on: 'comment.created',
+  access: { collections: ['post'] },
+  run: async ({ event, cms }) => {
+    const post = await cms.readDocument('post', event.payload.postId)
+    await cms.updateDocument('post', event.payload.postId, {
+      commentCount: (Number(post?.commentCount) || 0) + 1,
+    })
+  },
+})
+```
+
+### Loop prevention
+
+A handler's own write-backs do **not** refire it. Each event carries a causation `depth`: a direct user or agent write is depth 0, an event produced by a depth-0 handler's write is depth 1, and so on. By default a handler only sees depth-0 events, so a handler that writes to the same collection it listens on cannot recurse. Raise `maxDepth` to allow a bounded cascade. The `causationId` on each event chains back to the event that caused it, giving an auditable trail.
+
+## Delivery, retries, and dead letters
+
+Event rows are written in the **same transaction** as the content change (a transactional outbox), so a crash between commit and delivery loses nothing — the dispatcher picks the rows up on restart.
+
+- **At-least-once.** The dispatcher claims due events atomically (`SELECT … FOR UPDATE SKIP LOCKED` on Postgres; a serialized claim on SQLite), so two instances never deliver the same event twice in the same window. Handlers must still be idempotent.
+- **Retries.** A failing handler is retried with exponential backoff and jitter, up to `maxAttempts` (default 10), then moved to the **dead-letter** table.
+- **Auto-disable.** After `disableAfter` consecutive failures (default 25) a handler is disabled and a `handler.disabled` event fires. Every failed attempt fires a `handler.failed` event.
+
+```ts
+defineCms({
+  // ...
+  events: {
+    dispatch: 'auto',   // 'manual' to drive delivery yourself (tests, workers)
+    maxAttempts: 10,
+    disableAfter: 25,
+  },
+})
+```
+
+In `auto` mode (the default) the dispatcher drains in the background after each change and on a timer. In `manual` mode nothing is delivered until you call `runEventDispatch()` — from a worker, a cron job, or a test:
+
+```ts
+import { runEventDispatch } from '@tanstack/cms-core/server'
+
+const result = await runEventDispatch()
+// { claimed, delivered, retried, deadLettered }
+```
+
+## Cron handlers
+
+A handler with `on: 'cron'` and a 5-field `schedule` (UTC) fires on a timer. Schedules are persisted, so they survive restarts, and a due tick enqueues exactly one `cron` event even when several dispatchers race it.
+
+```ts
+defineEventHandler({
+  on: 'cron',
+  schedule: '0 9 * * MON',   // every Monday at 09:00 UTC
+  run: async ({ cms }) => {
+    await buildWeeklyReport(cms)
+  },
+})
+```
+
+On an idle site, call `runEventDispatch()` from an external scheduler for exact timing, exactly as you would call `runScheduledPublishing()` for scheduled publishes.
+
+## When to use which
+
+- **Hook** — the work is part of the write, must be fast, and should block or veto it: slugify, derive a field, enforce an invariant, transform a response.
+- **Event handler** — the work reacts to a committed change and may be slow or fail: send a notification, call an external API, recompute a derived collection, run a nightly job.

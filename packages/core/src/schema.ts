@@ -266,31 +266,50 @@ export interface BlockType {
   }) => unknown
 }
 
+/** What a pre-commit mutating hook receives. */
+export interface ChangeHookArgs {
+  doc: Doc
+  id: string
+  operation: 'create' | 'update'
+  actor: string
+}
+
 /**
- * Collection lifecycle hooks. Every hook may be async; the engine awaits it.
- * Throwing from a `before*` hook aborts the write.
+ * Collection lifecycle hooks — the *synchronous* half of the eventing design.
+ * They run inside the write request (and, pre-commit, inside the transaction),
+ * may mutate the document, and abort the write by throwing. Post-commit side
+ * effects that can be slow, call the network, or fail belong in an async event
+ * handler (`defineEventHandler`) instead.
+ *
+ * Every hook may be async; the engine awaits it. The spec names the stages
+ * `preValidate` / `postValidate` / `preDelete` / `postRead`; the older
+ * `beforeValidate` / `beforeChange` / `beforeDelete` / `afterRead` names are
+ * kept as stable aliases. When both are set the spec name runs first, then the
+ * alias, each seeing the previous hook's output (a pipeline).
  */
 export interface CollectionHooks {
-  /** Before field validation; may return a transformed doc. */
-  beforeValidate?: (args: {
-    doc: Doc
-    id: string
-    operation: 'create' | 'update'
-    actor: string
-  }) => MaybePromise<Doc | void>
-  beforeChange?: (args: {
-    doc: Doc
-    id: string
-    operation: 'create' | 'update'
-    actor: string
-  }) => MaybePromise<Doc | void>
-  afterChange?: (args: {
-    doc: Doc
-    id: string
-    operation: 'create' | 'update'
-    actor: string
-  }) => MaybePromise<void>
+  /**
+   * Before Zod validation; may normalize raw input, fill defaults, slugify.
+   * Return a (partial) doc to merge, or mutate in place.
+   */
+  preValidate?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  /** Alias of `preValidate` (legacy name). */
+  beforeValidate?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  /**
+   * After Zod validation, before the write transaction; derive fields. The
+   * returned doc is re-validated with Zod before it is written.
+   */
+  postValidate?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  /** Alias of `postValidate` (legacy name). */
+  beforeChange?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  afterChange?: (args: ChangeHookArgs) => MaybePromise<void>
+  /** After a read, before the response; transforms the response only, never stored. */
+  postRead?: (args: { doc: Doc; id: string }) => MaybePromise<Doc | void>
+  /** Alias of `postRead` (legacy name). */
   afterRead?: (args: { doc: Doc; id: string }) => MaybePromise<Doc | void>
+  /** Before a delete transaction; throw to veto. */
+  preDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
+  /** Alias of `preDelete` (legacy name). */
   beforeDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
   afterDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
 }

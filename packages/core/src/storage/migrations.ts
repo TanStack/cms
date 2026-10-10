@@ -271,6 +271,55 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       ])
     },
   },
+  {
+    version: 8,
+    name: 'async event outbox, dead letters, and cron schedules',
+    up: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS events (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          collection TEXT,
+          doc_id TEXT,
+          actor TEXT NOT NULL,
+          occurred_at TEXT NOT NULL,
+          data TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_attempt_at TEXT,
+          causation_id TEXT,
+          causation_depth INTEGER NOT NULL DEFAULT 0,
+          claimed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_events_claim
+          ON events (status, next_attempt_at);
+        CREATE TABLE IF NOT EXISTS event_dead_letters (
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          collection TEXT,
+          doc_id TEXT,
+          actor TEXT NOT NULL,
+          occurred_at TEXT NOT NULL,
+          data TEXT NOT NULL,
+          attempts INTEGER NOT NULL,
+          causation_id TEXT,
+          error TEXT NOT NULL,
+          failed_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_event_dead_letters_failed
+          ON event_dead_letters (failed_at DESC);
+        CREATE TABLE IF NOT EXISTS event_schedules (
+          id TEXT PRIMARY KEY,
+          handler_id TEXT NOT NULL,
+          cron TEXT NOT NULL,
+          next_run_at TEXT NOT NULL,
+          payload TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_event_schedules_due
+          ON event_schedules (next_run_at);
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =
