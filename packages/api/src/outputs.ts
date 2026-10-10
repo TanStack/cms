@@ -24,6 +24,7 @@ const docSummary = z.object({
   translationOf: z.string().optional(),
   revision: z.number().optional(),
   updatedAt: z.string().optional(),
+  deletedAt: z.string().optional(),
   values: z.record(z.string(), z.unknown()).optional(),
 })
 

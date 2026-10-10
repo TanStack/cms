@@ -20,7 +20,13 @@ import { routeSession, useCmsAuth } from '../lib/auth'
 
 const PAGE_SIZE = 25
 const OVERVIEW_SIZE = 8
-const STATUSES: Array<StatusFilter> = ['all', 'published', 'draft', 'scheduled']
+const STATUSES: Array<StatusFilter> = [
+  'all',
+  'published',
+  'draft',
+  'scheduled',
+  'trash',
+]
 
 export const Route = createFileRoute('/content')({
   validateSearch: (search: Record<string, unknown>): ContentSearch => ({
@@ -234,6 +240,7 @@ function Content() {
               page={page}
               pageSize={pageSize}
               sort={section.sort}
+              status={search.status ?? 'all'}
             />
           )
         })}

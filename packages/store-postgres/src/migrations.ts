@@ -183,6 +183,26 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       }
     },
   },
+  {
+    version: 3,
+    name: 'soft delete (trash): deleted_at generated column',
+    async up({ client, table: t }) {
+      // Trashed rows carry `deletedAt` in index_data (like the other index
+      // columns), exposed as a generated column so queries can hide them.
+      await client.query(`
+        ALTER TABLE ${t('documents')}
+          ADD COLUMN deleted_at TIMESTAMPTZ
+          GENERATED ALWAYS AS ((index_data->>'deletedAt')::timestamptz) STORED;
+        CREATE INDEX ${t('idx_deleted_at')}
+          ON ${t('documents')}(collection, deleted_at);
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(
+        `DROP INDEX ${t('idx_deleted_at')}; ALTER TABLE ${t('documents')} DROP COLUMN deleted_at`,
+      )
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

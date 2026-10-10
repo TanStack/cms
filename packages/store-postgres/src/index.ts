@@ -414,7 +414,7 @@ export function postgresStorage(
       async findDocumentsBySlug(collection, slug) {
         return (
           await q<DocumentRow>(
-            `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND slug = $2 ORDER BY sequence`,
+            `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND slug = $2 AND deleted_at IS NULL ORDER BY sequence`,
             [collection, slug.replace(/^\/+/, '')],
           )
         ).map(toDocument)
@@ -440,7 +440,7 @@ export function postgresStorage(
       async findDueScheduled(nowIso) {
         return (
           await q<DocumentRow>(
-            `SELECT d.* FROM ${t('documents')} d WHERE publish_at <= $1 AND published = FALSE ORDER BY publish_at, sequence`,
+            `SELECT d.* FROM ${t('documents')} d WHERE publish_at <= $1 AND published = FALSE AND deleted_at IS NULL ORDER BY publish_at, sequence`,
             [nowIso],
           )
         ).map(toDocument)
@@ -448,7 +448,7 @@ export function postgresStorage(
       async findDueUnpublish(nowIso) {
         return (
           await q<DocumentRow>(
-            `SELECT d.* FROM ${t('documents')} d WHERE unpublish_at <= $1 AND published = TRUE ORDER BY unpublish_at, sequence`,
+            `SELECT d.* FROM ${t('documents')} d WHERE unpublish_at <= $1 AND published = TRUE AND deleted_at IS NULL ORDER BY unpublish_at, sequence`,
             [nowIso],
           )
         ).map(toDocument)

@@ -50,7 +50,7 @@ export interface WherePredicate {
   /**
    * A document field, or a dotted path into `group` fields (`seo.title`).
    * `id`, `published`, `locale`, `slug`, `title`, `updatedAt`, `publishAt`,
-   * and `unpublishAt` address the record's indexed columns.
+   * `unpublishAt`, and `deletedAt` address the record's indexed columns.
    */
   field: string
   /** Default `eq`. */
@@ -83,6 +83,7 @@ export const RECORD_COLUMNS = new Set([
   'updatedAt',
   'publishAt',
   'unpublishAt',
+  'deletedAt',
 ])
 
 /** Split and validate a field path; throws on anything but `a.b.c` identifiers. */
@@ -161,6 +162,8 @@ export function recordValue(r: IndexedDocumentRecord, field: string): unknown {
         return r.publishAt
       case 'unpublishAt':
         return r.unpublishAt
+      case 'deletedAt':
+        return r.deletedAt
     }
   }
   let cur: unknown = r.doc

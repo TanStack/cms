@@ -15,6 +15,7 @@ const columns: Record<string, { sql: string; type: string }> = {
   updatedAt: { sql: 'd.updated_at', type: 'string' },
   publishAt: { sql: 'd.publish_at', type: 'string' },
   unpublishAt: { sql: 'd.unpublish_at', type: 'string' },
+  deletedAt: { sql: 'd.deleted_at', type: 'string' },
 }
 
 export class Parameters {
@@ -107,6 +108,9 @@ export function filterQuery(query: StorageQuery, params: Parameters): string {
   const clauses = [
     `d.collection = ANY(${params.add(query.collections)}::text[])`,
   ]
+  // Soft-deleted (trashed) rows are hidden by default.
+  if (query.trashedOnly) clauses.push('d.deleted_at IS NOT NULL')
+  else if (!query.includeDeleted) clauses.push('d.deleted_at IS NULL')
   if (query.publishedOnly) clauses.push('d.published = TRUE')
   if (query.locale) clauses.push(`d.locale = ${params.add(query.locale)}`)
   if (query.search?.trim()) {

@@ -45,7 +45,7 @@ const SAFE_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
 const DOC_COLUMNS = `d.collection AS collection, d.id AS id, d.doc AS doc,
   d.updated_at AS updated_at, d.published AS published, d.locale AS locale,
   d.slug AS slug, d.title AS title, d.publish_at AS publish_at,
-  d.unpublish_at AS unpublish_at`
+  d.unpublish_at AS unpublish_at, d.deleted_at AS deleted_at`
 
 interface DocRow {
   collection: string
@@ -58,6 +58,7 @@ interface DocRow {
   title: string | null
   publish_at: string | null
   unpublish_at: string | null
+  deleted_at: string | null
 }
 
 interface PendingRow {
@@ -116,6 +117,7 @@ function toDocRecord(r: DocRow): IndexedDocumentRecord {
     title: r.title ?? r.id,
     publishAt: r.publish_at,
     unpublishAt: r.unpublish_at,
+    deletedAt: r.deleted_at,
   }
 }
 
@@ -285,6 +287,7 @@ const COLUMN_SQL: Record<string, string> = {
   updatedAt: 'd.updated_at',
   publishAt: 'd.publish_at',
   unpublishAt: 'd.unpublish_at',
+  deletedAt: 'd.deleted_at',
 }
 
 const TYPE_GUARD: Record<'string' | 'number' | 'boolean', string> = {
@@ -375,6 +378,10 @@ function buildQuery(
   const cols = q.collections
   clauses.push(`d.collection IN (${cols.map(() => '?').join(', ')})`)
   params.push(...cols)
+  // Soft-deleted (trashed) rows are hidden by default; `trashedOnly` shows only
+  // them, `includeDeleted` shows both live and trashed.
+  if (q.trashedOnly) clauses.push(`d.deleted_at IS NOT NULL`)
+  else if (!q.includeDeleted) clauses.push(`d.deleted_at IS NULL`)
   if (q.publishedOnly) clauses.push(`d.published = 1`)
   if (q.locale) {
     clauses.push(`d.locale = ?`)
@@ -509,7 +516,7 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async findDocumentsBySlug(collection, slug) {
       const rows = await db.all<DocRow>(
-        `SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection = ? AND d.slug = ? ORDER BY d.rowid`,
+        `SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection = ? AND d.slug = ? AND d.deleted_at IS NULL ORDER BY d.rowid`,
         [collection, slug.replace(/^\/+/, '')],
       )
       return rows.map(toDocRecord)
@@ -590,7 +597,7 @@ function opsFor(db: SqlExecutor): StorageOps {
     async findDueScheduled(nowIso) {
       const rows = await db.all<DocRow>(
         `SELECT ${DOC_COLUMNS} FROM documents d
-         WHERE d.publish_at IS NOT NULL AND d.publish_at <= ? AND d.published = 0
+         WHERE d.publish_at IS NOT NULL AND d.publish_at <= ? AND d.published = 0 AND d.deleted_at IS NULL
          ORDER BY d.publish_at`,
         [nowIso],
       )
@@ -600,7 +607,7 @@ function opsFor(db: SqlExecutor): StorageOps {
     async findDueUnpublish(nowIso) {
       const rows = await db.all<DocRow>(
         `SELECT ${DOC_COLUMNS} FROM documents d
-         WHERE d.unpublish_at IS NOT NULL AND d.unpublish_at <= ? AND d.published = 1
+         WHERE d.unpublish_at IS NOT NULL AND d.unpublish_at <= ? AND d.published = 1 AND d.deleted_at IS NULL
          ORDER BY d.unpublish_at`,
         [nowIso],
       )
@@ -610,13 +617,14 @@ function opsFor(db: SqlExecutor): StorageOps {
     async putDocument(record: DocumentRecord, index: DocumentIndex) {
       await db.run(
         `INSERT INTO documents
-           (collection, id, doc, updated_at, published, locale, slug, title, publish_at, unpublish_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (collection, id, doc, updated_at, published, locale, slug, title, publish_at, unpublish_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (collection, id) DO UPDATE SET
            doc = excluded.doc, updated_at = excluded.updated_at,
            published = excluded.published, locale = excluded.locale,
            slug = excluded.slug, title = excluded.title,
-           publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at`,
+           publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at,
+           deleted_at = excluded.deleted_at`,
         [
           record.collection,
           record.id,
@@ -628,6 +636,7 @@ function opsFor(db: SqlExecutor): StorageOps {
           index.title,
           index.publishAt,
           index.unpublishAt,
+          index.deletedAt,
         ],
       )
     },

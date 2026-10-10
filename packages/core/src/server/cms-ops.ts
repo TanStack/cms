@@ -53,6 +53,7 @@ const TOOL_ACCESS: Record<
   create_document: { permission: 'content.write', action: 'create' },
   update_document: { permission: 'content.write', action: 'update' },
   delete_document: { permission: 'content.delete', action: 'delete' },
+  restore_document: { permission: 'content.delete', action: 'delete' },
   unpublish_document: { permission: 'content.publish', action: 'publish' },
 }
 
@@ -213,6 +214,21 @@ async function dispatch(
         pending,
         'Deletion staged for human approval in the review queue.',
       )
+    }
+
+    case 'restore_document': {
+      const pending = (await store.restoreDocument(
+        input.collection,
+        input.id,
+        { actor, stage: true, instruction: input.instruction },
+      )) as store.Pending
+      return {
+        ...staged(
+          pending,
+          'Restore staged for human approval in the review queue.',
+        ),
+        resultingDocument: redact(session, input.collection, pending.after),
+      }
     }
 
     case 'unpublish_document': {

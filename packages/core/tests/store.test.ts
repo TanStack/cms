@@ -24,11 +24,14 @@ import {
   listTranslations,
   populateRelations,
   queryDocuments,
+  queryDocumentSummaries,
   readDocument,
   readDocumentBySlug,
   readDocumentWithPending,
   readSingleton,
+  readTrashedDocument,
   reject,
+  restoreDocument,
   requireAdmin,
   requireAuthenticated,
   requireEditor,
@@ -277,7 +280,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(afterDoc?.published).toBe(true)
   })
 
-  it('clears translation links that point at a deleted document', async () => {
+  it('clears translation links that point at a purged document', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {
@@ -302,12 +305,12 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
     })
 
-    await deleteDocument('post', 'welcome-es')
+    await deleteDocument('post', 'welcome-es', { purge: true })
     const canonical = await readDocument('post', 'welcome')
     expect(canonical?.translations).toEqual({ fr: 'welcome-fr' })
     expect(canonical?._revision).toBe(2)
 
-    await deleteDocument('post', 'welcome')
+    await deleteDocument('post', 'welcome', { purge: true })
     const fr = await readDocument('post', 'welcome-fr')
     expect(fr?.translationOf).toBeUndefined()
     expect(fr?.title).toBe('Bienvenue')
@@ -471,6 +474,105 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     const deletedDirect = await deleteDocument('post', 'second')
     expect(deletedDirect).toBe(true)
     expect(await readDocument('post', 'second')).toBeNull()
+  })
+
+  it('soft-deletes to trash, restores, and purges', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, {
+      post: {
+        first: { title: 'First Post', tags: ['news'], published: true },
+        second: { title: 'Second Post', tags: ['ai'], published: true },
+      },
+    })
+
+    // Soft delete leaves the document in the trash, not gone.
+    expect(await deleteDocument('post', 'first')).toBe(true)
+    expect(await readDocument('post', 'first')).toBeNull()
+    const trashed = await readTrashedDocument('post', 'first')
+    expect(trashed).not.toBeNull()
+    expect(typeof trashed?.deletedAt).toBe('string')
+
+    // It is excluded from normal queries and listings...
+    const live = await queryDocuments({ collection: 'post' })
+    expect(live.items.map((i) => i.id).sort()).toEqual(['second'])
+    const listed = await listDocuments('post')
+    expect(listed.map((i) => i.id).sort()).toEqual(['second'])
+
+    // ...but shows up in the trash listing with a deletedAt stamp.
+    const trash = await queryDocumentSummaries({
+      collection: 'post',
+      status: 'trash',
+    })
+    expect(trash.items.map((i) => i.id)).toEqual(['first'])
+    expect(typeof trash.items[0]?.deletedAt).toBe('string')
+    // The trash listing excludes live documents.
+    expect(trash.items.some((i) => i.id === 'second')).toBe(false)
+
+    // Restore brings it back out of the trash.
+    const restored = (await restoreDocument('post', 'first')) as any
+    expect(restored.deletedAt).toBeUndefined()
+    expect(await readDocument('post', 'first')).not.toBeNull()
+    expect(await readTrashedDocument('post', 'first')).toBeNull()
+    expect(
+      (await queryDocumentSummaries({ collection: 'post', status: 'trash' }))
+        .items.length,
+    ).toBe(0)
+
+    // Restoring something that isn't trashed is a NOT_FOUND.
+    await expect(restoreDocument('post', 'first')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+
+    // Purge permanently removes the document (hard delete).
+    await deleteDocument('post', 'first')
+    expect(await readTrashedDocument('post', 'first')).not.toBeNull()
+    expect(await deleteDocument('post', 'first', { purge: true })).toBe(true)
+    expect(await readTrashedDocument('post', 'first')).toBeNull()
+    expect(await readDocument('post', 'first', { includeDeleted: true })).toBe(
+      null,
+    )
+  })
+
+  it('stages and approves a soft delete, then stages a restore', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, {
+      post: { first: { title: 'First Post', published: true } },
+    })
+
+    const del = (await runOp(
+      'delete_document',
+      { collection: 'post', id: 'first', instruction: 'trash it' },
+      'mcp',
+    )) as { staged: boolean; pendingId: string }
+    expect(del.staged).toBe(true)
+    await approve(del.pendingId)
+    expect(await readDocument('post', 'first')).toBeNull()
+    expect(await readTrashedDocument('post', 'first')).not.toBeNull()
+
+    const restore = (await runOp(
+      'restore_document',
+      { collection: 'post', id: 'first', instruction: 'bring it back' },
+      'mcp',
+    )) as { staged: boolean; pendingId: string }
+    expect(restore.staged).toBe(true)
+    await approve(restore.pendingId)
+    expect(await readDocument('post', 'first')).not.toBeNull()
+    expect(await readTrashedDocument('post', 'first')).toBeNull()
+  })
+
+  it('hides soft-deleted documents from public slug lookups', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, {
+      post: {
+        hello: { title: 'Hello', slug: 'hello', published: true },
+      },
+    })
+    expect((await readDocumentBySlug('post', 'hello'))?.id).toBe('hello')
+    await deleteDocument('post', 'hello')
+    expect(await readDocumentBySlug('post', 'hello')).toBeNull()
+    expect(
+      await readDocumentBySlug('post', 'hello', { publishedOnly: true }),
+    ).toBeNull()
   })
 
   it('supports queryDocuments, readDocumentBySlug, and listPublicDocuments', async () => {

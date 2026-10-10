@@ -249,7 +249,7 @@ export const opSchemas: Array<OpSchema> = [
     name: 'delete_document',
     kind: 'write',
     description:
-      'Propose deleting an existing document by collection and id. Staged for human approval in the review queue.',
+      'Propose deleting an existing document by collection and id. This is a reversible soft delete: once approved the document moves to the trash and can be restored. Staged for human approval in the review queue.',
     inputSchema: z.object({
       collection: z.string(),
       id: z.string(),
@@ -257,6 +257,20 @@ export const opSchemas: Array<OpSchema> = [
         .string()
         .optional()
         .describe('Short note on why this document is being deleted.'),
+    }),
+  },
+  {
+    name: 'restore_document',
+    kind: 'write',
+    description:
+      'Propose restoring a soft-deleted (trashed) document, bringing it back out of the trash. Staged for human approval in the review queue.',
+    inputSchema: z.object({
+      collection: z.string(),
+      id: z.string(),
+      instruction: z
+        .string()
+        .optional()
+        .describe('Short note on why this document is being restored.'),
     }),
   },
   {

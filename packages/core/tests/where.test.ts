@@ -29,6 +29,7 @@ const records: Array<IndexedDocumentRecord> = [
     title: 'Alpha',
     publishAt: null,
     unpublishAt: null,
+    deletedAt: null,
   },
   {
     collection: 'post',
@@ -41,6 +42,7 @@ const records: Array<IndexedDocumentRecord> = [
     title: 'beta',
     publishAt: '2026-02-01T00:00:00.000Z',
     unpublishAt: null,
+    deletedAt: null,
   },
   {
     collection: 'post',
@@ -53,6 +55,7 @@ const records: Array<IndexedDocumentRecord> = [
     title: 'Gamma',
     publishAt: null,
     unpublishAt: null,
+    deletedAt: null,
   },
 ]
 
@@ -115,7 +118,15 @@ describe('where clauses', () => {
           doc: r.doc,
           updatedAt: r.updatedAt,
         },
-        { published, locale, slug, title, publishAt, unpublishAt },
+        {
+          published,
+          locale,
+          slug,
+          title,
+          publishAt,
+          unpublishAt,
+          deletedAt: null,
+        },
       )
     }
     for (const where of cases) {

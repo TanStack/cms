@@ -24,6 +24,7 @@ export function denormalize(
   const slug = typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
   const publishAt = raw.publishAt
   const unpublishAt = raw.unpublishAt
+  const deletedAt = raw.deletedAt
   return {
     published: Boolean(raw.published),
     locale: typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
@@ -32,5 +33,6 @@ export function denormalize(
     publishAt: typeof publishAt === 'string' && publishAt ? publishAt : null,
     unpublishAt:
       typeof unpublishAt === 'string' && unpublishAt ? unpublishAt : null,
+    deletedAt: typeof deletedAt === 'string' && deletedAt ? deletedAt : null,
   }
 }

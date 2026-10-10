@@ -45,6 +45,8 @@ export interface DocSummary {
   translationOf?: string
   revision?: number
   updatedAt?: string
+  /** ISO datetime the document was soft-deleted (trashed); absent when live. */
+  deletedAt?: string
   /** Values of the requested list columns (scalars and string lists only). */
   values?: Record<string, JsonValue>
 }
@@ -114,11 +116,12 @@ async function summarize(
       : {}),
     ...(typeof revision === 'number' ? { revision } : {}),
     updatedAt: row.updatedAt,
+    ...(row.deletedAt ? { deletedAt: row.deletedAt } : {}),
     ...columnValues(doc, columns),
   }
 }
 
-export type DocStatus = 'published' | 'draft' | 'scheduled'
+export type DocStatus = 'published' | 'draft' | 'scheduled' | 'trash'
 
 export interface DocumentSummaryQuery {
   collection: string
@@ -156,6 +159,7 @@ export async function queryDocumentSummaries(
     assertQueryableFields([collection.name], undefined, sortField, q.session)
   }
   const storage = await getStorage()
+  const trashedOnly = q.status === 'trash'
   const where: Array<WhereClause> = []
   if (q.ids) where.push({ field: 'id', op: 'in', value: q.ids })
   if (q.status === 'published') where.push({ field: 'published', value: true })
@@ -168,8 +172,10 @@ export async function queryDocumentSummaries(
   const columns = q.columns?.filter((name) =>
     collection.fields.some((field) => field.name === name),
   )
+  // The trash lists only committed, soft-deleted documents; pending creates
+  // (never committed) can't be in the trash.
   const pendingCreates =
-    q.status === 'published'
+    q.status === 'published' || trashedOnly
       ? []
       : await pendingCreateSummaries(
           storage,
@@ -199,6 +205,7 @@ export async function queryDocumentSummaries(
       search: q.search,
       where,
       sort: q.sort,
+      ...(trashedOnly ? { trashedOnly: true } : {}),
       limit:
         q.limit === undefined
           ? undefined
@@ -292,10 +299,28 @@ export async function listDocuments(
 export async function readDocument(
   collectionName: string,
   id: string,
+  options?: { includeDeleted?: boolean },
 ): Promise<Doc | null> {
   const storage = await getStorage()
   const row = await storage.getDocument(collectionName, id)
   if (!row) return null
+  // A soft-deleted (trashed) document is hidden from normal reads. Pass
+  // `includeDeleted` (restore / trash tooling) to see it anyway.
+  if (row.deletedAt && !options?.includeDeleted) return null
+  return applyAfterRead(collectionName, id, row.doc)
+}
+
+/**
+ * Read a trashed document (one with a `deletedAt` stamp), or `null` if it is
+ * not in the trash. Used by restore and trash tooling.
+ */
+export async function readTrashedDocument(
+  collectionName: string,
+  id: string,
+): Promise<Doc | null> {
+  const storage = await getStorage()
+  const row = await storage.getDocument(collectionName, id)
+  if (!row || !row.deletedAt) return null
   return applyAfterRead(collectionName, id, row.doc)
 }
 
@@ -332,8 +357,13 @@ export async function readDocumentWithPending(
       livePublished,
     }
   }
+  // A trashed live document (no restoring pending overlay) is hidden, matching
+  // `readDocument`. Restore reads it directly via `readTrashedDocument`.
   return {
-    doc: live ? await applyAfterRead(collectionName, id, live.doc) : null,
+    doc:
+      live && !live.deletedAt
+        ? await applyAfterRead(collectionName, id, live.doc)
+        : null,
     isPending: false,
     livePublished,
   }
@@ -456,7 +486,7 @@ export async function readSingleton(
   const storage = await getStorage()
   const direct = await storage.getDocument(collectionName, collectionName)
   const row =
-    direct ??
+    (direct && !direct.deletedAt ? direct : undefined) ??
     (
       await storage.queryDocuments({
         collections: [collectionName],
@@ -499,9 +529,10 @@ export async function readDocumentBySlug(
       : {}),
   })
   // An id match wins (and an unpublished id match under publishedOnly
-  // returns null rather than falling through to slug matches).
+  // returns null rather than falling through to slug matches). Trashed
+  // documents are hidden, same as `findDocumentsBySlug`.
   const direct = await storage.getDocument(collectionName, slugOrId)
-  if (direct) {
+  if (direct && !direct.deletedAt) {
     if (options?.publishedOnly && !direct.published) return null
     return withRelations(
       slugOrId,
