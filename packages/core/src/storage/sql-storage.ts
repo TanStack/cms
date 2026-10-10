@@ -17,6 +17,7 @@ import type { Doc, JsonValue } from '../schema'
 import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
 import type {
   ApiKeyRecord,
+  AuthUserRecord,
   AuditRecord,
   DeadLetterRecord,
   DocumentIndex,
@@ -30,6 +31,7 @@ import type {
   PendingSource,
   RevisionRecord,
   ScheduleRecord,
+  UserRoleMappingRecord,
   StorageAdapter,
   StorageOps,
   StorageQuery,
@@ -246,6 +248,58 @@ function toApiKey(r: ApiKeyRow): ApiKeyRecord {
     createdAt: r.created_at,
     ...(r.last_used_at ? { lastUsedAt: r.last_used_at } : {}),
     ...(r.revoked_at ? { revokedAt: r.revoked_at } : {}),
+  }
+}
+
+interface UserRoleRow {
+  id: string
+  user_id: string | null
+  email: string | null
+  role: string
+  collections: string | null
+  created_at: string
+  updated_at: string
+}
+
+function toUserRole(r: UserRoleRow): UserRoleMappingRecord {
+  return {
+    id: r.id,
+    ...(r.user_id ? { userId: r.user_id } : {}),
+    ...(r.email ? { email: r.email } : {}),
+    role: r.role,
+    ...(r.collections
+      ? { collections: JSON.parse(r.collections) as Array<string> }
+      : {}),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  }
+}
+
+interface AuthUserRow {
+  id: string
+  email: string
+  name: string | null
+  password_hash: string | null
+  role: string
+  disabled_at: string | null
+  invite_token_hash: string | null
+  invite_expires_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+function toAuthUser(r: AuthUserRow): AuthUserRecord {
+  return {
+    id: r.id,
+    email: r.email,
+    ...(r.name ? { name: r.name } : {}),
+    ...(r.password_hash ? { passwordHash: r.password_hash } : {}),
+    role: r.role,
+    ...(r.disabled_at ? { disabledAt: r.disabled_at } : {}),
+    ...(r.invite_token_hash ? { inviteTokenHash: r.invite_token_hash } : {}),
+    ...(r.invite_expires_at ? { inviteExpiresAt: r.invite_expires_at } : {}),
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
   }
 }
 
@@ -897,6 +951,111 @@ function opsFor(db: SqlExecutor): StorageOps {
           k.createdAt,
           k.lastUsedAt ?? null,
           k.revokedAt ?? null,
+        ],
+      )
+    },
+
+    async listUserRoleMappings() {
+      const rows = await db.all<UserRoleRow>(
+        `SELECT * FROM user_roles ORDER BY created_at DESC, rowid DESC`,
+      )
+      return rows.map(toUserRole)
+    },
+
+    async getUserRoleMappingByUserId(userId) {
+      const row = await db.get<UserRoleRow>(
+        `SELECT * FROM user_roles WHERE user_id = ?`,
+        [userId],
+      )
+      return row ? toUserRole(row) : null
+    },
+
+    async getUserRoleMappingByEmail(email) {
+      const row = await db.get<UserRoleRow>(
+        `SELECT * FROM user_roles WHERE email = ?`,
+        [email],
+      )
+      return row ? toUserRole(row) : null
+    },
+
+    async putUserRoleMapping(m: UserRoleMappingRecord) {
+      await db.run(
+        `INSERT INTO user_roles (id, user_id, email, role, collections, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           user_id = excluded.user_id, email = excluded.email,
+           role = excluded.role, collections = excluded.collections,
+           updated_at = excluded.updated_at`,
+        [
+          m.id,
+          m.userId ?? null,
+          m.email ?? null,
+          m.role,
+          m.collections ? JSON.stringify(m.collections) : null,
+          m.createdAt,
+          m.updatedAt,
+        ],
+      )
+    },
+
+    async deleteUserRoleMapping(id) {
+      await db.run(`DELETE FROM user_roles WHERE id = ?`, [id])
+    },
+
+    async getAuthUserById(id) {
+      const row = await db.get<AuthUserRow>(
+        `SELECT * FROM auth_users WHERE id = ?`,
+        [id],
+      )
+      return row ? toAuthUser(row) : null
+    },
+
+    async getAuthUserByEmail(email) {
+      const row = await db.get<AuthUserRow>(
+        `SELECT * FROM auth_users WHERE email = ?`,
+        [email],
+      )
+      return row ? toAuthUser(row) : null
+    },
+
+    async getAuthUserByInviteTokenHash(hash) {
+      const row = await db.get<AuthUserRow>(
+        `SELECT * FROM auth_users WHERE invite_token_hash = ?`,
+        [hash],
+      )
+      return row ? toAuthUser(row) : null
+    },
+
+    async listAuthUsers() {
+      const rows = await db.all<AuthUserRow>(
+        `SELECT * FROM auth_users ORDER BY created_at DESC, rowid DESC`,
+      )
+      return rows.map(toAuthUser)
+    },
+
+    async putAuthUser(u: AuthUserRecord) {
+      await db.run(
+        `INSERT INTO auth_users
+           (id, email, name, password_hash, role, disabled_at, invite_token_hash, invite_expires_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (id) DO UPDATE SET
+           email = excluded.email, name = excluded.name,
+           password_hash = excluded.password_hash, role = excluded.role,
+           disabled_at = excluded.disabled_at,
+           invite_token_hash = excluded.invite_token_hash,
+           invite_expires_at = excluded.invite_expires_at,
+           updated_at = excluded.updated_at`,
+        [
+          u.id,
+          u.email,
+          u.name ?? null,
+          u.passwordHash ?? null,
+          u.role,
+          u.disabledAt ?? null,
+          u.inviteTokenHash ?? null,
+          u.inviteExpiresAt ?? null,
+          u.createdAt,
+          u.updatedAt,
         ],
       )
     },

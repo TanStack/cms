@@ -705,6 +705,84 @@ export function runStorageConformance(
         expect(await s.getApiKeyByHash('nope')).toBeNull()
       }))
 
+    it('stores user->role mappings, by user id and email', () =>
+      withStorage(async (s) => {
+        await s.putUserRoleMapping({
+          id: 'm1',
+          userId: 'user-1',
+          role: 'editor',
+          collections: ['post'],
+          createdAt: now,
+          updatedAt: now,
+        })
+        await s.putUserRoleMapping({
+          id: 'm2',
+          email: 'jane@example.com',
+          role: 'author',
+          createdAt: now,
+          updatedAt: now,
+        })
+        const byId = await s.getUserRoleMappingByUserId('user-1')
+        expect(byId?.role).toBe('editor')
+        expect(byId?.collections).toEqual(['post'])
+        expect(
+          (await s.getUserRoleMappingByEmail('jane@example.com'))?.role,
+        ).toBe('author')
+        expect(await s.getUserRoleMappingByUserId('nope')).toBeNull()
+        expect(await s.listUserRoleMappings()).toHaveLength(2)
+        // Upsert changes the role without creating a new row.
+        await s.putUserRoleMapping({
+          id: 'm1',
+          userId: 'user-1',
+          role: 'viewer',
+          createdAt: now,
+          updatedAt: now,
+        })
+        expect((await s.getUserRoleMappingByUserId('user-1'))?.role).toBe(
+          'viewer',
+        )
+        await s.deleteUserRoleMapping('m1')
+        expect(await s.getUserRoleMappingByUserId('user-1')).toBeNull()
+        expect(await s.listUserRoleMappings()).toHaveLength(1)
+      }))
+
+    it('stores DB-auth users by id, email, and invite token', () =>
+      withStorage(async (s) => {
+        await s.putAuthUser({
+          id: 'u1',
+          email: 'owner@example.com',
+          name: 'Owner',
+          passwordHash: 'scrypt$x',
+          role: 'admin',
+          inviteTokenHash: 'tokenhash',
+          createdAt: now,
+          updatedAt: now,
+        })
+        expect((await s.getAuthUserById('u1'))?.email).toBe('owner@example.com')
+        expect((await s.getAuthUserByEmail('owner@example.com'))?.role).toBe(
+          'admin',
+        )
+        expect((await s.getAuthUserByInviteTokenHash('tokenhash'))?.id).toBe(
+          'u1',
+        )
+        expect(await s.getAuthUserByEmail('nobody@example.com')).toBeNull()
+        await s.putAuthUser({
+          id: 'u1',
+          email: 'owner@example.com',
+          name: 'Owner',
+          passwordHash: 'scrypt$x',
+          role: 'admin',
+          disabledAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        const disabled = await s.getAuthUserById('u1')
+        expect(disabled?.disabledAt).toBe(now)
+        expect(disabled?.inviteTokenHash).toBeUndefined()
+        expect(await s.getAuthUserByInviteTokenHash('tokenhash')).toBeNull()
+        expect(await s.listAuthUsers()).toHaveLength(1)
+      }))
+
     it('commits transactions atomically and rolls back on error', () =>
       withStorage(async (s) => {
         await s.transaction(async (tx) => {

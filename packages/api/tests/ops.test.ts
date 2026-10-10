@@ -358,3 +358,53 @@ describe('API keys', () => {
     expect((await call('listApiKeys', {}, 'editor')).code).toBe('FORBIDDEN')
   })
 })
+
+describe('user role mappings', () => {
+  it('admins map users to roles; non-admins are forbidden', async () => {
+    setup()
+    const created = await call(
+      'setUserRole',
+      { email: 'jane@example.com', role: 'editor', collections: ['post'] },
+      'admin',
+    )
+    expect(created.status).toBe(200)
+    expect(created.result).toMatchObject({
+      email: 'jane@example.com',
+      role: 'editor',
+      collections: ['post'],
+    })
+    const listed = await call('listUserRoleMappings', {}, 'admin')
+    expect(listed.result).toHaveLength(1)
+
+    // settings.manage gating: an editor cannot see or change mappings.
+    expect((await call('listUserRoleMappings', {}, 'editor')).code).toBe(
+      'FORBIDDEN',
+    )
+    expect(
+      (await call('setUserRole', { userId: 'u2', role: 'viewer' }, 'editor'))
+        .code,
+    ).toBe('FORBIDDEN')
+
+    const removed = await call(
+      'removeUserRole',
+      { id: created.result.id },
+      'admin',
+    )
+    expect(removed.result).toEqual({ ok: true })
+    expect(
+      (await call('listUserRoleMappings', {}, 'admin')).result,
+    ).toHaveLength(0)
+  })
+
+  it('rejects unknown roles and mappings with no identifier', async () => {
+    setup()
+    expect(
+      (await call('setUserRole', { userId: 'u1', role: 'wizard' }, 'admin'))
+        .code,
+    ).toBe('VALIDATION_FAILED')
+    // Neither userId nor email -> schema refinement rejects as BAD_REQUEST.
+    expect((await call('setUserRole', { role: 'editor' }, 'admin')).code).toBe(
+      'BAD_REQUEST',
+    )
+  })
+})

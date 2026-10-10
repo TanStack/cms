@@ -183,6 +183,33 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       }
     },
   },
+  {
+    // RENUMBER-ON-INTEGRATION: keep this the last entry; it tracks the core
+    // SQLite migration that adds the same tables. Bump the number if another
+    // branch lands a Postgres migration first.
+    version: 3,
+    name: 'user->role mappings and DB-auth users',
+    async up({ client, table: t }) {
+      await client.query(`
+      CREATE TABLE ${t('user_roles')} (
+        id TEXT PRIMARY KEY, user_id TEXT, email TEXT,
+        record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE UNIQUE INDEX ${t('idx_user_roles_user_id')} ON ${t('user_roles')}(user_id) WHERE user_id IS NOT NULL;
+      CREATE UNIQUE INDEX ${t('idx_user_roles_email')} ON ${t('user_roles')}(email) WHERE email IS NOT NULL;
+      CREATE TABLE ${t('auth_users')} (
+        id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+        invite_token_hash TEXT, record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL
+      );
+      CREATE INDEX ${t('idx_auth_users_invite')} ON ${t('auth_users')}(invite_token_hash) WHERE invite_token_hash IS NOT NULL;
+    `)
+    },
+    async down({ client, table: t }) {
+      for (const name of ['auth_users', 'user_roles']) {
+        await client.query(`DROP TABLE ${t(name)}`)
+      }
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

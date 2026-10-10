@@ -122,6 +122,48 @@ export interface ApiKeyRecord {
   revokedAt?: string
 }
 
+/**
+ * A stored mapping from an external identity (a provider's stable user id
+ * and/or email) to a CMS role, optionally scoped to collections. Resolved
+ * after `auth.getUser` when `auth.roleMapping` is enabled, so identity stays
+ * bring-your-own while the CMS owns role assignment. Mirrors `ApiKeyRecord`'s
+ * role + collection scoping.
+ */
+export interface UserRoleMappingRecord {
+  id: string
+  /** Provider's stable user id (`CmsUser.id`). Matched first. */
+  userId?: string
+  /** Lower-cased email. Matched when `userId` has no mapping. */
+  email?: string
+  role: string
+  /** Optional collection allow-list; empty/undefined = all collections. */
+  collections?: Array<string>
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * A user owned by the optional DB-driven auth provider (`createDbAuth`). The
+ * password is stored only as a salted scrypt hash (`passwordHash`), never in
+ * plaintext. Users with no `passwordHash` are invited but not yet activated.
+ */
+export interface AuthUserRecord {
+  id: string
+  /** Lower-cased, unique. */
+  email: string
+  name?: string
+  /** scrypt hash, encoded `scrypt$N$r$p$<saltHex>$<keyHex>`. Absent until a password is set. */
+  passwordHash?: string
+  role: string
+  /** When set, the account is disabled and cannot sign in. */
+  disabledAt?: string
+  /** Single-use invite/reset token hash (sha-256 hex) and its expiry. */
+  inviteTokenHash?: string
+  inviteExpiresAt?: string
+  createdAt: string
+  updatedAt: string
+}
+
 /** Lifecycle of an outbox event row. */
 export type EventStatus = 'pending' | 'claimed' | 'done' | 'failed' | 'dead'
 
@@ -332,6 +374,28 @@ export interface StorageOps extends OutboxOps {
   getApiKeyByHash: (hash: string) => Promise<ApiKeyRecord | null>
   listApiKeys: () => Promise<Array<ApiKeyRecord>>
   putApiKey: (record: ApiKeyRecord) => Promise<void>
+
+  // user -> role mappings (provider-agnostic role assignment)
+  /** All stored mappings; order is backend-defined (newest first where cheap). */
+  listUserRoleMappings: () => Promise<Array<UserRoleMappingRecord>>
+  /** The mapping whose `userId` matches, or `null`. */
+  getUserRoleMappingByUserId: (
+    userId: string,
+  ) => Promise<UserRoleMappingRecord | null>
+  /** The mapping whose `email` matches (pass a lower-cased email), or `null`. */
+  getUserRoleMappingByEmail: (
+    email: string,
+  ) => Promise<UserRoleMappingRecord | null>
+  putUserRoleMapping: (record: UserRoleMappingRecord) => Promise<void>
+  deleteUserRoleMapping: (id: string) => Promise<void>
+
+  // DB-driven auth provider users (optional `createDbAuth`)
+  getAuthUserById: (id: string) => Promise<AuthUserRecord | null>
+  getAuthUserByEmail: (email: string) => Promise<AuthUserRecord | null>
+  /** Look a user up by invite/reset token hash (sha-256 hex). */
+  getAuthUserByInviteTokenHash: (hash: string) => Promise<AuthUserRecord | null>
+  listAuthUsers: () => Promise<Array<AuthUserRecord>>
+  putAuthUser: (record: AuthUserRecord) => Promise<void>
 
   // key/value metadata (seeding flags etc.)
   getMeta: (key: string) => Promise<string | null>

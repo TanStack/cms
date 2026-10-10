@@ -320,6 +320,44 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    // RENUMBER-ON-INTEGRATION: this is the current latest + 1. If another
+    // branch lands a migration first, bump this single number (and the matching
+    // Postgres migration) to stay the last entry — nothing else hardcodes it.
+    version: 9,
+    name: 'user->role mappings and DB-auth users',
+    up: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS user_roles (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          email TEXT,
+          role TEXT NOT NULL,
+          collections TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_user_roles_user_id
+          ON user_roles (user_id) WHERE user_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_user_roles_email
+          ON user_roles (email) WHERE email IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS auth_users (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL UNIQUE,
+          name TEXT,
+          password_hash TEXT,
+          role TEXT NOT NULL,
+          disabled_at TEXT,
+          invite_token_hash TEXT,
+          invite_expires_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_users_invite
+          ON auth_users (invite_token_hash) WHERE invite_token_hash IS NOT NULL;
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =
