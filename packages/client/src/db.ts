@@ -46,6 +46,7 @@ export interface CmsCollectionDbOptions {
    * the collection query in real time when documents change.
    */
   live?: boolean
+  onStaged?: (change: { id: string; pendingId?: string }) => void
 }
 
 export interface CmsLiveEvent {
@@ -53,6 +54,18 @@ export interface CmsLiveEvent {
   collection: string
   id: string
   at: string
+}
+
+const clientScopes = new WeakMap<CmsClient, string>()
+let nextClientScope = 0
+
+function collectionKey(cms: CmsClient, collection: string): Array<string> {
+  let scope = cms.cacheScope || clientScopes.get(cms)
+  if (!scope) {
+    scope = `client:${++nextClientScope}`
+    clientScopes.set(cms, scope)
+  }
+  return ['cms', scope, collection]
 }
 
 /**
@@ -65,60 +78,94 @@ export function subscribeCmsCollectionEvents(
   cms: CmsClient,
   queryClient: QueryClient,
   collection: string,
-  options: { onEvent?: (event: CmsLiveEvent) => void } = {},
+  options: {
+    onEvent?: (event: CmsLiveEvent) => void
+    retryDelay?: number
+  } = {},
 ): () => void {
   const controller = new AbortController()
   const decoder = new TextDecoder()
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | undefined
 
   void (async () => {
-    try {
-      const res = await cms.fetch(
-        `/api/cms/v1/events?collection=${encodeURIComponent(collection)}`,
-        {
-          headers: { Accept: 'text/event-stream' },
-          signal: controller.signal,
-        },
-      )
-      if (!res.ok || !res.body) return
-      const reader = res.body.getReader()
-      let buffer = ''
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done || controller.signal.aborted) break
-        buffer += decoder.decode(value, { stream: true })
-        const frames = buffer.split('\n\n')
-        buffer = frames.pop() ?? ''
-        for (const frame of frames) {
-          let eventType = 'message'
-          let dataLine = ''
-          for (const line of frame.split('\n')) {
-            if (line.startsWith('event:')) {
-              eventType = line.slice(6).trim()
-            } else if (line.startsWith('data:')) {
-              dataLine = line.slice(5).trim()
+    let attempts = 0
+    while (!controller.signal.aborted) {
+      try {
+        const res = await cms.fetch(
+          `/api/cms/v1/events?collection=${encodeURIComponent(collection)}`,
+          {
+            headers: { Accept: 'text/event-stream' },
+            signal: controller.signal,
+          },
+        )
+        if (res.status === 401 || res.status === 403) return
+        if (!res.ok || !res.body) throw new Error('Event stream unavailable')
+        if (attempts > 0)
+          await queryClient.invalidateQueries({
+            queryKey: collectionKey(cms, collection),
+          })
+        const reader = res.body.getReader()
+        activeReader = reader
+        let buffer = ''
+        for (;;) {
+          const { done, value } = await reader.read()
+          if (done || controller.signal.aborted) break
+          buffer += decoder.decode(value, { stream: true })
+          const frames = buffer.split('\n\n')
+          buffer = frames.pop() ?? ''
+          for (const frame of frames) {
+            let eventType = 'message'
+            let dataLine = ''
+            for (const line of frame.split('\n')) {
+              if (line.startsWith('event:')) {
+                eventType = line.slice(6).trim()
+              } else if (line.startsWith('data:')) {
+                dataLine = line.slice(5).trim()
+              }
             }
-          }
-          if (eventType === 'connected' || !dataLine) continue
-          try {
-            const parsed = JSON.parse(dataLine) as CmsLiveEvent
-            if (parsed.collection === collection) {
-              options.onEvent?.(parsed)
-              await queryClient.invalidateQueries({
-                queryKey: ['cms', collection],
-              })
+            if (eventType === 'connected' || !dataLine) continue
+            try {
+              const parsed = JSON.parse(dataLine) as CmsLiveEvent
+              if (parsed.collection === collection) {
+                attempts = 0
+                options.onEvent?.(parsed)
+                await queryClient.invalidateQueries({
+                  queryKey: collectionKey(cms, collection),
+                })
+              }
+            } catch {
+              // ignore malformed frame
             }
-          } catch {
-            // ignore malformed frame
           }
         }
+      } catch {
+        // stream aborted or closed
+      } finally {
+        await activeReader?.cancel().catch(() => {})
+        activeReader = undefined
       }
-    } catch {
-      // stream aborted or closed
+      if (!controller.signal.aborted) {
+        const delay = Math.min(
+          30_000,
+          (options.retryDelay ?? 1000) * 2 ** Math.min(attempts++, 5),
+        )
+        await new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(timer)
+            controller.signal.removeEventListener('abort', done)
+            resolve()
+          }
+          const timer = setTimeout(done, delay)
+          if (typeof timer === 'object') timer.unref()
+          controller.signal.addEventListener('abort', done, { once: true })
+        })
+      }
     }
   })()
 
   return () => {
     controller.abort()
+    void activeReader?.cancel().catch(() => {})
   }
 }
 
@@ -175,6 +222,8 @@ export function createCmsCollectionOptions<
   const getKey =
     opts.getKey ?? ((row: Record<string, unknown>) => String(row.id))
   const readOnly = opts.readOnly ?? detectReadOnly(collection)
+  const queryKey = collectionKey(cms, collection)
+  const subscriptionKey = JSON.stringify(queryKey)
 
   let unsubscribe: (() => void) | undefined
   if (opts.live && typeof window !== 'undefined') {
@@ -183,13 +232,13 @@ export function createCmsCollectionOptions<
       byCol = new Map()
       liveSubscriptions.set(queryClient, byCol)
     }
-    let entry = byCol.get(collection)
+    let entry = byCol.get(subscriptionKey)
     if (!entry) {
       entry = {
         stop: subscribeCmsCollectionEvents(cms, queryClient, collection),
         count: 0,
       }
-      byCol.set(collection, entry)
+      byCol.set(subscriptionKey, entry)
     }
     entry.count += 1
     const retained = entry
@@ -200,13 +249,13 @@ export function createCmsCollectionOptions<
       retained.count -= 1
       if (retained.count === 0) {
         retained.stop()
-        byCol.delete(collection)
+        byCol.delete(subscriptionKey)
       }
     }
   }
 
   const options = queryCollectionOptions({
-    queryKey: ['cms', collection],
+    queryKey,
     queryFn: async (): Promise<Array<T & { id: string }>> => {
       const rows: Array<T & { id: string }> = []
       for (let offset = 0; ; offset += PAGE_SIZE) {
@@ -228,18 +277,26 @@ export function createCmsCollectionOptions<
     onInsert: async ({ transaction }) => {
       for (const m of transaction.mutations) {
         const { id, doc } = stripId(m.modified as Record<string, unknown>)
-        await cms.op('createDoc', { collection, id, doc })
+        const result = await cms.op('createDoc', { collection, id, doc })
+        if (result.staged) opts.onStaged?.({ id, pendingId: result.pendingId })
       }
     },
     onUpdate: async ({ transaction }) => {
       for (const m of transaction.mutations) {
         const { doc } = stripId(m.modified as Record<string, unknown>)
-        await cms.op('saveDoc', {
+        const original = m.original as Record<string, unknown>
+        const result = await cms.op('saveDoc', {
           collection,
           id: String(m.key),
           doc,
           publish: true,
+          expectedRevision:
+            typeof original._revision === 'number'
+              ? original._revision
+              : undefined,
         })
+        if (result.staged)
+          opts.onStaged?.({ id: String(m.key), pendingId: result.pendingId })
       }
     },
     onDelete: async ({ transaction }) => {

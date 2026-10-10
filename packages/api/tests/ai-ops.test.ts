@@ -168,6 +168,84 @@ describe('AI operations with a configured adapter', () => {
     ).toBe('BAD_REQUEST')
   })
 
+  it('keeps field-restricted block data out of AI prompts and proposals', async () => {
+    const fake = fakeTextAdapter(() => ({
+      blocks: [
+        { _type: 'hero', heading: 'Proposed', secret: 'provider-output' },
+      ],
+    }))
+    setupCms({
+      collections: {
+        page: {
+          name: 'page',
+          label: 'Pages',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'blocks', label: 'Blocks', type: 'blocks' },
+          ],
+        },
+      },
+      blockTypes: [
+        {
+          type: 'hero',
+          label: 'Hero',
+          fields: [
+            { name: 'heading', label: 'Heading', type: 'text' },
+            {
+              name: 'secret',
+              label: 'Secret',
+              type: 'text',
+              access: { read: ['admin'] },
+            },
+          ],
+        },
+      ],
+      ai: { textAdapter: () => fake.adapter },
+    })
+    await commitDocument('page', 'home', {
+      title: 'Home',
+      blocks: [{ _type: 'hero', heading: 'Live', secret: 'private-canary' }],
+    })
+    const response = await call('editPageBlocks', {
+      id: 'home',
+      instruction: 'Rewrite the hero',
+    })
+    expect(response.status).toBe(200)
+    expect(JSON.stringify(fake.calls)).not.toContain('private-canary')
+    expect(response.result.blocks[0]).toMatchObject({ heading: 'Proposed' })
+    expect(response.result.blocks[0].secret).toBeUndefined()
+  })
+
+  it('refuses AI edits of an unreadable blocks field without calling the model', async () => {
+    const fake = fakeTextAdapter(() => ({ blocks: [] }))
+    setupCms({
+      collections: {
+        page: {
+          name: 'page',
+          label: 'Pages',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            {
+              name: 'blocks',
+              label: 'Blocks',
+              type: 'blocks',
+              access: { read: ['admin'] },
+            },
+          ],
+        },
+      },
+      ai: { textAdapter: () => fake.adapter },
+    })
+    await commitDocument('page', 'home', { title: 'Home', blocks: [] })
+    expect(
+      (await call('editPageBlocks', { id: 'home', instruction: 'Rewrite' }))
+        .code,
+    ).toBe('FORBIDDEN')
+    expect(fake.calls).toEqual([])
+  })
+
   it('editPageBlocks proposes blocks without saving them', async () => {
     setup(() => ({
       blocks: [{ _type: 'hero', heading: 'Proposed', count: 0 }],

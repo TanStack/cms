@@ -46,7 +46,10 @@ registerAsyncConfigStorage({
 })
 
 const sessionContext = new AsyncLocalStorage<CmsSession>()
-const sessionCache = new WeakMap<Request, Promise<CmsSession>>()
+const sessionCache = new WeakMap<
+  Request,
+  WeakMap<CmsConfig, Promise<CmsSession>>
+>()
 let warnedInsecure = false
 let warnedDev = false
 
@@ -151,10 +154,16 @@ export function resolveSession(request?: Request): Promise<CmsSession> {
     if (bound) return Promise.resolve(bound)
     return computeSession(undefined)
   }
-  let cached = sessionCache.get(request)
+  const config = getCmsConfig()
+  let sessions = sessionCache.get(request)
+  if (!sessions) {
+    sessions = new WeakMap()
+    sessionCache.set(request, sessions)
+  }
+  let cached = sessions.get(config)
   if (!cached) {
     cached = computeSession(request)
-    sessionCache.set(request, cached)
+    sessions.set(config, cached)
   }
   return cached
 }

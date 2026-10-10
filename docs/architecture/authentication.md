@@ -183,6 +183,10 @@ An action is allowed only when all of these pass, in order:
 
 Rules can only take access away. A rule that lists `viewer` under `publish` does not let viewers publish, because they lack `content.publish`.
 
+Function-valued `read` rules are evaluated against each stored document. Collection discovery checks role permissions and API-key scope without invoking that predicate with an absent document; lists filter documents before pagination/counting, and single-document operations enforce the predicate after loading the document. Function rules that depend on `doc` therefore work for ownership filtering as well as direct reads. Field-restricted search uses only readable values; it may scan matching candidates to compute an accurate visible count.
+
+Filtering and sorting on a field with a function-valued `access.read` rule is conservatively forbidden: the database cannot evaluate that predicate before querying, and a predicate that allows an absent document must not enable probes of hidden values. Use a role allow-list for queryable protected fields, or filter on unrestricted fields.
+
 `read` governs admin and API reads (including drafts, the review queue, and revisions). Published documents are still served to anonymous visitors by the public read operations (`getPublicDocument`, `listPublishedDocuments`); use field `access.read` to keep data out of public responses.
 
 ## Field Access Rules

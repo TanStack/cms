@@ -31,13 +31,13 @@ export interface LibsqlStorageOptions {
    * `libsql://…` / `https://…` for Turso, `file:path/to/cms.db` for a local
    * file. Ignored when `client` is passed.
    */
-  url?: string
-  authToken?: string
+  url?: string | (() => string | undefined)
+  authToken?: string | (() => string | undefined)
   /**
    * Embedded replica: the remote Turso database (`libsql://…`) that the local
    * `file:` database in `url` syncs with.
    */
-  syncUrl?: string
+  syncUrl?: string | (() => string | undefined)
   syncInterval?: number
   /** Extra `createClient` options. */
   config?: Partial<Config>
@@ -87,15 +87,22 @@ export function libsqlDriver(options: LibsqlStorageOptions): SqlDriver {
   async function open(): Promise<Client> {
     if (client) return client
     opening ??= (async () => {
-      const url = options.url
+      const url =
+        typeof options.url === 'function' ? options.url() : options.url
       if (!url) {
         throw new Error('libsqlStorage: `url` (or `client`) is required.')
       }
       const { createClient } = await import('@libsql/client')
       const c = createClient({
         url,
-        authToken: options.authToken,
-        syncUrl: options.syncUrl,
+        authToken:
+          typeof options.authToken === 'function'
+            ? options.authToken()
+            : options.authToken,
+        syncUrl:
+          typeof options.syncUrl === 'function'
+            ? options.syncUrl()
+            : options.syncUrl,
         syncInterval: options.syncInterval,
         intMode: 'number',
         ...options.config,

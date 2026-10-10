@@ -5,6 +5,8 @@
  */
 import { CmsError } from '../../errors'
 import { protectWrite } from '../access'
+import { assertCollectionAccess } from '../auth'
+import { upgradeStoredDoc } from '../content-migrations'
 import { getStorage } from '../storage'
 import { readDocumentWithPending } from './read'
 import { stageWrite } from './review'
@@ -47,6 +49,13 @@ export async function restoreRevision(
       'NOT_FOUND',
     )
   }
+  if (options?.session)
+    assertCollectionAccess(
+      options.session,
+      collectionName,
+      'read',
+      await upgradeStoredDoc(collectionName, docId, target.doc),
+    )
   const { _deleted: _d, _revision: _r, _updatedAt: _u, ...rest } = target.doc
   // Revisions are kept as written; the stamp (0 if absent) lets the write
   // path upgrade an older revision to the current shape.
@@ -69,5 +78,6 @@ export async function restoreRevision(
   return commitDocument(collectionName, docId, doc, {
     actor: options?.actor ?? 'human',
     summary,
+    session: options?.session,
   })
 }

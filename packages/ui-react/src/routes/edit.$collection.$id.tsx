@@ -68,6 +68,7 @@ export const Route = createFileRoute('/edit/$collection/$id')({
         translations: [],
         references: [],
         isPending: false,
+        pendingVersion: 0,
         hasDraft: false,
         livePublished: false,
         hasCollection: false,
@@ -113,6 +114,7 @@ export const Route = createFileRoute('/edit/$collection/$id')({
     return {
       doc: loaded.doc ?? undefined,
       isPending: loaded.isPending,
+      pendingVersion: loaded.pendingVersion ?? 0,
       hasDraft: loaded.pendingSource === 'draft',
       livePublished: loaded.livePublished,
       store,
@@ -145,8 +147,6 @@ function Editor() {
   const { ai } = auth
   const hasTextAi = Boolean(ai?.text)
   const { collection: collectionName, id } = Route.useParams()
-  const canPublish = useCan('publish', collectionName)
-  const canDelete = useCan('delete', collectionName)
   const [saved, setSavedState] = useState<false | 'saved' | 'staged' | 'draft'>(
     false,
   )
@@ -160,10 +160,13 @@ function Editor() {
     hasDraft,
     livePublished,
     hasCollection,
+    pendingVersion,
   } = Route.useLoaderData()
+  const canPublish = useCan('publish', collectionName, loaded)
+  const canDelete = useCan('delete', collectionName, loaded)
   /** Edits to a live document are drafts until explicitly published. */
   const draftMode = livePublished && canPublish
-  const canWrite = useCan(loaded ? 'update' : 'create', collectionName)
+  const canWrite = useCan(loaded ? 'update' : 'create', collectionName, loaded)
   const canCreate = useCan('create', collectionName)
   const router = useRouter()
   const collection = collections()[collectionName]
@@ -270,6 +273,7 @@ function Editor() {
           id,
           doc,
           expectedRevision: overwrite ? undefined : baseRevision,
+          expectedPendingVersion: overwrite ? undefined : pendingVersion,
           publish,
         },
       })

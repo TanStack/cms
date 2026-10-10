@@ -258,6 +258,15 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
 
   return {
     name: 'composite',
+    transactionMode: distinctAdapters(needsBaseAdapter).some(
+      (adapter) => adapter.transactionMode === 'batch',
+    )
+      ? 'batch'
+      : distinctAdapters(needsBaseAdapter).filter(
+            (adapter) => !adapter.readOnly,
+          ).length > 1
+        ? 'composite'
+        : 'atomic',
     ...(isReadOnly ? { readOnly: true } : {}),
     ...ops,
     async init() {
@@ -341,18 +350,25 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
         'Refusing a single database snapshot: content is spread across multiple storage adapters.',
       )
     },
-    async transaction(fn) {
-      if (!needsBaseAdapter && !baseAdapter) {
-        return fn(ops)
-      }
-      const base = getBase()
-      return base.transaction(async (baseTx) => {
+    async transaction<T>(fn: (tx: StorageOps) => Promise<T>): Promise<T> {
+      const adapters = writableAdapters()
+      const transactions = new Map<StorageAdapter, StorageOps>()
+      const run = async (index: number): Promise<T> => {
+        const adapter = adapters[index]
+        if (adapter)
+          return adapter.transaction(async (tx) => {
+            transactions.set(adapter, tx)
+            return run(index + 1)
+          })
+        const baseTx = baseAdapter
+          ? (transactions.get(baseAdapter) ?? baseAdapter)
+          : ops
         const txFor = (col: string): StorageOps => {
           const a = forCollection(col)
-          return a === base ? baseTx : a
+          return transactions.get(a) ?? a
         }
         const txWritable = (): Array<StorageOps> =>
-          writableAdapters().map((a) => (a === base ? baseTx : a))
+          adapters.map((adapter) => transactions.get(adapter) ?? adapter)
         const txOps: StorageOps = {
           ...ops,
           getDocument: (col, id) => txFor(col).getDocument(col, id),
@@ -449,7 +465,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           setMeta: (k, v) => baseTx.setMeta(k, v),
         }
         return fn(txOps)
-      })
+      }
+      return run(0)
     },
     async close() {
       for (const a of distinctAdapters(false)) {

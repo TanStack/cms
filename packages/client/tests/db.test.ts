@@ -5,7 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
 import { createCollection } from '@tanstack/db'
 import { defineCms } from '@tanstack/cms-core'
-import { closeStore, commitDocument } from '@tanstack/cms-core/server'
+import {
+  closeStore,
+  commitDocument,
+  readDocument,
+} from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { createCmsClient } from '../src/index'
 import type { CmsClient } from '../src/index'
@@ -84,6 +88,27 @@ function fakeCms(total: number) {
 }
 
 describe('createCmsCollectionOptions options', () => {
+  it('isolates same-named collections from different clients in one QueryClient', async () => {
+    const first = fakeCms(1)
+    const second = fakeCms(2)
+    const queryClient = new QueryClient()
+    const firstOptions = createCmsCollectionOptions(
+      first.cms,
+      queryClient,
+      'post',
+    )
+    const secondOptions = createCmsCollectionOptions(
+      second.cms,
+      queryClient,
+      'post',
+    )
+    const rows = await Promise.all([
+      createCollection(firstOptions).toArrayWhenReady(),
+      createCollection(secondOptions).toArrayWhenReady(),
+    ])
+    expect(rows.map((items) => items.length)).toEqual([1, 2])
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(2)
+  })
   it('pages through collections larger than one page', async () => {
     const { cms, calls } = fakeCms(1001)
     const rows = await createCollection(
@@ -193,6 +218,22 @@ describe('createCmsCollectionOptions', () => {
     expect(await cms.op('getPublicDocument', { slugOrId: 'c' })).toBeNull()
   })
 
+  it('rejects a stale optimistic update rather than overwriting another editor', async () => {
+    await commitDocument('post', 'a', { title: 'Original', published: true })
+    const collection = posts('Bearer editor')
+    await collection.toArrayWhenReady()
+    await commitDocument('post', 'a', {
+      title: 'Other editor',
+      published: true,
+    })
+    await expect(
+      collection.update('a', (doc) => {
+        doc.title = 'Stale edit'
+      }).isPersisted.promise,
+    ).rejects.toMatchObject({ code: 'CONFLICT' })
+    expect((await readDocument('post', 'a'))?.title).toBe('Other editor')
+  })
+
   it('streams SSE events from /api/cms/v1/events and invalidates queryClient in live mode', async () => {
     const queryClient = new QueryClient()
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
@@ -227,7 +268,7 @@ describe('createCmsCollectionOptions', () => {
       id: 'live-1',
     })
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: ['cms', 'post'],
+      queryKey: ['cms', expect.any(String), 'post'],
     })
   })
 
@@ -277,6 +318,37 @@ describe('createCmsCollectionOptions', () => {
       opts4.unsubscribe?.()
     } finally {
       delete g.window
+    }
+  })
+
+  it('reconnects a disconnected event stream and refetches missed changes', async () => {
+    let calls = 0
+    const queryClient = new QueryClient()
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const cms = createCmsClient({
+      baseUrl: 'http://cms.test',
+      fetch: async () => {
+        calls++
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              if (calls === 1) controller.close()
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        )
+      },
+    })
+    const stop = subscribeCmsCollectionEvents(cms, queryClient, 'post', {
+      retryDelay: 1,
+    })
+    try {
+      await vi.waitFor(() => expect(calls).toBe(2))
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: ['cms', expect.any(String), 'post'],
+      })
+    } finally {
+      stop()
     }
   })
 })

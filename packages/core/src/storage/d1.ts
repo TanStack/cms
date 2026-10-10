@@ -17,6 +17,7 @@
  */
 import { createMutex } from './sql-driver'
 import { createSqlStorage } from './sql-storage'
+import { CmsError } from '../errors'
 import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
 import type { StorageAdapter } from './types'
 
@@ -108,11 +109,12 @@ function createBatchingExecutor(db: D1DatabaseLike): {
       if (runs.length === 0) return
       const stmts = runs.map((r) => bindStmt(db, r.sql, r.params))
       runs = []
-      if (db.batch) {
-        await db.batch(stmts)
-      } else {
-        for (const stmt of stmts) await stmt.run()
-      }
+      if (!db.batch)
+        throw new CmsError(
+          'Experimental D1 storage requires a binding with batch().',
+          'NOT_CONFIGURED',
+        )
+      await db.batch(stmts)
     }
     for (const op of ops) {
       if (op.op === 'run') {
@@ -178,12 +180,18 @@ export function d1Driver(
 
   return {
     name: 'd1',
+    transactionMode: 'batch',
     all: (sql, params) => locked((ex) => ex.all(sql, params)),
     get: (sql, params) => locked((ex) => ex.get(sql, params)),
     run: (sql, params) => locked((ex) => ex.run(sql, params)),
     exec: (sql) => locked((ex) => ex.exec(sql)),
     async transaction(fn) {
       const db = await resolveDb()
+      if (!db.batch)
+        throw new CmsError(
+          'Experimental D1 storage requires a binding with batch().',
+          'NOT_CONFIGURED',
+        )
       return txLock(async () => {
         const batch = createBatchingExecutor(db)
         try {

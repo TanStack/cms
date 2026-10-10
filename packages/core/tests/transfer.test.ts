@@ -17,7 +17,16 @@ import {
   saveMedia,
   seedContent,
   storageStatus,
+  saveDraft,
+  stageWrite,
+  reject,
+  listPending,
+  listAudit,
+  createApiKey,
+  listApiKeys,
+  resolveSession,
 } from '../src/server'
+import { sqliteStorage } from '../src/storage'
 import type { CmsConfig } from '../src/index'
 
 const dirs: Array<string> = []
@@ -144,6 +153,57 @@ describe('export / import', () => {
 })
 
 describe('seed, migrate, backup', () => {
+  it('restores JSON fallback backups with drafts, proposals, audit and API keys', async () => {
+    const storage = sqliteStorage({ path: ':memory:' })
+    setup({ storage: { ...storage, backup: undefined } })
+    await commitDocument('post', 'live', { title: 'Live', published: true })
+    await saveDraft('post', 'live', {
+      title: 'Unpublished draft',
+      published: true,
+    })
+    await stageWrite({
+      collection: 'page',
+      docId: 'new',
+      type: 'create',
+      doc: { title: 'Proposal' },
+      actor: 'agent',
+    })
+    const rejected = await stageWrite({
+      collection: 'post',
+      docId: 'rejected',
+      type: 'create',
+      doc: { title: 'Rejected' },
+      actor: 'agent',
+    })
+    await reject(rejected.id)
+    const { key } = await createApiKey({ name: 'Agent', role: 'author' })
+    const backup = await backupCms(join(tmp(), 'fallback'))
+    expect(backup.database).toMatch(/content\.json$/)
+    const snapshot = parseCmsExport(
+      JSON.parse(readFileSync(backup.database, 'utf8')),
+    )
+    expect(snapshot.workflow?.pending).toHaveLength(2)
+    await closeStore()
+    setup()
+    await importContent(snapshot)
+    expect((await readDocument('post', 'live'))?.title).toBe('Live')
+    expect(
+      (await listPending()).map((pending) => pending.source).sort(),
+    ).toEqual(['agent', 'draft'])
+    expect(await listAudit()).toHaveLength(1)
+    expect(await listApiKeys()).toHaveLength(1)
+    expect(
+      (
+        await resolveSession(
+          new Request('http://localhost', {
+            headers: { authorization: `Bearer ${key}` },
+          }),
+        )
+      ).role,
+    ).toBe('author')
+    await expect(importContent(snapshot)).rejects.toThrow(/fresh store/)
+  })
+
   it('seeds once, and force re-applies seed documents', async () => {
     setup({
       seed: {

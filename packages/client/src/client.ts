@@ -30,6 +30,7 @@ export const CMS_API_PATH = '/api/cms/v1'
 export interface CmsClientOptions {
   /** Origin (plus any mount prefix) of the API handler, e.g. `https://cms.example.com`. */
   baseUrl: string
+  cacheScope?: string
   /** fetch implementation (defaults to global fetch). */
   fetch?: typeof fetch
   /**
@@ -88,7 +89,11 @@ export interface CmsCollectionClient<TDoc> {
   save: (
     id: string,
     doc: Partial<TDoc>,
-    options?: { expectedRevision?: number; publish?: boolean },
+    options?: {
+      expectedRevision?: number
+      expectedPendingVersion?: number
+      publish?: boolean
+    },
   ) => Promise<OpOutput<'saveDoc'>>
   create: (id: string, doc?: Partial<TDoc>) => Promise<OpOutput<'createDoc'>>
   delete: (
@@ -99,6 +104,7 @@ export interface CmsCollectionClient<TDoc> {
 }
 
 export interface CmsClient {
+  readonly cacheScope?: string
   /**
    * Call a CMS operation by name. POSTs a JSON body to
    * `/api/cms/v1/ops/:name`. Fully typed per operation.
@@ -192,5 +198,11 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     }
   }
 
-  return { fetch: authedFetch, op, call, collection }
+  return {
+    fetch: authedFetch,
+    op,
+    call,
+    collection,
+    cacheScope: options.cacheScope,
+  }
 }

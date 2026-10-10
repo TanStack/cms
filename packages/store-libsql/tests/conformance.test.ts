@@ -20,6 +20,23 @@ runStorageConformance(
   { describe, it, expect },
 )
 
+it('resolves lazy connection options only when storage opens', async () => {
+  let reads = 0
+  const dir = mkdtempSync(join(tmpdir(), 'cms-libsql-lazy-'))
+  dirs.push(dir)
+  const storage = libsqlStorage({
+    url: () => {
+      reads++
+      return `file:${join(dir, 'cms.db')}`
+    },
+    authToken: () => undefined,
+  })
+  expect(reads).toBe(0)
+  await storage.init()
+  expect(reads).toBe(1)
+  await storage.close()
+})
+
 // Opt-in remote run: TURSO_TEST_URL=libsql://… TURSO_TEST_TOKEN=… pnpm test:lib
 const remoteUrl = process.env.TURSO_TEST_URL
 if (remoteUrl) {

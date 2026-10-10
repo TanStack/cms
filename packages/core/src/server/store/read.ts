@@ -8,7 +8,11 @@ import { CmsError } from '../../errors'
 import { canAccessCollection } from '../../lib/access'
 import { blockTypeMap, isCollectionReadOnly } from '../../schema'
 import { fieldPath } from '../../storage/where'
-import { assertQueryableFields, redactDoc } from '../access'
+import {
+  assertQueryableFields,
+  queryReadableDocuments,
+  redactDoc,
+} from '../access'
 import { getStorage } from '../storage'
 import { applyAfterRead, collections, requireCollection } from './internal'
 import { collectRelations, nestedRelationTargets } from './relations'
@@ -87,11 +91,12 @@ async function summarize(
   collection: Collection,
   row: IndexedDocumentRecord,
   columns?: ReadonlyArray<string>,
+  session?: CmsSession,
 ): Promise<DocSummary> {
-  const doc = await applyAfterRead(collection.name, row.id, row.doc)
+  const original = await applyAfterRead(collection.name, row.id, row.doc)
+  const doc = session ? redactDoc(collection.name, original, session) : original
   const rawTitle = doc[collection.titleField]
-  const title =
-    typeof rawTitle === 'string' && rawTitle ? rawTitle : row.title || row.id
+  const title = typeof rawTitle === 'string' && rawTitle ? rawTitle : row.id
   const translationOf = doc.translationOf
   const revision = doc._revision
   return {
@@ -160,38 +165,55 @@ export async function queryDocumentSummaries(
       { field: 'publishAt', op: 'exists', value: q.status === 'scheduled' },
     )
   }
-  const result = await storage.queryDocuments({
-    collections: [collection.name],
-    locale: q.locale,
-    search: q.search,
-    where,
-    sort: q.sort,
-    limit: q.limit,
-    offset: q.offset,
-  })
   const columns = q.columns?.filter((name) =>
-    collection.fields.some((f) => f.name === name),
+    collection.fields.some((field) => field.name === name),
   )
-  let items = await Promise.all(
-    result.items.map((row) => summarize(collection, row, columns)),
+  const pendingCreates =
+    q.status === 'published'
+      ? []
+      : await pendingCreateSummaries(
+          storage,
+          collection,
+          q.locale,
+          q.search,
+          columns,
+          q.session,
+        )
+  const wanted = q.ids && new Set(q.ids)
+  const matching = pendingCreates.filter(
+    (summary) =>
+      (!wanted || wanted.has(summary.id)) &&
+      (q.status !== 'scheduled' || summary.scheduled) &&
+      (q.status !== 'draft' || !summary.scheduled),
   )
-  let total = result.total
-  if ((q.offset ?? 0) === 0 && (q.status ?? 'all') !== 'published') {
-    const pendingCreates = await pendingCreateSummaries(
-      storage,
-      collection,
-      q.locale,
-      q.search,
-      columns,
-    )
-    const wanted = q.ids && new Set(q.ids)
-    const matching = wanted
-      ? pendingCreates.filter((s) => wanted.has(s.id))
-      : pendingCreates
-    items = [...matching, ...items]
-    total += matching.length
+  const offset = q.offset ?? 0
+  const pendingPage = matching.slice(
+    offset,
+    q.limit === undefined ? undefined : offset + q.limit,
+  )
+  const result = await queryReadableDocuments(
+    storage,
+    {
+      collections: [collection.name],
+      locale: q.locale,
+      search: q.search,
+      where,
+      sort: q.sort,
+      limit:
+        q.limit === undefined
+          ? undefined
+          : Math.max(0, q.limit - pendingPage.length),
+      offset: Math.max(0, offset - matching.length),
+    },
+    q.session,
+  )
+  const items = await Promise.all(
+    result.items.map((row) => summarize(collection, row, columns, q.session)),
+  )
+  return {
+    items: [...pendingPage, ...items],
+    total: result.total + matching.length,
   }
-  return { items, total }
 }
 
 async function pendingCreateSummaries(
@@ -200,22 +222,27 @@ async function pendingCreateSummaries(
   locale?: string,
   search?: string,
   columns?: ReadonlyArray<string>,
+  session?: CmsSession,
 ): Promise<Array<DocSummary>> {
   const rows = await storage.listPendingCreates(collection.name, locale)
   const needle = search?.trim().toLowerCase()
   const summaries: Array<DocSummary> = []
   for (const p of rows) {
-    const after = (await applyAfterRead(
-      collection.name,
-      p.docId,
-      p.after,
-    )) as Record<string, unknown>
+    const original = await applyAfterRead(collection.name, p.docId, p.after)
+    if (session && !canAccessCollection(session, collection, 'read', original))
+      continue
+    const after = session
+      ? redactDoc(collection.name, original, session)
+      : original
     summaries.push({
       id: p.docId,
       collection: collection.name,
       title: String(after[collection.titleField] ?? p.docId),
       published: Boolean(after.published),
       pending: true,
+      ...(typeof after.publishAt === 'string' && after.publishAt
+        ? { publishAt: after.publishAt, scheduled: !after.published }
+        : {}),
       ...(typeof after.locale === 'string' ? { locale: after.locale } : {}),
       ...columnValues(after, columns),
     })
@@ -237,6 +264,7 @@ export async function listDocuments(
     offset?: number
     /** Restrict an all-collections listing to these collections. */
     collections?: Array<string>
+    session?: CmsSession
   },
 ): Promise<Array<DocSummary>> {
   const names = collectionName
@@ -250,6 +278,7 @@ export async function listDocuments(
       locale: options?.locale,
       limit: options?.limit,
       offset: options?.offset,
+      session: options?.session,
     })
     // Committed docs first, then pending creates (historical order).
     out.push(
@@ -282,6 +311,7 @@ export async function readDocumentWithPending(
   isPending: boolean
   pendingId?: string
   pendingSource?: PendingSource
+  pendingVersion?: number
   /** Whether the committed (live) version is published. */
   livePublished: boolean
 }> {
@@ -298,6 +328,7 @@ export async function readDocumentWithPending(
       isPending: true,
       pendingId: pending.id,
       pendingSource: pending.source,
+      pendingVersion: pending.version ?? 0,
       livePublished,
     }
   }
@@ -364,6 +395,7 @@ export async function populateRelations(
       let targetDoc = await applyAfterRead(field.collection, row.id, row.doc)
       if (opts.publishedOnly && !targetDoc.published) continue
       if (session) {
+        if (!canAccessCollection(session, targetCol, 'read', row.doc)) continue
         targetDoc = redactDoc(field.collection, targetDoc, session)
       }
       docs.push(targetDoc)
@@ -578,8 +610,10 @@ async function scanCollection(
 export async function findReferences(
   collectionName: string,
   id: string,
+  adapter?: StorageOps,
+  session?: CmsSession,
 ): Promise<Array<DocumentReference>> {
-  const storage = await getStorage()
+  const storage = adapter ?? (await getStorage())
   const out: Array<DocumentReference> = []
   const seen = new Set<string>()
   const add = (ref: DocumentReference) => {
@@ -589,7 +623,71 @@ export async function findReferences(
     seen.add(key)
     out.push(ref)
   }
+  const visibleReferences = async (): Promise<Array<DocumentReference>> => {
+    if (!session) return out
+    const visible: Array<DocumentReference> = []
+    for (const reference of out) {
+      const live = await storage.getDocument(reference.collection, reference.id)
+      const pending = await storage.getPendingFor(
+        reference.collection,
+        reference.id,
+      )
+      const candidates = [
+        live?.doc,
+        pending?.type !== 'delete' ? pending?.after : undefined,
+      ]
+      for (const doc of candidates) {
+        if (
+          !doc ||
+          !canAccessCollection(
+            session,
+            collections()[reference.collection],
+            'read',
+            doc,
+          )
+        )
+          continue
+        const safe = redactDoc(reference.collection, doc, session)
+        const value = reference.field
+          .split('.')
+          .reduce<unknown>(
+            (parent, segment) =>
+              parent !== null &&
+              typeof parent === 'object' &&
+              Object.hasOwn(parent, segment)
+                ? (parent as Record<string, unknown>)[segment]
+                : undefined,
+            safe,
+          )
+        if (value !== id && !(Array.isArray(value) && value.includes(id)))
+          continue
+        visible.push({
+          ...reference,
+          title: String(
+            safe[collections()[reference.collection]?.titleField ?? 'title'] ??
+              reference.id,
+          ),
+        })
+        break
+      }
+    }
+    return visible
+  }
   const nestedSources: Array<Collection> = []
+  for (const pending of await storage.listPending()) {
+    if (pending.type === 'delete') continue
+    const source = collections()[pending.collection]
+    if (!source) continue
+    for (const relation of collectRelations(source.fields, pending.after)) {
+      if (relation.target !== collectionName || relation.id !== id) continue
+      add({
+        collection: source.name,
+        id: pending.docId,
+        title: String(pending.after[source.titleField] ?? pending.docId),
+        field: relation.path,
+      })
+    }
+  }
   for (const source of Object.values(collections())) {
     for (const field of source.fields) {
       if (field.type !== 'relation' || field.collection !== collectionName) {
@@ -612,7 +710,7 @@ export async function findReferences(
       nestedSources.push(source)
     }
   }
-  if (nestedSources.length === 0) return out
+  if (nestedSources.length === 0) return visibleReferences()
 
   const candidates = await storage.findDocumentsContaining(
     JSON.stringify(id),
@@ -643,13 +741,14 @@ export async function findReferences(
       }
     }
   }
-  return out
+  return visibleReferences()
 }
 
 /** All locale variants linked to a document (canonical source + translations). */
 export async function listTranslations(
   collectionName: string,
   docId: string,
+  session?: CmsSession,
 ): Promise<Array<TranslationSummary>> {
   const collection = requireCollection(collectionName)
   const storage = await getStorage()
@@ -699,5 +798,16 @@ export async function listTranslations(
     const doc = await applyAfterRead(collectionName, row.id, row.doc)
     out.set(row.id, summarizeVariant(row.id, doc, false, row.id))
   }
-  return Array.from(out.values())
+  if (!session) return Array.from(out.values())
+  const visible: Array<TranslationSummary> = []
+  for (const variant of out.values()) {
+    const doc = await readDocument(collectionName, variant.id)
+    if (!doc || !canAccessCollection(session, collection, 'read', doc)) continue
+    const safe = redactDoc(collectionName, doc, session)
+    visible.push({
+      ...variant,
+      title: String(safe[collection.titleField] ?? variant.id),
+    })
+  }
+  return visible
 }

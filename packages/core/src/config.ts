@@ -402,7 +402,7 @@ export interface CmsSecurityConfig {
     Record<'ai' | 'upload' | 'mcp' | 'auth' | 'transform', CmsRateLimit | false>
   >
   rateLimitStore?: RateLimitStore
-  /** Largest JSON request body the HTTP API accepts. Default 4 MiB. */
+  /** Largest JSON request body the HTTP API and MCP accept. Default 4 MiB. */
   maxJsonBytes?: number
   /**
    * Open `/api/cms/v1/events` streams allowed per instance (`max`, default

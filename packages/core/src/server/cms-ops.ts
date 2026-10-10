@@ -10,6 +10,8 @@
  */
 import { CmsError } from '../errors'
 import { configuredOps, opSchemas } from '../ops'
+import { getCmsConfig } from '../config'
+import { canAccessCollection } from '../lib/access'
 import { accessibleCollections, protectWrite, redactDoc } from './access'
 import {
   assertCollectionAccess,
@@ -24,9 +26,7 @@ import type { CmsOpDefinition } from '../ops'
 import type { Doc } from '../schema'
 
 async function readOrPending(collection: string, id: string) {
-  const doc =
-    (await store.readDocument(collection, id)) ??
-    (await store.readDocumentWithPending(collection, id)).doc
+  const doc = (await store.readDocumentWithPending(collection, id)).doc
   if (!doc) {
     throw new CmsError(
       `No ${collection} document with id "${id}".`,
@@ -102,10 +102,19 @@ export async function runOp(
   if (session) {
     if (op.access !== 'public') await requirePermission(op.access, session)
     if (typeof data?.collection === 'string') {
+      const ref = data as { collection: string; id?: string; doc?: Doc }
+      const existing = ref.id
+        ? ((await store.readDocument(ref.collection, ref.id)) ??
+          (await store.readDocumentWithPending(ref.collection, ref.id)).doc)
+        : undefined
       assertCollectionAccess(
         session,
         data.collection,
-        TOOL_ACCESS[name]?.action ?? (kind === 'write' ? 'write' : 'read'),
+        name === 'create_document' && existing
+          ? 'update'
+          : (TOOL_ACCESS[name]?.action ??
+              (kind === 'write' ? 'update' : 'read')),
+        ref.id ? (existing ?? ref.doc ?? null) : undefined,
       )
     }
   }
@@ -147,6 +156,7 @@ async function dispatch(
         limit: input?.limit,
         offset: input?.offset,
         collections: visible(session),
+        session,
       })
 
     case 'read_document':
@@ -253,21 +263,29 @@ async function dispatch(
           .toLowerCase()
           .includes(needle),
       )
-      const dropped = redacted.length - visibleItems.length
       return {
         ...result,
         items: visibleItems,
-        total: Math.max(0, result.total - dropped),
+        total: result.total,
       }
     }
 
     case 'list_revisions': {
       const revisions = await store.listRevisions(input.collection, input.id)
       return session
-        ? revisions.map((r) => ({
-            ...r,
-            doc: redactDoc(input.collection, r.doc, session),
-          }))
+        ? revisions
+            .filter((r) =>
+              canAccessCollection(
+                session,
+                getCmsConfig().collections[input.collection],
+                'read',
+                r.doc,
+              ),
+            )
+            .map((r) => ({
+              ...r,
+              doc: redactDoc(input.collection, r.doc, session),
+            }))
         : revisions
     }
 
@@ -301,7 +319,7 @@ async function dispatch(
     }
 
     case 'list_translations':
-      return store.listTranslations(input.collection, input.id)
+      return store.listTranslations(input.collection, input.id, session)
 
     default:
       throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')

@@ -74,7 +74,7 @@ for your app's own routes and components. See
   per-field access, scoped API keys, CSRF checks, rate limits, upload limits,
   and SVG sanitization. Bring any identity provider through `auth.getUser`.
 - **Pluggable storage and media.** `node:sqlite` (`sqliteStorage()`), Cloudflare D1
-  (`d1Storage()`), and read-only Markdown files (`markdownStorage()`) out of the
+  (`d1Storage()`, experimental), and read-only Markdown files (`markdownStorage()`) out of the
   box (including per-collection storage), plus libSQL/Turso via
   `@tanstack/cms-store-libsql`; local disk or S3/R2 via
   `@tanstack/cms-media-s3`. Image resizing and WebP/AVIF with `sharp`.

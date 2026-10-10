@@ -185,5 +185,8 @@ export function canAccessCollection(
     action === 'create' || action === 'update'
       ? (access?.[action] ?? access?.write)
       : access?.[action]
+  if (action === 'read' && doc === undefined && typeof rule === 'function') {
+    return true
+  }
   return checkRule(rule, session, doc) ?? true
 }

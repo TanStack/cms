@@ -92,6 +92,8 @@ Typed helpers for one collection, wrapping the document operations:
 
 Saving follows the [workflow rules](./cms-core-server#workflow-drafts-review-queue-revisions-scheduling): changes to a published document are a draft until saved with `publish: true`, and callers without publish rights have their changes staged for review (`staged: true`).
 
+`save()` and `saveDoc` merge partial document fields into the current document (or its existing human draft); omitted fields keep their values. Supply an explicit empty value to clear a field. Access predicates use the stored document, and hidden/unwritable fields remain protected. Pass the revision you last loaded as `expectedRevision` to detect stale edits.
+
 ```ts validate=type
 import { CmsApiError, createCmsClient } from '@tanstack/cms-client'
 
@@ -197,10 +199,15 @@ interface CmsCollectionDbOptions {
   refetchInterval?: number // ms; poll so edits made elsewhere (the admin) show up
   live?: boolean // invalidate on /api/cms/v1/events; needs a session with content.read
   readOnly?: boolean // omit the mutation handlers; defaults to collection's readOnly / markdownStorage status
+  onStaged?: (change: { id: string; pendingId?: string }) => void
 }
 ```
 
 Rows are `T & { id: string }`: the document's fields plus its id.
+
+Cache keys and event subscriptions are isolated by CMS client identity. To share a cache across client instances or hydrate it across SSR/browser boundaries, set `createCmsClient({ cacheScope: 'origin-and-user-scope', ... })` to an explicit non-secret scope. Different origins, tenants and users need different scopes. On logout, dispose subscriptions/collections and clear the previous user's query cache; create a new client or scope when credentials change.
+
+DB updates send the original `_revision` and reject stale writes with `CONFLICT`. Mutations reconcile through refetch; `onStaged` reports writes awaiting review instead of implying they published. Live streams reconnect with capped exponential backoff and refetch on reconnection to recover missed changes; authentication failures stop the stream until you create a new subscription.
 
 ```ts
 import { QueryClient } from '@tanstack/query-core'

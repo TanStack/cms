@@ -18,9 +18,7 @@ import {
   applyAfterRead,
   assertExpectedRevision,
   assertSingletonSlot,
-  assertUnique,
   checkFieldRules,
-  collections,
   emitCommit,
   recordAudit,
   recordRevision,
@@ -30,6 +28,10 @@ import {
   writeDocument,
 } from './internal'
 import { readDocument } from './read'
+import { commitDeletion } from './write'
+import { assertCollectionAccess } from '../auth'
+import { protectWrite } from '../access'
+import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { PendingSource, StorageOps, WriteType } from '../../storage/types'
 import type { AuditEntry, Pending } from './internal'
@@ -42,6 +44,8 @@ export interface StageWriteArgs {
   actor: string
   instruction?: string
   source?: PendingSource
+  expectedRevision?: number
+  expectedPendingVersion?: number
 }
 
 /**
@@ -95,21 +99,43 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
     typeof beforeRow?.doc._revision === 'number'
       ? beforeRow.doc._revision
       : undefined
-  const pending: Pending = {
-    id: existing?.id ?? randomUUID(),
-    collection: args.collection,
-    docId: args.docId,
-    type,
-    before: existing ? (existing.before ?? before) : before,
-    after,
-    actor: args.actor,
-    instruction: args.instruction,
-    createdAt: new Date().toISOString(),
-    source: args.source ?? existing?.source ?? 'agent',
-    baseRevision: existing?.baseRevision ?? baseRevision,
-  }
-  await storage.putPending(pending)
-  return pending
+  return storage.transaction(async (tx) => {
+    const current = await tx.getDocument(args.collection, args.docId)
+    assertExpectedRevision(
+      current?.doc ?? null,
+      args.expectedRevision ?? baseRevision ?? 0,
+    )
+    if (!current) await assertSingletonSlot(tx, collection, args.docId)
+    if (args.type !== 'delete')
+      await checkFieldRules(tx, collection, args.docId, after, {
+        validators: false,
+      })
+    const latest = await tx.getPendingFor(args.collection, args.docId)
+    if (
+      args.expectedPendingVersion !== undefined &&
+      args.expectedPendingVersion !== (latest?.version ?? 0)
+    )
+      throw new CmsError(
+        'The pending document changed. Reload it before saving.',
+        'CONFLICT',
+      )
+    const pending: Pending = {
+      id: latest?.id ?? randomUUID(),
+      version: (latest?.version ?? 0) + 1,
+      collection: args.collection,
+      docId: args.docId,
+      type,
+      before: latest ? (latest.before ?? before) : before,
+      after,
+      actor: args.actor,
+      instruction: args.instruction,
+      createdAt: new Date().toISOString(),
+      source: args.source ?? 'agent',
+      baseRevision: latest?.baseRevision ?? baseRevision,
+    }
+    await tx.putPending(pending)
+    return pending
+  })
 }
 
 export async function listPending(options?: {
@@ -134,6 +160,9 @@ export interface ApproveOptions {
    * overwriting those changes. Without it, a stale proposal is a `CONFLICT`.
    */
   force?: boolean
+  forceDelete?: boolean
+  expectedVersion?: number
+  session?: CmsSession
 }
 
 async function assertPendingCurrent(
@@ -141,6 +170,13 @@ async function assertPendingCurrent(
   pending: Pending,
   force: boolean | undefined,
 ): Promise<void> {
+  const current = await tx.getPending(pending.id)
+  if (!current || (current.version ?? 0) !== (pending.version ?? 0)) {
+    throw new CmsError(
+      'This proposal was decided or changed. Reload the review queue.',
+      'CONFLICT',
+    )
+  }
   if (force) return
   const live = await tx.getDocument(pending.collection, pending.docId)
   const actual =
@@ -165,8 +201,16 @@ export async function approve(
   if (!pending) {
     throw new CmsError(`Unknown pending change: ${pendingId}`, 'NOT_FOUND')
   }
+  if (
+    options?.expectedVersion !== undefined &&
+    options.expectedVersion !== (pending.version ?? 0)
+  )
+    throw new CmsError(
+      'This proposal changed. Reload the review queue.',
+      'CONFLICT',
+    )
   await assertPendingCurrent(storage, pending, options?.force)
-  const collection = collections()[pending.collection]
+  const collection = requireWritableCollection(pending.collection)
   const now = new Date().toISOString()
   const auditActor = options?.approver
     ? `${pending.actor} (approved by ${options.approver})`
@@ -179,33 +223,21 @@ export async function approve(
     })
     await storage.transaction(async (tx) => {
       await assertPendingCurrent(tx, pending, options?.force)
-      const revision =
-        (await tx.maxRevision(pending.collection, pending.docId)) + 1
-      await tx.deleteDocument(pending.collection, pending.docId)
-      await tx.deletePending(pendingId)
-      await recordRevision(tx, {
-        collection: pending.collection,
-        docId: pending.docId,
-        revision,
-        doc: {
-          ...(pending.before ?? pending.after),
-          _deleted: true,
-          _revision: revision,
-          _updatedAt: now,
+      await commitDeletion(
+        tx,
+        pending.collection,
+        pending.docId,
+        {
+          actor: pending.actor,
+          summary:
+            pending.instruction ?? `Approved delete from ${pending.actor}`,
+          force: options?.forceDelete,
+          auditId: pending.id,
+          auditActor,
+          session: options?.session,
         },
-        actor: pending.actor,
-        summary: pending.instruction ?? `Approved delete from ${pending.actor}`,
-        at: now,
-      })
-      await recordAudit(tx, {
-        id: pending.id,
-        collection: pending.collection,
-        docId: pending.docId,
-        type: 'delete',
-        actor: auditActor,
-        decision: 'approved',
-        at: now,
-      })
+        now,
+      )
     })
     await collection?.hooks?.afterDelete?.({
       id: pending.docId,
@@ -234,6 +266,13 @@ export async function approve(
       ? { published: options.publish }
       : {}),
   }
+  if (options?.session)
+    doc = protectWrite(
+      pending.collection,
+      doc,
+      existingRow?.doc,
+      options.session,
+    )
   const hooked = await collection?.hooks?.beforeChange?.({
     doc,
     id: pending.docId,
@@ -241,13 +280,41 @@ export async function approve(
     actor: pending.actor,
   })
   if (hooked && typeof hooked === 'object') doc = { ...doc, ...hooked }
+  doc = { ...doc, ...validate(collection, doc) }
   if (collection) {
     await checkFieldRules(storage, collection, pending.docId, doc)
   }
 
   const committed = await storage.transaction(async (tx) => {
     await assertPendingCurrent(tx, pending, options?.force)
-    if (collection) await assertUnique(tx, collection, pending.docId, doc)
+    if (options?.session) {
+      const live = await tx.getDocument(pending.collection, pending.docId)
+      assertCollectionAccess(
+        options.session,
+        pending.collection,
+        live ? 'update' : 'create',
+        live?.doc ?? doc,
+      )
+      assertCollectionAccess(
+        options.session,
+        pending.collection,
+        'publish',
+        live?.doc ?? doc,
+      )
+    }
+    if (options?.force) {
+      const live = await tx.getDocument(pending.collection, pending.docId)
+      assertExpectedRevision(
+        live?.doc ?? null,
+        typeof existingRow?.doc._revision === 'number'
+          ? existingRow.doc._revision
+          : 0,
+      )
+    }
+    await assertSingletonSlot(tx, collection, pending.docId)
+    await checkFieldRules(tx, collection, pending.docId, doc, {
+      validators: false,
+    })
     const revision =
       (await tx.maxRevision(pending.collection, pending.docId)) + 1
     const final: Doc = { ...doc, _revision: revision, _updatedAt: now }
@@ -299,7 +366,12 @@ export async function saveDraft(
   collectionName: string,
   id: string,
   doc: Record<string, unknown>,
-  options?: { actor?: string; expectedRevision?: number; summary?: string },
+  options?: {
+    actor?: string
+    expectedRevision?: number
+    expectedPendingVersion?: number
+    summary?: string
+  },
 ): Promise<Pending> {
   const live = await readDocument(collectionName, id)
   assertExpectedRevision(live, options?.expectedRevision)
@@ -311,6 +383,8 @@ export async function saveDraft(
     actor: options?.actor ?? 'human',
     source: 'draft',
     instruction: options?.summary,
+    expectedRevision: options?.expectedRevision,
+    expectedPendingVersion: options?.expectedPendingVersion,
   })
 }
 
@@ -329,7 +403,7 @@ export async function discardDraft(
 
 export async function reject(
   pendingId: string,
-  options?: { rejecter?: string },
+  options?: { rejecter?: string; expectedVersion?: number },
 ): Promise<Pending> {
   const storage = await getStorage()
   const pending = await storage.getPending(pendingId)
@@ -337,7 +411,22 @@ export async function reject(
     throw new CmsError(`Unknown pending change: ${pendingId}`, 'NOT_FOUND')
   }
   const now = new Date().toISOString()
+  if (
+    options?.expectedVersion !== undefined &&
+    options.expectedVersion !== (pending.version ?? 0)
+  )
+    throw new CmsError(
+      'This proposal changed. Reload the review queue.',
+      'CONFLICT',
+    )
   await storage.transaction(async (tx) => {
+    const current = await tx.getPending(pendingId)
+    if (!current || (current.version ?? 0) !== (pending.version ?? 0)) {
+      throw new CmsError(
+        'This proposal was decided or changed. Reload the review queue.',
+        'CONFLICT',
+      )
+    }
     await tx.deletePending(pendingId)
     await recordAudit(tx, {
       id: pending.id,

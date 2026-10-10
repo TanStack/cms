@@ -142,6 +142,8 @@ jobs:
       # one: `node:sqlite` and the default store are what 22.13 gates.
       - name: Build
         run: pnpm exec nx run-many --targets=build --projects=@tanstack/cms-core,@tanstack/cms-api,@tanstack/cms-client --outputStyle=static
+      - name: Create a database on the current Node runtime
+        run: node scripts/sqlite-runtime-fixture.mjs write "$RUNNER_TEMP/cms-runtime.db"
       - name: Switch to Node 22.13
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -149,6 +151,7 @@ jobs:
       - name: Test core, API, and CLI
         run: |
           node --version
+          node scripts/sqlite-runtime-fixture.mjs verify "$RUNNER_TEMP/cms-runtime.db"
           for pkg in core api cli; do
             (cd "packages/$pkg" && pnpm exec vitest run)
           done

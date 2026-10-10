@@ -118,6 +118,7 @@ const saveDocInput = docRef.extend({
   doc: z.record(z.string(), z.unknown()),
   /** Optimistic concurrency: the `_revision` the editor loaded. */
   expectedRevision: z.number().int().min(0).optional(),
+  expectedPendingVersion: z.number().int().min(0).optional(),
   /**
    * For a published document: `true` publishes the changes, otherwise they
    * are saved as a draft and the live version stays as it is.
@@ -166,8 +167,13 @@ const approveChangeInput = z.object({
   publish: z.boolean().optional(),
   /** Approve even though the live document changed since the proposal. */
   force: z.boolean().optional(),
+  forceDelete: z.boolean().optional(),
+  expectedVersion: z.number().int().min(0).optional(),
 })
-const rejectChangeInput = z.object({ id: z.string() })
+const rejectChangeInput = z.object({
+  id: z.string(),
+  expectedVersion: z.number().int().min(0).optional(),
+})
 const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
 const agentChatInput = z.object({
   messages: z
@@ -221,11 +227,16 @@ const createApiKeyInput = z.object({
 })
 const revokeApiKeyInput = z.object({ id: z.string() })
 
-function canPublish(session: CmsSession, collection: string): boolean {
+function canPublish(
+  session: CmsSession,
+  collection: string,
+  doc?: Doc | null,
+): boolean {
   return canAccessCollection(
     session,
     getCmsConfig().collections[collection],
     'publish',
+    doc,
   )
 }
 
@@ -240,6 +251,7 @@ async function saveAsHuman(
   doc: Record<string, unknown>,
   opts: {
     expectedRevision?: number
+    expectedPendingVersion?: number
     summary?: string
     create?: boolean
     publish?: boolean
@@ -252,8 +264,15 @@ async function saveAsHuman(
     existing ? 'update' : 'create',
     existing ?? doc,
   )
-  const safe = protectWrite(collection, doc as Doc, existing, session)
-  if (!canPublish(session, collection)) {
+  const draft = existing ? await readDocumentWithPending(collection, id) : null
+  const base = draft?.pendingSource === 'draft' ? draft.doc : existing
+  const safe = protectWrite(
+    collection,
+    { ...base, ...doc } as Doc,
+    existing,
+    session,
+  )
+  if (!canPublish(session, collection, existing ?? safe)) {
     const pending = await stageWrite({
       collection,
       docId: id,
@@ -261,7 +280,11 @@ async function saveAsHuman(
       doc: safe,
       actor: 'human',
       source: 'review',
+      expectedPendingVersion: opts.expectedPendingVersion,
       instruction: opts.summary,
+      expectedRevision:
+        opts.expectedRevision ??
+        (typeof existing?._revision === 'number' ? existing._revision : 0),
     })
     return {
       ok: true,
@@ -274,8 +297,11 @@ async function saveAsHuman(
     existing?.published === true && safe.published !== false && !opts.publish
   if (isDraft) {
     const pending = await saveDraft(collection, id, safe, {
+      expectedPendingVersion: opts.expectedPendingVersion,
       actor: 'human',
-      expectedRevision: opts.expectedRevision,
+      expectedRevision:
+        opts.expectedRevision ??
+        (typeof existing?._revision === 'number' ? existing._revision : 0),
       summary: opts.summary,
     })
     return {
@@ -287,8 +313,12 @@ async function saveAsHuman(
     }
   }
   const committed = await commitDocument(collection, id, safe, {
+    session,
+    expectedPendingVersion: opts.expectedPendingVersion,
     actor: 'human',
-    expectedRevision: opts.expectedRevision,
+    expectedRevision:
+      opts.expectedRevision ??
+      (typeof existing?._revision === 'number' ? existing._revision : 0),
     summary: opts.summary,
   })
   return {
@@ -320,26 +350,10 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
-      const result = await queryDocumentSummaries({
+      return queryDocumentSummaries({
         ...input,
         session: ctx.session,
       })
-      if (!input.columns?.length) return result
-      return {
-        ...result,
-        items: result.items.map((item) =>
-          item.values
-            ? {
-                ...item,
-                values: redactDoc(
-                  input.collection,
-                  item.values as Doc,
-                  ctx.session,
-                ),
-              }
-            : item,
-        ),
-      }
     },
   },
 
@@ -353,6 +367,14 @@ const _ops = {
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
       const result = await readDocumentWithPending(input.collection, input.id)
+      const live = await readDocument(input.collection, input.id)
+      if (live ?? result.doc)
+        assertCollectionAccess(
+          ctx.session,
+          input.collection,
+          'read',
+          live ?? result.doc,
+        )
       return {
         ...result,
         doc: redactDoc(input.collection, result.doc, ctx.session),
@@ -392,6 +414,7 @@ const _ops = {
           ctx.session,
           getCmsConfig().collections[found.collection],
           'read',
+          found.doc,
         )
       ) {
         return null
@@ -430,6 +453,7 @@ const _ops = {
         offset: input.offset,
         cursor: input.cursor,
         session: ctx.session,
+        publicRead: true,
       })
       return {
         items: result.items.map((i) => ({
@@ -450,19 +474,94 @@ const _ops = {
     input: docRef,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
+      const current = await readDocumentWithPending(input.collection, input.id)
+      const live = await readDocument(input.collection, input.id)
+      if (live ?? current.doc)
+        assertCollectionAccess(
+          ctx.session,
+          input.collection,
+          'read',
+          live ?? current.doc,
+        )
       const allowed = new Set(accessibleCollections(ctx.session, 'read'))
       const [revisions, translations, references] = await Promise.all([
         listRevisions(input.collection, input.id),
         listTranslations(input.collection, input.id),
-        findReferences(input.collection, input.id),
+        findReferences(input.collection, input.id, undefined, ctx.session),
       ])
       return {
-        revisions: revisions.map((r) => ({
-          ...r,
-          doc: redactDoc(input.collection, r.doc, ctx.session),
-        })),
-        translations,
-        references: references.filter((r) => allowed.has(r.collection)),
+        revisions: revisions
+          .filter((r) =>
+            canAccessCollection(
+              ctx.session,
+              getCmsConfig().collections[input.collection],
+              'read',
+              r.doc,
+            ),
+          )
+          .map((r) => ({
+            ...r,
+            doc: redactDoc(input.collection, r.doc, ctx.session),
+          })),
+        translations: (
+          await Promise.all(
+            translations.map(async (translation) => {
+              const doc = await readDocument(input.collection, translation.id)
+              if (
+                !doc ||
+                !canAccessCollection(
+                  ctx.session,
+                  getCmsConfig().collections[input.collection],
+                  'read',
+                  doc,
+                )
+              )
+                return null
+              const safe = redactDoc(input.collection, doc, ctx.session)
+              return {
+                ...translation,
+                title: String(
+                  safe[
+                    getCmsConfig().collections[input.collection]?.titleField ??
+                      'title'
+                  ] ?? translation.id,
+                ),
+              }
+            }),
+          )
+        ).filter((translation) => translation !== null),
+        references: (
+          await Promise.all(
+            references
+              .filter((r) => allowed.has(r.collection))
+              .map(async (reference) => {
+                const doc = await readDocument(
+                  reference.collection,
+                  reference.id,
+                )
+                if (
+                  !doc ||
+                  !canAccessCollection(
+                    ctx.session,
+                    getCmsConfig().collections[reference.collection],
+                    'read',
+                    doc,
+                  )
+                )
+                  return null
+                const safe = redactDoc(reference.collection, doc, ctx.session)
+                return {
+                  ...reference,
+                  title: String(
+                    safe[
+                      getCmsConfig().collections[reference.collection]
+                        ?.titleField ?? 'title'
+                    ] ?? reference.id,
+                  ),
+                }
+              }),
+          )
+        ).filter((reference) => reference !== null),
       }
     },
   },
@@ -476,7 +575,31 @@ const _ops = {
       input: z.infer<typeof restoreDocRevisionInput>,
       ctx: CmsOpContext,
     ) => {
-      assertCollectionAccess(ctx.session, input.collection, 'publish')
+      const current = await readDocumentWithPending(input.collection, input.id)
+      const live = await readDocument(input.collection, input.id)
+      const numericRevision = /^v?\d+$/.test(input.revisionId)
+        ? Number(input.revisionId.replace(/^v/, ''))
+        : null
+      const historical =
+        !live && !current.doc
+          ? (await listRevisions(input.collection, input.id)).find(
+              (revision) =>
+                revision.id === input.revisionId ||
+                revision.revision === numericRevision,
+            )?.doc
+          : undefined
+      assertCollectionAccess(
+        ctx.session,
+        input.collection,
+        'publish',
+        live ?? current.doc ?? historical,
+      )
+      assertCollectionAccess(
+        ctx.session,
+        input.collection,
+        live ? 'update' : 'create',
+        live ?? current.doc ?? historical,
+      )
       const doc = await restoreRevision(
         input.collection,
         input.id,
@@ -503,6 +626,7 @@ const _ops = {
     output: writeOutput,
     run: async (input: z.infer<typeof saveDocInput>, ctx: CmsOpContext) =>
       saveAsHuman(ctx.session, input.collection, input.id, input.doc, {
+        expectedPendingVersion: input.expectedPendingVersion,
         expectedRevision: input.expectedRevision,
         publish: input.publish,
       }),
@@ -518,7 +642,7 @@ const _ops = {
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       const live = await readDocument(input.collection, input.id)
       assertCollectionAccess(ctx.session, input.collection, 'update', live)
-      if (!canPublish(ctx.session, input.collection)) {
+      if (!canPublish(ctx.session, input.collection, live)) {
         throw new CmsError('Only publishers can discard drafts.', 'FORBIDDEN')
       }
       return {
@@ -570,8 +694,16 @@ const _ops = {
     input: deleteDocInput,
     output: okOutput,
     run: async (input: z.infer<typeof deleteDocInput>, ctx: CmsOpContext) => {
-      assertCollectionAccess(ctx.session, input.collection, 'delete')
+      const current = await readDocumentWithPending(input.collection, input.id)
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(
+        ctx.session,
+        input.collection,
+        'delete',
+        live ?? current.doc,
+      )
       await deleteDocument(input.collection, input.id, {
+        session: ctx.session,
         actor: 'human',
         stage: false,
         force: input.force,
@@ -594,12 +726,7 @@ const _ops = {
       if (action === 'delete') {
         await requirePermission('content.delete', ctx.session)
         assertCollectionAccess(ctx.session, collection, 'delete')
-      } else if (!canPublish(ctx.session, collection)) {
-        throw new CmsError(
-          `Only publishers can ${action} documents.`,
-          'FORBIDDEN',
-        )
-      }
+      } else await requirePermission('content.publish', ctx.session)
       const results: Array<{
         id: string
         ok: boolean
@@ -608,7 +735,10 @@ const _ops = {
       for (const id of [...new Set(input.ids)]) {
         try {
           if (action === 'delete') {
+            const live = await readDocument(collection, id)
+            assertCollectionAccess(ctx.session, collection, 'delete', live)
             await deleteDocument(collection, id, {
+              session: ctx.session,
               actor: 'human',
               stage: false,
             })
@@ -621,6 +751,13 @@ const _ops = {
             if (!current) {
               throw new CmsError(`Document not found: ${id}`, 'NOT_FOUND')
             }
+            const live = await readDocument(collection, id)
+            assertCollectionAccess(
+              ctx.session,
+              collection,
+              'publish',
+              live ?? current,
+            )
             await saveAsHuman(
               ctx.session,
               collection,
@@ -657,7 +794,13 @@ const _ops = {
     description: 'Propose an AI field edit (returns, does not save).',
     input: proposeEditInput,
     run: async (input: z.infer<typeof proposeEditInput>, ctx: CmsOpContext) => {
-      assertCollectionAccess(ctx.session, input.collection, 'write')
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(
+        ctx.session,
+        input.collection,
+        live ? 'update' : 'create',
+        live ?? input.current,
+      )
       const collection = getCmsConfig().collections[input.collection]
       if (!collection) {
         throw new CmsError(
@@ -691,7 +834,11 @@ const _ops = {
           },
         ],
       })
-      return { ...current, ...proposed } as Doc
+      return redactDoc(
+        input.collection,
+        { ...current, ...proposed } as Doc,
+        ctx.session,
+      )
     },
   },
 
@@ -705,13 +852,43 @@ const _ops = {
       const [pending, audit] = await Promise.all([listPending(), listAudit()])
       return {
         pending: pending
-          .filter((p) => p.source !== 'draft' && allowed.has(p.collection))
+          .filter(
+            (p) =>
+              p.source !== 'draft' &&
+              allowed.has(p.collection) &&
+              canAccessCollection(
+                ctx.session,
+                getCmsConfig().collections[p.collection],
+                'read',
+                p.before ?? p.after,
+              ),
+          )
           .map((p) => ({
             ...p,
             before: redactDoc(p.collection, p.before, ctx.session),
             after: redactDoc(p.collection, p.after, ctx.session),
           })),
-        audit: audit.filter((a) => allowed.has(a.collection)),
+        audit: (
+          await Promise.all(
+            audit
+              .filter((a) => allowed.has(a.collection))
+              .map(async (entry) => {
+                const doc =
+                  (await readDocument(entry.collection, entry.docId)) ??
+                  (await listRevisions(entry.collection, entry.docId))[0]
+                    ?.doc ??
+                  null
+                return canAccessCollection(
+                  ctx.session,
+                  getCmsConfig().collections[entry.collection],
+                  'read',
+                  doc,
+                )
+                  ? entry
+                  : null
+              }),
+          )
+        ).filter((entry) => entry !== null),
       }
     },
   },
@@ -732,10 +909,25 @@ const _ops = {
         ctx.session,
         pending.collection,
         pending.type === 'delete' ? 'delete' : 'publish',
+        (await readDocument(pending.collection, pending.docId)) ??
+          pending.before ??
+          pending.after,
       )
+      if (pending.type !== 'delete') {
+        const live = await readDocument(pending.collection, pending.docId)
+        assertCollectionAccess(
+          ctx.session,
+          pending.collection,
+          live ? 'update' : 'create',
+          live ?? pending.after,
+        )
+      }
       const decided = await approve(input.id, {
+        session: ctx.session,
         publish: input.publish,
         force: input.force,
+        forceDelete: input.forceDelete,
+        expectedVersion: input.expectedVersion,
         approver: ctx.session.user?.name ?? ctx.session.user?.id,
       })
       return {
@@ -758,8 +950,16 @@ const _ops = {
       const pending = await getPending(input.id)
       if (!pending)
         throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
-      assertCollectionAccess(ctx.session, pending.collection, 'read')
+      assertCollectionAccess(
+        ctx.session,
+        pending.collection,
+        'read',
+        (await readDocument(pending.collection, pending.docId)) ??
+          pending.before ??
+          pending.after,
+      )
       const decided = await reject(input.id, {
+        expectedVersion: input.expectedVersion,
         rejecter: ctx.session.user?.name ?? ctx.session.user?.id,
       })
       return {
@@ -802,13 +1002,17 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       const colName = input.collection ?? 'page'
-      assertCollectionAccess(ctx.session, colName, 'write')
+      const live = await readDocument(colName, input.id)
+      assertCollectionAccess(ctx.session, colName, 'update', live)
       const adapter = await requireTextAdapter('The on-page agent')
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)
       const { doc } = await readDocumentWithPending(colName, input.id)
       if (!doc)
         throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
-      const rawBlocks = doc[blocksFieldName]
+      const readable = redactDoc(colName, doc, ctx.session)
+      if (blocksFieldName in doc && !(blocksFieldName in readable))
+        throw new CmsError('The blocks field is not readable.', 'FORBIDDEN')
+      const rawBlocks = readable[blocksFieldName]
       const current = Array.isArray(rawBlocks) ? rawBlocks : []
 
       const { chat } = await loadTanstackAi()
@@ -826,7 +1030,12 @@ const _ops = {
           },
         ],
       })
-      return { blocks: normalizeBlocks(result.blocks) }
+      const safe = redactDoc(
+        colName,
+        { ...doc, [blocksFieldName]: normalizeBlocks(result.blocks) },
+        ctx.session,
+      )
+      return { blocks: (safe[blocksFieldName] ?? []) as Array<Block> }
     },
   },
 

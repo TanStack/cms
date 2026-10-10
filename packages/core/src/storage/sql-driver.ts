@@ -23,6 +23,7 @@ export interface SqlExecutor {
 
 export interface SqlDriver extends SqlExecutor {
   readonly name: string
+  readonly transactionMode?: 'atomic' | 'batch'
   /**
    * Run `fn` inside a single transaction. Implementations must serialize
    * transactions (and keep non-transactional statements out of an open one).

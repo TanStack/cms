@@ -74,7 +74,11 @@ export const cms = defineCms({
 
 A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use Cloudflare D1 (`d1Storage`) or libSQL/Turso (`libsqlStorage`).
 
+On SQLite builds without FTS5 (including Node 22.13), search uses SQL substring scans instead of the trigram index. Content, revisions and workflows continue to work; large collection searches can be slower. Opening the database on a runtime with FTS5 restores and rebuilds the index. Disable concurrent writers using different SQLite feature sets while switching runtimes.
+
 ### Cloudflare D1
+
+**Experimental, outside the 1.0 stability guarantee.** Use Node SQLite or libSQL for stable transactional workflows. D1 declares `transactionMode: 'batch'`; the binding must implement `batch()`. A process-local mutex cannot isolate checks from writes made by other Workers.
 
 `d1Storage(bindingOrOptions)` and `d1Driver(bindingOrOptions)` from `@tanstack/cms-core/storage` wrap a Cloudflare Workers D1 binding (`env.DB`) in the standard SQL storage contract, with no extra package or `@cloudflare/workers-types` dependency required:
 
@@ -132,7 +136,7 @@ export const cms = defineCms({
 
 When any collection sets `collection.storage`, the engine automatically routes document reads, queries, and writes for that collection to its adapter while keeping shared tables (media metadata, API keys, audit log) on the primary `defineCms({ storage })`. Collections backed by `markdownStorage()` (or marked `readOnly: true`) reject writes with `FORBIDDEN` and are marked read-only in the admin UI.
 
-Transactions (publishing, approving a review item, `tanstack-cms import`) run on the primary adapter. A write that touches a collection on a different writable adapter goes straight to that adapter, so it is not rolled back if the rest of the transaction fails. Keep collections that must change together on the same adapter.
+Transactions (publishing, approving a review item, `tanstack-cms import`) open transactions on each writable adapter in a consistent order. Each collection uses its own adapter's transaction, so failures inside the callback roll back its writes. Commits across separate databases are not coordinated: a failure while committing one database can leave another committed. Keep collections that must change together on the same adapter.
 
 ### libSQL and Turso
 
@@ -268,7 +272,7 @@ runStorageConformance('my-storage', () => myStorage({ url: 'file::memory:' }), {
 
 ## Migrations
 
-SQL adapters (`sqliteStorage`, `libsqlStorage`, and anything built with `createSqlStorage`) track a schema version in a `meta` table and apply versioned migrations (`SQL_MIGRATIONS`, currently up to version 4) automatically when the store opens. Each migration runs in its own transaction, so an interrupted upgrade resumes where it stopped.
+SQL adapters (`sqliteStorage`, `libsqlStorage`, and anything built with `createSqlStorage`) track a schema version in a `meta` table and apply versioned migrations (`SQL_MIGRATIONS`, currently up to version 7) automatically when the store opens. On stable SQL adapters each migration runs in its own transaction, so an interrupted upgrade resumes where it stopped. Version 6 enforces one pending proposal per document; version 7 versions proposals so stale decisions conflict. If existing duplicate proposals block the unique index, migration fails without deleting them: back up the database and resolve the duplicates before upgrading.
 
 To migrate explicitly, for example in a deploy step before new instances start, use the CLI:
 

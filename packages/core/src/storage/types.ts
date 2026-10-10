@@ -58,6 +58,7 @@ export interface IndexedDocumentRecord extends DocumentRecord, DocumentIndex {}
 
 export interface PendingRecord {
   id: string
+  version?: number
   collection: string
   docId: string
   type: WriteType
@@ -233,12 +234,17 @@ export interface StorageOps {
 export interface StorageAdapter extends StorageOps {
   /** Human-readable backend name, e.g. `sqlite`, `libsql`, or `markdown`. */
   readonly name: string
+  readonly transactionMode?: 'atomic' | 'batch' | 'composite'
   /** If true, this storage adapter only supports read operations (e.g. `markdownStorage`). */
   readonly readOnly?: boolean
   /** Create/upgrade the schema. Idempotent; called once before first use. */
   init: () => Promise<void>
   /**
-   * Run `fn` atomically. Operations on `tx` commit together or not at all.
+   * Run `fn` atomically when `transactionMode` is `atomic` (the default).
+   * Experimental `batch` adapters commit queued statements in batches;
+   * reads can flush writes and a later failure cannot undo earlier batches.
+   * Composite adapters coordinate callbacks but cannot commit independent
+   * databases atomically; a commit failure can leave another database committed.
    * Adapters must serialize transactions so concurrent callers never
    * interleave inside one.
    */

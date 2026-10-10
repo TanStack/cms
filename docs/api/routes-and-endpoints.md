@@ -180,7 +180,7 @@ Each op lists `name`, `description`, `method`, `access`, `source` (`builtin`, `a
 
 ### `GET /api/cms/v1/health`
 
-No authentication. `200 { "ok": true, "schema": { "current": 4, "latest": 4 } }` when storage answers a read and its schema is current (`schema` is absent for adapters that don't report one); `503 { "ok": false }` otherwise, with the cause sent to `defineCms({ logger })`. Responses are `cache-control: no-store`. See [Health checks and logging](../deployment/production#health-checks-and-logging).
+No authentication. `200 { "ok": true, "schema": { "current": 7, "latest": 7 } }` when storage answers a read and its schema is current (`schema` is absent for adapters that don't report one); `503 { "ok": false }` otherwise, with the cause sent to `defineCms({ logger })`. Responses are `cache-control: no-store`. See [Health checks and logging](../deployment/production#health-checks-and-logging).
 
 ### `GET /api/cms/v1/openapi.json`
 

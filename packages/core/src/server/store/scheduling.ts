@@ -5,6 +5,7 @@
  */
 import { emitCmsEvent } from '../events'
 import { CmsError } from '../../errors'
+import { cmsLogger } from '../../config'
 import { upgradeStoredDoc } from '../content-migrations'
 import { getStorage, registerScheduledSweep } from '../storage'
 import {
@@ -35,7 +36,7 @@ async function applyScheduledDocument(
   nowIso: string,
   mode: 'publish' | 'unpublish',
   summary: string,
-): Promise<void> {
+): Promise<boolean> {
   const col = collections()[row.collection]
   const current = await upgradeStoredDoc(row.collection, row.id, row.doc)
   let next = sealScheduledDoc(current, mode)
@@ -54,7 +55,19 @@ async function applyScheduledDocument(
   })
   if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
   next = sealScheduledDoc(next, mode)
+  if (col) next = { ...next, ...validate(col, next) }
+  if (col) await checkFieldRules(storage, col, row.id, next)
   const committed = await storage.transaction(async (tx) => {
+    const live = await tx.getDocument(row.collection, row.id)
+    if (
+      !live ||
+      live.doc._revision !== row.doc._revision ||
+      (mode === 'publish'
+        ? live.published || live.publishAt !== row.publishAt
+        : !live.published || live.unpublishAt !== row.unpublishAt)
+    )
+      return null
+    if (col) await checkFieldRules(tx, col, row.id, next, { validators: false })
     const revision = (await tx.maxRevision(row.collection, row.id)) + 1
     const doc: Doc = {
       ...sealScheduledDoc(next, mode),
@@ -81,6 +94,7 @@ async function applyScheduledDocument(
     })
     return doc
   })
+  if (!committed) return false
   await col?.hooks?.afterChange?.({
     doc: committed,
     id: row.id,
@@ -100,6 +114,7 @@ async function applyScheduledDocument(
     actor: 'scheduler',
     doc: committed,
   })
+  return true
 }
 
 export interface ScheduledPublishResult {
@@ -119,16 +134,21 @@ async function publishDue(
       typeof row.doc.publishAt === 'string' ? row.doc.publishAt : ''
     if (!publishAt || row.doc.published || publishAt > nowIso) continue
     try {
-      await applyScheduledDocument(
+      const changed = await applyScheduledDocument(
         storage,
         row,
         nowIso,
         'publish',
         `Auto-published on schedule (${publishAt})`,
       )
-      out.push({ collection: row.collection, id: row.id, publishedAt: nowIso })
+      if (changed)
+        out.push({
+          collection: row.collection,
+          id: row.id,
+          publishedAt: nowIso,
+        })
     } catch (err) {
-      console.error(
+      cmsLogger().error(
         `[tanstack-cms] scheduled publish failed for ${row.collection}/${row.id}:`,
         err,
       )
@@ -147,7 +167,7 @@ async function publishDue(
         `Auto-unpublished on schedule (${unpublishAt})`,
       )
     } catch (err) {
-      console.error(
+      cmsLogger().error(
         `[tanstack-cms] scheduled unpublish failed for ${row.collection}/${row.id}:`,
         err,
       )

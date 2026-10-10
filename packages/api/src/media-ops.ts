@@ -8,7 +8,7 @@
  */
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
-import { getCmsConfig } from '@tanstack/cms-core'
+import { canAccessCollection, getCmsConfig } from '@tanstack/cms-core'
 import {
   CmsError,
   DEFAULT_MAX_UPLOAD_BYTES,
@@ -20,6 +20,9 @@ import {
   loadTanstackAi,
   rateLimit,
   readMedia,
+  readDocumentWithPending,
+  readDocument,
+  redactDoc,
   requirePermission,
   saveMedia,
   updateMediaItem,
@@ -32,7 +35,46 @@ import {
   okOutput,
   uploadOutput,
 } from './outputs'
-import type { CmsOpContext } from '@tanstack/cms-core'
+import type { CmsOpContext, CmsSession } from '@tanstack/cms-core'
+
+async function readableMediaUsage(urlOrId: string, session: CmsSession) {
+  const allowed = new Set(accessibleCollections(session, 'read'))
+  const usage = await findMediaUsage(urlOrId)
+  const media = await getMediaItem(urlOrId)
+  const needle = media?.url ?? urlOrId
+  return (
+    await Promise.all(
+      usage
+        .filter((item) => allowed.has(item.collection))
+        .map(async (item) => {
+          const live = await readDocument(item.collection, item.id)
+          const pending = await readDocumentWithPending(
+            item.collection,
+            item.id,
+          )
+          for (const doc of [live, pending.doc]) {
+            if (
+              !doc ||
+              !canAccessCollection(
+                session,
+                getCmsConfig().collections[item.collection],
+                'read',
+                doc,
+              )
+            )
+              continue
+            if (
+              JSON.stringify(redactDoc(item.collection, doc, session)).includes(
+                needle,
+              )
+            )
+              return item
+          }
+          return null
+        }),
+    )
+  ).filter((item) => item !== null)
+}
 
 function maxUploadBytes(): number {
   return getCmsConfig().uploads?.maxBytes ?? DEFAULT_MAX_UPLOAD_BYTES
@@ -89,11 +131,8 @@ export const mediaOps = {
     access: 'content.read',
     description: 'Documents that reference a media item.',
     input: mediaUsageInput,
-    run: async (input: z.infer<typeof mediaUsageInput>, ctx: CmsOpContext) => {
-      const allowed = new Set(accessibleCollections(ctx.session, 'read'))
-      const usage = await findMediaUsage(input.urlOrId)
-      return usage.filter((u) => allowed.has(u.collection))
-    },
+    run: async (input: z.infer<typeof mediaUsageInput>, ctx: CmsOpContext) =>
+      readableMediaUsage(input.urlOrId, ctx.session),
   },
 
   updateUploadedMedia: {
@@ -115,9 +154,19 @@ export const mediaOps = {
       'Delete a media item. Fails while documents use it unless `force`.',
     input: deleteMediaInput,
     output: okOutput,
-    run: async (input: z.infer<typeof deleteMediaInput>) => ({
-      ok: await deleteMediaItem(input.urlOrId, { force: input.force }),
-    }),
+    run: async (input: z.infer<typeof deleteMediaInput>, ctx: CmsOpContext) => {
+      try {
+        return {
+          ok: await deleteMediaItem(input.urlOrId, { force: input.force }),
+        }
+      } catch (error) {
+        if (error instanceof CmsError && error.code === 'CONFLICT')
+          throw new CmsError('Media is still in use.', 'CONFLICT', {
+            usage: await readableMediaUsage(input.urlOrId, ctx.session),
+          })
+        throw error
+      }
+    },
   },
 
   uploadImage: {

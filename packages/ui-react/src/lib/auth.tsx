@@ -110,6 +110,7 @@ export function useCmsAuth(): CmsSession & {
 export function useCan(
   what: Permission | CollectionAction,
   collection?: string,
+  doc?: Record<string, unknown> | null,
 ): boolean {
   const { session } = useContext(CmsAuthContext)
   if (collection !== undefined || !what.includes('.')) {
@@ -123,6 +124,7 @@ export function useCan(
       session,
       collection ? config.collections[collection] : undefined,
       what as CollectionAction,
+      doc,
     )
   }
   return hasPermission(session, what as Permission)

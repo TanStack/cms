@@ -24,6 +24,10 @@ TanStack CMS has one workflow for every kind of change, whether a person or an a
 
 Every commit records a **revision**, and every review decision lands in the **audit trail**.
 
+Pending proposals have a monotonically increasing `version`. Send the version shown to the reviewer as `expectedVersion` when calling `approveChange` or `rejectChange`; the built-in review screen does this automatically. A rejected, replaced or already decided proposal conflicts even with `force: true`. `force` overrides a stale live revision, while `forceDelete` separately opts into deleting referenced content and records a forced deletion in revision history.
+
+Editing reads expose `pendingVersion`. Pass it as `expectedPendingVersion` to `saveDoc` (use `0` when there is no pending copy) to detect another editor changing a draft/proposal; the built-in editor does this alongside `expectedRevision`.
+
 ## Who Commits, Who Drafts, Who Is Reviewed
 
 When someone saves in the editor (the `saveDoc` operation), the outcome depends on whether they may publish in that collection (the `content.publish` permission plus the collection's `access.publish` rule):

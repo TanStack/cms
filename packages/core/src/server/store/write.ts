@@ -11,7 +11,6 @@ import { getStorage } from '../storage'
 import {
   assertExpectedRevision,
   assertSingletonSlot,
-  assertUnique,
   checkFieldRules,
   emitCommit,
   recordAudit,
@@ -23,6 +22,8 @@ import {
 } from './internal'
 import { findReferences, readDocument, readDocumentWithPending } from './read'
 import { stageWrite } from './review'
+import { assertCollectionAccess } from '../auth'
+import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending } from './internal'
 import type { StorageOps } from '../../storage/types'
@@ -35,6 +36,8 @@ export interface CommitOptions {
    * stored document has moved on, the commit fails with a `CONFLICT` error.
    */
   expectedRevision?: number
+  expectedPendingVersion?: number
+  session?: CmsSession
 }
 
 /**
@@ -85,16 +88,42 @@ export async function commitDocument(
     actor,
   })
   if (hooked && typeof hooked === 'object') next = { ...next, ...hooked }
+  next = { ...next, ...validate(collection, next) }
+  await checkFieldRules(storage, collection, id, next)
 
   const now = new Date().toISOString()
   const committed = await storage.transaction(async (tx) => {
+    if (options?.session) {
+      const current = await tx.getDocument(collectionName, id)
+      assertCollectionAccess(
+        options.session,
+        collectionName,
+        current ? 'update' : 'create',
+        current?.doc ?? next,
+      )
+      assertCollectionAccess(
+        options.session,
+        collectionName,
+        'publish',
+        current?.doc ?? next,
+      )
+    }
+    await assertSingletonSlot(tx, collection, id)
     if (options?.expectedRevision !== undefined) {
       const current = await tx.getDocument(collectionName, id)
       assertExpectedRevision(current?.doc ?? null, options.expectedRevision)
     }
-    await assertUnique(tx, collection, id, next)
+    await checkFieldRules(tx, collection, id, next, { validators: false })
     const revision = (await tx.maxRevision(collectionName, id)) + 1
     const draft = await tx.getPendingFor(collectionName, id)
+    if (
+      options?.expectedPendingVersion !== undefined &&
+      options.expectedPendingVersion !== (draft?.version ?? 0)
+    )
+      throw new CmsError(
+        'The pending document changed. Reload it before saving.',
+        'CONFLICT',
+      )
     const final: Doc = { ...next, _revision: revision, _updatedAt: now }
     await writeDocument(tx, collectionName, id, final, now)
     if (draft?.source === 'draft') await tx.deletePending(draft.id)
@@ -126,6 +155,7 @@ export interface DeleteOptions {
   instruction?: string
   /** Delete even when other documents still reference this one. */
   force?: boolean
+  session?: CmsSession
 }
 
 /**
@@ -154,74 +184,116 @@ export async function deleteDocument(
   const existingRow = await storage.getDocument(collectionName, id)
   const pendingRow = await storage.getPendingFor(collectionName, id)
   if (!existingRow && !pendingRow) return false
-  if (existingRow && !options?.force) {
-    const refs = await findReferences(collectionName, id)
-    if (refs.length > 0) {
-      throw new CmsError(
-        `Cannot delete ${collectionName}/${id}: referenced by ${refs
-          .slice(0, 5)
-          .map((r) => `${r.collection}/${r.id}`)
-          .join(
-            ', ',
-          )}${refs.length > 5 ? ` and ${refs.length - 5} more` : ''}.`,
-        'CONFLICT',
-        { references: refs },
-      )
-    }
-  }
-
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
   await collection.hooks?.beforeDelete?.({ id, actor })
   await storage.transaction(async (tx) => {
-    // All reads come first: on D1 a read commits the writes queued before it.
-    const revision = (await tx.maxRevision(collectionName, id)) + 1
-    const unlinked = await unlinkTranslations(tx, collectionName, id)
-    const unlinkedRevisions = await Promise.all(
-      unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
-    )
-    await tx.deleteDocument(collectionName, id)
-    await tx.deletePendingFor(collectionName, id)
-    for (const [i, u] of unlinked.entries()) {
-      const rev = (unlinkedRevisions[i] ?? 0) + 1
-      const doc: Doc = { ...u.doc, _revision: rev, _updatedAt: now }
-      await writeDocument(tx, collectionName, u.id, doc, now)
-      await recordRevision(tx, {
-        collection: collectionName,
-        docId: u.id,
-        revision: rev,
-        doc,
+    await commitDeletion(
+      tx,
+      collectionName,
+      id,
+      {
         actor,
-        summary: `Unlinked deleted translation ${id}`,
-        at: now,
-      })
-    }
-    await recordRevision(tx, {
-      collection: collectionName,
-      docId: id,
-      revision,
-      doc: {
-        ...(existingRow?.doc ?? pendingRow?.after ?? {}),
-        _deleted: true,
-        _revision: revision,
-        _updatedAt: now,
+        summary: options?.instruction ?? 'Deleted document',
+        force: options?.force,
+        session: options?.session,
       },
-      actor,
-      summary: options?.instruction ?? 'Deleted document',
-      at: now,
-    })
-    await recordAudit(tx, {
-      collection: collectionName,
-      docId: id,
-      type: 'delete',
-      actor,
-      decision: 'approved',
-      at: now,
-    })
+      now,
+    )
   })
   await collection.hooks?.afterDelete?.({ id, actor })
   emitCmsEvent('delete', { collection: collectionName, id, actor })
   return true
+}
+
+export async function commitDeletion(
+  tx: StorageOps,
+  collectionName: string,
+  id: string,
+  options: {
+    actor: string
+    summary: string
+    force?: boolean
+    auditId?: string
+    auditActor?: string
+    session?: CmsSession
+  },
+  now: string,
+): Promise<void> {
+  const existingRow = await tx.getDocument(collectionName, id)
+  const pendingRow = await tx.getPendingFor(collectionName, id)
+  if (options.session)
+    assertCollectionAccess(
+      options.session,
+      collectionName,
+      'delete',
+      existingRow?.doc ?? pendingRow?.after ?? null,
+    )
+  if (existingRow && !options.force) {
+    const refs = await findReferences(collectionName, id, tx)
+    if (refs.length) {
+      const readable = options.session
+        ? await findReferences(collectionName, id, tx, options.session)
+        : refs
+      throw new CmsError(
+        `Cannot delete ${collectionName}/${id}: referenced by ${
+          readable.length
+            ? readable
+                .slice(0, 5)
+                .map((ref) => `${ref.collection}/${ref.id}`)
+                .join(', ')
+            : 'other documents'
+        }.`,
+        'CONFLICT',
+        { references: readable },
+      )
+    }
+  }
+  const actor = options.actor
+  const revision = (await tx.maxRevision(collectionName, id)) + 1
+  const unlinked = await unlinkTranslations(tx, collectionName, id)
+  const unlinkedRevisions = await Promise.all(
+    unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
+  )
+  await tx.deleteDocument(collectionName, id)
+  await tx.deletePendingFor(collectionName, id)
+  for (const [i, u] of unlinked.entries()) {
+    const rev = (unlinkedRevisions[i] ?? 0) + 1
+    const doc: Doc = { ...u.doc, _revision: rev, _updatedAt: now }
+    await writeDocument(tx, collectionName, u.id, doc, now)
+    await recordRevision(tx, {
+      collection: collectionName,
+      docId: u.id,
+      revision: rev,
+      doc,
+      actor,
+      summary: `Unlinked deleted translation ${id}`,
+      at: now,
+    })
+  }
+  await recordRevision(tx, {
+    collection: collectionName,
+    docId: id,
+    revision,
+    doc: {
+      ...(existingRow?.doc ?? pendingRow?.after ?? {}),
+      _deleted: true,
+      _revision: revision,
+      _updatedAt: now,
+    },
+    actor,
+    summary: `${options.summary}${options.force ? ' (forced deletion)' : ''}`,
+    at: now,
+  })
+  await recordAudit(tx, {
+    id: options.auditId,
+    collection: collectionName,
+    docId: id,
+    type: 'delete',
+    actor: options.auditActor ?? actor,
+    decision: 'approved',
+    at: now,
+  })
 }
 
 /**

@@ -11,7 +11,11 @@ import {
   fieldPath,
   WHERE_OPERATORS,
 } from '../../storage/where'
-import { assertQueryableFields } from '../access'
+import {
+  assertQueryableFields,
+  queryReadableDocuments,
+  redactDoc,
+} from '../access'
 import { denormalize } from '../indexing'
 import { getStorage } from '../storage'
 import { applyAfterRead, collections, isScalarField } from './internal'
@@ -47,6 +51,7 @@ export interface QueryDocumentsOptions {
   cursor?: string
   /** When set, filtering or sorting on fields it may not read is `FORBIDDEN`. */
   session?: CmsSession
+  publicRead?: boolean
 }
 
 /** The `where` forms `queryDocuments` accepts. */
@@ -220,24 +225,38 @@ export async function queryDocuments(
     ? decodeCursor(options.cursor, fingerprint)
     : Math.max(0, options?.offset ?? 0)
   const limit = options?.limit
-  const result = await storage.queryDocuments({
-    collections: names,
-    publishedOnly: options?.publishedOnly,
-    locale: options?.locale,
-    search: options?.query,
-    where,
-    sort: options?.sort,
-    limit,
-    offset,
-  })
+  const result = await queryReadableDocuments(
+    storage,
+    {
+      collections: names,
+      publishedOnly: options?.publishedOnly,
+      locale: options?.locale,
+      search: options?.query,
+      where,
+      sort: options?.sort,
+      limit,
+      offset,
+    },
+    options?.session,
+    options?.publicRead,
+  )
 
   const page: QueryDocumentsResult['items'] = []
   for (const row of result.items) {
+    const doc = await applyAfterRead(row.collection, row.id, row.doc)
+    const visible = options?.session
+      ? redactDoc(row.collection, doc, options.session)
+      : doc
+    const title = visible[collections()[row.collection]?.titleField ?? 'title']
     page.push({
       id: row.id,
       collection: row.collection,
-      title: row.title,
-      doc: await applyAfterRead(row.collection, row.id, row.doc),
+      title: options?.session
+        ? typeof title === 'string' && title
+          ? title
+          : row.id
+        : row.title,
+      doc,
       published: row.published,
     })
   }

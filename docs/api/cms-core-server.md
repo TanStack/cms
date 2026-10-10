@@ -304,6 +304,8 @@ interface CommitOptions {
   actor?: string // default 'human'
   summary?: string // revision summary
   expectedRevision?: number // optimistic concurrency
+  expectedPendingVersion?: number // pending copy's version, or 0 when absent
+  session?: CmsSession // opt-in final authorization checks
 }
 ```
 
@@ -332,7 +334,7 @@ function saveDraft(
   collectionName: string,
   id: string,
   doc: Record<string, unknown>,
-  options?: { actor?: string; expectedRevision?: number; summary?: string },
+  options?: { actor?: string; expectedRevision?: number; expectedPendingVersion?: number; summary?: string },
 ): Promise<Pending>
 
 function discardDraft(collectionName: string, id: string, options?: { actor?: string }): Promise<boolean>
@@ -353,6 +355,8 @@ interface StageWriteArgs {
   actor: string
   instruction?: string // shown in the review queue
   source?: PendingSource // 'agent' (default) | 'draft' | 'review'
+  expectedRevision?: number
+  expectedPendingVersion?: number
 }
 ```
 
@@ -373,9 +377,13 @@ function approve(pendingId: string, options?: ApproveOptions): Promise<Pending>
 interface ApproveOptions {
   publish?: boolean // set `published` on the committed doc; omit to keep the staged value
   approver?: string // recorded on the audit entry
+  force?: boolean // overwrite a changed live revision
+  forceDelete?: boolean // explicitly delete referenced content
+  expectedVersion?: number // version shown to the reviewer
+  session?: CmsSession // opt-in final authorization checks
 }
 
-function reject(pendingId: string, options?: { rejecter?: string }): Promise<Pending>
+function reject(pendingId: string, options?: { rejecter?: string; expectedVersion?: number }): Promise<Pending>
 ```
 
 `approve` commits a staged change (document, revision, and audit entry); `reject` drops it and records the decision.
@@ -400,6 +408,7 @@ interface DeleteOptions {
   stage?: boolean // stage a 'delete' change instead of deleting now
   instruction?: string
   force?: boolean // delete even when other documents reference it
+  session?: CmsSession // opt-in final authorization checks
 }
 ```
 

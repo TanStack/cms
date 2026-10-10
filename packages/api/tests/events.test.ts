@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { commitDocument } from '@tanstack/cms-core/server'
+import { commitDocument, deleteDocument } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/index'
 import { cleanup, req, setupCms } from './helpers'
 import type { CmsConfig } from '@tanstack/cms-core'
@@ -46,6 +46,32 @@ async function readUntil(
 }
 
 describe('GET /api/cms/v1/events', () => {
+  it('checks deleted document ownership from its deletion revision', async () => {
+    setupCms({
+      collections: {
+        post: {
+          ...collections.post!,
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'owner', label: 'Owner', type: 'text' },
+          ],
+          access: {
+            read: ({ doc, session }) => !doc || doc.owner === session.user?.id,
+          },
+        },
+      },
+    })
+    await commitDocument('post', 'mine', { title: 'Mine', owner: 'u-viewer' })
+    await commitDocument('post', 'hidden', { title: 'Hidden', owner: 'other' })
+    const stream = await createCmsApiHandler()(
+      req('/api/cms/v1/events', { role: 'viewer' }),
+    )
+    await deleteDocument('post', 'hidden')
+    await deleteDocument('post', 'mine')
+    const text = await readUntil(stream, (body) => body.includes('"mine"'))
+    expect(text).not.toContain('"hidden"')
+    expect(text).toContain('"event":"delete"')
+  })
   it('requires content.read', async () => {
     setupCms({ collections })
     const res = await createCmsApiHandler()(req('/api/cms/v1/events'))

@@ -18,7 +18,7 @@ You want editors and marketers to update a live page without hunting through for
 The public `/p/$id`, `/post/$id`, and `docs`-variant `/` routes render pages through the on-page editor. Readers see a normal page. Users whose role has the `content.write` permission (`author`, `editor`, and `admin` by default) can edit in place.
 
 > [!NOTE]
-> The on-page editor is experimental. In your own routes, import it as `unstable_InteractivePageContent` and `unstable_InteractivePostContent` from `@tanstack/cms-ui-react/site`; its API may change in a minor release.
+> The on-page editor is stable for 1.0. In your own routes, import `InteractivePageContent` and `InteractivePostContent` from `@tanstack/cms-ui-react/site`. The `unstable_` aliases remain for compatibility; WebMCP is still experimental.
 
 This tutorial uses the [blog example](./blog-cms). In development with `createMockAuth()`, the default persona is Administrator, so editing works out of the box.
 

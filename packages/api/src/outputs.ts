@@ -65,6 +65,7 @@ export const documentOutput = z.object({
   isPending: z.boolean(),
   pendingId: z.string().optional(),
   pendingSource: z.string().optional(),
+  pendingVersion: z.number().optional(),
   livePublished: z.boolean(),
 })
 

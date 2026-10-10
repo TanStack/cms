@@ -281,6 +281,7 @@ client).
 - `@tanstack/cms-ui-svelte`. It stays on 0.x with its own version number
   until it reaches parity with the React admin.
 - Exports prefixed `unstable_`.
+- Cloudflare D1 storage (`d1Storage`, `d1Driver`, and their D1 binding types). Its `transactionMode: 'batch'` cannot isolate read/check/write operations across Worker instances or roll back batches already flushed by a read. Node SQLite and libSQL are the stable writable backends for 1.0.
 - WebMCP: the in-page agent tools (`WebMcpBadge` in the React admin,
   `webMcpBadge` and `startWebMcpServer` in Svelte) and
   the `/api/cms` endpoint behind them. The HTTP MCP server at `/api/mcp` is

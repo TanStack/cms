@@ -64,6 +64,7 @@ import {
   snapWidth,
   storageHealth,
   onCmsEvent,
+  listRevisions,
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
 import type {
@@ -115,10 +116,7 @@ async function readJson(request: Request): Promise<unknown> {
   if (declared > max) {
     throw new CmsError('Request body is too large.', 'PAYLOAD_TOO_LARGE')
   }
-  const text = await request.text()
-  if (text.length > max) {
-    throw new CmsError('Request body is too large.', 'PAYLOAD_TOO_LARGE')
-  }
+  const text = new TextDecoder().decode(await readBodyLimited(request, max))
   try {
     return text ? JSON.parse(text) : {}
   } catch {
@@ -291,9 +289,18 @@ export async function handleMcpApi(request: Request): Promise<Response> {
   }
   const session = access.session
   try {
+    const boundedRequest =
+      request.method === 'POST'
+        ? new Request(request, {
+            body: (await readBodyLimited(
+              request,
+              getCmsConfig().security?.maxJsonBytes ?? DEFAULT_MAX_JSON_BYTES,
+            )) as BodyInit,
+          })
+        : request
     return await (session
-      ? runWithSession(session, () => cmsMcp.fetch(request))
-      : cmsMcp.fetch(request))
+      ? runWithSession(session, () => cmsMcp.fetch(boundedRequest))
+      : cmsMcp.fetch(boundedRequest))
   } catch (e) {
     return opError(e, request)
   }
@@ -496,11 +503,18 @@ function reserveStream(config: CmsConfig, client: string): () => void {
   }
 }
 
-function canSeeEvent(session: CmsSession, payload: CmsEvent): boolean {
+async function canSeeEvent(
+  session: CmsSession,
+  payload: CmsEvent,
+): Promise<boolean> {
   const collection = getCmsConfig().collections[payload.collection]
   if (!collection) return false
   try {
-    return canAccessCollection(session, collection, 'read', payload.doc ?? null)
+    const doc =
+      payload.event === 'delete'
+        ? (await listRevisions(payload.collection, payload.id))[0]?.doc
+        : payload.doc
+    return canAccessCollection(session, collection, 'read', doc ?? null)
   } catch {
     return false
   }
@@ -549,19 +563,22 @@ export async function handleEventsApi(request: Request): Promise<Response> {
         ),
       )
       unsubscribe = onCmsEvent((payload) => {
-        if (collectionFilter && payload.collection !== collectionFilter) return
-        if (!canSeeEvent(session, payload)) return
-        const msg = JSON.stringify({
-          event: payload.event,
-          collection: payload.collection,
-          id: payload.id,
-          at: payload.at,
-        })
-        try {
-          controller.enqueue(encoder.encode(`data: ${msg}\n\n`))
-        } catch {
-          stop()
-        }
+        void (async () => {
+          if (collectionFilter && payload.collection !== collectionFilter)
+            return
+          if (!(await canSeeEvent(session, payload))) return
+          const msg = JSON.stringify({
+            event: payload.event,
+            collection: payload.collection,
+            id: payload.id,
+            at: payload.at,
+          })
+          try {
+            controller.enqueue(encoder.encode(`data: ${msg}\n\n`))
+          } catch {
+            stop()
+          }
+        })().catch(() => stop())
       })
 
       request.signal.addEventListener(

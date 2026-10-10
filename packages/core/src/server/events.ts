@@ -5,8 +5,8 @@
  *
  * Server-only.
  */
-import { getCmsConfig } from '../config'
-import type { CmsEvent, CmsPlugin, CmsWebhookEvent } from '../config'
+import { getCmsConfig, runWithCmsConfig } from '../config'
+import type { CmsConfig, CmsEvent, CmsPlugin, CmsWebhookEvent } from '../config'
 import type { Doc } from '../schema'
 import { queueWebhooks } from './webhooks'
 
@@ -15,7 +15,7 @@ export type CmsEventName = CmsWebhookEvent
 
 export type CmsEventListener = (event: CmsEvent) => void
 
-const listeners = new Set<CmsEventListener>()
+const listeners = new WeakMap<CmsConfig, Set<CmsEventListener>>()
 
 /**
  * Subscribe to content events (`change`, `publish`, `unpublish`, `delete`)
@@ -23,9 +23,18 @@ const listeners = new Set<CmsEventListener>()
  * A listener that throws is ignored; it never breaks the write.
  */
 export function onCmsEvent(listener: CmsEventListener): () => void {
-  listeners.add(listener)
+  const config = getCmsConfig()
+  let registered = listeners.get(config)
+  if (!registered) {
+    registered = new Set()
+    listeners.set(config, registered)
+  }
+  const scoped = registered
+  const bound: CmsEventListener = (event) =>
+    runWithCmsConfig(config, () => listener(event))
+  scoped.add(bound)
   return () => {
-    listeners.delete(listener)
+    scoped.delete(bound)
   }
 }
 
@@ -45,7 +54,7 @@ export function emitCmsEvent(
   const full: CmsEvent = { event, at: new Date().toISOString(), ...payload }
   if (event === 'delete') delete full.doc
   const targets = [
-    ...listeners,
+    ...(listeners.get(getCmsConfig()) ?? []),
     ...plugins().flatMap((p) => (p.onEvent ? [p.onEvent] : [])),
   ]
   for (const listener of targets) {

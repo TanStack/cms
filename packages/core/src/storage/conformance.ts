@@ -651,6 +651,21 @@ export function runStorageConformance(
         expect(await s.getDocument('post', 't')).not.toBeNull()
       }))
 
+    it('honors its declared rollback semantics after an intermediate read', () =>
+      withStorage(async (storage) => {
+        await storage.setMeta('rollback', 'original')
+        await expect(
+          storage.transaction(async (tx) => {
+            await tx.setMeta('rollback', 'changed')
+            expect(await tx.getMeta('rollback')).toBe('changed')
+            throw new Error('failure after read')
+          }),
+        ).rejects.toThrow('failure after read')
+        expect(await storage.getMeta('rollback')).toBe(
+          storage.transactionMode === 'batch' ? 'changed' : 'original',
+        )
+      }))
+
     it('serializes concurrent transactions', () =>
       withStorage(async (s) => {
         await s.setMeta('n', '0')

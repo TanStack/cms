@@ -60,9 +60,11 @@ function ReviewPage() {
       return next
     })
     try {
+      const expectedVersion =
+        pending.find((proposal) => proposal.id === id)?.version ?? 0
       if (decision === 'approve') {
-        await approveChange({ data: { id, publish, force } })
-      } else await rejectChange({ data: { id } })
+        await approveChange({ data: { id, publish, force, expectedVersion } })
+      } else await rejectChange({ data: { id, expectedVersion } })
       await router.invalidate()
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)

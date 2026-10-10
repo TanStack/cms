@@ -25,7 +25,7 @@ Adapters are safe to construct in an isomorphic `cms.config.ts`: clients and cre
 
 In addition to `sqliteStorage()` (default `node:sqlite`), `@tanstack/cms-core/storage` ships two specialized adapters with zero extra packages:
 
-- **`d1Storage(bindingOrOptions)` / `d1Driver(bindingOrOptions)`**: Storage on a [Cloudflare D1](https://developers.cloudflare.com/d1/) SQLite database binding (`env.DB` or `{ binding: () => env.DB }`). Shares the core SQL schema, migrations, and conformance suite. See [`@tanstack/cms-core/storage`](./cms-core#cloudflare-d1-d1storage--d1driver).
+- **`d1Storage(bindingOrOptions)` / `d1Driver(bindingOrOptions)` (experimental)**: Storage on a [Cloudflare D1](https://developers.cloudflare.com/d1/) SQLite database binding (`env.DB` or `{ binding: () => env.DB }`). Uses `transactionMode: 'batch'`; callback-wide rollback and isolation across Workers are not guaranteed. Outside the 1.0 stability guarantee. See [`@tanstack/cms-core/storage`](./cms-core#cloudflare-d1-d1storage--d1driver).
 - **`markdownStorage(options?)`**: Read-only storage backed by `.md` files with YAML frontmatter on disk (`readOnly: true`). Ideal for git-backed collections or gradual migrations via per-collection `storage: markdownStorage({ dir })`. See [`@tanstack/cms-core/storage`](./cms-core#read-only-markdown-files-markdownstorage).
 
 ---
@@ -46,9 +46,9 @@ pnpm add @tanstack/cms-store-libsql @libsql/client
 function libsqlStorage(options: LibsqlStorageOptions): StorageAdapter
 
 interface LibsqlStorageOptions {
-  url?: string // 'libsql://…' or 'https://…' (Turso), 'file:path/to/cms.db' (local); ignored with `client`
-  authToken?: string
-  syncUrl?: string // embedded replica: the remote database a local `url` file syncs with
+  url?: string | (() => string | undefined) // 'libsql://…' or 'https://…' (Turso), 'file:path/to/cms.db' (local); ignored with `client`
+  authToken?: string | (() => string | undefined)
+  syncUrl?: string | (() => string | undefined) // embedded replica: the remote database a local `url` file syncs with
   syncInterval?: number // seconds between replica syncs
   config?: Partial<Config> // extra @libsql/client createClient options
   client?: Client // bring your own client; the adapter won't close it

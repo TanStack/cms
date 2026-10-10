@@ -11,6 +11,7 @@ import {
   LATEST_SCHEMA_VERSION,
   currentSchemaVersion,
   runSqlMigrations,
+  ensureSqlSearchIndex,
 } from './migrations'
 import type { Doc } from '../schema'
 import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
@@ -67,6 +68,7 @@ interface PendingRow {
   created_at: string
   source: PendingSource | null
   base_revision: number | null
+  proposal_version: number
 }
 
 interface MediaRow {
@@ -116,6 +118,7 @@ function toDocRecord(r: DocRow): IndexedDocumentRecord {
 function toPending(r: PendingRow): PendingRecord {
   return {
     id: r.id,
+    ...(r.proposal_version > 0 ? { version: Number(r.proposal_version) } : {}),
     collection: r.collection,
     docId: r.doc_id,
     type: r.type,
@@ -274,7 +277,10 @@ function compileClause(clause: WhereClause, params: Array<SqlValue>): string {
   }
 }
 
-function buildQuery(q: StorageQuery): {
+function buildQuery(
+  q: StorageQuery,
+  indexedSearch = true,
+): {
   where: string
   params: Array<SqlValue>
   orderBy: string
@@ -292,7 +298,7 @@ function buildQuery(q: StorageQuery): {
   }
   const search = q.search?.trim()
   if (search) {
-    if ([...search].length >= 3) {
+    if (indexedSearch && [...search].length >= 3) {
       clauses.push(
         `d.rowid IN (SELECT rowid FROM documents_fts WHERE documents_fts MATCH ?)`,
       )
@@ -378,7 +384,15 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async queryDocuments(q) {
       if (q.collections.length === 0) return { items: [], total: 0 }
-      const { where, params, orderBy, orderParams } = buildQuery(q)
+      const backend = q.search
+        ? await db.get<{ value: string }>(
+            `SELECT value FROM meta WHERE key = 'search_backend'`,
+          )
+        : undefined
+      const { where, params, orderBy, orderParams } = buildQuery(
+        q,
+        backend?.value !== 'scan',
+      )
       const countRow = await db.get<{ n: number }>(
         `SELECT COUNT(*) AS n FROM documents d WHERE ${where}`,
         params,
@@ -490,13 +504,14 @@ function opsFor(db: SqlExecutor): StorageOps {
     async putPending(p: PendingRecord) {
       await db.run(
         `INSERT INTO pending
-           (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at, source, base_revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at, source, base_revision, proposal_version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            type = excluded.type, before_doc = excluded.before_doc,
            after_doc = excluded.after_doc, actor = excluded.actor,
            instruction = excluded.instruction, created_at = excluded.created_at,
-           source = excluded.source, base_revision = excluded.base_revision`,
+           source = excluded.source, base_revision = excluded.base_revision,
+           proposal_version = excluded.proposal_version`,
         [
           p.id,
           p.collection,
@@ -509,6 +524,7 @@ function opsFor(db: SqlExecutor): StorageOps {
           p.createdAt,
           p.source,
           p.baseRevision ?? null,
+          p.version ?? 0,
         ],
       )
     },
@@ -752,6 +768,7 @@ export function createSqlStorage(driver: SqlDriver): StorageAdapter {
   const base = opsFor(driver)
   return {
     name: driver.name,
+    transactionMode: driver.transactionMode ?? 'atomic',
     ...base,
     async putDocument(record, index) {
       try {
@@ -761,7 +778,9 @@ export function createSqlStorage(driver: SqlDriver): StorageAdapter {
       }
     },
     init() {
-      initialized ??= runSqlMigrations(driver).then(() => undefined)
+      initialized ??= runSqlMigrations(driver).then(() =>
+        ensureSqlSearchIndex(driver),
+      )
       return initialized
     },
     async transaction(fn) {
@@ -831,6 +850,7 @@ export function createSqlStorage(driver: SqlDriver): StorageAdapter {
     },
     async migrate() {
       const applied = await runSqlMigrations(driver)
+      await ensureSqlSearchIndex(driver)
       initialized ??= Promise.resolve()
       return applied
     },

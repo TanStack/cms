@@ -586,4 +586,31 @@ describe('markdownStorage & read-only collections', () => {
     ).toBeUndefined()
     await driver.close()
   })
+
+  it('declares D1 batch semantics and requires batch support', async () => {
+    const binding = createMockD1Binding()
+    const adapter = d1Storage(binding)
+    expect(adapter.transactionMode).toBe('batch')
+    const { batch: _batch, ...incomplete } = binding
+    const driver = d1Driver(incomplete)
+    await expect(driver.transaction(async () => {})).rejects.toMatchObject({
+      code: 'NOT_CONFIGURED',
+    })
+  })
+
+  it('makes D1 read-flush behavior explicit instead of promising callback rollback', async () => {
+    const driver = d1Driver(createMockD1Binding())
+    await driver.exec('CREATE TABLE example (value TEXT)')
+    await expect(
+      driver.transaction(async (tx) => {
+        await tx.run('INSERT INTO example VALUES (?)', ['committed batch'])
+        await tx.get('SELECT value FROM example')
+        throw new Error('failure after flush')
+      }),
+    ).rejects.toThrow('failure after flush')
+    expect(await driver.all('SELECT value FROM example')).toEqual([
+      { value: 'committed batch' },
+    ])
+    await driver.close()
+  })
 })

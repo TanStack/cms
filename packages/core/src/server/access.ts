@@ -12,6 +12,11 @@ import { CmsError } from '../errors'
 import { blockTypeMap } from '../schema'
 import type { Doc, Field } from '../schema'
 import type { WhereClause } from '../storage/where'
+import type {
+  StorageOps,
+  StorageQuery,
+  StorageQueryResult,
+} from '../storage/types'
 
 type Rules = 'read' | 'write'
 
@@ -312,7 +317,16 @@ export function assertQueryableFields(
     if (!hasRules(fields, 'read')) continue
     for (const path of paths) {
       if (
-        fieldTrail(fields, path).some((f) => denied(f, 'read', session, null))
+        fieldTrail(
+          fields,
+          path === 'title' && sortField === 'title'
+            ? (getCmsConfig().collections[name]?.titleField ?? path)
+            : path,
+        ).some(
+          (f) =>
+            typeof f.access?.read === 'function' ||
+            denied(f, 'read', session, null),
+        )
       ) {
         throw new CmsError(
           `Cannot filter or sort on "${path}": field is not readable.`,
@@ -331,4 +345,70 @@ export function accessibleCollections(
   return Object.values(getCmsConfig().collections)
     .filter((c) => canAccessCollection(session, c, action))
     .map((c) => c.name)
+}
+
+export async function queryReadableDocuments(
+  storage: StorageOps,
+  query: StorageQuery,
+  session?: CmsSession,
+  publicRead = false,
+): Promise<StorageQueryResult> {
+  if (!session) return storage.queryDocuments(query)
+  const config = getCmsConfig()
+  const names = query.collections.filter(
+    (name) =>
+      publicRead ||
+      canAccessCollection(session, config.collections[name], 'read'),
+  )
+  if (!names.length) return { items: [], total: 0 }
+  const filtered = names.some(
+    (name) =>
+      typeof config.collections[name]?.access?.read === 'function' ||
+      (publicRead &&
+        !canAccessCollection(session, config.collections[name], 'read')) ||
+      (Boolean(query.search) && hasRules(fieldsOf(name), 'read')),
+  )
+  if (!filtered) return storage.queryDocuments({ ...query, collections: names })
+  const items: StorageQueryResult['items'] = []
+  let total = 0
+  const offset = query.offset ?? 0
+  const needle = query.search?.trim().toLowerCase()
+  for (let scanned = 0; ; scanned += 500) {
+    const page = await storage.queryDocuments({
+      ...query,
+      collections: names,
+      offset: scanned,
+      limit: 500,
+    })
+    for (const row of page.items) {
+      if (
+        !(publicRead && row.published) &&
+        !canAccessCollection(
+          session,
+          config.collections[row.collection],
+          'read',
+          row.doc,
+        )
+      )
+        continue
+      const visible = redactDoc(row.collection, row.doc, session)
+      const title =
+        visible[config.collections[row.collection]?.titleField ?? 'title']
+      if (
+        needle &&
+        !`${typeof title === 'string' ? title : ''}\n${JSON.stringify(visible)}`
+          .toLowerCase()
+          .includes(needle)
+      )
+        continue
+      if (
+        total >= offset &&
+        (query.limit === undefined || items.length < query.limit)
+      )
+        items.push(row)
+      total++
+    }
+    if (page.items.length < 500) break
+  }
+  return { items, total }
 }

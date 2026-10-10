@@ -171,6 +171,7 @@ export async function checkFieldRules(
   collection: Collection,
   id: string,
   doc: Doc,
+  options?: { validators?: boolean },
 ): Promise<void> {
   const issues: Array<FieldIssue> = []
   const ctx = { doc, id, collection: collection.name }
@@ -182,7 +183,7 @@ export async function checkFieldRules(
     for (const f of fields) {
       const v = value?.[f.name] as JsonValue | undefined
       const at = [...path, f.name]
-      if (f.validate) {
+      if (f.validate && options?.validators !== false) {
         const message = await runValidator(f.validate, v, ctx)
         if (message) issues.push({ path: at, message })
       }
@@ -295,26 +296,11 @@ async function uniqueIssues(
     if (items.some((i) => i.id !== id)) {
       issues.push({
         path: [f.name],
-        message: `${f.label} must be unique; "${String(v)}" is already used.`,
+        message: `${f.label} must be unique; this value is already used.`,
       })
     }
   }
   return issues
-}
-
-/**
- * Re-check `unique` fields inside the commit transaction. Adapters serialize
- * write transactions, so this closes the race between two concurrent writes
- * that both passed `checkFieldRules`.
- */
-export async function assertUnique(
-  tx: StorageOps,
-  collection: Collection,
-  id: string,
-  doc: Doc,
-): Promise<void> {
-  if (!collection.fields.some((f) => f.unique)) return
-  throwIssues(collection, await uniqueIssues(tx, collection, id, doc))
 }
 
 export async function assertSingletonSlot(

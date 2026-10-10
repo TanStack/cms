@@ -86,6 +86,8 @@ Writes authenticated by a cookie must come from the same origin. If the admin
 is served from a different origin than the API, list it in
 `security.allowedOrigins`.
 
+`security.maxJsonBytes` bounds bodies read by the CMS HTTP and MCP handlers. Apply a request-body limit at your proxy/runtime for the entire application, including TanStack Start server-function endpoints whose parsing is owned by Start.
+
 ## Storage
 
 ### Single server: node:sqlite (default)
@@ -120,8 +122,8 @@ export const cms = defineCms({
   collections,
   blockTypes,
   storage: libsqlStorage({
-    url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
-    authToken: process.env.TURSO_AUTH_TOKEN,
+    url: () => process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
+    authToken: () => process.env.TURSO_AUTH_TOKEN,
   }),
 })
 ```
@@ -235,6 +237,8 @@ also backs up itself). Every media object is copied to `media/`, and a
 `manifest.json` records what was taken. Restore a JSON export with
 `tanstack-cms import <file> --mode replace --yes`.
 
+JSON backup fallbacks also include pending drafts/proposals, audit entries and hashed API keys. Restore a workflow backup into a fresh store with seeding disabled; the importer refuses to overwrite existing workflow state. Keep backups private: they contain unpublished content and authentication records. Database reads use one transaction on stable single-adapter stores; media bytes and commits across multiple adapters are not a coordinated snapshot. Quiesce writes during backups when complete database/media consistency is required. Missing media objects fail the backup rather than silently producing an incomplete archive.
+
 `tanstack-cms export --out content.json` produces a portable export you can
 commit, diff, or load into another environment.
 
@@ -249,7 +253,7 @@ schedule, for example from a cron-triggered route or a Nitro scheduled task.
 ## Health checks and logging
 
 `GET /api/cms/v1/health` needs no credentials. It answers `200` with
-`{ "ok": true, "schema": { "current": 4, "latest": 4 } }` when storage answers
+`{ "ok": true, "schema": { "current": 7, "latest": 7 } }` when storage answers
 a read and its schema is current, and `503` with `{ "ok": false }` otherwise
 (for example a schema that needs `tanstack-cms migrate`). The cause goes to the
 logger, not the response. Point your load balancer or orchestrator's readiness

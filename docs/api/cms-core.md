@@ -930,6 +930,8 @@ interface D1DatabaseLike {
 
 Wraps any Cloudflare Workers D1 binding (`env.DB`) in the standard `SqlDriver` / `createSqlStorage` contract without requiring `@cloudflare/workers-types` at compile time. Pass a lazy `{ binding: () => env.DB }` so `cms.config.ts` stays isomorphic.
 
+D1 and its binding exports are experimental and outside the 1.0 stability guarantee. The adapter declares `transactionMode: 'batch'`, requires `batch()`, and cannot promise callback-wide rollback or cross-Worker isolation. Node SQLite and libSQL use the stable atomic transaction contract.
+
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
 import { d1Storage } from '@tanstack/cms-core/storage'
@@ -1001,6 +1003,7 @@ interface SqlExecutor {
 
 interface SqlDriver extends SqlExecutor {
   readonly name: string
+  readonly transactionMode?: 'atomic' | 'batch' // default atomic; D1 is experimental batch
   transaction: <T>(fn: (tx: SqlExecutor) => Promise<T>) => Promise<T> // must serialize transactions
   close: () => Promise<void>
 }

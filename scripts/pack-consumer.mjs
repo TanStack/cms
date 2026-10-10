@@ -4,7 +4,9 @@
 // maps, and workspace-only resolution that in-repo tests cannot see.
 //
 // Usage: node scripts/pack-consumer.mjs [--no-build] [--keep]
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { createServer } from 'node:net'
+import assert from 'node:assert/strict'
 import {
   mkdirSync,
   mkdtempSync,
@@ -18,6 +20,7 @@ import { join, resolve } from 'node:path'
 
 const root = resolve(import.meta.dirname, '..')
 const args = new Set(process.argv.slice(2))
+const authCanary = `cms-private-${crypto.randomUUID()}`
 
 function run(cmd, argv, cwd, env = {}, quiet = false) {
   console.log(`$ ${cmd} ${argv.join(' ')}`)
@@ -77,8 +80,11 @@ for (const { dir, pkg } of packages) {
 }
 
 const thirdParty = [
+  '@mcp-b/transports',
+  '@modelcontextprotocol/sdk',
   '@libsql/client',
   '@tanstack/ai',
+  '@tanstack/ai-mcp',
   '@tanstack/db',
   '@tanstack/query-core',
   '@tanstack/query-db-collection',
@@ -90,6 +96,11 @@ const thirdParty = [
   'react',
   'react-dom',
   'typescript',
+  '@tailwindcss/vite',
+  '@vitejs/plugin-react',
+  'tailwindcss',
+  'vite',
+  'nitro',
 ]
 writeFileSync(
   join(app, 'package.json'),
@@ -141,7 +152,7 @@ writeFileSync(
   `import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  dataDir: process.env.CMS_DATA_DIR,
+  dataDir: typeof process === 'undefined' ? undefined : process.env.CMS_DATA_DIR,
   collections: {
     post: {
       name: 'post',
@@ -155,7 +166,7 @@ export const cms = defineCms({
     },
   },
   blockTypes: [],
-  auth: { getUser: () => ({ id: 'ci', name: 'CI', role: 'admin' }) },
+  auth: { getUser: ({ request }) => request.headers.get('cookie') === 'cms_consumer=admin' && process.env.CMS_CONSUMER_AUTH_KEY ? { id: 'ci', name: 'CI', role: 'admin' } : null },
 })
 
 declare module '@tanstack/cms-core' {
@@ -310,6 +321,99 @@ run('pnpm', ['exec', 'tanstack-cms', 'seed'], app, { CMS_DATA_DIR: cliData })
 run('pnpm', ['exec', 'tanstack-cms', 'export', '--out', 'export.json'], app, {
   CMS_DATA_DIR: cliData,
 })
+
+writeFileSync(
+  join(app, 'src/router.tsx'),
+  `import './cms.config'
+import { createRouter } from '@tanstack/react-router'
+import { routeTree } from './routeTree.gen'
+export const getRouter = () => createRouter({ routeTree })
+`,
+)
+writeFileSync(
+  join(app, 'vite.config.ts'),
+  `import { defineConfig } from 'vite'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { nitro } from 'nitro/vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+export default defineConfig({ plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }), nitro(), react()] })
+`,
+)
+run('pnpm', ['exec', 'vite', 'build'], app, {
+  CMS_CONSUMER_AUTH_KEY: authCanary,
+})
+const clientDir = join(app, '.output/public')
+for (const file of readdirSync(clientDir, { recursive: true })) {
+  if (!/\.(js|html|json|map)$/.test(file)) continue
+  assert.ok(
+    !readFileSync(join(clientDir, file), 'utf8').includes(authCanary),
+    `Server secret appeared in browser asset ${file}`,
+  )
+}
+const reservation = createServer()
+await new Promise((resolve) => reservation.listen(0, '127.0.0.1', resolve))
+const port = reservation.address().port
+await new Promise((resolve) => reservation.close(resolve))
+const server = spawn(process.execPath, ['.output/server/index.mjs'], {
+  cwd: app,
+  env: {
+    ...process.env,
+    NODE_ENV: 'production',
+    PORT: String(port),
+    HOST: '127.0.0.1',
+    CMS_DATA_DIR: join(work, 'production-data'),
+    CMS_CONSUMER_AUTH_KEY: authCanary,
+  },
+  stdio: ['ignore', 'ignore', 'inherit'],
+})
+const origin = `http://127.0.0.1:${port}`
+try {
+  let ready = false
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (server.exitCode !== null)
+      throw new Error('Packed production server exited before readiness')
+    try {
+      if ((await fetch(origin)).ok) {
+        ready = true
+        break
+      }
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+  assert.ok(ready, 'Packed production Start app did not become ready')
+  assert.equal((await fetch(`${origin}/api/cms/v1/health`)).status, 200)
+  const input = {
+    collection: 'post',
+    id: 'production',
+    doc: { title: 'Packed production', published: true },
+  }
+  const write = (cookie) =>
+    fetch(`${origin}/api/cms/v1/ops/createDoc`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(cookie ? { cookie } : {}),
+      },
+      body: JSON.stringify(input),
+    })
+  assert.equal((await write()).status, 401)
+  assert.equal((await write('cms_consumer=admin')).status, 200)
+  const page = await fetch(`${origin}/post/production`)
+  assert.equal(page.status, 200)
+  assert.ok((await page.text()).includes('Packed production'))
+  console.log(
+    'Packed production Start app boots, enforces auth and renders persisted content.',
+  )
+} finally {
+  const stopped = new Promise((resolve) => server.once('exit', resolve))
+  if (server.exitCode === null) {
+    server.kill('SIGTERM')
+    await stopped
+  }
+}
 
 if (args.has('--keep')) console.log(`Kept ${work}`)
 else rmSync(work, { recursive: true, force: true })

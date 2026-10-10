@@ -15,6 +15,67 @@ export interface SqlMigration {
   up: (db: SqlExecutor) => Promise<void>
 }
 
+const SEARCH_SCHEMA = `
+  CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts
+    USING fts5(title, body, collection UNINDEXED, tokenize='trigram');
+  CREATE TRIGGER IF NOT EXISTS documents_fts_ai AFTER INSERT ON documents BEGIN
+    INSERT INTO documents_fts (rowid, title, body, collection)
+    VALUES (new.rowid, new.title, new.doc, new.collection);
+  END;
+  CREATE TRIGGER IF NOT EXISTS documents_fts_ad AFTER DELETE ON documents BEGIN
+    DELETE FROM documents_fts WHERE rowid = old.rowid;
+  END;
+  CREATE TRIGGER IF NOT EXISTS documents_fts_au AFTER UPDATE ON documents BEGIN
+    DELETE FROM documents_fts WHERE rowid = old.rowid;
+    INSERT INTO documents_fts (rowid, title, body, collection)
+    VALUES (new.rowid, new.title, new.doc, new.collection);
+  END;`
+
+async function createSearchIndex(db: SqlExecutor): Promise<boolean> {
+  const compiled = await db.get<{ enabled: number }>(
+    `SELECT sqlite_compileoption_used('ENABLE_FTS5') AS enabled`,
+  )
+  if (compiled?.enabled !== 1) return false
+  try {
+    await db.exec(SEARCH_SCHEMA)
+    return true
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /no such module: fts5|no such tokenizer: trigram/i.test(error.message)
+    )
+      return false
+    throw error
+  }
+}
+
+export async function ensureSqlSearchIndex(driver: SqlDriver): Promise<void> {
+  await driver.transaction(async (tx) => {
+    const compiled = await tx.get<{ enabled: number }>(
+      `SELECT sqlite_compileoption_used('ENABLE_FTS5') AS enabled`,
+    )
+    const current = await tx.get<{ value: string }>(
+      `SELECT value FROM meta WHERE key = 'search_backend'`,
+    )
+    let enabled = compiled?.enabled === 1
+    if (enabled && current?.value === 'fts5') return
+    if (enabled) enabled = await createSearchIndex(tx)
+    if (enabled) {
+      await tx.exec(
+        `DELETE FROM documents_fts; INSERT INTO documents_fts (rowid, title, body, collection) SELECT rowid, title, doc, collection FROM documents;`,
+      )
+    } else {
+      await tx.exec(
+        `DROP TRIGGER IF EXISTS documents_fts_ai; DROP TRIGGER IF EXISTS documents_fts_ad; DROP TRIGGER IF EXISTS documents_fts_au;`,
+      )
+    }
+    await tx.run(
+      `INSERT OR REPLACE INTO meta (key, value) VALUES ('search_backend', ?)`,
+      [enabled ? 'fts5' : 'scan'],
+    )
+  })
+}
+
 async function columnNames(
   db: SqlExecutor,
   table: string,
@@ -105,22 +166,7 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       // Trigram FTS5 keeps substring-search semantics while staying indexed.
       // Plain DELETEs (not the FTS5 'delete' command) keep the triggers
       // portable across SQLite builds.
-      await db.exec(`
-        CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts
-          USING fts5(title, body, collection UNINDEXED, tokenize='trigram');
-        CREATE TRIGGER IF NOT EXISTS documents_fts_ai AFTER INSERT ON documents BEGIN
-          INSERT INTO documents_fts (rowid, title, body, collection)
-          VALUES (new.rowid, new.title, new.doc, new.collection);
-        END;
-        CREATE TRIGGER IF NOT EXISTS documents_fts_ad AFTER DELETE ON documents BEGIN
-          DELETE FROM documents_fts WHERE rowid = old.rowid;
-        END;
-        CREATE TRIGGER IF NOT EXISTS documents_fts_au AFTER UPDATE ON documents BEGIN
-          DELETE FROM documents_fts WHERE rowid = old.rowid;
-          INSERT INTO documents_fts (rowid, title, body, collection)
-          VALUES (new.rowid, new.title, new.doc, new.collection);
-        END;
-      `)
+      await createSearchIndex(db)
       // Backfill rows written before the denormalized columns existed. The
       // engine's `reindexDocuments()` recomputes these exactly (title/slug
       // field names are per-collection config the database doesn't know).
@@ -205,6 +251,24 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       await db.exec(
         `CREATE UNIQUE INDEX IF NOT EXISTS idx_revisions_unique ON revisions (collection, doc_id, revision)`,
       )
+    },
+  },
+  {
+    version: 6,
+    name: 'one pending proposal per document',
+    up: async (db) => {
+      await db.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_pending_unique ON pending (collection, doc_id)`,
+      )
+    },
+  },
+  {
+    version: 7,
+    name: 'versioned pending proposals',
+    up: async (db) => {
+      await addColumns(db, 'pending', [
+        ['proposal_version', 'INTEGER NOT NULL DEFAULT 0'],
+      ])
     },
   },
 ]

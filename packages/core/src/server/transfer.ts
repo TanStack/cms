@@ -13,7 +13,14 @@ import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
 import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
 import type { Doc } from '../schema'
-import type { MediaRecord, RevisionRecord, StorageOps } from '../storage/types'
+import type {
+  ApiKeyRecord,
+  AuditRecord,
+  MediaRecord,
+  PendingRecord,
+  RevisionRecord,
+  StorageOps,
+} from '../storage/types'
 
 export const CMS_EXPORT_FORMAT = 'tanstack-cms-export'
 export const CMS_EXPORT_VERSION = 1
@@ -34,6 +41,11 @@ export interface CmsExport {
   revisions?: Array<RevisionRecord>
   /** Media metadata (the bytes live in the media store / backup directory). */
   media?: Array<MediaRecord>
+  workflow?: {
+    pending: Array<PendingRecord>
+    audit: Array<AuditRecord>
+    apiKeys: Array<ApiKeyRecord>
+  }
 }
 
 export interface ExportOptions {
@@ -43,12 +55,12 @@ export interface ExportOptions {
   revisions?: boolean
   /** Include media metadata. Default true. */
   media?: boolean
+  workflow?: boolean
 }
 
 const PAGE = 500
 
-async function allDocuments(collection: string) {
-  const storage = await getStorage()
+async function allDocuments(collection: string, storage: StorageOps) {
   const out: Array<CmsExportDocument> = []
   for (let offset = 0; ; offset += PAGE) {
     // Insertion order pages along an index; sorting once at the end keeps the
@@ -67,8 +79,7 @@ async function allDocuments(collection: string) {
   }
 }
 
-async function allMedia(): Promise<Array<MediaRecord>> {
-  const storage = await getStorage()
+async function allMedia(storage: StorageOps): Promise<Array<MediaRecord>> {
   const out: Array<MediaRecord> = []
   for (let offset = 0; ; offset += PAGE) {
     const { items } = await storage.listMedia({ limit: PAGE, offset })
@@ -88,26 +99,53 @@ export async function exportContent(
       throw new Error(`Unknown collection: ${name}`)
     }
   }
-  const documents: Array<CmsExportDocument> = []
-  for (const name of names) documents.push(...(await allDocuments(name)))
+  const storage = await getStorage()
+  return storage.transaction(async (tx) => {
+    const documents: Array<CmsExportDocument> = []
+    for (const name of names) documents.push(...(await allDocuments(name, tx)))
 
-  const result: CmsExport = {
-    format: CMS_EXPORT_FORMAT,
-    version: CMS_EXPORT_VERSION,
-    exportedAt: new Date().toISOString(),
-    documents,
-  }
-  if (options.revisions) {
-    const storage = await getStorage()
-    result.revisions = []
-    for (const d of documents) {
-      result.revisions.push(
-        ...(await storage.listRevisions(d.collection, d.id)),
-      )
+    const result: CmsExport = {
+      format: CMS_EXPORT_FORMAT,
+      version: CMS_EXPORT_VERSION,
+      exportedAt: new Date().toISOString(),
+      documents,
     }
-  }
-  if (options.media !== false) result.media = await allMedia()
-  return result
+    if (options.revisions) {
+      result.revisions = []
+      for (const d of documents) {
+        result.revisions.push(...(await tx.listRevisions(d.collection, d.id)))
+      }
+    }
+    if (options.media !== false) result.media = await allMedia(tx)
+    if (options.workflow) {
+      result.workflow = {
+        pending: (await tx.listPending()).filter((entry) =>
+          names.includes(entry.collection),
+        ),
+        audit: (await tx.listAudit()).filter((entry) =>
+          names.includes(entry.collection),
+        ),
+        apiKeys: await tx.listApiKeys(),
+      }
+      if (options.revisions) {
+        const existing = new Set(
+          documents.map((entry) => `${entry.collection}\u0000${entry.id}`),
+        )
+        for (const entry of [
+          ...result.workflow.audit,
+          ...result.workflow.pending,
+        ]) {
+          const key = `${entry.collection}\u0000${entry.docId}`
+          if (existing.has(key)) continue
+          existing.add(key)
+          result.revisions?.push(
+            ...(await tx.listRevisions(entry.collection, entry.docId)),
+          )
+        }
+      }
+    }
+    return result
+  })
 }
 
 export type ImportMode = 'merge' | 'skip-existing' | 'replace'
@@ -160,6 +198,14 @@ export function parseCmsExport(data: unknown): CmsExport {
     ) {
       throw new Error('Export contains a malformed document entry.')
     }
+  }
+  if (
+    d.workflow &&
+    (!Array.isArray(d.workflow.pending) ||
+      !Array.isArray(d.workflow.audit) ||
+      !Array.isArray(d.workflow.apiKeys))
+  ) {
+    throw new Error('Export contains malformed workflow state.')
   }
   return d as CmsExport
 }
@@ -227,6 +273,15 @@ export async function importContent(
       )
     }
   }
+  for (const pending of data.workflow?.pending ?? []) {
+    if (
+      !configured[pending.collection] ||
+      isCollectionReadOnly(configured[pending.collection])
+    )
+      throw new Error(
+        `Cannot restore pending state for collection "${pending.collection}".`,
+      )
+  }
   const revisionsByDoc = new Map<string, Array<RevisionRecord>>()
   for (const r of data.revisions ?? []) {
     const key = `${r.collection}\u0000${r.docId}`
@@ -252,6 +307,25 @@ export async function importContent(
   // Every read happens before the first write, so adapters that commit
   // queued writes on a read (D1) still apply the import as one batch.
   await storage.transaction(async (tx) => {
+    const restoreWorkflow = Boolean(data.workflow)
+    if (restoreWorkflow) {
+      const existingPending = await tx.listPending({ limit: 1 })
+      const existingAudit = await tx.listAudit({ limit: 1 })
+      const existingKeys = await tx.listApiKeys()
+      const existingDocs = await tx.queryDocuments({
+        collections: Object.keys(configured),
+        limit: 1,
+      })
+      if (
+        existingDocs.total ||
+        existingPending.length ||
+        existingAudit.length ||
+        existingKeys.length
+      )
+        throw new Error(
+          'Restore workflow backups into a fresh store to avoid replacing content, review decisions or API keys.',
+        )
+    }
     const key = (collection: string, id: string) => `${collection}\u0000${id}`
     const writable = data.documents.filter(
       (d) => !isCollectionReadOnly(configured[d.collection]),
@@ -328,6 +402,19 @@ export async function importContent(
     for (const m of newMedia.values()) {
       await tx.putMedia(m)
       result.media++
+    }
+    if (data.workflow) {
+      const committed = new Set(
+        writable.map((entry) => key(entry.collection, entry.id)),
+      )
+      for (const revision of data.revisions ?? []) {
+        if (committed.has(key(revision.collection, revision.docId))) continue
+        await tx.insertRevision({ ...revision, id: randomUUID() })
+        result.revisions++
+      }
+      for (const pending of data.workflow.pending) await tx.putPending(pending)
+      for (const entry of data.workflow.audit) await tx.insertAudit(entry)
+      for (const apiKey of data.workflow.apiKeys) await tx.putApiKey(apiKey)
     }
   })
   return result
@@ -472,16 +559,23 @@ export async function backupCms(dir: string): Promise<BackupResult> {
     database = join(dir, 'content.json')
     await writeFile(
       database,
-      JSON.stringify(await exportContent({ revisions: true }), null, 2),
+      JSON.stringify(
+        await exportContent({ revisions: true, workflow: true }),
+        null,
+        2,
+      ),
     )
   }
 
   const mediaDir = join(dir, 'media')
   const adapter = resolveMediaAdapter()
   let media = 0
-  for (const record of await allMedia()) {
+  for (const record of await allMedia(storage)) {
     const object = await adapter.get(record.key)
-    if (!object) continue
+    if (!object)
+      throw new Error(
+        `Backup incomplete: missing media object "${record.key}".`,
+      )
     await mkdir(mediaDir, { recursive: true })
     await writeFile(join(mediaDir, record.key), object.bytes)
     media++
