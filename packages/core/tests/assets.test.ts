@@ -32,6 +32,9 @@ import {
   reject,
   listPending,
   readDocumentWithPending,
+  focalCropWindow,
+  sweepAssetOrphans,
+  deleteDocument,
 } from '../src/server'
 import { localMedia } from '../src/media'
 import type { MediaAdapter } from '../src/media'
@@ -80,7 +83,8 @@ const post = defineCollection({
   titleField: 'title',
   fields: [
     { name: 'title', label: 'Title', type: 'text' },
-    // `image` still stores the /api/media/<id> string (deprecated alias).
+    // `image` stores the /api/media/<id> string (the URL-valued specialization
+    // of an image asset — resolves to an asset document).
     { name: 'cover', label: 'Cover', type: 'image' },
     // Inline literals (not the `assetField` helper) so `InferDoc` preserves
     // the single-vs-`many` distinction for the type-inference test below.
@@ -172,7 +176,7 @@ describe('asset field type', () => {
     type Doc = InferDoc<typeof post>
     expectTypeOf<Doc['hero']>().toEqualTypeOf<string>()
     expectTypeOf<Doc['attachments']>().toEqualTypeOf<Array<string>>()
-    // `image` still infers a string (the /api/media URL).
+    // `image` infers a string (the /api/media URL).
     expectTypeOf<Doc['cover']>().toEqualTypeOf<string>()
   })
 })
@@ -333,27 +337,40 @@ describe('metadata edits through the asset document', () => {
   })
 })
 
-describe('dual-read fallback + data migration', () => {
-  it('reads an asset that exists only in the legacy media table', async () => {
+describe('no dual-read: loose-blob adoption + data migration', () => {
+  it('adopts a loose blob (no document, no media row) as an asset document', async () => {
     setup()
-    const storage = await getStorage()
-    // Simulate a pre-migration media row with no asset document.
-    await resolveMediaAdapter().put('legacy1.png', PNG, {
+    // A blob exists on disk with neither an asset document nor a media row —
+    // e.g. a file copied in out-of-band. With the `media` dual-read removed,
+    // the serving path adopts it as a published asset document and serves it.
+    await resolveMediaAdapter().put('loose1.png', PNG, {
       contentType: 'image/png',
     })
+    const item = await getMediaItem('/api/media/loose1')
+    expect(item?.id).toBe('loose1')
+    expect(item?.filename).toBe('loose1.png')
+    // Adoption created a governed asset document (the only read path now).
+    const doc = await readDocument(assetCollectionName(), 'loose1')
+    expect(doc?.blobKey).toBe('loose1.png')
+    expect(doc?.published).toBe(true)
+  })
+
+  it('does NOT read from the legacy media table (no dual-read)', async () => {
+    setup()
+    const storage = await getStorage()
+    // A media row whose blob is absent from the adapter: with dual-read removed
+    // and nothing to adopt, it must not resolve.
     await storage.putMedia({
-      id: 'legacy1',
-      key: 'legacy1.png',
-      filename: 'legacy1.png',
+      id: 'ghost1',
+      key: 'ghost1.png',
+      filename: 'ghost1.png',
       ext: 'png',
       mime: 'image/png',
       sizeBytes: PNG.byteLength,
       kind: 'image',
       createdAt: new Date().toISOString(),
     })
-    const item = await getMediaItem('/api/media/legacy1')
-    expect(item?.id).toBe('legacy1')
-    expect(item?.filename).toBe('legacy1.png')
+    expect(await getMediaItem('/api/media/ghost1')).toBeNull()
   })
 
   it('migrates a media row into an asset document (SQLite v14)', async () => {
@@ -402,5 +419,162 @@ describe('dual-read fallback + data migration', () => {
     const revs = await storage.listRevisions('asset', 'm1')
     expect(revs).toHaveLength(1)
     await storage.close()
+  })
+})
+
+describe('focal-point crop math (focalCropWindow)', () => {
+  it('returns null when aspect ratios already match (no crop needed)', () => {
+    // 100x100 source into a 50x50 box: same ratio, so a plain resize suffices.
+    expect(focalCropWindow(100, 100, 50, 50)).toBeNull()
+    expect(focalCropWindow(200, 100, 40, 20)).toBeNull()
+  })
+
+  it('crops a wide source to a square, centered by default', () => {
+    // 200x100 -> square box: crop width to 100, horizontally centered at x=50.
+    const w = focalCropWindow(200, 100, 100, 100)!
+    expect(w).toEqual({ left: 50, top: 0, width: 100, height: 100 })
+  })
+
+  it('shifts the crop toward an off-center focal point', () => {
+    const centered = focalCropWindow(200, 100, 100, 100, { x: 0.5, y: 0.5 })!
+    const left = focalCropWindow(200, 100, 100, 100, { x: 0.1, y: 0.5 })!
+    const right = focalCropWindow(200, 100, 100, 100, { x: 0.9, y: 0.5 })!
+    // The off-center focal points move the crop window away from center.
+    expect(left.left).toBeLessThan(centered.left)
+    expect(right.left).toBeGreaterThan(centered.left)
+    // ...and stay within the image bounds (clamped).
+    expect(left.left).toBeGreaterThanOrEqual(0)
+    expect(right.left + right.width).toBeLessThanOrEqual(200)
+  })
+
+  it('crops a tall source to a square around the vertical focal point', () => {
+    // 100x200 -> square: crop height to 100. A high focal point (y=0.1) keeps
+    // the top; the centered crop would start lower.
+    const centered = focalCropWindow(100, 200, 100, 100, { x: 0.5, y: 0.5 })!
+    const high = focalCropWindow(100, 200, 100, 100, { x: 0.5, y: 0.1 })!
+    expect(centered.top).toBe(50)
+    expect(high.top).toBeLessThan(centered.top)
+    expect(high.top).toBeGreaterThanOrEqual(0)
+  })
+
+  it('honors an asset focalPoint end-to-end through readMedia', async () => {
+    setup()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'focal.png' }),
+    )
+    // Give the asset dimensions + an off-center focal point.
+    await commitDocument(
+      assetCollectionName(),
+      item.id,
+      {
+        kind: 'image',
+        blobKey: `${item.id}.png`,
+        filename: 'focal.png',
+        mime: 'image/png',
+        sizeBytes: PNG.byteLength,
+        width: 200,
+        height: 100,
+        focalPoint: { x: 0.9, y: 0.5 },
+        published: true,
+      },
+      { actor: 'edie' },
+    )
+    // An aspect-changing transform should resolve (sharp may be absent in CI,
+    // in which case the original is returned — either way it must not throw and
+    // the focal point is read into the transform path).
+    const read = await runWithSession(editor, () =>
+      readMedia(item.url, { width: 64, height: 64 }),
+    )
+    expect(read?.record.id).toBe(item.id)
+    expect(read?.record.focalPoint).toEqual({ x: 0.9, y: 0.5 })
+  })
+})
+
+describe('orphan sweep (sweepAssetOrphans)', () => {
+  const HOUR = 60 * 60 * 1000
+  // `now` must be after a freshly written blob's mtime, so a zero grace window
+  // makes a just-written orphan immediately eligible. Push it a minute ahead.
+  const now = () => new Date(Date.now() + 60_000)
+
+  it('deletes a genuinely orphaned blob and nothing else', async () => {
+    setup()
+    const adapter = resolveMediaAdapter()
+    // An orphan: a blob with no asset document.
+    await adapter.put('orphan.png', PNG, { contentType: 'image/png' })
+    // An in-use blob: a committed asset document references it.
+    const used = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'kept.png' }),
+    )
+    const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
+    expect(result.deleted).toContain('orphan.png')
+    expect(result.deleted).not.toContain(`${used.id}.png`)
+    // The orphan's bytes are gone; the in-use blob survives.
+    expect(await adapter.get('orphan.png')).toBeNull()
+    expect(await adapter.get(`${used.id}.png`)).not.toBeNull()
+  })
+
+  it('protects blobs younger than the grace period', async () => {
+    setup()
+    const adapter = resolveMediaAdapter()
+    await adapter.put('fresh.png', PNG, { contentType: 'image/png' })
+    // A huge grace window: even an orphan is too young to sweep.
+    const result = await sweepAssetOrphans({ now: now(), graceMs: 1000 * HOUR })
+    expect(result.deleted).not.toContain('fresh.png')
+    expect(result.withinGrace).toBeGreaterThanOrEqual(1)
+    expect(await adapter.get('fresh.png')).not.toBeNull()
+  })
+
+  it("keeps a trashed asset's blob (restore must work)", async () => {
+    setup()
+    const adapter = resolveMediaAdapter()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'trashed.png' }),
+    )
+    // Soft-delete (trash, not purge): the document is in trash; bytes remain.
+    await deleteDocument(assetCollectionName(), item.id, { actor: 'edie' })
+    const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
+    expect(result.deleted).not.toContain(`${item.id}.png`)
+    expect(await adapter.get(`${item.id}.png`)).not.toBeNull()
+  })
+
+  it("keeps a pending (staged) upload's blob", async () => {
+    setup()
+    const adapter = resolveMediaAdapter()
+    // An author upload stages (no committed document) but writes the blob.
+    const item = await runWithSession(author, () =>
+      saveMedia(PNG, { filename: 'staged.png' }),
+    )
+    expect(await readDocument(assetCollectionName(), item.id)).toBeNull()
+    const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
+    expect(result.deleted).not.toContain(`${item.id}.png`)
+    expect(await adapter.get(`${item.id}.png`)).not.toBeNull()
+  })
+
+  it('removes a blob left behind after a document purge (crash recovery)', async () => {
+    setup()
+    const adapter = resolveMediaAdapter()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'lingering.png' }),
+    )
+    // Simulate a crash between doc-purge and blob-delete: purge the document
+    // but re-write the blob so it lingers with no backing document.
+    await deleteDocument(assetCollectionName(), item.id, {
+      actor: 'edie',
+      purge: true,
+    })
+    await adapter.put(`${item.id}.png`, PNG, { contentType: 'image/png' })
+    const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
+    expect(result.deleted).toContain(`${item.id}.png`)
+    expect(await adapter.get(`${item.id}.png`)).toBeNull()
+  })
+
+  it('is idempotent (a second run deletes nothing)', async () => {
+    setup()
+    const adapter = resolveMediaAdapter()
+    await adapter.put('orphan2.png', PNG, { contentType: 'image/png' })
+    const first = await sweepAssetOrphans({ now: now(), graceMs: 0 })
+    expect(first.deleted).toContain('orphan2.png')
+    const second = await sweepAssetOrphans({ now: now(), graceMs: 0 })
+    expect(second.deleted).toHaveLength(0)
   })
 })

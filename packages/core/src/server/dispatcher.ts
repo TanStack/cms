@@ -19,6 +19,7 @@ import { cmsLogger, getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { enqueueEvent, runWithCausation } from './outbox'
 import { nextCronRun } from './cron'
+import { ORPHAN_SWEEP_HANDLER_ID, orphanSweepHandler } from './asset-sweep'
 import { getStorage, registerDispatchKick } from './storage'
 import { readDocument } from './store/read'
 import {
@@ -72,10 +73,19 @@ function resolveId(def: EventHandlerDefinition, index: number): string {
   return def.id ?? `${def.on}:${def.collection ?? '*'}:${index}`
 }
 
-/** The registered handlers with a stable id resolved for each. */
+/**
+ * The registered handlers with a stable id resolved for each, plus the
+ * engine's built-in handlers (the asset orphan-sweep cron). Built-ins are
+ * appended last and carry explicit ids, so app handlers keep their index-based
+ * default ids. The built-in sweep always registers its schedule; its `run`
+ * no-ops unless `assets.orphanSweep.enabled` — see `asset-sweep.ts`.
+ */
 export function eventHandlers(): Array<ResolvedHandler> {
   const list = getCmsConfig().eventHandlers ?? []
-  return list.map((def, i) => ({ ...def, id: resolveId(def, i) }))
+  const resolved = list.map((def, i) => ({ ...def, id: resolveId(def, i) }))
+  const sweep = orphanSweepHandler()
+  resolved.push({ ...sweep, id: sweep.id ?? ORPHAN_SWEEP_HANDLER_ID })
+  return resolved
 }
 
 // --- per-handler disable state (persisted in the meta table) ---------------

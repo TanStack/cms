@@ -496,6 +496,38 @@ export interface CmsAssetsConfig {
   collection?: string
   /** Human label shown in the admin. Default `Assets`. */
   label?: string
+  /**
+   * The reconciliation job that deletes blobs with no backing asset document
+   * (and asset docs whose blob lingered after a crash). Reuses the event/cron
+   * dispatcher, so it needs `events.dispatch: 'auto'` (the default) or a cron
+   * that calls `runEventDispatch()`.
+   */
+  orphanSweep?: CmsOrphanSweepConfig
+}
+
+/** Settings for the asset orphan-sweep reconciliation job. */
+export interface CmsOrphanSweepConfig {
+  /**
+   * Enable the scheduled sweep. Default `false` — opt-in, because it deletes
+   * bytes. `sweepAssetOrphans()` can always be called manually regardless.
+   */
+  enabled?: boolean
+  /**
+   * 5-field UTC cron for the scheduled sweep. Default `17 4 * * *`
+   * (04:17 daily, off the top of the hour to avoid thundering herds).
+   */
+  schedule?: string
+  /**
+   * Minimum age, in milliseconds, a blob must reach before it is eligible for
+   * deletion — a safety window so a freshly uploaded blob whose asset-document
+   * commit is still in flight (or a crash recovery) is never swept. Default 24h.
+   */
+  graceMs?: number
+  /**
+   * Hard cap on blobs deleted per run, so a misconfiguration can't wipe a
+   * whole bucket in one pass. Default 1000.
+   */
+  maxDeletesPerRun?: number
 }
 
 export interface CmsUploadsConfig {

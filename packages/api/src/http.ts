@@ -62,6 +62,7 @@ import {
   runWithSession,
   saveMedia,
   snapWidth,
+  snapHeight,
   storageHealth,
   onCmsEvent,
   listRevisions,
@@ -309,9 +310,11 @@ export async function handleMcpApi(request: Request): Promise<Response> {
 const IMAGE_FORMATS = new Set<ImageFormat>(['webp', 'avif', 'png', 'jpeg'])
 
 /**
- * Serve media: `GET /api/media/:id[?w=640&format=webp&q=80]`. Transforms
- * need the optional `sharp` package; widths snap to `IMAGE_WIDTHS`.
- * `format=auto` picks AVIF/WebP from the `Accept` header.
+ * Serve media: `GET /api/media/:id[?w=640&h=480&format=webp&q=80]`. Transforms
+ * need the optional `sharp` package; widths/heights snap to `IMAGE_WIDTHS`.
+ * `format=auto` picks AVIF/WebP from the `Accept` header. When both `w` and `h`
+ * are given and the aspect ratio differs, the crop is centered on the asset's
+ * focal point (center when none is set).
  */
 export async function handleMediaApi(
   request: Request,
@@ -319,6 +322,7 @@ export async function handleMediaApi(
 ): Promise<Response> {
   const url = new URL(request.url)
   const w = Number(url.searchParams.get('w') ?? url.searchParams.get('width'))
+  const h = Number(url.searchParams.get('h') ?? url.searchParams.get('height'))
   let format = url.searchParams.get('format') ?? undefined
   if (format === 'auto') {
     const accept = request.headers.get('accept') ?? ''
@@ -331,6 +335,7 @@ export async function handleMediaApi(
   const q = Number(url.searchParams.get('q'))
   const transform: ImageTransform = {
     ...(Number.isFinite(w) && w > 0 ? { width: snapWidth(w) } : {}),
+    ...(Number.isFinite(h) && h > 0 ? { height: snapHeight(h) } : {}),
     ...(format && IMAGE_FORMATS.has(format as ImageFormat)
       ? { format: format as ImageFormat }
       : {}),
@@ -360,7 +365,7 @@ export async function handleMediaApi(
   }
   const etag = `"${file.record.id}${
     file.transformed
-      ? `-${transform.width ?? 0}-${transform.format ?? ''}-${transform.quality ?? ''}`
+      ? `-${transform.width ?? 0}x${transform.height ?? 0}-${transform.format ?? ''}-${transform.quality ?? ''}`
       : ''
   }"`
   const headers = mediaResponseHeaders(file, etag)

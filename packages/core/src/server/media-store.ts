@@ -28,8 +28,9 @@ export function resolveMediaAdapter(): MediaAdapter {
 /**
  * Best-effort delete of an asset's bytes by `blobKey`. Called when an asset
  * document is purged, or a pending asset create is rejected — the blob would
- * otherwise be orphaned. Failures are logged, never thrown (a full orphan
- * sweep for crashed uploads is a later phase).
+ * otherwise be orphaned. Failures are logged, never thrown; a blob left behind
+ * by a crash between the purge and this delete is swept by
+ * `sweepAssetOrphans()` (see `asset-sweep.ts`).
  */
 export async function deleteAssetBlob(blobKey: string | undefined): Promise<void> {
   if (!blobKey) return

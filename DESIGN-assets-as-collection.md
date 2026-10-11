@@ -5,7 +5,9 @@ Architectural pass for the deferred Tier 1 item in [1.0-ROADMAP.md](./1.0-ROADMA
 arbitrary blobs/files**, with images as a specialization. Model decision: left
 to the research — this doc makes the recommendation.
 
-Status: **approved**. Phase 1 in progress.
+Status: **approved**. Phase 1 shipped. Phases 2–3 shipped (orphan-sweep job,
+focal-point-aware transforms, `image` formalized as the URL-valued image-asset
+specialization, `media`-table dual-read removed — table + migration retained).
 
 ### Resolved decisions
 
@@ -142,9 +144,13 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
   the metadata write was non-transactional.)
 - **Delete**: trash the asset doc (bytes retained) → on **purge**, delete the
   blob. Mirrors the comments-on-purge rule from wave 2.
-- **Orphan sweep**: a periodic job (reuse the events/cron system) reconciles
-  adapter keys with no asset doc, and trashed+purged docs whose blob lingered
-  after a crash. Replaces today's silent-orphan risk.
+- **Orphan sweep** *(shipped, phase 3)*: a built-in cron handler
+  (`asset:orphan-sweep`, injected by the dispatcher) runs `sweepAssetOrphans()`,
+  which reconciles adapter keys with no asset doc (live/trashed/pending) and
+  deletes those older than a configurable grace period (default 24h), plus blobs
+  a purged doc left behind after a crash. Opt-in via
+  `defineCms({ assets: { orphanSweep: { enabled: true } } })`; idempotent, capped
+  per run, and logs every deletion. Trashed assets keep their bytes (restore).
 
 ## 5. Migration
 
@@ -184,8 +190,12 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
 4. **Per-collection media permissions?** The doc engine enables "can upload to
    posts but not pages"-style rules. Ship global (as today) and *allow*
    per-collection later, or design it in now?
-5. **Focal point in 1.0? → RESOLVED: follow-up (phase 3).** The model carries
-   `focalPoint` from the start; the sharp transform pipeline honors it in phase 3.
+5. **Focal point in 1.0? → RESOLVED + shipped (phase 3).** The model carries
+   `focalPoint`; the sharp pipeline now honors it. When a transform supplies both
+   `w` and `h` with an aspect ratio differing from the source, the image is
+   cropped to cover the box centered on the focal point (center when absent),
+   then resized. `focalCropWindow()` computes the crop; the normalized focal
+   point is part of the transform cache key and the `ETag`.
 
 ## 7. Phased implementation
 
@@ -196,8 +206,20 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
    becomes a view over the asset collection (search/filter/sort free).
 3. **Blob generalization polish**: per-kind UI (video/audio/doc previews),
    orphan sweep job, optional focal point + art-directed transforms.
-4. **Fold `image` into `asset` and drop the `media` dual-read** (hard change,
-   no codemod — unreleased); docs.
+4. **Fold `image` into `asset` and drop the `media` dual-read** *(shipped)* —
+   hard change, no codemod (unreleased). Chosen approach: **keep `image` as a
+   distinct field type**, now formally the *URL-valued specialization of an image
+   asset* (it stores the portable `/api/media/<id>` string, which resolves to a
+   kind-narrowed `asset` document), rather than removing it. Removing `image`
+   entirely was rejected as *less* clean: it is load-bearing in the SEO
+   collection, the `image` block type, markdown/`src` embeds, and every UI
+   package, none of which store an asset id. The real transitional scaffolding —
+   reading the `media` table as a serving/listing fallback — **is removed**:
+   `findRecord`/`listMediaItems`/`updateMediaItem` read only the asset collection
+   (a loose blob with no row is adopted as a published asset document on first
+   serve). The `media` table and the `media`→`asset` data migration (SQLite v14 /
+   Postgres v6) are **retained** so no data is lost; dropping the table is a later
+   pre-release step.
 
 ## 8. Risks / non-goals
 
