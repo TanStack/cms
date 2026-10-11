@@ -20,6 +20,7 @@ export default defineConfig({
           children: [
             index('./home.tsx'),
             route('/setup', './setup.tsx'),
+            route('/collections', './collections.tsx'),
             route('/login', './login.tsx'),
             route('/accept-invite', './accept-invite.tsx'),
             route('/c/$collection', './c.$collection.tsx'),

@@ -6,6 +6,14 @@ import {
 import { getRequest } from '@tanstack/react-start/server'
 import './cms.config'
 
+const schemaRegistry = createMiddleware().server(async ({ request, next }) => {
+  const { withSchemaRegistry } = await import('./schema-registry.server')
+  return withSchemaRegistry(
+    !['GET', 'HEAD', 'OPTIONS'].includes(request.method),
+    next,
+  )
+})
+
 const apiAuth = createMiddleware().server(async ({ request, next }) => {
   const { guardApiRequest } = await import('./auth.server')
   const denied = await guardApiRequest(request)
@@ -24,6 +32,7 @@ const functionAuth = createMiddleware({ type: 'function' }).server(
 export const startInstance = createStart(() => ({
   requestMiddleware: [
     createCsrfMiddleware({ filter: (ctx) => ctx.handlerType === 'serverFn' }),
+    schemaRegistry,
     apiAuth,
   ],
   functionMiddleware: [functionAuth],

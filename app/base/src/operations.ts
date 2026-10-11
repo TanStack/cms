@@ -3,6 +3,7 @@ import { defineOp } from '@tanstack/cms-core'
 import { z } from 'zod'
 import type { CmsOpContext } from '@tanstack/cms-core'
 import { trendsInput } from './trends'
+import { draftInput, draftRef } from './schema-registry'
 
 export const onboardingInput = z.object({
   step: z.enum(['intro', 'template', 'pairings', 'preview']),
@@ -13,6 +14,74 @@ export const preferencesInput = z.object({
   pairingsEnabled: z.boolean(),
 })
 export const baseOps = [
+  defineOp({
+    name: 'baseListSchemas',
+    method: 'GET',
+    access: 'settings.manage',
+    description: 'Admin schema registry, drafts, and published history.',
+    input: z.object({}),
+    run: createServerOnlyFn(
+      async (_: Record<string, never>, ctx: CmsOpContext) =>
+        (await import('./schema-registry.server')).listSchemas(ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseSaveSchemaDraft',
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Save a schema draft with optimistic version checks. Does not change published collections.',
+    input: draftInput,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof draftInput>, ctx: CmsOpContext) =>
+        (await import('./schema-registry.server')).saveSchemaDraft(data, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseValidateSchemaDraft',
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Preview schema changes, affected records, and validation errors without changing data.',
+    input: draftRef,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof draftRef>, ctx: CmsOpContext) =>
+        (await import('./schema-registry.server')).validateSchemaDraft(
+          data,
+          ctx,
+        ),
+    ),
+  }),
+  defineOp({
+    name: 'basePublishSchemaDraft',
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Validate, migrate, and publish an additive schema draft atomically. Explicit human approval required; not an agent tool.',
+    input: draftRef,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof draftRef>, ctx: CmsOpContext) =>
+        (await import('./schema-registry.server')).publishSchemaDraft(
+          data,
+          ctx,
+        ),
+    ),
+  }),
+  defineOp({
+    name: 'baseDiscardSchemaDraft',
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Discard a schema draft without changing its published collection.',
+    input: draftRef,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof draftRef>, ctx: CmsOpContext) =>
+        (await import('./schema-registry.server')).discardSchemaDraft(
+          data,
+          ctx,
+        ),
+    ),
+  }),
   defineOp({
     name: 'baseDashboard',
     method: 'GET',

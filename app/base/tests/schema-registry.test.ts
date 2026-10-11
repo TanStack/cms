@@ -1,0 +1,567 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, afterEach, describe, it, expect } from 'vitest'
+import { defineCms, getCmsConfig, normalizeSession } from '@tanstack/cms-core'
+import type { CmsOpContext, Doc } from '@tanstack/cms-core'
+import {
+  closeStore,
+  getStorage,
+  commitDocument,
+  readDocument,
+  restoreRevision,
+  stageWrite,
+  approve,
+} from '@tanstack/cms-core/server'
+import { invokeAnyOp, ops } from '@tanstack/cms-api'
+import { collections } from '../src/model'
+import { seed } from '../src/seed'
+import { baseOps } from '../src/operations'
+import { SCHEMA_META_KEY } from '../src/schema-registry'
+import type { CollectionDefinition, SchemaEntry } from '../src/schema-registry'
+import {
+  readRegistry,
+  saveSchemaDraft,
+  validateSchemaDraft,
+  publishSchemaDraft,
+  discardSchemaDraft,
+  listSchemas,
+  withSchemaRegistry,
+  publishedSchemas,
+} from '../src/schema-registry.server'
+
+let dir: string
+const ctx = (role = 'admin'): CmsOpContext => ({
+  actor: role,
+  session: normalizeSession({ id: `test-${role}`, role }),
+})
+const definition = (): CollectionDefinition => ({
+  name: 'customers',
+  label: 'Customers',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Name', type: 'text', required: true },
+    { name: 'email', label: 'Email', type: 'email', required: false },
+  ],
+})
+async function draft(
+  next = definition(),
+  expectedVersion = 0,
+  expectedDraftVersion = 0,
+) {
+  return saveSchemaDraft(
+    { definition: next as never, expectedVersion, expectedDraftVersion },
+    ctx(),
+  )
+}
+const ref = (entry: SchemaEntry) => ({
+  name: entry.name,
+  draftVersion: entry.draft!.version,
+})
+async function publish(next = definition()) {
+  const entry = await draft(next)
+  await publishSchemaDraft(ref(entry), ctx())
+}
+async function call(name: string, input: unknown, role = 'admin') {
+  return withSchemaRegistry(true, () =>
+    invokeAnyOp(name, input, {
+      request: new Request('http://localhost/', {
+        method: 'POST',
+        headers: { origin: 'http://localhost', 'x-test-role': role },
+      }),
+    }),
+  )
+}
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'base-schema-test-'))
+  process.env.CMS_DATA_DIR = dir
+  defineCms({
+    collections,
+    blockTypes: [],
+    seed,
+    ops: baseOps,
+    dataDir: dir,
+    events: { dispatch: 'manual' },
+    auth: {
+      getUser: ({ request }) => ({
+        id: 'test-user',
+        role: request.headers.get('x-test-role') ?? 'admin',
+      }),
+    },
+  })
+})
+afterEach(async () => {
+  await closeStore()
+  rmSync(dir, { recursive: true, force: true })
+  delete process.env.CMS_DATA_DIR
+})
+describe('persisted runtime collection schemas', () => {
+  it('seeds metadata once, preserves published history and drafts across reopening', async () => {
+    const first = await readRegistry()
+    expect(first.entries).toHaveLength(7)
+    await publish()
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    await draft(
+      { ...entry.definition!, label: 'Clients' },
+      entry.version,
+      entry.draftVersion,
+    )
+    await closeStore()
+    const restored = await readRegistry()
+    expect(restored.entries.find((e) => e.name === 'customers')).toMatchObject({
+      version: 1,
+      definition: { label: 'Customers' },
+      draft: { definition: { label: 'Clients' } },
+    })
+    expect(
+      restored.entries.find((e) => e.name === 'customers')!.history,
+    ).toHaveLength(1)
+    expect(
+      restored.entries.find((e) => e.name === 'sales')!.definition!.fields[2]
+        .type,
+    ).toBe('array')
+  })
+  it('drafts do not activate until publication; runtime APIs discover collections without modifying the base config', async () => {
+    const entry = await draft()
+    await withSchemaRegistry(false, async () =>
+      expect(getCmsConfig().collections.customers).toBeUndefined(),
+    )
+    expect((await validateSchemaDraft(ref(entry), ctx())).canPublish).toBe(true)
+    await publishSchemaDraft(ref(entry), ctx())
+    await withSchemaRegistry(false, async () => {
+      expect(getCmsConfig().collections.customers.fields[1].name).toBe('email')
+      const meta = await ops.getDocEditorMeta.run(
+        { collection: 'customers', id: 'first' },
+        ctx(),
+      )
+      expect(meta).toBeTruthy()
+    })
+    expect(getCmsConfig().collections.customers).toBeUndefined()
+    await call('createDoc', {
+      collection: 'customers',
+      id: 'ada',
+      doc: { title: 'Ada' },
+    })
+    const result = (await call('getDocument', {
+      collection: 'customers',
+      id: 'ada',
+    })) as { doc: Doc }
+    expect(result.doc.title).toBe('Ada')
+  })
+  it('blocks non-admin schema operations and protected internal schemas on every operation', async () => {
+    for (const role of ['editor', 'viewer']) {
+      await expect(call('baseListSchemas', {}, role)).rejects.toThrow()
+      await expect(
+        call(
+          'baseSaveSchemaDraft',
+          {
+            definition: definition(),
+            expectedVersion: 0,
+            expectedDraftVersion: 0,
+          },
+          role,
+        ),
+      ).rejects.toThrow()
+      await expect(listSchemas(ctx(role))).rejects.toThrow('administrator')
+    }
+    const draftEntry = await draft()
+    for (const role of ['editor', 'viewer']) {
+      for (const operation of [
+        'baseValidateSchemaDraft',
+        'basePublishSchemaDraft',
+        'baseDiscardSchemaDraft',
+      ])
+        await expect(call(operation, ref(draftEntry), role)).rejects.toThrow()
+    }
+    await expect(
+      listSchemas({
+        ...ctx(),
+        session: { ...ctx().session, scope: { collections: ['products'] } },
+      }),
+    ).rejects.toThrow()
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'reports',
+    )!
+    await expect(draft(entry.definition!, 1, 0)).rejects.toThrow('protected')
+    const restricted = {
+      ...ctx('viewer').session,
+      scope: { collections: ['products'] },
+    }
+    await withSchemaRegistry(false, async () => {
+      const schemas = publishedSchemas({ actor: 'scoped', session: restricted })
+      expect(schemas.entries.map((e) => e.name)).toEqual(['products'])
+      expect(JSON.stringify(schemas)).not.toContain('base.seed')
+    })
+  })
+  it('rejects reserved names and duplicate fields, unknown types, executable descriptors, and invalid defaults', async () => {
+    await expect(
+      call('baseSaveSchemaDraft', {
+        definition: { ...definition(), name: 'constructor' },
+        expectedVersion: 0,
+        expectedDraftVersion: 0,
+      }),
+    ).rejects.toThrow()
+    const cases = [
+      { name: 'email', label: 'Duplicate', type: 'text' },
+      { name: 'constructor', label: 'Reserved', type: 'text' },
+      { name: 'unsafe', label: 'Unsafe', type: 'javascript' },
+      { name: 'callback', label: 'Callback', type: 'text', input: 'eval' },
+      { name: 'amount', label: 'Amount', type: 'number', defaultValue: '12' },
+      { name: 'age', label: 'Age', type: 'number', min: 5, defaultValue: 1 },
+      {
+        name: 'kind',
+        label: 'Kind',
+        type: 'select',
+        options: ['same', 'same'],
+      },
+      {
+        name: 'target',
+        label: 'Target',
+        type: 'relation',
+        collection: 'missing',
+      },
+    ]
+    let version = 0
+    for (const field of cases) {
+      const next = {
+        ...definition(),
+        fields: [...definition().fields, field],
+      } as CollectionDefinition
+      const entry = await draft(next, 0, version++)
+      const preview = await validateSchemaDraft(ref(entry), ctx())
+      expect(preview.canPublish).toBe(false)
+      await expect(publishSchemaDraft(ref(entry), ctx())).rejects.toThrow()
+    }
+    expect(
+      (await readRegistry()).entries.find((e) => e.name === 'customers')!
+        .version,
+    ).toBe(0)
+  })
+  it('rejects field deletion, type/default/constraint changes and stale draft publication', async () => {
+    await publish()
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    const base = entry.definition!
+    let version = entry.draftVersion
+    const changes = [
+      { ...base, fields: base.fields.filter((f) => f.name !== 'email') },
+      {
+        ...base,
+        fields: base.fields.map((f) =>
+          f.name === 'email' ? { ...f, type: 'text' } : f,
+        ),
+      },
+      {
+        ...base,
+        fields: base.fields.map((f) =>
+          f.name === 'email' ? { ...f, required: true } : f,
+        ),
+      },
+    ]
+    for (const next of changes) {
+      const nextDraft = await draft(next, 1, version++)
+      expect(
+        (await validateSchemaDraft(ref(nextDraft), ctx())).canPublish,
+      ).toBe(false)
+    }
+    const old = await draft({ ...base, label: 'Clients' }, 1, version++)
+    const fresh = await draft({ ...base, label: 'Guests' }, 1, version)
+    await expect(publishSchemaDraft(ref(old), ctx())).rejects.toThrow('changed')
+    await publishSchemaDraft(ref(fresh), ctx())
+    await expect(publishSchemaDraft(ref(fresh), ctx())).rejects.toThrow(
+      'changed',
+    )
+  })
+  it('uses optimistic concurrency for competing draft edits and collection creation', async () => {
+    const results = await Promise.allSettled([draft(), draft()])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    await expect(draft(definition(), 0, 0)).rejects.toThrow('changed')
+    await discardSchemaDraft(ref(entry), ctx())
+    expect(
+      (await readRegistry()).entries.find((e) => e.name === 'customers'),
+    ).toBeUndefined()
+    const recreated = await draft()
+    expect(recreated.draft!.version).toBeGreaterThan(entry.draft!.version)
+    await expect(publishSchemaDraft(ref(entry), ctx())).rejects.toThrow(
+      'changed',
+    )
+  })
+  it('migrates committed and pending records, preserves revisions, and upgrades old revision restores', async () => {
+    await publish()
+    await withSchemaRegistry(true, async () => {
+      await commitDocument('customers', 'ada', {
+        title: 'Ada',
+        email: '',
+        published: true,
+      })
+      await stageWrite({
+        collection: 'customers',
+        docId: 'ada',
+        type: 'update',
+        doc: { title: 'Ada Updated', email: '', published: true },
+        actor: 'test-admin',
+        source: 'review',
+      })
+    })
+    const storage = await getStorage()
+    const before = (await storage.getDocument('customers', 'ada'))!
+    const current = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    const next = {
+      ...current.definition!,
+      fields: [
+        ...current.definition!.fields,
+        {
+          name: 'loyalty',
+          label: 'Loyalty',
+          type: 'number',
+          required: true,
+          defaultValue: 10,
+        },
+      ],
+    }
+    const nextDraft = await draft(next, current.version, current.draftVersion)
+    const preview = await validateSchemaDraft(ref(nextDraft), ctx())
+    expect(preview).toMatchObject({
+      canPublish: true,
+      documents: 1,
+      pending: 1,
+    })
+    await publishSchemaDraft(ref(nextDraft), ctx())
+    const migrated = (await storage.getDocument('customers', 'ada'))!
+    expect(migrated.doc.loyalty).toBe(10)
+    expect(migrated.doc._revision).toBe(before.doc._revision)
+    expect(migrated.updatedAt).toBe(before.updatedAt)
+    const pending = (await storage.getPendingFor('customers', 'ada'))!
+    expect(pending.after.loyalty).toBe(10)
+    expect(pending.before!.loyalty).toBe(10)
+    await withSchemaRegistry(true, async () => {
+      await approve(pending.id)
+      await restoreRevision('customers', 'ada', 1)
+      expect((await readDocument('customers', 'ada'))!.loyalty).toBe(10)
+    })
+    const audit = await storage.listAudit()
+    expect(audit.find((a) => a.action === 'base.schema.published')!.actor).toBe(
+      'test-admin',
+    )
+  })
+  it('rejects transactions captured before a schema publish without overwriting migrated records', async () => {
+    await publish()
+    await call('createDoc', {
+      collection: 'customers',
+      id: 'ada',
+      doc: { title: 'Ada' },
+    })
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    const nextDraft = await draft(
+      {
+        ...entry.definition!,
+        fields: [
+          ...entry.definition!.fields,
+          {
+            name: 'notes',
+            label: 'Notes',
+            type: 'text',
+            required: false,
+            defaultValue: 'welcome',
+          },
+        ],
+      },
+      1,
+      entry.draftVersion,
+    )
+    let captured!: () => void
+    let release!: () => void
+    const ready = new Promise<void>((r) => {
+      captured = r
+    })
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const staleWrite = withSchemaRegistry(false, async () => {
+      const storage = await getStorage()
+      const row = (await storage.getDocument('customers', 'ada'))!
+      captured()
+      await gate
+      return storage.transaction((tx) =>
+        tx.putDocument({ ...row, doc: { ...row.doc, title: 'Stale' } }, row),
+      )
+    })
+    // Attach the rejection handler before releasing the blocked request.
+    const assertion = expect(staleWrite).rejects.toThrow('schemas changed')
+    await ready
+    await withSchemaRegistry(true, () =>
+      publishSchemaDraft(ref(nextDraft), ctx()),
+    )
+    release()
+    await assertion
+    const row = (await (await getStorage()).getDocument('customers', 'ada'))!
+    expect(row.doc).toMatchObject({ title: 'Ada', notes: 'welcome' })
+  })
+  it('runs scheduled publishing against persisted dynamic schemas after a cold reopen', async () => {
+    await publish()
+    await withSchemaRegistry(true, () =>
+      commitDocument('customers', 'ada', {
+        title: 'Ada',
+        email: '',
+        published: false,
+        publishAt: '2000-01-01T00:00:00.000Z',
+      }),
+    )
+    await closeStore()
+    await withSchemaRegistry(false, async () => {
+      const storage = await getStorage()
+      expect((await storage.getDocument('customers', 'ada'))!.published).toBe(
+        true,
+      )
+      expect(getCmsConfig().collections.customers).toBeTruthy()
+    })
+  })
+  it('rolls back metadata and records if a migration write fails', async () => {
+    await publish()
+    await call('createDoc', {
+      collection: 'customers',
+      id: 'ada',
+      doc: { title: 'Ada' },
+    })
+    const storage = await getStorage()
+    const current = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    const nextDraft = await draft(
+      {
+        ...current.definition!,
+        fields: [
+          ...current.definition!.fields,
+          {
+            name: 'notes',
+            label: 'Notes',
+            type: 'text',
+            required: false,
+            defaultValue: 'new',
+          },
+        ],
+      },
+      1,
+      current.draftVersion,
+    )
+    const beforeMeta = await storage.getMeta(SCHEMA_META_KEY)
+    const before = await storage.getDocument('customers', 'ada')
+    const transaction = storage.transaction.bind(storage)
+    storage.transaction = (fn) =>
+      transaction((tx) =>
+        fn({
+          ...tx,
+          putDocument: async (...args) => {
+            await tx.putDocument(...args)
+            throw new Error('Injected write failure')
+          },
+        }),
+      )
+    try {
+      await expect(publishSchemaDraft(ref(nextDraft), ctx())).rejects.toThrow(
+        'Injected',
+      )
+    } finally {
+      storage.transaction = transaction
+    }
+    expect(await storage.getMeta(SCHEMA_META_KEY)).toBe(beforeMeta)
+    expect(await storage.getDocument('customers', 'ada')).toEqual(before)
+  })
+  it('revalidates current records on publish rather than trusting a preview', async () => {
+    await publish()
+    const current = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    const nextDraft = await draft(
+      { ...current.definition!, label: 'Clients' },
+      1,
+      current.draftVersion,
+    )
+    expect((await validateSchemaDraft(ref(nextDraft), ctx())).canPublish).toBe(
+      true,
+    )
+    const storage = await getStorage()
+    await storage.putDocument(
+      {
+        collection: 'customers',
+        id: 'bad',
+        doc: { title: 123 },
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        title: 'bad',
+        published: false,
+        locale: 'en',
+        slug: null,
+        publishAt: null,
+        unpublishAt: null,
+      },
+    )
+    await expect(publishSchemaDraft(ref(nextDraft), ctx())).rejects.toThrow(
+      'would fail',
+    )
+    expect(
+      (await readRegistry()).entries.find((e) => e.name === 'customers')!
+        .version,
+    ).toBe(1)
+  })
+  it('serializes schema publication with in-flight content mutations', async () => {
+    await publish()
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'customers',
+    )!
+    const next = await draft(
+      {
+        ...entry.definition!,
+        fields: [
+          ...entry.definition!.fields,
+          {
+            name: 'notes',
+            label: 'Notes',
+            type: 'text',
+            required: false,
+            defaultValue: 'welcome',
+          },
+        ],
+      },
+      1,
+      entry.draftVersion,
+    )
+    let release!: () => void
+    let entered!: () => void
+    const ready = new Promise<void>((r) => {
+      entered = r
+    })
+    const gate = new Promise<void>((r) => {
+      release = r
+    })
+    const write = withSchemaRegistry(true, async () => {
+      entered()
+      await gate
+      return commitDocument('customers', 'ada', {
+        title: 'Ada',
+        email: '',
+        published: true,
+      })
+    })
+    await ready
+    const publishPromise = withSchemaRegistry(true, () =>
+      publishSchemaDraft(ref(next), ctx()),
+    )
+    release()
+    await Promise.all([write, publishPromise])
+    expect(
+      (await (await getStorage()).getDocument('customers', 'ada'))!.doc.notes,
+    ).toBe('welcome')
+  })
+})

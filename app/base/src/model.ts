@@ -4,7 +4,7 @@ import { reportReadAccess } from './report-access'
 import type { ChangeHookArgs, Collection, Doc, Field } from '@tanstack/cms-core'
 
 const readRoles = ['admin', 'editor', 'viewer']
-function collection(
+export function baseCollection(
   name: string,
   label: string,
   titleField: string,
@@ -68,7 +68,7 @@ function collection(
   })
 }
 export const collections = {
-  products: collection('products', 'Products', 'name', [
+  products: baseCollection('products', 'Products', 'name', [
     { name: 'name', label: 'Name', type: 'text' },
     {
       name: 'category',
@@ -84,11 +84,11 @@ export const collections = {
     },
     { name: 'priceCents', label: 'Price (cents)', type: 'number' },
   ]),
-  suppliers: collection('suppliers', 'Suppliers', 'name', [
+  suppliers: baseCollection('suppliers', 'Suppliers', 'name', [
     { name: 'name', label: 'Name', type: 'text' },
     { name: 'email', label: 'Email', type: 'email' },
   ]),
-  inventory: collection('inventory', 'Inventory', 'name', [
+  inventory: baseCollection('inventory', 'Inventory', 'name', [
     { name: 'name', label: 'Lot name', type: 'text' },
     {
       name: 'product',
@@ -106,7 +106,7 @@ export const collections = {
     { name: 'roastDate', label: 'Roast date', type: 'date', required: false },
     { name: 'reorderThreshold', label: 'Reorder at', type: 'number' },
   ]),
-  sales: collection('sales', 'Sales', 'receipt', [
+  sales: baseCollection('sales', 'Sales', 'receipt', [
     { name: 'receipt', label: 'Receipt', type: 'text' },
     { name: 'soldAt', label: 'Sold at', type: 'datetime' },
     {
@@ -125,7 +125,7 @@ export const collections = {
       ],
     },
   ]),
-  shop: collection(
+  shop: baseCollection(
     'shop',
     'Shop settings',
     'name',
@@ -153,7 +153,7 @@ export const collections = {
       },
     },
   ),
-  reports: collection(
+  reports: baseCollection(
     'reports',
     'Reports',
     'title',
@@ -178,7 +178,7 @@ export const collections = {
       },
     },
   ),
-  page: collection(
+  page: baseCollection(
     'page',
     'Pages',
     'title',

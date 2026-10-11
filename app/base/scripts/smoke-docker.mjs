@@ -117,6 +117,96 @@ try {
   )
   const html = await (await request(`/r/${staged.reportId}`)).text()
   assert(html.includes('Anomaly: +40%'))
+  const schemaDraft = await op('baseSaveSchemaDraft', {
+    definition: {
+      name: 'customers',
+      label: 'Customers',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Name', type: 'text', required: true },
+        {
+          name: 'points',
+          label: 'Points',
+          type: 'number',
+          required: false,
+          defaultValue: 10,
+        },
+      ],
+    },
+    expectedVersion: 0,
+    expectedDraftVersion: 0,
+  })
+  const schemaRef = {
+    name: 'customers',
+    draftVersion: schemaDraft.draft.version,
+  }
+  assert((await op('baseValidateSchemaDraft', schemaRef)).canPublish)
+  await op('basePublishSchemaDraft', schemaRef)
+  await op('createDoc', {
+    collection: 'customers',
+    id: 'ada',
+    doc: { title: 'Ada', published: true },
+  })
+  assert.equal(
+    (await op('getDocument', { collection: 'customers', id: 'ada' })).doc
+      .points,
+    10,
+  )
+  const nextDraft = await op('baseSaveSchemaDraft', {
+    definition: {
+      ...schemaDraft.draft.definition,
+      fields: [
+        ...schemaDraft.draft.definition.fields,
+        {
+          name: 'notes',
+          label: 'Notes',
+          type: 'text',
+          required: false,
+          defaultValue: 'Welcome',
+        },
+      ],
+    },
+    expectedVersion: 1,
+    expectedDraftVersion: schemaDraft.draft.version,
+  })
+  await op('basePublishSchemaDraft', {
+    name: 'customers',
+    draftVersion: nextDraft.draft.version,
+  })
+  assert.equal(
+    (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
+    'Welcome',
+  )
+  assert((await (await request('/c/customers')).text()).includes('Customers'))
+  const agentKey = await op('createApiKey', {
+    name: 'schema-smoke',
+    role: 'editor',
+    collections: ['customers'],
+  })
+  const mcp = await fetch(`${origin}/api/mcp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      Origin: origin,
+      Authorization: `Bearer ${agentKey.key}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'list_collections', arguments: {} },
+    }),
+    signal: AbortSignal.timeout(10000),
+  })
+  assert.equal(mcp.status, 200)
+  const mcpText = await mcp.text()
+  assert(mcpText.includes('customers') && mcpText.includes('notes'))
+  assert(!mcpText.includes('products'))
+
+  console.log(
+    'Dynamic collections and additive migrations work in the unchanged production container: passed',
+  )
   const viewer = await op('createDbUser', {
     email: 'viewer@smoke.example',
     role: 'viewer',
@@ -144,6 +234,10 @@ try {
     ).status,
     403,
   )
+  assert.equal(
+    (await request('/api/cms/v1/ops/baseListSchemas', {}, viewerCookie)).status,
+    403,
+  )
   console.log(
     'Production health, owner setup, anomaly, review, SSR, and scoped reads: passed',
   )
@@ -151,8 +245,17 @@ try {
   docker('restart', container)
   await healthy()
   assert.equal((await op('baseDashboard')).shop.name, 'Persistent Smoke Shop')
+  assert.equal(
+    (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
+    'Welcome',
+  )
+  assert.equal(
+    (await op('baseListSchemas')).entries.find((e) => e.name === 'customers')
+      .version,
+    2,
+  )
   console.log(
-    'Restart preserves data, users, reports, and signed sessions: passed',
+    'Restart preserves schemas, data, users, reports, and signed sessions: passed',
   )
 
   docker('stop', container)
@@ -191,11 +294,20 @@ try {
   await healthy()
   assert.equal((await op('baseDashboard')).shop.name, 'Persistent Smoke Shop')
   assert.equal(
+    (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
+    'Welcome',
+  )
+  assert.equal(
+    (await op('baseListSchemas')).entries.find((e) => e.name === 'customers')
+      .version,
+    2,
+  )
+  assert.equal(
     (await op('baseReadReport', { id: staged.reportId })).result.receipts,
     14,
   )
   console.log(
-    'Stopped-volume backup restores data, users, reports, and signing secret: passed',
+    'Stopped-volume backup restores schemas, data, users, reports, and signing secret: passed',
   )
 } catch (error) {
   try {

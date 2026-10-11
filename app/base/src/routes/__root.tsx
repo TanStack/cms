@@ -8,11 +8,13 @@ import {
 import { CmsAuthProvider } from '@tanstack/cms-ui-react'
 import { getBaseState } from '../base.functions'
 import { BaseHeader } from '../ui'
+import { installPublishedSchemas } from '../schema-registry'
 import css from '../styles.css?url'
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const state = await getBaseState()
+    installPublishedSchemas(state.schemas)
     const path = location.pathname
     if (path.startsWith('/api/')) return state
     if (state.needsSetup && path !== '/setup') throw redirect({ to: '/setup' })
@@ -66,7 +68,8 @@ export const Route = createRootRoute({
   ),
 })
 function Root() {
-  const { session } = Route.useLoaderData()
+  const { session, schemas } = Route.useLoaderData()
+  installPublishedSchemas(schemas)
   return (
     <CmsAuthProvider initialSession={session}>
       <BaseHeader />

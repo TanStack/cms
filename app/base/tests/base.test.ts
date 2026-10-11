@@ -336,7 +336,7 @@ describe('coffee shop and reports', () => {
       { step: 'preview', message: 'add a field' },
       ctx,
     )
-    expect(first.reply).toContain('fixed coffee-shop template')
+    expect(first.reply).toContain('Admins can add collections and fields')
     await completeOnboarding({ name: 'My shop', pairingsEnabled: true }, ctx)
     await completeOnboarding({ name: 'My shop', pairingsEnabled: true }, ctx)
     expect((await queryDocuments({ collection: 'shop' })).total).toBe(1)

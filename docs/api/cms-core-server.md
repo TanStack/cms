@@ -281,6 +281,7 @@ function listCollectionsMeta(): Array<{ name: string; label: string; fields: Arr
 ### Store maintenance
 
 ```ts
+function resolveStorageAdapter(): StorageAdapter // raw adapter; call init() before use; does not seed or sweep schedules
 function getStorage(options?: { dispatch?: boolean }): Promise<StorageAdapter> // initialized adapter; dispatcher internals pass dispatch: false
 function reindexDocuments(): Promise<number> // recompute index columns after config changes; returns the count
 function isScalarField(field: Field | undefined): boolean // whether a field always stores one scalar

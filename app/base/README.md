@@ -30,6 +30,8 @@ The default Compose configuration binds only to host loopback.
 
 ## Explore the demo
 
+- **Collections (admin):** create collections, add fields, and review schema
+  changes before publishing. Definitions are stored in the database.
 - **Shop:** collection viewers backed by TanStack DB live queries. Use **Content**
   to create, edit, publish, or delete records.
 - **Agent → Shop setup:** guided coffee-template onboarding. Expand **Show me what
@@ -47,6 +49,53 @@ USD cents; dates and report windows use UTC. A report compares its final seven
 days to the preceding 28 days and flags increases of at least 30%. Missing early
 history and zero baselines are reported explicitly. Saved reports are snapshots;
 they do not update automatically when records change.
+
+## Manage collection schemas
+
+Open **Collections** as an administrator. Choose **New collection**, enter its
+permanent name and display label, and add fields. Every new collection starts
+with a text title field. Its label can be changed. Supported new fields are
+text, textarea, Markdown, number, boolean, date, datetime, email, URL, select,
+multiselect, relation, and JSON. Existing coffee-template nested fields remain
+supported.
+
+Choose **Save draft & validate** to persist a proposal and inspect its changes
+and affected records. A draft does not change the running collection. Choose
+**Publish schema** to validate again, migrate existing records and pending
+content changes, and publish the definition in one transaction. Invalid data,
+a stale draft, or a failed write leaves the published schema and records intact.
+A discarded new-collection draft frees its name for reuse.
+
+Schemas, drafts, and published history are metadata in the **same database** as
+records. They survive restarts and the documented full-volume backup/restore.
+Published definitions drive Content, `/c/:collection`, the shop navigation, and
+the authorized API/MCP surfaces. They load on each request/navigation; an
+already open page can be refreshed to pick up new fields. Publishing requires
+**no app rebuild or server restart**.
+
+This delivery supports adding fields and changing labels. Defaults fill
+existing records without changing their content revision; older content
+revisions are upgraded when restored. Required non-title fields need a valid
+default. Enter default values as JSON, such as `"Welcome"`, `10`, or `false`.
+Select fields need distinct choices; relations target published user
+collections. Internal shop settings and reports are protected, and existing
+coffee fields retain their names/types so the report contracts remain valid.
+Removing or renaming published fields, changing their types/constraints/defaults,
+changing title fields, and deleting collections are blocked until explicit
+migration plans are supported. Executable code is never stored in schemas.
+
+Only an **unscoped admin** can read drafts or change schemas. Editors/viewers
+can use published collections under their normal content permissions. Every
+schema operation checks authorization, uses version
+checks for concurrent admin edits, and records the actor in the audit log.
+Schema draft/publication operations are available through Start and HTTP. MCP
+discovery and content tools use the same published definitions; schema
+publication is not exposed as an automatic agent tool.
+
+Base still supports one Node process per data volume. Each request uses a
+schema snapshot; transactions reject an outdated snapshot so concurrent content
+writes cannot overwrite migrated fields. Multiple app instances require a
+separate coordination design before they are supported.
 
 ## Users and passwords
 
@@ -168,17 +217,50 @@ docker compose start base
 If `CMS_AUTH_SECRET` is supplied externally, rotate that value yourself as part
 of recovery. Recovery is a local maintenance action, not an HTTP endpoint.
 
-## V0 and roadmap
+## Current capabilities and roadmap
 
 V0 includes seeded collections, DB auth, generic routes, scripted onboarding,
 manual deterministic trends, CMS review/revisions, SQLite persistence, and
-Docker/Tailscale deployment. Schemas are fixed code; navigation and report
+Docker/Tailscale deployment. V0 used fixed schemas; the v1 foundation now
+stores collection schemas as versioned database metadata. Navigation and report
 snapshots are data. This is the Base distribution, consuming the CMS libraries.
 
-Deferred: blank reset UI, arbitrary schema creation/migration ceremonies,
-Postgres graduation, cron/standing analyses, NL query/code generation, learned
-skills, eject interview/CLI, faceted-search UI, advanced charts, model routing,
-MFA, automated email, password-reset UI, and a backup scheduler.
+### V1 — database mechanics (in progress)
+
+The next phase brings the former v2 features forward, starting with collection
+management. Steps 1–3 are implemented for the additive schema changes described
+above; library integration and AI schema proposals remain next.
+
+1. Persist versioned collection/field definitions in the database, initially
+   seeded from the coffee template.
+2. Let admins create collections and edit fields through the UI. Published
+   definitions appear in Content, generic viewers, navigation, and API/MCP
+   without a rebuild. Protect internal collections and existing report contracts.
+3. Use draft → validate → migrate → publish for schema changes. Preview the
+   diff and affected records, detect concurrent edits, and audit changes. Start
+   with additive changes; destructive changes require explicit migration plans.
+   A failed migration preserves the previous schema and data.
+4. Integrate Postgres, eventing/cron for standing analyses, faceted search, and
+   `@tanstack/flags` through the CMS libraries.
+5. Add natural-language schema proposals and query generation over the same
+   authorized, validated operations.
+
+The first delivery supports admin collection creation, record CRUD, and safe
+field additions without source edits or rebuilding. Definitions and records
+survive restart and backup/restore. Non-admin schema writes and invalid or
+conflicting changes are rejected without altering the published database.
+
+### V2 — eject
+
+The eject interview and CLI follow database mechanics. Generate the standalone
+TanStack Start app, migrations, seed, and Compose/Postgres configuration from
+the published registry and migration history.
+
+### V3 — polish
+
+Advanced reporting charts, model routing/local fallback, multi-user polish,
+and automated backup/restore. Other deferred work includes blank reset UI,
+learned skills, MFA, automated email, and password-reset UI.
 
 ## Checks
 
@@ -197,5 +279,6 @@ pnpm --filter base test:docker  # requires a running Docker engine
 Browser tests use an isolated database under `node_modules/.e2e-data` on port 3035. Unit tests use temporary databases. Neither alters your shop data.
 
 The Docker smoke check builds the production image and tests first-run auth,
-report approval, restricted reads, restarts, and backup/restore using disposable
+report approval, dynamic schemas and migrations, restricted reads, restarts,
+and backup/restore using disposable
 containers and volumes. Set `BASE_DOCKER_IMAGE` to reuse an existing test image.

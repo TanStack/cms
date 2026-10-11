@@ -179,3 +179,107 @@ test('invite activation and viewer restrictions', async ({ page, browser }) => {
   await expect(viewer).toHaveURL(/\/login/)
   await viewerContext.close()
 })
+
+test('admin creates a dynamic collection and publishes a safe field addition', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/collections')
+  await page
+    .getByRole('button', { name: 'New collection', exact: true })
+    .click()
+  await page.getByLabel('Collection name', { exact: true }).fill('customers')
+  await page.getByLabel('Collection label', { exact: true }).fill('Customers')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const field = page.getByRole('group', { name: 'Field 2', exact: true })
+  await field.getByLabel('Field name', { exact: true }).fill('loyalty')
+  await field.getByLabel('Field label', { exact: true }).fill('Loyalty points')
+  await field
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('number')
+  await field.getByLabel('Default value (JSON)').fill('10')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const temporary = page.getByRole('group', { name: 'Field 3', exact: true })
+  await temporary
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('json')
+  await temporary.getByLabel('Default value (JSON)').fill('{')
+  await expect(
+    page.getByRole('button', { name: 'Save draft & validate' }),
+  ).toBeDisabled()
+  await temporary.getByRole('button', { name: 'Remove draft field' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Save draft & validate' }),
+  ).toBeEnabled()
+
+  await page.getByRole('button', { name: 'Save draft & validate' }).click()
+  await expect(
+    page.getByText('Validation passed.', { exact: false }),
+  ).toBeVisible()
+  // Drafts never expose a new runtime collection.
+  const meta = await page.request.post('/api/cms/v1/ops/getDocEditorMeta', {
+    data: { collection: 'customers', id: 'ada' },
+    headers: { origin: 'http://127.0.0.1:3035' },
+  })
+  expect(meta.ok()).toBe(false)
+  await page
+    .getByRole('button', { name: 'Publish schema', exact: true })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Customers · v1', exact: true }),
+  ).toBeVisible()
+  await page.goto('/')
+  await expect(
+    page.getByRole('heading', { name: 'Customers', exact: true }),
+  ).toBeVisible()
+  await page.goto('/content?collection=customers')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: /^\+ New/ }).click()
+  await page.getByPlaceholder(/title…$/).fill('Ada')
+  await page.getByRole('button', { name: 'Create & Edit →' }).click()
+  await page.getByRole('spinbutton', { name: /^Loyalty points/ }).fill('25')
+  await page.getByRole('checkbox', { name: /Published/ }).check()
+  await page.getByTitle('Save (Ctrl/⌘+S)').click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+  await page.goto('/collections')
+  await page
+    .getByRole('button', { name: 'Customers · v1', exact: true })
+    .click()
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const added = page.getByRole('group', { name: 'Field 3', exact: true })
+  await added.getByLabel('Field name', { exact: true }).fill('notes')
+  await added.getByLabel('Field label', { exact: true }).fill('Notes')
+  await added.getByLabel('Default value (JSON)').fill('invalid-json')
+  await expect(
+    page.getByRole('button', { name: 'Save draft & validate' }),
+  ).toBeDisabled()
+  await added.getByLabel('Default value (JSON)').fill('"Welcome"')
+  await page.getByRole('button', { name: 'Save draft & validate' }).click()
+  await expect(
+    page.getByText('1 records and 0 pending changes checked.'),
+  ).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/schema-preview.png',
+    fullPage: true,
+  })
+  await page
+    .getByRole('button', { name: 'Publish schema', exact: true })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Customers · v2', exact: true }),
+  ).toBeVisible()
+  await page.goto('/c/customers')
+  await expect(
+    page.getByRole('columnheader', { name: 'Notes', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: 'Welcome', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: '25', exact: true }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('cell', { name: 'Welcome', exact: true }),
+  ).toBeVisible()
+})

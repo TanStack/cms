@@ -289,15 +289,20 @@ export async function handleMcpApi(request: Request): Promise<Response> {
   }
   const session = access.session
   try {
-    const boundedRequest =
-      request.method === 'POST'
-        ? new Request(request, {
-            body: (await readBodyLimited(
+    // Start/H3 may provide a Request proxy. Node's native constructor cannot
+    // read its private slots when passed the proxy as the input request.
+    const boundedRequest = new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      signal: request.signal,
+      body:
+        request.method === 'POST'
+          ? ((await readBodyLimited(
               request,
               getCmsConfig().security?.maxJsonBytes ?? DEFAULT_MAX_JSON_BYTES,
-            )) as BodyInit,
-          })
-        : request
+            )) as BodyInit)
+          : undefined,
+    })
     return await (session
       ? runWithSession(session, () => cmsMcp.fetch(boundedRequest))
       : cmsMcp.fetch(boundedRequest))
