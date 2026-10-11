@@ -203,7 +203,9 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
             </span>
           </legend>
           <div className="flex flex-wrap gap-3">
-            {Object.values(collections()).map((c) => (
+            {Object.values(collections())
+              .filter((c) => !c.system)
+              .map((c) => (
               <label key={c.name} className="flex items-center gap-1.5">
                 <input
                   type="checkbox"

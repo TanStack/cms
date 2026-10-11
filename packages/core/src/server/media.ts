@@ -10,8 +10,8 @@
  */
 import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../config'
+import { assetCollectionName } from '../assets'
 import { CmsError } from '../errors'
-import { localMedia } from '../media/local'
 import {
   DEFAULT_ACCEPT_EXTS,
   MIME_BY_EXT,
@@ -21,9 +21,22 @@ import {
   sniffMedia,
 } from '../media/sniff'
 import { nodeImport } from '../storage/node-import'
-import { resolveDataDir } from '../storage/node-sqlite'
+import { resolveSession } from './auth'
 import { getStorage } from './storage'
 import { sanitizeSvg } from './svg'
+import { resolveMediaAdapter } from './media-store'
+import {
+  assetDocToRecord,
+  assetDocumentExists,
+  createAssetDocument,
+  recordToAssetDoc,
+  resolveAssetForServing,
+  updateAssetDocument,
+} from './assets'
+import { deleteDocument } from './store/write'
+import { findReferences, queryDocumentSummaries } from './store/read'
+import type { AssetDoc } from '../assets'
+import type { CmsSession } from '../lib/auth'
 import type { MediaAdapter } from '../media/types'
 import type { MediaKind } from '../media/sniff'
 import type { MediaListFilter, MediaRecord } from '../storage/types'
@@ -35,21 +48,9 @@ export interface MediaItem extends MediaRecord {
   url: string
 }
 
-const defaultAdapters = new Map<string, MediaAdapter>()
 const indexed = new WeakSet<MediaAdapter>()
 
-/** The adapter configured via `defineCms({ media })`, or local disk. */
-export function resolveMediaAdapter(): MediaAdapter {
-  const configured = getCmsConfig().media
-  if (configured) return configured
-  const dir = `${resolveDataDir()}/uploads`
-  let adapter = defaultAdapters.get(dir)
-  if (!adapter) {
-    adapter = localMedia({ dir })
-    defaultAdapters.set(dir, adapter)
-  }
-  return adapter
-}
+export { resolveMediaAdapter }
 
 export function mediaUrl(id: string): string {
   return `${MEDIA_URL_PREFIX}${id}`
@@ -135,7 +136,23 @@ async function registerExisting(
   return record
 }
 
-async function findRecord(id: string): Promise<MediaRecord | null> {
+/**
+ * Resolve a media record for `id`, newest storage first:
+ *   1. the governed `asset` document (committed, or the uploader's pending
+ *      overlay — see `resolveAssetForServing`);
+ *   2. the legacy `media` table (dual-read during the transition);
+ *   3. an unindexed local file (copied in after startup), probed by extension.
+ */
+async function findRecord(
+  id: string,
+  session?: CmsSession,
+): Promise<MediaRecord | null> {
+  const asset = await resolveAssetForServing(id, session)
+  if (asset) return assetDocToRecord(id, asset)
+  // A governed asset exists but isn't visible to this caller (e.g. another
+  // user's pending upload): serve nothing rather than leaking the raw blob via
+  // the legacy fallbacks below.
+  if (await assetDocumentExists(id)) return null
   const storage = await getStorage()
   const record = await storage.getMedia(id)
   if (record) return record
@@ -154,6 +171,11 @@ async function findRecord(id: string): Promise<MediaRecord | null> {
   return null
 }
 
+/** The session to govern a media op by, if the caller did not pass one. */
+async function sessionFor(explicit?: CmsSession): Promise<CmsSession> {
+  return explicit ?? (await resolveSession())
+}
+
 export interface SaveMediaOptions {
   /** Client-declared MIME; used to disambiguate SVG / AVIF and non-sniffable docs. */
   hintMime?: string
@@ -163,6 +185,12 @@ export interface SaveMediaOptions {
   credit?: string
   description?: string
   tags?: Array<string>
+  /**
+   * The uploader's session, so the asset document is governed like content
+   * (publishers commit, authors stage for review). Defaults to the ambient
+   * session (`resolveSession()`), or a local admin in dev/test.
+   */
+  session?: CmsSession
 }
 
 /** Normalize `uploads.accept` into a predicate over a sniffed type. */
@@ -249,13 +277,20 @@ export async function saveMedia(
     ...(tags ? { tags } : {}),
     createdAt: new Date().toISOString(),
   }
+  // The bytes are written; the *metadata* now goes through the governed asset
+  // document write path. A failed commit deletes the orphaned blob.
+  const session = await sessionFor(options.session)
   try {
-    await (await getStorage()).putMedia(record)
+    const assetDoc = await createAssetDocument(
+      id,
+      recordToAssetDoc(record, sniffed.kind),
+      session,
+    )
+    return toItem(assetDocToRecord(id, assetDoc))
   } catch (err) {
     await adapter.delete(key).catch(() => {})
     throw err
   }
-  return toItem(record)
 }
 
 function extFromName(name?: string): string | undefined {
@@ -276,11 +311,36 @@ function sanitizeFilename(name?: string): string | undefined {
   return base ? base.slice(0, 200) : undefined
 }
 
-export async function getMediaItem(urlOrId: string): Promise<MediaItem | null> {
+export async function getMediaItem(
+  urlOrId: string,
+  session?: CmsSession,
+): Promise<MediaItem | null> {
   const id = mediaIdFromUrl(urlOrId)
   if (!id) return null
-  const record = await findRecord(id)
+  const record = await findRecord(id, await sessionFor(session))
   return record ? toItem(record) : null
+}
+
+/** Matches a record against the library search/kind filters, in memory. */
+function matchesMediaFilter(
+  record: MediaRecord,
+  search: string | undefined,
+  kind: MediaKind | undefined,
+): boolean {
+  if (kind && record.kind !== kind) return false
+  if (!search) return true
+  const needle = search.toLowerCase()
+  const haystack = [
+    record.filename,
+    record.alt,
+    record.caption,
+    record.description,
+    ...(record.tags ?? []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return haystack.includes(needle)
 }
 
 export async function listMediaItems(
@@ -289,18 +349,50 @@ export async function listMediaItems(
     offset?: number
     search?: string
     kind?: MediaKind
+    session?: CmsSession
   } = {},
 ): Promise<{ items: Array<MediaItem>; total: number }> {
   const adapter = resolveMediaAdapter()
   await ensureIndexed(adapter)
-  const filter: MediaListFilter = {
-    limit: Math.min(Math.max(options.limit ?? 100, 1), 500),
-    offset: Math.max(options.offset ?? 0, 0),
-    ...(options.search ? { search: options.search.slice(0, 200) } : {}),
-    ...(options.kind ? { kind: options.kind } : {}),
+  const session = await sessionFor(options.session)
+  const storage = await getStorage()
+  const search = options.search?.slice(0, 200)
+  const kind = options.kind
+
+  // Primary source: committed asset documents (newest first). Dual-read source:
+  // legacy `media` rows not yet shadowed by an asset document.
+  const byId = new Map<string, MediaRecord>()
+  const summaries = await queryDocumentSummaries({
+    collection: assetCollectionName(),
+    search,
+    sort: { field: 'updatedAt', dir: 'desc' },
+    session,
+  })
+  for (const summary of summaries.items) {
+    const doc = await resolveAssetForServing(summary.id, session)
+    if (doc) byId.set(summary.id, assetDocToRecord(summary.id, doc))
   }
-  const page = await (await getStorage()).listMedia(filter)
-  return { items: page.items.map(toItem), total: page.total }
+  const filter: MediaListFilter = {
+    limit: 500,
+    offset: 0,
+    ...(search ? { search } : {}),
+    ...(kind ? { kind } : {}),
+  }
+  const legacy = await storage.listMedia(filter)
+  for (const record of legacy.items) {
+    if (!byId.has(record.id)) byId.set(record.id, record)
+  }
+
+  const all = [...byId.values()].filter((r) =>
+    matchesMediaFilter(r, search, kind),
+  )
+  all.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+  const limit = Math.min(Math.max(options.limit ?? 100, 1), 500)
+  const offset = Math.max(options.offset ?? 0, 0)
+  return {
+    items: all.slice(offset, offset + limit).map(toItem),
+    total: all.length,
+  }
 }
 
 export interface UpdateMediaPatch {
@@ -315,8 +407,10 @@ export interface UpdateMediaPatch {
 export async function updateMediaItem(
   urlOrId: string,
   patch: UpdateMediaPatch,
+  session?: CmsSession,
 ): Promise<MediaItem> {
-  const item = await getMediaItem(urlOrId)
+  const resolved = await sessionFor(session)
+  const item = await getMediaItem(urlOrId, resolved)
   if (!item) throw new CmsError('Media not found.', 'NOT_FOUND')
   const { url: _url, ...record } = item
   const tags = patch.tags !== undefined ? cleanTags(patch.tags) : undefined
@@ -342,42 +436,87 @@ export async function updateMediaItem(
     if (next[k] === '') delete next[k]
   }
   if (next.tags && next.tags.length === 0) delete next.tags
+  // Prefer the governed asset document when one exists (dual-read + dual-write
+  // during the transition); otherwise fall back to the legacy `media` row.
+  const asset = await resolveAssetForServing(requireMediaId(urlOrId), resolved)
+  if (asset) {
+    // The asset doc is a merge target, so blanking a field means setting it to
+    // the empty value explicitly (merging an *omitted* key keeps the old one).
+    // The collection schema normalizes '' / [] to the field defaults.
+    const assetPatch: Partial<AssetDoc> = {}
+    if (patch.filename !== undefined) assetPatch.filename = next.filename
+    if (patch.alt !== undefined) assetPatch.alt = next.alt ?? ''
+    if (patch.caption !== undefined) assetPatch.caption = next.caption ?? ''
+    if (patch.credit !== undefined) assetPatch.credit = next.credit ?? ''
+    if (patch.description !== undefined)
+      assetPatch.description = next.description ?? ''
+    if (patch.tags !== undefined) assetPatch.tags = next.tags ?? []
+    const updated = await updateAssetDocument(requireMediaId(urlOrId), assetPatch, resolved)
+    return toItem(assetDocToRecord(requireMediaId(urlOrId), updated))
+  }
   await (await getStorage()).putMedia(next)
   return toItem(next)
 }
 
-/** Documents (published or staged) whose content references this media. */
+/** The media id from a URL/id, or throw: callers pass an already-validated id. */
+function requireMediaId(urlOrId: string): string {
+  const parsed = mediaIdFromUrl(urlOrId)
+  if (!parsed) throw new CmsError('Media not found.', 'NOT_FOUND')
+  return parsed
+}
+
+/**
+ * Documents (published or staged) whose content references this media —
+ * structurally through `asset` fields (via `findReferences`) and by the stored
+ * `/api/media/<id>` string for the legacy `image` field (a substring scan).
+ */
 export async function findMediaUsage(
   urlOrId: string,
 ): Promise<Array<{ collection: string; id: string }>> {
-  const id = mediaIdFromUrl(urlOrId)
-  if (!id) return []
+  const mediaId = mediaIdFromUrl(urlOrId)
+  if (!mediaId) return []
   const storage = await getStorage()
-  const used = await storage.findDocumentsContaining(mediaUrl(id))
-  const seen = new Set(used.map((u) => `${u.collection}/${u.id}`))
+  const seen = new Set<string>()
+  const used: Array<{ collection: string; id: string }> = []
+  const add = (collection: string, docId: string) => {
+    const key = `${collection}/${docId}`
+    if (seen.has(key)) return
+    seen.add(key)
+    used.push({ collection, id: docId })
+  }
+  // Structural `asset` references (committed + pending), access-unaware here;
+  // the readable projection is computed by the op layer.
+  for (const ref of await findReferences(assetCollectionName(), mediaId)) {
+    add(ref.collection, ref.id)
+  }
+  // Legacy `image` fields store the `/api/media/<id>` URL string.
+  for (const doc of await storage.findDocumentsContaining(mediaUrl(mediaId))) {
+    add(doc.collection, doc.id)
+  }
   for (const p of await storage.listPending()) {
-    if (JSON.stringify(p.after ?? {}).includes(mediaUrl(id))) {
-      const k = `${p.collection}/${p.docId}`
-      if (!seen.has(k)) {
-        seen.add(k)
-        used.push({ collection: p.collection, id: p.docId })
-      }
+    if (JSON.stringify(p.after ?? {}).includes(mediaUrl(mediaId))) {
+      add(p.collection, p.docId)
     }
   }
   return used
 }
 
-/** Delete media. Refuses while referenced unless `force`. */
+/**
+ * Delete a media asset. Refuses while referenced unless `force`. The asset
+ * document is purged (hard-deleted) and its blob removed — the back-compat
+ * behavior of the media op. A full orphan-sweep for crashed uploads is phase 3.
+ */
 export async function deleteMediaItem(
   urlOrId: string,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; session?: CmsSession } = {},
 ): Promise<boolean> {
-  const id = mediaIdFromUrl(urlOrId)
-  if (!id) return false
-  const record = await findRecord(id)
+  const mediaId = mediaIdFromUrl(urlOrId)
+  if (!mediaId) return false
+  const session = await sessionFor(options.session)
+  const record = await findRecord(mediaId, session)
   if (!record) return false
   if (!options.force) {
-    const usage = await findMediaUsage(id)
+    const usage = await findMediaUsage(mediaId)
     if (usage.length) {
       throw new CmsError(
         `Media is used by ${usage.length} document(s).`,
@@ -386,8 +525,19 @@ export async function deleteMediaItem(
       )
     }
   }
+  // Purge the asset document (if any) so the blob can be removed; also clear
+  // any legacy `media` row (dual store during the transition).
+  const asset = await resolveAssetForServing(mediaId, session)
+  if (asset) {
+    await deleteDocument(assetCollectionName(), mediaId, {
+      actor: session.user?.id ?? session.user?.name ?? 'human',
+      force: options.force,
+      purge: true,
+      session,
+    })
+  }
   await resolveMediaAdapter().delete(record.key)
-  await (await getStorage()).deleteMedia(id)
+  await (await getStorage()).deleteMedia(mediaId)
   transformCache.clear()
   return true
 }
@@ -452,6 +602,12 @@ export function snapQuality(quality: number): number {
 export interface ReadMediaOptions {
   /** Runs before an uncached transform is computed (rate limiting). */
   beforeTransform?: () => Promise<void>
+  /**
+   * The requesting session. A pending (staged) asset resolves only for its
+   * authenticated uploader; everyone else gets the committed version or 404.
+   * Defaults to the ambient session (`resolveSession()`).
+   */
+  session?: CmsSession
 }
 
 /**
@@ -465,7 +621,7 @@ export async function readMedia(
 ): Promise<MediaRead | null> {
   const id = mediaIdFromUrl(urlOrId)
   if (!id) return null
-  const record = await findRecord(id)
+  const record = await findRecord(id, await sessionFor(options.session))
   if (!record) return null
   const adapter = resolveMediaAdapter()
   const wantsTransform =

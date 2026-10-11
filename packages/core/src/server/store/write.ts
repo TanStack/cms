@@ -5,8 +5,9 @@
  */
 import { emitCmsEvent } from '../events'
 import { enqueueDocumentChange, enqueueDocumentDelete } from '../outbox'
+import { deleteAssetBlob } from '../media-store'
 import { CmsError } from '../../errors'
-import { emptyDoc } from '../../schema'
+import { assetCollectionName, emptyDoc } from '../../schema'
 import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
 import { getStorage } from '../storage'
 import {
@@ -416,6 +417,13 @@ export async function commitDeletion(
     last: existingRow?.doc ?? pendingRow?.after ?? null,
     occurredAt: now,
   })
+  // Purging an asset document removes its row for good, so its bytes are now
+  // orphaned — delete them. (Soft delete keeps the row and the blob, so a
+  // restore brings the asset back intact.)
+  if (collectionName === assetCollectionName()) {
+    const blobKey = (existingRow?.doc ?? pendingRow?.after)?.blobKey
+    if (typeof blobKey === 'string') await deleteAssetBlob(blobKey)
+  }
 }
 
 /**

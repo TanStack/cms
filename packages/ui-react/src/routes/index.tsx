@@ -27,7 +27,9 @@ export const Route = createFileRoute('/')({
       ])
       return { page, post }
     }
-    const names = Object.keys(collections())
+    const names = Object.values(collections())
+      .filter((c) => !c.system)
+      .map((c) => c.name)
     const lists = await Promise.all(
       names.map((name) =>
         name === 'page' ? loadNavPages() : loadCollectionDocs(name, 50),
@@ -230,7 +232,9 @@ function DefaultHome({ store }: { store: Store }) {
   return (
     <SiteShell nav={pageNav(store)}>
       <div className="space-y-8">
-        {Object.values(collections()).map((collection) => {
+        {Object.values(collections())
+          .filter((collection) => !collection.system)
+          .map((collection) => {
           const docs = store[collection.name] ?? {}
           const hasBlocks = Boolean(getBlocksField(collection))
           return (

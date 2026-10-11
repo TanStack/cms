@@ -59,8 +59,8 @@ export const Route = createFileRoute('/content')({
     if (!hasPermission(session, 'content.read')) {
       return { sections: [], page, pageSize }
     }
-    const all = Object.values(collections()).filter((c) =>
-      canAccessCollection(session, c, 'read'),
+    const all = Object.values(collections()).filter(
+      (c) => !c.system && canAccessCollection(session, c, 'read'),
     )
     const focused = deps.collection
       ? all.filter((c) => c.name === deps.collection)
@@ -114,8 +114,8 @@ function Content() {
 
   const session = useCmsAuth()
   const i18n = contentLocales()
-  const all = Object.values(collections()).filter((c) =>
-    canAccessCollection(session, c, 'read'),
+  const all = Object.values(collections()).filter(
+    (c) => !c.system && canAccessCollection(session, c, 'read'),
   )
 
   return (

@@ -433,6 +433,67 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       )
     },
   },
+  {
+    version: 14,
+    name: 'assets as documents: migrate media rows into the asset collection',
+    up: async (db) => {
+      // Back-fill each legacy `media` row as a first-class `asset` document
+      // (collection 'asset', id == media.id, doc = metadata + blobKey=key). The
+      // bytes are untouched; the `media` table is kept for dual-read. Assets are
+      // migrated as published (approved) and at revision 1. Only rows without an
+      // existing asset document are inserted, so this is idempotent. Apps that
+      // override `assets.collection` keep serving via the media-table fallback.
+      const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+      // Build the asset doc JSON from the media row, dropping null/empty fields.
+      const docJson = `json_patch(
+        json_object(
+          'kind', COALESCE(m.kind, 'image'),
+          'blobKey', m.key,
+          'filename', m.filename,
+          'mime', m.mime,
+          'sizeBytes', m.size_bytes,
+          '_revision', 1,
+          '_updatedAt', m.created_at,
+          '_contentVersion', 0,
+          'published', json('true')
+        ),
+        json_object(
+          'alt', m.alt,
+          'caption', m.caption,
+          'credit', m.credit,
+          'description', m.description,
+          'width', m.width,
+          'height', m.height,
+          'tags', CASE WHEN m.tags IS NOT NULL AND m.tags <> ''
+                       THEN json(m.tags) ELSE NULL END
+        )
+      )`
+      await db.exec(`
+        INSERT INTO documents
+          (collection, id, doc, updated_at, published, locale, slug, title,
+           publish_at, unpublish_at, deleted_at)
+        SELECT
+          'asset', m.id, ${docJson}, m.created_at, 1, 'en', NULL, m.filename,
+          NULL, NULL, NULL
+        FROM media m
+        WHERE NOT EXISTS (
+          SELECT 1 FROM documents d
+          WHERE d.collection = 'asset' AND d.id = m.id
+        );
+        -- A revision row so history/restore work for migrated assets.
+        INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at)
+        SELECT
+          'mig-asset-' || d.id, 'asset', d.id, 1, d.doc, 'migration',
+          'Migrated from media table', ${NOW}
+        FROM documents d
+        WHERE d.collection = 'asset'
+          AND NOT EXISTS (
+            SELECT 1 FROM revisions r
+            WHERE r.collection = 'asset' AND r.doc_id = d.id
+          );
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

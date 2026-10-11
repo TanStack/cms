@@ -13,6 +13,7 @@
  * entry imports its `cms.config.ts` (which calls `defineCms`) before anything
  * touches `getCmsConfig()`, so the config is always registered first.
  */
+import { DEFAULT_ASSET_COLLECTION, buildAssetCollection } from './assets'
 import type {
   BlockType,
   Collection,
@@ -211,6 +212,8 @@ export interface CmsConfig {
   media?: MediaAdapter
   /** Upload limits and policy. */
   uploads?: CmsUploadsConfig
+  /** Built-in asset collection settings (name / label override). */
+  assets?: CmsAssetsConfig
   /** CSRF origin checks and rate limits. */
   security?: CmsSecurityConfig
   /** Sitemap, robots.txt, and redirects. */
@@ -487,6 +490,14 @@ export interface CmsSecurityConfig {
   eventStreams?: { max?: number; perClient?: number }
 }
 
+/** Built-in asset-collection settings. */
+export interface CmsAssetsConfig {
+  /** Name of the asset collection. Default `asset`. */
+  collection?: string
+  /** Human label shown in the admin. Default `Assets`. */
+  label?: string
+}
+
 export interface CmsUploadsConfig {
   /** Largest accepted upload in bytes. Default 10 MiB. */
   maxBytes?: number
@@ -606,16 +617,20 @@ function claim(
 export function applyPlugins<TConfig extends CmsConfig>(
   config: TConfig,
 ): WithPlugins<TConfig> {
-  if (!config.plugins?.length || merged.has(config)) {
-    return config as WithPlugins<TConfig>
-  }
+  if (merged.has(config)) return config as WithPlugins<TConfig>
   const cached = withPlugins.get(config)
   if (cached) return cached as WithPlugins<TConfig>
   const collections = { ...config.collections }
-  const blockTypes = [...config.blockTypes]
+  const blockTypes = [...(config.blockTypes ?? [])]
   const fieldTypes = [...(config.fieldTypes ?? [])]
   const ops = [...(config.ops ?? [])]
   const eventHandlers = [...(config.eventHandlers ?? [])]
+  // The built-in `asset` collection: injected into every CMS so assets are
+  // first-class documents. An app may override it by defining a collection of
+  // the same name (hence the `??`), e.g. to add fields or custom access rules.
+  const assetName = config.assets?.collection || DEFAULT_ASSET_COLLECTION
+  collections[assetName] ??= buildAssetCollection(config.assets)
+
   const plugins = new Set<string>()
   const taken = {
     collection: new Set(Object.keys(collections)),
@@ -623,7 +638,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
     'field type': new Set(fieldTypes.map((f) => f.name)),
     op: new Set(ops.map((o) => o.name)),
   }
-  for (const plugin of config.plugins) {
+  for (const plugin of config.plugins ?? []) {
     if (plugins.has(plugin.name)) {
       throw new Error(`Plugin "${plugin.name}" is registered twice.`)
     }

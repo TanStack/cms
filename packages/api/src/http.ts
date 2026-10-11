@@ -338,8 +338,12 @@ export async function handleMediaApi(
   }
   let file
   try {
+    // Resolve the session so a pending (staged) asset is served to its
+    // uploader — exactly how a draft document preview is shown to its author.
+    const session = await resolveSession(request)
     file = await readMedia(name, transform, {
       beforeTransform: () => rateLimit('transform', request),
+      session,
     })
   } catch (e) {
     return opError(e, request)
@@ -464,7 +468,7 @@ export async function handleMediaUploadApi(
       filename = params.get('filename') ?? undefined
       meta.alt = str(params.get('alt'))
     }
-    const item = await saveMedia(bytes, { hintMime, filename, ...meta })
+    const item = await saveMedia(bytes, { hintMime, filename, ...meta, session })
     return json({ result: item }, 201)
   } catch (e) {
     return opError(e, request)

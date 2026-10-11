@@ -1,0 +1,406 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
+import { DatabaseSync } from 'node:sqlite'
+import {
+  assetCollectionName,
+  assetField,
+  defineCollection,
+  defineCms,
+  getCmsConfig,
+  isAssetField,
+  isRelationField,
+  normalizeSession,
+  relationTarget,
+  schemaFor,
+} from '../src/index'
+import type { CmsSessionInput, InferDoc } from '../src/index'
+import {
+  closeStore,
+  commitDocument,
+  findReferences,
+  getMediaItem,
+  getStorage,
+  readDocument,
+  readMedia,
+  resolveMediaAdapter,
+  runWithSession,
+  saveMedia,
+  updateMediaItem,
+  deleteMediaItem,
+  reject,
+  listPending,
+  readDocumentWithPending,
+} from '../src/server'
+import { localMedia } from '../src/media'
+import type { MediaAdapter } from '../src/media'
+
+// A 2x3 PNG (signature + IHDR) — enough for sniffing + dimensions.
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x08, 0x06,
+  0x00, 0x00, 0x00,
+])
+const dirs: Array<string> = []
+function tmp() {
+  const d = mkdtempSync(join(tmpdir(), 'tanstack-cms-assets-'))
+  dirs.push(d)
+  return d
+}
+afterEach(async () => {
+  await closeStore()
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
+})
+
+const session = (input: CmsSessionInput) => normalizeSession(input)
+const editor = session({
+  isAuthenticated: true,
+  isAdmin: false,
+  role: 'editor',
+  user: { id: 'edie', name: 'Edie' },
+})
+const author = session({
+  isAuthenticated: true,
+  isAdmin: false,
+  role: 'author',
+  user: { id: 'ada', name: 'Ada' },
+})
+const other = session({
+  isAuthenticated: true,
+  isAdmin: false,
+  role: 'author',
+  user: { id: 'linus', name: 'Linus' },
+})
+const anon = session({ isAuthenticated: false, isAdmin: false, user: null })
+
+const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text' },
+    // `image` still stores the /api/media/<id> string (deprecated alias).
+    { name: 'cover', label: 'Cover', type: 'image' },
+    // Inline literals (not the `assetField` helper) so `InferDoc` preserves
+    // the single-vs-`many` distinction for the type-inference test below.
+    { name: 'hero', label: 'Hero', type: 'asset', kinds: ['image'] },
+    { name: 'attachments', label: 'Attachments', type: 'asset', many: true },
+  ],
+})
+
+function setup(extra: Record<string, unknown> = {}) {
+  defineCms({ dataDir: tmp(), collections: { post }, blockTypes: [], ...extra })
+}
+
+describe('asset collection (built-in)', () => {
+  it('is auto-registered, hidden, and lives in the documents table', () => {
+    setup()
+    const name = assetCollectionName()
+    expect(name).toBe('asset')
+    const asset = getCmsConfig().collections[name]
+    expect(asset?.system).toBe(true)
+    expect(asset?.titleField).toBe('filename')
+    expect(asset?.fields.map((f) => f.name)).toContain('blobKey')
+  })
+
+  it('honours a custom collection name from defineCms({ assets })', () => {
+    setup({ assets: { collection: 'media_asset', label: 'Media' } })
+    expect(assetCollectionName()).toBe('media_asset')
+    expect(getCmsConfig().collections.media_asset?.label).toBe('Media')
+  })
+
+  it('supports CRUD through the governed document engine', async () => {
+    setup()
+    const name = assetCollectionName()
+    await commitDocument(
+      name,
+      'a1',
+      {
+        kind: 'image',
+        blobKey: 'a1.png',
+        filename: 'a1.png',
+        mime: 'image/png',
+        sizeBytes: 10,
+        alt: 'Hello',
+        published: true,
+      },
+      { actor: 'edie' },
+    )
+    const doc = await readDocument(name, 'a1')
+    expect(doc?.filename).toBe('a1.png')
+    expect(doc?._revision).toBe(1)
+  })
+})
+
+describe('asset field type', () => {
+  it('builds a kind-narrowable relation to the asset collection', () => {
+    const f = assetField({ name: 'hero', label: 'Hero', kinds: ['image'] })
+    expect(f.type).toBe('asset')
+    expect(f.kinds).toEqual(['image'])
+    expect(isRelationField(f)).toBe(true)
+    expect(isAssetField(f)).toBe(true)
+  })
+
+  it('resolves the asset collection as its relation target', () => {
+    setup()
+    const hero = post.fields.find((f) => f.name === 'hero')!
+    const many = post.fields.find((f) => f.name === 'attachments')!
+    expect(relationTarget(hero)).toBe('asset')
+    expect(relationTarget(many)).toBe('asset')
+  })
+
+  it('validates single vs many ids', () => {
+    setup()
+    const schema = schemaFor(post)
+    const ok = schema.safeParse({
+      title: 'T',
+      cover: '',
+      hero: 'a1',
+      attachments: ['a1', 'a2'],
+    })
+    expect(ok.success).toBe(true)
+    const badMany = schema.safeParse({
+      title: 'T',
+      hero: 'a1',
+      attachments: 'not-an-array',
+    })
+    expect(badMany.success).toBe(false)
+  })
+
+  it('infers string / string[] value types', () => {
+    type Doc = InferDoc<typeof post>
+    expectTypeOf<Doc['hero']>().toEqualTypeOf<string>()
+    expectTypeOf<Doc['attachments']>().toEqualTypeOf<Array<string>>()
+    // `image` still infers a string (the /api/media URL).
+    expectTypeOf<Doc['cover']>().toEqualTypeOf<string>()
+  })
+})
+
+describe('/api/media/<id> resolution', () => {
+  it('serves an uploaded asset and preserves the transform pipeline', async () => {
+    setup()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'cat.png', alt: 'A cat' }),
+    )
+    expect(item.url).toBe(`/api/media/${item.id}`)
+    // The asset exists as a published document.
+    const doc = await readDocument(assetCollectionName(), item.id)
+    expect(doc?.blobKey).toBe(`${item.id}.png`)
+
+    const read = await readMedia(item.url)
+    expect(read?.record.id).toBe(item.id)
+    expect(read?.mime).toBe('image/png')
+  })
+
+  it('shows a non-publisher their own pending upload but hides it from others', async () => {
+    setup()
+    // An author (no publish rights) uploads: the asset doc is staged.
+    const item = await runWithSession(author, () =>
+      saveMedia(PNG, { filename: 'draft.png' }),
+    )
+    // Not committed yet.
+    expect(await readDocument(assetCollectionName(), item.id)).toBeNull()
+    expect((await listPending()).some((p) => p.docId === item.id)).toBe(true)
+
+    // The uploader resolves their own pending asset via the overlay.
+    const mine = await runWithSession(author, () => getMediaItem(item.url))
+    expect(mine?.id).toBe(item.id)
+    // Another author does NOT see the unapproved asset.
+    const theirs = await runWithSession(other, () => getMediaItem(item.url))
+    expect(theirs).toBeNull()
+    // Neither does an anonymous visitor.
+    const nobody = await runWithSession(anon, () => getMediaItem(item.url))
+    expect(nobody).toBeNull()
+  })
+
+  it('redirects to the adapter publicUrl (CDN) when available', async () => {
+    const cdn: MediaAdapter = {
+      ...localMedia({ dir: tmp() }),
+      name: 'cdn',
+      publicUrl: (key) => `https://cdn.test/${key}`,
+    }
+    setup({ media: cdn })
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'cdn.png' }),
+    )
+    const read = await readMedia(item.url)
+    expect(read?.redirect).toBe(`https://cdn.test/${item.id}.png`)
+  })
+})
+
+describe('governed upload (review for non-publishers)', () => {
+  it('stages an author upload and commits an editor upload', async () => {
+    setup()
+    const authored = await runWithSession(author, () =>
+      saveMedia(PNG, { filename: 'by-author.png' }),
+    )
+    expect(await readDocument(assetCollectionName(), authored.id)).toBeNull()
+
+    const published = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'by-editor.png' }),
+    )
+    const doc = await readDocument(assetCollectionName(), published.id)
+    expect(doc?.published).toBe(true)
+  })
+
+  it('deletes the orphaned blob when a staged asset-create is rejected', async () => {
+    setup()
+    const item = await runWithSession(author, () =>
+      saveMedia(PNG, { filename: 'rejected.png' }),
+    )
+    const adapter = resolveMediaAdapter()
+    expect(await adapter.get(`${item.id}.png`)).not.toBeNull()
+    const pending = (await listPending()).find((p) => p.docId === item.id)!
+    await reject(pending.id, { rejecter: 'edie' })
+    // The staged document is gone and its blob was cleaned up.
+    const overlay = await readDocumentWithPending(assetCollectionName(), item.id)
+    expect(overlay.doc).toBeNull()
+    expect(await adapter.get(`${item.id}.png`)).toBeNull()
+  })
+})
+
+describe('where-used via findReferences', () => {
+  it('finds documents that reference an asset through an asset field', async () => {
+    setup()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'used.png' }),
+    )
+    await commitDocument(
+      'post',
+      'p1',
+      { title: 'Uses it', hero: item.id, attachments: [] },
+      { actor: 'edie' },
+    )
+    const refs = await findReferences(assetCollectionName(), item.id)
+    expect(refs.map((r) => `${r.collection}/${r.id}`)).toContain('post/p1')
+  })
+})
+
+describe('image field back-compat', () => {
+  it('keeps serving a legacy /api/media URL stored in an image field', async () => {
+    setup()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'legacy.png' }),
+    )
+    // Stored as a bare URL string in the `image` field — still resolves.
+    await commitDocument(
+      'post',
+      'p1',
+      { title: 'Legacy', cover: item.url, attachments: [] },
+      { actor: 'edie' },
+    )
+    const doc = await readDocument('post', 'p1')
+    expect(doc?.cover).toBe(item.url)
+    const read = await readMedia(String(doc?.cover))
+    expect(read?.record.id).toBe(item.id)
+  })
+})
+
+describe('metadata edits through the asset document', () => {
+  it('updates and clears asset metadata', async () => {
+    setup()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, {
+        filename: 'edit.png',
+        caption: 'Original',
+        credit: 'Jane',
+        tags: ['a', 'b'],
+      }),
+    )
+    const updated = await runWithSession(editor, () =>
+      updateMediaItem(item.url, { caption: 'Changed', credit: '', tags: [] }),
+    )
+    expect(updated.caption).toBe('Changed')
+    expect(updated.credit).toBeUndefined()
+    expect(updated.tags).toBeUndefined()
+  })
+
+  it('refuses to delete an asset still referenced by a document', async () => {
+    setup()
+    const item = await runWithSession(editor, () =>
+      saveMedia(PNG, { filename: 'inuse.png' }),
+    )
+    await commitDocument(
+      'post',
+      'p1',
+      { title: 'Uses it', hero: item.id, attachments: [] },
+      { actor: 'edie' },
+    )
+    await expect(
+      runWithSession(editor, () => deleteMediaItem(item.url)),
+    ).rejects.toMatchObject({ code: 'CONFLICT' })
+  })
+})
+
+describe('dual-read fallback + data migration', () => {
+  it('reads an asset that exists only in the legacy media table', async () => {
+    setup()
+    const storage = await getStorage()
+    // Simulate a pre-migration media row with no asset document.
+    await resolveMediaAdapter().put('legacy1.png', PNG, {
+      contentType: 'image/png',
+    })
+    await storage.putMedia({
+      id: 'legacy1',
+      key: 'legacy1.png',
+      filename: 'legacy1.png',
+      ext: 'png',
+      mime: 'image/png',
+      sizeBytes: PNG.byteLength,
+      kind: 'image',
+      createdAt: new Date().toISOString(),
+    })
+    const item = await getMediaItem('/api/media/legacy1')
+    expect(item?.id).toBe('legacy1')
+    expect(item?.filename).toBe('legacy1.png')
+  })
+
+  it('migrates a media row into an asset document (SQLite v14)', async () => {
+    const dir = tmp()
+    const dbPath = join(dir, 'cms.db')
+    const db = new DatabaseSync(dbPath)
+    try {
+      // Minimal schema: documents + media + revisions + meta, then the row.
+      db.exec(`
+        CREATE TABLE documents (
+          collection TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL,
+          updated_at TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0,
+          locale TEXT NOT NULL DEFAULT 'en', slug TEXT, title TEXT,
+          publish_at TEXT, unpublish_at TEXT, deleted_at TEXT,
+          PRIMARY KEY (collection, id));
+        CREATE TABLE media (
+          id TEXT PRIMARY KEY, key TEXT NOT NULL, filename TEXT NOT NULL,
+          ext TEXT NOT NULL, mime TEXT NOT NULL, size_bytes INTEGER NOT NULL,
+          width INTEGER, height INTEGER, alt TEXT, caption TEXT, credit TEXT,
+          description TEXT, tags TEXT, kind TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE revisions (
+          id TEXT PRIMARY KEY, collection TEXT NOT NULL, doc_id TEXT NOT NULL,
+          revision INTEGER NOT NULL, doc TEXT NOT NULL, actor TEXT NOT NULL,
+          summary TEXT, created_at TEXT NOT NULL);
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO meta (key, value) VALUES ('schema_version', '13');
+        INSERT INTO media (id, key, filename, ext, mime, size_bytes, width, height, alt, tags, kind, created_at)
+          VALUES ('m1', 'm1.png', 'photo.png', 'png', 'image/png', 42, 2, 3, 'A photo', '["x","y"]', 'image', '2024-01-01T00:00:00.000Z');
+      `)
+      db.close()
+    } finally {
+      // (closed above)
+    }
+    // Run migrations through the SQLite storage adapter.
+    const { sqliteStorage } = await import('../src/storage')
+    const storage = sqliteStorage({ path: dbPath })
+    await storage.init()
+    const row = await storage.getDocument('asset', 'm1')
+    expect(row).not.toBeNull()
+    expect(row?.doc.blobKey).toBe('m1.png')
+    expect(row?.doc.kind).toBe('image')
+    expect(row?.doc.alt).toBe('A photo')
+    expect(row?.doc.tags).toEqual(['x', 'y'])
+    expect(row?.published).toBe(true)
+    expect(row?.title).toBe('photo.png')
+    const revs = await storage.listRevisions('asset', 'm1')
+    expect(revs).toHaveLength(1)
+    await storage.close()
+  })
+})
