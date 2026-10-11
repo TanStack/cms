@@ -21,7 +21,9 @@ export {
   mediaIdFromUrl,
   resolveMediaAdapter,
   snapWidth,
+  snapHeight,
   snapQuality,
+  focalCropWindow,
   IMAGE_WIDTHS,
   IMAGE_QUALITIES,
   MEDIA_URL_PREFIX,
@@ -36,6 +38,11 @@ export type {
   ImageTransform,
   ReadMediaOptions,
 } from './server/media'
+export {
+  sweepAssetOrphans,
+  ORPHAN_SWEEP_HANDLER_ID,
+} from './server/asset-sweep'
+export type { OrphanSweepResult } from './server/asset-sweep'
 export { sanitizeSvg } from './server/svg'
 export {
   buildRobots,

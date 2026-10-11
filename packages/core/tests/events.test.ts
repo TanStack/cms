@@ -294,16 +294,22 @@ describe('async events: outbox, dispatcher, hooks', () => {
 
     const t0 = '2026-06-01T00:00:00.000Z'
     await runEventDispatch({ now: t0 })
-    const schedulesBefore = await listEventSchedules()
-    expect(schedulesBefore).toHaveLength(1)
+    // The engine also registers a built-in `asset:orphan-sweep` schedule, so
+    // filter to this test's handler.
+    const nightlyBefore = (await listEventSchedules()).filter(
+      (s) => s.handlerId === 'nightly',
+    )
+    expect(nightlyBefore).toHaveLength(1)
     expect(runs).toEqual([]) // not due yet
 
     // Restart: the schedule row must still be there.
     await closeStore()
     setup({ dataDir: dir, eventHandlers: [cron] })
-    const schedulesAfter = await listEventSchedules()
-    expect(schedulesAfter).toHaveLength(1)
-    expect(schedulesAfter[0]?.id).toBe(schedulesBefore[0]?.id)
+    const nightlyAfter = (await listEventSchedules()).filter(
+      (s) => s.handlerId === 'nightly',
+    )
+    expect(nightlyAfter).toHaveLength(1)
+    expect(nightlyAfter[0]?.id).toBe(nightlyBefore[0]?.id)
 
     // Two dispatchers racing the same due tick must fire the handler once.
     const t1 = '2026-06-01T00:05:00.000Z'

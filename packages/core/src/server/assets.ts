@@ -40,6 +40,22 @@ export function canPublishAssets(session: CmsSession | undefined): boolean {
   )
 }
 
+/** A well-formed normalized focal point: `{ x, y }` with both in [0, 1]. */
+export function isFocalPoint(
+  value: unknown,
+): value is { x: number; y: number } {
+  if (!value || typeof value !== 'object') return false
+  const fp = value as { x?: unknown; y?: unknown }
+  return (
+    typeof fp.x === 'number' &&
+    typeof fp.y === 'number' &&
+    fp.x >= 0 &&
+    fp.x <= 1 &&
+    fp.y >= 0 &&
+    fp.y <= 1
+  )
+}
+
 function ext(blobKey: string, filename: string): string {
   const fromKey = blobKey.slice(blobKey.lastIndexOf('.') + 1).toLowerCase()
   if (fromKey && fromKey !== blobKey) return fromKey
@@ -79,6 +95,7 @@ export function assetDocToRecord(id: string, doc: Doc): MediaRecord {
     ...(typeof a.height === 'number' && a.height > 0
       ? { height: a.height }
       : {}),
+    ...(isFocalPoint(a.focalPoint) ? { focalPoint: a.focalPoint } : {}),
     ...(a.alt ? { alt: a.alt } : {}),
     ...(a.caption ? { caption: a.caption } : {}),
     ...(a.credit ? { credit: a.credit } : {}),
@@ -106,6 +123,9 @@ export function recordToAssetDoc(
     ...(record.tags?.length ? { tags: record.tags } : {}),
     ...(typeof record.width === 'number' ? { width: record.width } : {}),
     ...(typeof record.height === 'number' ? { height: record.height } : {}),
+    ...(isFocalPoint(record.focalPoint)
+      ? { focalPoint: record.focalPoint }
+      : {}),
   }
 }
 

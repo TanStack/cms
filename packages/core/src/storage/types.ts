@@ -135,6 +135,12 @@ export interface MediaRecord {
   kind?: MediaKind
   width?: number
   height?: number
+  /**
+   * Normalized focal point (0..1 in each axis) for art-directed crops: when a
+   * transform changes the aspect ratio, the crop is centered here instead of
+   * the image center. Images only; absent means center (0.5, 0.5).
+   */
+  focalPoint?: { x: number; y: number }
   /** Alternative text (images). */
   alt?: string
   /** Visible caption shown alongside the asset. */

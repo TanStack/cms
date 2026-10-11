@@ -990,6 +990,11 @@ function fieldZod(rawField: Field): z.ZodTypeAny {
       )
     }
     case 'image': {
+      // `image` is the URL-valued specialization of an image asset: it stores
+      // the portable `/api/media/<id>` string (which resolves to a kind-narrowed
+      // `asset` document), rather than an asset id like the `asset` field. Kept
+      // as its own type because markdown bodies and block `src` fields embed the
+      // same URL string; use `asset`/`assetField` for a governed id reference.
       const schema =
         field.required === true
           ? z.string().min(1)

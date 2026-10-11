@@ -29,17 +29,18 @@ import {
   assetDocToRecord,
   assetDocumentExists,
   createAssetDocument,
+  isFocalPoint,
   recordToAssetDoc,
   resolveAssetForServing,
   updateAssetDocument,
 } from './assets'
-import { deleteDocument } from './store/write'
+import { commitDocument, deleteDocument } from './store/write'
 import { findReferences, queryDocumentSummaries } from './store/read'
 import type { AssetDoc } from '../assets'
 import type { CmsSession } from '../lib/auth'
 import type { MediaAdapter } from '../media/types'
 import type { MediaKind } from '../media/sniff'
-import type { MediaListFilter, MediaRecord } from '../storage/types'
+import type { MediaRecord } from '../storage/types'
 
 export const MEDIA_URL_PREFIX = '/api/media/'
 export const DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -73,8 +74,10 @@ function toItem(record: MediaRecord): MediaItem {
 }
 
 /**
- * Register objects already in the byte store (e.g. a pre-1.0 `.data/uploads`
- * directory, or files copied in by a migration) once per process.
+ * Adopt objects already in the byte store (a pre-1.0 `.data/uploads` directory,
+ * or files copied in out-of-band) once per process, registering each as a
+ * published `asset` document. The `media`→`asset` data migration backfills rows
+ * already in the `media` table; this covers loose blobs that never had a row.
  */
 async function ensureIndexed(adapter: MediaAdapter): Promise<void> {
   if (indexed.has(adapter) || !adapter.list) return
@@ -91,23 +94,23 @@ async function ensureIndexed(adapter: MediaAdapter): Promise<void> {
       mediaIdFromUrl(id) !== id
     )
       continue
+    // Skip blobs that already have an asset document (committed or pending) or
+    // a legacy `media` row awaiting migration.
+    if (await assetDocumentExists(id)) continue
     if (await storage.getMedia(id)) continue
-    await registerExisting(
-      adapter,
-      id,
-      entry.key,
-      entry.size,
-      entry.lastModified,
-    )
+    await registerExisting(adapter, id, entry.key, entry.size)
   }
 }
 
-async function registerExisting(
+/**
+ * Build a `MediaRecord` for a blob key by sniffing its bytes. Returns null when
+ * the blob is missing.
+ */
+async function sniffRecord(
   adapter: MediaAdapter,
   id: string,
   key: string,
   size?: number,
-  lastModified?: Date,
 ): Promise<MediaRecord | null> {
   const obj = await adapter.get(key)
   if (!obj) return null
@@ -121,7 +124,7 @@ async function registerExisting(
     kind: kindForExt(ext),
   }
   const dims = imageDimensions(obj.bytes, sniffed.ext)
-  const record: MediaRecord = {
+  return {
     id,
     key,
     filename: key,
@@ -130,18 +133,40 @@ async function registerExisting(
     sizeBytes: size ?? obj.bytes.byteLength,
     kind: sniffed.kind,
     ...(dims ?? {}),
-    createdAt: (lastModified ?? new Date()).toISOString(),
+    createdAt: new Date().toISOString(),
   }
-  await (await getStorage()).putMedia(record)
-  return record
 }
 
 /**
- * Resolve a media record for `id`, newest storage first:
+ * Adopt a loose blob as a published `asset` document (system actor), so it
+ * resolves through the governed asset path with no `media`-table fallback.
+ * Returns the projected record, or null when the blob is missing.
+ */
+async function registerExisting(
+  adapter: MediaAdapter,
+  id: string,
+  key: string,
+  size?: number,
+): Promise<MediaRecord | null> {
+  const record = await sniffRecord(adapter, id, key, size)
+  if (!record) return null
+  const doc = await commitDocument(
+    assetCollectionName(),
+    id,
+    { ...recordToAssetDoc(record, record.kind ?? 'file'), published: true },
+    { actor: 'system', summary: 'Adopted existing blob' },
+  )
+  return assetDocToRecord(id, doc)
+}
+
+/**
+ * Resolve a media record for `id`:
  *   1. the governed `asset` document (committed, or the uploader's pending
- *      overlay — see `resolveAssetForServing`);
- *   2. the legacy `media` table (dual-read during the transition);
- *   3. an unindexed local file (copied in after startup), probed by extension.
+ *      overlay — see `resolveAssetForServing`). The `media`→`asset` migration
+ *      backfills every legacy row, so this is the single read path; there is
+ *      no `media`-table dual-read fallback.
+ *   2. a loose local file (copied in after startup, no document yet): adopt it
+ *      as a published asset document, then serve it.
  */
 async function findRecord(
   id: string,
@@ -150,14 +175,11 @@ async function findRecord(
   const asset = await resolveAssetForServing(id, session)
   if (asset) return assetDocToRecord(id, asset)
   // A governed asset exists but isn't visible to this caller (e.g. another
-  // user's pending upload): serve nothing rather than leaking the raw blob via
-  // the legacy fallbacks below.
+  // user's pending upload): serve nothing rather than leaking the raw blob.
   if (await assetDocumentExists(id)) return null
-  const storage = await getStorage()
-  const record = await storage.getMedia(id)
-  if (record) return record
-  // Unindexed local file (copied in after startup): probe known extensions.
-  // Remote stores are indexed via `list()` only — probing costs a request each.
+  // Loose local file (copied in after startup): probe known extensions and
+  // adopt it as an asset document. Remote stores are enumerated via `list()`
+  // only — probing would cost a request per extension.
   const adapter = resolveMediaAdapter()
   if (adapter.name !== 'local') return null
   for (const ext of [
@@ -355,12 +377,12 @@ export async function listMediaItems(
   const adapter = resolveMediaAdapter()
   await ensureIndexed(adapter)
   const session = await sessionFor(options.session)
-  const storage = await getStorage()
   const search = options.search?.slice(0, 200)
   const kind = options.kind
 
-  // Primary source: committed asset documents (newest first). Dual-read source:
-  // legacy `media` rows not yet shadowed by an asset document.
+  // The media library is exactly the asset collection (newest first); the
+  // `media`→`asset` migration + loose-blob adoption keep it complete, so there
+  // is no `media`-table read here.
   const byId = new Map<string, MediaRecord>()
   const summaries = await queryDocumentSummaries({
     collection: assetCollectionName(),
@@ -371,16 +393,6 @@ export async function listMediaItems(
   for (const summary of summaries.items) {
     const doc = await resolveAssetForServing(summary.id, session)
     if (doc) byId.set(summary.id, assetDocToRecord(summary.id, doc))
-  }
-  const filter: MediaListFilter = {
-    limit: 500,
-    offset: 0,
-    ...(search ? { search } : {}),
-    ...(kind ? { kind } : {}),
-  }
-  const legacy = await storage.listMedia(filter)
-  for (const record of legacy.items) {
-    if (!byId.has(record.id)) byId.set(record.id, record)
   }
 
   const all = [...byId.values()].filter((r) =>
@@ -436,26 +448,22 @@ export async function updateMediaItem(
     if (next[k] === '') delete next[k]
   }
   if (next.tags && next.tags.length === 0) delete next.tags
-  // Prefer the governed asset document when one exists (dual-read + dual-write
-  // during the transition); otherwise fall back to the legacy `media` row.
-  const asset = await resolveAssetForServing(requireMediaId(urlOrId), resolved)
-  if (asset) {
-    // The asset doc is a merge target, so blanking a field means setting it to
-    // the empty value explicitly (merging an *omitted* key keeps the old one).
-    // The collection schema normalizes '' / [] to the field defaults.
-    const assetPatch: Partial<AssetDoc> = {}
-    if (patch.filename !== undefined) assetPatch.filename = next.filename
-    if (patch.alt !== undefined) assetPatch.alt = next.alt ?? ''
-    if (patch.caption !== undefined) assetPatch.caption = next.caption ?? ''
-    if (patch.credit !== undefined) assetPatch.credit = next.credit ?? ''
-    if (patch.description !== undefined)
-      assetPatch.description = next.description ?? ''
-    if (patch.tags !== undefined) assetPatch.tags = next.tags ?? []
-    const updated = await updateAssetDocument(requireMediaId(urlOrId), assetPatch, resolved)
-    return toItem(assetDocToRecord(requireMediaId(urlOrId), updated))
-  }
-  await (await getStorage()).putMedia(next)
-  return toItem(next)
+  // Edits flow through the governed asset document (`getMediaItem` above
+  // resolved one, adopting a loose blob if needed). The asset doc is a merge
+  // target, so blanking a field means setting it to the empty value explicitly
+  // (merging an *omitted* key keeps the old one); the collection schema
+  // normalizes '' / [] to the field defaults.
+  const id = requireMediaId(urlOrId)
+  const assetPatch: Partial<AssetDoc> = {}
+  if (patch.filename !== undefined) assetPatch.filename = next.filename
+  if (patch.alt !== undefined) assetPatch.alt = next.alt ?? ''
+  if (patch.caption !== undefined) assetPatch.caption = next.caption ?? ''
+  if (patch.credit !== undefined) assetPatch.credit = next.credit ?? ''
+  if (patch.description !== undefined)
+    assetPatch.description = next.description ?? ''
+  if (patch.tags !== undefined) assetPatch.tags = next.tags ?? []
+  const updated = await updateAssetDocument(id, assetPatch, resolved)
+  return toItem(assetDocToRecord(id, updated))
 }
 
 /** The media id from a URL/id, or throw: callers pass an already-validated id. */
@@ -468,7 +476,8 @@ function requireMediaId(urlOrId: string): string {
 /**
  * Documents (published or staged) whose content references this media —
  * structurally through `asset` fields (via `findReferences`) and by the stored
- * `/api/media/<id>` string for the legacy `image` field (a substring scan).
+ * `/api/media/<id>` string that an `image` field (a URL-valued image, the
+ * string specialization of an image asset) holds (a substring scan).
  */
 export async function findMediaUsage(
   urlOrId: string,
@@ -489,7 +498,7 @@ export async function findMediaUsage(
   for (const ref of await findReferences(assetCollectionName(), mediaId)) {
     add(ref.collection, ref.id)
   }
-  // Legacy `image` fields store the `/api/media/<id>` URL string.
+  // `image` fields (and markdown bodies) store the `/api/media/<id>` URL string.
   for (const doc of await storage.findDocumentsContaining(mediaUrl(mediaId))) {
     add(doc.collection, doc.id)
   }
@@ -503,8 +512,10 @@ export async function findMediaUsage(
 
 /**
  * Delete a media asset. Refuses while referenced unless `force`. The asset
- * document is purged (hard-deleted) and its blob removed — the back-compat
- * behavior of the media op. A full orphan-sweep for crashed uploads is phase 3.
+ * document is purged (hard-deleted), which removes its blob (via the asset
+ * purge hook); the explicit adapter delete below is a backstop for a loose
+ * blob with no document, and the `deleteMedia` call clears any stale legacy
+ * `media` row. Blobs left behind by a crash are caught by `sweepAssetOrphans()`.
  */
 export async function deleteMediaItem(
   urlOrId: string,
@@ -526,7 +537,7 @@ export async function deleteMediaItem(
     }
   }
   // Purge the asset document (if any) so the blob can be removed; also clear
-  // any legacy `media` row (dual store during the transition).
+  // any stale legacy `media` row (the table is retained but no longer read).
   const asset = await resolveAssetForServing(mediaId, session)
   if (asset) {
     await deleteDocument(assetCollectionName(), mediaId, {
@@ -548,6 +559,12 @@ export type ImageFormat = 'webp' | 'avif' | 'png' | 'jpeg'
 
 export interface ImageTransform {
   width?: number
+  /**
+   * Target height. When both `width` and `height` are given and the box's
+   * aspect ratio differs from the source, the image is cropped to cover the
+   * box, centered on the asset's `focalPoint` (center when absent).
+   */
+  height?: number
   format?: ImageFormat
   quality?: number
 }
@@ -572,10 +589,23 @@ export interface MediaRead {
 const transformCache = new Map<string, { bytes: Uint8Array; mime: string }>()
 const TRANSFORM_CACHE_MAX = 64
 
+interface SharpResizeOptions {
+  width?: number
+  height?: number
+  withoutEnlargement?: boolean
+  fit?: 'cover' | 'contain' | 'fill' | 'inside' | 'outside'
+}
 type SharpFactory = (input: Uint8Array) => {
-  resize: (opts: { width: number; withoutEnlargement: boolean }) => SharpChain
+  resize: (opts: SharpResizeOptions) => SharpChain
 } & SharpChain
 interface SharpChain {
+  resize: (opts: SharpResizeOptions) => SharpChain
+  extract: (region: {
+    left: number
+    top: number
+    width: number
+    height: number
+  }) => SharpChain
   toFormat: (format: string, opts: { quality: number }) => SharpChain
   toBuffer: () => Promise<Uint8Array>
 }
@@ -590,6 +620,54 @@ function loadSharp(): Promise<SharpFactory | null> {
 
 export function snapWidth(width: number): number {
   return IMAGE_WIDTHS.find((w) => w >= width) ?? 3840
+}
+
+/** Snap a requested height to the same ladder as widths (bounded cache). */
+export function snapHeight(height: number): number {
+  return IMAGE_WIDTHS.find((h) => h >= height) ?? 3840
+}
+
+/**
+ * The crop window (in *source* pixels) that covers a `targetW×targetH` box at
+ * the source aspect ratio, positioned so the focal point maps as close to the
+ * window's center as the image bounds allow. Returns `null` when the source
+ * dimensions are unknown or no crop is needed (aspect ratios already match).
+ *
+ * This is sharp-independent so it can be unit-tested directly: the returned
+ * `left`/`top` differ from a centered crop whenever the focal point is
+ * off-center and there is slack along that axis.
+ */
+export function focalCropWindow(
+  srcW: number,
+  srcH: number,
+  targetW: number,
+  targetH: number,
+  focal: { x: number; y: number } = { x: 0.5, y: 0.5 },
+): { left: number; top: number; width: number; height: number } | null {
+  if (
+    !(srcW > 0 && srcH > 0 && targetW > 0 && targetH > 0) ||
+    // Same aspect ratio (within a pixel of rounding): a plain resize suffices.
+    Math.abs(srcW * targetH - srcH * targetW) < Math.max(srcW, srcH)
+  ) {
+    return null
+  }
+  const targetRatio = targetW / targetH
+  const srcRatio = srcW / srcH
+  let cropW = srcW
+  let cropH = srcH
+  if (srcRatio > targetRatio) {
+    // Source is wider than the target box: crop the width.
+    cropW = Math.round(srcH * targetRatio)
+  } else {
+    // Source is taller: crop the height.
+    cropH = Math.round(srcW / targetRatio)
+  }
+  const fx = Math.min(Math.max(focal.x, 0), 1)
+  const fy = Math.min(Math.max(focal.y, 0), 1)
+  // Center the crop on the focal point, then clamp so it stays in bounds.
+  const left = Math.min(Math.max(Math.round(srcW * fx - cropW / 2), 0), srcW - cropW)
+  const top = Math.min(Math.max(Math.round(srcH * fy - cropH / 2), 0), srcH - cropH)
+  return { left, top, width: cropW, height: cropH }
 }
 
 /** Qualities transforms snap to, for the same reason as `IMAGE_WIDTHS`. */
@@ -625,7 +703,8 @@ export async function readMedia(
   if (!record) return null
   const adapter = resolveMediaAdapter()
   const wantsTransform =
-    RASTER.has(record.ext) && Boolean(transform.width || transform.format)
+    RASTER.has(record.ext) &&
+    Boolean(transform.width || transform.height || transform.format)
 
   if (!wantsTransform) {
     const direct = adapter.publicUrl?.(record.key)
@@ -646,9 +725,20 @@ export async function readMedia(
   }
 
   const width = transform.width ? snapWidth(transform.width) : undefined
+  const height = transform.height ? snapHeight(transform.height) : undefined
   const format = transform.format
   const quality = snapQuality(transform.quality ?? 80)
-  const cacheKey = `${id}|${width ?? ''}|${format ?? ''}|${quality}`
+  // An aspect-changing crop (both width + height, differing ratio) is centered
+  // on the asset's focal point, so the focal point is part of the cache key.
+  const focal = isFocalPoint(record.focalPoint)
+    ? record.focalPoint
+    : { x: 0.5, y: 0.5 }
+  const crop =
+    width && height && record.width && record.height
+      ? focalCropWindow(record.width, record.height, width, height, focal)
+      : null
+  const focalKey = crop ? `${focal.x.toFixed(4)},${focal.y.toFixed(4)}` : ''
+  const cacheKey = `${id}|${width ?? ''}|${height ?? ''}|${format ?? ''}|${quality}|${focalKey}`
   const cached = transformCache.get(cacheKey)
   if (cached) return { record, ...cached, transformed: true }
 
@@ -658,9 +748,18 @@ export async function readMedia(
     return { record, bytes: obj.bytes, mime: record.mime, transformed: false }
   }
   try {
-    let chain: SharpChain = width
-      ? sharp(obj.bytes).resize({ width, withoutEnlargement: true })
-      : sharp(obj.bytes)
+    let chain: SharpChain = sharp(obj.bytes)
+    if (crop) {
+      // Crop around the focal point first, then resize the (now correctly
+      // proportioned) window down to the requested box.
+      chain = chain.extract(crop).resize({ width, height, withoutEnlargement: true })
+    } else if (width || height) {
+      chain = chain.resize({
+        ...(width ? { width } : {}),
+        ...(height ? { height } : {}),
+        withoutEnlargement: true,
+      })
+    }
     const outFormat = format ?? (record.ext === 'jpg' ? 'jpeg' : record.ext)
     chain = chain.toFormat(outFormat, { quality })
     const bytes = new Uint8Array(await chain.toBuffer())
