@@ -54,7 +54,7 @@ export interface QueryDocumentsOptions {
   offset?: number
   /** Continue from a previous result's `nextCursor` (replaces `offset`). */
   cursor?: string
-  /** When set, filtering or sorting on fields it may not read is `FORBIDDEN`. */
+  /** When set, results are redacted and querying unreadable fields is `FORBIDDEN`. */
   session?: CmsSession
   publicRead?: boolean
 }
@@ -279,8 +279,16 @@ export async function queryDocuments(
           ? title
           : row.id
         : row.title,
-      doc,
+      doc: visible,
       published: row.published,
+      ...(options?.populate
+        ? {
+            relations: await populateRelations(row.collection, doc, {
+              publishedOnly: options.publishedOnly,
+              session: options.session,
+            }),
+          }
+        : {}),
     })
   }
   const total = result.total
@@ -289,14 +297,6 @@ export async function queryDocuments(
     typeof limit === 'number' && page.length > 0 && next < total
       ? encodeCursor(next, fingerprint)
       : undefined
-  if (options?.populate) {
-    for (const item of page) {
-      item.relations = await populateRelations(item.collection, item.doc, {
-        publishedOnly: options.publishedOnly,
-        session: options.session,
-      })
-    }
-  }
   return { items: page, total, ...(nextCursor ? { nextCursor } : {}) }
 }
 

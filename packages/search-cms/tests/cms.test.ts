@@ -167,6 +167,26 @@ it('rejects undeclared fields before reaching the store', async () => {
     search.search({ filter: { field: 'secret', eq: 'x' } }),
   ).rejects.toThrow('Unknown search field')
 })
+it('redacts complete hits for anonymous and authenticated viewers, after read hooks', async () => {
+  const current = configure({
+    hooks: { postRead: ({ doc }) => ({ ...doc, notes: 'private-canary' }) },
+    fields: collection.fields.map((field) =>
+      field.name === 'notes'
+        ? { ...field, access: { read: ['admin'] } }
+        : field,
+    ),
+  })
+  for (const session of [undefined, viewer()]) {
+    const result = await createCmsSearch({
+      collection: current,
+      session,
+    }).search({ facets: [] })
+    expect(result.total).toBe(3)
+    expect(result.hits).toHaveLength(3)
+    expect(JSON.stringify(result)).not.toContain('private-canary')
+    expect(result.hits.every((hit) => hit.doc.notes === undefined)).toBe(true)
+  }
+})
 it('preserves numeric range and hierarchy segment semantics in SQL', async () => {
   const search = createCmsSearch({ collection: configure() })
   const result = await search.search({

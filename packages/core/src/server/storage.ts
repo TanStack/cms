@@ -14,7 +14,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cmsLogger, getCmsConfig } from '../config'
+import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
 import { isCollectionReadOnly } from '../schema'
 import { evaluateStorageQuery } from '../storage/markdown'
 import {
@@ -55,14 +55,48 @@ export function registerScheduledSweep(
 }
 
 let dispatchKick: (() => void) | null = null
+let dispatchStop: (() => Promise<void>) | null = null
+const dispatchLoading = new Map<CmsConfig, Promise<void>>()
 
 /**
- * Registered by the event dispatcher so this file doesn't import it (cycle).
+ * Registered by the event dispatcher to avoid an eager import cycle.
  * Called (not awaited) on every `getStorage()` so committed events drain in
  * the background without adding latency to the write path.
  */
 export function registerDispatchKick(fn: () => void): void {
   dispatchKick = fn
+}
+
+/** Registered by the dispatcher; shutdown awaits in-flight work before closing storage. */
+export function registerDispatchStop(fn: () => Promise<void>): void {
+  dispatchStop = fn
+}
+
+/** Nudge delivery after a commit without coupling the store to the dispatcher. */
+export function notifyStorageCommit(): void {
+  if (dispatchKick) {
+    dispatchKick()
+    return
+  }
+  const config = getCmsConfig()
+  if (
+    (config.events?.dispatch ?? 'auto') !== 'auto' ||
+    !config.eventHandlers?.length ||
+    dispatchLoading.has(config)
+  )
+    return
+  // A production bundler may omit unused server-barrel exports. Refer to the
+  // dispatcher explicitly instead of relying on its registration side effect.
+  const loading = import('./dispatcher')
+    .then(({ kickDispatch }) => runWithCmsConfig(config, kickDispatch))
+    .catch((error: unknown) =>
+      cmsLogger().error(
+        '[tanstack-cms] event dispatch initialization failed',
+        error,
+      ),
+    )
+    .finally(() => dispatchLoading.delete(config))
+  dispatchLoading.set(config, loading)
 }
 
 function getDefaultSqliteAdapter(): StorageAdapter {
@@ -133,8 +167,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           getBase().claimEvents?.(now, limit) ?? Promise.resolve([]),
         markEventDone: (id) =>
           getBase().markEventDone?.(id) ?? Promise.resolve(),
-        markEventFailed: (id, attempts, next, error) =>
-          getBase().markEventFailed?.(id, attempts, next, error) ??
+        markEventFailed: (id, attempts, next, error, data) =>
+          getBase().markEventFailed?.(id, attempts, next, error, data) ??
           Promise.resolve(),
         deadLetterEvent: (r, error) =>
           getBase().deadLetterEvent?.(r, error) ?? Promise.resolve(),
@@ -156,6 +190,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
 
   const ops: StorageOps = {
     ...outbox,
+    lockCollection: (col) =>
+      forCollection(col).lockCollection?.(col) ?? Promise.resolve(),
     getDocument: (collection, id) =>
       forCollection(collection).getDocument(collection, id),
     getDocuments: (collection, ids) =>
@@ -419,6 +455,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           adapters.map((adapter) => transactions.get(adapter) ?? adapter)
         const txOps: StorageOps = {
           ...ops,
+          lockCollection: (col) =>
+            txFor(col).lockCollection?.(col) ?? Promise.resolve(),
           getDocument: (col, id) => txFor(col).getDocument(col, id),
           getDocuments: (col, ids) => txFor(col).getDocuments(col, ids),
           findDocumentsBySlug: (col, slug) =>
@@ -608,7 +646,10 @@ function warnPerProcessState(config: CmsConfig): void {
 }
 
 /** Ready-to-use storage: migrated, seeded, and with due schedules published. */
-export async function getStorage(): Promise<StorageAdapter> {
+export async function getStorage(options?: {
+  /** Dispatcher internals must not kick themselves while acquiring storage. */
+  dispatch?: boolean
+}): Promise<StorageAdapter> {
   const adapter = resolveStorageAdapter()
   let init = ready.get(adapter)
   if (!init) {
@@ -633,9 +674,9 @@ export async function getStorage(): Promise<StorageAdapter> {
     await scheduledSweep(adapter)
   }
   // Fire-and-forget: deliver any pending events without blocking this caller.
-  if (dispatchKick && !adapter.readOnly) {
+  if (options?.dispatch !== false && !adapter.readOnly) {
     try {
-      dispatchKick()
+      notifyStorageCommit()
     } catch {
       // the dispatcher owns its own error handling
     }
@@ -645,6 +686,8 @@ export async function getStorage(): Promise<StorageAdapter> {
 
 /** Close every adapter this process opened (tests, graceful shutdown). */
 export async function closeAllStorage(): Promise<void> {
+  await Promise.all(dispatchLoading.values())
+  await dispatchStop?.()
   const adapters = new Set<StorageAdapter>(defaultAdapters.values())
   try {
     const cfg = getCmsConfig()

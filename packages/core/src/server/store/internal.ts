@@ -344,6 +344,7 @@ export async function assertSingletonSlot(
   id: string,
 ): Promise<void> {
   if (!collection.isSingleton) return
+  await storage.lockCollection?.(collection.name)
   const { items } = await storage.queryDocuments({
     collections: [collection.name],
     limit: 1,

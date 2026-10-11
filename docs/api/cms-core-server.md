@@ -44,7 +44,7 @@ interface QueryDocumentsOptions {
   limit?: number
   offset?: number
   cursor?: string // `nextCursor` from the previous page (replaces `offset`)
-  session?: CmsSession // reject filters/sorts on fields this session can't read
+  session?: CmsSession // redact results and reject queries on unreadable fields
 }
 
 interface QueryDocumentsResult {
@@ -61,7 +61,12 @@ interface QueryDocumentsResult {
 }
 ```
 
-The general-purpose query over committed documents. Filtering, sorting, and paging all run in the storage adapter; nothing is post-filtered in memory, so `total` and pages are always exact.
+The general-purpose query over committed documents. Unrestricted queries filter,
+sort, and page in the storage adapter. When `session` is supplied, documents,
+titles, and populated relations are redacted after read hooks; collection access
+and visible search matches are applied before paging and counting. Document-dependent
+access rules may require scanning matching rows. Omit `session` only for trusted
+server code that needs complete documents.
 
 ```ts validate=type
 import { queryDocuments } from '@tanstack/cms-core/server'
@@ -276,11 +281,11 @@ function listCollectionsMeta(): Array<{ name: string; label: string; fields: Arr
 ### Store maintenance
 
 ```ts
-function getStorage(): Promise<StorageAdapter> // the initialized adapter (migrated, indexed, seeded)
+function getStorage(options?: { dispatch?: boolean }): Promise<StorageAdapter> // initialized adapter; dispatcher internals pass dispatch: false
 function reindexDocuments(): Promise<number> // recompute index columns after config changes; returns the count
 function isScalarField(field: Field | undefined): boolean // whether a field always stores one scalar
 function dbFile(): string // path of the default SQLite database (`<dataDir>/cms.db`)
-function closeStore(): Promise<void> // close open storage connections (tests, shutdown)
+function closeStore(): Promise<void> // stop automatic dispatch, await in-flight handlers, close connections
 ```
 
 ---
@@ -474,6 +479,7 @@ interface ScheduledPublishResult {
 
 ```ts
 function onCmsEvent(listener: (event: CmsEvent) => void): () => void // returns unsubscribe
+function cmsEventDocument(event: CmsEvent): Doc | undefined // trusted server-only authorization snapshot
 
 type CmsEventName = 'publish' | 'unpublish' | 'delete' | 'change'
 
@@ -488,6 +494,12 @@ interface CmsEvent {
 ```
 
 The in-process content event bus, emitted after commits in this process. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
+
+Transport implementations can use `cmsEventDocument(event)` to authorize a
+document event against its complete snapshot. For deletions that snapshot is
+kept privately, independently of revision retention, and is absent from the
+event's JSON and webhook body. Apply access checks and redaction before exposing
+document data to a client.
 
 ```ts validate=type
 import { onCmsEvent } from '@tanstack/cms-core/server'

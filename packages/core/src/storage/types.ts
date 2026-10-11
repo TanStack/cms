@@ -193,6 +193,8 @@ export interface OutboxOps {
     attempts: number,
     nextAttemptAt: string,
     error: string,
+    /** Persist handler delivery progress alongside the immutable event payload. */
+    data?: JsonValue,
   ) => Promise<void>
   /** Move an event to the dead-letter table and remove it from the outbox. */
   deadLetterEvent?: (record: EventRecord, error: string) => Promise<void>
@@ -260,6 +262,12 @@ export interface Page {
 
 /** Every read/write available both on the adapter and inside a transaction. */
 export interface StorageOps extends OutboxOps {
+  /**
+   * Claim a collection-wide invariant until the transaction ends (singletons).
+   * Multi-writer adapters implement this; serialized-writer adapters already
+   * exclude competing transactions and may omit it. No effect outside a transaction.
+   */
+  lockCollection?: (collection: string) => Promise<void>
   // documents
   getDocument: (
     collection: string,

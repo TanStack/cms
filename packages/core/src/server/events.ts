@@ -16,6 +16,12 @@ export type CmsEventName = CmsWebhookEvent
 export type CmsEventListener = (event: CmsEvent) => void
 
 const listeners = new WeakMap<CmsConfig, Set<CmsEventListener>>()
+const eventDocuments = new WeakMap<CmsEvent, Doc>()
+
+/** Server-only authorization context, independent of revision retention. */
+export function cmsEventDocument(event: CmsEvent): Doc | undefined {
+  return eventDocuments.get(event) ?? event.doc
+}
 
 /**
  * Subscribe to content events (`change`, `publish`, `unpublish`, `delete`)
@@ -52,7 +58,10 @@ export function emitCmsEvent(
   payload: { collection: string; id: string; actor: string; doc?: Doc },
 ): void {
   const full: CmsEvent = { event, at: new Date().toISOString(), ...payload }
-  if (event === 'delete') delete full.doc
+  if (event === 'delete') {
+    if (payload.doc) eventDocuments.set(full, structuredClone(payload.doc))
+    delete full.doc
+  }
   const targets = [
     ...(listeners.get(getCmsConfig()) ?? []),
     ...plugins().flatMap((p) => (p.onEvent ? [p.onEvent] : [])),

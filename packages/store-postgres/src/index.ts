@@ -391,6 +391,7 @@ export function postgresStorage(
       )
     }
     return {
+      lockCollection: (collection) => lock('collection', collection, explicit),
       async getDocument(collection, id) {
         await lock('document', JSON.stringify([collection, id]), explicit)
         const [row] = await q<DocumentRow>(
@@ -401,6 +402,9 @@ export function postgresStorage(
       },
       async getDocuments(collection, ids) {
         if (!ids.length) return []
+        for (const id of [...new Set(ids)].sort()) {
+          await lock('document', JSON.stringify([collection, id]), explicit)
+        }
         const rows = await q<DocumentRow>(
           `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND id = ANY($2::text[])`,
           [collection, ids],
@@ -490,8 +494,20 @@ export function postgresStorage(
           [collection, id],
         )
       },
-      getPending: (id) => one<PendingRecord>('pending', id),
+      async getPending(id) {
+        const pending = await one<PendingRecord>('pending', id)
+        if (!pending || !transactionContext(explicit)) return pending
+        await lock(
+          'document',
+          JSON.stringify([pending.collection, pending.docId]),
+          explicit,
+        )
+        // Lock first, then read the version: a decision/replacement may have
+        // completed while we were waiting for the document's pending slot.
+        return one<PendingRecord>('pending', id)
+      },
       async getPendingFor(collection, docId) {
+        await lock('document', JSON.stringify([collection, docId]), explicit)
         return (
           (
             await records<PendingRecord>(
@@ -537,9 +553,18 @@ export function postgresStorage(
         )
       },
       async deletePending(id) {
+        const pending = await one<PendingRecord>('pending', id)
+        if (pending) {
+          await lock(
+            'document',
+            JSON.stringify([pending.collection, pending.docId]),
+            explicit,
+          )
+        }
         await q(`DELETE FROM ${t('pending')} WHERE id = $1`, [id])
       },
       async deletePendingFor(collection, docId) {
+        await lock('document', JSON.stringify([collection, docId]), explicit)
         await q(
           `DELETE FROM ${t('pending')} WHERE collection = $1 AND doc_id = $2`,
           [collection, docId],
@@ -770,12 +795,17 @@ export function postgresStorage(
       async markEventDone(id) {
         await q(`DELETE FROM ${t('event_outbox')} WHERE id = $1`, [id])
       },
-      async markEventFailed(id, attempts, nextAttemptAt) {
+      async markEventFailed(id, attempts, nextAttemptAt, _error, data) {
         await q(
           `UPDATE ${t('event_outbox')}
-             SET status = 'pending', attempts = $2, next_attempt_at = $3, claimed_at = NULL
+             SET status = 'pending', attempts = $2, next_attempt_at = $3, claimed_at = NULL, data = coalesce($4::jsonb, data)
            WHERE id = $1`,
-          [id, attempts, nextAttemptAt],
+          [
+            id,
+            attempts,
+            nextAttemptAt,
+            data === undefined ? null : JSON.stringify(data),
+          ],
         )
       },
       async deadLetterEvent(event: EventRecord, error: string) {
@@ -852,7 +882,7 @@ export function postgresStorage(
       async dueSchedules(nowIso) {
         return (
           await q<ScheduleRow>(
-            `SELECT * FROM ${t('event_schedules')} WHERE next_run_at <= $1 ORDER BY next_run_at`,
+            `SELECT * FROM ${t('event_schedules')} WHERE next_run_at <= $1 ORDER BY next_run_at${transactionContext(explicit) ? ' FOR UPDATE SKIP LOCKED' : ''}`,
             [nowIso],
           )
         ).map(toScheduleRecord)

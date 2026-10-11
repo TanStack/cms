@@ -8,7 +8,11 @@ import { enqueueDocumentChange } from '../outbox'
 import { CmsError } from '../../errors'
 import { cmsLogger } from '../../config'
 import { upgradeStoredDoc } from '../content-migrations'
-import { getStorage, registerScheduledSweep } from '../storage'
+import {
+  getStorage,
+  notifyStorageCommit,
+  registerScheduledSweep,
+} from '../storage'
 import {
   checkFieldRules,
   collections,
@@ -99,6 +103,7 @@ async function applyScheduledDocument(
     return doc
   })
   if (!committed) return false
+  notifyStorageCommit()
   await col?.hooks?.afterChange?.({
     doc: committed,
     id: row.id,

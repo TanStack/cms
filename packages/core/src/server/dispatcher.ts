@@ -15,11 +15,16 @@
  *
  * Server-only.
  */
-import { cmsLogger, getCmsConfig } from '../config'
+import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
+import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { enqueueEvent, runWithCausation } from './outbox'
 import { nextCronRun } from './cron'
-import { getStorage, registerDispatchKick } from './storage'
+import {
+  getStorage,
+  registerDispatchKick,
+  registerDispatchStop,
+} from './storage'
 import { readDocument } from './store/read'
 import {
   commitDocument,
@@ -31,7 +36,7 @@ import type {
   EventHandlerDefinition,
   ScopedCmsClient,
 } from '../events'
-import type { Doc } from '../schema'
+import type { Doc, JsonValue } from '../schema'
 import type { EventData } from './outbox'
 import type {
   EventRecord,
@@ -311,14 +316,23 @@ async function deliver(
   }
 
   const nextDepth = (env.causationDepth ?? 0) + 1
-  let anyFailed = false
-  let lastError = ''
-  let maxAttempts = settings().maxAttempts
+  const data = rec.data as Record<string, JsonValue>
+  const deliveries: NonNullable<EventData['deliveries']> = Object.assign(
+    Object.create(null) as NonNullable<EventData['deliveries']>,
+    data.deliveries,
+  )
+  let retry = false
 
   for (const def of active) {
-    maxAttempts = Math.max(maxAttempts, def.maxAttempts ?? 0)
+    const prior = deliveries[def.id]
+    if (prior && prior.status !== 'retry') continue
     const run = def.run
     if (!run) continue
+    // Legacy/custom outboxes without a ledger retain their bounded event count.
+    // A newly registered handler on an existing ledger starts its own count.
+    const attempts =
+      (prior?.attempts ?? (data.deliveries === undefined ? rec.attempts : 0)) +
+      1
     try {
       await runWithCausation({ causationId: env.id, depth: nextDepth }, () =>
         Promise.resolve(run({ event: env, cms: scopedClient(def) })),
@@ -327,28 +341,46 @@ async function deliver(
       if (state.failures > 0) {
         await setHandlerState(storage, def.id, { disabled: false, failures: 0 })
       }
+      deliveries[def.id] = { attempts, status: 'done', error: null }
     } catch (err) {
-      anyFailed = true
-      lastError = err instanceof Error ? err.message : String(err)
-      await recordFailure(storage, def, err, rec.attempts + 1)
+      const error = err instanceof Error ? err.message : String(err)
+      const status =
+        attempts >= (def.maxAttempts ?? settings().maxAttempts)
+          ? 'dead'
+          : 'retry'
+      deliveries[def.id] = { attempts, status, error }
+      retry ||= status === 'retry'
+      await recordFailure(storage, def, err, attempts)
     }
   }
 
-  if (!anyFailed) {
+  const updated = { ...rec, data: { ...data, deliveries } }
+  const failed = Object.values(deliveries).filter((d) => d.status === 'dead')
+  const error = Object.values(deliveries)
+    .map((d) => d.error)
+    .filter(Boolean)
+    .join('; ')
+  if (!retry && failed.length === 0) {
     await storage.markEventDone?.(rec.id)
     return 'done'
   }
 
   const attempts = rec.attempts + 1
-  if (attempts >= maxAttempts) {
-    await storage.deadLetterEvent?.({ ...rec, attempts }, lastError)
+  if (!retry) {
+    await storage.deadLetterEvent?.({ ...updated, attempts }, error)
     return 'dead'
   }
   const { baseRetryMs, maxRetryMs } = settings()
   const nextAttemptAt = new Date(
     Date.now() + backoffDelay(attempts, baseRetryMs, maxRetryMs),
   ).toISOString()
-  await storage.markEventFailed?.(rec.id, attempts, nextAttemptAt, lastError)
+  await storage.markEventFailed?.(
+    rec.id,
+    attempts,
+    nextAttemptAt,
+    error,
+    updated.data,
+  )
   return 'retry'
 }
 
@@ -439,7 +471,7 @@ export async function runEventDispatch(options?: {
   now?: string
   limit?: number
 }): Promise<DispatchResult> {
-  const storage = await getStorage()
+  const storage = await getStorage({ dispatch: false })
   const nowIso = options?.now ?? new Date().toISOString()
   const batch = options?.limit ?? settings().batchSize
 
@@ -491,28 +523,47 @@ export async function listEventSchedules(): Promise<Array<ScheduleRecord>> {
 
 // --- background auto-dispatch ----------------------------------------------
 
-let draining = false
-let rerun = false
+interface DispatchRunner {
+  draining?: Promise<void>
+  rerun: boolean
+  stopped: boolean
+  timer: ReturnType<typeof setInterval>
+}
 
-async function drain(): Promise<void> {
-  if (draining) {
+const runners = new Map<CmsConfig, DispatchRunner>()
+
+async function drain(config: CmsConfig, runner: DispatchRunner): Promise<void> {
+  if (runner.draining) {
     // A kick arrived mid-drain; make sure we sweep again once this pass ends.
-    rerun = true
+    runner.rerun = true
     return
   }
-  draining = true
-  try {
+  runner.draining = runWithCmsConfig(config, async () => {
     do {
-      rerun = false
+      runner.rerun = false
       try {
         await runEventDispatch()
       } catch (err) {
         cmsLogger().error('[tanstack-cms] event dispatch failed', err)
       }
-    } while (rerun)
+    } while (runner.rerun && !runner.stopped)
+  })
+  try {
+    await runner.draining
   } finally {
-    draining = false
+    runner.draining = undefined
   }
+}
+
+async function stopDispatch(): Promise<void> {
+  for (const runner of runners.values()) {
+    runner.stopped = true
+    clearInterval(runner.timer)
+  }
+  await Promise.all(
+    [...runners.values()].map((runner) => runner.draining ?? Promise.resolve()),
+  )
+  runners.clear()
 }
 
 /**
@@ -529,7 +580,15 @@ export function kickDispatch(): void {
   }
   if ((cfg.events?.dispatch ?? 'auto') !== 'auto') return
   if (!(cfg.eventHandlers?.length ?? 0)) return
-  void drain()
+  let runner = runners.get(cfg)
+  if (!runner) {
+    const timer = setInterval(() => runWithCmsConfig(cfg, kickDispatch), 1000)
+    timer.unref()
+    runner = { rerun: false, stopped: false, timer }
+    runners.set(cfg, runner)
+  }
+  if (!runner.stopped) void drain(cfg, runner)
 }
 
 registerDispatchKick(kickDispatch)
+registerDispatchStop(stopDispatch)

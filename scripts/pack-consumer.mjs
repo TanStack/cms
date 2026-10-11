@@ -163,10 +163,19 @@ export const cms = defineCms({
       fields: [
         { name: 'title', label: 'Title', type: 'text' },
         { name: 'published', label: 'Published', type: 'boolean' },
+        { name: 'automated', label: 'Automated', type: 'boolean' },
       ],
     },
   },
   blockTypes: [],
+  eventHandlers: [{
+    id: 'packed-automation',
+    on: 'document.created',
+    collection: 'post',
+    run: async ({ event, cms }) => {
+      if (event.documentId) await cms.updateDocument('post', event.documentId, { automated: true })
+    },
+  }],
   auth: { getUser: ({ request }) => request.headers.get('cookie') === 'cms_consumer=admin' && process.env.CMS_CONSUMER_AUTH_KEY ? { id: 'ci', name: 'CI', role: 'admin' } : null },
 })
 
@@ -407,11 +416,32 @@ try {
     })
   assert.equal((await write()).status, 401)
   assert.equal((await write('cms_consumer=admin')).status, 200)
+  let automated = false
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const response = await fetch(
+      `${origin}/api/cms/v1/ops/listPublishedDocuments?collection=post`,
+    )
+    assert.equal(response.status, 200)
+    const { result } = await response.json()
+    if (
+      result.items.some(
+        (item) => item.id === 'production' && item.doc.automated === true,
+      )
+    ) {
+      automated = true
+      break
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  assert.ok(
+    automated,
+    'Automatic event dispatch must survive the packed production build',
+  )
   const page = await fetch(`${origin}/post/production`)
   assert.equal(page.status, 200)
   assert.ok((await page.text()).includes('Packed production'))
   console.log(
-    'Packed production Start app boots, enforces auth and renders persisted content.',
+    'Packed production Start app boots, enforces auth, delivers automatic events and renders persisted content.',
   )
 } finally {
   const stopped = new Promise((resolve) => server.once('exit', resolve))

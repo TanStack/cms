@@ -52,7 +52,7 @@ export {
   verifyWebhookSignature,
 } from './server/webhooks'
 export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
-export { onCmsEvent } from './server/events'
+export { onCmsEvent, cmsEventDocument } from './server/events'
 export type { CmsEvent, CmsEventListener, CmsEventName } from './server/events'
 // Async event dispatcher (durable, retried, at-least-once delivery).
 export {

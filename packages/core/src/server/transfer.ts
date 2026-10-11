@@ -222,12 +222,6 @@ async function writeDocument(
   const fileRevision =
     typeof entry.doc._revision === 'number' ? entry.doc._revision : 0
   let inserted = 0
-  for (const r of revisions) {
-    if (r.revision > existingMax) {
-      await tx.insertRevision({ ...r, id: randomUUID() })
-      inserted++
-    }
-  }
   const revision =
     revisions.length > 0
       ? Math.max(existingMax, fileRevision)
@@ -239,6 +233,13 @@ async function writeDocument(
     { collection, id, doc, updatedAt },
     denormalize(collection, id, doc),
   )
+  // Parent documents must exist before history on adapters with foreign keys.
+  for (const r of revisions) {
+    if (r.revision > existingMax) {
+      await tx.insertRevision({ ...r, id: randomUUID() })
+      inserted++
+    }
+  }
   if (revisions.length === 0) {
     await tx.insertRevision({
       id: randomUUID(),

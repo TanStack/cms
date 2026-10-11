@@ -102,7 +102,12 @@ in an outer transaction cannot make an aborted Postgres transaction commit.
 
 Read/modify/write operations on one document or metadata key serialize across
 adapter instances with transaction-scoped advisory locks. Different records can
-be written concurrently. Deadlocks and serialization failures surface as
+be written concurrently. Pending decisions and replacements claim the same
+document slot before checking proposal versions. Relation validation holds its
+targets until commit; writes referencing the same target can therefore contend.
+Singleton writes use `lockCollection()` to claim the collection-wide slot.
+Due cron rows use `FOR UPDATE SKIP LOCKED` within the firing transaction.
+Deadlocks and serialization failures surface as
 `CmsError('CONFLICT')`; retry the whole operation when appropriate. Callbacks are
 not retried automatically, because they may have external effects.
 
@@ -136,6 +141,10 @@ records the surviving documents' revisions before deleting their parent.
 Translations survive the canonical document's deletion.
 
 This intentionally differs from SQLite's retained deleted-document revisions.
+Deletion SSE authorizes against a private event snapshot, so cascading history
+does not remove its document access checks. Live-document archives with revisions
+and workflow state restore into a fresh Postgres store; parent documents are
+written before their dependent history.
 Importing workflow archives containing revisions for deleted documents requires
 discarding those revisions first; retain your archive and audit records if that
 history is needed.

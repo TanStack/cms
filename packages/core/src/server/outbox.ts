@@ -57,6 +57,15 @@ export interface EventData {
   payload: JsonValue
   previous?: JsonValue
   changedFields?: Array<string>
+  /** Internal delivery ledger; never part of the handler's event envelope. */
+  deliveries?: Record<
+    string,
+    {
+      attempts: number
+      status: 'done' | 'retry' | 'dead'
+      error: string | null
+    }
+  >
 }
 
 export interface EnqueueInput {

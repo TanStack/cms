@@ -14,7 +14,7 @@ import {
   upgradeIncomingDoc,
   upgradeStoredDoc,
 } from '../content-migrations'
-import { getStorage } from '../storage'
+import { getStorage, notifyStorageCommit } from '../storage'
 import {
   applyAfterRead,
   assertExpectedRevision,
@@ -221,9 +221,9 @@ export async function approve(
 
   if (pending.type === 'delete') {
     await runPreDelete(collection, pending.docId, pending.actor)
-    await storage.transaction(async (tx) => {
+    const deleted = await storage.transaction(async (tx) => {
       await assertPendingCurrent(tx, pending, options?.force)
-      await commitDeletion(
+      return commitDeletion(
         tx,
         pending.collection,
         pending.docId,
@@ -239,6 +239,7 @@ export async function approve(
         now,
       )
     })
+    notifyStorageCommit()
     await collection?.hooks?.afterDelete?.({
       id: pending.docId,
       actor: pending.actor,
@@ -247,6 +248,7 @@ export async function approve(
       collection: pending.collection,
       id: pending.docId,
       actor: pending.actor,
+      ...(deleted ? { doc: deleted } : {}),
     })
     return pending
   }
@@ -349,6 +351,7 @@ export async function approve(
     })
     return final
   })
+  notifyStorageCommit()
   await collection?.hooks?.afterChange?.({
     doc: committed,
     id: pending.docId,

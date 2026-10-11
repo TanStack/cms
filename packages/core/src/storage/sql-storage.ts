@@ -930,10 +930,15 @@ function opsFor(db: SqlExecutor): StorageOps {
       )
     },
 
-    async markEventFailed(id, attempts, nextAttemptAt) {
+    async markEventFailed(id, attempts, nextAttemptAt, _error, data) {
       await db.run(
-        `UPDATE events SET status = 'pending', attempts = ?, next_attempt_at = ?, claimed_at = NULL WHERE id = ?`,
-        [attempts, nextAttemptAt, id],
+        `UPDATE events SET status = 'pending', attempts = ?, next_attempt_at = ?, claimed_at = NULL, data = coalesce(?, data) WHERE id = ?`,
+        [
+          attempts,
+          nextAttemptAt,
+          data === undefined ? null : JSON.stringify(data),
+          id,
+        ],
       )
     },
 

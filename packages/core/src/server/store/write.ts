@@ -8,7 +8,7 @@ import { enqueueDocumentChange, enqueueDocumentDelete } from '../outbox'
 import { CmsError } from '../../errors'
 import { emptyDoc } from '../../schema'
 import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
-import { getStorage } from '../storage'
+import { getStorage, notifyStorageCommit } from '../storage'
 import {
   assertExpectedRevision,
   assertSingletonSlot,
@@ -149,6 +149,7 @@ export async function commitDocument(
     })
     return final
   })
+  notifyStorageCommit()
   await collection.hooks?.afterChange?.({
     doc: committed,
     id,
@@ -197,8 +198,8 @@ export async function deleteDocument(
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
   await runPreDelete(collection, id, actor)
-  await storage.transaction(async (tx) => {
-    await commitDeletion(
+  const deleted = await storage.transaction(async (tx) => {
+    return commitDeletion(
       tx,
       collectionName,
       id,
@@ -211,8 +212,14 @@ export async function deleteDocument(
       now,
     )
   })
+  notifyStorageCommit()
   await collection.hooks?.afterDelete?.({ id, actor })
-  emitCmsEvent('delete', { collection: collectionName, id, actor })
+  emitCmsEvent('delete', {
+    collection: collectionName,
+    id,
+    actor,
+    ...(deleted ? { doc: deleted } : {}),
+  })
   return true
 }
 
@@ -229,7 +236,7 @@ export async function commitDeletion(
     session?: CmsSession
   },
   now: string,
-): Promise<void> {
+): Promise<Doc | null> {
   const existingRow = await tx.getDocument(collectionName, id)
   const pendingRow = await tx.getPendingFor(collectionName, id)
   if (options.session)
@@ -313,6 +320,7 @@ export async function commitDeletion(
     last: existingRow?.doc ?? pendingRow?.after ?? null,
     occurredAt: now,
   })
+  return existingRow?.doc ?? pendingRow?.after ?? null
 }
 
 /**

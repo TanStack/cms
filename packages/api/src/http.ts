@@ -64,7 +64,7 @@ import {
   snapWidth,
   storageHealth,
   onCmsEvent,
-  listRevisions,
+  cmsEventDocument,
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
 import type {
@@ -510,10 +510,8 @@ async function canSeeEvent(
   const collection = getCmsConfig().collections[payload.collection]
   if (!collection) return false
   try {
-    const doc =
-      payload.event === 'delete'
-        ? (await listRevisions(payload.collection, payload.id))[0]?.doc
-        : payload.doc
+    const doc = cmsEventDocument(payload)
+    if (!doc && typeof collection.access?.read === 'function') return false
     return canAccessCollection(session, collection, 'read', doc ?? null)
   } catch {
     return false

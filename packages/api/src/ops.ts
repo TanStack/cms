@@ -458,7 +458,7 @@ const _ops = {
       return {
         items: result.items.map((i) => ({
           id: i.id,
-          doc: redactDoc(input.collection, i.doc, ctx.session),
+          doc: i.doc,
         })),
         total: result.total,
         ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
