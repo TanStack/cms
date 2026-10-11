@@ -340,3 +340,24 @@ a scheduled report refreshes after restart before any external request. Both
 runners use disposable accounts and data. The Docker runner builds its image
 and uses temporary containers and volumes; set `BASE_DOCKER_IMAGE` to reuse
 an existing test image.
+
+### Recorded browser reviews
+
+Run `pnpm --filter base exec playwright install chromium` once, then
+`pnpm --filter base test:review` to watch the complete browser suite in a visible
+Chromium window at a slower pace. Each run saves videos for all tests, traces,
+and an HTML report under `app/base/playwright-report/reviews/<timestamp>`.
+Recordings show the test title, click targets, and pointer, including the
+separate viewer session. These runs use the same disposable test database as
+the ordinary browser suite.
+
+When `ffmpeg` and `ffprobe` are on your PATH, the command also produces a combined
+`html/full-flow.mp4` and a chapter-based player at `html/review.html`. Otherwise,
+the player uses the individual recordings. The command prints the report-server
+command and replay URL. `playwright-report/latest-review.txt` points to the latest
+player. Recordings stay separate from ordinary test results and are ignored by Git.
+
+Use `BASE_REVIEW_SLOWMO=100 pnpm --filter base test:review` for a faster review.
+CLI filters are forwarded to Playwright, but the current suite has serial setup
+dependencies, so run it in full for the customer workflow. This review covers
+the key-free builder and saved code; it does not call a real AI provider.

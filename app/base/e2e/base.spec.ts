@@ -147,14 +147,28 @@ test('report anomaly, rejection, approval, and revisions', async ({ page }) => {
   })
   expect(report.doc._revision).toBe(2)
 })
-test('invite activation and viewer restrictions', async ({ page, browser }) => {
+test('invite activation and viewer restrictions', async ({
+  page,
+  browser,
+}, testInfo) => {
   await login(page)
   const invited = await op(page, 'createDbUser', {
     email: 'viewer@shop.example',
     name: 'Shop Viewer',
     role: 'viewer',
   })
-  const viewerContext = await browser.newContext()
+  const viewerContext = await browser.newContext(
+    process.env.BASE_REVIEW_RUN
+      ? {
+          viewport: { width: 1440, height: 900 },
+          recordVideo: {
+            dir: testInfo.outputPath('viewer-recording'),
+            size: { width: 1440, height: 900 },
+            showActions: { duration: 750, cursor: 'pointer' },
+          },
+        }
+      : {},
+  )
   const viewer = await viewerContext.newPage()
   await viewer.goto('http://127.0.0.1:3035/accept-invite')
   await viewer.getByLabel('Invitation token').fill(invited.inviteToken)
@@ -180,7 +194,13 @@ test('invite activation and viewer restrictions', async ({ page, browser }) => {
   await op(page, 'setDbUserDisabled', { id: invited.user.id, disabled: true })
   await viewer.goto('http://127.0.0.1:3035/')
   await expect(viewer).toHaveURL(/\/login/)
+  const viewerVideo = viewer.video()
   await viewerContext.close()
+  if (viewerVideo)
+    await testInfo.attach('viewer session', {
+      path: await viewerVideo.path(),
+      contentType: 'video/webm',
+    })
 })
 
 test('admin creates a dynamic collection and publishes a safe field addition', async ({
@@ -753,23 +773,21 @@ test('admins enable a reviewed snapshot schedule, pause/resume it, and run the a
   await page
     .getByText('Interface definition and saved code', { exact: true })
     .click()
-  await page
-    .getByLabel('Definition JSON')
-    .fill(
-      JSON.stringify({
-        version: 1,
-        rootIds: ['count'],
-        nodes: [
-          {
-            id: 'count',
-            type: 'metric',
-            props: { label: 'Scheduled recipe count' },
-            dataSource:
-              'const data = await cms_query({collection:"recipes"}); return {value:data.total};',
-          },
-        ],
-      }),
-    )
+  await page.getByLabel('Definition JSON').fill(
+    JSON.stringify({
+      version: 1,
+      rootIds: ['count'],
+      nodes: [
+        {
+          id: 'count',
+          type: 'metric',
+          props: { label: 'Scheduled recipe count' },
+          dataSource:
+            'const data = await cms_query({collection:"recipes"}); return {value:data.total};',
+        },
+      ],
+    }),
+  )
   await page
     .getByRole('button', { name: 'Submit for review', exact: true })
     .click()

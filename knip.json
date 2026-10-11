@@ -37,7 +37,8 @@
         "e2e/**/*.spec.ts",
         "*.config.ts",
         "scripts/*.mjs"
-      ]
+      ],
+      "ignoreBinaries": ["ffprobe"]
     }
   }
 }

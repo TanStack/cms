@@ -14,7 +14,8 @@
     "test:oxlint": "oxlint src --type-aware",
     "test:e2e": "playwright test",
     "test:docker": "node scripts/smoke-docker.mjs",
-    "test:production": "BASE_SMOKE_NODE=1 node scripts/smoke-docker.mjs"
+    "test:production": "BASE_SMOKE_NODE=1 node scripts/smoke-docker.mjs",
+    "test:review": "node scripts/review-e2e.mjs"
   },
   "dependencies": {
     "@jitl/quickjs-wasmfile-debug-asyncify": "^0.31.0",
