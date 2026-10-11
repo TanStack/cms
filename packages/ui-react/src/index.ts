@@ -10,6 +10,21 @@
  */
 
 export { AdminShell } from './components/admin-shell'
+export {
+  CommandPalette,
+  PaletteSearchContext,
+} from './components/command-palette'
+export type { PaletteAction, PaletteDocSearch } from './components/command-palette'
+export {
+  useAdminTheme,
+  adminThemeScript,
+  ADMIN_THEME_STORAGE_KEY,
+} from './lib/admin-theme'
+export type {
+  AdminThemePreference,
+  ResolvedAdminTheme,
+  AdminThemeState,
+} from './lib/admin-theme'
 export { MarkdownEditor } from './components/markdown-editor'
 export type {
   MarkdownEditorProps,

@@ -8,6 +8,7 @@ import { WebMcpBadge } from '../lib/webmcp'
 import { CmsAuthProvider } from '../lib/auth'
 import { getTheme, themeCss } from '@tanstack/cms-core'
 import { getAuthSession } from '@tanstack/cms-api/start'
+import { adminThemeScript } from '../lib/admin-theme'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -46,6 +47,8 @@ function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>
+        {/* Resolve & apply the admin light/dark theme before paint (no FOUC). */}
+        <script dangerouslySetInnerHTML={{ __html: adminThemeScript }} />
         {/* App theme tokens override the :root fallbacks in styles.css. */}
         <style dangerouslySetInnerHTML={{ __html: themeCss(theme) }} />
         <HeadContent />
