@@ -17,6 +17,12 @@ Status: **approved**. Phase 1 in progress.
   now; the transform pipeline honors it later).
 - **Build order**: design committed, then phase 1 (asset collection + `asset`
   field type + `/api/media/<id>` resolver via asset docs, `image` still works).
+- **No codemod / no deprecation period — the CMS is unreleased.** There are no
+  existing apps to migrate, so `image` can be folded into `asset` (or removed)
+  with a hard change rather than an opt-in codemod + deprecation window. The
+  `media`-table dual-read and the "`image` is a deprecated alias" framing are
+  **transitional conveniences to be removed before 1.0**, not long-term
+  compatibility surface.
 
 ---
 
@@ -171,8 +177,10 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
    reject path (or orphan sweep) deletes the blob.
 2. **Collection name + visibility.** Default `asset`? Hidden from the normal
    collection list / "New document", surfaced as the "Media library" view.
-3. **Deprecate `image` or keep it indefinitely?** Recommendation: keep as a
-   deprecated kind-narrowed alias through 1.x; codemod available.
+3. **Deprecate `image` or keep it indefinitely? → RESOLVED: neither — remove the
+   split before 1.0.** Unreleased, so no codemod and no deprecation window. Fold
+   `image` into `asset` (or drop it) as a hard change, and remove the `media`
+   dual-read, before release.
 4. **Per-collection media permissions?** The doc engine enables "can upload to
    posts but not pages"-style rules. Ship global (as today) and *allow*
    per-collection later, or design it in now?
@@ -188,7 +196,8 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
    becomes a view over the asset collection (search/filter/sort free).
 3. **Blob generalization polish**: per-kind UI (video/audio/doc previews),
    orphan sweep job, optional focal point + art-directed transforms.
-4. **Codemod** `image` → `asset`; docs; deprecation notice.
+4. **Fold `image` into `asset` and drop the `media` dual-read** (hard change,
+   no codemod — unreleased); docs.
 
 ## 8. Risks / non-goals
 
