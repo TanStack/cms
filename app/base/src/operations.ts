@@ -1,0 +1,91 @@
+import { createServerOnlyFn } from '@tanstack/react-start'
+import { defineOp } from '@tanstack/cms-core'
+import { z } from 'zod'
+import type { CmsOpContext } from '@tanstack/cms-core'
+import { trendsInput } from './trends'
+
+export const onboardingInput = z.object({
+  step: z.enum(['intro', 'template', 'pairings', 'preview']),
+  message: z.string().trim().max(500).default(''),
+})
+export const preferencesInput = z.object({
+  name: z.string().trim().min(1).max(100),
+  pairingsEnabled: z.boolean(),
+})
+export const baseOps = [
+  defineOp({
+    name: 'baseDashboard',
+    method: 'GET',
+    access: 'content.read',
+    description: 'Shop settings and navigation.',
+    input: z.object({}),
+    run: createServerOnlyFn(
+      async (_: Record<string, never>, ctx: CmsOpContext) =>
+        (await import('./operations.server')).dashboard(ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseOnboardingTurn',
+    access: 'content.read',
+    description: 'Inspect the scripted coffee-shop setup.',
+    input: onboardingInput,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof onboardingInput>, ctx: CmsOpContext) =>
+        (await import('./operations.server')).onboardingTurn(data, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseCompleteOnboarding',
+    access: 'settings.manage',
+    description: 'Accept the coffee-shop setup.',
+    input: preferencesInput,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof preferencesInput>, ctx: CmsOpContext) =>
+        (await import('./operations.server')).completeOnboarding(data, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseTrends',
+    access: 'content.read',
+    description:
+      'Preview deterministic seven-day coffee-shop trends against a 28-day baseline. Does not save.',
+    input: trendsInput,
+    agent: { kind: 'read' },
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof trendsInput>, ctx: CmsOpContext) =>
+        (await import('./operations.server')).previewTrends(data, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseSubmitReport',
+    access: 'content.write',
+    description:
+      'Recompute and stage a trends report for human approval. Never publishes directly.',
+    input: trendsInput,
+    agent: { kind: 'write' },
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof trendsInput>, ctx: CmsOpContext) =>
+        (await import('./operations.server')).submitReport(data, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseReadReport',
+    method: 'GET',
+    access: 'content.read',
+    description: 'Read an approved report snapshot.',
+    input: z.object({ id: z.string().min(1).max(150) }),
+    run: createServerOnlyFn(async (data: { id: string }, ctx: CmsOpContext) =>
+      (await import('./operations.server')).readReport(data.id, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseReadPage',
+    method: 'GET',
+    access: 'content.read',
+    description: 'Read a committed shop page.',
+    input: z.object({ id: z.string().min(1).max(150) }),
+    run: createServerOnlyFn(async (data: { id: string }, ctx: CmsOpContext) =>
+      (await import('./operations.server')).readPage(data.id, ctx),
+    ),
+  }),
+]

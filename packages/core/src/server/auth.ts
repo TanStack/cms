@@ -33,11 +33,38 @@ import {
   normalizeSession,
 } from '../lib/auth'
 import { getStorage } from './storage'
+import { resolveUserRole } from './user-roles'
 import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsSession } from '../lib/auth'
 import type { ApiKeyRecord } from '../storage/types'
 
 export { API_KEY_PREFIX }
+
+/**
+ * Record a non-document admin action (API-key create/revoke, settings
+ * changes, …) in the audit trail. These entries carry `action`/`target`
+ * instead of the doc-centric `collection`/`docId`/`decision`. Never pass a
+ * secret as `target` — log an identifier or prefix only. The actor defaults
+ * to the current session's user.
+ */
+export async function recordAdminAudit(args: {
+  action: string
+  target?: string
+  actor?: string
+}): Promise<void> {
+  const session = currentSession()
+  const actor =
+    args.actor ?? session?.user?.name ?? session?.user?.id ?? 'human'
+  await (
+    await getStorage()
+  ).insertAudit({
+    id: randomUUID(),
+    actor,
+    at: new Date().toISOString(),
+    action: args.action,
+    ...(args.target !== undefined ? { target: args.target } : {}),
+  })
+}
 
 const configContext = new AsyncLocalStorage<CmsConfig>()
 registerAsyncConfigStorage({
@@ -129,6 +156,41 @@ async function sessionFromApiKey(
   })
 }
 
+/**
+ * When `auth.roleMapping` is enabled, consult the stored user→role mapping.
+ * `'override'` always prefers the mapping; `true`/`'fallback'` only fill in a
+ * role when the provider left the session without one. The resolved role runs
+ * back through `normalizeSession` so unknown roles still fall through to
+ * `defaultRole` and permissions stay in sync.
+ */
+async function applyRoleMapping(
+  session: CmsSession,
+  mode: boolean | 'fallback' | 'override',
+): Promise<CmsSession> {
+  if (!session.isAuthenticated || !session.user) return session
+  if (mode !== 'override' && session.role) return session
+  const resolved = await resolveUserRole(session.user).catch((error) => {
+    cmsLogger().error('[tanstack-cms] user role mapping lookup failed:', error)
+    return null
+  })
+  if (!resolved) return session
+  // Preserve any provider-supplied scope (e.g. an API key) by merging, with
+  // the mapping's collection scope taking precedence when present.
+  const scope = resolved.scope ?? session.scope
+  return normalizeSession({
+    isAuthenticated: true,
+    isAdmin: false,
+    role: resolved.role,
+    user: {
+      ...session.user,
+      role: resolved.role,
+      isAdmin: resolved.role === 'admin',
+    },
+    ...(scope ? { scope } : {}),
+    ...(session.ai ? { ai: session.ai } : {}),
+  })
+}
+
 async function computeSession(
   request: Request | undefined,
 ): Promise<CmsSession> {
@@ -141,7 +203,9 @@ async function computeSession(
   const result = await auth.getUser({
     request: request ?? new Request('http://localhost/'),
   })
-  return normalizeSession(result)
+  const session = normalizeSession(result)
+  if (auth.roleMapping) return applyRoleMapping(session, auth.roleMapping)
+  return session
 }
 
 /**
@@ -288,6 +352,10 @@ export async function createApiKey(
     createdAt: new Date().toISOString(),
   }
   await (await getStorage()).putApiKey(record)
+  await recordAdminAudit({
+    action: 'apikey.create',
+    target: `${record.name} (${record.prefix}…)`,
+  })
   return { key, record: summarize(record) }
 }
 
@@ -301,6 +369,10 @@ export async function revokeApiKey(id: string): Promise<boolean> {
   if (!record) return false
   if (!record.revokedAt) {
     await storage.putApiKey({ ...record, revokedAt: new Date().toISOString() })
+    await recordAdminAudit({
+      action: 'apikey.revoke',
+      target: `${record.name} (${record.prefix}…)`,
+    })
   }
   return true
 }

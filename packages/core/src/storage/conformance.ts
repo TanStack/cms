@@ -506,9 +506,31 @@ export function runStorageConformance(
           decision: 'rejected',
           at: '2026-01-02T00:00:00.000Z',
         })
-        expect((await s.listAudit()).map((a) => a.id)).toEqual(['a2', 'a1'])
+        // A generalized, non-document admin action (no collection/docId).
+        await s.insertAudit({
+          id: 'a3',
+          actor: 'admin',
+          at: '2026-01-03T00:00:00.000Z',
+          action: 'apikey.create',
+          target: 'CI key (tscms_ab12…)',
+        })
+        const all = await s.listAudit()
+        expect(all.map((a) => a.id)).toEqual(['a3', 'a2', 'a1'])
+        const admin = all.find((a) => a.id === 'a3')
+        expect(admin?.action).toBe('apikey.create')
+        expect(admin?.target).toBe('CI key (tscms_ab12…)')
+        expect(admin?.collection).toBeUndefined()
+        expect(admin?.docId).toBeUndefined()
+        expect(admin?.decision).toBeUndefined()
+        // Back-compat: the original review-decision entry round-trips.
+        const review = all.find((a) => a.id === 'a1')
+        expect(review?.collection).toBe('post')
+        expect(review?.docId).toBe('a')
+        expect(review?.type).toBe('update')
+        expect(review?.decision).toBe('approved')
+        expect(review?.action).toBeUndefined()
         expect((await s.listAudit({ limit: 1 })).map((a) => a.id)).toEqual([
-          'a2',
+          'a3',
         ])
       }))
 
@@ -703,6 +725,84 @@ export function runStorageConformance(
         expect((await s.getApiKeyByHash('deadbeef'))?.revokedAt).toBe(now)
         expect(await s.listApiKeys()).toHaveLength(1)
         expect(await s.getApiKeyByHash('nope')).toBeNull()
+      }))
+
+    it('stores user->role mappings, by user id and email', () =>
+      withStorage(async (s) => {
+        await s.putUserRoleMapping({
+          id: 'm1',
+          userId: 'user-1',
+          role: 'editor',
+          collections: ['post'],
+          createdAt: now,
+          updatedAt: now,
+        })
+        await s.putUserRoleMapping({
+          id: 'm2',
+          email: 'jane@example.com',
+          role: 'author',
+          createdAt: now,
+          updatedAt: now,
+        })
+        const byId = await s.getUserRoleMappingByUserId('user-1')
+        expect(byId?.role).toBe('editor')
+        expect(byId?.collections).toEqual(['post'])
+        expect(
+          (await s.getUserRoleMappingByEmail('jane@example.com'))?.role,
+        ).toBe('author')
+        expect(await s.getUserRoleMappingByUserId('nope')).toBeNull()
+        expect(await s.listUserRoleMappings()).toHaveLength(2)
+        // Upsert changes the role without creating a new row.
+        await s.putUserRoleMapping({
+          id: 'm1',
+          userId: 'user-1',
+          role: 'viewer',
+          createdAt: now,
+          updatedAt: now,
+        })
+        expect((await s.getUserRoleMappingByUserId('user-1'))?.role).toBe(
+          'viewer',
+        )
+        await s.deleteUserRoleMapping('m1')
+        expect(await s.getUserRoleMappingByUserId('user-1')).toBeNull()
+        expect(await s.listUserRoleMappings()).toHaveLength(1)
+      }))
+
+    it('stores DB-auth users by id, email, and invite token', () =>
+      withStorage(async (s) => {
+        await s.putAuthUser({
+          id: 'u1',
+          email: 'owner@example.com',
+          name: 'Owner',
+          passwordHash: 'scrypt$x',
+          role: 'admin',
+          inviteTokenHash: 'tokenhash',
+          createdAt: now,
+          updatedAt: now,
+        })
+        expect((await s.getAuthUserById('u1'))?.email).toBe('owner@example.com')
+        expect((await s.getAuthUserByEmail('owner@example.com'))?.role).toBe(
+          'admin',
+        )
+        expect((await s.getAuthUserByInviteTokenHash('tokenhash'))?.id).toBe(
+          'u1',
+        )
+        expect(await s.getAuthUserByEmail('nobody@example.com')).toBeNull()
+        await s.putAuthUser({
+          id: 'u1',
+          email: 'owner@example.com',
+          name: 'Owner',
+          passwordHash: 'scrypt$x',
+          role: 'admin',
+          disabledAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        const disabled = await s.getAuthUserById('u1')
+        expect(disabled?.disabledAt).toBe(now)
+        expect(disabled?.inviteTokenHash).toBeUndefined()
+        expect(await s.getAuthUserByInviteTokenHash('tokenhash')).toBeNull()
+        expect(await s.listAuthUsers()).toHaveLength(1)
       }))
 
     it('commits transactions atomically and rolls back on error', () =>

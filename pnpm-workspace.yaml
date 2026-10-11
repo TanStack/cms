@@ -16,6 +16,7 @@ trustPolicyExclude:
   - 'undici-types@6.21.0'
 
 packages:
+  - app/*
   - packages/*
   - examples/*
   # emdash-before is a real EmDash site scaffolded by `npm create emdash` (its own

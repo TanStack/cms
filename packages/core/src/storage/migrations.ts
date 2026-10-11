@@ -320,6 +320,75 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    version: 9,
+    name: 'user->role mappings and DB-auth users',
+    up: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS user_roles (
+          id TEXT PRIMARY KEY,
+          user_id TEXT,
+          email TEXT,
+          role TEXT NOT NULL,
+          collections TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_user_roles_user_id
+          ON user_roles (user_id) WHERE user_id IS NOT NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_user_roles_email
+          ON user_roles (email) WHERE email IS NOT NULL;
+        CREATE TABLE IF NOT EXISTS auth_users (
+          id TEXT PRIMARY KEY,
+          email TEXT NOT NULL UNIQUE,
+          name TEXT,
+          password_hash TEXT,
+          role TEXT NOT NULL,
+          disabled_at TEXT,
+          invite_token_hash TEXT,
+          invite_expires_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_users_invite
+          ON auth_users (invite_token_hash) WHERE invite_token_hash IS NOT NULL;
+      `)
+    },
+  },
+  {
+    version: 10,
+    name: 'generalize audit entries beyond review decisions',
+    up: async (db) => {
+      // Audit entries can now record non-document admin actions. Add the
+      // generic `action`/`target` columns; the doc-centric columns stay but
+      // become nullable (non-document actions omit them). SQLite cannot drop a
+      // NOT NULL constraint in place, so rebuild the table, preserving rows.
+      await addColumns(db, 'audit', [
+        ['action', 'TEXT'],
+        ['target', 'TEXT'],
+      ])
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS audit_new (
+          id TEXT PRIMARY KEY,
+          collection TEXT,
+          doc_id TEXT,
+          type TEXT,
+          actor TEXT NOT NULL,
+          decision TEXT,
+          action TEXT,
+          target TEXT,
+          at TEXT NOT NULL
+        );
+        INSERT OR REPLACE INTO audit_new
+          (id, collection, doc_id, type, actor, decision, action, target, at)
+          SELECT id, collection, doc_id, type, actor, decision, action, target, at
+          FROM audit;
+        DROP TABLE audit;
+        ALTER TABLE audit_new RENAME TO audit;
+        CREATE INDEX IF NOT EXISTS idx_audit_at ON audit (at DESC);
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

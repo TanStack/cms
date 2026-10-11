@@ -18,13 +18,25 @@
       ]
     },
     "packages/ui-svelte": {
-      "entry": ["src/{index,vite}.ts"]
+      "entry": ["src/{index,vite}.ts"],
+      "ignoreDependencies": ["tailwindcss"]
     },
     "packages/cli": {
       "ignore": ["tests/fixtures/**"]
     },
     "packages/api": {
       "entry": ["src/{index,start,http,markdown}.ts"]
+    },
+    "app/base": {
+      "entry": [
+        "src/cms.config.ts",
+        "src/routes/**/*.{ts,tsx}",
+        "src/*.functions.ts",
+        "tests/**/*.test.ts",
+        "e2e/**/*.spec.ts",
+        "*.config.ts",
+        "scripts/*.mjs"
+      ]
     }
   }
 }

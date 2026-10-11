@@ -1,0 +1,157 @@
+@import '@tanstack/cms-ui-react/styles.css';
+@source '.';
+body {
+  margin: 0;
+  background: #f8f6f0;
+  color: #233b32;
+  font-family: system-ui, sans-serif;
+}
+.base-header {
+  background: #173f35;
+  color: #fff;
+  padding: 1rem max(1.5rem, calc((100vw - 1120px) / 2));
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+.base-header a {
+  text-decoration: none;
+}
+.base-header nav {
+  flex-wrap: wrap;
+  display: flex;
+  gap: 1.25rem;
+  flex: 1;
+}
+.base {
+  max-width: 1120px;
+  padding: 2.5rem 1.5rem;
+  margin: auto;
+}
+.base h1 {
+  font-size: 2.25rem;
+  font-weight: 700;
+  margin: 0 0 1rem;
+  letter-spacing: -0.04em;
+}
+.base h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  margin: 1rem 0;
+}
+.base h3 {
+  font-size: 1rem;
+  font-weight: 650;
+  margin: 0.75rem 0;
+}
+.base p {
+  margin: 0.75rem 0;
+  line-height: 1.6;
+}
+.base a {
+  text-decoration: underline;
+}
+.base button,
+.base .button {
+  display: inline-block;
+  border-radius: 0.5rem;
+  background: #173f35;
+  color: white;
+  border: 1px solid #173f35;
+  padding: 0.65rem 1rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+.base button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.base button.secondary {
+  background: white;
+  color: #173f35;
+}
+.base input:not([type='checkbox']),
+.base textarea {
+  border: 1px solid #c4cec5;
+  border-radius: 0.5rem;
+  padding: 0.65rem;
+  background: white;
+  width: 100%;
+  margin-top: 0.4rem;
+}
+.base label {
+  display: block;
+  margin: 1rem 0;
+}
+.base .card {
+  background: white;
+  border: 1px solid #dce2d8;
+  border-radius: 0.9rem;
+  padding: 1.5rem;
+  margin: 1rem 0;
+}
+.base .grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 1rem;
+}
+.base .grid .card {
+  margin: 0;
+}
+.base .row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.base table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 0.9rem;
+}
+.base th,
+.base td {
+  padding: 0.85rem 0.5rem;
+  border-bottom: 1px solid #e0e5dc;
+  vertical-align: top;
+}
+.base .scroll {
+  overflow: auto;
+}
+.base pre {
+  overflow: auto;
+  padding: 1rem;
+  background: #f1f5ee;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+}
+.base details {
+  margin: 1rem 0;
+}
+.base summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.base .error {
+  color: #a52c2c;
+}
+.base .muted {
+  color: #617167;
+}
+.base .highlight {
+  background: #fff3cf;
+}
+.base .bubble {
+  border-radius: 0.75rem;
+  padding: 1rem;
+  background: #eef4eb;
+  white-space: pre-wrap;
+  margin: 0.5rem 0;
+}
+.base .bubble.user {
+  margin-left: 15%;
+  background: #173f35;
+  color: white;
+}

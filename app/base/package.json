@@ -1,0 +1,52 @@
+{
+  "name": "base",
+  "private": true,
+  "type": "module",
+  "description": "TanStack Base \u2014 a self-hosted coffee-shop database appliance.",
+  "scripts": {
+    "dev": "vite dev --port 3000",
+    "build": "vite build",
+    "serve": "vite preview",
+    "start": "node .output/server/index.mjs",
+    "test:types": "tsc --noEmit",
+    "test:lib": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.reporter=json-summary",
+    "test:oxlint": "oxlint src --type-aware",
+    "test:e2e": "playwright test",
+    "test:docker": "node scripts/smoke-docker.mjs"
+  },
+  "dependencies": {
+    "@tanstack/ai": "^0.64.0",
+    "@tanstack/ai-anthropic": "^0.19.4",
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-client": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "@tanstack/db": "0.12.3",
+    "@tanstack/query-core": "^5.90.2",
+    "@tanstack/query-db-collection": "1.4.2",
+    "@tanstack/react-db": "0.5.7",
+    "@tanstack/react-router": "^1.158.4",
+    "@tanstack/react-start": "^1.159.0",
+    "nitro": "3.0.260610-beta",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/virtual-file-routes": "^1.162.0",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "@vitest/coverage-v8": "4.1.11",
+    "tailwindcss": "^4.1.18",
+    "typescript": "5.9.3",
+    "vite": "^8.2.1",
+    "vitest": "4.1.11"
+  }
+}

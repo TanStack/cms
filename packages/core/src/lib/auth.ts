@@ -100,6 +100,17 @@ export interface CmsAuthConfig {
   defaultRole?: string
 
   /**
+   * Opt in to the stored user→role mapping (`settings` → Access). Identity
+   * still comes from `getUser`; when enabled, the CMS looks a user up in the
+   * mapping table (by `user.id`, then `user.email`) and assigns the stored
+   * role + collection scope. `'override'` always prefers the mapping over the
+   * role the provider declared; `true` (or `'fallback'`) only consults the
+   * mapping when the provider left the user without a CMS role. Server-only:
+   * the lookup needs storage, so it has no effect on the client. Default: off.
+   */
+  roleMapping?: boolean | 'fallback' | 'override'
+
+  /**
    * Optional component rendered in the header (`SiteShell` and `AdminShell`)
    * to display auth status, trigger sign-in, or switch personas.
    */

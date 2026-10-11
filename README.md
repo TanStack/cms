@@ -19,6 +19,13 @@ pnpm exec tanstack-cms init
 Read the docs at [tanstack.com/cms](https://tanstack.com/cms), starting with the
 [quick start](./docs/getting-started/quick-start.md).
 
+## TanStack Base
+
+[Base](./app/base/README.md) is the Dockerized application distribution: a seeded
+coffee shop with database auth, guided onboarding, and reviewable trends reports.
+Run `docker compose up --build` from `app/base`. Library demonstrations live in
+[`examples/`](./examples/README.md).
+
 ## Built on TanStack Start and TanStack DB
 
 TanStack CMS isn't a separate service in front of your app. It runs inside your

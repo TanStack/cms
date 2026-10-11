@@ -297,7 +297,11 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       return slicePage(all, page)
     },
     insertAudit: (record) =>
-      forCollection(record.collection).insertAudit(record),
+      // Non-document actions (no collection) go to the base adapter.
+      (record.collection
+        ? forCollection(record.collection)
+        : getBase()
+      ).insertAudit(record),
     getMedia: async (id) =>
       !needsBaseAdapter && !baseAdapter ? null : getBase().getMedia(id),
     listMedia: async (page) =>
@@ -328,6 +332,31 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
     listApiKeys: async () =>
       !needsBaseAdapter && !baseAdapter ? [] : getBase().listApiKeys(),
     putApiKey: (record) => getBase().putApiKey(record),
+    listUserRoleMappings: async () =>
+      !needsBaseAdapter && !baseAdapter ? [] : getBase().listUserRoleMappings(),
+    getUserRoleMappingByUserId: async (userId) =>
+      !needsBaseAdapter && !baseAdapter
+        ? null
+        : getBase().getUserRoleMappingByUserId(userId),
+    getUserRoleMappingByEmail: async (email) =>
+      !needsBaseAdapter && !baseAdapter
+        ? null
+        : getBase().getUserRoleMappingByEmail(email),
+    putUserRoleMapping: (record) => getBase().putUserRoleMapping(record),
+    deleteUserRoleMapping: (id) => getBase().deleteUserRoleMapping(id),
+    getAuthUserById: async (id) =>
+      !needsBaseAdapter && !baseAdapter ? null : getBase().getAuthUserById(id),
+    getAuthUserByEmail: async (email) =>
+      !needsBaseAdapter && !baseAdapter
+        ? null
+        : getBase().getAuthUserByEmail(email),
+    getAuthUserByInviteTokenHash: async (hash) =>
+      !needsBaseAdapter && !baseAdapter
+        ? null
+        : getBase().getAuthUserByInviteTokenHash(hash),
+    listAuthUsers: async () =>
+      !needsBaseAdapter && !baseAdapter ? [] : getBase().listAuthUsers(),
+    putAuthUser: (record) => getBase().putAuthUser(record),
     getMeta: async (key) => {
       if (!needsBaseAdapter && !baseAdapter) {
         return key === 'seeded' ? '1' : null
@@ -542,7 +571,9 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
             all.sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0))
             return slicePage(all, page)
           },
-          insertAudit: (rec) => txFor(rec.collection).insertAudit(rec),
+          insertAudit: (rec) =>
+            // Non-document actions (no collection) go to the base adapter.
+            (rec.collection ? txFor(rec.collection) : baseTx).insertAudit(rec),
           getMedia: (id) => baseTx.getMedia(id),
           listMedia: (page) => baseTx.listMedia(page),
           putMedia: (rec) => baseTx.putMedia(rec),
@@ -550,6 +581,19 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           getApiKeyByHash: (hash) => baseTx.getApiKeyByHash(hash),
           listApiKeys: () => baseTx.listApiKeys(),
           putApiKey: (rec) => baseTx.putApiKey(rec),
+          listUserRoleMappings: () => baseTx.listUserRoleMappings(),
+          getUserRoleMappingByUserId: (userId) =>
+            baseTx.getUserRoleMappingByUserId(userId),
+          getUserRoleMappingByEmail: (email) =>
+            baseTx.getUserRoleMappingByEmail(email),
+          putUserRoleMapping: (rec) => baseTx.putUserRoleMapping(rec),
+          deleteUserRoleMapping: (id) => baseTx.deleteUserRoleMapping(id),
+          getAuthUserById: (id) => baseTx.getAuthUserById(id),
+          getAuthUserByEmail: (email) => baseTx.getAuthUserByEmail(email),
+          getAuthUserByInviteTokenHash: (hash) =>
+            baseTx.getAuthUserByInviteTokenHash(hash),
+          listAuthUsers: () => baseTx.listAuthUsers(),
+          putAuthUser: (rec) => baseTx.putAuthUser(rec),
           getMeta: (k) => baseTx.getMeta(k),
           setMeta: (k, v) => baseTx.setMeta(k, v),
           // Event rows commit with the content change, inside the base tx.

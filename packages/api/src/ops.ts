@@ -62,12 +62,19 @@ import {
   createApiKey,
   listApiKeys,
   revokeApiKey,
+  listUserRoleMappings,
+  setUserRole,
+  removeUserRole,
+  listDbUsers,
+  createDbUser,
+  setDbUserDisabled,
   getPending,
   stageWrite,
   CmsError,
   rateLimit,
   reject,
   requirePermission,
+  recordAdminAudit,
   resolveSession,
   restoreRevision,
   runWithSession,
@@ -226,6 +233,33 @@ const createApiKeyInput = z.object({
   collections: z.array(z.string()).optional(),
 })
 const revokeApiKeyInput = z.object({ id: z.string() })
+const listActivityLogInput = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+})
+
+const setUserRoleInput = z
+  .object({
+    userId: z.string().min(1).max(256).optional(),
+    email: z.string().email().max(320).optional(),
+    role: z.string().min(1),
+    collections: z.array(z.string()).optional(),
+  })
+  .refine((v) => Boolean(v.userId || v.email), {
+    message: 'A user id or email is required.',
+  })
+const removeUserRoleInput = z.object({ id: z.string() })
+
+const createUserInput = z.object({
+  email: z.string().email().max(320),
+  name: z.string().max(200).optional(),
+  role: z.string().min(1),
+  password: z.string().min(8).max(200).optional(),
+})
+const setUserDisabledInput = z.object({
+  id: z.string(),
+  disabled: z.boolean(),
+})
 
 function canPublish(
   session: CmsSession,
@@ -871,7 +905,15 @@ const _ops = {
         audit: (
           await Promise.all(
             audit
-              .filter((a) => allowed.has(a.collection))
+              // The review queue shows only document-scoped (review-decision)
+              // entries. Non-document admin actions live in the settings
+              // activity log instead.
+              .filter(
+                (a): a is typeof a & { collection: string; docId: string } =>
+                  a.collection !== undefined &&
+                  a.docId !== undefined &&
+                  allowed.has(a.collection),
+              )
               .map(async (entry) => {
                 const doc =
                   (await readDocument(entry.collection, entry.docId)) ??
@@ -1192,6 +1234,102 @@ const _ops = {
     run: async (input: z.infer<typeof revokeApiKeyInput>) => ({
       ok: await revokeApiKey(input.id),
     }),
+  },
+
+  listUserRoleMappings: {
+    method: 'GET',
+    access: 'settings.manage',
+    description:
+      'List the stored user→role mappings (who has CMS access and at what role).',
+    input: noInput,
+    run: async () => listUserRoleMappings(),
+  },
+
+  setUserRole: {
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Map an external user (by id and/or email) to a CMS role, optionally scoped to collections. Creates or updates the mapping.',
+    input: setUserRoleInput,
+    run: async (input: z.infer<typeof setUserRoleInput>) => {
+      const result = await setUserRole(input)
+      await recordAdminAudit({ action: 'auth.role.set', target: result.id })
+      return result
+    },
+  },
+
+  removeUserRole: {
+    method: 'POST',
+    access: 'settings.manage',
+    description: 'Remove a user→role mapping by id.',
+    input: removeUserRoleInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof removeUserRoleInput>) => {
+      const ok = await removeUserRole(input.id)
+      if (ok)
+        await recordAdminAudit({
+          action: 'auth.role.removed',
+          target: input.id,
+        })
+      return { ok }
+    },
+  },
+
+  listDbUsers: {
+    method: 'GET',
+    access: 'settings.manage',
+    description:
+      'List users owned by the optional DB auth provider (empty unless `createDbAuth` is configured). Password hashes are never returned.',
+    input: noInput,
+    run: async () => listDbUsers(),
+  },
+
+  createDbUser: {
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Create or invite a DB-auth user. With a password the account is active; without one an invite token is returned once.',
+    input: createUserInput,
+    run: async (input: z.infer<typeof createUserInput>) => {
+      const result = await createDbUser(input)
+      await recordAdminAudit({
+        action: result.inviteToken ? 'auth.user.invited' : 'auth.user.created',
+        target: result.user.id,
+      })
+      return result
+    },
+  },
+
+  setDbUserDisabled: {
+    method: 'POST',
+    access: 'settings.manage',
+    description: 'Enable or disable a DB-auth user.',
+    input: setUserDisabledInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof setUserDisabledInput>) => {
+      const ok = await setDbUserDisabled(input.id, input.disabled)
+      if (ok)
+        await recordAdminAudit({
+          action: input.disabled ? 'auth.user.disabled' : 'auth.user.enabled',
+          target: input.id,
+        })
+      return { ok }
+    },
+  },
+
+  listActivityLog: {
+    method: 'GET',
+    access: 'settings.manage',
+    description:
+      'Read-only audit/activity log: review decisions and admin actions (API-key management, settings changes). Admin-gated; never includes secrets.',
+    input: listActivityLogInput,
+    run: async (input: z.infer<typeof listActivityLogInput>) => {
+      const entries = await listAudit({
+        limit: input.limit,
+        offset: input.offset,
+      })
+      return { entries }
+    },
   },
 
   ...mediaOps,

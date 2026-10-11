@@ -1,0 +1,19 @@
+name: tanstack-base
+services:
+  base:
+    build:
+      context: ../..
+      dockerfile: app/base/Dockerfile
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      BASE_ORIGIN: http://127.0.0.1:3000
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CMS_AUTH_SECRET: ${CMS_AUTH_SECRET:-}
+    volumes:
+      - base-data:/data
+    restart: unless-stopped
+volumes:
+  base-data:
+# Postgres is deferred. A future graduation configuration will add an adapter
+# and a separate postgres service/volume; uncommenting a database is not enough.

@@ -1,0 +1,181 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+test.describe.configure({ mode: 'serial' })
+const credentials = {
+  email: 'owner@shop.example',
+  password: 'coffee-owner-password',
+}
+async function login(page: Page) {
+  await page.goto('/login')
+  await page.getByLabel('Email', { exact: true }).fill(credentials.email)
+  await page.getByLabel('Password', { exact: true }).fill(credentials.password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Morning Cup', exact: true }),
+  ).toBeVisible()
+}
+async function op(page: Page, name: string, input: unknown) {
+  const response = await page.request.post(`/api/cms/v1/ops/${name}`, {
+    headers: { origin: 'http://127.0.0.1:3035' },
+    data: input,
+  })
+  expect(response.ok(), await response.text()).toBe(true)
+  return (await response.json()).result
+}
+test('first-run owner setup, sign-out, and API protection', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/setup/)
+  await page.getByLabel('Name', { exact: true }).fill('Coffee Owner')
+  await page.getByLabel('Email', { exact: true }).fill(credentials.email)
+  await page.getByLabel('Password', { exact: true }).fill(credentials.password)
+  await page
+    .getByLabel('Confirm password', { exact: true })
+    .fill(credentials.password)
+  await page.getByRole('button', { name: 'Create owner account' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Morning Cup', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/login/)
+  await page.goto('/setup')
+  await expect(page).toHaveURL(/\/login/)
+  const denied = await page.request.post(
+    '/api/cms/v1/ops/listPublishedDocuments',
+    { data: { collection: 'products' } },
+  )
+  expect(denied.status()).toBe(401)
+})
+test('key-free onboarding exposes definitions and saves preferences', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/agent')
+  await page
+    .getByRole('button', { name: 'My coffee inventory and sales' })
+    .click()
+  await page.getByLabel('Shop name').fill('Morning Cup')
+  await page.getByRole('button', { name: 'Continue', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Include pastry and drink pairings' })
+    .click()
+  await page.getByText('Show me what you built', { exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Collections and fields' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Accept setup' }).click()
+  await expect(page.getByText('Setup saved.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Setup saved.')).toBeVisible()
+  await page.getByRole('button', { name: 'General agent', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'General agent is not configured' }),
+  ).toBeVisible()
+})
+test('admin CRUD and generic live collection viewer', async ({ page }) => {
+  await login(page)
+  await page.goto('/content?collection=suppliers')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: /^\+ New/ }).click()
+  await page.getByPlaceholder(/title…$/).fill('Test Supplier')
+  await page.getByRole('button', { name: 'Create & Edit →' }).click()
+  await expect(page).toHaveURL(/\/edit\/suppliers\//)
+  await page
+    .getByRole('textbox', { name: /^Email/ })
+    .fill('supplier@shop.example')
+  await page.getByRole('checkbox', { name: /Published/ }).check()
+  await page.getByTitle('Save (Ctrl/⌘+S)').click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+  await page.goto('/c/suppliers')
+  await expect(
+    page.getByRole('cell', { name: 'Test Supplier', exact: true }),
+  ).toBeVisible()
+  await op(page, 'deleteDoc', { collection: 'suppliers', id: 'test-supplier' })
+  await expect(
+    page.getByRole('cell', { name: 'Test Supplier', exact: true }),
+  ).toHaveCount(0)
+  await page.goto('/c/inventory?view=low-stock')
+  await expect(
+    page.getByRole('cell', {
+      name: 'House beans — October roast',
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: 'Croissants', exact: true }),
+  ).toHaveCount(0)
+})
+test('report anomaly, rejection, approval, and revisions', async ({ page }) => {
+  await login(page)
+  await page.goto('/agent')
+  await page.getByRole('button', { name: 'Run trends report' }).click()
+  await expect(page.getByText('Anomaly: +40%', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByText('Report submitted.')).toBeVisible()
+  await page.goto('/review')
+  await page
+    .getByRole('button', { name: 'Reject', exact: true })
+    .first()
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Approve & publish' }),
+  ).toHaveCount(0)
+  await page.goto('/agent')
+  await page.getByRole('button', { name: 'Run trends report' }).click()
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByText('Report submitted.')).toBeVisible()
+  await page.goto('/review')
+  await page.getByRole('button', { name: 'Approve & publish' }).first().click()
+  await expect(
+    page.getByRole('button', { name: 'Approve & publish' }),
+  ).toHaveCount(0)
+  await page.goto('/r/coffee-trends-2026-10-10')
+  await expect(page.getByText('Anomaly: +40%', { exact: true })).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/trends-report.png',
+    fullPage: true,
+  })
+  const staged = await op(page, 'baseSubmitReport', {})
+  await op(page, 'approveChange', { id: staged.pendingId })
+  const report = await op(page, 'getDocument', {
+    collection: 'reports',
+    id: 'coffee-trends-2026-10-10',
+  })
+  expect(report.doc._revision).toBe(2)
+})
+test('invite activation and viewer restrictions', async ({ page, browser }) => {
+  await login(page)
+  const invited = await op(page, 'createDbUser', {
+    email: 'viewer@shop.example',
+    name: 'Shop Viewer',
+    role: 'viewer',
+  })
+  const viewerContext = await browser.newContext()
+  const viewer = await viewerContext.newPage()
+  await viewer.goto('http://127.0.0.1:3035/accept-invite')
+  await viewer.getByLabel('Invitation token').fill(invited.inviteToken)
+  await viewer.getByLabel('Password', { exact: true }).fill('viewer-password')
+  await viewer
+    .getByLabel('Confirm password', { exact: true })
+    .fill('viewer-password')
+  await viewer.getByRole('button', { name: 'Set password and sign in' }).click()
+  await expect(
+    viewer.getByRole('heading', { name: 'Morning Cup', exact: true }),
+  ).toBeVisible()
+  await viewer.goto('http://127.0.0.1:3035/agent')
+  await viewer.getByRole('button', { name: 'Run trends report' }).click()
+  await expect(viewer.getByText('Anomaly: +40%', { exact: true })).toBeVisible()
+  await expect(
+    viewer.getByRole('button', { name: 'Submit for review' }),
+  ).toBeDisabled()
+  const forbidden = await viewer.request.post(
+    '/api/cms/v1/ops/baseSubmitReport',
+    { headers: { origin: 'http://127.0.0.1:3035' }, data: {} },
+  )
+  expect(forbidden.status()).toBe(403)
+  await op(page, 'setDbUserDisabled', { id: invited.user.id, disabled: true })
+  await viewer.goto('http://127.0.0.1:3035/')
+  await expect(viewer).toHaveURL(/\/login/)
+  await viewerContext.close()
+})
