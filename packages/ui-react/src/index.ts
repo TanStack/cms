@@ -16,6 +16,7 @@ export type {
   MarkdownEditorMode,
 } from './components/markdown-editor'
 export { MediaImg } from './lib/media-img'
+export { Markdown, isVideoUrl } from './lib/markdown'
 
 // Admin UI strings (override via `defineCms({ admin: { messages } })`).
 export { adminRich, adminT, defaultAdminMessages } from './lib/i18n'

@@ -144,7 +144,7 @@ export const cms = defineCms({
 | --- | --- | --- | --- |
 | `text` | `string` | `''` | Single-line input. `min`/`max` bound the length. |
 | `textarea` | `string` | `''` | Multi-line plain text. |
-| `markdown` | `string` | `''` | GitHub-Flavored Markdown with the `MarkdownEditor` (toolbar, preview, AI). |
+| `markdown` | `string` | `''` | GitHub-Flavored Markdown with the `MarkdownEditor` (toolbar, preview, AI). Set `media: true` to embed uploaded images and videos. |
 | `richtext` | `string` | `''` | Rich text stored as Markdown (CommonMark + GFM), so it diffs cleanly in the review queue and round-trips through AI models. Use `blocks` for structured layout. |
 | `number` | `number` | `0` | `min`/`max` bound the value. |
 | `boolean` | `boolean` | `false` | Checkbox. |
@@ -184,6 +184,7 @@ export const cms = defineCms({
 | `validate?` | `FieldValidator` | Extra server-side validation (see below). |
 | `access?` | `{ read?, write? }` | Field-level access rules (see [Access control](#access-control)). |
 | `input?` | `ComponentType<FieldInputProps>` | Admin editor input for this one field, overriding its type's input. |
+| `media?` | `boolean` | `markdown` / `textarea` / `richtext` only: show an **Insert media** control to upload or pick images and videos and embed them in the body. Images embed as `![alt](url)`, videos as `![alt](url.mp4)` — the shared renderer turns a video URL into a `<video controls>` element. The library accepts MP4/M4V, QuickTime, WebM, and Ogg uploads. |
 
 ## Custom field types
 

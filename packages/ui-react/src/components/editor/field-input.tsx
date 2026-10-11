@@ -326,6 +326,7 @@ function FieldControl({
           rows={isShortExcerpt ? 4 : 10}
           defaultMode={isShortExcerpt ? 'write' : 'split'}
           changed={changed}
+          media={field.media}
         />
       </div>
     )

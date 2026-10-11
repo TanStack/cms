@@ -174,6 +174,10 @@ export const uploadImage = createServerFn({ method: 'POST' })
   .validator(ops.uploadImage.input)
   .handler(({ data }) => invokeOp('uploadImage', data, req()))
 
+export const uploadMedia = createServerFn({ method: 'POST' })
+  .validator(ops.uploadMedia.input)
+  .handler(({ data }) => invokeOp('uploadMedia', data, req()))
+
 export const aiImage = createServerFn({ method: 'POST' })
   .validator(ops.aiImage.input)
   .handler(({ data }) => invokeOp('aiImage', data, req()))

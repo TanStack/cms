@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { localMedia } from '../media/local'
-import { MIME_BY_EXT, imageDimensions, sniffImage } from '../media/sniff'
+import { MIME_BY_EXT, imageDimensions, sniffMedia } from '../media/sniff'
 import { nodeImport } from '../storage/node-import'
 import { resolveDataDir } from '../storage/node-sqlite'
 import { getStorage } from './storage'
@@ -53,7 +53,7 @@ export function mediaIdFromUrl(urlOrId: string): string | null {
     .replace(/^https?:\/\/[^/]+/, '')
     .replace(/[?#].*$/, '')
     .replace(/^\/api\/media\//, '')
-    .replace(/\.(png|jpe?g|gif|webp|svg|avif)$/i, '')
+    .replace(/\.(png|jpe?g|gif|webp|svg|avif|mp4|m4v|mov|webm|ogv)$/i, '')
   return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(raw) ? raw : null
 }
 
@@ -97,7 +97,7 @@ async function registerExisting(
   const obj = await adapter.get(key)
   if (!obj) return null
   const ext = key.slice(key.lastIndexOf('.') + 1).toLowerCase()
-  const sniffed = sniffImage(obj.bytes) ?? {
+  const sniffed = sniffMedia(obj.bytes) ?? {
     ext: ext === 'jpeg' ? 'jpg' : ext,
     mime: MIME_BY_EXT[ext] ?? 'application/octet-stream',
   }
@@ -139,7 +139,7 @@ export interface SaveMediaOptions {
   alt?: string
 }
 
-/** Validate, sanitize, and store an uploaded image. */
+/** Validate, sanitize, and store an uploaded image or video. */
 export async function saveMedia(
   input: Uint8Array,
   options: SaveMediaOptions = {},
@@ -156,10 +156,11 @@ export async function saveMedia(
       { maxBytes },
     )
   }
-  const sniffed = sniffImage(input, options.hintMime)
+  const sniffed = sniffMedia(input, options.hintMime)
   if (!sniffed) {
     throw new CmsError(
-      'Unsupported file type: expected PNG, JPEG, GIF, WebP, AVIF, or SVG.',
+      'Unsupported file type: expected an image (PNG, JPEG, GIF, WebP, AVIF, SVG) ' +
+        'or video (MP4, MOV, WebM, Ogg).',
       'UNSUPPORTED_MEDIA_TYPE',
     )
   }

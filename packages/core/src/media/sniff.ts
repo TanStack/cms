@@ -11,6 +11,11 @@ export const MIME_BY_EXT: Record<string, string> = {
   gif: 'image/gif',
   svg: 'image/svg+xml',
   avif: 'image/avif',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
 }
 
 export interface SniffResult {
@@ -64,6 +69,50 @@ export function sniffImage(
   )
     return { ext: 'svg', mime: 'image/svg+xml' }
   return null
+}
+
+/** ISO Base Media `ftyp` brands that are images, not video (handled by `sniffImage`). */
+const IMAGE_FTYP_BRANDS = new Set(['avif', 'avis', 'heic', 'heix', 'mif1'])
+
+/** Detect a video type from magic bytes. Returns null when not a known video. */
+export function sniffVideo(bytes: Uint8Array): SniffResult | null {
+  const b = bytes
+  // ISO Base Media File Format (MP4 / M4V / QuickTime): `....ftyp<brand>`.
+  if (
+    b.length >= 12 &&
+    b[4] === 0x66 && // f
+    b[5] === 0x74 && // t
+    b[6] === 0x79 && // y
+    b[7] === 0x70 // p
+  ) {
+    const brand = String.fromCharCode(
+      b[8] ?? 0,
+      b[9] ?? 0,
+      b[10] ?? 0,
+      b[11] ?? 0,
+    ).toLowerCase()
+    if (IMAGE_FTYP_BRANDS.has(brand)) return null
+    if (brand.startsWith('qt')) return { ext: 'mov', mime: 'video/quicktime' }
+    return { ext: 'mp4', mime: 'video/mp4' }
+  }
+  // WebM / Matroska: EBML header `1A 45 DF A3`.
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3)
+    return { ext: 'webm', mime: 'video/webm' }
+  // Ogg: `OggS`.
+  if (b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53)
+    return { ext: 'ogv', mime: 'video/ogg' }
+  return null
+}
+
+/**
+ * Detect an image or video type from magic bytes. Images are tried first so
+ * AVIF (which shares the `ftyp` container with MP4) is never seen as video.
+ */
+export function sniffMedia(
+  bytes: Uint8Array,
+  hintMime?: string,
+): SniffResult | null {
+  return sniffImage(bytes, hintMime) ?? sniffVideo(bytes)
 }
 
 /** Pixel dimensions from the image header, when cheaply knowable. */

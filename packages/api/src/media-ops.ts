@@ -101,6 +101,7 @@ const uploadImageInput = z.object({
   filename: z.string().max(200).optional(),
   alt: z.string().max(1000).optional(),
 })
+const uploadMediaInput = uploadImageInput
 const aiImageInput = z.object({
   instruction: z.string().min(1).max(4000),
   src: z.string().optional(),
@@ -186,6 +187,34 @@ export const mediaOps = {
         input.dataUrl,
       )
       if (!match) throw new CmsError('Expected a base64 image data URL.')
+      const [, mime, b64] = match
+      const item = await saveMedia(
+        new Uint8Array(Buffer.from(b64 ?? '', 'base64')),
+        { hintMime: mime, filename: input.filename, alt: input.alt },
+      )
+      return { url: item.url, item }
+    },
+  },
+
+  uploadMedia: {
+    method: 'POST',
+    access: 'media.upload',
+    description:
+      'Upload an image or video as a base64 data URL. For large files prefer multipart `POST /api/media`.',
+    input: uploadMediaInput,
+    output: uploadOutput,
+    run: async (input: z.infer<typeof uploadMediaInput>, ctx: CmsOpContext) => {
+      await rateLimit('upload', ctx.request, ctx.session)
+      // base64 inflates by 4/3; reject before decoding oversized payloads
+      if (input.dataUrl.length > Math.ceil(maxUploadBytes() * 1.37) + 64) {
+        throw new CmsError('Upload is too large.', 'PAYLOAD_TOO_LARGE')
+      }
+      const match =
+        /^data:((?:image|video)\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(
+          input.dataUrl,
+        )
+      if (!match)
+        throw new CmsError('Expected a base64 image or video data URL.')
       const [, mime, b64] = match
       const item = await saveMedia(
         new Uint8Array(Buffer.from(b64 ?? '', 'base64')),

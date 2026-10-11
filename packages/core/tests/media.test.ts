@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
-import { imageDimensions, localMedia, sniffImage } from '../src/media'
+import {
+  imageDimensions,
+  localMedia,
+  sniffImage,
+  sniffMedia,
+  sniffVideo,
+} from '../src/media'
 import { runMediaConformance } from '../src/media/conformance'
 import {
   closeStore,
@@ -47,6 +53,14 @@ const PNG = new Uint8Array([
   0x00, 0x00, 0x00,
 ])
 
+// Minimal MP4: box size + `ftyp` + `isom` major brand, then padding.
+const MP4 = new Uint8Array([
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00,
+  0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x32,
+])
+// WebM / Matroska EBML header.
+const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x00, 0x00, 0x00])
+
 function setup(extra: Record<string, unknown> = {}) {
   const dataDir = makeTempDir()
   defineCms({
@@ -83,10 +97,31 @@ describe('media sniffing', () => {
     expect(sniffImage(new TextEncoder().encode('hello'))).toBeNull()
   })
 
+  it('detects video types from bytes', () => {
+    expect(sniffVideo(MP4)).toEqual({ ext: 'mp4', mime: 'video/mp4' })
+    expect(sniffVideo(WEBM)).toEqual({ ext: 'webm', mime: 'video/webm' })
+    const ogg = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00, 0x02])
+    expect(sniffVideo(ogg)).toEqual({ ext: 'ogv', mime: 'video/ogg' })
+    expect(sniffVideo(PNG)).toBeNull()
+    // AVIF shares the `ftyp` container but is an image, never a video.
+    const avif = new Uint8Array([
+      0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+    ])
+    expect(sniffVideo(avif)).toBeNull()
+  })
+
+  it('sniffMedia prefers images then falls back to video', () => {
+    expect(sniffMedia(PNG)?.mime).toBe('image/png')
+    expect(sniffMedia(MP4)?.mime).toBe('video/mp4')
+    expect(sniffMedia(new TextEncoder().encode('nope'))).toBeNull()
+  })
+
   it('normalizes media ids from URLs', () => {
     expect(mediaIdFromUrl('/api/media/abc-123')).toBe('abc-123')
     expect(mediaIdFromUrl('https://x.test/api/media/abc?w=640')).toBe('abc')
     expect(mediaIdFromUrl('hero-1.jpg')).toBe('hero-1')
+    expect(mediaIdFromUrl('/api/media/clip-9.mp4')).toBe('clip-9')
+    expect(mediaIdFromUrl('/api/media/clip-9.webm')).toBe('clip-9')
     expect(mediaIdFromUrl('../../etc/passwd')).toBeNull()
     expect(snapWidth(500)).toBe(640)
     expect(snapWidth(99999)).toBe(3840)
@@ -152,6 +187,21 @@ describe('media library', () => {
     expect(await deleteMediaItem(item.url)).toBe(true)
     expect(await getMediaItem(item.url)).toBeNull()
     expect(await deleteMediaItem('../../etc/passwd')).toBe(false)
+  })
+
+  it('stores and serves an uploaded video', async () => {
+    setup()
+    const item = await saveMedia(MP4, { filename: 'clip.mp4' })
+    expect(item.ext).toBe('mp4')
+    expect(item.mime).toBe('video/mp4')
+    // videos carry no pixel dimensions
+    expect(item.width).toBeUndefined()
+
+    // no raster transform is attempted for video; the original bytes come back
+    const read = await readMedia(item.url, { width: 640, format: 'webp' })
+    expect(read?.mime).toBe('video/mp4')
+    expect(read?.transformed).toBe(false)
+    expect(Array.from(read!.bytes)).toEqual(Array.from(MP4))
   })
 
   it('enforces upload limits and type policy', async () => {

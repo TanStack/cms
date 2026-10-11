@@ -184,7 +184,7 @@ export const collections = {
     'title',
     [
       { name: 'title', label: 'Title', type: 'text' },
-      { name: 'body', label: 'Content', type: 'markdown' },
+      { name: 'body', label: 'Content', type: 'markdown', media: true },
     ],
     { path: (_doc, id) => `/p/${id}` },
   ),

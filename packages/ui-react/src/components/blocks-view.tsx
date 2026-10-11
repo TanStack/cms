@@ -3,10 +3,9 @@
  * block data — the same `blocks` array the admin edits and the agent writes.
  * Styled from the theme's CSS variables so every app skins it by token swap.
  */
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { blockTypeMap } from '@tanstack/cms-core'
 import { MediaImg } from '../lib/media-img'
+import { Markdown } from '../lib/markdown'
 import type { ComponentType, MouseEvent } from 'react'
 import type { Block, BlockType, Field } from '@tanstack/cms-core'
 
@@ -175,9 +174,9 @@ function RichTextBlock({
       }
       className="prose-cms"
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+      <Markdown>
         {md || (onSelectField ? '*Click to edit Markdown content…*' : '')}
-      </ReactMarkdown>
+      </Markdown>
     </div>
   )
 }
@@ -336,7 +335,7 @@ function CalloutBlock({
         }
         className="prose-cms text-sm"
       >
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{md}</ReactMarkdown>
+        <Markdown>{md}</Markdown>
       </div>
     </aside>
   )
@@ -404,9 +403,9 @@ function ColumnsBlock({
         }
         className="prose-cms rounded-lg border border-[var(--cms-border)] p-5"
       >
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+        <Markdown>
           {left || (onSelectField ? '*Click to edit left column…*' : '')}
-        </ReactMarkdown>
+        </Markdown>
       </div>
       <div
         onClick={
@@ -419,9 +418,9 @@ function ColumnsBlock({
         }
         className="prose-cms rounded-lg border border-[var(--cms-border)] p-5"
       >
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+        <Markdown>
           {right || (onSelectField ? '*Click to edit right column…*' : '')}
-        </ReactMarkdown>
+        </Markdown>
       </div>
     </div>
   )
@@ -540,9 +539,7 @@ function GenericBlockView({
           if (!md && !onSelectField) return null
           return (
             <div key={field.name} onClick={handleClick} className="prose-cms">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {md || `*Click to edit ${field.label}…*`}
-              </ReactMarkdown>
+              <Markdown>{md || `*Click to edit ${field.label}…*`}</Markdown>
             </div>
           )
         }

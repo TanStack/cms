@@ -5,8 +5,6 @@
  * (each with a conventional fallback, see `getBodyField` etc.).
  */
 import { useEffect, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { Link, useRouter } from '@tanstack/react-router'
 import {
   adminPath,
@@ -24,6 +22,7 @@ import {
   saveDoc,
 } from '@tanstack/cms-api/start'
 import { MediaImg } from '../../lib/media-img'
+import { Markdown } from '../../lib/markdown'
 import { useCan, useCmsAuth } from '../../lib/auth'
 import { MarkdownEditor } from '../markdown-editor'
 import type { Collection, Doc } from '@tanstack/cms-core'
@@ -410,9 +409,7 @@ export function InteractivePostContent({
             >
               {str(activeDoc[summary]) ? (
                 <div className="prose-cms text-lg text-[var(--cms-muted)]">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {str(activeDoc[summary])}
-                  </ReactMarkdown>
+                  <Markdown>{str(activeDoc[summary])}</Markdown>
                 </div>
               ) : (
                 <p className="text-lg italic opacity-50 text-[var(--cms-muted)]">
@@ -459,10 +456,10 @@ export function InteractivePostContent({
               editor={markdownEditor(body, 14)}
             >
               <div className="prose-cms">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <Markdown>
                   {str(activeDoc[body]) ||
                     '*Click to write the body in Markdown…*'}
-                </ReactMarkdown>
+                </Markdown>
               </div>
             </EditablePostFieldWrapper>
           </div>

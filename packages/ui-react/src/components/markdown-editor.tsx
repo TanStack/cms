@@ -11,11 +11,11 @@
  * - Built-in AI assistant to rewrite, expand, or format the markdown in place
  */
 import { useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { editFieldWithAi } from '@tanstack/cms-api/start'
 import { useCmsAuth } from '../lib/auth'
 import { adminT } from '../lib/i18n'
+import { Markdown } from '../lib/markdown'
+import { MediaInsert } from './editor/media-insert'
 
 export type MarkdownEditorMode = 'write' | 'split' | 'preview'
 
@@ -36,6 +36,8 @@ export interface MarkdownEditorProps {
   autoFocus?: boolean
   /** Initially open the AI bar inside the markdown editor */
   initialShowAi?: boolean
+  /** Show the "Insert media" control for embedding uploaded images and videos. */
+  media?: boolean
 }
 
 const AI_QUICK_PROMPTS = [
@@ -61,12 +63,14 @@ export function MarkdownEditor({
   changed = false,
   autoFocus = false,
   initialShowAi = false,
+  media = false,
 }: MarkdownEditorProps) {
   const { ai } = useCmsAuth()
   const hasTextAi = Boolean(ai?.text)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [mode, setMode] = useState<MarkdownEditorMode>(defaultMode)
   const [showAi, setShowAi] = useState(initialShowAi)
+  const [showMedia, setShowMedia] = useState(false)
   const [aiInstruction, setAiInstruction] = useState('')
   const [aiProposed, setAiProposed] = useState<string | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
@@ -385,8 +389,24 @@ export function MarkdownEditor({
           </ToolbarBtn>
         </div>
 
-        {/* Right side: AI Toggle + Write / Split / Preview Switcher */}
+        {/* Right side: Media + AI Toggle + Write / Split / Preview Switcher */}
         <div className="flex items-center gap-2">
+          {media && (
+            <button
+              type="button"
+              onClick={() => setShowMedia((v) => !v)}
+              title={adminT('markdown.insertMedia')}
+              aria-pressed={showMedia}
+              className={`flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                showMedia
+                  ? 'bg-neutral-900 text-white'
+                  : 'bg-neutral-100 text-neutral-700 ring-1 ring-neutral-200 hover:bg-neutral-200'
+              }`}
+            >
+              <span aria-hidden>🖼</span>
+              <span>{adminT('markdown.media')}</span>
+            </button>
+          )}
           {hasTextAi && (
             <button
               type="button"
@@ -420,6 +440,18 @@ export function MarkdownEditor({
           </div>
         </div>
       </div>
+
+      {/* Inline media picker inside the Markdown Editor */}
+      {media && showMedia && (
+        <MediaInsert
+          onClose={() => setShowMedia(false)}
+          onInsert={(markdown) => {
+            if (mode === 'preview') setMode('split')
+            insertBlock(markdown)
+            setShowMedia(false)
+          }}
+        />
+      )}
 
       {/* Inline AI Assistant Panel inside the Markdown Editor */}
       {hasTextAi && (showAi || aiProposed != null) && (
@@ -549,9 +581,7 @@ export function MarkdownEditor({
             )}
             {displayValue.trim() ? (
               <div className="prose-cms max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {displayValue}
-                </ReactMarkdown>
+                <Markdown>{displayValue}</Markdown>
               </div>
             ) : (
               <p className="italic text-sm text-neutral-400">

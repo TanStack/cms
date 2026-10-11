@@ -236,6 +236,12 @@ export const defaultAdminMessages = {
   'markdown.gfmHint': 'Markdown & GFM tables supported',
   'markdown.save': 'Save Markdown',
   'markdown.saving': 'Saving…',
+  'markdown.media': 'Media',
+  'markdown.insertMedia': 'Insert image or video',
+  'markdown.mediaPanelTitle': 'Insert media',
+  'markdown.mediaUpload': 'Upload image or video',
+  'markdown.mediaVideoLabel': 'Video',
+  'markdown.mediaClose': 'Close',
 
   'review.intro':
     'Every change proposed by an agent — in-app, MCP, or WebMCP — waits here for human approval. Nothing is published until you approve it.',

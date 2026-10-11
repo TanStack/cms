@@ -231,6 +231,13 @@ export interface Field {
   validate?: FieldValidator
   /** Admin editor input for this one field, overriding its type's input. */
   input?: (props: FieldInputProps) => unknown
+  /**
+   * `markdown` / `textarea` / `richtext` fields: show an "Insert media" control
+   * in the editor to upload or pick images and videos and embed them in the
+   * body. Images embed as `![alt](url)`; videos as `![alt](url.mp4)`, which the
+   * renderer turns into a `<video controls>` element.
+   */
+  media?: boolean
 }
 
 type MaybePromise<T> = T | Promise<T>
