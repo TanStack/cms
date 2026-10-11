@@ -7,6 +7,15 @@ import { index, route } from '@tanstack/virtual-file-routes'
 import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 
+const quickjsPackages = [
+  'quickjs-emscripten',
+  'quickjs-emscripten-core',
+  '@jitl/quickjs-wasmfile-release-sync',
+  '@jitl/quickjs-wasmfile-release-asyncify',
+  '@jitl/quickjs-wasmfile-debug-sync',
+  '@jitl/quickjs-wasmfile-debug-asyncify',
+]
+
 export default defineConfig({
   plugins: [
     tanstackCms(),
@@ -21,6 +30,7 @@ export default defineConfig({
             index('./home.tsx'),
             route('/setup', './setup.tsx'),
             route('/collections', './collections.tsx'),
+            route('/interfaces', './interfaces.tsx'),
             route('/login', './login.tsx'),
             route('/accept-invite', './accept-invite.tsx'),
             route('/c/$collection', './c.$collection.tsx'),
@@ -31,9 +41,14 @@ export default defineConfig({
         }),
       },
     }),
-    nitro(),
+    nitro({
+      plugins: ['./src/boot.server.ts'],
+      traceDeps: quickjsPackages.map((name) => `${name}*`),
+    }),
     viteReact(),
   ],
+  // Keep QuickJS packages intact so Nitro traces their adjacent WASM assets.
+  ssr: { external: quickjsPackages },
   // Prebundle the complete browser dependency set once so linked workspace
   // routes do not trigger a second React optimizer generation mid-hydration.
   optimizeDeps: {

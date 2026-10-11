@@ -21,6 +21,7 @@ import {
   protectWrite,
   stageWrite,
   recordAdminAudit,
+  listInterfaces,
 } from '@tanstack/cms-core/server'
 import type { z as Zod } from 'zod'
 import type { onboardingInput, preferencesInput } from './operations'
@@ -48,10 +49,11 @@ export async function dashboard(ctx: CmsOpContext) {
   })
   return {
     shop,
+    interfaces: await listInterfaces(ctx),
     collections: Object.values(getCmsConfig().collections)
       .filter(
         (c) =>
-          !['shop', 'reports', 'page'].includes(c.name) &&
+          !['shop', 'reports', 'page', 'interfaces'].includes(c.name) &&
           canAccessCollection(ctx.session, c, 'read'),
       )
       .map((c) => ({ label: c.label, href: `/c/${c.name}` })),

@@ -161,3 +161,97 @@ dialog::backdrop {
   background-color: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(2px);
 }
+
+.cms-interface-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.cms-interface-grid {
+  display: grid;
+  gap: 1rem;
+}
+.cms-interface-card {
+  border: 1px solid var(--cms-border, #ddd);
+  border-radius: 0.6rem;
+  padding: 1rem;
+}
+.cms-interface-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin: 0.7rem 0;
+}
+.cms-interface-control input,
+.cms-interface-control select,
+.cms-interface-control textarea {
+  border: 1px solid var(--cms-border, #ccc);
+  border-radius: 0.3rem;
+  padding: 0.5rem;
+  width: 100%;
+}
+.cms-interface-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.cms-interface-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem;
+  margin-top: 1rem;
+}
+.cms-interface-editor fieldset {
+  min-width: 0;
+}
+.cms-interface-code {
+  font-family: monospace;
+  font-size: 0.8rem;
+}
+.cms-interface-table {
+  overflow-x: auto;
+}
+.cms-interface-table table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.cms-interface-table th,
+.cms-interface-table td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--cms-border, #ddd);
+}
+.cms-interface-metric {
+  font-size: 2rem;
+}
+.cms-interface-table th button {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  font-weight: 600;
+}
+.cms-interface-table th button:hover {
+  text-decoration: underline;
+}
+.cms-interface-bar-row {
+  display: grid;
+  grid-template-columns: 8rem 1fr 4rem;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+.cms-interface-bar {
+  height: 1.2rem;
+  background: var(--cms-accent, #398276);
+  border-radius: 0.2rem;
+}
+@media (max-width: 800px) {
+  .cms-interface-editor {
+    grid-template-columns: 1fr;
+  }
+  .cms-interface-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

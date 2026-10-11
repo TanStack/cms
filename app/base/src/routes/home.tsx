@@ -8,11 +8,22 @@ export const Route = createFileRoute('/')({
       shop: Record<string, unknown>
       collections: Array<{ label: string; href: string }>
       reports: Array<{ id: string; title: string }>
+      interfaces: Array<{
+        id: string
+        title: string
+        kind: string
+        published: boolean
+      }>
     },
   component: Home,
 })
 function Home() {
-  const { shop, reports, collections: navigation } = Route.useLoaderData()
+  const {
+    shop,
+    reports,
+    interfaces,
+    collections: navigation,
+  } = Route.useLoaderData()
   return (
     <BaseLayout>
       <p className="muted">YOUR SHOP · YOUR DATA</p>
@@ -38,6 +49,19 @@ function Home() {
             <p>View and manage records →</p>
           </a>
         ))}
+      </div>
+      <div className="card">
+        <h2>Pages and dashboards</h2>
+        <a href="/interfaces">Create or manage pages and reports →</a>
+        {interfaces
+          .filter((item) => item.published)
+          .map((item) => (
+            <p key={item.id}>
+              <a href={`/${item.kind === 'report' ? 'r' : 'p'}/${item.id}`}>
+                {item.title}
+              </a>
+            </p>
+          ))}
       </div>
       <div className="card">
         <h2>Reports</h2>

@@ -1,6 +1,19 @@
-// Exercises the actual production image using disposable volumes and accounts.
+// Exercises the production runtime using disposable data and accounts.
+// BASE_SMOKE_NODE=1 runs the built Node server when Docker is unavailable.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import {
+  mkdtempSync,
+  mkdirSync,
+  cpSync,
+  rmSync,
+  openSync,
+  closeSync,
+  readFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +24,14 @@ const container = `base-smoke-${suffix}`
 const volumes = [`base-smoke-data-${suffix}`, `base-smoke-restored-${suffix}`]
 const image = process.env.BASE_DOCKER_IMAGE || `tanstack-base-smoke:${suffix}`
 const docker = (...args) =>
-  execFileSync('docker', args, { maxBuffer: 64 * 1024 * 1024 })
+  execFileSync('docker', args, { maxBuffer: 64 * 1024 * 1024, timeout: 60000 })
+const local = process.env.BASE_SMOKE_NODE === '1'
+const sandbox = local
+  ? mkdtempSync(join(tmpdir(), 'base-production-smoke-'))
+  : null
+let server
+let activeVolume
+const serverLog = sandbox ? join(sandbox, 'server.log') : null
 const listener = createServer()
 await new Promise((resolve, reject) => {
   listener.once('error', reject)
@@ -56,9 +76,32 @@ async function healthy() {
     }
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
-  throw new Error('The production container did not become healthy.')
+  throw new Error('The production runtime did not become healthy.')
 }
-function start(volume) {
+async function start(volume) {
+  activeVolume = volume
+  if (local) {
+    const data = join(sandbox, volume)
+    mkdirSync(data, { recursive: true })
+    const log = openSync(serverLog, 'a')
+    server = spawn(process.execPath, ['.output/server/index.mjs'], {
+      cwd: join(root, 'app/base'),
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        CMS_DATA_DIR: data,
+        BASE_ORIGIN: origin,
+        CMS_AUTH_SECRET: '',
+        ANTHROPIC_API_KEY: '',
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        NITRO_HOST: '127.0.0.1',
+      },
+      stdio: ['ignore', log, log],
+    })
+    closeSync(log)
+    return
+  }
   docker(
     'run',
     '-d',
@@ -73,15 +116,40 @@ function start(volume) {
     image,
   )
 }
+async function stop() {
+  if (!local) {
+    docker('stop', container)
+    return
+  }
+  if (!server || server.exitCode !== null) return
+  const exited = new Promise((resolve) => server.once('exit', resolve))
+  server.kill('SIGTERM')
+  const force = setTimeout(() => server.kill('SIGKILL'), 5000)
+  await exited
+  clearTimeout(force)
+}
+async function restart() {
+  if (!local) {
+    docker('restart', container)
+    return
+  }
+  await stop()
+  await start(activeVolume)
+}
 try {
-  if (!process.env.BASE_DOCKER_IMAGE) {
+  if (local) {
+    execFileSync('pnpm', ['--filter', 'base', 'build'], {
+      cwd: root,
+      stdio: 'inherit',
+    })
+  } else if (!process.env.BASE_DOCKER_IMAGE) {
     execFileSync(
       'docker',
       ['build', '-t', image, '-f', 'app/base/Dockerfile', '.'],
       { cwd: root, stdio: 'inherit' },
     )
   }
-  start(volumes[0])
+  await start(volumes[0])
   await healthy()
   assert.equal(
     (
@@ -283,7 +351,7 @@ try {
   assert(!mcpText.includes('products'))
 
   console.log(
-    'Dynamic collections and additive migrations work in the unchanged production container: passed',
+    'Dynamic collections and additive migrations work in the production runtime: passed',
   )
   const viewer = await op('createDbUser', {
     email: 'viewer@smoke.example',
@@ -320,8 +388,185 @@ try {
     'Production health, owner setup, anomaly, review, SSR, and scoped reads: passed',
   )
 
-  docker('restart', container)
+  const interfaceDefinition = {
+    version: 1,
+    rootIds: ['count'],
+    nodes: [
+      {
+        id: 'count',
+        type: 'metric',
+        props: { label: 'Recipe total' },
+        dataSource:
+          'const data = await cms_query({collection:"recipes",limit:1}); return {value:data.total};',
+      },
+    ],
+  }
+  for (const [id, kind, mode] of [
+    ['recipe-book', 'page', 'live'],
+    ['recipe-count', 'report', 'snapshot'],
+  ]) {
+    const proposal = await op('submitInterface', {
+      id,
+      title: id,
+      kind,
+      mode,
+      definition: interfaceDefinition,
+      expectedRevision: 0,
+      expectedPendingVersion: 0,
+    })
+    await op('approveChange', {
+      id: proposal.pendingId,
+      expectedVersion: proposal.pendingVersion,
+    })
+  }
+  const scheduled = await op('submitInterface', {
+    id: 'scheduled-recipe-count',
+    title: 'Scheduled recipe count',
+    kind: 'report',
+    mode: 'snapshot',
+    schedule: { cron: '* * * * *' },
+    definition: interfaceDefinition,
+    expectedRevision: 0,
+    expectedPendingVersion: 0,
+  })
+  await op('approveChange', {
+    id: scheduled.pendingId,
+    expectedVersion: scheduled.pendingVersion,
+  })
+  const initialSchedule = (
+    await op('getInterfaceScheduleStatus', { id: 'scheduled-recipe-count' })
+  ).status
+  if (local) {
+    await restart()
+    const wait = Math.max(
+      1000,
+      Date.parse(initialSchedule.nextRunAt) - Date.now() + 2500,
+    )
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    const db = new DatabaseSync(join(sandbox, volumes[0], 'cms.db'), {
+      readOnly: true,
+    })
+    try {
+      const row = db
+        .prepare('SELECT doc FROM documents WHERE collection = ? AND id = ?')
+        .get('interfaces', 'scheduled-recipe-count')
+      assert.ok(
+        JSON.parse(row.doc)._revision >= 2,
+        'Worker starts after restart without an external request',
+      )
+    } finally {
+      db.close()
+    }
+  }
+  const deadline = Date.now() + 75000
+  let scheduleStatus
+  do {
+    scheduleStatus = (
+      await op('getInterfaceScheduleStatus', { id: 'scheduled-recipe-count' })
+    ).status
+    if (scheduleStatus?.lastRevision >= 2) break
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  } while (Date.now() < deadline)
+  assert.ok(
+    scheduleStatus?.lastRevision >= 2,
+    'Idle production worker refreshes a due snapshot',
+  )
+  const scheduledRevision = scheduleStatus.lastRevision
+  await op('setInterfaceSchedulePaused', {
+    id: 'scheduled-recipe-count',
+    paused: true,
+    expectedRevision: scheduledRevision,
+  })
+
+  // Verify the production SSE transport shares events across HTTP requests.
+  const abort = new AbortController()
+  const events = await fetch(`${origin}/api/cms/v1/events`, {
+    headers: { Cookie: cookie },
+    signal: abort.signal,
+  })
+  assert.equal(events.status, 200)
+  const reader = events.body.getReader()
+  const decoder = new TextDecoder()
+  let frames = ''
+  const readUntil = async (predicate) => {
+    const timedAbort = setTimeout(() => abort.abort(), 10000)
+    try {
+      while (!predicate(frames)) {
+        const frame = await reader.read()
+        assert.equal(frame.done, false)
+        frames += decoder.decode(frame.value, { stream: true })
+      }
+    } finally {
+      clearTimeout(timedAbort)
+    }
+  }
+  await readUntil((text) => text.includes('event: connected'))
+  await op('createDoc', {
+    collection: 'recipes',
+    id: 'temporary-live-recipe',
+    doc: { title: 'Temporary live recipe' },
+  })
+  await readUntil((text) => text.includes('"id":"temporary-live-recipe"'))
+  await op('deleteDoc', { collection: 'recipes', id: 'temporary-live-recipe' })
+  await readUntil((text) => text.includes('"event":"delete"'))
+  abort.abort()
+  await reader.cancel().catch(() => {})
+  console.log(
+    'Production schedules, automatic snapshot revisions, pause, and cross-request SSE: passed',
+  )
+
+  async function interfacesSurvive() {
+    for (const [id, kind] of [
+      ['recipe-book', 'page'],
+      ['recipe-count', 'report'],
+    ]) {
+      const saved = await op('readInterface', { id, kind })
+      assert.equal(saved.result.nodes[0].props.value, 1)
+      assert.equal(saved.mode, kind === 'page' ? 'live' : 'snapshot')
+    }
+    const restoredSchedule = (
+      await op('getInterfaceScheduleStatus', { id: 'scheduled-recipe-count' })
+    ).status
+    assert.equal(restoredSchedule.paused, true)
+    assert.equal(restoredSchedule.lastRevision, scheduledRevision)
+    const scheduledSnapshot = await op('readInterface', {
+      id: 'scheduled-recipe-count',
+      kind: 'report',
+    })
+    assert.equal(scheduledSnapshot.revision, scheduledRevision)
+    assert.equal(scheduledSnapshot.result.nodes[0].props.value, 1)
+    assert.equal(
+      (await op('getInterfaceEditor', { id: 'recipe-book' })).definition
+        .nodes[0].dataSource,
+      interfaceDefinition.nodes[0].dataSource,
+    )
+  }
+  await interfacesSurvive()
+  assert.equal(
+    (
+      await request(
+        '/api/cms/v1/ops/submitInterface',
+        {
+          id: 'denied-page',
+          title: 'Denied',
+          kind: 'page',
+          mode: 'live',
+          definition: interfaceDefinition,
+          expectedRevision: 0,
+          expectedPendingVersion: 0,
+        },
+        viewerCookie,
+      )
+    ).status,
+    403,
+  )
+  console.log(
+    'Production code-mode execution, reviewed interfaces, and private snapshots: passed',
+  )
+
+  await restart()
   await healthy()
+  await interfacesSurvive()
   assert.equal((await op('baseDashboard')).shop.name, 'Persistent Smoke Shop')
   assert.equal(
     (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
@@ -341,40 +586,49 @@ try {
     'Restart preserves schemas, data, users, reports, and signed sessions: passed',
   )
 
-  docker('stop', container)
-  const archive = docker(
-    'run',
-    '--rm',
-    '-v',
-    `${volumes[0]}:/data`,
-    image,
-    'tar',
-    '-C',
-    '/data',
-    '-czf',
-    '-',
-    '.',
-  )
-  execFileSync(
-    'docker',
-    [
+  if (local) {
+    await stop()
+    cpSync(join(sandbox, volumes[0]), join(sandbox, volumes[1]), {
+      recursive: true,
+    })
+    await start(volumes[1])
+  } else {
+    await stop()
+    const archive = docker(
       'run',
       '--rm',
-      '-i',
       '-v',
-      `${volumes[1]}:/data`,
+      `${volumes[0]}:/data`,
       image,
       'tar',
       '-C',
       '/data',
-      '-xzf',
+      '-czf',
       '-',
-    ],
-    { input: archive },
-  )
-  docker('rm', container)
-  start(volumes[1])
+      '.',
+    )
+    execFileSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '-i',
+        '-v',
+        `${volumes[1]}:/data`,
+        image,
+        'tar',
+        '-C',
+        '/data',
+        '-xzf',
+        '-',
+      ],
+      { input: archive },
+    )
+    docker('rm', container)
+    await start(volumes[1])
+  }
   await healthy()
+  await interfacesSurvive()
   assert.equal((await op('baseDashboard')).shop.name, 'Persistent Smoke Shop')
   assert.equal(
     (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
@@ -399,29 +653,36 @@ try {
   )
 } catch (error) {
   try {
-    process.stderr.write(docker('logs', container))
+    process.stderr.write(
+      local ? readFileSync(serverLog) : docker('logs', container),
+    )
   } catch {
-    /* Container may not have started. */
+    /* Runtime may not have started. */
   }
   throw error
 } finally {
-  try {
-    docker('rm', '-f', container)
-  } catch {
-    /* Already removed. */
-  }
-  for (const volume of volumes) {
+  if (local) {
+    await stop()
+    rmSync(sandbox, { recursive: true, force: true })
+  } else {
     try {
-      docker('volume', 'rm', volume)
+      docker('rm', '-f', container)
     } catch {
-      /* Not created. */
+      /* Already removed. */
     }
-  }
-  if (!process.env.BASE_DOCKER_IMAGE) {
-    try {
-      docker('image', 'rm', image)
-    } catch {
-      /* Build may have failed. */
+    for (const volume of volumes) {
+      try {
+        docker('volume', 'rm', volume)
+      } catch {
+        /* Not created. */
+      }
+    }
+    if (!process.env.BASE_DOCKER_IMAGE) {
+      try {
+        docker('image', 'rm', image)
+      } catch {
+        /* Build may have failed. */
+      }
     }
   }
 }

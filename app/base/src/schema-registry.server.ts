@@ -15,6 +15,7 @@ import {
   CmsError,
   getStorage,
   resolveStorageAdapter,
+  shareCmsEventScope,
 } from '@tanstack/cms-core/server'
 import type { CmsOpContext, Field } from '@tanstack/cms-core'
 import type { StorageOps, StorageAdapter } from '@tanstack/cms-core/storage'
@@ -45,7 +46,7 @@ function initialRegistry(): SchemaRegistry {
       const definition = cloneDefinition(c)
       return {
         name: c.name,
-        protected: ['shop', 'reports'].includes(c.name),
+        protected: ['shop', 'reports', 'interfaces'].includes(c.name),
         version: 1,
         draftVersion: 0,
         definition,
@@ -78,10 +79,19 @@ export async function readRegistry(): Promise<SchemaRegistry> {
   // scheduled documents use the persisted schema even on a cold process.
   const adapter = resolveStorageAdapter()
   await adapter.init()
-  if (await adapter.getMeta(SCHEMA_META_KEY)) return registryFrom(adapter)
+  if (await adapter.getMeta(SCHEMA_META_KEY)) {
+    const registry = await registryFrom(adapter)
+    if (registry.entries.some((e) => e.name === 'interfaces')) return registry
+  }
   const storage = await getStorage()
   return storage.transaction(async (tx) => {
     const registry = await registryFrom(tx)
+    if (!registry.entries.some((e) => e.name === 'interfaces')) {
+      registry.entries.push(
+        initialRegistry().entries.find((e) => e.name === 'interfaces')!,
+      )
+      registry.revision++
+    }
     await tx.setMeta(SCHEMA_META_KEY, JSON.stringify(registry))
     return registry
   })
@@ -538,7 +548,10 @@ export async function withSchemaRegistry<T>(
         .map((e) => [e.name, runtimeCollection(e)]),
     )
     return registryContext.run(registry, () =>
-      runWithCmsConfig({ ...config, collections, storage }, fn),
+      runWithCmsConfig(
+        shareCmsEventScope({ ...config, collections, storage }, config),
+        fn,
+      ),
     )
   }
   if (!mutating) return run()

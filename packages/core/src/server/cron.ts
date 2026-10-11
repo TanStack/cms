@@ -7,7 +7,7 @@
  * When both day-of-month and day-of-week are restricted, a time matches if
  * *either* field matches (the traditional Vixie-cron rule).
  *
- * Server-only (used by the event dispatcher's cron tick).
+ * Client-safe; shared by schedule validation and the server dispatcher.
  */
 
 const MONTHS: Record<string, number> = {
@@ -58,8 +58,11 @@ function parseField(
   if (raw === '*') return { values: null }
   const values = new Set<number>()
   for (const part of raw.split(',')) {
-    const [rangePart, stepPart] = part.split('/')
-    const step = stepPart ? Number(stepPart) : 1
+    const segments = part.split('/')
+    if (!part || segments.length > 2 || segments[1] === '')
+      throw new Error(`Invalid cron segment: "${part}"`)
+    const [rangePart, stepPart] = segments
+    const step = stepPart !== undefined ? Number(stepPart) : 1
     if (!Number.isInteger(step) || step < 1) {
       throw new Error(`Invalid cron step in "${part}"`)
     }
@@ -70,8 +73,12 @@ function parseField(
       hi = max
     } else {
       const bounds = rangePart.split('-')
+      if (bounds.length > 2 || bounds.some((b) => !b))
+        throw new Error(`Invalid cron range: "${part}"`)
       const resolve = (token: string): number => {
         const named = names?.[token.toUpperCase()]
+        if (named === undefined && !/^\d+$/.test(token))
+          throw new Error(`Invalid cron value "${token}"`)
         const n = named ?? Number(token)
         if (!Number.isInteger(n))
           throw new Error(`Invalid cron value "${token}"`)
@@ -80,6 +87,8 @@ function parseField(
       lo = resolve(bounds[0] as string)
       hi = bounds[1] !== undefined ? resolve(bounds[1]) : lo
     }
+    if (lo < min || hi > max || lo > hi)
+      throw new Error(`Cron range must be between ${min} and ${max}: "${part}"`)
     for (let v = lo; v <= hi; v += step) {
       // Normalize Sunday-as-7 to 0 for day-of-week.
       values.add(max === 7 && v === 7 ? 0 : v)

@@ -47,6 +47,7 @@ test('first-run owner setup, sign-out, and API protection', async ({
   )
   expect(denied.status()).toBe(401)
 })
+
 test('key-free onboarding exposes definitions and saves preferences', async ({
   page,
 }) => {
@@ -114,6 +115,7 @@ test('report anomaly, rejection, approval, and revisions', async ({ page }) => {
   await page.getByRole('button', { name: 'Submit for review' }).click()
   await expect(page.getByText('Report submitted.')).toBeVisible()
   await page.goto('/review')
+  await page.waitForLoadState('networkidle')
   await page
     .getByRole('button', { name: 'Reject', exact: true })
     .first()
@@ -126,6 +128,7 @@ test('report anomaly, rejection, approval, and revisions', async ({ page }) => {
   await page.getByRole('button', { name: 'Submit for review' }).click()
   await expect(page.getByText('Report submitted.')).toBeVisible()
   await page.goto('/review')
+  await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'Approve & publish' }).first().click()
   await expect(
     page.getByRole('button', { name: 'Approve & publish' }),
@@ -475,4 +478,358 @@ test('CMS recipe arrays and objects can be defined, edited, reordered and evolve
     caret: 'initial',
     fullPage: true,
   })
+})
+
+test('persistent recipe page: preview, review, filtering, details, and saved code', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/interfaces')
+  await page.getByRole('button', { name: 'New page', exact: true }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Recipe book')
+  await page.getByLabel('URL name', { exact: true }).fill('recipe-book')
+  await page.getByLabel('Start from collection').selectOption('recipes')
+  await page.getByRole('button', { name: 'Use collection template' }).click()
+  await page.getByRole('button', { name: 'Preview interface' }).click()
+  const preview = page.getByRole('region', { name: 'Interface preview' })
+  await expect(
+    preview.getByRole('cell', { name: 'Cake', exact: true }),
+  ).toBeVisible()
+  await preview.getByRole('button', { name: 'View Cake', exact: true }).click()
+  await expect(
+    preview.getByRole('heading', { name: 'Bake', exact: true }),
+  ).toBeVisible()
+  await expect(
+    preview.getByRole('cell', { name: 'Flour', exact: true }),
+  ).toBeVisible()
+  await expect(
+    preview.getByRole('cell', { name: '250', exact: true }),
+  ).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Submit for review', exact: true })
+    .click()
+  await expect(
+    page.getByText('Submitted for review. Approve in Review to publish.'),
+  ).toBeVisible()
+  const pending = await op(page, 'getInterfaceEditor', { id: 'recipe-book' })
+  expect(pending.revision).toBe(0)
+  expect(pending.pendingVersion).toBe(1)
+  const before = await page.request.post('/api/cms/v1/ops/readInterface', {
+    headers: { origin: 'http://127.0.0.1:3035' },
+    data: { id: 'recipe-book', kind: 'page' },
+  })
+  expect(before.ok()).toBe(false)
+  await page.goto('/review')
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByRole('button', { name: 'Approve & publish', exact: true })
+    .first()
+    .click()
+  await page.goto('/p/recipe-book')
+  await expect(
+    page.getByRole('heading', { name: 'Recipe book', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'View Cake', exact: true }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Bake', exact: true }),
+  ).toBeVisible()
+  await page
+    .getByLabel('Search records', { exact: true })
+    .fill('nothing-matches')
+  await expect(page.getByText('No matching records.')).toBeVisible()
+  await page.getByLabel('Search records', { exact: true }).fill('Cake')
+  await expect(
+    page.getByRole('cell', { name: 'Cake', exact: true }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('cell', { name: 'Cake', exact: true }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'View Cake', exact: true }).click()
+  await expect(
+    page.getByRole('cell', { name: 'Flour', exact: true }),
+  ).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/recipe-interface.png',
+    caret: 'initial',
+    fullPage: true,
+  })
+})
+
+test('saved report snapshots stay fixed while live pages refresh; revisions require approval', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/interfaces')
+  await page.getByRole('button', { name: 'New report', exact: true }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Recipe count')
+  await page.getByLabel('URL name', { exact: true }).fill('recipe-count')
+  await page.getByLabel('Report data').selectOption('snapshot')
+  await page
+    .getByText('Interface definition and saved code', { exact: true })
+    .click()
+  const definition = {
+    version: 1,
+    nodes: [
+      {
+        id: 'count',
+        type: 'metric',
+        props: { label: 'Saved recipe total' },
+        dataSource:
+          'const data = await cms_query({collection:"recipes",limit:1}); return {value:data.total};',
+      },
+    ],
+    rootIds: ['count'],
+  }
+  await page.getByLabel('Definition JSON').fill(JSON.stringify(definition))
+  await page
+    .getByRole('button', { name: 'Submit for review', exact: true })
+    .click()
+  await expect(
+    page.getByText('Submitted for review. Approve in Review to publish.'),
+  ).toBeVisible()
+  await page.goto('/review')
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByRole('button', { name: 'Approve & publish', exact: true })
+    .first()
+    .click()
+  const initial = await op(page, 'readInterface', {
+    id: 'recipe-count',
+    kind: 'report',
+  })
+  expect(initial.result.nodes[0].props.value).toBe(1)
+  await op(page, 'createDoc', {
+    collection: 'recipes',
+    id: 'soup',
+    doc: { title: 'Soup', instructions: '## Simmer\nCook slowly.' },
+  })
+  const after = await op(page, 'readInterface', {
+    id: 'recipe-count',
+    kind: 'report',
+  })
+  expect(after.result.nodes[0].props.value).toBe(1)
+  await page.goto('/p/recipe-book')
+  await expect(
+    page.getByRole('cell', { name: 'Soup', exact: true }),
+  ).toBeVisible()
+  await page.goto('/r/recipe-count')
+  await expect(page.getByText(/Saved snapshot/)).toBeVisible()
+  await expect(
+    page.getByText('Saved recipe total', { exact: true }),
+  ).toBeVisible()
+  await page.goto('/interfaces')
+  await page
+    .getByRole('button', { name: 'Edit Recipe count', exact: true })
+    .click()
+  await page.getByLabel('Title', { exact: true }).fill('Updated recipe count')
+  await page
+    .getByRole('button', { name: 'Submit for review', exact: true })
+    .click()
+  await expect(
+    page.getByText('Submitted for review. Approve in Review to publish.'),
+  ).toBeVisible()
+  expect(
+    (await op(page, 'readInterface', { id: 'recipe-count', kind: 'report' }))
+      .title,
+  ).toBe('Recipe count')
+  await page.goto('/review')
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByRole('button', { name: 'Approve & publish', exact: true })
+    .first()
+    .click()
+  const updated = await op(page, 'readInterface', {
+    id: 'recipe-count',
+    kind: 'report',
+  })
+  expect(updated.title).toBe('Updated recipe count')
+  expect(updated.revision).toBe(2)
+  expect(updated.result.nodes[0].props.value).toBe(2)
+})
+
+test('interface viewers can use authorized pages but cannot design or bypass source scopes', async ({
+  page,
+}) => {
+  await login(page)
+  const viewer = await op(page, 'createDbUser', {
+    email: 'interface-viewer@shop.example',
+    role: 'viewer',
+    password: 'interface-viewer-password',
+  })
+  await op(page, 'setUserRole', {
+    userId: viewer.user.id,
+    role: 'viewer',
+    collections: ['interfaces', 'recipes'],
+  })
+  await page.request.post('/api/base-auth/login', {
+    headers: { origin: 'http://127.0.0.1:3035' },
+    data: {
+      email: 'interface-viewer@shop.example',
+      password: 'interface-viewer-password',
+    },
+  })
+  await page.goto('/interfaces')
+  await expect(
+    page.getByRole('link', { name: 'Open Recipe book', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'New page', exact: true }),
+  ).toHaveCount(0)
+  await page.goto('/p/recipe-book')
+  await expect(
+    page.getByRole('cell', { name: 'Cake', exact: true }),
+  ).toBeVisible()
+  await page.request.post('/api/base-auth/login', {
+    headers: { origin: 'http://127.0.0.1:3035' },
+    data: credentials,
+  })
+  await op(page, 'setUserRole', {
+    userId: viewer.user.id,
+    role: 'viewer',
+    collections: ['interfaces'],
+  })
+  await page.request.post('/api/base-auth/login', {
+    headers: { origin: 'http://127.0.0.1:3035' },
+    data: {
+      email: 'interface-viewer@shop.example',
+      password: 'interface-viewer-password',
+    },
+  })
+  await page.goto('/p/recipe-book')
+  await expect(page.getByRole('alert')).toContainText(/cannot read recipes/i)
+  await expect(
+    page.getByRole('cell', { name: 'Cake', exact: true }),
+  ).toHaveCount(0)
+  await page.goto('/r/recipe-count')
+  await expect(page.getByRole('alert')).toContainText(/cannot read recipes/i)
+})
+
+test('collection events refresh affected interface components without waiting for fallback polling', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/p/recipe-book')
+  await expect(
+    page.getByText('Live data · connected to updates', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Refresh data', exact: true }),
+  ).toBeEnabled()
+  const refreshes: string[] = []
+  page.on('request', (request) => {
+    const body = request.postData()
+    if (body?.includes('"componentIds"')) refreshes.push(body)
+  })
+  await op(page, 'createDoc', {
+    collection: 'recipes',
+    id: 'pasta',
+    doc: { title: 'Pasta', instructions: '## Boil\nCook pasta.' },
+  })
+  await expect(
+    page.getByRole('cell', { name: 'Pasta', exact: true }),
+  ).toBeVisible({ timeout: 5000 })
+  await op(page, 'deleteDoc', { collection: 'recipes', id: 'pasta' })
+  await expect(
+    page.getByRole('cell', { name: 'Pasta', exact: true }),
+  ).toHaveCount(0, { timeout: 5000 })
+  expect(refreshes.length).toBeGreaterThan(0)
+})
+
+test('admins enable a reviewed snapshot schedule, pause/resume it, and run the approved snapshot', async ({
+  page,
+  context,
+}) => {
+  await login(page)
+  await page.goto('/interfaces')
+  await page.getByRole('button', { name: 'New report', exact: true }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Scheduled recipe total')
+  await page
+    .getByLabel('URL name', { exact: true })
+    .fill('scheduled-recipe-total')
+  await page.getByLabel('Report data').selectOption('snapshot')
+  await page.getByLabel('Schedule snapshot refreshes').check()
+  await page.getByLabel('Schedule frequency').selectOption('0 9 * * MON')
+  await page
+    .getByText('Interface definition and saved code', { exact: true })
+    .click()
+  await page
+    .getByLabel('Definition JSON')
+    .fill(
+      JSON.stringify({
+        version: 1,
+        rootIds: ['count'],
+        nodes: [
+          {
+            id: 'count',
+            type: 'metric',
+            props: { label: 'Scheduled recipe count' },
+            dataSource:
+              'const data = await cms_query({collection:"recipes"}); return {value:data.total};',
+          },
+        ],
+      }),
+    )
+  await page
+    .getByRole('button', { name: 'Submit for review', exact: true })
+    .click()
+  await expect(
+    page.getByText('Submitted for review. Approve in Review to publish.'),
+  ).toBeVisible()
+  await page.goto('/review')
+  await page.waitForLoadState('networkidle')
+  await page
+    .getByRole('button', { name: 'Approve & publish', exact: true })
+    .first()
+    .click()
+  await page.goto('/interfaces')
+  await page
+    .getByRole('button', { name: 'Edit Scheduled recipe total', exact: true })
+    .click()
+  await expect(page.getByText(/Next run:/)).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Pause schedule', exact: true })
+    .click()
+  await expect(page.getByText('Schedule paused', { exact: true })).toBeVisible()
+  expect(
+    (
+      await op(page, 'getInterfaceScheduleStatus', {
+        id: 'scheduled-recipe-total',
+      })
+    ).status.paused,
+  ).toBe(true)
+  await page
+    .getByRole('button', { name: 'Resume schedule', exact: true })
+    .click()
+  await expect(page.getByText(/Next run:/)).toBeVisible()
+  const report = await context.newPage()
+  await report.goto('/r/scheduled-recipe-total')
+  await expect(
+    report.getByText('Scheduled recipe count', { exact: true }),
+  ).toBeVisible()
+  await expect(report.locator('.cms-interface-metric')).toHaveText('2')
+  await op(page, 'createDoc', {
+    collection: 'recipes',
+    id: 'toast',
+    doc: { title: 'Toast' },
+  })
+  await expect(report.locator('.cms-interface-metric')).toHaveText('2')
+  await page
+    .getByRole('button', { name: 'Run approved snapshot now', exact: true })
+    .click()
+  await expect(
+    page.getByText('Approved snapshot refreshed.', { exact: true }),
+  ).toBeVisible()
+  await expect(report.locator('.cms-interface-metric')).toHaveText('3', {
+    timeout: 5000,
+  })
+  expect(
+    (
+      await op(page, 'readInterface', {
+        id: 'scheduled-recipe-total',
+        kind: 'report',
+      })
+    ).revision,
+  ).toBe(2)
+  await report.close()
 })

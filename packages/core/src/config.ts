@@ -20,7 +20,7 @@ import type {
   FieldTypeDefinition,
   InferDoc,
 } from './schema'
-import type { CmsAuthConfig } from './lib/auth'
+import type { CmsAuthConfig, CmsSession } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { Permission } from './lib/access'
@@ -147,6 +147,14 @@ export interface CmsConfig {
   dev?: boolean
   /** Optional `@tanstack/ai` text and image adapter configuration. */
   ai?: CmsAiConfig
+  /** Opt in to persisted code-mode pages/reports using a CMS content collection. */
+  interfaces?: {
+    collection: string
+    /** Resolve the schedule owner's CURRENT access; null suspends execution. Server-only. */
+    scheduleSession?: (
+      userId: string,
+    ) => CmsSession | null | Promise<CmsSession | null>
+  }
   /** Optional MCP server security configuration. */
   mcp?: CmsMcpConfig
   /**

@@ -120,7 +120,8 @@ Change them with `defineCms({ security: { rateLimits } })`; plug in a shared cou
 `GET /api/cms/v1/events[?collection=post]` is a Server-Sent Events stream of `publish`, `unpublish`, `delete`, and `change` events (`{ event, collection, id, at }`), used by `createCmsCollectionOptions({ live: true })`.
 
 - **Access**: it requires `content.read`, so anonymous callers get `401`. A `collection` the session can't read gets `403`, and an unknown one `404`.
-- **Filtering**: events from collections the session can't read, and documents a `read` rule hides, are dropped.
+- **Filtering**: events from collections the session can't read, and documents a `read` rule hides, are dropped. An update also invalidates a previously readable record that becomes hidden, using the same metadata-only frame.
+- **Current access**: the server resolves the session again before events and each 30-second heartbeat, closing streams when content-read access expires or is revoked.
 - **Limits**: each instance holds at most 1000 open streams and 10 per client (API key, user, or IP). Change these with `security.eventStreams: { max, perClient }`. Over either limit, the response is `429 RATE_LIMITED`.
 
 The counts are per process, and events come from the same process, so behind a load balancer a client only sees changes written by the instance it's connected to.

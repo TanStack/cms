@@ -81,6 +81,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { aiCapabilities, requireTextAdapter } from './ai'
 import { mediaOps } from './media-ops'
+import { interfaceOps } from './interface-ops'
 import {
   documentOutput,
   documentSummariesOutput,
@@ -363,6 +364,7 @@ async function saveAsHuman(
 }
 
 const _ops = {
+  ...interfaceOps,
   getAuthSession: {
     method: 'GET',
     access: 'public',

@@ -1162,3 +1162,24 @@ sniffImage(png) // { ext: 'png', mime: 'image/png' }
 isSafeMediaKey('../etc/passwd') // false
 MIME_BY_EXT.webp // 'image/webp'
 ```
+
+## Persistent interface definitions
+
+`defineInterfaceCollection(name = 'interfaces')` creates the protected content
+shape for persisted pages and reports. Add it to `collections` and configure
+`interfaces: { collection: name }` to opt in.
+
+The client-safe entry exports `interfaceDefinitionSchema`, `interfaceNodeSchema`,
+`interfaceStateSchema`, `interfaceInputSchema`, `interfaceScheduleSchema`, and
+`interfaceComponentTypes`,
+plus the `InterfaceDefinition`, `InterfaceNode`, `InterfaceState`, and
+`InterfaceResult` types. Definitions are bounded JSON component trees with
+saved server-side data-source and handler code. `InterfaceResult.subscriptions`
+maps component IDs to the collections queried during execution.
+
+`interfaceScheduleHandlers(collection, run)` supplies the minutely cron and
+interface lifecycle handlers. Configure `interfaces.scheduleSession(userId)`
+to resolve the owner's current session before each scheduled snapshot. Use
+server-only callbacks in applications that bundle the config for browsers. See
+[persistent pages and reports](../schema/building-pages#persistent-code-mode-pages-and-reports)
+for a complete configuration and definition example.

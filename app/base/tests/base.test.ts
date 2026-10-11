@@ -78,6 +78,7 @@ beforeEach(() => {
     blockTypes: [],
     seed,
     ops: baseOps,
+    interfaces: { collection: 'interfaces' },
     dataDir: dir,
     auth: {
       getUser: ({ request }) => dbUser(request),

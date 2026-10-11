@@ -283,6 +283,171 @@ function SolutionPage() {
 
 Editing requires `content.write`; changes from users without publish rights go to the review queue. See [On-Page Visual & AI Editor](../agents/on-page-editor).
 
+## Persistent code-mode pages and reports
+
+CMS also supports interfaces whose component trees, TypeScript data sources,
+and button handlers are stored in the database. Enable the feature by adding
+its content collection and installing the optional runtime peers:
+
+```sh
+pnpm add @tanstack/ai@^0.64.1 @tanstack/ai-code-mode@0.4.20 @tanstack/ai-isolate-quickjs@0.3.1
+```
+
+```ts validate=type
+import { defineCms, defineInterfaceCollection } from '@tanstack/cms-core'
+
+export const cms = defineCms({
+  collections: { interfaces: defineInterfaceCollection() },
+  interfaces: { collection: 'interfaces' },
+  blockTypes: [],
+})
+```
+
+Mount the shared builder in an authenticated admin route and the viewer in a
+route for published pages or reports. Base does this at `/interfaces`,
+`/p/$page`, and `/r/$report`.
+
+```tsx validate=type
+import { InterfaceBuilder, InterfaceView } from '@tanstack/cms-ui-react'
+
+export function PageBuilder() {
+  return <InterfaceBuilder />
+}
+
+export function RecipePage({ id }: { id: string }) {
+  return <InterfaceView id={id} kind="page" />
+}
+```
+
+An unscoped administrator can describe an interface, preview it, request
+changes, and submit it for review. The builder uses the configured
+`ai.textAdapter` and code mode to produce and test a definition. Collection
+templates and the JSON definition editor also work without an AI key.
+Approval publishes the staged definition; rejected changes leave the live
+interface intact. Existing CMS revisions can restore an earlier definition.
+
+### Definitions and saved code
+
+`interfaceDefinitionSchema` validates a versioned, JSON-compatible definition:
+
+```ts validate=type
+import { interfaceDefinitionSchema } from '@tanstack/cms-core'
+
+export const definition = interfaceDefinitionSchema.parse({
+  version: 1,
+  initialState: {},
+  rootIds: ['total'],
+  nodes: [{
+    id: 'total',
+    type: 'metric',
+    props: { label: 'Recipes' },
+    dataSource: `
+      const data = await cms_query({ collection: 'recipes', limit: 1 })
+      return { value: data.total }
+    `,
+  }],
+})
+```
+
+Components include stack, grid, card, text, Markdown, metric, table, bar chart,
+input, select, and button. IDs are unique; every node belongs to one root tree.
+Definitions allow up to 100 nodes, 12 levels, and 256 KB. Data-source and handler
+code is limited to 16 KB per component.
+
+Data sources return component props. They receive `state` and may call
+`cms_query({ collection, where?, sort?, limit?, offset? })`, which returns
+`{ items, total }`. Queries enforce the caller's collection, document, and field
+access, including filter and sort restrictions. Record data belongs in data
+sources so the saved interface uses current data when opened.
+
+Inputs and selects use a `stateKey`. A table with `selectionKey` writes its
+selected record ID into state. State changes rerun the sources. A button's
+`handlers.onPress` receives `state` and `event` and returns
+`{ state?: object, message?: string }`.
+
+Handlers may call
+`cms_stage_update({ collection, id, patch, expectedRevision, expectedPendingVersion? })`.
+This proposes one record update per action for human approval. It requires
+content write permission and defaults the expected pending version to zero,
+so it cannot silently replace an existing proposal. Data-source refreshes have
+no write binding; draft previews simulate button proposals without saving them.
+
+Saved code runs server-side in fresh QuickJS isolates with a two-second timeout
+and 32 MB memory limit per component. A render permits 30 queries and 2,000
+returned rows, with a 15-second render budget. There is no filesystem, network,
+DOM, React evaluation, or direct storage binding. Opening a published interface,
+refreshing it, or pressing a saved button does not call a model.
+
+### Live reports and snapshots
+
+Pages use live mode. Reports may use live mode or a saved snapshot. Live views
+refresh on state changes and on demand. Each component subscribes to the
+collections its data source actually queries. The viewer debounces CMS events
+and reruns only affected components. Reconnecting or publishing a new interface
+revision triggers a full read, with a 30-second fallback read to recover missed
+events and recheck authorization. Subscriptions use the existing authenticated
+SSE endpoint; the event bus is local to one server process.
+
+Snapshot results and source evidence live in private database metadata, with
+an immutable reference in the versioned content document. They are captured
+when submitted for review. Approval publishes that captured result. Submit a
+new revision to capture current data. Snapshots survive full database backups
+and revision restores; a document-only export does not include their metadata.
+
+Reading a snapshot rechecks source collection, document, and field access.
+A snapshot created with broader field access is refused for a restricted
+viewer. Collections with per-document read predicates require live mode,
+because a saved aggregate cannot prove the viewer's current visibility.
+Ordinary document and revision APIs expose the reference, not the snapshot
+payload.
+
+### Scheduled snapshots
+
+Administrators can enable **Schedule snapshot refreshes** on a snapshot report,
+choose hourly, daily, weekly, or custom five-field UTC cron timing, and submit
+it for review. Approving the schedule authorizes automatic publication of new
+snapshot revisions from that approved definition. Runs execute saved sources
+without calling a model or allowing source code to write records.
+
+Applications opt in to a current-access resolver and the shared handlers:
+
+```ts validate=type
+import { defineCms, defineInterfaceCollection, interfaceScheduleHandlers } from '@tanstack/cms-core'
+import type { CmsSession } from '@tanstack/cms-core'
+import { handleInterfaceScheduleEvent } from '@tanstack/cms-core/server'
+
+export function scheduledCms(resolveCurrentAdmin: (userId: string) => Promise<CmsSession | null>) {
+  return defineCms({
+    collections: { interfaces: defineInterfaceCollection() },
+    blockTypes: [],
+    interfaces: { collection: 'interfaces', scheduleSession: resolveCurrentAdmin },
+    eventHandlers: interfaceScheduleHandlers('interfaces', handleInterfaceScheduleEvent),
+  })
+}
+```
+
+Keep the resolver and handler callback server-only in framework applications.
+The resolver must load the owner's current account and role, returning null for
+a disabled, missing, or expired account. Each run requires that owner to remain
+an unscoped administrator and rechecks source access. Never save a session or
+privileged token with a schedule.
+
+The CMS dispatcher runs a shared minutely tick. Base starts its worker on server
+boot and reloads the DB schema registry before dispatch, so schedules run even
+when nobody has a browser open. After downtime, missed runs coalesce into one
+current snapshot. A receipt commits with each snapshot revision, preventing a
+retry from publishing that run twice.
+
+The builder shows the next run, last successful revision, and latest error.
+**Pause schedule** and **Resume schedule** take effect immediately and are
+audited. **Run approved snapshot now** refreshes the approved definition; it
+preserves pending edits. Any pending report edits defer refreshes until review
+finishes. Permission failures also wait for access to be restored. Execution
+failures preserve the last good snapshot, retry with increasing delays, and
+pause the schedule after five failures. A revised definition clears a failure
+pause; an administrator's pause stays in place. Full backups preserve schedule
+status as well as snapshots.
+
 ## Next steps
 
 - [Blocks & Rendering](./blocks-and-rendering) — custom block components.

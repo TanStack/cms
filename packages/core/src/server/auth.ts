@@ -211,8 +211,13 @@ async function computeSession(
 /**
  * Resolve the `CmsSession` for a request. Memoized per Request object; with
  * no request, the session bound by `runWithSession` (if any) is used.
+ * `fresh` bypasses memoization for long-lived event streams.
  */
-export function resolveSession(request?: Request): Promise<CmsSession> {
+export function resolveSession(
+  request?: Request,
+  options?: { fresh?: boolean },
+): Promise<CmsSession> {
+  if (request && options?.fresh) return computeSession(request)
   if (!request) {
     const bound = sessionContext.getStore()
     if (bound) return Promise.resolve(bound)

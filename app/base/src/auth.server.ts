@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { z } from 'zod'
+import { normalizeSession } from '@tanstack/cms-core'
 import {
   CmsError,
   createDbAuth,
@@ -14,6 +15,7 @@ import {
   resolveSession,
   recordAdminAudit,
   rateLimit,
+  resolveUserRole,
 } from '@tanstack/cms-core/server'
 
 export function authSecret(): string {
@@ -42,6 +44,19 @@ export function authSecret(): string {
 }
 export const dbUser = (request: Request) =>
   createDbAuth({ secret: authSecret() }).getUser({ request })
+export async function scheduleSession(userId: string) {
+  const user = await (await getStorage()).getAuthUserById(userId)
+  if (!user || user.disabledAt || !user.passwordHash) return null
+  const mapping = await resolveUserRole(user)
+  const session = normalizeSession({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: mapping?.role ?? user.role,
+  })
+  if (mapping?.scope) session.scope = mapping.scope
+  return session
+}
 export async function needsSetup() {
   return (await (await getStorage()).listAuthUsers()).length === 0
 }

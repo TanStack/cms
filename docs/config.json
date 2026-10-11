@@ -139,7 +139,7 @@
           "label": "Building Pages & Custom Routes",
           "to": "schema/building-pages",
           "addedAt": "2026-10-07",
-          "updatedAt": "2026-10-08"
+          "updatedAt": "2026-10-11"
         },
         {
           "label": "Theming & Layout Variants",
@@ -233,7 +233,8 @@
         {
           "label": "Events & Hooks",
           "to": "architecture/events-and-hooks",
-          "addedAt": "2026-10-10"
+          "addedAt": "2026-10-10",
+          "updatedAt": "2026-10-11"
         }
       ]
     },
@@ -303,24 +304,25 @@
           "label": "@tanstack/cms-core",
           "to": "api/cms-core",
           "addedAt": "2026-10-04",
-          "updatedAt": "2026-10-08"
+          "updatedAt": "2026-10-11"
         },
         {
           "label": "@tanstack/cms-core/server",
           "to": "api/cms-core-server",
           "addedAt": "2026-10-04",
-          "updatedAt": "2026-10-08"
+          "updatedAt": "2026-10-11"
         },
         {
           "label": "Routes & HTTP Endpoints",
           "to": "api/routes-and-endpoints",
           "addedAt": "2026-10-04",
-          "updatedAt": "2026-10-08"
+          "updatedAt": "2026-10-11"
         },
         {
           "label": "@tanstack/cms-api",
           "to": "api/cms-api",
-          "addedAt": "2026-10-08"
+          "addedAt": "2026-10-08",
+          "updatedAt": "2026-10-11"
         },
         {
           "label": "@tanstack/cms-client",
@@ -330,7 +332,8 @@
         {
           "label": "@tanstack/cms-ui-react",
           "to": "api/cms-ui-react",
-          "addedAt": "2026-10-08"
+          "addedAt": "2026-10-08",
+          "updatedAt": "2026-10-11"
         },
         {
           "label": "Storage & Media Adapters",

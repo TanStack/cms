@@ -80,6 +80,7 @@ beforeEach(() => {
     blockTypes: [],
     seed,
     ops: baseOps,
+    interfaces: { collection: 'interfaces' },
     dataDir: dir,
     events: { dispatch: 'manual' },
     auth: {
@@ -96,9 +97,29 @@ afterEach(async () => {
   delete process.env.CMS_DATA_DIR
 })
 describe('persisted runtime collection schemas', () => {
+  it('upgrades existing Base registries and preserves protected CMS interface rules', async () => {
+    const old = await readRegistry()
+    const revision = old.revision
+    old.entries = old.entries.filter((entry) => entry.name !== 'interfaces')
+    await (await getStorage()).setMeta(SCHEMA_META_KEY, JSON.stringify(old))
+    const upgraded = await readRegistry()
+    expect(upgraded.revision).toBe(revision + 1)
+    expect(
+      upgraded.entries.find((entry) => entry.name === 'interfaces')?.protected,
+    ).toBe(true)
+    await withSchemaRegistry(false, async () => {
+      const collection = getCmsConfig().collections.interfaces
+      expect(
+        typeof collection.fields.find((f) => f.name === 'definition')?.validate,
+      ).toBe('function')
+      expect(
+        collection.fields.find((f) => f.name === 'snapshotRef')?.access?.write,
+      ).toEqual(['admin'])
+    })
+  })
   it('seeds metadata once, preserves published history and drafts across reopening', async () => {
     const first = await readRegistry()
-    expect(first.entries).toHaveLength(7)
+    expect(first.entries).toHaveLength(8)
     await publish()
     const entry = (await readRegistry()).entries.find(
       (e) => e.name === 'customers',

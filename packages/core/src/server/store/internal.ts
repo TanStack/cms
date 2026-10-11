@@ -412,7 +412,13 @@ export function emitCommit(
   before: Doc | null,
   after: Doc,
 ): void {
-  emitCmsEvent('change', { collection, id, actor, doc: after })
+  emitCmsEvent('change', {
+    collection,
+    id,
+    actor,
+    doc: after,
+    previous: before,
+  })
   const wasPublished = Boolean(before?.published)
   const isPublished = Boolean(after.published)
   if (isPublished) {

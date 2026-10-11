@@ -33,6 +33,7 @@ export function BaseHeader() {
             <a href="/agent">Agent</a>
             <a href="/content">Content</a>
             <a href="/review">Review</a>
+            <a href="/interfaces">Pages & reports</a>
             {auth.isAdmin && <a href="/collections">Collections</a>}
             {auth.isAdmin && <a href="/settings">Settings</a>}
           </nav>

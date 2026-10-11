@@ -14,6 +14,7 @@ import { Route as DotAcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as DotAgentRouteImport } from './routes/agent'
 import { Route as DotCollectionsRouteImport } from './routes/collections'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRouteImport } from './../../../packages/ui-react/src/routes/content'
+import { Route as DotInterfacesRouteImport } from './routes/interfaces'
 import { Route as DotLoginRouteImport } from './routes/login'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRouteImport } from './../../../packages/ui-react/src/routes/review'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSettingsRouteImport } from './../../../packages/ui-react/src/routes/settings'
@@ -55,6 +56,11 @@ const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute =
     path: '/content',
     getParentRoute: () => rootRouteImport,
   } as any)
+const DotInterfacesRoute = DotInterfacesRouteImport.update({
+  id: '/interfaces',
+  path: '/interfaces',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DotLoginRoute = DotLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/agent': typeof DotAgentRoute
   '/collections': typeof DotCollectionsRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  '/interfaces': typeof DotInterfacesRoute
   '/login': typeof DotLoginRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   '/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSettingsRoute
@@ -170,6 +177,7 @@ export interface FileRoutesByTo {
   '/agent': typeof DotAgentRoute
   '/collections': typeof DotCollectionsRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  '/interfaces': typeof DotInterfacesRoute
   '/login': typeof DotLoginRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   '/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSettingsRoute
@@ -192,6 +200,7 @@ export interface FileRoutesById {
   '/agent': typeof DotAgentRoute
   '/collections': typeof DotCollectionsRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  '/interfaces': typeof DotInterfacesRoute
   '/login': typeof DotLoginRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   '/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSettingsRoute
@@ -215,6 +224,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/collections'
     | '/content'
+    | '/interfaces'
     | '/login'
     | '/review'
     | '/settings'
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/collections'
     | '/content'
+    | '/interfaces'
     | '/login'
     | '/review'
     | '/settings'
@@ -257,6 +268,7 @@ export interface FileRouteTypes {
     | '/agent'
     | '/collections'
     | '/content'
+    | '/interfaces'
     | '/login'
     | '/review'
     | '/settings'
@@ -279,6 +291,7 @@ export interface RootRouteChildren {
   DotAgentRoute: typeof DotAgentRoute
   DotCollectionsRoute: typeof DotCollectionsRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  DotInterfacesRoute: typeof DotInterfacesRoute
   DotLoginRoute: typeof DotLoginRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSettingsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSettingsRoute
@@ -330,6 +343,13 @@ declare module '@tanstack/react-router' {
       path: '/content'
       fullPath: '/content'
       preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/interfaces': {
+      id: '/interfaces'
+      path: '/interfaces'
+      fullPath: '/interfaces'
+      preLoaderRoute: typeof DotInterfacesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -440,6 +460,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotCollectionsRoute: DotCollectionsRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute,
+  DotInterfacesRoute: DotInterfacesRoute,
   DotLoginRoute: DotLoginRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute,

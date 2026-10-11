@@ -450,3 +450,31 @@ await writeFile('openapi.json', JSON.stringify(doc, null, 2))
 ```
 
 The `v1` path segment changes only for breaking changes; new operations and optional input fields are added within a version.
+
+## Persistent interface operations
+
+Configure `interfaces.collection` to enable the persistent interface operations.
+They are available through HTTP and matching `@tanstack/cms-api/start` functions:
+
+| Operation | Access | Result |
+| --- | --- | --- |
+| `listInterfaces` | Content read | Published metadata; admins also see review drafts. |
+| `getInterfaceEditor` | Unscoped admin | Latest definition, committed revision, and pending version. |
+| `getInterfaceMetadata` | Content read | Resolve a published URL without executing its data sources; invisible interfaces return null. |
+| `generateInterface` | Unscoped admin, agent use | A code-mode definition and tested preview; no save. |
+| `previewInterface` | Unscoped admin | Execute a supplied draft definition and state. |
+| `previewInterfaceEvent` | Unscoped admin | Test a draft button handler without saving its proposals. |
+| `submitInterface` | Unscoped admin | Stage a versioned page/report for CMS review. |
+| `readInterface` | Content read | Render a published interface under current source access. |
+| `refreshInterfaceComponents` | Content read | Rerun selected live components; changed interface revisions return a full result. |
+| `getInterfaceScheduleStatus` | Unscoped admin | Read the approved schedule, next run, pause state, and last outcome. |
+| `setInterfaceSchedulePaused` | Unscoped admin | Pause/resume immediately with an expected revision and audit record. |
+| `refreshInterfaceSnapshot` | Unscoped admin | Publish a fresh snapshot of the approved definition; defer while edits await review. |
+| `dispatchInterfaceEvent` | Content read | Execute a saved button; proposed edits also require content write. |
+
+Generation needs `ai.textAdapter` and the code-mode runtime peers. Reading,
+refreshing, previewing supplied definitions, and running saved actions do not
+invoke a model. These operations are not publication tools for the content
+agent; publication uses `approveChange` and the existing review gate.
+See [persistent pages and reports](../schema/building-pages#persistent-code-mode-pages-and-reports)
+for definitions, bindings, limits, and snapshot access.

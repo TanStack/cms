@@ -9,6 +9,28 @@
  */
 export * from './server/store'
 export {
+  interfaceCollectionName,
+  createInterfaceQuery,
+  interfaceDriver,
+  executeInterface,
+  listInterfaces,
+  getInterfaceEditor,
+  getInterfaceMetadata,
+  submitInterface,
+  readInterface,
+  dispatchInterfaceEvent,
+  previewInterfaceEvent,
+  refreshInterfaceComponents,
+} from './server/interfaces'
+export {
+  getInterfaceScheduleStatus,
+  setInterfaceSchedulePaused,
+  refreshInterfaceSnapshot,
+  runInterfaceSchedules,
+  handleInterfaceScheduleEvent,
+} from './server/interface-schedules'
+export type { InterfaceScheduleStatus } from './server/interface-schedules'
+export {
   saveMedia,
   getMediaItem,
   listMediaItems,
@@ -52,7 +74,13 @@ export {
   verifyWebhookSignature,
 } from './server/webhooks'
 export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
-export { onCmsEvent, cmsEventDocument } from './server/events'
+export {
+  onCmsEvent,
+  cmsEventDocument,
+  cmsEventPreviousDocument,
+  shareCmsEventScope,
+  cmsEventScope,
+} from './server/events'
 export type { CmsEvent, CmsEventListener, CmsEventName } from './server/events'
 // Async event dispatcher (durable, retried, at-least-once delivery).
 export {

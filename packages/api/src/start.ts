@@ -22,6 +22,53 @@ import { invokeAnyOp, invokeOp, ops } from './ops'
 import type { JsonValue } from '@tanstack/cms-core'
 
 const req = () => ({ request: getRequest() })
+export const refreshInterfaceComponents = createServerFn({ method: 'POST' })
+  .validator(ops.refreshInterfaceComponents.input)
+  .handler(({ data }) => invokeOp('refreshInterfaceComponents', data, req()))
+export const getInterfaceScheduleStatus = createServerFn({ method: 'GET' })
+  .validator(ops.getInterfaceScheduleStatus.input)
+  .handler(({ data }) => invokeOp('getInterfaceScheduleStatus', data, req()))
+export const setInterfaceSchedulePaused = createServerFn({ method: 'POST' })
+  .validator(ops.setInterfaceSchedulePaused.input)
+  .handler(({ data }) => invokeOp('setInterfaceSchedulePaused', data, req()))
+export const refreshInterfaceSnapshot = createServerFn({ method: 'POST' })
+  .validator(ops.refreshInterfaceSnapshot.input)
+  .handler(({ data }) => invokeOp('refreshInterfaceSnapshot', data, req()))
+export const getInterfaceMetadata = createServerFn({ method: 'GET' })
+  .validator(ops.getInterfaceMetadata.input)
+  .handler(({ data }) => invokeOp('getInterfaceMetadata', data, req()))
+
+export const listInterfaces = createServerFn({ method: 'GET' })
+  .validator(ops.listInterfaces.input)
+  .handler(({ data }) => invokeOp('listInterfaces', data, req()))
+
+export const getInterfaceEditor = createServerFn({ method: 'GET' })
+  .validator(ops.getInterfaceEditor.input)
+  .handler(({ data }) => invokeOp('getInterfaceEditor', data, req()))
+
+export const previewInterface = createServerFn({ method: 'POST' })
+  .validator(ops.previewInterface.input)
+  .handler(({ data }) => invokeOp('previewInterface', data, req()))
+
+export const previewInterfaceEvent = createServerFn({ method: 'POST' })
+  .validator(ops.previewInterfaceEvent.input)
+  .handler(({ data }) => invokeOp('previewInterfaceEvent', data, req()))
+
+export const submitInterface = createServerFn({ method: 'POST' })
+  .validator(ops.submitInterface.input)
+  .handler(({ data }) => invokeOp('submitInterface', data, req()))
+
+export const readInterface = createServerFn({ method: 'POST' })
+  .validator(ops.readInterface.input)
+  .handler(({ data }) => invokeOp('readInterface', data, req()))
+
+export const dispatchInterfaceEvent = createServerFn({ method: 'POST' })
+  .validator(ops.dispatchInterfaceEvent.input)
+  .handler(({ data }) => invokeOp('dispatchInterfaceEvent', data, req()))
+
+export const generateInterface = createServerFn({ method: 'POST' })
+  .validator(ops.generateInterface.input)
+  .handler(({ data }) => invokeOp('generateInterface', data, req()))
 
 export const getAuthSession = createServerFn({ method: 'GET' })
   .validator(ops.getAuthSession.input)

@@ -149,6 +149,9 @@ export function runtimeCollection(
         [],
       )),
     ...definition,
+    // Executable access/validation rules come from the protected CMS template,
+    // never its serializable metadata copy.
+    ...(entry.name === 'interfaces' ? { fields: template.fields } : {}),
     migrations: entry.history.map((revision, i) => {
       const previous = entry.history[i - 1]?.definition.fields ?? []
       return {

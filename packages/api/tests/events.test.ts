@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { commitDocument, deleteDocument } from '@tanstack/cms-core/server'
+import {
+  commitDocument,
+  deleteDocument,
+  shareCmsEventScope,
+} from '@tanstack/cms-core/server'
+import { getCmsConfig, runWithCmsConfig } from '@tanstack/cms-core'
 import { createCmsApiHandler } from '../src/index'
 import { cleanup, req, setupCms } from './helpers'
 import type { CmsConfig } from '@tanstack/cms-core'
@@ -46,6 +51,63 @@ async function readUntil(
 }
 
 describe('GET /api/cms/v1/events', () => {
+  it('shares request schema scopes without mixing apps or bypassing stream limits', async () => {
+    setupCms({ collections, security: { eventStreams: { perClient: 1 } } })
+    const config = getCmsConfig()
+    const handler = createCmsApiHandler()
+    const stream = await runWithCmsConfig(
+      shareCmsEventScope({ ...config }, config),
+      () => handler(req('/api/cms/v1/events', { role: 'viewer' })),
+    )
+    const denied = await runWithCmsConfig(
+      shareCmsEventScope({ ...config }, config),
+      () => handler(req('/api/cms/v1/events', { role: 'viewer' })),
+    )
+    expect(denied.status).toBe(429)
+    await runWithCmsConfig(shareCmsEventScope({ ...config }, config), () =>
+      commitDocument('post', 'separate-request', { title: 'Visible' }),
+    )
+    const text = await readUntil(stream, (body) =>
+      body.includes('separate-request'),
+    )
+    expect(text).toContain('separate-request')
+  })
+  it('refreshes when a formerly readable record becomes hidden, without streaming its values', async () => {
+    setupCms({ collections })
+    await commitDocument('memo', 'moved', { title: 'shown' })
+    const stream = await createCmsApiHandler()(
+      req('/api/cms/v1/events', { role: 'viewer' }),
+    )
+    await commitDocument('memo', 'moved', { title: 'hidden' })
+    const text = await readUntil(stream, (body) => body.includes('moved'))
+    expect(text).not.toContain('hidden')
+  })
+  it('rechecks session revocation before emitting another event', async () => {
+    let enabled = true
+    setupCms({
+      collections,
+      auth: {
+        getUser: () => (enabled ? { id: 'viewer', role: 'viewer' } : null),
+      },
+    })
+    // Frameworks may proxy Request: cloning it with new Request(proxy) fails
+    // native private-field checks. Revalidation must use the original object.
+    const original = req('/api/cms/v1/events')
+    const proxied = new Proxy(original, {
+      get(target, name) {
+        const value = Reflect.get(target, name, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const stream = await createCmsApiHandler()(proxied)
+    const reader = stream.body!.getReader()
+    await reader.read()
+    enabled = false
+    await commitDocument('post', 'private-after-revocation', {
+      title: 'Private',
+    })
+    expect((await reader.read()).done).toBe(true)
+  })
   it('checks deleted document ownership from its deletion revision', async () => {
     setupCms({
       collections: {

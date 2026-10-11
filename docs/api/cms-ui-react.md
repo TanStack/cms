@@ -376,3 +376,23 @@ import { getTheme, themeCss } from '@tanstack/cms-core'
 ```
 
 See [Theming & Variants](../schema/theming-and-variants).
+
+## Persistent interface components
+
+- `InterfaceBuilder()` lists saved pages/reports and lets unscoped admins create,
+  revise, preview, and submit them for review. It uses the configured text model
+  when available, with collection templates and a definition editor otherwise.
+  Snapshot report controls expose reviewed schedules, status, pause/resume, and
+  refresh of the approved snapshot.
+- `InterfaceView({ id, kind })`, where `kind` is `page` or `report`, loads an
+  authorized published interface. Live views refresh on state changes, manually,
+  and through collection event subscriptions. Only affected components rerun;
+  reconnects, interface revisions, and a 30-second fallback trigger full reads.
+  Snapshot views update when a new approved snapshot revision is published.
+- `InterfaceRenderer({ result, disabled?, onStateChange?, onAction? })` renders
+  an `InterfaceResult` with controlled state and action callbacks. Code executes
+  on the server, not in the browser. Tables sort and paginate their returned rows.
+
+These components use `interfaces.collection` and the existing auth provider.
+Mount them in your app's routes; Base exposes them at `/interfaces`, `/p/$page`,
+and `/r/$report`. See [persistent pages and reports](../schema/building-pages#persistent-code-mode-pages-and-reports).

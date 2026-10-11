@@ -1,12 +1,22 @@
 import {
   createCsrfMiddleware,
+  createIsomorphicFn,
   createMiddleware,
   createStart,
 } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import './cms.config'
 
+// The Nitro boot plugin eagerly loads this service after an idle restart.
+const initializeWorker = createIsomorphicFn()
+  .server(async () => {
+    ;(await import('./worker.server')).startBaseWorker()
+  })
+  .client(() => {})
+void initializeWorker()
+
 const schemaRegistry = createMiddleware().server(async ({ request, next }) => {
+  ;(await import('./worker.server')).startBaseWorker()
   const { withSchemaRegistry } = await import('./schema-registry.server')
   return withSchemaRegistry(
     !['GET', 'HEAD', 'OPTIONS'].includes(request.method),

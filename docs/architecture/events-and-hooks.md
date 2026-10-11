@@ -186,6 +186,26 @@ defineEventHandler({
 
 On an idle site, call `runEventDispatch()` from an external scheduler for exact timing, exactly as you would call `runScheduledPublishing()` for scheduled publishes.
 
+## Interface schedules and live subscriptions
+
+`interfaceScheduleHandlers` supplies a shared minutely tick and lifecycle
+handlers for approved snapshot reports. Configure `interfaces.scheduleSession`
+to resolve the owner's current access. The saved schedule lives with the reviewed
+interface definition; run status lives in private database metadata. Each
+snapshot revision commits its run receipt atomically so retries cannot duplicate
+that run. See [scheduled snapshots](../schema/building-pages#scheduled-snapshots).
+
+Base uses manual dispatch with a worker started on server boot. The worker
+reloads the current database schema registry before each dispatch and serializes
+it with schema mutations. This keeps schedules active without open browsers.
+
+Live interface viewers use the in-process SSE content stream. Query tracing
+records each component's source collections; events rerun affected components
+without invoking a model. Request-specific configs can share an application's
+bus through `shareCmsEventScope`, while listeners retain their authorization
+context. Multiple processes require a shared event broker for cross-instance
+push updates; a full-read fallback recovers missed events.
+
 ## When to use which
 
 - **Hook** — the work is part of the write, must be fast, and should block or veto it: slugify, derive a field, enforce an invariant, transform a response.

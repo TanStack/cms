@@ -51,6 +51,23 @@ export type {
 } from './config'
 
 // Theme resolution (semantic design tokens + CSS-var generation).
+export {
+  interfaceComponentTypes,
+  interfaceDefinitionSchema,
+  interfaceNodeSchema,
+  interfaceStateSchema,
+  interfaceInputSchema,
+  interfaceScheduleSchema,
+  interfaceScheduleHandlers,
+  defineInterfaceCollection,
+} from './interfaces'
+export type {
+  InterfaceDefinition,
+  InterfaceNode,
+  InterfaceState,
+  InterfaceResult,
+} from './interfaces'
+
 export { getTheme, themeCss, DEFAULT_TOKENS } from './lib/theme'
 export type { ResolvedTheme } from './lib/theme'
 

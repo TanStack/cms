@@ -30,6 +30,7 @@
     "app/base": {
       "entry": [
         "src/cms.config.ts",
+        "src/boot.server.ts",
         "src/routes/**/*.{ts,tsx}",
         "src/*.functions.ts",
         "tests/**/*.test.ts",

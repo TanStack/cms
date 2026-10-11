@@ -16,7 +16,25 @@ export type CmsEventName = CmsWebhookEvent
 export type CmsEventListener = (event: CmsEvent) => void
 
 const listeners = new WeakMap<CmsConfig, Set<CmsEventListener>>()
+const eventScopes = new WeakMap<CmsConfig, CmsConfig>()
+/** Explicitly share an app's event bus between its request-specific schema configs. */
+export function shareCmsEventScope(
+  config: CmsConfig,
+  owner: CmsConfig,
+): CmsConfig {
+  eventScopes.set(config, cmsEventScope(owner))
+  return config
+}
+/** The stable app identity, also used for SSE connection limits. */
+export function cmsEventScope(config = getCmsConfig()): CmsConfig {
+  return eventScopes.get(config) ?? config
+}
 const eventDocuments = new WeakMap<CmsEvent, Doc>()
+const previousDocuments = new WeakMap<CmsEvent, Doc>()
+/** An update may invalidate a document the reader could see before it changed. */
+export function cmsEventPreviousDocument(event: CmsEvent): Doc | undefined {
+  return previousDocuments.get(event)
+}
 
 /** Server-only authorization context, independent of revision retention. */
 export function cmsEventDocument(event: CmsEvent): Doc | undefined {
@@ -30,10 +48,11 @@ export function cmsEventDocument(event: CmsEvent): Doc | undefined {
  */
 export function onCmsEvent(listener: CmsEventListener): () => void {
   const config = getCmsConfig()
-  let registered = listeners.get(config)
+  const scope = cmsEventScope(config)
+  let registered = listeners.get(scope)
   if (!registered) {
     registered = new Set()
-    listeners.set(config, registered)
+    listeners.set(scope, registered)
   }
   const scoped = registered
   const bound: CmsEventListener = (event) =>
@@ -55,15 +74,23 @@ function plugins(): ReadonlyArray<CmsPlugin> {
 /** Emit a content event to every listener, plugin, and matching webhook. */
 export function emitCmsEvent(
   event: CmsEventName,
-  payload: { collection: string; id: string; actor: string; doc?: Doc },
+  payload: {
+    collection: string
+    id: string
+    actor: string
+    doc?: Doc
+    previous?: Doc | null
+  },
 ): void {
-  const full: CmsEvent = { event, at: new Date().toISOString(), ...payload }
+  const { previous, ...current } = payload
+  const full: CmsEvent = { event, at: new Date().toISOString(), ...current }
+  if (previous) previousDocuments.set(full, structuredClone(previous))
   if (event === 'delete') {
     if (payload.doc) eventDocuments.set(full, structuredClone(payload.doc))
     delete full.doc
   }
   const targets = [
-    ...(listeners.get(getCmsConfig()) ?? []),
+    ...(listeners.get(cmsEventScope()) ?? []),
     ...plugins().flatMap((p) => (p.onEvent ? [p.onEvent] : [])),
   ]
   for (const listener of targets) {

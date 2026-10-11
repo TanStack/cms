@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-api",
   "version": "0.1.0",
-  "description": "Mountable HTTP API + transport adapters for the TanStack CMS engine — operations once, served over TanStack Start server functions or plain HTTP.",
+  "description": "Mountable HTTP API + transport adapters for the TanStack CMS engine \u2014 operations once, served over TanStack Start server functions or plain HTTP.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
@@ -74,12 +74,16 @@
     "zod": "^4.2.0"
   },
   "peerDependencies": {
-    "@tanstack/ai": "^0.64.0",
+    "@tanstack/ai": "^0.64.1",
+    "@tanstack/ai-code-mode": "0.4.20",
+    "@tanstack/ai-isolate-quickjs": "0.3.1",
     "@tanstack/ai-mcp": "^0.7.0",
     "@tanstack/react-start": "^1.159.0"
   },
   "devDependencies": {
-    "@tanstack/ai": "^0.64.0",
+    "@tanstack/ai": "^0.64.1",
+    "@tanstack/ai-code-mode": "0.4.20",
+    "@tanstack/ai-isolate-quickjs": "0.3.1",
     "@tanstack/ai-mcp": "^0.7.0",
     "@tanstack/react-start": "^1.159.0",
     "@types/node": "^24.10.1",
@@ -93,6 +97,12 @@
       "optional": true
     },
     "@tanstack/react-start": {
+      "optional": true
+    },
+    "@tanstack/ai-code-mode": {
+      "optional": true
+    },
+    "@tanstack/ai-isolate-quickjs": {
       "optional": true
     }
   }

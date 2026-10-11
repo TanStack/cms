@@ -50,6 +50,49 @@ days to the preceding 28 days and flags increases of at least 30%. Missing early
 history and zero baselines are reported explicitly. Saved reports are snapshots;
 they do not update automatically when records change.
 
+## Create pages and reports
+
+Open **Pages & reports**. As an admin, choose **New page** or **New report**,
+set its title and URL name, then describe what you want. The builder creates
+a working preview through TanStack AI code mode when a text model is configured.
+Follow-up requests revise the current interface. Without an AI key, choose a
+collection template or edit the JSON definition and saved code directly.
+
+For example, start from Recipes to get a searchable table and a Markdown
+instructions panel. Preview the filters and record selection, then choose
+**Submit for review**. Approve in **Review** to publish at `/p/recipe-book`.
+Saved definitions, code, review changes, and revisions are CMS features;
+Base supplies the routes and navigation. Open the content editor from the
+builder for revision history, restoration, or unpublishing.
+
+Pages and live reports rerun saved data sources against the current user's
+authorized records, with manual refresh and subscriptions to collection events.
+Only components that query a changed collection rerun, with full reads on
+reconnect and a 30-second fallback. Reports can
+also capture an immutable snapshot when submitted for review. A new approved
+revision refreshes a snapshot. Snapshot payloads are private database metadata,
+so full-volume backup/restore preserves them; document-only exports do not.
+Restricted readers cannot open snapshots containing fields they cannot read.
+Collections with per-document read predicates use live reports.
+
+Saved button handlers can propose a record update through CMS review, while
+preview actions simulate the proposal. Views, refreshes, and saved actions do
+not call a model or require a rebuild. The initial component palette includes
+layouts, Markdown/media, metrics, tables, bar charts, inputs, selects, and
+buttons.
+
+Snapshot reports can enable **Schedule snapshot refreshes** with UTC hourly,
+daily, weekly, or custom cron timing. Review approval authorizes automatic
+snapshot revisions from the approved definition. The server worker runs while
+Base is idle and rechecks the schedule owner's current account and source
+access. Pending edits defer refreshes. Failures preserve the last good snapshot,
+retry with backoff, and pause after five failures. The builder shows status and
+provides pause/resume and **Run approved snapshot now** controls. Missed runs
+coalesce after restart; full backups preserve schedule status.
+
+See [persistent interfaces](../../docs/schema/building-pages.md#persistent-code-mode-pages-and-reports)
+for the shared CMS format, bindings, and runtime limits.
+
 ## Manage collection schemas
 
 Open **Collections** as an administrator. Choose **New collection**, enter its
@@ -250,8 +293,9 @@ above; library integration and AI schema proposals remain next.
    diff and affected records, detect concurrent edits, and audit changes. Start
    with additive changes; destructive changes require explicit migration plans.
    A failed migration preserves the previous schema and data.
-4. Integrate Postgres, eventing/cron for standing analyses, faceted search, and
-   `@tanstack/flags` through the CMS libraries.
+4. Scheduled snapshots and live interface subscriptions now use CMS eventing
+   and cron. Extend these into standing analyses, then integrate Postgres,
+   faceted search, and `@tanstack/flags` through the CMS libraries.
 5. Add natural-language schema proposals and query generation over the same
    authorized, validated operations.
 
@@ -283,12 +327,16 @@ pnpm --filter base test:oxlint
 pnpm --filter base build
 pnpm --filter base exec playwright install --only-shell chromium
 pnpm --filter base test:e2e
-pnpm --filter base test:docker  # requires a running Docker engine
+pnpm --filter base test:production  # built Node server, disposable data
+pnpm --filter base test:docker      # requires a running Docker engine
 ```
 
 Browser tests use an isolated database under `node_modules/.e2e-data` on port 3035. Unit tests use temporary databases. Neither alters your shop data.
 
-The Docker smoke check builds the production image and tests first-run auth,
-report approval, dynamic schemas and migrations, restricted reads, restarts,
-and backup/restore using disposable
-containers and volumes. Set `BASE_DOCKER_IMAGE` to reuse an existing test image.
+The production smoke checks cover first-run auth, report approval, dynamic
+schemas and migrations, restricted reads, scheduled snapshots, cross-request
+SSE, restarts, and full-data backup/restore. The Node check also verifies that
+a scheduled report refreshes after restart before any external request. Both
+runners use disposable accounts and data. The Docker runner builds its image
+and uses temporary containers and volumes; set `BASE_DOCKER_IMAGE` to reuse
+an existing test image.

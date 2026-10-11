@@ -865,13 +865,14 @@ A request is authenticated, in order, by: a CMS API key (`Authorization: Bearer 
 ### Sessions
 
 ```ts
-function resolveSession(request?: Request): Promise<CmsSession> // memoized per Request
+function resolveSession(request?: Request, options?: { fresh?: boolean }): Promise<CmsSession> // memoized per Request
 function runWithSession<T>(session: CmsSession, fn: () => T): T // bind a session for runOp and nested checks
 function currentSession(): CmsSession | undefined
 function isDevAuth(): boolean // whether an app without `auth` runs as a local admin
 ```
 
 `resolveSession()` without a request returns the session bound by `runWithSession`, if any.
+Pass `{ fresh: true }` to bypass request memoization when rechecking a long-lived connection.
 
 ### Guards
 
@@ -981,3 +982,29 @@ export async function handleImport(request: Request): Promise<Response> {
   return new Response('accepted', { status: 202 })
 }
 ```
+
+## Persistent interface runtime
+
+The server entry exports `executeInterface`, `createInterfaceQuery`,
+`interfaceDriver`, `interfaceCollectionName`, `listInterfaces`,
+`getInterfaceEditor`, `getInterfaceMetadata`, `submitInterface`, `readInterface`,
+`previewInterfaceEvent`, `dispatchInterfaceEvent`, and `refreshInterfaceComponents`.
+They accept the caller's `CmsOpContext`; query and action bindings retain that
+session throughout execution. `executeInterface` returns rendered components
+and source evidence, while `readInterface` exposes an authorized published
+result. Framework applications normally use the corresponding
+[API operations](./cms-api#persistent-interface-operations).
+See [persistent interfaces](../schema/building-pages#persistent-code-mode-pages-and-reports)
+for the configuration and runtime contract.
+
+Scheduled snapshots use `handleInterfaceScheduleEvent`, `runInterfaceSchedules`,
+`getInterfaceScheduleStatus`, `setInterfaceSchedulePaused`, and
+`refreshInterfaceSnapshot`. `InterfaceScheduleStatus` describes private persisted
+status. A snapshot revision includes its run receipt so retries remain idempotent.
+Runs recheck the current schedule owner's session and wait during pending review.
+
+For apps with request-specific schemas, `shareCmsEventScope(config, owner)`
+explicitly shares the stable application's event bus and connection limits.
+`cmsEventScope(config?)` resolves that identity. `cmsEventPreviousDocument(event)`
+provides server-only visibility evidence for invalidating records that become
+hidden after an update; SSE frames never include document values.

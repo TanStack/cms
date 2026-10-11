@@ -65,6 +65,8 @@ import {
   storageHealth,
   onCmsEvent,
   cmsEventDocument,
+  cmsEventPreviousDocument,
+  cmsEventScope,
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
 import type {
@@ -479,10 +481,11 @@ const openStreams = new WeakMap<
 
 /** Reserve a stream slot for `client`; returns the release function. */
 function reserveStream(config: CmsConfig, client: string): () => void {
-  let counts = openStreams.get(config)
+  const scope = cmsEventScope(config)
+  let counts = openStreams.get(scope)
   if (!counts) {
     counts = { total: 0, perClient: new Map() }
-    openStreams.set(config, counts)
+    openStreams.set(scope, counts)
   }
   const max = config.security?.eventStreams?.max ?? 1000
   const perClient = config.security?.eventStreams?.perClient ?? 10
@@ -517,7 +520,17 @@ async function canSeeEvent(
   try {
     const doc = cmsEventDocument(payload)
     if (!doc && typeof collection.access?.read === 'function') return false
-    return canAccessCollection(session, collection, 'read', doc ?? null)
+    return (
+      canAccessCollection(session, collection, 'read', doc ?? null) ||
+      (payload.event === 'change' &&
+        !!cmsEventPreviousDocument(payload) &&
+        canAccessCollection(
+          session,
+          collection,
+          'read',
+          cmsEventPreviousDocument(payload),
+        ))
+    )
   } catch {
     return false
   }
@@ -552,7 +565,12 @@ export async function handleEventsApi(request: Request): Promise<Response> {
   }
   const encoder = new TextEncoder()
   let unsubscribe: (() => void) | null = null
+  let heartbeat: ReturnType<typeof setInterval> | undefined
+  let stopped = false
   const stop = () => {
+    if (stopped) return
+    stopped = true
+    if (heartbeat) clearInterval(heartbeat)
     unsubscribe?.()
     unsubscribe = null
     release()
@@ -567,8 +585,16 @@ export async function handleEventsApi(request: Request): Promise<Response> {
       )
       unsubscribe = onCmsEvent((payload) => {
         void (async () => {
+          if (stopped) return
           if (collectionFilter && payload.collection !== collectionFilter)
             return
+          // A long-lived connection must not retain revoked/expired access.
+          session = await resolveSession(request, { fresh: true })
+          if (!session.permissions.includes('content.read')) {
+            stop()
+            controller.close()
+            return
+          }
           if (!(await canSeeEvent(session, payload))) return
           const msg = JSON.stringify({
             event: payload.event,
@@ -581,8 +607,36 @@ export async function handleEventsApi(request: Request): Promise<Response> {
           } catch {
             stop()
           }
-        })().catch(() => stop())
+        })().catch(() => {
+          stop()
+          try {
+            controller.close()
+          } catch {
+            /* closed */
+          }
+        })
       })
+
+      heartbeat = setInterval(() => {
+        void (async () => {
+          if (stopped) return
+          session = await resolveSession(request, { fresh: true })
+          if (!session.permissions.includes('content.read')) {
+            stop()
+            controller.close()
+            return
+          }
+          controller.enqueue(encoder.encode(': keepalive\n\n'))
+        })().catch(() => {
+          stop()
+          try {
+            controller.close()
+          } catch {
+            /* closed */
+          }
+        })
+      }, 30000)
+      heartbeat.unref?.()
 
       request.signal.addEventListener(
         'abort',

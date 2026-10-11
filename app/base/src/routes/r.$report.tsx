@@ -1,11 +1,18 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { callOp } from '@tanstack/cms-api/start'
+import { callOp, getInterfaceMetadata } from '@tanstack/cms-api/start'
 import { BaseLayout, ReportView } from '../ui'
+import { InterfaceView } from '@tanstack/cms-ui-react'
 import type { TrendsResult } from '../trends'
 
 export const Route = createFileRoute('/r/$report')({
   loader: async ({ params }) => {
     try {
+      if (
+        await getInterfaceMetadata({
+          data: { id: params.report, kind: 'report' },
+        })
+      )
+        return { interfaceId: params.report }
       return (await callOp({
         data: { name: 'baseReadReport', input: { id: params.report } },
       })) as {
@@ -24,6 +31,12 @@ export const Route = createFileRoute('/r/$report')({
 })
 function Report() {
   const report = Route.useLoaderData()
+  if ('interfaceId' in report)
+    return (
+      <BaseLayout>
+        <InterfaceView id={String(report.interfaceId)} kind="report" />
+      </BaseLayout>
+    )
   return (
     <BaseLayout>
       <h1>{report.title}</h1>

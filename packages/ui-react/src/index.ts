@@ -49,3 +49,8 @@ export type {
   MockPersona,
   CreateMockAuthOptions,
 } from './lib/auth'
+export {
+  InterfaceRenderer,
+  InterfaceView,
+} from './components/interface-renderer'
+export { InterfaceBuilder } from './components/interface-builder'

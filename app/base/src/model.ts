@@ -1,5 +1,5 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
-import { defineCollection } from '@tanstack/cms-core'
+import { defineCollection, defineInterfaceCollection } from '@tanstack/cms-core'
 import { reportReadAccess } from './report-access'
 import type { ChangeHookArgs, Collection, Doc, Field } from '@tanstack/cms-core'
 
@@ -68,6 +68,7 @@ export function baseCollection(
   })
 }
 export const collections = {
+  interfaces: defineInterfaceCollection(),
   products: baseCollection('products', 'Products', 'name', [
     { name: 'name', label: 'Name', type: 'text' },
     {
