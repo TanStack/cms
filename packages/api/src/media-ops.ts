@@ -40,7 +40,7 @@ import type { CmsOpContext, CmsSession } from '@tanstack/cms-core'
 async function readableMediaUsage(urlOrId: string, session: CmsSession) {
   const allowed = new Set(accessibleCollections(session, 'read'))
   const usage = await findMediaUsage(urlOrId)
-  const media = await getMediaItem(urlOrId)
+  const media = await getMediaItem(urlOrId, session)
   const needle = media?.url ?? urlOrId
   return (
     await Promise.all(
@@ -125,7 +125,8 @@ export const mediaOps = {
     description: 'List the media library, newest first.',
     input: listMediaInput,
     output: mediaListOutput,
-    run: async (input: z.infer<typeof listMediaInput>) => listMediaItems(input),
+    run: async (input: z.infer<typeof listMediaInput>, ctx: CmsOpContext) =>
+      listMediaItems({ ...input, session: ctx.session }),
   },
 
   getUploadedMedia: {
@@ -134,8 +135,8 @@ export const mediaOps = {
     description: 'One media item by URL or id, or null.',
     input: mediaUsageInput,
     output: maybeMediaItemOutput,
-    run: async (input: z.infer<typeof mediaUsageInput>) =>
-      getMediaItem(input.urlOrId),
+    run: async (input: z.infer<typeof mediaUsageInput>, ctx: CmsOpContext) =>
+      getMediaItem(input.urlOrId, ctx.session),
   },
 
   getMediaUsage: {
@@ -153,9 +154,9 @@ export const mediaOps = {
     description: "Edit a media item's alt text or filename.",
     input: updateMediaInput,
     output: mediaItemOutput,
-    run: async (input: z.infer<typeof updateMediaInput>) => {
+    run: async (input: z.infer<typeof updateMediaInput>, ctx: CmsOpContext) => {
       const { urlOrId, ...patch } = input
-      return updateMediaItem(urlOrId, patch)
+      return updateMediaItem(urlOrId, patch, ctx.session)
     },
   },
 
@@ -169,7 +170,10 @@ export const mediaOps = {
     run: async (input: z.infer<typeof deleteMediaInput>, ctx: CmsOpContext) => {
       try {
         return {
-          ok: await deleteMediaItem(input.urlOrId, { force: input.force }),
+          ok: await deleteMediaItem(input.urlOrId, {
+            force: input.force,
+            session: ctx.session,
+          }),
         }
       } catch (error) {
         if (error instanceof CmsError && error.code === 'CONFLICT')
@@ -210,6 +214,7 @@ export const mediaOps = {
           credit: input.credit,
           description: input.description,
           tags: input.tags,
+          session: ctx.session,
         },
       )
       return { url: item.url, item }
@@ -227,7 +232,9 @@ export const mediaOps = {
       const adapter = await requireImageAdapter()
       const { generateImage } = await loadTanstackAi()
 
-      const existing = input.src ? await readMedia(input.src) : null
+      const existing = input.src
+        ? await readMedia(input.src, {}, { session: ctx.session })
+        : null
       const existingBytes =
         existing && !existing.redirect
           ? existing.bytes
@@ -264,7 +271,11 @@ export const mediaOps = {
       }
       const item = await saveMedia(
         new Uint8Array(Buffer.from(image.b64Json, 'base64')),
-        { hintMime: 'image/png', alt: input.instruction.slice(0, 200) },
+        {
+          hintMime: 'image/png',
+          alt: input.instruction.slice(0, 200),
+          session: ctx.session,
+        },
       )
       return { url: item.url, item }
     },

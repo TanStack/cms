@@ -3,7 +3,7 @@
  *
  * Server-only.
  */
-import { blockTypes } from '../../schema'
+import { blockTypes, relationTarget } from '../../schema'
 import type { Field } from '../../schema'
 
 export { collectRelations } from '../../lib/relations'
@@ -21,7 +21,8 @@ export function nestedRelationTargets(
   if (seen.has(fields)) return out
   seen.add(fields)
   for (const f of fields) {
-    if (f.type === 'relation' && f.collection && nested) out.add(f.collection)
+    const target = relationTarget(f)
+    if (target && nested) out.add(target)
     const children =
       f.type === 'blocks'
         ? blockTypes().map((bt) => bt.fields)

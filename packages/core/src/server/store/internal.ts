@@ -194,7 +194,7 @@ export const SCALAR_TYPES = new Set([
 /** Whether a field always stores one scalar (so equality can use an index). */
 export function isScalarField(field: Field | undefined): boolean {
   if (!field) return false
-  if (field.type === 'relation') return !field.many
+  if (field.type === 'relation' || field.type === 'asset') return !field.many
   return SCALAR_TYPES.has(field.type)
 }
 

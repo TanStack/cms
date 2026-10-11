@@ -4,7 +4,7 @@
  *
  * Client-safe.
  */
-import { blockTypeMap } from '../schema'
+import { blockTypeMap, relationTarget } from '../schema'
 import type { Field } from '../schema'
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -29,11 +29,12 @@ export function collectRelations(
   for (const f of fields) {
     const v = value[f.name]
     const at = [...prefix, f.name]
-    if (f.type === 'relation' && f.collection) {
+    const target = relationTarget(f)
+    if (target) {
       const ids = Array.isArray(v) ? v : [v]
       for (const id of ids) {
         if (typeof id === 'string' && id) {
-          out.push({ path: at.join('.'), target: f.collection, id })
+          out.push({ path: at.join('.'), target, id })
         }
       }
     } else if (f.type === 'group' && f.fields && isRecord(v)) {

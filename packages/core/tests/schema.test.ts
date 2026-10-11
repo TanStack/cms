@@ -59,8 +59,13 @@ describe('schema and config', () => {
 
   it('registers and retrieves CMS config via defineCms / getCmsConfig', () => {
     const registered = defineCms(testConfig)
-    expect(registered).toEqual(testConfig)
-    expect(getCmsConfig()).toEqual(testConfig)
+    // defineCms injects the built-in `asset` collection, so the registered
+    // config is a superset of the input: the app collections survive verbatim
+    // and the system `asset` collection is added.
+    expect(registered).toBe(getCmsConfig())
+    expect(registered.collections.post).toEqual(testConfig.collections.post)
+    expect(getCmsConfig().collections.asset?.system).toBe(true)
+    expect(registered.blockTypes).toEqual(testConfig.blockTypes)
     expect(collections().post?.label).toBe('Posts')
     expect(blockTypes()).toHaveLength(1)
     expect(blockTypeMap().hero?.label).toBe('Hero')

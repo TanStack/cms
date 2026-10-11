@@ -6,7 +6,7 @@
  */
 import { CmsError } from '../../errors'
 import { canAccessCollection } from '../../lib/access'
-import { blockTypeMap, isCollectionReadOnly } from '../../schema'
+import { blockTypeMap, isCollectionReadOnly, relationTarget } from '../../schema'
 import { fieldPath } from '../../storage/where'
 import {
   assertQueryableFields,
@@ -85,12 +85,17 @@ function columnValues(
 }
 
 export function listCollectionsMeta() {
-  return Object.values(collections()).map((c) => ({
-    name: c.name,
-    label: c.label,
-    fields: c.fields,
-    ...(isCollectionReadOnly(c) ? { readOnly: true } : {}),
-  }))
+  // System-managed collections (e.g. the built-in `asset` collection) are
+  // governed documents but hidden from the normal collection list and the
+  // "New document" menu — they are surfaced through dedicated admin views.
+  return Object.values(collections())
+    .filter((c) => !c.system)
+    .map((c) => ({
+      name: c.name,
+      label: c.label,
+      fields: c.fields,
+      ...(isCollectionReadOnly(c) ? { readOnly: true } : {}),
+    }))
 }
 
 async function summarize(
@@ -427,15 +432,12 @@ export async function populateRelations(
     path: string,
     isNested: boolean,
   ) => {
-    if (!field.collection) return
-    const targetCol = collections()[field.collection]
+    const targetName = relationTarget(field)
+    if (!targetName) return
+    const targetCol = collections()[targetName]
     if (
       session &&
-      !canAccessCollection(
-        session,
-        targetCol ?? { name: field.collection },
-        'read',
-      )
+      !canAccessCollection(session, targetCol ?? { name: targetName }, 'read')
     ) {
       return
     }
@@ -445,15 +447,15 @@ export async function populateRelations(
         ? [raw]
         : []
     if (isNested && ids.length === 0) return
-    const rows = await storage.getDocuments(field.collection, ids)
+    const rows = await storage.getDocuments(targetName, ids)
     const docs: Array<Doc> = []
     for (const row of rows) {
       if (opts.publishedOnly && !row.published) continue
-      let targetDoc = await applyAfterRead(field.collection, row.id, row.doc)
+      let targetDoc = await applyAfterRead(targetName, row.id, row.doc)
       if (opts.publishedOnly && !targetDoc.published) continue
       if (session) {
         if (!canAccessCollection(session, targetCol, 'read', row.doc)) continue
-        targetDoc = redactDoc(field.collection, targetDoc, session)
+        targetDoc = redactDoc(targetName, targetDoc, session)
       }
       docs.push(targetDoc)
     }
@@ -471,7 +473,7 @@ export async function populateRelations(
       const v = value[f.name]
       const at = [...prefix, f.name]
       const path = at.join('.')
-      if (f.type === 'relation' && f.collection) {
+      if (relationTarget(f)) {
         await resolveField(f, v, path, prefix.length > 0)
       } else if (f.type === 'group' && f.fields && isRecord(v)) {
         await walk(f.fields, v, at)
@@ -748,7 +750,7 @@ export async function findReferences(
   }
   for (const source of Object.values(collections())) {
     for (const field of source.fields) {
-      if (field.type !== 'relation' || field.collection !== collectionName) {
+      if (relationTarget(field) !== collectionName) {
         continue
       }
       const { items } = await storage.queryDocuments({

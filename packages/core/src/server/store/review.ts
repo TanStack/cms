@@ -8,8 +8,9 @@ import { randomUUID } from 'node:crypto'
 import { emitCmsEvent } from '../events'
 import { queueNotification } from '../notifications'
 import { enqueueDocumentChange, enqueueEvent } from '../outbox'
+import { deleteAssetBlob } from '../media-store'
 import { CmsError } from '../../errors'
-import { emptyDoc } from '../../schema'
+import { assetCollectionName, emptyDoc } from '../../schema'
 import {
   stampContentVersion,
   upgradeIncomingDoc,
@@ -514,6 +515,17 @@ export async function reject(
       payload: { pendingId: pending.id, type: pending.type },
     })
   })
+  // Rejecting a staged asset *create* means the uploaded blob has no home: its
+  // document will never exist. Delete the orphaned bytes. (A reject of an asset
+  // *update* keeps the committed asset — and its blob — intact.) A full
+  // orphan-sweep for crashed uploads is phase 3 (see server/assets.ts).
+  if (
+    pending.type === 'create' &&
+    pending.collection === assetCollectionName() &&
+    typeof pending.after?.blobKey === 'string'
+  ) {
+    await deleteAssetBlob(pending.after.blobKey)
+  }
   return pending
 }
 
