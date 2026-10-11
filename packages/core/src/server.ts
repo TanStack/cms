@@ -47,11 +47,14 @@ export {
 export type { RedirectMatch, SitemapEntry } from './server/seo'
 export {
   deliverWebhook,
-  flushWebhooks,
   signWebhook,
   verifyWebhookSignature,
 } from './server/webhooks'
-export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
+export type {
+  WebhookAttempt,
+  WebhookDelivery,
+  WebhookPayload,
+} from './server/webhooks'
 export { onCmsEvent } from './server/events'
 export type { CmsEvent, CmsEventListener, CmsEventName } from './server/events'
 // Async event dispatcher (durable, retried, at-least-once delivery).

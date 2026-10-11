@@ -247,7 +247,7 @@ interface CmsWebhook {
 }
 ```
 
-`publish` fires whenever a published version is committed (including edits to live content), `unpublish` when a live document is taken down, `delete` on deletion, and `change` on every commit. Deliveries are JSON `POST`s signed with `x-cms-signature`; see [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and `flushWebhooks()` in [`/server`](./cms-core-server#webhooks).
+`publish` fires whenever a published version is committed (including edits to live content), `unpublish` when a live document is taken down, `delete` on deletion, and `change` on every commit. Deliveries are JSON `POST`s signed with `x-cms-signature`; they are durable (enqueued in the commit transaction on the transactional outbox and delivered by the dispatcher with retries + dead-lettering). See [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and [`/server`](./cms-core-server#webhooks) for delivery semantics.
 
 ### `CmsAdminConfig`
 

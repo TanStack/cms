@@ -685,7 +685,6 @@ function verifyWebhookSignature(args: {
 
 function signWebhook(secret: string, timestamp: string, body: string): Promise<string> // 'sha256=<hex>'
 function deliverWebhook(hook: CmsWebhook, payload: WebhookPayload): Promise<WebhookDelivery>
-function flushWebhooks(): Promise<void>
 
 type WebhookPayload = CmsEvent // see onCmsEvent
 
@@ -698,7 +697,9 @@ interface WebhookDelivery {
 }
 ```
 
-Configured `webhooks` fire after commits. Deliveries never block or fail the write; they are retried twice (after 0.5 s and 2 s) on network errors, 429, and 5xx, and a warning is logged when they give up. On serverless hosts, `await flushWebhooks()` (or pass it to `waitUntil`) before the response ends. `deliverWebhook` sends one payload to one hook, for tests or manual replays.
+Configured `webhooks` are **durable**: each matching delivery is enqueued as a `webhook` row in the transactional outbox — in the same transaction as the triggering commit — and then delivered by the async event dispatcher, so a crash before delivery never loses one. Delivery uses the dispatcher's retry/backoff and dead-letter semantics: a network error, 429, or 5xx is retried (up to `events.maxAttempts`); a persistent failure is **dead-lettered** (see [`listDeadLetterEvents`](#async-event-dispatcher)) rather than dropped; a non-retryable 4xx dead-letters immediately. A warning is logged on each failed attempt. Because they ride the outbox, webhooks need a storage adapter with the outbox (`sqlite`/`libsql`/`d1`/`postgres`); on the read-only `markdown` adapter nothing is enqueued. Loop prevention: a change made by an event handler (causation depth > 0) does not re-fire webhooks. `deliverWebhook` sends one payload to one hook with its own retries, for tests or manual replays.
+
+In `events.dispatch: 'auto'` (the default) delivery happens in the background after each commit; in `'manual'` mode, call `runEventDispatch()` to drain the outbox.
 
 A receiver written in JavaScript verifies deliveries like this (see [Routes & HTTP Endpoints](./routes-and-endpoints#webhooks) for the headers):
 

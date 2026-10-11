@@ -2,14 +2,17 @@
  * Outgoing webhooks for content lifecycle events.
  *
  * Every delivery is a JSON `POST` signed with HMAC-SHA256 over
- * `<timestamp>.<body>` (header `x-cms-signature: sha256=<hex>`), retried with
- * backoff on network errors and 5xx/429 responses. Deliveries never block or
- * fail the write that triggered them; `flushWebhooks()` awaits in-flight
- * deliveries (serverless `waitUntil`, tests).
+ * `<timestamp>.<body>` (header `x-cms-signature: sha256=<hex>`). Deliveries are
+ * durable: each one is enqueued as a `webhook` row in the transactional outbox
+ * (in the same transaction as the triggering commit) and delivered by the
+ * dispatcher with its retry/backoff and dead-letter machinery, so a crash
+ * before delivery never loses a webhook. The dispatcher drives delivery via
+ * `deliverWebhookOnce` (one attempt; it owns retry/backoff). `deliverWebhook`
+ * (standalone, with its own retries) remains for direct calls, tests, and
+ * manual replays.
  */
-import { cmsLogger, getCmsConfig } from '../config'
-import type { CmsWebhook, CmsWebhookEvent } from '../config'
-import type { CmsEvent } from './events'
+import { getCmsConfig } from '../config'
+import type { CmsEvent, CmsWebhook, CmsWebhookEvent } from '../config'
 
 /** The JSON body of a delivery: the content event that triggered it. */
 export type WebhookPayload = CmsEvent
@@ -22,6 +25,15 @@ export interface WebhookDelivery {
   attempts: number
 }
 
+/** Outcome of one HTTP attempt: whether it succeeded and whether a retry helps. */
+export interface WebhookAttempt {
+  ok: boolean
+  /** True for network errors and 5xx/429 responses (worth retrying). */
+  retryable: boolean
+  status?: number
+  error?: string
+}
+
 const DEFAULT_EVENTS: ReadonlyArray<CmsWebhookEvent> = [
   'publish',
   'unpublish',
@@ -29,8 +41,6 @@ const DEFAULT_EVENTS: ReadonlyArray<CmsWebhookEvent> = [
 ]
 const RETRY_DELAYS_MS = [500, 2000]
 const TIMEOUT_MS = 10_000
-
-const inFlight = new Set<Promise<unknown>>()
 
 function resolve(value: CmsWebhook['url'] | undefined): string | undefined {
   return typeof value === 'function' ? value() : value
@@ -136,36 +146,73 @@ export async function deliverWebhook(
   return last
 }
 
-/** Deliver `event` to every configured webhook subscribed to it, in the background. */
-export function queueWebhooks(event: CmsEvent): void {
+/** Whether `hook` subscribes to this event + collection (per-hook scoping). */
+export function webhookMatches(hook: CmsWebhook, event: CmsEvent): boolean {
+  if (!(hook.events ?? DEFAULT_EVENTS).includes(event.event)) return false
+  if (hook.collections && !hook.collections.includes(event.collection)) {
+    return false
+  }
+  return true
+}
+
+/** The configured webhooks subscribed to `event` (empty when none / no config). */
+export function matchingWebhooks(event: CmsEvent): Array<CmsWebhook> {
   let hooks: Array<CmsWebhook> | undefined
   try {
     hooks = getCmsConfig().webhooks
   } catch {
-    return
+    return []
   }
-  if (!hooks?.length) return
-  const log = cmsLogger()
-  for (const hook of hooks) {
-    if (!(hook.events ?? DEFAULT_EVENTS).includes(event.event)) continue
-    if (hook.collections && !hook.collections.includes(event.collection)) {
-      continue
+  if (!hooks?.length) return []
+  return hooks.filter((hook) => webhookMatches(hook, event))
+}
+
+/**
+ * Deliver one payload to one webhook with a single HTTP attempt (no internal
+ * retry). The outbox dispatcher owns retry/backoff and dead-lettering, so this
+ * reports only whether the attempt succeeded and whether retrying could help.
+ * Signs and headers exactly as {@link deliverWebhook}.
+ */
+export async function deliverWebhookOnce(
+  hook: CmsWebhook,
+  payload: WebhookPayload,
+  deliveryId: string,
+): Promise<WebhookAttempt> {
+  const url = resolve(hook.url)
+  if (!url) return { ok: false, retryable: false, error: 'No URL' }
+  const body = JSON.stringify(payload)
+  const secret = resolve(hook.secret)
+  const timestamp = String(Math.floor(Date.now() / 1000))
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    'user-agent': 'tanstack-cms-webhook',
+    'x-cms-event': payload.event,
+    'x-cms-delivery': deliveryId,
+    'x-cms-timestamp': timestamp,
+    ...hook.headers,
+  }
+  if (secret) {
+    headers['x-cms-signature'] = await signWebhook(secret, timestamp, body)
+  }
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+    if (res.ok) return { ok: true, retryable: false, status: res.status }
+    return {
+      ok: false,
+      retryable: res.status >= 500 || res.status === 429,
+      status: res.status,
     }
-    const p = deliverWebhook(hook, event)
-      .then((result) => {
-        if (!result.ok) {
-          log.warn(
-            `[tanstack-cms] webhook ${event.event} → ${result.url} failed after ${result.attempts} attempt(s): ${result.error ?? `HTTP ${result.status}`}`,
-            { event: event.event, collection: event.collection, id: event.id },
-          )
-        }
-      })
-      .finally(() => inFlight.delete(p))
-    inFlight.add(p)
+  } catch (e) {
+    return {
+      ok: false,
+      retryable: true,
+      error: e instanceof Error ? e.message : String(e),
+    }
   }
 }
 
-/** Wait for every in-flight webhook delivery to finish. */
-export async function flushWebhooks(): Promise<void> {
-  while (inFlight.size > 0) await Promise.allSettled([...inFlight])
-}
