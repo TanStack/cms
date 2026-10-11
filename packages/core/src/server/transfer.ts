@@ -124,8 +124,7 @@ export async function exportContent(
         ),
         audit: (await tx.listAudit()).filter(
           (entry) =>
-            entry.collection === undefined ||
-            names.includes(entry.collection),
+            entry.collection === undefined || names.includes(entry.collection),
         ),
         apiKeys: await tx.listApiKeys(),
       }

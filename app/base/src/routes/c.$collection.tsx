@@ -11,7 +11,8 @@ export const Route = createFileRoute('/c/$collection')({
     view: search.view === 'low-stock' ? 'low-stock' : '',
   }),
   beforeLoad: ({ params }) => {
-    if (!Object.hasOwn(getCmsConfig().collections, params.collection)) throw notFound()
+    if (!Object.hasOwn(getCmsConfig().collections, params.collection))
+      throw notFound()
   },
   component: CollectionPage,
 })

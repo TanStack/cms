@@ -420,9 +420,7 @@ describe('activity log', () => {
     await call('revokeApiKey', { id: created.result.record.id }, 'admin')
 
     const log = await call('listActivityLog', {}, 'admin')
-    const actions = log.result.entries.map(
-      (e: { action?: string }) => e.action,
-    )
+    const actions = log.result.entries.map((e: { action?: string }) => e.action)
     expect(actions).toContain('apikey.create')
     expect(actions).toContain('apikey.revoke')
 
@@ -451,11 +449,7 @@ describe('activity log', () => {
       { collection: 'post', id: 'draft', doc: { title: 'Edited' } },
       'author',
     )
-    await call(
-      'rejectChange',
-      { id: staged.result.pendingId },
-      'admin',
-    )
+    await call('rejectChange', { id: staged.result.pendingId }, 'admin')
     const log = await call('listActivityLog', {}, 'admin')
     const review = log.result.entries.find(
       (e: { collection?: string; decision?: string }) =>
