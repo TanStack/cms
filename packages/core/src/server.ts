@@ -55,11 +55,14 @@ export {
 export type { RedirectMatch, SitemapEntry } from './server/seo'
 export {
   deliverWebhook,
-  flushWebhooks,
   signWebhook,
   verifyWebhookSignature,
 } from './server/webhooks'
-export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
+export type {
+  WebhookAttempt,
+  WebhookDelivery,
+  WebhookPayload,
+} from './server/webhooks'
 export {
   queueNotification,
   flushNotifications,

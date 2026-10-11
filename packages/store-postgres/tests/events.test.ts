@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineCms, defineEventHandler } from '@tanstack/cms-core'
-import type { EventHandlerDefinition } from '@tanstack/cms-core'
+import type { CmsWebhook, EventHandlerDefinition } from '@tanstack/cms-core'
 import {
   closeStore,
   commitDocument,
@@ -10,6 +10,7 @@ import {
   listEventSchedules,
   readDocument,
   runEventDispatch,
+  signWebhook,
 } from '@tanstack/cms-core/server'
 import { postgresStorage } from '../src'
 import { newPrefix, pool, url } from './helpers'
@@ -22,10 +23,15 @@ describe.skipIf(!url)('async events over Postgres', () => {
     await closeStore()
   })
 
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   function setup(options: {
     prefix: string
     eventHandlers?: ReadonlyArray<EventHandlerDefinition>
     events?: Record<string, unknown>
+    webhooks?: Array<CmsWebhook>
   }) {
     defineCms({
       collections: {
@@ -53,6 +59,7 @@ describe.skipIf(!url)('async events over Postgres', () => {
       ...(options.eventHandlers
         ? { eventHandlers: options.eventHandlers }
         : {}),
+      ...(options.webhooks ? { webhooks: options.webhooks } : {}),
     })
   }
 
@@ -251,5 +258,52 @@ describe.skipIf(!url)('async events over Postgres', () => {
     expect(deletes).toHaveLength(1)
     expect((deletes[0].payload as any).id).toBe('p1')
     expect((deletes[0].previous as any).title).toBe('Doomed')
+  })
+
+  it('delivers durable webhooks through the outbox (signed), retrying to dead-letter', async () => {
+    const calls: Array<{
+      body: string
+      headers: Record<string, string>
+    }> = []
+    let status = 200
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        calls.push({
+          body: init.body as string,
+          headers: init.headers as Record<string, string>,
+        })
+        return new Response(null, { status })
+      }),
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    setup({
+      prefix: newPrefix(),
+      events: { maxAttempts: 2, baseRetryMs: 1, maxRetryMs: 5 },
+      webhooks: [{ url: 'https://hooks.test/pg', secret: () => 'pg-secret' }],
+    })
+
+    // publish → one webhook row enqueued in the write transaction.
+    await commitDocument('post', 'p1', { title: 'Hi', published: true })
+    expect(calls).toEqual([]) // off the write path
+
+    const r = await runEventDispatch()
+    expect(r.delivered).toBe(1)
+    expect(calls).toHaveLength(1)
+    const call = calls[0]!
+    expect(call.headers['x-cms-event']).toBe('publish')
+    expect(call.headers['x-cms-signature']).toBe(
+      await signWebhook('pg-secret', call.headers['x-cms-timestamp']!, call.body),
+    )
+
+    // Now make the receiver fail persistently: it retries then dead-letters.
+    status = 500
+    await commitDocument('post', 'p1', { title: 'Hi again', published: true })
+    const future = '2999-01-01T00:00:00.000Z'
+    expect((await runEventDispatch({ now: future })).retried).toBe(1)
+    expect((await runEventDispatch({ now: future })).deadLettered).toBe(1)
+    const dead = await listDeadLetterEvents()
+    expect(dead.some((d) => d.type === 'webhook')).toBe(true)
   })
 })

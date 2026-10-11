@@ -1,14 +1,19 @@
 /**
  * The in-process content event bus. Every committed change emits here once;
- * listeners (`onCmsEvent`: cache invalidation, the SSE endpoint), plugin
- * `onEvent` hooks, and configured webhooks all receive the same `CmsEvent`.
+ * listeners (`onCmsEvent`: cache invalidation, the SSE endpoint) and plugin
+ * `onEvent` hooks receive the same `CmsEvent`.
+ *
+ * Webhooks are no longer delivered from here: they ride the durable
+ * transactional outbox (`enqueueWebhooks`, delivered by the dispatcher), so a
+ * crash before delivery can't drop one. This bus stays in-process and
+ * best-effort for the cache/SSE/plugin listeners that want a live, synchronous
+ * signal.
  *
  * Server-only.
  */
 import { getCmsConfig, runWithCmsConfig } from '../config'
 import type { CmsConfig, CmsEvent, CmsPlugin, CmsWebhookEvent } from '../config'
 import type { Doc } from '../schema'
-import { queueWebhooks } from './webhooks'
 
 export type { CmsEvent } from '../config'
 export type CmsEventName = CmsWebhookEvent
@@ -46,7 +51,7 @@ function plugins(): ReadonlyArray<CmsPlugin> {
   }
 }
 
-/** Emit a content event to every listener, plugin, and matching webhook. */
+/** Emit a content event to every in-process listener and plugin `onEvent` hook. */
 export function emitCmsEvent(
   event: CmsEventName,
   payload: { collection: string; id: string; actor: string; doc?: Doc },
@@ -64,5 +69,4 @@ export function emitCmsEvent(
       // listeners must never break a committed write
     }
   }
-  queueWebhooks(full)
 }

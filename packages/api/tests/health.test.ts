@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { defineOp } from '@tanstack/cms-core'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
-import { commitDocument, flushWebhooks } from '@tanstack/cms-core/server'
+import { commitDocument, runEventDispatch } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
 import type { CmsLogger } from '@tanstack/cms-core'
@@ -178,10 +178,12 @@ describe('logger', () => {
     )
     setupCms({
       logger: log,
+      // Webhooks ride the durable outbox; drain it explicitly to deliver.
+      events: { dispatch: 'manual' },
       webhooks: [{ url: 'https://hooks.test/cms', events: ['change'] }],
     })
     await commitDocument('post', 'a', { title: 'A' })
-    await flushWebhooks()
+    await runEventDispatch()
     expect(log.warn).toHaveBeenCalledWith(
       expect.stringMatching(
         /webhook change → https:\/\/hooks.test\/cms failed/,
