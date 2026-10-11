@@ -40,6 +40,30 @@ import type { ApiKeyRecord } from '../storage/types'
 
 export { API_KEY_PREFIX }
 
+/**
+ * Record a non-document admin action (API-key create/revoke, settings
+ * changes, …) in the audit trail. These entries carry `action`/`target`
+ * instead of the doc-centric `collection`/`docId`/`decision`. Never pass a
+ * secret as `target` — log an identifier or prefix only. The actor defaults
+ * to the current session's user.
+ */
+export async function recordAdminAudit(args: {
+  action: string
+  target?: string
+  actor?: string
+}): Promise<void> {
+  const session = currentSession()
+  const actor =
+    args.actor ?? session?.user?.name ?? session?.user?.id ?? 'human'
+  await (await getStorage()).insertAudit({
+    id: randomUUID(),
+    actor,
+    at: new Date().toISOString(),
+    action: args.action,
+    ...(args.target !== undefined ? { target: args.target } : {}),
+  })
+}
+
 const configContext = new AsyncLocalStorage<CmsConfig>()
 registerAsyncConfigStorage({
   getStore: () => configContext.getStore(),
@@ -322,6 +346,10 @@ export async function createApiKey(
     createdAt: new Date().toISOString(),
   }
   await (await getStorage()).putApiKey(record)
+  await recordAdminAudit({
+    action: 'apikey.create',
+    target: `${record.name} (${record.prefix}…)`,
+  })
   return { key, record: summarize(record) }
 }
 
@@ -335,6 +363,10 @@ export async function revokeApiKey(id: string): Promise<boolean> {
   if (!record) return false
   if (!record.revokedAt) {
     await storage.putApiKey({ ...record, revokedAt: new Date().toISOString() })
+    await recordAdminAudit({
+      action: 'apikey.revoke',
+      target: `${record.name} (${record.prefix}…)`,
+    })
   }
   return true
 }

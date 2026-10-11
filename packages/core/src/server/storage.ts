@@ -261,7 +261,11 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       return slicePage(all, page)
     },
     insertAudit: (record) =>
-      forCollection(record.collection).insertAudit(record),
+      // Non-document actions (no collection) go to the base adapter.
+      (record.collection
+        ? forCollection(record.collection)
+        : getBase()
+      ).insertAudit(record),
     getMedia: async (id) =>
       !needsBaseAdapter && !baseAdapter ? null : getBase().getMedia(id),
     listMedia: async (page) =>
@@ -529,7 +533,9 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
             all.sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : 0))
             return slicePage(all, page)
           },
-          insertAudit: (rec) => txFor(rec.collection).insertAudit(rec),
+          insertAudit: (rec) =>
+            // Non-document actions (no collection) go to the base adapter.
+            (rec.collection ? txFor(rec.collection) : baseTx).insertAudit(rec),
           getMedia: (id) => baseTx.getMedia(id),
           listMedia: (page) => baseTx.listMedia(page),
           putMedia: (rec) => baseTx.putMedia(rec),

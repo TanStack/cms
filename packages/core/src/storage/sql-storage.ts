@@ -896,34 +896,45 @@ function opsFor(db: SqlExecutor): StorageOps {
       const params: Array<SqlValue> = []
       const rows = await db.all<{
         id: string
-        collection: string
-        doc_id: string
-        type: WriteType
+        collection: string | null
+        doc_id: string | null
+        type: WriteType | null
         actor: string
-        decision: 'approved' | 'rejected'
+        decision: 'approved' | 'rejected' | null
+        action: string | null
+        target: string | null
         at: string
       }>(
         `SELECT * FROM audit ORDER BY at DESC, rowid DESC${pageClause(page, params)}`,
         params,
       )
-      return rows.map(
-        (r): AuditRecord => ({
-          id: r.id,
-          collection: r.collection,
-          docId: r.doc_id,
-          type: r.type,
-          actor: r.actor,
-          decision: r.decision,
-          at: r.at,
-        }),
-      )
+      return rows.map((r): AuditRecord => {
+        const record: AuditRecord = { id: r.id, actor: r.actor, at: r.at }
+        if (r.action != null) record.action = r.action
+        if (r.target != null) record.target = r.target
+        if (r.collection != null) record.collection = r.collection
+        if (r.doc_id != null) record.docId = r.doc_id
+        if (r.type != null) record.type = r.type
+        if (r.decision != null) record.decision = r.decision
+        return record
+      })
     },
 
     async insertAudit(a: AuditRecord) {
       await db.run(
-        `INSERT OR REPLACE INTO audit (id, collection, doc_id, type, actor, decision, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [a.id, a.collection, a.docId, a.type, a.actor, a.decision, a.at],
+        `INSERT OR REPLACE INTO audit (id, collection, doc_id, type, actor, decision, action, target, at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          a.id,
+          a.collection ?? null,
+          a.docId ?? null,
+          a.type ?? null,
+          a.actor,
+          a.decision ?? null,
+          a.action ?? null,
+          a.target ?? null,
+          a.at,
+        ],
       )
     },
 

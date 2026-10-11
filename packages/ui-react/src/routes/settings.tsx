@@ -4,6 +4,7 @@ import { ROLE_PERMISSIONS, collections, getCmsConfig } from '@tanstack/cms-core'
 import {
   createApiKey,
   createDbUser,
+  listActivityLog,
   listApiKeys,
   listDbUsers,
   listUserRoleMappings,
@@ -29,16 +30,22 @@ export const Route = createFileRoute('/settings')({
     keys: Array<ApiKeySummary> | null
     mappings: Array<UserRoleMappingSummary> | null
     users: Array<DbAuthUserSummary> | null
+    activity: Array<ActivityEntry> | null
   }> => {
     try {
-      const [keys, mappings, users] = await Promise.all([
+      const [keys, mappings, users, activity] = await Promise.all([
         listApiKeys(),
         listUserRoleMappings(),
         listDbUsers(),
+        // Isolated failure: a broken activity log shouldn't blank the page.
+        listActivityLog({ data: { limit: 50, offset: 0 } }).then(
+          (r) => r.entries as Array<ActivityEntry>,
+          () => null,
+        ),
       ])
-      return { keys, mappings, users }
+      return { keys, mappings, users, activity }
     } catch {
-      return { keys: null, mappings: null, users: null }
+      return { keys: null, mappings: null, users: null, activity: null }
     }
   },
   component: SettingsPage,
@@ -54,8 +61,42 @@ function roleNames(): Array<string> {
   return [...new Set([...Object.keys(ROLE_PERMISSIONS), ...custom])]
 }
 
+/** One entry in the read-only activity log. Local + portable (avoids TS2742). */
+interface ActivityEntry {
+  id: string
+  actor: string
+  at: string
+  action?: string
+  target?: string
+  collection?: string
+  docId?: string
+  type?: string
+  decision?: string
+}
+
+function describeEntry(entry: ActivityEntry): string {
+  const target = entry.target ?? ''
+  if (entry.action === 'apikey.create')
+    return adminT('settings.activityApiKeyCreate', { target })
+  if (entry.action === 'apikey.revoke')
+    return adminT('settings.activityApiKeyRevoke', { target })
+  if (entry.action === 'settings.update')
+    return adminT('settings.activitySettingsUpdate', { target })
+  if (entry.decision) {
+    return adminT('settings.activityReview', {
+      decision: entry.decision,
+      type: entry.type ?? '',
+      collection: entry.collection ?? '',
+    })
+  }
+  return adminT('settings.activityGeneric', {
+    action: entry.action ?? '',
+    target,
+  })
+}
+
 function SettingsPage() {
-  const { keys, mappings, users } = Route.useLoaderData()
+  const { keys, mappings, users, activity } = Route.useLoaderData()
   const canManage = useCan('settings.manage')
 
   if (!canManage || !keys) {
@@ -74,6 +115,7 @@ function SettingsPage() {
         <ApiKeysSection keys={keys} />
         <AccessSection mappings={mappings ?? []} />
         {(users ?? []).length > 0 && <UsersSection users={users ?? []} />}
+        <ActivitySection activity={activity} />
       </div>
     </AdminShell>
   )
@@ -607,5 +649,53 @@ function UsersSection({ users }: { users: Array<DbUser> }) {
         </ul>
       )}
     </div>
+  )
+}
+
+function ActivitySection({
+  activity,
+}: {
+  activity: Array<ActivityEntry> | null
+}) {
+  return (
+    <section aria-labelledby="activity-log">
+      <h3 id="activity-log" className="mb-1 text-sm font-semibold">
+        {adminT('settings.activityLog')}
+      </h3>
+      <p className="mb-2 text-sm text-neutral-500">
+        {adminT('settings.activityIntro')}
+      </p>
+      {activity === null ? (
+        <p className="text-sm text-red-700">
+          {adminT('settings.activityLoadFailed')}
+        </p>
+      ) : activity.length === 0 ? (
+        <p className="text-sm text-neutral-400">
+          {adminT('settings.activityEmpty')}
+        </p>
+      ) : (
+        <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 bg-white">
+          {activity.map((entry) => (
+            <li
+              key={entry.id}
+              className="flex items-baseline justify-between gap-4 px-4 py-2.5 text-sm"
+            >
+              <div className="min-w-0">
+                <div className="truncate">{describeEntry(entry)}</div>
+                <div className="text-xs text-neutral-500">
+                  {adminT('settings.activityActor', { actor: entry.actor })}
+                </div>
+              </div>
+              <time
+                dateTime={entry.at}
+                className="shrink-0 text-xs text-neutral-400"
+              >
+                {new Date(entry.at).toLocaleString()}
+              </time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }

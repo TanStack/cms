@@ -273,7 +273,7 @@ function ReviewPage() {
                               : 'bg-indigo-50 text-indigo-700'
                         }`}
                       >
-                        {adminT(TYPE_LABELS[a.type])}
+                        {adminT(TYPE_LABELS[a.type ?? 'update'])}
                       </span>
                       <span>
                         {a.collection}/{a.docId}

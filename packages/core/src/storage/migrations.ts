@@ -494,6 +494,46 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    version: 15,
+    name: 'generalize audit entries beyond review decisions',
+    up: async (db) => {
+      // Audit entries can now record non-document admin actions (API-key
+      // management, settings changes). Add generic `action`/`target` columns and
+      // relax the doc-centric NOT NULLs by rebuilding the table (SQLite can't
+      // drop a NOT NULL constraint in place). Existing rows are preserved.
+      // A partial database (e.g. a migration fixture starting above v1) may not
+      // have an `audit` table yet; there is nothing to generalize there.
+      const hasAudit = await db.all<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'audit'`,
+      )
+      if (hasAudit.length === 0) return
+      await addColumns(db, 'audit', [
+        ['action', 'TEXT'],
+        ['target', 'TEXT'],
+      ])
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS audit_new (
+          id TEXT PRIMARY KEY,
+          collection TEXT,
+          doc_id TEXT,
+          type TEXT,
+          actor TEXT NOT NULL,
+          decision TEXT,
+          action TEXT,
+          target TEXT,
+          at TEXT NOT NULL
+        );
+        INSERT OR REPLACE INTO audit_new
+          (id, collection, doc_id, type, actor, decision, action, target, at)
+          SELECT id, collection, doc_id, type, actor, decision, action, target, at
+          FROM audit;
+        DROP TABLE audit;
+        ALTER TABLE audit_new RENAME TO audit;
+        CREATE INDEX IF NOT EXISTS idx_audit_at ON audit (at DESC);
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

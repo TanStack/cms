@@ -327,6 +327,25 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       `)
     },
   },
+  {
+    version: 7,
+    name: 'generalize audit entries beyond review decisions',
+    async up({ client, table: t }) {
+      // Non-document admin actions (API-key create/revoke, settings changes)
+      // are audited too; they carry no collection/doc_id. The full record lives
+      // in the JSONB `record` column, so just relax the NOT NULL constraints.
+      await client.query(`
+        ALTER TABLE ${t('audit')} ALTER COLUMN collection DROP NOT NULL;
+        ALTER TABLE ${t('audit')} ALTER COLUMN doc_id DROP NOT NULL;
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`
+        ALTER TABLE ${t('audit')} ALTER COLUMN collection SET NOT NULL;
+        ALTER TABLE ${t('audit')} ALTER COLUMN doc_id SET NOT NULL;
+      `)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =
