@@ -20,7 +20,7 @@ keywords:
   - requirePermission
 ---
 
-TanStack CMS does not ship its own user database or login screens. Your app keeps its auth provider (Better Auth, Clerk, Lucia, an OAuth cookie, or anything else that can read a Web `Request`) and tells the CMS who the current user is through `defineCms({ auth })`. The CMS then maps that user to a **role**, and every operation is checked against the role's **permissions**, the collection's `access` rules, and each field's `access` rules.
+TanStack CMS supports an optional database auth provider through `createDbAuth` and also lets your app keep its auth provider (Better Auth, Clerk, Lucia, an OAuth cookie, or anything else that can read a Web `Request`) and tells the CMS who the current user is through `defineCms({ auth })`. The CMS then maps that user to a **role**, and every operation is checked against the role's **permissions**, the collection's `access` rules, and each field's `access` rules.
 
 The same checks run for every transport: the admin UI (TanStack Start server functions), the versioned HTTP API at `/api/cms/v1`, the MCP server at `/api/mcp`, WebMCP, and the content agent.
 
@@ -511,3 +511,22 @@ Because `cms.config.ts` is also bundled for the browser, import your Better Auth
 - [Review Queue & Drafts](../agents/review-queue) - How author and agent writes are staged and approved
 - [HTTP MCP Server](../mcp/http-mcp-server) - Access rules for external agents
 - [Production Deployment](../deployment/production) - Auth, secrets, and multi-instance settings for production
+
+## Optional database auth
+
+`createDbAuth` from `@tanstack/cms-core/server` stores users and scrypt password
+hashes in the configured database. It resolves users from signed HttpOnly
+session cookies. Your app supplies login, invitation, and initial-owner screens;
+TanStack Base (see `app/base/README.md` in the repository) is a working consumer of this provider.
+
+Create users with `createDbUser`; omit the password to receive a single-use
+invitation token. Use `acceptInvite` to set the password. `verifyCredentials`
+returns a user on success or null for invalid credentials and disabled accounts.
+`issueSessionCookie` and `clearSessionCookie` return Set-Cookie header values.
+Their optional `secure: false` setting is for explicit local HTTP deployments;
+secure cookies remain the default. Read secrets only on the server.
+
+Stored role overrides can change DB-auth roles when `auth.roleMapping` is
+`'override'`; the current role is resolved on each request. Disabling an account
+blocks its existing cookie. Sessions are signed cookies rather than per-device
+database sessions; logout clears the current browser cookie.

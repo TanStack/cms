@@ -143,6 +143,20 @@ describe('role mapping resolution through the session', () => {
     expect(session.isAdmin).toBe(true)
   })
 
+  it('override mode removes provider admin privileges when demoting a user', async () => {
+    setup({
+      roleMapping: 'override',
+      getUser: () => ({ id: 'u1', role: 'admin', isAdmin: true }),
+    })
+    await setUserRole({ userId: 'u1', role: 'viewer', collections: ['post'] })
+    const session = await resolveSession(new Request('http://localhost/'))
+    expect(session.role).toBe('viewer')
+    expect(session.isAdmin).toBe(false)
+    expect(session.user?.isAdmin).toBe(false)
+    expect(session.user?.role).toBe('viewer')
+    expect(session.permissions).toEqual(['content.read'])
+    expect(session.scope?.collections).toEqual(['post'])
+  })
   it('does not consult the mapping when roleMapping is off', async () => {
     setup({ getUser: () => ({ id: 'u1' }) })
     await setUserRole({ userId: 'u1', role: 'admin' })

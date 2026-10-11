@@ -82,6 +82,7 @@ import {
   rateLimit,
   reject,
   requirePermission,
+  recordAdminAudit,
   resolveSession,
   restoreRevision,
   runWithSession,
@@ -265,7 +266,12 @@ const listActivityLogInput = z.object({
 
 const createPreviewTokenInput = docRef.extend({
   /** Lifetime in hours (clamped server-side to 30 days). */
-  ttlHours: z.number().int().min(1).max(24 * 30).optional(),
+  ttlHours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .optional(),
 })
 const revokePreviewTokenInput = z.object({ id: z.string() })
 const getPreviewDocumentInput = docRef.extend({ token: z.string().min(1) })
@@ -1025,9 +1031,7 @@ const _ops = {
               // entries. Non-document admin actions live in the settings
               // activity log instead.
               .filter(
-                (
-                  a,
-                ): a is typeof a & { collection: string; docId: string } =>
+                (a): a is typeof a & { collection: string; docId: string } =>
                   a.collection !== undefined &&
                   a.docId !== undefined &&
                   allowed.has(a.collection),
@@ -1367,7 +1371,8 @@ const _ops = {
       // Minting a preview link requires the right to read the document (and, as
       // the editor affordance, to write it). Scope the check to this document.
       const live = await readDocument(input.collection, input.id)
-      const current = live ?? (await readDocumentWithPending(input.collection, input.id)).doc
+      const current =
+        live ?? (await readDocumentWithPending(input.collection, input.id)).doc
       if (!current) {
         throw new CmsError(
           `No ${input.collection} with id "${input.id}".`,
@@ -1448,7 +1453,11 @@ const _ops = {
     description:
       'Map an external user (by id and/or email) to a CMS role, optionally scoped to collections. Creates or updates the mapping.',
     input: setUserRoleInput,
-    run: async (input: z.infer<typeof setUserRoleInput>) => setUserRole(input),
+    run: async (input: z.infer<typeof setUserRoleInput>) => {
+      const result = await setUserRole(input)
+      await recordAdminAudit({ action: 'auth.role.set', target: result.id })
+      return result
+    },
   },
 
   removeUserRole: {
@@ -1457,9 +1466,15 @@ const _ops = {
     description: 'Remove a user→role mapping by id.',
     input: removeUserRoleInput,
     output: okOutput,
-    run: async (input: z.infer<typeof removeUserRoleInput>) => ({
-      ok: await removeUserRole(input.id),
-    }),
+    run: async (input: z.infer<typeof removeUserRoleInput>) => {
+      const ok = await removeUserRole(input.id)
+      if (ok)
+        await recordAdminAudit({
+          action: 'auth.role.removed',
+          target: input.id,
+        })
+      return { ok }
+    },
   },
 
   listDbUsers: {
@@ -1477,7 +1492,14 @@ const _ops = {
     description:
       'Create or invite a DB-auth user. With a password the account is active; without one an invite token is returned once.',
     input: createUserInput,
-    run: async (input: z.infer<typeof createUserInput>) => createDbUser(input),
+    run: async (input: z.infer<typeof createUserInput>) => {
+      const result = await createDbUser(input)
+      await recordAdminAudit({
+        action: result.inviteToken ? 'auth.user.invited' : 'auth.user.created',
+        target: result.user.id,
+      })
+      return result
+    },
   },
 
   setDbUserDisabled: {
@@ -1486,9 +1508,15 @@ const _ops = {
     description: 'Enable or disable a DB-auth user.',
     input: setUserDisabledInput,
     output: okOutput,
-    run: async (input: z.infer<typeof setUserDisabledInput>) => ({
-      ok: await setDbUserDisabled(input.id, input.disabled),
-    }),
+    run: async (input: z.infer<typeof setUserDisabledInput>) => {
+      const ok = await setDbUserDisabled(input.id, input.disabled)
+      if (ok)
+        await recordAdminAudit({
+          action: input.disabled ? 'auth.user.disabled' : 'auth.user.enabled',
+          target: input.id,
+        })
+      return { ok }
+    },
   },
 
   listComments: {
@@ -1496,7 +1524,10 @@ const _ops = {
     access: 'content.read',
     description: 'List the editorial comments on a document (admin).',
     input: listCommentsInput,
-    run: async (input: z.infer<typeof listCommentsInput>, ctx: CmsOpContext) => {
+    run: async (
+      input: z.infer<typeof listCommentsInput>,
+      ctx: CmsOpContext,
+    ) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
       return listComments(input.collection, input.id, ctx.session)
     },

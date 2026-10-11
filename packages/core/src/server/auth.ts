@@ -55,7 +55,9 @@ export async function recordAdminAudit(args: {
   const session = currentSession()
   const actor =
     args.actor ?? session?.user?.name ?? session?.user?.id ?? 'human'
-  await (await getStorage()).insertAudit({
+  await (
+    await getStorage()
+  ).insertAudit({
     id: randomUUID(),
     actor,
     at: new Date().toISOString(),
@@ -179,7 +181,11 @@ async function applyRoleMapping(
     isAuthenticated: true,
     isAdmin: false,
     role: resolved.role,
-    user: session.user,
+    user: {
+      ...session.user,
+      role: resolved.role,
+      isAdmin: resolved.role === 'admin',
+    },
     ...(scope ? { scope } : {}),
     ...(session.ai ? { ai: session.ai } : {}),
   })

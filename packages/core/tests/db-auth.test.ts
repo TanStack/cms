@@ -170,9 +170,78 @@ describe('createDbAuth session cookie', () => {
     expect(none.isAuthenticated).toBe(false)
   })
 
+  it('rejects signed cookies with non-finite expiration values', async () => {
+    const { user } = await createDbUser({
+      email: 'expiry@example.com',
+      role: 'admin',
+      password: 'expiry-password',
+    })
+    for (const maxAgeMs of [NaN, Infinity, -1]) {
+      const cookie = issueSessionCookie(user.id, {
+        secret: SECRET,
+        maxAgeMs,
+      }).split(';')[0]
+      expect(
+        (
+          await resolveSession(
+            new Request('http://localhost/', { headers: { cookie } }),
+          )
+        ).isAuthenticated,
+      ).toBe(false)
+    }
+  })
   it('requires a secret when session cookies are enabled', () => {
     delete process.env.CMS_AUTH_SECRET
     expect(() => createDbAuth({})).toThrow(/secret/)
     expect(() => createDbAuth({ session: false })).not.toThrow()
+  })
+})
+
+describe('DB auth session and invite hardening', () => {
+  beforeEach(() => setup())
+
+  it('keeps secure cookie defaults and supports explicit local HTTP cookies', async () => {
+    const { user } = await createDbUser({
+      email: 'local@example.com',
+      role: 'admin',
+      password: 'local-password',
+    })
+    expect(issueSessionCookie(user.id, { secret: SECRET })).toContain(
+      '; Secure;',
+    )
+    const local = issueSessionCookie(user.id, { secret: SECRET, secure: false })
+    expect(local).not.toContain('; Secure;')
+    expect(local).toContain('HttpOnly; SameSite=Lax;')
+  })
+
+  it('consumes an invitation exactly once under concurrent acceptance', async () => {
+    const { inviteToken } = await createDbUser({
+      email: 'once@example.com',
+      role: 'editor',
+    })
+    const results = await Promise.allSettled([
+      acceptInvite(inviteToken!, 'first-password'),
+      acceptInvite(inviteToken!, 'second-password'),
+    ])
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1)
+    expect(
+      await verifyCredentials('once@example.com', 'first-password'),
+    ).not.toBeNull()
+    expect(
+      await verifyCredentials('once@example.com', 'second-password'),
+    ).toBeNull()
+  })
+
+  it('does not activate a disabled invitation', async () => {
+    const { user, inviteToken } = await createDbUser({
+      email: 'disabled@example.com',
+      role: 'editor',
+    })
+    await setDbUserDisabled(user.id, true)
+    await expect(
+      acceptInvite(inviteToken!, 'disabled-password'),
+    ).rejects.toThrow('Invalid or expired')
   })
 })

@@ -39,16 +39,24 @@ function totals(summary) {
 
 function packageDirs() {
   const dirs = {}
-  for (const entry of readdirSync('packages', { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue
-    dirs[entry.name] = entry.name
+  for (const root of ['packages', 'app']) {
+    let entries
     try {
-      const pkg = JSON.parse(
-        readFileSync(join('packages', entry.name, 'package.json'), 'utf8'),
-      )
-      if (pkg.name) dirs[pkg.name] = entry.name
-    } catch {
-      // Directory with no package.json is still collectable by folder name.
+      entries = readdirSync(root, { withFileTypes: true })
+    } catch (error) {
+      if (error.code === 'ENOENT') continue
+      throw error
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const path = join(root, entry.name)
+      try {
+        const pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
+        dirs[entry.name] = path
+        if (pkg.name) dirs[pkg.name] = path
+      } catch {
+        // Ignore generated directories and projects absent from a merge base.
+      }
     }
   }
   return dirs
@@ -79,10 +87,7 @@ function expectedDirs() {
 function readSummary(dirName) {
   try {
     return JSON.parse(
-      readFileSync(
-        join('packages', dirName, 'coverage', 'coverage-summary.json'),
-        'utf8',
-      ),
+      readFileSync(join(dirName, 'coverage', 'coverage-summary.json'), 'utf8'),
     )
   } catch (error) {
     if (error && error.code === 'ENOENT') return null
@@ -93,11 +98,7 @@ function readSummary(dirName) {
 function collect(dir) {
   mkdirSync(dir, { recursive: true })
   const expected = expectedDirs()
-  const names =
-    expected ??
-    readdirSync('packages', { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
+  const names = expected ?? [...new Set(Object.values(packageDirs()))]
   const missing = []
   let n = 0
   for (const name of names) {
@@ -111,7 +112,10 @@ function collect(dir) {
       if (expected) missing.push(`${name} (0 statements)`)
       continue
     }
-    writeFileSync(join(dir, `${name}.json`), JSON.stringify(values))
+    writeFileSync(
+      join(dir, `${name.replaceAll('/', '-')}.json`),
+      JSON.stringify(values),
+    )
     n++
   }
   if (missing.length > 0) {

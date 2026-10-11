@@ -110,7 +110,8 @@ function verifyToken(token: string, secret: string): string | null {
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null
   const [userId, expiresRaw] = payload.split('.')
   if (!userId || !expiresRaw) return null
-  if (Number(expiresRaw) < Date.now()) return null
+  if (!Number.isFinite(Number(expiresRaw)) || Number(expiresRaw) <= Date.now())
+    return null
   return userId
 }
 
@@ -240,23 +241,27 @@ export async function acceptInvite(
   password: string,
 ): Promise<DbAuthUserSummary> {
   const storage = await getStorage()
-  const record = await storage.getAuthUserByInviteTokenHash(hashToken(token))
-  if (
-    !record ||
-    (record.inviteExpiresAt && Date.parse(record.inviteExpiresAt) < Date.now())
-  ) {
-    throw new CmsError('Invalid or expired invite token.', 'UNAUTHORIZED')
-  }
-  const now = new Date().toISOString()
-  const updated: AuthUserRecord = {
-    ...record,
-    passwordHash: hashPassword(password),
-    inviteTokenHash: undefined,
-    inviteExpiresAt: undefined,
-    updatedAt: now,
-  }
-  await storage.putAuthUser(updated)
-  return summarize(updated)
+  return storage.transaction(async (tx) => {
+    const record = await tx.getAuthUserByInviteTokenHash(hashToken(token))
+    if (
+      !record ||
+      record.disabledAt ||
+      (record.inviteExpiresAt &&
+        Date.parse(record.inviteExpiresAt) < Date.now())
+    ) {
+      throw new CmsError('Invalid or expired invite token.', 'UNAUTHORIZED')
+    }
+    const now = new Date().toISOString()
+    const updated: AuthUserRecord = {
+      ...record,
+      passwordHash: hashPassword(password),
+      inviteTokenHash: undefined,
+      inviteExpiresAt: undefined,
+      updatedAt: now,
+    }
+    await tx.putAuthUser(updated)
+    return summarize(updated)
+  })
 }
 
 export async function listDbUsers(): Promise<Array<DbAuthUserSummary>> {
@@ -322,17 +327,25 @@ export interface DbAuthOptions {
 /** Build and sign a session cookie `Set-Cookie` value for `userId`. */
 export function issueSessionCookie(
   userId: string,
-  options: { secret: string; cookieName?: string; maxAgeMs?: number },
+  options: {
+    secret: string
+    cookieName?: string
+    maxAgeMs?: number
+    secure?: boolean
+  },
 ): string {
   const maxAge = options.maxAgeMs ?? DEFAULT_MAX_AGE_MS
   const token = sessionToken(userId, Date.now() + maxAge, options.secret)
   const name = options.cookieName ?? DEFAULT_COOKIE
-  return `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${Math.floor(maxAge / 1000)}`
+  return `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax;${options.secure === false ? '' : ' Secure;'} Max-Age=${Math.floor(maxAge / 1000)}`
 }
 
 /** Clear the session cookie. */
-export function clearSessionCookie(cookieName = DEFAULT_COOKIE): string {
-  return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`
+export function clearSessionCookie(
+  cookieName = DEFAULT_COOKIE,
+  options: { secure?: boolean } = {},
+): string {
+  return `${cookieName}=; Path=/; HttpOnly; SameSite=Lax;${options.secure === false ? '' : ' Secure;'} Max-Age=0`
 }
 
 /**
