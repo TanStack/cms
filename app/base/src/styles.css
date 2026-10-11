@@ -205,3 +205,13 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.nested-fields {
+  margin-top: 1rem;
+  border-left: 3px solid #d1d9d3;
+  padding-left: 1rem;
+  min-width: 0;
+}
+.nested-fields h3 {
+  margin-bottom: 0.5rem;
+}

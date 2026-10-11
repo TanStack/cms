@@ -178,6 +178,84 @@ try {
     'Welcome',
   )
   assert((await (await request('/c/customers')).text()).includes('Customers'))
+  const recipeDraft = await op('baseSaveSchemaDraft', {
+    definition: {
+      name: 'recipes',
+      label: 'Recipes',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', required: true },
+        {
+          name: 'instructions',
+          label: 'Instructions',
+          type: 'markdown',
+          required: false,
+        },
+        {
+          name: 'ingredients',
+          label: 'Ingredients',
+          type: 'array',
+          fields: [
+            { name: 'name', label: 'Ingredient', type: 'text', required: true },
+            {
+              name: 'quantity',
+              label: 'Quantity',
+              type: 'number',
+              defaultValue: 0,
+            },
+            { name: 'unit', label: 'Unit', type: 'text', required: false },
+          ],
+        },
+      ],
+    },
+    expectedVersion: 0,
+    expectedDraftVersion: 0,
+  })
+  await op('basePublishSchemaDraft', {
+    name: 'recipes',
+    draftVersion: recipeDraft.draft.version,
+  })
+  await op('createDoc', {
+    collection: 'recipes',
+    id: 'cake',
+    doc: {
+      title: 'Cake',
+      instructions: '## Bake',
+      published: true,
+      ingredients: [
+        { name: 'Flour', quantity: 250, unit: 'g' },
+        { name: 'Eggs', quantity: 2, unit: 'each' },
+      ],
+    },
+  })
+  const recipeNext = structuredClone(recipeDraft.draft.definition)
+  recipeNext.fields
+    .find((f) => f.name === 'ingredients')
+    .fields.push({
+      name: 'notes',
+      label: 'Notes',
+      type: 'text',
+      required: false,
+      defaultValue: '',
+    })
+  const recipeAddition = await op('baseSaveSchemaDraft', {
+    definition: recipeNext,
+    expectedVersion: 1,
+    expectedDraftVersion: recipeDraft.draft.version,
+  })
+  await op('basePublishSchemaDraft', {
+    name: 'recipes',
+    draftVersion: recipeAddition.draft.version,
+  })
+  const expectedIngredients = [
+    { name: 'Flour', quantity: 250, unit: 'g', notes: '' },
+    { name: 'Eggs', quantity: 2, unit: 'each', notes: '' },
+  ]
+  assert.deepEqual(
+    (await op('getDocument', { collection: 'recipes', id: 'cake' })).doc
+      .ingredients,
+    expectedIngredients,
+  )
   const agentKey = await op('createApiKey', {
     name: 'schema-smoke',
     role: 'editor',
@@ -249,6 +327,11 @@ try {
     (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
     'Welcome',
   )
+  assert.deepEqual(
+    (await op('getDocument', { collection: 'recipes', id: 'cake' })).doc
+      .ingredients,
+    expectedIngredients,
+  )
   assert.equal(
     (await op('baseListSchemas')).entries.find((e) => e.name === 'customers')
       .version,
@@ -296,6 +379,11 @@ try {
   assert.equal(
     (await op('getDocument', { collection: 'customers', id: 'ada' })).doc.notes,
     'Welcome',
+  )
+  assert.deepEqual(
+    (await op('getDocument', { collection: 'recipes', id: 'cake' })).doc
+      .ingredients,
+    expectedIngredients,
   )
   assert.equal(
     (await op('baseListSchemas')).entries.find((e) => e.name === 'customers')

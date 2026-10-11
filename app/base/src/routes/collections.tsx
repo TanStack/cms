@@ -4,6 +4,7 @@ import { callOp } from '@tanstack/cms-api/start'
 import { useCmsAuth } from '@tanstack/cms-ui-react'
 import { BaseLayout } from '../ui'
 import { fieldTypes } from '../schema-registry'
+import { DATA_FIELD_MAX_DEPTH } from '@tanstack/cms-core'
 import type {
   MetadataField,
   CollectionDefinition,
@@ -21,6 +22,16 @@ const blank = (): CollectionDefinition => ({
   titleField: 'title',
   fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
 })
+function newField(fields: ReadonlyArray<MetadataField>): MetadataField {
+  let n = fields.length + 1
+  while (fields.some((f) => f.name === `field_${n}`)) n++
+  return {
+    name: `field_${n}`,
+    label: 'New field',
+    type: 'text',
+    required: false,
+  }
+}
 function Collections() {
   const auth = useCmsAuth()
   const fieldKeys = useRef(new WeakMap<MetadataField, number>())
@@ -238,6 +249,9 @@ function Collections() {
                           }
                           index={i}
                           existing={existing}
+                          previous={selected?.definition?.fields.find(
+                            (f) => f.name === field.name,
+                          )}
                           title={field.name === definition.titleField}
                           targets={registry.entries
                             .filter((e) => e.definition && !e.protected)
@@ -278,12 +292,7 @@ function Collections() {
                         ...definition,
                         fields: [
                           ...definition.fields,
-                          {
-                            name: `field_${definition.fields.length}`,
-                            label: 'New field',
-                            type: 'text',
-                            required: false,
-                          },
+                          newField(definition.fields),
                         ],
                       })
                     }
@@ -408,6 +417,9 @@ function FieldEditor({
   field,
   index,
   existing,
+  previous,
+  depth = 1,
+  prefix = '',
   title,
   targets,
   onValidity,
@@ -417,12 +429,27 @@ function FieldEditor({
   field: MetadataField
   index: number
   existing: boolean
+  previous?: MetadataField
+  depth?: number
+  prefix?: string
   title: boolean
   targets: Array<string>
   onValidity: (invalid: boolean) => void
   onChange: (field: MetadataField) => void
   onRemove: () => void
 }) {
+  const childKeys = useRef(new WeakMap<MetadataField, number>())
+  const nextChildKey = useRef(0)
+  const [invalidChildren, setInvalidChildren] = useState<
+    Record<number, boolean>
+  >({})
+  useEffect(() => setInvalidChildren({}), [field.type])
+  function childKey(child: MetadataField) {
+    if (!childKeys.current.has(child))
+      childKeys.current.set(child, nextChildKey.current++)
+    return childKeys.current.get(child)!
+  }
+  const path = prefix ? `${prefix}.${field.name}` : field.name
   const [defaultText, setDefaultText] = useState(
     field.defaultValue === undefined ? '' : JSON.stringify(field.defaultValue),
   )
@@ -436,10 +463,15 @@ function FieldEditor({
     setDefaultError('')
   }, [field.defaultValue, field.type])
   useEffect(() => {
-    onValidity(!!defaultError)
-  }, [defaultError, onValidity])
+    onValidity(!!defaultError || Object.values(invalidChildren).some(Boolean))
+  }, [defaultError, invalidChildren, onValidity])
   return (
-    <fieldset className="schema-field" aria-label={`Field ${index + 1}`}>
+    <fieldset
+      className="schema-field"
+      aria-label={
+        prefix ? `${prefix} field ${index + 1}` : `Field ${index + 1}`
+      }
+    >
       <legend>{existing ? field.name : `Field ${index + 1}`}</legend>
       <div className="grid">
         <label>
@@ -466,8 +498,11 @@ function FieldEditor({
               onChange({
                 name: field.name,
                 label: field.label,
-                type: e.target.value,
+                type: e.target.value as MetadataField['type'],
                 required: false,
+                ...(['group', 'array'].includes(e.target.value)
+                  ? { fields: [] }
+                  : {}),
               })
             }
           >
@@ -475,7 +510,13 @@ function FieldEditor({
               field.type as (typeof fieldTypes)[number],
             ) && <option value={field.type}>{field.type}</option>}
             {fieldTypes.map((type) => (
-              <option key={type}>{type}</option>
+              <option key={type} value={type}>
+                {type === 'group'
+                  ? 'Object'
+                  : type === 'array'
+                    ? 'Array of objects'
+                    : type}
+              </option>
             ))}
           </select>
         </label>
@@ -489,6 +530,80 @@ function FieldEditor({
           Required
         </label>
       </div>
+      {(field.type === 'group' || field.type === 'array') && (
+        <section className="nested-fields" aria-label={`${path} fields`}>
+          <h3>
+            {field.type === 'array'
+              ? 'Fields in each array item'
+              : 'Object fields'}
+          </h3>
+          <p className="muted">
+            {field.type === 'array'
+              ? 'Each item is an object with these fields. Items keep their order.'
+              : 'These fields are stored together as one object.'}
+          </p>
+          {(field.fields ?? []).map((child, childIndex) => {
+            const key = childKey(child)
+            const old = previous?.fields?.find((f) => f.name === child.name)
+            return (
+              <FieldEditor
+                key={key}
+                field={child}
+                index={childIndex}
+                existing={!!old}
+                previous={old}
+                depth={depth + 1}
+                prefix={path}
+                title={false}
+                targets={targets}
+                onValidity={(invalid) =>
+                  setInvalidChildren((state) =>
+                    state[key] === invalid
+                      ? state
+                      : { ...state, [key]: invalid },
+                  )
+                }
+                onChange={(next) => {
+                  childKeys.current.set(next, key)
+                  onChange({
+                    ...field,
+                    fields: field.fields!.map((f) => (f === child ? next : f)),
+                  })
+                }}
+                onRemove={() => {
+                  setInvalidChildren((state) => {
+                    const next = { ...state }
+                    delete next[key]
+                    return next
+                  })
+                  onChange({
+                    ...field,
+                    fields: field.fields!.filter((f) => f !== child),
+                  })
+                }}
+              />
+            )
+          })}
+          <button
+            className="secondary"
+            disabled={
+              depth >= DATA_FIELD_MAX_DEPTH ||
+              (field.fields?.length ?? 0) >= 100
+            }
+            onClick={() =>
+              onChange({
+                ...field,
+                fields: [...(field.fields ?? []), newField(field.fields ?? [])],
+              })
+            }
+          >
+            Add nested field
+          </button>
+          {depth >= DATA_FIELD_MAX_DEPTH && (
+            <p className="muted">Maximum nesting depth reached.</p>
+          )}
+        </section>
+      )}
       {!existing && !title && (
         <>
           {['select', 'multiselect'].includes(field.type) && (
@@ -503,6 +618,44 @@ function FieldEditor({
                 }
               />
             </label>
+          )}
+          {field.type === 'array' && (
+            <div className="grid">
+              <label>
+                Minimum items
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={field.min ?? ''}
+                  onChange={(e) => {
+                    const { min: _min, ...rest } = field
+                    onChange(
+                      e.target.value === ''
+                        ? rest
+                        : { ...rest, min: Number(e.target.value) },
+                    )
+                  }}
+                />
+              </label>
+              <label>
+                Maximum items
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={field.max ?? ''}
+                  onChange={(e) => {
+                    const { max: _max, ...rest } = field
+                    onChange(
+                      e.target.value === ''
+                        ? rest
+                        : { ...rest, max: Number(e.target.value) },
+                    )
+                  }}
+                />
+              </label>
+            </div>
           )}
           {field.type === 'relation' && (
             <div className="row">
@@ -562,8 +715,8 @@ function FieldEditor({
             </p>
           )}
           <p className="muted">
-            Required fields need a valid default. Defaults fill existing records
-            during publication.
+            Defaults fill existing records during publication. Required fields
+            in a new array item can be filled when you add the item.
           </p>
           <button className="secondary" onClick={onRemove}>
             Remove draft field
@@ -572,8 +725,8 @@ function FieldEditor({
       )}
       {existing && (
         <p className="muted">
-          Published field names, types, and constraints are fixed for this first
-          delivery.
+          Published field names, types, and constraints are fixed. You can edit
+          labels and add nested fields.
         </p>
       )}
     </fieldset>

@@ -1,12 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
+import type { z } from 'zod'
 import {
   emptyDoc,
   getCmsConfig,
   runWithCmsConfig,
   schemaFor,
   canAccessCollection,
+  dataFieldsSchema,
+  compareFieldDefinitions,
+  applyFieldAdditions,
 } from '@tanstack/cms-core'
 import {
   CmsError,
@@ -20,10 +23,8 @@ import {
   SCHEMA_META_KEY,
   cloneDefinition,
   runtimeCollection,
-  fieldTypes,
   fieldName,
   publishedField,
-  applyFieldDefaults,
 } from './schema-registry'
 import type {
   CollectionDefinition,
@@ -34,21 +35,6 @@ import type {
   draftInput,
   draftRef,
 } from './schema-registry'
-
-const fieldInput = z
-  .object({
-    name: fieldName,
-    label: z.string().trim().min(1).max(100),
-    type: z.enum(fieldTypes),
-    required: z.boolean().optional(),
-    defaultValue: z.json().optional(),
-    min: z.number().finite().optional(),
-    max: z.number().finite().optional(),
-    options: z.array(z.string().min(1).max(100)).min(1).max(100).optional(),
-    collection: z.string().optional(),
-    many: z.boolean().optional(),
-  })
-  .strict()
 
 function initialRegistry(): SchemaRegistry {
   return {
@@ -128,128 +114,63 @@ function checkDraft(entry: SchemaEntry, version: number) {
     )
   return entry.draft
 }
-const canonical = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  if (value && typeof value === 'object')
-    return `{${Object.entries(value)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
-      .join(',')}}`
-  return JSON.stringify(value)
-}
-function structural(field: Field) {
-  const { label: _label, ...rest } = field
-  return canonical(rest)
-}
 function semanticErrors(
   entry: SchemaEntry,
   registry: SchemaRegistry,
 ): Array<string> {
   const definition = entry.draft!.definition
   const errors: Array<string> = []
-  const names = new Set<string>()
-  const oldFields = new Map(entry.definition?.fields.map((f) => [f.name, f]))
-  for (const field of definition.fields) {
-    if (!field || typeof field !== 'object' || typeof field.name !== 'string') {
-      errors.push('Each field needs a name, label, and supported type.')
-      continue
-    }
-    if (names.has(field.name)) errors.push(`Duplicate field: ${field.name}.`)
-    names.add(field.name)
-    const previous = oldFields.get(field.name)
-    if (previous) {
-      if (structural(previous) !== structural(field))
-        errors.push(
-          `Changing the type, constraints, or defaults of ${field.name} needs an explicit migration plan.`,
-        )
-      if (
-        typeof field.label !== 'string' ||
-        !field.label.trim() ||
-        field.label.length > 100
-      )
-        errors.push(`Field ${field.name} needs a label of 1–100 characters.`)
-      continue
-    }
-    if (
-      field.name === 'published' &&
-      canonical(field) === canonical(publishedField)
+  const parsed = dataFieldsSchema.safeParse(definition.fields)
+  if (!parsed.success)
+    return parsed.error.issues.map(
+      (issue) => `Field ${issue.path.join('.')}: ${issue.message}`,
     )
-      continue
-    const parsed = fieldInput.safeParse(field)
-    if (!parsed.success) {
-      errors.push(
-        `Field ${field.name}: ${parsed.error.issues.map((i) => i.message).join('; ')}`,
-      )
-      continue
-    }
+  const plan = compareFieldDefinitions(
+    entry.definition?.fields ?? [],
+    definition.fields,
+  )
+  errors.push(...plan.errors)
+  for (const { path, field } of plan.additions) {
+    if (
+      !path.includes('.') &&
+      field.name !== 'published' &&
+      !fieldName.safeParse(field.name).success
+    )
+      errors.push(`Field ${path}: this field name is reserved.`)
     if (
       field.required &&
-      field.name !== definition.titleField &&
+      !['group', 'array'].includes(field.type) &&
+      path !== definition.titleField &&
       field.defaultValue === undefined
     )
       errors.push(
-        `Required field ${field.name} needs a valid default for existing and new records.`,
+        `Required field ${path} needs a valid default for existing and new records.`,
       )
-    if (
-      field.min !== undefined &&
-      field.max !== undefined &&
-      field.min > field.max
-    )
-      errors.push(`Field ${field.name}: minimum exceeds maximum.`)
-    if (field.options && !['select', 'multiselect'].includes(field.type))
-      errors.push(
-        `Field ${field.name}: choices are only supported for select fields.`,
-      )
-    if (
-      ['select', 'multiselect'].includes(field.type) &&
-      (!field.options?.length ||
-        new Set(field.options).size !== field.options.length)
-    )
-      errors.push(`Field ${field.name} needs distinct choices.`)
-    if (field.type === 'relation') {
-      const target = registry.entries.find(
-        (e) => e.name === field.collection && e.definition,
-      )
-      if (!target && field.collection !== definition.name)
-        errors.push(
-          `Field ${field.name}: relation target must be a published collection.`,
+    function relationTargets(next: Field, prefix: string) {
+      if (next.type === 'relation') {
+        const target = registry.entries.find(
+          (e) => e.name === next.collection && e.definition,
         )
-      if (target?.protected)
-        errors.push(
-          `Field ${field.name}: internal collections cannot be relation targets.`,
-        )
-      if (
-        field.defaultValue !== undefined &&
-        canonical(field.defaultValue) !== canonical(field.many ? [] : '')
-      )
-        errors.push(`Field ${field.name}: relations must start empty.`)
-    } else if (field.collection !== undefined || field.many !== undefined) {
-      errors.push(
-        `Field ${field.name}: relation options require a relation field.`,
-      )
-    }
-    if (field.defaultValue !== undefined) {
-      try {
-        const result = schemaFor({ ...definition, fields: [field] }).safeParse({
-          [field.name]: field.defaultValue,
-        })
-        if (
-          !result.success ||
-          canonical(result.data[field.name]) !== canonical(field.defaultValue)
-        )
+        if (!target && next.collection !== definition.name)
           errors.push(
-            `Field ${field.name}: the default does not match its type or constraints.`,
+            `Field ${prefix}: relation target must be a published collection.`,
           )
-      } catch {
-        errors.push(`Field ${field.name}: invalid default.`)
+        if (target?.protected)
+          errors.push(
+            `Field ${prefix}: internal collections cannot be relation targets.`,
+          )
+        if (
+          next.defaultValue !== undefined &&
+          JSON.stringify(next.defaultValue) !==
+            JSON.stringify(next.many ? [] : '')
+        )
+          errors.push(`Field ${prefix}: relations must start empty.`)
       }
+      for (const child of next.fields ?? [])
+        relationTargets(child, `${prefix}.${child.name}`)
     }
+    relationTargets(field, path)
   }
-  for (const name of oldFields.keys())
-    if (!names.has(name))
-      errors.push(
-        `Removing or renaming ${name} needs an explicit migration plan.`,
-      )
   if (entry.definition && definition.titleField !== entry.definition.titleField)
     errors.push('Changing the title field needs an explicit migration plan.')
   if (
@@ -277,19 +198,18 @@ async function preview(
 ): Promise<SchemaPreview> {
   const draft = entry.draft!
   const old = entry.definition
-  const oldNames = new Set(old?.fields.map((f) => f.name))
-  const added = draft.definition.fields.filter((f) => !oldNames.has(f?.name))
+  const plan = compareFieldDefinitions(
+    old?.fields ?? [],
+    draft.definition.fields,
+  )
   const errors = semanticErrors(entry, registry)
-  const changes = added
-    .filter((f) => f.name !== 'published')
-    .map((f) => `Add ${f.name} (${f.type})`)
+  const changes = plan.additions
+    .filter(({ path }) => path !== 'published')
+    .map(({ path, field }) => `Add ${path} (${field.type})`)
   if (old?.label !== draft.definition.label)
     changes.unshift(`Collection label: ${draft.definition.label}`)
-  for (const field of draft.definition.fields) {
-    const before = old?.fields.find((f) => f.name === field?.name)
-    if (before && before.label !== field.label)
-      changes.push(`Label ${field.name}: ${field.label}`)
-  }
+  for (const { path, before, after } of plan.labels)
+    changes.push(`Label ${path}: ${before} → ${after}`)
   let documents = 0
   for (let offset = 0; ; offset += 200) {
     const rows = await tx.queryDocuments({
@@ -303,7 +223,11 @@ async function preview(
       for (const row of rows.items) {
         if (
           !schemaFor(draft.definition).safeParse(
-            applyFieldDefaults(row.doc, added),
+            applyFieldAdditions(
+              row.doc,
+              old?.fields ?? [],
+              draft.definition.fields,
+            ),
           ).success
         )
           errors.push(`Record ${row.id} would fail the proposed schema.`)
@@ -318,7 +242,11 @@ async function preview(
       if (
         p.type !== 'delete' &&
         !schemaFor(draft.definition).safeParse(
-          applyFieldDefaults(p.after, added),
+          applyFieldAdditions(
+            p.after,
+            old?.fields ?? [],
+            draft.definition.fields,
+          ),
         ).success
       )
         errors.push(`Pending record ${p.docId} would fail the proposed schema.`)
@@ -327,7 +255,7 @@ async function preview(
     name: entry.name,
     draftVersion: draft.version,
     baseVersion: entry.version,
-    addedFields: added.map((f) => f.name),
+    addedFields: plan.additions.map(({ path }) => path),
     changes,
     documents,
     pending: pending.length,
@@ -446,9 +374,7 @@ export async function publishSchemaDraft(
       throw new CmsError(result.errors.join(' '), 'VALIDATION_FAILED')
     const version = entry.version + 1
     const at = new Date().toISOString()
-    const additions = draft.definition.fields.filter(
-      (f) => !entry.definition?.fields.some((old) => old.name === f.name),
-    )
+    const beforeFields = entry.definition?.fields ?? []
     for (let offset = 0; ; offset += 200) {
       const page = await tx.queryDocuments({
         collections: [entry.name],
@@ -458,7 +384,11 @@ export async function publishSchemaDraft(
       })
       for (const row of page.items) {
         const doc = {
-          ...applyFieldDefaults(row.doc, additions),
+          ...applyFieldAdditions(
+            row.doc,
+            beforeFields,
+            draft.definition.fields,
+          ),
           _contentVersion: version,
         }
         await tx.putDocument(
@@ -473,12 +403,20 @@ export async function publishSchemaDraft(
       await tx.putPending({
         ...p,
         after: {
-          ...applyFieldDefaults(p.after, additions),
+          ...applyFieldAdditions(
+            p.after,
+            beforeFields,
+            draft.definition.fields,
+          ),
           _contentVersion: version,
         },
         before: p.before
           ? {
-              ...applyFieldDefaults(p.before, additions),
+              ...applyFieldAdditions(
+                p.before,
+                beforeFields,
+                draft.definition.fields,
+              ),
               _contentVersion: version,
             }
           : null,

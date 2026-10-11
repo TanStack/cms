@@ -767,9 +767,9 @@ function fieldZod(field: Field): z.ZodTypeAny {
     case 'group': {
       const obj = z.object(fieldsShape(field.fields ?? []))
       const schema =
-        field.required === true
+        field.required === true && field.defaultValue === undefined
           ? obj
-          : obj.optional().default(fieldDefault(field) as never)
+          : obj.optional().prefault(fieldDefault(field) as never)
       return schema.describe(describeField(field.label, field))
     }
     case 'array': {
@@ -779,7 +779,7 @@ function fieldZod(field: Field): z.ZodTypeAny {
       )
       return arr
         .optional()
-        .default([])
+        .prefault(fieldDefault(field) as never)
         .describe(describeField(`${field.label} (list)`, field))
     }
     case 'boolean': {

@@ -56,8 +56,9 @@ Open **Collections** as an administrator. Choose **New collection**, enter its
 permanent name and display label, and add fields. Every new collection starts
 with a text title field. Its label can be changed. Supported new fields are
 text, textarea, Markdown, number, boolean, date, datetime, email, URL, select,
-multiselect, relation, and JSON. Existing coffee-template nested fields remain
-supported.
+multiselect, relation, JSON, **Object**, and **Array of objects**. Choose a
+compound type and use **Add nested field** to define its children. Definitions
+and nested migrations come from TanStack CMS; Base exposes its editors.
 
 Choose **Save draft & validate** to persist a proposal and inspect its changes
 and affected records. A draft does not change the running collection. Choose
@@ -73,16 +74,25 @@ the authorized API/MCP surfaces. They load on each request/navigation; an
 already open page can be refreshed to pick up new fields. Publishing requires
 **no app rebuild or server restart**.
 
-This delivery supports adding fields and changing labels. Defaults fill
+This delivery supports adding fields (including inside published objects/arrays)
+and changing labels. Defaults fill
 existing records without changing their content revision; older content
-revisions are upgraded when restored. Required non-title fields need a valid
-default. Enter default values as JSON, such as `"Welcome"`, `10`, or `false`.
+revisions are upgraded when restored. Required additions to existing records or array items need a valid
+default. Required fields in a new array item can be filled when adding the item. Enter default values as JSON, such as `"Welcome"`, `10`, or `false`.
 Select fields need distinct choices; relations target published user
 collections. Internal shop settings and reports are protected, and existing
 coffee fields retain their names/types so the report contracts remain valid.
 Removing or renaming published fields, changing their types/constraints/defaults,
 changing title fields, and deleting collections are blocked until explicit
 migration plans are supported. Executable code is never stored in schemas.
+
+For a recipe database, create an `ingredients` **Array of objects** with child
+fields `name` (text), `quantity` (number), and `unit` (text or select). Add a
+Markdown `instructions` field to the recipe. Use **Content** to add, remove, and
+reorder ingredient items, and to edit any object fields. A later child-field
+addition fills its default in every existing ingredient while preserving
+quantities and order, including pending changes and restored content revisions.
+The generic collection viewer continues to display nested values as JSON.
 
 Only an **unscoped admin** can read drafts or change schemas. Editors/viewers
 can use published collections under their normal content permissions. Every

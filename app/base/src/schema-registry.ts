@@ -1,24 +1,14 @@
 import { z } from 'zod'
-import { emptyDoc, getCmsConfig } from '@tanstack/cms-core'
-import type { Collection, Doc, Field } from '@tanstack/cms-core'
+import {
+  applyFieldAdditions,
+  dataFieldTypes,
+  getCmsConfig,
+} from '@tanstack/cms-core'
+import type { Collection, DataField } from '@tanstack/cms-core'
 import { baseCollection, collections as templateCollections } from './model'
 
 export const SCHEMA_META_KEY = 'base:schema-registry:v1'
-export const fieldTypes = [
-  'text',
-  'textarea',
-  'markdown',
-  'number',
-  'boolean',
-  'date',
-  'datetime',
-  'email',
-  'url',
-  'select',
-  'multiselect',
-  'relation',
-  'json',
-] as const
+export const fieldTypes = dataFieldTypes
 const reserved = new Set([
   ...Object.getOwnPropertyNames(Object.prototype),
   'id',
@@ -72,13 +62,7 @@ export const draftRef = z
     draftVersion: z.number().int().min(1),
   })
   .strict()
-export interface MetadataField extends Omit<
-  Field,
-  'fields' | 'access' | 'validate' | 'input'
-> {
-  fields?: Array<MetadataField>
-  access?: { read?: ReadonlyArray<string>; write?: ReadonlyArray<string> }
-}
+export type MetadataField = DataField
 export interface CollectionDefinition {
   name: string
   label: string
@@ -166,33 +150,15 @@ export function runtimeCollection(
       )),
     ...definition,
     migrations: entry.history.map((revision, i) => {
-      const previous = new Set(
-        entry.history[i - 1]?.definition.fields.map((f) => f.name) ?? [],
-      )
-      const additions = revision.definition.fields.filter(
-        (f) => !previous.has(f.name),
-      )
+      const previous = entry.history[i - 1]?.definition.fields ?? []
       return {
         version: revision.version,
         description: `Base schema v${revision.version}`,
-        up: (doc) => applyFieldDefaults(doc, additions),
+        up: (doc) =>
+          applyFieldAdditions(doc, previous, revision.definition.fields),
       }
     }),
   }
-}
-
-/** Apply declared defaults or the CMS field type's normal empty value. */
-export function applyFieldDefaults(doc: Doc, fields: Array<Field>): Doc {
-  const defaults = emptyDoc({
-    name: 'defaults',
-    label: 'Defaults',
-    titleField: '',
-    fields,
-  })
-  const next = { ...doc }
-  for (const field of fields)
-    if (next[field.name] === undefined) next[field.name] = defaults[field.name]
-  return next
 }
 
 /** Install published descriptors before browser loaders and forms run. */

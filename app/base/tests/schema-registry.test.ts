@@ -251,7 +251,7 @@ describe('persisted runtime collection schemas', () => {
       {
         ...base,
         fields: base.fields.map((f) =>
-          f.name === 'email' ? { ...f, type: 'text' } : f,
+          f.name === 'email' ? { ...f, type: 'text' as const } : f,
         ),
       },
       {
@@ -314,7 +314,7 @@ describe('persisted runtime collection schemas', () => {
     const current = (await readRegistry()).entries.find(
       (e) => e.name === 'customers',
     )!
-    const next = {
+    const next: CollectionDefinition = {
       ...current.definition!,
       fields: [
         ...current.definition!.fields,
@@ -563,5 +563,213 @@ describe('persisted runtime collection schemas', () => {
     expect(
       (await (await getStorage()).getDocument('customers', 'ada'))!.doc.notes,
     ).toBe('welcome')
+  })
+})
+
+describe('CMS nested schemas exposed by Base', () => {
+  const recipe = (): CollectionDefinition => ({
+    name: 'recipes',
+    label: 'Recipes',
+    titleField: 'title',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      {
+        name: 'instructions',
+        label: 'Instructions',
+        type: 'markdown',
+        required: false,
+      },
+      {
+        name: 'ingredients',
+        label: 'Ingredients',
+        type: 'array',
+        max: 20,
+        fields: [
+          { name: 'name', label: 'Ingredient', type: 'text', required: true },
+          {
+            name: 'quantity',
+            label: 'Quantity',
+            type: 'number',
+            min: 0,
+            defaultValue: 0,
+          },
+          {
+            name: 'unit',
+            label: 'Unit',
+            type: 'select',
+            options: ['g', 'each'],
+            defaultValue: 'g',
+          },
+        ],
+      },
+      {
+        name: 'preparation',
+        label: 'Preparation',
+        type: 'group',
+        fields: [
+          {
+            name: 'minutes',
+            label: 'Minutes',
+            type: 'number',
+            defaultValue: 0,
+          },
+        ],
+      },
+    ],
+  })
+  it('publishes recipe metadata, validates ingredients and persists typed array/object records across restart', async () => {
+    await publish(recipe())
+    await withSchemaRegistry(true, async () => {
+      await commitDocument('recipes', 'cake', {
+        title: 'Cake',
+        instructions: '## Bake\nMix and bake.',
+        published: true,
+        ingredients: [
+          { name: 'Flour', quantity: 250, unit: 'g' },
+          { name: 'Eggs', quantity: 2, unit: 'each' },
+        ],
+        preparation: { minutes: 45 },
+      })
+      await expect(
+        commitDocument('recipes', 'invalid', {
+          title: 'Invalid',
+          ingredients: [{ name: 'Flour', quantity: '250', unit: 'g' }],
+        }),
+      ).rejects.toThrow()
+    })
+    await closeStore()
+    await withSchemaRegistry(false, async () => {
+      expect((await readDocument('recipes', 'cake'))!.ingredients).toEqual([
+        { name: 'Flour', quantity: 250, unit: 'g' },
+        { name: 'Eggs', quantity: 2, unit: 'each' },
+      ])
+      expect((await readDocument('recipes', 'cake'))!.preparation).toEqual({
+        minutes: 45,
+      })
+    })
+  })
+  it('migrates nested additions in committed/pending records and old revisions without losing quantities or item order', async () => {
+    await publish(recipe())
+    await withSchemaRegistry(true, async () => {
+      await commitDocument('recipes', 'cake', {
+        title: 'Cake',
+        instructions: 'Bake',
+        published: true,
+        ingredients: [
+          { name: 'Flour', quantity: 250, unit: 'g' },
+          { name: 'Eggs', quantity: 2, unit: 'each' },
+        ],
+        preparation: { minutes: 45 },
+      })
+      await stageWrite({
+        collection: 'recipes',
+        docId: 'cake',
+        type: 'update',
+        actor: 'test-admin',
+        source: 'review',
+        doc: {
+          title: 'Cake',
+          instructions: 'Bake more',
+          ingredients: [{ name: 'Flour', quantity: 300, unit: 'g' }],
+          preparation: { minutes: 50 },
+        },
+      })
+    })
+    const storage = await getStorage()
+    const before = (await storage.getDocument('recipes', 'cake'))!
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'recipes',
+    )!
+    const next = structuredClone(entry.definition!)
+    next.fields
+      .find((f) => f.name === 'ingredients')!
+      .fields!.push({
+        name: 'notes',
+        label: 'Notes',
+        type: 'text',
+        required: false,
+        defaultValue: '',
+      })
+    next.fields
+      .find((f) => f.name === 'preparation')!
+      .fields!.push({
+        name: 'temperature',
+        label: 'Temperature',
+        type: 'number',
+        defaultValue: 180,
+      })
+    const saved = await draft(next, entry.version, entry.draftVersion)
+    expect(await validateSchemaDraft(ref(saved), ctx())).toMatchObject({
+      canPublish: true,
+      addedFields: ['ingredients.notes', 'preparation.temperature'],
+      documents: 1,
+      pending: 1,
+    })
+    await publishSchemaDraft(ref(saved), ctx())
+    const after = (await storage.getDocument('recipes', 'cake'))!
+    expect(after.doc.ingredients).toEqual([
+      { name: 'Flour', quantity: 250, unit: 'g', notes: '' },
+      { name: 'Eggs', quantity: 2, unit: 'each', notes: '' },
+    ])
+    expect(after.doc.preparation).toEqual({ minutes: 45, temperature: 180 })
+    expect(after.doc._revision).toBe(before.doc._revision)
+    expect(after.updatedAt).toBe(before.updatedAt)
+    const pending = (await storage.getPendingFor('recipes', 'cake'))!
+    expect(pending.after.ingredients).toEqual([
+      { name: 'Flour', quantity: 300, unit: 'g', notes: '' },
+    ])
+    expect((pending.before!.ingredients as Array<Doc>)[1]!.quantity).toBe(2)
+    await withSchemaRegistry(true, async () => {
+      await approve(pending.id)
+      await restoreRevision('recipes', 'cake', 1)
+      expect((await readDocument('recipes', 'cake'))!.ingredients).toEqual(
+        after.doc.ingredients,
+      )
+      expect((await readDocument('recipes', 'cake'))!.preparation).toEqual(
+        after.doc.preparation,
+      )
+    })
+  })
+  it('rejects destructive nested edits and invalid nested relation targets/defaults before migration', async () => {
+    await publish(recipe())
+    const entry = (await readRegistry()).entries.find(
+      (e) => e.name === 'recipes',
+    )!
+    let version = entry.draftVersion
+    for (const mutation of [
+      'remove',
+      'type',
+      'required',
+      'relation',
+    ] as const) {
+      const next = structuredClone(entry.definition!)
+      const children = next.fields.find(
+        (f) => f.name === 'ingredients',
+      )!.fields!
+      if (mutation === 'remove') children.pop()
+      if (mutation === 'type') children[1]!.type = 'text'
+      if (mutation === 'required')
+        children.push({
+          name: 'notes',
+          label: 'Notes',
+          type: 'text',
+          required: true,
+        })
+      if (mutation === 'relation')
+        children.push({
+          name: 'reference',
+          label: 'Reference',
+          type: 'relation',
+          collection: 'reports',
+        })
+      const saved = await draft(next, entry.version, version++)
+      expect((await validateSchemaDraft(ref(saved), ctx())).canPublish).toBe(
+        false,
+      )
+      await expect(publishSchemaDraft(ref(saved), ctx())).rejects.toThrow()
+    }
+    expect(
+      (await readRegistry()).entries.find((e) => e.name === 'recipes')!.version,
+    ).toBe(1)
   })
 })
