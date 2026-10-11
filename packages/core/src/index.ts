@@ -224,3 +224,15 @@ export type {
   DocsSidebarGroup,
   CmsAuthStore,
 } from './lib/ui'
+
+// Serializable runtime field definitions and safe additive evolution.
+export {
+  dataFieldTypes,
+  dataFieldSchema,
+  dataFieldsSchema,
+  compareFieldDefinitions,
+  applyFieldAdditions,
+  DATA_FIELD_MAX_DEPTH,
+  DATA_FIELD_MAX_COUNT,
+} from './data-fields'
+export type { DataField, FieldDefinitionChanges } from './data-fields'

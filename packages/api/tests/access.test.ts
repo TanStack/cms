@@ -662,6 +662,38 @@ describe('MCP', () => {
     expect((await mcp(key, 'tools/list', {})).status).toBe(403)
   })
 
+  it('accepts a framework Request proxy when bounding an MCP POST body', async () => {
+    setupCms(twoCollections)
+    const created = await call(
+      'createApiKey',
+      { name: 'proxy', role: 'editor' },
+      { role: 'admin' },
+    )
+    const native = req('/api/mcp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        authorization: `Bearer ${(created.result as { key: string }).key}`,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'list_collections', arguments: {} },
+      }),
+    })
+    const wrapped = new Proxy(native, {
+      get(target, property) {
+        const value = Reflect.get(target, property, target)
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
+    const response = await handler(wrapped)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('post')
+  })
+
   it('tools run under the API key role and scope', async () => {
     setupCms({
       ...twoCollections,

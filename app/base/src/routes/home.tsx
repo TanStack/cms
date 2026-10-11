@@ -1,27 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { callOp } from '@tanstack/cms-api/start'
 import { BaseLayout } from '../ui'
-import { defaultNavigation } from '../model'
 
 export const Route = createFileRoute('/')({
   loader: async () =>
     (await callOp({ data: { name: 'baseDashboard', input: {} } })) as {
       shop: Record<string, unknown>
+      collections: Array<{ label: string; href: string }>
       reports: Array<{ id: string; title: string }>
     },
   component: Home,
 })
 function Home() {
-  const { shop, reports } = Route.useLoaderData()
-  const navigation = Array.isArray(shop.navigation)
-    ? shop.navigation.filter(
-        (n): n is { label: string; href: string } =>
-          !!n &&
-          typeof n.label === 'string' &&
-          typeof n.href === 'string' &&
-          /^\/c\/[a-z]+$/.test(n.href),
-      )
-    : defaultNavigation
+  const { shop, reports, collections: navigation } = Route.useLoaderData()
   return (
     <BaseLayout>
       <p className="muted">YOUR SHOP · YOUR DATA</p>

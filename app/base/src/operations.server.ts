@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { reportFields } from './report-access'
-import { collections, defaultNavigation } from './model'
+import { defaultNavigation } from './model'
 import {
   calculateTrends,
   productSchema,
@@ -8,6 +8,7 @@ import {
   saleSchema,
   reportSchema,
 } from './trends'
+import { getCmsConfig, canAccessCollection } from '@tanstack/cms-core'
 import type { CmsOpContext } from '@tanstack/cms-core'
 import {
   CmsError,
@@ -47,6 +48,13 @@ export async function dashboard(ctx: CmsOpContext) {
   })
   return {
     shop,
+    collections: Object.values(getCmsConfig().collections)
+      .filter(
+        (c) =>
+          !['shop', 'reports', 'page'].includes(c.name) &&
+          canAccessCollection(ctx.session, c, 'read'),
+      )
+      .map((c) => ({ label: c.label, href: `/c/${c.name}` })),
     reports: reports.items.map((r) => ({
       id: r.id,
       title: String(redactDoc('reports', r.doc, ctx.session).title ?? r.id),
@@ -66,7 +74,7 @@ export async function onboardingTurn(
     pairings:
       'Would you like to see which pastries sell with which drinks? We can include receipt-based pairings in your trends report.',
     preview:
-      'Your setup is ready to inspect. Accept it to save your shop preferences. Collection schemas are fixed in v0; arbitrary fields and collections are coming later.',
+      'Your setup is ready to inspect. Accept it to save your shop preferences. Admins can create collections and add fields in Collections using a reviewed schema draft.',
   }
   const unsupported =
     /(?:add|create|new)\s+(?:a\s+)?(?:field|collection|schema)|track.*(?:payroll|employee)/i.test(
@@ -74,9 +82,9 @@ export async function onboardingTurn(
     )
   return {
     reply: unsupported
-      ? 'V0 uses a fixed coffee-shop template. You can edit its records and shop preferences; adding arbitrary fields or collections is deferred.'
+      ? 'Chat setup uses the coffee-shop template. Admins can add collections and fields in Collections; natural-language schema proposals are coming later.'
       : replies[data.step],
-    schema: Object.values(collections)
+    schema: Object.values(getCmsConfig().collections)
       .filter((c) =>
         ['products', 'suppliers', 'inventory', 'sales'].includes(c.name),
       )

@@ -179,3 +179,300 @@ test('invite activation and viewer restrictions', async ({ page, browser }) => {
   await expect(viewer).toHaveURL(/\/login/)
   await viewerContext.close()
 })
+
+test('admin creates a dynamic collection and publishes a safe field addition', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/collections')
+  await page
+    .getByRole('button', { name: 'New collection', exact: true })
+    .click()
+  await page.getByLabel('Collection name', { exact: true }).fill('customers')
+  await page.getByLabel('Collection label', { exact: true }).fill('Customers')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const field = page.getByRole('group', { name: 'Field 2', exact: true })
+  await field.getByLabel('Field name', { exact: true }).fill('loyalty')
+  await field.getByLabel('Field label', { exact: true }).fill('Loyalty points')
+  await field
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('number')
+  await field.getByLabel('Default value (JSON)').fill('10')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const temporary = page.getByRole('group', { name: 'Field 3', exact: true })
+  await temporary
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('json')
+  await temporary.getByLabel('Default value (JSON)').fill('{')
+  await expect(
+    page.getByRole('button', { name: 'Save draft & validate' }),
+  ).toBeDisabled()
+  await temporary.getByRole('button', { name: 'Remove draft field' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Save draft & validate' }),
+  ).toBeEnabled()
+
+  await page.getByRole('button', { name: 'Save draft & validate' }).click()
+  await expect(
+    page.getByText('Validation passed.', { exact: false }),
+  ).toBeVisible()
+  // Drafts never expose a new runtime collection.
+  const meta = await page.request.post('/api/cms/v1/ops/getDocEditorMeta', {
+    data: { collection: 'customers', id: 'ada' },
+    headers: { origin: 'http://127.0.0.1:3035' },
+  })
+  expect(meta.ok()).toBe(false)
+  await page
+    .getByRole('button', { name: 'Publish schema', exact: true })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Customers · v1', exact: true }),
+  ).toBeVisible()
+  await page.goto('/')
+  await expect(
+    page.getByRole('heading', { name: 'Customers', exact: true }),
+  ).toBeVisible()
+  await page.goto('/content?collection=customers')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: /^\+ New/ }).click()
+  await page.getByPlaceholder(/title…$/).fill('Ada')
+  await page.getByRole('button', { name: 'Create & Edit →' }).click()
+  await page.getByRole('spinbutton', { name: /^Loyalty points/ }).fill('25')
+  await page.getByRole('checkbox', { name: /Published/ }).check()
+  await page.getByTitle('Save (Ctrl/⌘+S)').click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+  await page.goto('/collections')
+  await page
+    .getByRole('button', { name: 'Customers · v1', exact: true })
+    .click()
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const added = page.getByRole('group', { name: 'Field 3', exact: true })
+  await added.getByLabel('Field name', { exact: true }).fill('notes')
+  await added.getByLabel('Field label', { exact: true }).fill('Notes')
+  await added.getByLabel('Default value (JSON)').fill('invalid-json')
+  await expect(
+    page.getByRole('button', { name: 'Save draft & validate' }),
+  ).toBeDisabled()
+  await added.getByLabel('Default value (JSON)').fill('"Welcome"')
+  await page.getByRole('button', { name: 'Save draft & validate' }).click()
+  await expect(
+    page.getByText('1 records and 0 pending changes checked.'),
+  ).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/schema-preview.png',
+    fullPage: true,
+  })
+  await page
+    .getByRole('button', { name: 'Publish schema', exact: true })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Customers · v2', exact: true }),
+  ).toBeVisible()
+  await page.goto('/c/customers')
+  await expect(
+    page.getByRole('columnheader', { name: 'Notes', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: 'Welcome', exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('cell', { name: '25', exact: true }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('cell', { name: 'Welcome', exact: true }),
+  ).toBeVisible()
+})
+
+test('CMS recipe arrays and objects can be defined, edited, reordered and evolved through Base', async ({
+  page,
+}) => {
+  await login(page)
+  await page.goto('/collections')
+  await page
+    .getByRole('button', { name: 'New collection', exact: true })
+    .click()
+  await page.getByLabel('Collection name', { exact: true }).fill('recipes')
+  await page.getByLabel('Collection label', { exact: true }).fill('Recipes')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const instructions = page.getByRole('group', { name: 'Field 2', exact: true })
+  await instructions
+    .getByLabel('Field name', { exact: true })
+    .fill('instructions')
+  await instructions
+    .getByLabel('Field label', { exact: true })
+    .fill('Instructions')
+  await instructions
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('markdown')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const ingredients = page.getByRole('group', { name: 'Field 3', exact: true })
+  await ingredients
+    .getByLabel('Field name', { exact: true })
+    .fill('ingredients')
+  await ingredients
+    .getByLabel('Field label', { exact: true })
+    .fill('Ingredients')
+  await ingredients
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('array')
+  const ingredientFields = page.getByRole('region', {
+    name: 'ingredients fields',
+    exact: true,
+  })
+  await ingredientFields
+    .getByRole('button', { name: 'Add nested field', exact: true })
+    .click()
+  const name = page.getByRole('group', {
+    name: 'ingredients field 1',
+    exact: true,
+  })
+  await name.getByLabel('Field name', { exact: true }).fill('name')
+  await name.getByLabel('Field label', { exact: true }).fill('Ingredient')
+  await name.getByRole('checkbox', { name: 'Required', exact: true }).check()
+  await ingredientFields
+    .getByRole('button', { name: 'Add nested field', exact: true })
+    .click()
+  const quantity = page.getByRole('group', {
+    name: 'ingredients field 2',
+    exact: true,
+  })
+  await quantity.getByLabel('Field name', { exact: true }).fill('quantity')
+  await quantity.getByLabel('Field label', { exact: true }).fill('Quantity')
+  await quantity
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('number')
+  await quantity.getByLabel('Default value (JSON)').fill('0')
+  await ingredientFields
+    .getByRole('button', { name: 'Add nested field', exact: true })
+    .click()
+  const unit = page.getByRole('group', {
+    name: 'ingredients field 3',
+    exact: true,
+  })
+  await unit.getByLabel('Field name', { exact: true }).fill('unit')
+  await unit.getByLabel('Field label', { exact: true }).fill('Unit')
+  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  const preparation = page.getByRole('group', { name: 'Field 4', exact: true })
+  await preparation
+    .getByLabel('Field name', { exact: true })
+    .fill('preparation')
+  await preparation
+    .getByLabel('Field label', { exact: true })
+    .fill('Preparation')
+  await preparation
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('group')
+  await page
+    .getByRole('region', { name: 'preparation fields', exact: true })
+    .getByRole('button', { name: 'Add nested field', exact: true })
+    .click()
+  const minutes = page.getByRole('group', {
+    name: 'preparation field 1',
+    exact: true,
+  })
+  await minutes.getByLabel('Field name', { exact: true }).fill('minutes')
+  await minutes.getByLabel('Field label', { exact: true }).fill('Minutes')
+  await minutes
+    .getByRole('combobox', { name: 'Field type', exact: true })
+    .selectOption('number')
+  await page.getByRole('button', { name: 'Save draft & validate' }).click()
+  await expect(
+    page.getByText('Validation passed.', { exact: false }),
+  ).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Publish schema', exact: true })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Recipes · v1', exact: true }),
+  ).toBeVisible()
+  await page.goto('/content?collection=recipes')
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: /^\+ New/ }).click()
+  await page.getByPlaceholder(/title…$/).fill('Cake')
+  await page.getByRole('button', { name: 'Create & Edit →' }).click()
+  await page
+    .getByRole('textbox', { name: 'Instructions', exact: true })
+    .fill('## Bake\nMix ingredients and bake.')
+  await page
+    .getByRole('button', { name: '+ Add ingredients', exact: true })
+    .click()
+  await page
+    .getByRole('textbox', { name: /^Ingredient/ })
+    .nth(0)
+    .fill('Flour')
+  await page
+    .getByRole('spinbutton', { name: /^Quantity/ })
+    .nth(0)
+    .fill('250')
+  await page.getByRole('textbox', { name: /^Unit/ }).nth(0).fill('g')
+  await page
+    .getByRole('button', { name: '+ Add ingredients', exact: true })
+    .click()
+  await page
+    .getByRole('textbox', { name: /^Ingredient/ })
+    .nth(1)
+    .fill('Eggs')
+  await page
+    .getByRole('spinbutton', { name: /^Quantity/ })
+    .nth(1)
+    .fill('2')
+  await page.getByRole('textbox', { name: /^Unit/ }).nth(1).fill('each')
+  await page
+    .getByRole('button', { name: 'Move item 2 up', exact: true })
+    .click()
+  await page.getByRole('spinbutton', { name: /^Minutes/ }).fill('45')
+  await page.getByRole('checkbox', { name: /Published/ }).check()
+  await page.getByTitle('Save (Ctrl/⌘+S)').click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+  const record = await op(page, 'getDocument', {
+    collection: 'recipes',
+    id: 'cake',
+  })
+  expect(record.doc.ingredients).toEqual([
+    { name: 'Eggs', quantity: 2, unit: 'each' },
+    { name: 'Flour', quantity: 250, unit: 'g' },
+  ])
+  expect(record.doc.preparation).toEqual({ minutes: 45 })
+  await page.goto('/collections')
+  await page.getByRole('button', { name: 'Recipes · v1', exact: true }).click()
+  await page
+    .getByRole('region', { name: 'ingredients fields', exact: true })
+    .getByRole('button', { name: 'Add nested field', exact: true })
+    .click()
+  const notes = page.getByRole('group', {
+    name: 'ingredients field 4',
+    exact: true,
+  })
+  await notes.getByLabel('Field name', { exact: true }).fill('notes')
+  await notes.getByLabel('Field label', { exact: true }).fill('Notes')
+  await notes.getByLabel('Default value (JSON)').fill('""')
+  await page.getByRole('button', { name: 'Save draft & validate' }).click()
+  await expect(
+    page.getByText('Add ingredients.notes (text)', { exact: true }),
+  ).toBeVisible()
+  await page
+    .getByRole('button', { name: 'Publish schema', exact: true })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Recipes · v2', exact: true }),
+  ).toBeVisible()
+  const migrated = await op(page, 'getDocument', {
+    collection: 'recipes',
+    id: 'cake',
+  })
+  expect(migrated.doc.ingredients).toEqual(
+    record.doc.ingredients.map((i: Record<string, unknown>) => ({
+      ...i,
+      notes: '',
+    })),
+  )
+  expect(migrated.doc._revision).toBe(record.doc._revision)
+  await page.goto('/edit/recipes/cake')
+  await expect(page.getByRole('textbox', { name: /^Notes/ })).toHaveCount(2)
+  await page.screenshot({
+    path: 'test-results/recipe-editor.png',
+    caret: 'initial',
+    fullPage: true,
+  })
+})

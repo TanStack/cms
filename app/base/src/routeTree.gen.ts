@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as DotHomeRouteImport } from './routes/home'
 import { Route as DotAcceptInviteRouteImport } from './routes/accept-invite'
 import { Route as DotAgentRouteImport } from './routes/agent'
+import { Route as DotCollectionsRouteImport } from './routes/collections'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRouteImport } from './../../../packages/ui-react/src/routes/content'
 import { Route as DotLoginRouteImport } from './routes/login'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRouteImport } from './../../../packages/ui-react/src/routes/review'
@@ -41,6 +42,11 @@ const DotAcceptInviteRoute = DotAcceptInviteRouteImport.update({
 const DotAgentRoute = DotAgentRouteImport.update({
   id: '/agent',
   path: '/agent',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotCollectionsRoute = DotCollectionsRouteImport.update({
+  id: '/collections',
+  path: '/collections',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute =
@@ -141,6 +147,7 @@ export interface FileRoutesByFullPath {
   '/': typeof DotHomeRoute
   '/accept-invite': typeof DotAcceptInviteRoute
   '/agent': typeof DotAgentRoute
+  '/collections': typeof DotCollectionsRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
   '/login': typeof DotLoginRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
@@ -161,6 +168,7 @@ export interface FileRoutesByTo {
   '/': typeof DotHomeRoute
   '/accept-invite': typeof DotAcceptInviteRoute
   '/agent': typeof DotAgentRoute
+  '/collections': typeof DotCollectionsRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
   '/login': typeof DotLoginRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
@@ -182,6 +190,7 @@ export interface FileRoutesById {
   '/': typeof DotHomeRoute
   '/accept-invite': typeof DotAcceptInviteRoute
   '/agent': typeof DotAgentRoute
+  '/collections': typeof DotCollectionsRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
   '/login': typeof DotLoginRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
@@ -204,6 +213,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite'
     | '/agent'
+    | '/collections'
     | '/content'
     | '/login'
     | '/review'
@@ -224,6 +234,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite'
     | '/agent'
+    | '/collections'
     | '/content'
     | '/login'
     | '/review'
@@ -244,6 +255,7 @@ export interface FileRouteTypes {
     | '/'
     | '/accept-invite'
     | '/agent'
+    | '/collections'
     | '/content'
     | '/login'
     | '/review'
@@ -265,6 +277,7 @@ export interface RootRouteChildren {
   DotHomeRoute: typeof DotHomeRoute
   DotAcceptInviteRoute: typeof DotAcceptInviteRoute
   DotAgentRoute: typeof DotAgentRoute
+  DotCollectionsRoute: typeof DotCollectionsRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
   DotLoginRoute: typeof DotLoginRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
@@ -303,6 +316,13 @@ declare module '@tanstack/react-router' {
       path: '/agent'
       fullPath: '/agent'
       preLoaderRoute: typeof DotAgentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/collections': {
+      id: '/collections'
+      path: '/collections'
+      fullPath: '/collections'
+      preLoaderRoute: typeof DotCollectionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/content': {
@@ -417,6 +437,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotHomeRoute: DotHomeRoute,
   DotAcceptInviteRoute: DotAcceptInviteRoute,
   DotAgentRoute: DotAgentRoute,
+  DotCollectionsRoute: DotCollectionsRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute,
   DotLoginRoute: DotLoginRoute,

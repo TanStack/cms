@@ -163,6 +163,53 @@ export const cms = defineCms({
 | `group` | `object` | sub-field defaults | One nested object described by `fields`. |
 | `array` | `Array<object>` | `[]` | A repeatable list of objects described by `fields`. `min`/`max` bound the item count. |
 
+## Runtime object and array definitions
+
+Objects use `type: 'group'`; ordered arrays of objects use `type: 'array'`.
+Both declare their nested shape with `fields`, and nest recursively. The CMS
+validates each item, applies defaults, and provides object/array editors with
+add, remove, and reorder controls. `min` and `max` on arrays limit item counts.
+
+Use `dataFieldsSchema` to validate JSON metadata before registering it as CMS
+fields. `dataFieldSchema` validates one descriptor. These accept serializable
+built-in scalar fields, objects, and arrays; executable validators, custom inputs,
+and custom field types stay in code. Definitions support six field levels and
+200 fields total, with unique names within each object. A name can be reused
+inside separate objects.
+
+```ts validate=type
+import { dataFieldsSchema, defineCollection } from '@tanstack/cms-core'
+
+const fields = dataFieldsSchema.parse([
+  { name: 'title', label: 'Title', type: 'text', required: true },
+  { name: 'instructions', label: 'Instructions', type: 'markdown', required: false },
+  {
+    name: 'ingredients', label: 'Ingredients', type: 'array', max: 100,
+    fields: [
+      { name: 'name', label: 'Ingredient', type: 'text', required: true },
+      { name: 'quantity', label: 'Quantity', type: 'number', min: 0, defaultValue: 0 },
+      { name: 'unit', label: 'Unit', type: 'text', required: false },
+    ],
+  },
+])
+const recipes = defineCollection({ name: 'recipes', label: 'Recipes', titleField: 'title', fields })
+void recipes
+```
+
+An array defaults to `[]`. Explicit array defaults are validated, and nested
+item defaults are filled. An object uses its declared default or its child field
+defaults; missing child fields are validated and defaulted recursively.
+
+For schema evolution, `compareFieldDefinitions(before, after)` reports additive
+field paths, label changes, and changes that require an explicit migration plan.
+It checks fields inside both objects and arrays. `applyFieldAdditions(doc, before,
+after)` fills added defaults in every existing item while preserving its values
+and order. It also handles objects inside arrays and arrays inside objects.
+Neither helper writes storage; a distribution owns authorization, version
+checks, validation of the transformed records, and transaction boundaries.
+TanStack Base uses these CMS helpers to migrate committed and pending records
+atomically and to upgrade older revisions when restored.
+
 ## Field properties
 
 | Property | Type | Description |

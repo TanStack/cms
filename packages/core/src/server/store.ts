@@ -11,7 +11,7 @@
  */
 export { CmsError, isCmsError, toCmsError, statusForCode } from '../errors'
 export type { CmsErrorCode, CmsErrorJson } from '../errors'
-export { getStorage } from './storage'
+export { getStorage, resolveStorageAdapter } from './storage'
 export type {
   WriteType,
   PendingRecord,
