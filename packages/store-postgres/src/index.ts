@@ -593,8 +593,8 @@ export function postgresStorage(
           ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, record = excluded.record, at = excluded.at`,
           [
             record.id,
-            record.collection,
-            record.docId,
+            record.collection ?? null,
+            record.docId ?? null,
             JSON.stringify(record),
             record.at,
           ],

@@ -320,6 +320,42 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    // RENUMBER-ON-INTEGRATION: other agents may also add a migration this wave;
+    // renumber this to the next free integer when branches are integrated.
+    version: 9,
+    name: 'generalize audit entries beyond review decisions',
+    up: async (db) => {
+      // Audit entries can now record non-document admin actions. Add the
+      // generic `action`/`target` columns; the doc-centric columns stay but
+      // become nullable (non-document actions omit them). SQLite cannot drop a
+      // NOT NULL constraint in place, so rebuild the table, preserving rows.
+      await addColumns(db, 'audit', [
+        ['action', 'TEXT'],
+        ['target', 'TEXT'],
+      ])
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS audit_new (
+          id TEXT PRIMARY KEY,
+          collection TEXT,
+          doc_id TEXT,
+          type TEXT,
+          actor TEXT NOT NULL,
+          decision TEXT,
+          action TEXT,
+          target TEXT,
+          at TEXT NOT NULL
+        );
+        INSERT OR REPLACE INTO audit_new
+          (id, collection, doc_id, type, actor, decision, action, target, at)
+          SELECT id, collection, doc_id, type, actor, decision, action, target, at
+          FROM audit;
+        DROP TABLE audit;
+        ALTER TABLE audit_new RENAME TO audit;
+        CREATE INDEX IF NOT EXISTS idx_audit_at ON audit (at DESC);
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

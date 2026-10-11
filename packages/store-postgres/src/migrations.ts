@@ -183,6 +183,28 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       }
     },
   },
+  {
+    // RENUMBER-ON-INTEGRATION: other agents may also add a migration this wave;
+    // renumber this to the next free integer when branches are integrated.
+    version: 3,
+    name: 'generalize audit entries beyond review decisions',
+    async up({ client, table: t }) {
+      // Non-document admin actions (API-key create/revoke, settings changes)
+      // are now audited too; they carry no collection/doc_id. The full record
+      // already lives in the JSONB `record` column, so only relax the NOT NULL
+      // constraints on the extracted lookup columns.
+      await client.query(`
+        ALTER TABLE ${t('audit')} ALTER COLUMN collection DROP NOT NULL;
+        ALTER TABLE ${t('audit')} ALTER COLUMN doc_id DROP NOT NULL;
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`
+        ALTER TABLE ${t('audit')} ALTER COLUMN collection SET NOT NULL;
+        ALTER TABLE ${t('audit')} ALTER COLUMN doc_id SET NOT NULL;
+      `)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

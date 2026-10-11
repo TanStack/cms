@@ -122,8 +122,10 @@ export async function exportContent(
         pending: (await tx.listPending()).filter((entry) =>
           names.includes(entry.collection),
         ),
-        audit: (await tx.listAudit()).filter((entry) =>
-          names.includes(entry.collection),
+        audit: (await tx.listAudit()).filter(
+          (entry) =>
+            entry.collection === undefined ||
+            names.includes(entry.collection),
         ),
         apiKeys: await tx.listApiKeys(),
       }
@@ -135,6 +137,9 @@ export async function exportContent(
           ...result.workflow.audit,
           ...result.workflow.pending,
         ]) {
+          // Non-document audit entries have no collection/doc to collect.
+          if (entry.collection === undefined || entry.docId === undefined)
+            continue
           const key = `${entry.collection}\u0000${entry.docId}`
           if (existing.has(key)) continue
           existing.add(key)

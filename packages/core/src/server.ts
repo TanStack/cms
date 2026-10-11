@@ -130,6 +130,7 @@ export {
   createApiKey,
   listApiKeys,
   revokeApiKey,
+  recordAdminAudit,
   API_KEY_PREFIX,
 } from './server/auth'
 export type { CreateApiKeyInput, ApiKeySummary } from './server/auth'

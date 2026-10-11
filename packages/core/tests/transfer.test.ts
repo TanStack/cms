@@ -190,7 +190,9 @@ describe('seed, migrate, backup', () => {
     expect(
       (await listPending()).map((pending) => pending.source).sort(),
     ).toEqual(['agent', 'draft'])
-    expect(await listAudit()).toHaveLength(1)
+    // One review-decision entry (the rejection) plus one admin-action entry
+    // (the API-key creation) — both survive a backup/restore round-trip.
+    expect(await listAudit()).toHaveLength(2)
     expect(await listApiKeys()).toHaveLength(1)
     expect(
       (

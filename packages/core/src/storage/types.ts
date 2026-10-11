@@ -72,14 +72,39 @@ export interface PendingRecord {
   baseRevision?: number
 }
 
+/**
+ * A durable audit-trail entry. Historically every entry recorded a
+ * review-queue decision on a document, so the doc-centric fields
+ * (`collection`/`docId`/`type`/`decision`) are the original shape and remain
+ * present on those entries. The record is now generalized to also capture
+ * non-document admin actions (API-key create/revoke, settings changes, …):
+ * such entries set `action` and `target` and omit the doc-centric fields.
+ *
+ * Back-compat: an entry with no `action` is a review decision (its `decision`
+ * field is set); an entry with an `action` is a generic admin action. Never
+ * store secrets here — log identifiers/prefixes only (e.g. an API-key prefix,
+ * never its hash).
+ */
 export interface AuditRecord {
   id: string
-  collection: string
-  docId: string
-  type: WriteType
   actor: string
-  decision: 'approved' | 'rejected'
   at: string
+  /**
+   * The action category for non-review entries, e.g. `apikey.create`,
+   * `apikey.revoke`, `settings.update`. Absent on legacy review-decision
+   * entries (identified by `decision`).
+   */
+  action?: string
+  /**
+   * A human-safe identifier for what the action targeted (an API-key id or
+   * prefix, a user id, a setting key). Never a secret.
+   */
+  target?: string
+  // Document-centric fields — present on review-decision entries.
+  collection?: string
+  docId?: string
+  type?: WriteType
+  decision?: 'approved' | 'rejected'
 }
 
 export interface RevisionRecord {

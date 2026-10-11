@@ -307,6 +307,18 @@ export const defaultAdminMessages = {
   'settings.revoke': 'Revoke',
   'settings.revokeKey': 'Revoke {name}',
   'settings.revokedCount': '{count} revoked key(s).',
+
+  'settings.activityLog': 'Activity log',
+  'settings.activityIntro':
+    'A read-only record of security-relevant actions: review decisions and admin changes such as API-key management. Secrets are never recorded.',
+  'settings.activityEmpty': 'No activity recorded yet.',
+  'settings.activityLoadFailed': 'Could not load the activity log.',
+  'settings.activityActor': 'by {actor}',
+  'settings.activityReview': '{decision} {type} in {collection}',
+  'settings.activityApiKeyCreate': 'Created API key {target}',
+  'settings.activityApiKeyRevoke': 'Revoked API key {target}',
+  'settings.activitySettingsUpdate': 'Updated settings {target}',
+  'settings.activityGeneric': '{action} {target}',
 } as const
 
 export type AdminMessageId = keyof typeof defaultAdminMessages

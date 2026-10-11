@@ -358,3 +358,62 @@ describe('API keys', () => {
     expect((await call('listApiKeys', {}, 'editor')).code).toBe('FORBIDDEN')
   })
 })
+
+describe('activity log', () => {
+  it('records API-key create and revoke, with no secrets', async () => {
+    setup()
+    const created = await call(
+      'createApiKey',
+      { name: 'bot', role: 'editor' },
+      'admin',
+    )
+    await call('revokeApiKey', { id: created.result.record.id }, 'admin')
+
+    const log = await call('listActivityLog', {}, 'admin')
+    const actions = log.result.entries.map(
+      (e: { action?: string }) => e.action,
+    )
+    expect(actions).toContain('apikey.create')
+    expect(actions).toContain('apikey.revoke')
+
+    const createEntry = log.result.entries.find(
+      (e: { action?: string }) => e.action === 'apikey.create',
+    )
+    expect(createEntry.target).toContain('bot')
+    expect(createEntry.actor).toBeTruthy()
+    expect(createEntry.at).toBeTruthy()
+    // The plaintext key and its hash are never recorded.
+    expect(JSON.stringify(log.result)).not.toContain(created.result.key)
+  })
+
+  it('is gated to settings.manage', async () => {
+    setup()
+    expect((await call('listActivityLog', {}, 'editor')).code).toBe('FORBIDDEN')
+    expect((await call('listActivityLog', {}, 'admin')).status).toBe(200)
+  })
+
+  it('keeps review-decision entries readable (back-compat)', async () => {
+    await seed()
+    // Stage a change as an author, then reject it to write a review-decision
+    // audit entry alongside the admin-action entries.
+    const staged = await call(
+      'saveDoc',
+      { collection: 'post', id: 'draft', doc: { title: 'Edited' } },
+      'author',
+    )
+    await call(
+      'rejectChange',
+      { id: staged.result.pendingId },
+      'admin',
+    )
+    const log = await call('listActivityLog', {}, 'admin')
+    const review = log.result.entries.find(
+      (e: { collection?: string; decision?: string }) =>
+        e.collection === 'post' && e.decision === 'rejected',
+    )
+    expect(review).toBeTruthy()
+    expect(review.docId).toBe('draft')
+    expect(review.type).toBe('update')
+    expect(review.action).toBeUndefined()
+  })
+})

@@ -123,6 +123,10 @@ export const revokeApiKey = createServerFn({ method: 'POST' })
   .validator(ops.revokeApiKey.input)
   .handler(({ data }) => invokeOp('revokeApiKey', data, req()))
 
+export const listActivityLog = createServerFn({ method: 'GET' })
+  .validator(ops.listActivityLog.input)
+  .handler(({ data }) => invokeOp('listActivityLog', data, req()))
+
 export const listUploadedMedia = createServerFn({ method: 'GET' })
   .validator(ops.listUploadedMedia.input)
   .handler(({ data }) => invokeOp('listUploadedMedia', data, req()))

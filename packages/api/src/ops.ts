@@ -226,6 +226,10 @@ const createApiKeyInput = z.object({
   collections: z.array(z.string()).optional(),
 })
 const revokeApiKeyInput = z.object({ id: z.string() })
+const listActivityLogInput = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+})
 
 function canPublish(
   session: CmsSession,
@@ -871,7 +875,17 @@ const _ops = {
         audit: (
           await Promise.all(
             audit
-              .filter((a) => allowed.has(a.collection))
+              // The review queue shows only document-scoped (review-decision)
+              // entries. Non-document admin actions live in the settings
+              // activity log instead.
+              .filter(
+                (
+                  a,
+                ): a is typeof a & { collection: string; docId: string } =>
+                  a.collection !== undefined &&
+                  a.docId !== undefined &&
+                  allowed.has(a.collection),
+              )
               .map(async (entry) => {
                 const doc =
                   (await readDocument(entry.collection, entry.docId)) ??
@@ -1192,6 +1206,21 @@ const _ops = {
     run: async (input: z.infer<typeof revokeApiKeyInput>) => ({
       ok: await revokeApiKey(input.id),
     }),
+  },
+
+  listActivityLog: {
+    method: 'GET',
+    access: 'settings.manage',
+    description:
+      'Read-only audit/activity log: review decisions and admin actions (API-key management, settings changes). Admin-gated; never includes secrets.',
+    input: listActivityLogInput,
+    run: async (input: z.infer<typeof listActivityLogInput>) => {
+      const entries = await listAudit({
+        limit: input.limit,
+        offset: input.offset,
+      })
+      return { entries }
+    },
   },
 
   ...mediaOps,
