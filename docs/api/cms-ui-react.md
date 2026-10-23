@@ -396,3 +396,20 @@ See [Theming & Variants](../schema/theming-and-variants).
 These components use `interfaces.collection` and the existing auth provider.
 Mount them in your app's routes; Base exposes them at `/interfaces`, `/p/$page`,
 and `/r/$report`. See [persistent pages and reports](../schema/building-pages#persistent-code-mode-pages-and-reports).
+
+## Customer chat component
+
+`AgentChat({ suggestions?, renderToolResult? })` is the shared conversation used
+by the default agent route and TanStack Base. It renders Markdown replies, actual
+query results, proposed records, and explicit human approval using pending-version
+receipts. It requires a text adapter and `agent.use`; approval additionally requires
+`review.decide`. Session changes clear the view and ignore old in-flight responses.
+
+Use `renderToolResult(tool, controls)` to render app-specific proposal cards;
+return undefined to use the shared renderer. `controls.appendMessage(content)`
+adds a status message after a human action. Base uses this for validated collection
+schemas, publishing them through its existing administrator operation. Tool
+receipts use the exported client-safe `CmsToolResult` type from CMS core.
+
+Conversation state lives in the mounted component. Query results contain only
+records authorized by the server. Rendering a receipt never approves a change.

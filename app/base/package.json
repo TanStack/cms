@@ -2,7 +2,7 @@
   "name": "base",
   "private": true,
   "type": "module",
-  "description": "TanStack Base \u2014 a self-hosted coffee-shop database appliance.",
+  "description": "TanStack Base — a self-hosted coffee-shop database appliance.",
   "scripts": {
     "dev": "vite dev --port 3000",
     "build": "vite build",
@@ -26,6 +26,7 @@
     "@tanstack/ai-anthropic": "^0.19.4",
     "@tanstack/ai-code-mode": "0.4.20",
     "@tanstack/ai-isolate-quickjs": "0.3.1",
+    "@tanstack/ai-openai": "0.26.0",
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-client": "workspace:*",
     "@tanstack/cms-core": "workspace:*",

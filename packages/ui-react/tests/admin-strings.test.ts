@@ -9,6 +9,7 @@ const SRC = fileURLToPath(new URL('../src', import.meta.url))
 /** Admin surfaces whose user-visible text must come from `adminT`. */
 const ADMIN_FILES = [
   'components/admin-shell.tsx',
+  'components/agent-chat.tsx',
   'components/content-list.tsx',
   'components/markdown-editor.tsx',
   ...readdirSync(path.join(SRC, 'components/editor')).map(

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { agentChat, callOp } from '@tanstack/cms-api/start'
+import { callOp } from '@tanstack/cms-api/start'
 import { useCmsAuth } from '@tanstack/cms-ui-react'
 import { BaseLayout, ReportView } from '../ui'
+import { BaseChat } from '../chat'
 import { DEMO_END_DATE } from '../seed'
 import type { TrendsResult } from '../trends'
 import type { onboardingInput } from '../operations'
@@ -21,7 +22,9 @@ function Agent() {
   const auth = useCmsAuth()
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
-  const [mode, setMode] = useState<'onboarding' | 'general'>('onboarding')
+  const [mode, setMode] = useState<'onboarding' | 'general'>(
+    auth.ai?.text ? 'general' : 'onboarding',
+  )
   const [step, setStep] = useState<Step>('intro'),
     [name, setName] = useState('Morning Cup'),
     [pairings, setPairings] = useState(true)
@@ -115,21 +118,20 @@ function Agent() {
     setInput('')
     const next = [...messages, { role: 'user' as const, content: text }]
     setMessages(next)
-    if (mode === 'general') {
-      const result = await agentChat({ data: { messages: next } })
-      setMessages([...next, { role: 'assistant', content: result.reply }])
-    } else {
-      const result = (await callOp({
-        data: { name: 'baseOnboardingTurn', input: { step, message: text } },
-      })) as Inspection
-      setInspection(result)
-      setMessages([...next, { role: 'assistant', content: result.reply }])
-    }
+    const result = (await callOp({
+      data: { name: 'baseOnboardingTurn', input: { step, message: text } },
+    })) as Inspection
+    setInspection(result)
+    setMessages([...next, { role: 'assistant', content: result.reply }])
   }
+
   return (
     <BaseLayout>
-      <h1>Your shop assistant</h1>
-      <p>Inspect every step. Onboarding and trends work without an AI key.</p>
+      <h1>Your data assistant</h1>
+      <p>
+        Configure collections, propose records, and explore your data in
+        conversation.
+      </p>
       <div className="row">
         <button
           disabled={!hydrated}
@@ -143,7 +145,7 @@ function Agent() {
           className={mode === 'general' ? '' : 'secondary'}
           onClick={() => setMode('general')}
         >
-          General agent
+          Chat
         </button>
       </div>
       {mode === 'onboarding' ? (
@@ -222,19 +224,16 @@ function Agent() {
         </section>
       ) : !auth.ai?.text ? (
         <div className="card">
-          <h2>General agent is not configured</h2>
+          <h2>Chat is not configured</h2>
           <p>
             Ask the appliance owner to configure an AI provider key. You can use
             shop setup and trends now.
           </p>
         </div>
       ) : (
-        <p>
-          The general agent uses your configured model. Content changes are
-          submitted to <a href="/review">Review</a>.
-        </p>
+        <BaseChat />
       )}
-      {(mode === 'onboarding' || auth.ai?.text) && (
+      {mode === 'onboarding' && (
         <section className="card" aria-label="Conversation">
           {messages.map((m, i) => (
             <div className={`bubble ${m.role}`} key={i}>

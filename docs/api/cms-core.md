@@ -156,6 +156,7 @@ See [Theming & Layout Variants](../schema/theming-and-variants).
 interface CmsAiConfig {
   textAdapter?: () => unknown // a @tanstack/ai text adapter, sync or async; null = not configured
   imageAdapter?: () => unknown // a @tanstack/ai image adapter that accepts an input image for edits
+  agentInstructions?: string | ((ctx: CmsOpContext) => string | Promise<string>) // server-only app context for customer chat
 }
 ```
 
@@ -178,6 +179,10 @@ defineCms({
   },
 })
 ```
+
+`agentInstructions` extends the content agent prompt with application-specific
+workflow rules and current metadata. Keep its callback server-only. Registered
+`agent` operations remain the capability boundary; instructions do not grant access.
 
 Without an adapter, AI controls are hidden (`session.ai.text` / `session.ai.image` are false) and the AI operations answer `NOT_CONFIGURED` (501).
 

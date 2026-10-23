@@ -69,9 +69,9 @@ test('key-free onboarding exposes definitions and saves preferences', async ({
   await expect(page.getByText('Setup saved.')).toBeVisible()
   await page.reload()
   await expect(page.getByText('Setup saved.')).toBeVisible()
-  await page.getByRole('button', { name: 'General agent', exact: true }).click()
+  await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: 'General agent is not configured' }),
+    page.getByRole('heading', { name: 'Chat is not configured' }),
   ).toBeVisible()
 })
 test('admin CRUD and generic live collection viewer', async ({ page }) => {

@@ -230,7 +230,7 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `approveChange` | POST | `review.decide` | `{ id, publish?, force? }` | The approved pending change. `CONFLICT` when the document changed since the proposal was staged, unless `force` is set. |
 | `rejectChange` | POST | `review.decide` | `{ id }` | The rejected pending change. |
 | `proposeEdit` | POST | `agent.use` | `{ collection, id, instruction, current }` | The AI-proposed document (not saved). |
-| `agentChat` | POST | `agent.use` | `{ messages: [{ role: 'user' \| 'assistant', content }] }` | `{ reply }`. Tool writes are staged. |
+| `agentChat` | POST | `agent.use` | `{ messages: [{ role: 'user' \| 'assistant', content }], includeToolResults? }` | `{ reply, toolResults? }`. Actual tool receipts are opt-in; record writes are staged. |
 | `editPageBlocks` | POST | `agent.use` | `{ id, collection?, blocksField?, instruction }` | `{ blocks }` (not saved) |
 | `editBlockWithAi` | POST | `agent.use` | `{ block, instruction, pageTitle? }` | `{ block }` |
 | `editFieldWithAi` | POST | `agent.use` | `{ fieldName, fieldLabel, fieldType: 'text' \| 'textarea' \| 'markdown', currentValue, instruction, contextTitle? }` | `{ value }` |

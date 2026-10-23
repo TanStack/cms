@@ -54,3 +54,5 @@ export {
   InterfaceView,
 } from './components/interface-renderer'
 export { InterfaceBuilder } from './components/interface-builder'
+export { AgentChat } from './components/agent-chat'
+export type { AgentChatProps, AgentChatControls } from './components/agent-chat'

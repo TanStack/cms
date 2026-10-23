@@ -34,11 +34,12 @@ export const cms = defineCms({
   events: { dispatch: 'manual' },
   security: { trustForwardedHost: true },
   ai: {
-    textAdapter: createServerOnlyFn(async () => {
-      if (!process.env.ANTHROPIC_API_KEY) return null
-      const { anthropicText } = await import('@tanstack/ai-anthropic')
-      return anthropicText('claude-sonnet-4-6')
-    }),
+    textAdapter: createServerOnlyFn(async () =>
+      (await import('./ai.server')).textAdapter(),
+    ),
+    agentInstructions: createServerOnlyFn(async (ctx) =>
+      (await import('./chat.server')).instructions(ctx),
+    ),
   },
 })
 declare module '@tanstack/cms-core' {

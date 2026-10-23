@@ -478,3 +478,23 @@ invoke a model. These operations are not publication tools for the content
 agent; publication uses `approveChange` and the existing review gate.
 See [persistent pages and reports](../schema/building-pages#persistent-code-mode-pages-and-reports)
 for definitions, bindings, limits, and snapshot access.
+
+## Customer agent chat
+
+`agentChat({ messages, includeToolResults? })` accepts 1–40 user/assistant
+messages, each bounded to 8,000 characters. Its default response remains
+`{ reply }`. Set `includeToolResults: true` to also receive `toolResults`, an
+array of actual authorized executions: `{ name, kind, status, result }`. Results
+are JSON-compatible and include query evidence or staged proposal receipts.
+They are not inferred from the model's answer.
+
+The chat advertises tools allowed by the caller's permissions and executes them
+through `runOp`. Tool validation errors are returned to the model so it can
+correct arguments; unexpected failures return a generic message. Record changes
+stay in review, with `pendingVersion` receipts for optimistic human approval.
+Apps can add server-only `ai.agentInstructions` and opt-in `agent` operations
+for domain workflows. Publishing operations must remain outside the tool catalog.
+
+Provider failures use generic messages so SDK errors cannot expose credentials.
+If a provider fails after a successful write tool, the response preserves the
+actual proposal receipts for review before retrying.

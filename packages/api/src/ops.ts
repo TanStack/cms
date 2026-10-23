@@ -94,6 +94,7 @@ import {
 import type {
   Block,
   CmsOpContext,
+  CmsToolResult,
   CmsOpDefinition,
   CmsSession,
   Doc,
@@ -186,9 +187,14 @@ const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
 const agentChatInput = z.object({
   messages: z
     .array(
-      z.object({ role: z.enum(['user', 'assistant']), content: z.string() }),
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().min(1).max(8000),
+      }),
     )
-    .min(1),
+    .min(1)
+    .max(40),
+  includeToolResults: z.boolean().optional(),
 })
 const editPageBlocksInput = z.object({
   id: z.string(),
@@ -1020,18 +1026,48 @@ const _ops = {
     description:
       'Conversational content agent. Its writes are staged for review.',
     input: agentChatInput,
-    run: async (input: z.infer<typeof agentChatInput>) => {
+    run: async (input: z.infer<typeof agentChatInput>, ctx: CmsOpContext) => {
       const adapter = await requireTextAdapter('The content agent')
       const { chat, maxIterations } = await loadTanstackAi()
-      const reply = await chat({
-        adapter,
-        tools: await cmsTools('content-agent'),
-        systemPrompts: [contentAgentSystem()],
-        agentLoopStrategy: maxIterations(10),
-        messages: input.messages,
-        stream: false,
-      })
-      return { reply }
+      const toolResults: Array<CmsToolResult> = []
+      const instructions = getCmsConfig().ai?.agentInstructions
+      const extra =
+        typeof instructions === 'function'
+          ? await instructions(ctx)
+          : instructions
+      let reply: string
+      try {
+        reply = await chat({
+          adapter,
+          tools: await cmsTools('content-agent', {
+            authorizedOnly: true,
+            onResult: (result) => {
+              toolResults.push(result)
+            },
+          }),
+          systemPrompts: [contentAgentSystem(ctx), ...(extra ? [extra] : [])],
+          agentLoopStrategy: maxIterations(10),
+          messages: input.messages,
+          stream: false,
+        })
+      } catch {
+        // Provider errors may contain credentials. Preserve proposal receipts
+        // without returning the SDK's raw error message to the browser.
+        if (
+          toolResults.some(
+            (tool) => tool.kind === 'write' && tool.status === 'success',
+          )
+        ) {
+          reply =
+            'Changes were proposed before the model stopped responding. Review the proposal cards or the review queue before retrying.'
+        } else {
+          throw new CmsError(
+            'The AI provider could not complete this request. Check its configuration or try again later.',
+            'INTERNAL',
+          )
+        }
+      }
+      return { reply, ...(input.includeToolResults ? { toolResults } : {}) }
     },
   },
 
@@ -1456,14 +1492,15 @@ function fieldDescriptionSuffix(field: { description?: string }): string {
   return field.description ? ` (${field.description})` : ''
 }
 
-function collectionsBrief(): string {
+function collectionsBrief(ctx: CmsOpContext): string {
   return Object.values(getCmsConfig().collections)
+    .filter((c) => canAccessCollection(ctx.session, c, 'read'))
     .map(
       (c) =>
         `- ${c.name} ("${c.label}"): fields ${c.fields
           .map(
             (f) =>
-              `${f.name}:${f.type}${fieldDescriptionSuffix(f as { description?: string })}`,
+              `${f.name}:${f.type}${f.fields ? ` children=${JSON.stringify(f.fields)}` : ''}${fieldDescriptionSuffix(f as { description?: string })}`,
           )
           .join(', ')}`,
     )
@@ -1484,18 +1521,19 @@ function blocksBrief(): string {
     .join('\n')
 }
 
-const contentAgentSystem = () =>
+const contentAgentSystem = (ctx: CmsOpContext) =>
   `You are the content agent for a CMS. You help create and edit content by ` +
   `calling tools. Collections and their fields:\n` +
-  `${collectionsBrief()}\n\n` +
+  `${collectionsBrief(ctx)}\n\n` +
   `A page's "blocks" field is an ordered array of typed blocks. Available blocks:\n` +
   `${blocksBrief()}\n\n` +
   `Rules:\n` +
+  `- Answer data questions by calling search_documents with filters, sort, limit and offset. Use its total for counts. Read actual records; do not invent query results. Arrays use the configured nested fields, not strings.\n` +
   `- To create content, call create_document with a url-safe id and every field.\n` +
   `- To edit, call read_document first, then update_document with the COMPLETE updated document.\n` +
   `- For a page, compose "blocks" as an array, e.g. a hero then a few richText blocks. ` +
   `Use markdown in richText. Start most pages with a hero.\n` +
-  `- Every write you make is STAGED for human approval in the review queue; it is ` +
+  `- Every record write you make is STAGED for human approval in the review queue; it is ` +
   `not published until a person approves it. Tell the user what you staged and that ` +
   `it is awaiting approval.\n` +
   `- Image fields hold URL paths; leave them empty ("") unless given a URL. ` +

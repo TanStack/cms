@@ -9,6 +9,9 @@ services:
     environment:
       BASE_ORIGIN: http://127.0.0.1:3000
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      BASE_AI_PROVIDER: ${BASE_AI_PROVIDER:-}
+      BASE_AI_MODEL: ${BASE_AI_MODEL:-}
       CMS_AUTH_SECRET: ${CMS_AUTH_SECRET:-}
     volumes:
       - base-data:/data

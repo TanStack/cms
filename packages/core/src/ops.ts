@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { getCmsConfig } from './config'
 import type { Permission } from './lib/access'
 import type { CmsSession } from './lib/auth'
+import type { JsonValue } from './schema'
 
 export interface OpSchema {
   name: string
@@ -43,6 +44,14 @@ export interface CmsOpContext {
    * `mcp`, `webmcp`).
    */
   actor: string
+}
+
+/** Actual, authorized tool executions returned by a chat turn. */
+export interface CmsToolResult {
+  name: string
+  kind: 'read' | 'write'
+  status: 'success' | 'error'
+  result: JsonValue
 }
 
 /**

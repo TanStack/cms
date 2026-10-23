@@ -16,6 +16,7 @@ export const preferencesInput = z.object({
 export const baseOps = [
   defineOp({
     name: 'baseListSchemas',
+    agent: { kind: 'read' },
     method: 'GET',
     access: 'settings.manage',
     description: 'Admin schema registry, drafts, and published history.',
@@ -23,6 +24,18 @@ export const baseOps = [
     run: createServerOnlyFn(
       async (_: Record<string, never>, ctx: CmsOpContext) =>
         (await import('./schema-registry.server')).listSchemas(ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseProposeCollection',
+    access: 'settings.manage',
+    agent: { kind: 'write' },
+    description:
+      'Propose and validate a new collection or additive schema changes. Inspect baseListSchemas first for exact version/draftVersion. Returns a schemaDraft and preview for human approval; NEVER publishes. Wait for a person to approve before adding records.',
+    input: draftInput,
+    run: createServerOnlyFn(
+      async (input: z.infer<typeof draftInput>, ctx: CmsOpContext) =>
+        (await import('./chat.server')).proposeCollection(input, ctx),
     ),
   }),
   defineOp({

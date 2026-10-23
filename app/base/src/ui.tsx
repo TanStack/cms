@@ -30,7 +30,7 @@ export function BaseHeader() {
         <>
           <nav aria-label="Base navigation">
             <a href="/">Shop</a>
-            <a href="/agent">Agent</a>
+            <a href="/agent">Chat</a>
             <a href="/content">Content</a>
             <a href="/review">Review</a>
             <a href="/interfaces">Pages & reports</a>

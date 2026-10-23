@@ -216,13 +216,45 @@ The configuration follows the [official Tailscale Docker guide](https://tailscal
 Both deployment files use the same `tanstack-base` Compose project and data volume.
 Run only one configuration at a time.
 
-## Optional AI
+## Customer AI chat
 
-Set `ANTHROPIC_API_KEY` in `.env` and recreate the app container to enable the
-Sonnet-class general agent. Scripted onboarding and deterministic reports still
-work without it. The agent exposes the same report tools as HTTP/MCP; content
-writes are staged for review. Provider calls leave this machine and incur the
-provider's charges. V0 does not include a spend router or local-model fallback.
+Open **Chat** at `/agent`. With a text provider configured, chat is the default
+assistant view. Describe a collection, approve its validated schema proposal,
+then ask for records or query the saved data. For example:
+
+1. “Create a recipe collection with ingredients as an array of name, quantity,
+   and unit objects, a food image URL, and Markdown instructions.”
+2. Inspect the collection card and choose **Approve collection**. Drafts do not
+   change the active schema until approval. Protected collections stay protected.
+3. “Add a carrot soup recipe.” Inspect the proposed record and choose **Approve
+   record**, or use **Review**. Record proposals do not appear in committed queries.
+4. “How many recipes do I have? Which ingredients are in carrot soup?” Answers
+   use authorized CMS tools, and the chat shows query evidence with the actual rows.
+
+Schema proposals are administrator-only. Queries and record proposals respect
+current collection, field, and role permissions. Publication is never a model
+tool. The shared CMS `AgentChat` component supplies the conversation, Markdown,
+query tables, and record review controls; Base supplies its schema proposal cards.
+Approving a schema refreshes the current runtime metadata without rebuilding.
+
+For local development, put provider keys in the repository or `app/base`
+`.env.local`; app files take precedence. Only AI settings are read, and explicit
+process environment variables override files, including empty values used by tests.
+Keys stay on the server. Anthropic is preferred when both keys are present;
+OpenAI is used when only its key is configured. Optional settings:
+
+```dotenv
+BASE_AI_PROVIDER=anthropic  # or openai
+BASE_AI_MODEL=claude-sonnet-4-6  # OpenAI default: gpt-5.2
+```
+
+For Docker, set `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` in the Compose `.env` and
+recreate the app container. `BASE_AI_PROVIDER` and `BASE_AI_MODEL` can also be
+set there. Model overrides must be supported by the installed adapter.
+Scripted setup and deterministic reports still work without a key. Chat history
+lives in the current browser view; approved schemas and records are persisted.
+Provider calls use the configured account. Images can be supplied by URL or
+uploaded in the editor; the assistant does not invent image URLs.
 
 ## Update, back up, and restore
 

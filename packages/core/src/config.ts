@@ -24,7 +24,7 @@ import type { CmsAuthConfig, CmsSession } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { Permission } from './lib/access'
-import type { CmsOpDefinition } from './ops'
+import type { CmsOpDefinition, CmsOpContext } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 
 /** The seed store an app ships so a fresh install isn't empty. */
@@ -92,6 +92,8 @@ export interface CmsAiConfig {
   textAdapter?: () => unknown
   /** A `@tanstack/ai` image adapter; it must accept an input image to support edits. */
   imageAdapter?: () => unknown
+  /** Additional server-only instructions for the conversational agent. */
+  agentInstructions?: string | ((ctx: CmsOpContext) => string | Promise<string>)
 }
 
 /** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */

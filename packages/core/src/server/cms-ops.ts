@@ -37,7 +37,15 @@ async function readOrPending(collection: string, id: string) {
 }
 
 function staged(pending: store.Pending, status: string) {
-  return { staged: true, pendingId: pending.id, status }
+  return {
+    staged: true,
+    pendingId: pending.id,
+    pendingVersion: pending.version,
+    collection: pending.collection,
+    id: pending.docId,
+    changeType: pending.type,
+    status,
+  }
 }
 
 const QUEUED = 'Staged for human approval in the review queue.'

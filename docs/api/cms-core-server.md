@@ -561,10 +561,10 @@ Runs one of the agent tools from `opSchemas` (`list_documents`, `create_document
 ### `cmsTools(actor)`
 
 ```ts
-function cmsTools(actor: string): Promise<Array<ServerTool>> // @tanstack/ai server tools, one per agent op
+function cmsTools(actor: string, options?: { authorizedOnly?: boolean; onResult?: (result: CmsToolResult) => void }): Promise<Array<ServerTool>> // @tanstack/ai server tools, one per agent op
 ```
 
-The agent tools as `@tanstack/ai` server tools, for your own `chat()` loops. `@tanstack/cms-api` uses `cmsTools('content-agent')` and `cmsTools('mcp')`.
+The agent tools as `@tanstack/ai` server tools, for your own `chat()` loops. `@tanstack/cms-api` uses them for content chat and MCP. `authorizedOnly` filters advertised tools against the bound session; execution always rechecks access. `onResult` receives JSON-compatible receipts (`name`, `kind`, `status`, `result`). With an observer, tool errors become structured results so the model can correct its request. Observer failures cannot break a committed tool write. Without these options, the existing MCP catalog and error behavior stay intact.
 
 ---
 

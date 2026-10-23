@@ -25,6 +25,9 @@ export default defineConfig({
     env: {
       CMS_DATA_DIR: dataDir,
       ANTHROPIC_API_KEY: '',
+      OPENAI_API_KEY: '',
+      BASE_AI_PROVIDER: '',
+      BASE_AI_MODEL: '',
       CMS_AUTH_SECRET: '',
       BASE_ORIGIN: 'http://127.0.0.1:3035',
     },

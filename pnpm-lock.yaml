@@ -104,6 +104,9 @@ importers:
       '@tanstack/ai-isolate-quickjs':
         specifier: 0.3.1
         version: 0.3.1(@tanstack/ai-code-mode@0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5))
+      '@tanstack/ai-openai':
+        specifier: 0.26.0
+        version: 0.26.0(@tanstack/ai@0.64.1(zod@4.6.5))(undici@8.11.2)(ws@8.22.0)(zod@4.6.5)
       '@tanstack/cms-api':
         specifier: workspace:*
         version: link:../../packages/api
@@ -212,7 +215,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -297,7 +300,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -379,7 +382,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -662,7 +665,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -735,7 +738,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -939,7 +942,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -4141,6 +4144,11 @@ packages:
     resolution: {integrity: sha512-5S27OLi6U4QPkqOu2j84y4AdI436PDXS9FK2YuxS45VxfyBH/SuDwC1CCGEYRsMUuSXroeddj3BduIQwO8yhcQ==}
     hasBin: true
 
+  '@tanstack/ai-openai@0.26.0':
+    resolution: {integrity: sha512-PBdaL8SGyIWTMyWCaRkLZaum+9N4wp3Sftm6hl75hHaoJEkDLLNZMtqAH/y1uBPzbhZbaKkYLSnyAne+QgHzJA==}
+    peerDependencies:
+      '@tanstack/ai': ^0.64.0
+
   '@tanstack/ai-utils@0.4.1':
     resolution: {integrity: sha512-B3PGn2WYiRtivZCt7MUN2iXeoK9fwZhgdbrPIz5hPqVR8r8sNDZMmMqtiOkp7sxzPvVlCBItFVHw7QpZ9g6e9w==}
 
@@ -4171,6 +4179,11 @@ packages:
   '@tanstack/history@1.162.4':
     resolution: {integrity: sha512-utTS5L2OkeYUzXGohL1Z8sefu1GLNOJcxe8Hd6iIdc/Xo1K1nDB2JEp4iSFhvYh33xKC9V91TxrS8qfrpoKobQ==}
     engines: {node: '>=20.19'}
+
+  '@tanstack/openai-base@0.12.6':
+    resolution: {integrity: sha512-mXNvpWzRfbFyz7gsobRTF10FMf6451h7W8hvLHzVdZC4HAYIQNsyDpuxC4ptrdTVwML4uO8Ld2tU30MIM2vb6g==}
+    peerDependencies:
+      '@tanstack/ai': ^0.66.0
 
   '@tanstack/pacer-lite@0.2.2':
     resolution: {integrity: sha512-eQ1MyLKCHyXiH7NbdmB80W77OhiMgGBUb+qDx/8WMGbwg5Lf/NlfD0TfNYAqY77i8V3AxoDoYdICrQE5ADw4Yw==}
@@ -7084,6 +7097,50 @@ packages:
     resolution: {integrity: sha512-mnkeQ1qP5Ue2wd+aivTD3NHd/lZ96Lu0jgf0pwktLPtx6cTZiH7tyeGRRHs0zX0rbrahXPnXlUnbeXyaBBuIaw==}
     engines: {node: '>=18'}
 
+  openai@6.49.0:
+    resolution: {integrity: sha512-aYCc0C6L864eR6WSYIwQGyXriw/nIyZx0ObvhzOEVuk0zoBDpynjSbrionWI7q65B5H8jJX0DXR9snEzM6bfPg==}
+    peerDependencies:
+      '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+      '@smithy/hash-node': '>=4.3.0 <5'
+      '@smithy/signature-v4': '>=5.4.0 <6'
+      ws: ^8.18.0
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-node':
+        optional: true
+      '@smithy/hash-node':
+        optional: true
+      '@smithy/signature-v4':
+        optional: true
+      ws:
+        optional: true
+      zod:
+        optional: true
+
+  openai@7.32.0:
+    resolution: {integrity: sha512-avqxu/jl1gsVBCBgFNPr9sTh+wZppQphuhhFy1zEvAJxEaJ4t0ery6hZdOT9kws/EcNTARoQcZs2IT3bliE1SA==}
+    engines: {node: '>=22.0.0'}
+    peerDependencies:
+      '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
+      '@smithy/hash-node': '>=4.3.0 <5'
+      '@smithy/signature-v4': '>=5.4.0 <6'
+      undici: '>=5 <9'
+      ws: ^8.21.0
+      zod: ^3.25 || ^4.0
+    peerDependenciesMeta:
+      '@aws-sdk/credential-provider-node':
+        optional: true
+      '@smithy/hash-node':
+        optional: true
+      '@smithy/signature-v4':
+        optional: true
+      undici:
+        optional: true
+      ws:
+        optional: true
+      zod:
+        optional: true
+
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
@@ -9711,7 +9768,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@google/genai@2.27.0(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(supports-color@7.2.0)':
+  '@google/genai@2.27.0(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(supports-color@7.2.0)':
     dependencies:
       google-auth-library: 10.9.1(supports-color@7.2.0)
       p-retry: 4.6.2
@@ -11254,9 +11311,9 @@ snapshots:
     dependencies:
       '@tanstack/devtools-event-client': 0.4.4
 
-  '@tanstack/ai-gemini@0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)':
+  '@tanstack/ai-gemini@0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)':
     dependencies:
-      '@google/genai': 2.27.0(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(supports-color@7.2.0)
+      '@google/genai': 2.27.0(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai': 0.64.1(zod@4.6.5)
       '@tanstack/ai-utils': 0.4.1
       partial-json: 0.1.7
@@ -11279,6 +11336,20 @@ snapshots:
       jose: 6.2.12
     transitivePeerDependencies:
       - '@opentelemetry/api'
+      - zod
+
+  '@tanstack/ai-openai@0.26.0(@tanstack/ai@0.64.1(zod@4.6.5))(undici@8.11.2)(ws@8.22.0)(zod@4.6.5)':
+    dependencies:
+      '@tanstack/ai': 0.64.1(zod@4.6.5)
+      '@tanstack/ai-utils': 0.4.1
+      '@tanstack/openai-base': 0.12.6(@tanstack/ai@0.64.1(zod@4.6.5))(undici@8.11.2)(ws@8.22.0)(zod@4.6.5)
+      openai: 6.49.0(ws@8.22.0)(zod@4.6.5)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - undici
+      - ws
       - zod
 
   '@tanstack/ai-utils@0.4.1': {}
@@ -11309,6 +11380,19 @@ snapshots:
   '@tanstack/devtools-event-client@0.4.4': {}
 
   '@tanstack/history@1.162.4': {}
+
+  '@tanstack/openai-base@0.12.6(@tanstack/ai@0.64.1(zod@4.6.5))(undici@8.11.2)(ws@8.22.0)(zod@4.6.5)':
+    dependencies:
+      '@tanstack/ai': 0.64.1(zod@4.6.5)
+      '@tanstack/ai-utils': 0.4.1
+      openai: 7.32.0(undici@8.11.2)(ws@8.22.0)(zod@4.6.5)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - undici
+      - ws
+      - zod
 
   '@tanstack/pacer-lite@0.2.2': {}
 
@@ -14881,6 +14965,17 @@ snapshots:
       define-lazy-prop: 3.0.0
       is-inside-container: 1.0.0
       is-wsl: 3.1.0
+
+  openai@6.49.0(ws@8.22.0)(zod@4.6.5):
+    optionalDependencies:
+      ws: 8.22.0
+      zod: 4.6.5
+
+  openai@7.32.0(undici@8.11.2)(ws@8.22.0)(zod@4.6.5):
+    optionalDependencies:
+      undici: 8.11.2
+      ws: 8.22.0
+      zod: 4.6.5
 
   optionator@0.9.4:
     dependencies:

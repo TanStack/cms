@@ -156,7 +156,13 @@ export {
   sortInput,
   whereInput,
 } from './ops'
-export type { CmsOpContext, CmsOpDefinition, OpAccess, OpSchema } from './ops'
+export type {
+  CmsOpContext,
+  CmsOpDefinition,
+  CmsToolResult,
+  OpAccess,
+  OpSchema,
+} from './ops'
 
 // Async events: the post-commit, durable half of the eventing design. The
 // catalog, the typed envelope, and `defineEventHandler` are client-safe (the
