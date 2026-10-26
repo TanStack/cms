@@ -59,6 +59,8 @@
     "clean": "premove ./dist ./coverage"
   },
   "dependencies": {
+    "@tanstack/cms-migrate-wp": "workspace:*",
+    "@tanstack/cms-skills": "workspace:*",
     "jiti": "^2.7.0"
   },
   "peerDependencies": {

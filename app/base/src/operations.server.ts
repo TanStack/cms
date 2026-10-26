@@ -23,8 +23,17 @@ import {
   recordAdminAudit,
   listInterfaces,
 } from '@tanstack/cms-core/server'
+import { evacuateWordPress } from '@tanstack/cms-migrate-wp'
+import { listSkills } from '@tanstack/cms-skills'
+import { cmsSearchFields, createCmsSearch } from '@tanstack/search-cms'
+import { publishCollectionBlueprints } from './schema-registry.server'
 import type { z as Zod } from 'zod'
-import type { onboardingInput, preferencesInput } from './operations'
+import type {
+  onboardingInput,
+  preferencesInput,
+  wpEvacuateInput,
+} from './operations'
+import type { CollectionDefinition } from './schema-registry'
 
 function guardSources(ctx: CmsOpContext) {
   for (const [name, fields] of Object.entries(reportFields)) {
@@ -256,4 +265,205 @@ export async function readReport(id: string, ctx: CmsOpContext) {
 }
 export async function readPage(id: string, ctx: CmsOpContext) {
   return committed('page', id, ctx)
+}
+
+export async function evacuateWordPressToBase(
+  data: Zod.infer<typeof wpEvacuateInput>,
+  ctx: CmsOpContext,
+) {
+  if (
+    !ctx.session.isAuthenticated ||
+    !ctx.session.isAdmin ||
+    ctx.session.scope?.collections
+  ) {
+    throw new CmsError(
+      'Only an administrator can evacuate a WordPress site into Base.',
+      'FORBIDDEN',
+    )
+  }
+
+  const evacResult = await evacuateWordPress({
+    url: data.url,
+    wxr: data.wxr,
+    target: 'base',
+    installSkills: true,
+  })
+
+  // 1. Collect all dynamic collection blueprints (inferred CPTs + skill collections)
+  const blueprintMap = new Map<string, CollectionDefinition>()
+  for (const bp of evacResult.inferredSchemas.baseBlueprints) {
+    blueprintMap.set(bp.name, bp)
+  }
+  for (const proposal of evacResult.skillProposals) {
+    for (const sp of proposal.schemaProposals) {
+      if (sp.action === 'create-collection') {
+        blueprintMap.set(sp.definition.name, sp.definition)
+      }
+    }
+  }
+
+  const collectionsCreated = await publishCollectionBlueprints(
+    Array.from(blueprintMap.values()),
+    ctx,
+  )
+
+  const actor = ctx.session.user?.id ?? 'wp-evacuator'
+
+  // 2. Commit migrated documents into dynamic collections
+  let documentsImported = 0
+  for (const docItem of evacResult.documents) {
+    if (!getCmsConfig().collections[docItem.collection]) continue
+    const existing = await readDocument(docItem.collection, docItem.id)
+    await commitDocument(docItem.collection, docItem.id, docItem.doc, {
+      session: ctx.session,
+      actor,
+      expectedRevision: Number(existing?._revision ?? 0),
+      summary: `Evacuated WordPress ${docItem.collection} #${docItem.wpId}`,
+    })
+    documentsImported++
+  }
+
+  // 3. Commit 301 redirect rules into the redirects collection
+  let redirectsCreated = 0
+  if (
+    evacResult.redirects.length > 0 &&
+    getCmsConfig().collections.redirects
+  ) {
+    for (let i = 0; i < evacResult.redirects.length; i++) {
+      const rule = evacResult.redirects[i]
+      if (!rule) continue
+      const redirId = `wp-redirect-${rule.wpId}-${i + 1}`
+      const existing = await readDocument('redirects', redirId)
+      await commitDocument(
+        'redirects',
+        redirId,
+        {
+          title: `${rule.from} -> ${rule.to}`,
+          sourcePath: rule.from,
+          destinationUrl: rule.to,
+          statusCode: String(rule.statusCode),
+          hitCount: 0,
+          published: true,
+        },
+        {
+          session: ctx.session,
+          actor,
+          expectedRevision: Number(existing?._revision ?? 0),
+          summary: `Preserved 301 redirect from ${rule.from} to ${rule.to}`,
+        },
+      )
+      redirectsCreated++
+    }
+  }
+
+  // 4. Stage autonomous SEO improvements into the Human Review Queue
+  let stagedReviewCount = 0
+  for (const seoProposal of evacResult.seoAuditProposals) {
+    if (!getCmsConfig().collections[seoProposal.collection]) continue
+    const current = await readDocument(
+      seoProposal.collection,
+      seoProposal.docId,
+    )
+    if (!current) continue
+    await stageWrite({
+      collection: seoProposal.collection,
+      docId: seoProposal.docId,
+      type: 'update',
+      doc: {
+        ...current,
+        seo: seoProposal.suggestedSeo,
+      },
+      actor: 'seo-autonomous-agent',
+      source: 'agent',
+      instruction: seoProposal.reason,
+      expectedRevision: Number(current._revision ?? 0),
+    })
+    stagedReviewCount++
+  }
+
+  // 5. Stage Integration Skill persistent interfaces into the Human Review Queue
+  for (const skillProp of evacResult.skillProposals) {
+    for (const iface of skillProp.interfaceProposals) {
+      if (!getCmsConfig().collections.interfaces) continue
+      const existingIface = await readDocument('interfaces', iface.id)
+      await stageWrite({
+        collection: 'interfaces',
+        docId: iface.id,
+        type: existingIface ? 'update' : 'create',
+        doc: {
+          title: iface.title,
+          kind: iface.kind,
+          mode: iface.mode,
+          definition: iface.definition,
+          schedule: iface.cron ? { cron: iface.cron } : null,
+          published: true,
+        },
+        actor: skillProp.skillId,
+        source: 'agent',
+        instruction: `Install persistent interface "${iface.title}" (${skillProp.skillId})`,
+        expectedRevision: Number(existingIface?._revision ?? 0),
+      })
+      stagedReviewCount++
+    }
+  }
+
+  // 6. Verify and populate faceted search (@tanstack/search-cms) over migrated collections
+  const facetedSearchCollections: Array<{
+    collection: string
+    searchableFields: Array<string>
+    totalIndexed: number
+  }> = []
+  for (const colName of collectionsCreated) {
+    const colDef = getCmsConfig().collections[colName]
+    if (!colDef) continue
+    const searchFields = cmsSearchFields(colDef)
+    const engine = createCmsSearch({
+      collection: colDef,
+      session: ctx.session,
+      publishedOnly: false,
+    })
+    const queryRes = await engine.search({ limit: 50 })
+    facetedSearchCollections.push({
+      collection: colName,
+      searchableFields: Object.keys(searchFields),
+      totalIndexed: queryRes.total,
+    })
+  }
+
+  // 7. Update shop settings with migrated site title if available
+  if (evacResult.site.title) {
+    const beforeShop = await readDocument('shop', 'settings')
+    if (beforeShop) {
+      await commitDocument(
+        'shop',
+        'settings',
+        {
+          ...beforeShop,
+          name: evacResult.site.title,
+          onboardingComplete: true,
+          published: true,
+        },
+        {
+          session: ctx.session,
+          actor,
+          expectedRevision: Number(beforeShop._revision ?? 0),
+          summary: `Completed WordPress evacuation for ${evacResult.site.title}`,
+        },
+      )
+    }
+  }
+
+  return {
+    ok: true,
+    siteTitle: evacResult.site.title || 'Migrated WordPress Site',
+    steps: evacResult.steps,
+    collectionsCreated,
+    documentsImported,
+    redirectsCreated,
+    skillsInstalled: evacResult.detectedSkills.map((s) => s.id),
+    availableSkills: listSkills().map((s) => s.id),
+    stagedReviewCount,
+    facetedSearchCollections,
+    humanReviewReportMarkdown: evacResult.humanReviewReportMarkdown,
+  }
 }

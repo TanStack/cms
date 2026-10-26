@@ -27,6 +27,8 @@
       "@tanstack/cms-store-libsql": ["./packages/store-libsql/src/index.ts"],
       "@tanstack/cms-media-s3": ["./packages/media-s3/src/index.ts"],
       "@tanstack/cms-cli": ["./packages/cli/src/index.ts"],
+      "@tanstack/cms-skills": ["./packages/cms-skills/src/index.ts"],
+      "@tanstack/cms-migrate-wp": ["./packages/cms-migrate-wp/src/index.ts"],
       "@tanstack/react-start/plugin/vite": [
         "./examples/blog/node_modules/@tanstack/react-start/dist/esm/plugin/vite.d.ts"
       ],

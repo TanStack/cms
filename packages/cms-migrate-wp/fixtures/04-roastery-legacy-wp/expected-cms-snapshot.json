@@ -1,0 +1,930 @@
+{
+  "site": {
+    "title": "Morning Cup",
+    "link": "https://morningcup.example",
+    "detectedPlugins": [
+      "advanced-custom-fields",
+      "wordpress-seo",
+      "wpforms-lite"
+    ]
+  },
+  "entitiesCount": 31,
+  "collections": [
+    {
+      "postType": "coffee_bean",
+      "collectionName": "coffee_bean",
+      "label": "Coffee Bean",
+      "routePrefix": "/c/coffee_bean",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "origin",
+        "roast_level",
+        "tasting_notes",
+        "price_cents",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "store_location",
+      "collectionName": "store_location",
+      "label": "Store Location",
+      "routePrefix": "/c/store_location",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "hours",
+        "address",
+        "lat",
+        "lng",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "menu_item",
+      "collectionName": "menu_item",
+      "label": "Menu Item",
+      "routePrefix": "/c/menu_item",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "category",
+        "supplier",
+        "priceCents",
+        "name",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "page",
+      "collectionName": "pages",
+      "label": "Pages",
+      "routePrefix": "/p",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "post",
+      "collectionName": "posts",
+      "label": "Posts",
+      "routePrefix": "/post",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "seo",
+        "published"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "collection": "coffee_bean",
+      "id": "yirgacheffe-halo-beriti",
+      "wpId": 805,
+      "legacyPermalink": "https://morningcup.example/beans/yirgacheffe-halo-beriti/",
+      "newRoutePath": "/c/coffee_bean/yirgacheffe-halo-beriti",
+      "status": "publish",
+      "doc": {
+        "title": "Yirgacheffe Halo Beriti",
+        "wpSlug": "/yirgacheffe-halo-beriti",
+        "excerpt": "Washed heirloom lot from Gedeb, Ethiopia.",
+        "body": "Grown at 2,150m elevation with vibrant jasmine, bergamot, and white peach notes.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-01T07:30:00Z",
+        "origin": "Ethiopia",
+        "roast_level": "light",
+        "tasting_notes": "Jasmine, Bergamot, White Peach",
+        "price_cents": 2100,
+        "seo": {
+          "metaTitle": "Yirgacheffe Halo Beriti",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "coffee_bean",
+      "id": "huila-finca-el-mirador",
+      "wpId": 806,
+      "legacyPermalink": "https://morningcup.example/beans/huila-finca-el-mirador/",
+      "newRoutePath": "/c/coffee_bean/huila-finca-el-mirador",
+      "status": "publish",
+      "doc": {
+        "title": "Huila Finca El Mirador",
+        "wpSlug": "/huila-finca-el-mirador",
+        "excerpt": "Sweet pink bourbon lot from Pitalito, Colombia.",
+        "body": "Balanced caramel body with bright blood orange acidity and cocoa finish.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-01T07:45:00Z",
+        "origin": "Colombia",
+        "roast_level": "medium",
+        "tasting_notes": "Caramel, Blood Orange, Cocoa",
+        "price_cents": 1950,
+        "seo": {
+          "metaTitle": "Huila Finca El Mirador",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "store_location",
+      "id": "roastery-flagship",
+      "wpId": 807,
+      "legacyPermalink": "https://morningcup.example/locations/roastery-flagship/",
+      "newRoutePath": "/c/store_location/roastery-flagship",
+      "status": "publish",
+      "doc": {
+        "title": "Morning Cup Roastery & Flagship Bar",
+        "wpSlug": "/roastery-flagship",
+        "excerpt": "Our main production roastery and tasting bar.",
+        "body": "Watch daily roast batches on our Loring S15 Falcon while enjoying single-origin flights.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-01T07:50:00Z",
+        "hours": "Mon–Sun 6:30am – 6:00pm",
+        "address": "412 NW Couch St, Portland, OR",
+        "lat": 45.5236,
+        "lng": -122.675,
+        "seo": {
+          "metaTitle": "Morning Cup Roastery & Flagship Bar",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "store_location",
+      "id": "corner-kiosk",
+      "wpId": 808,
+      "legacyPermalink": "https://morningcup.example/locations/corner-kiosk/",
+      "newRoutePath": "/c/store_location/corner-kiosk",
+      "status": "publish",
+      "doc": {
+        "title": "Morning Cup Corner Kiosk",
+        "wpSlug": "/corner-kiosk",
+        "excerpt": "Express walk-up espresso window and warm pastries.",
+        "body": "Fast morning espresso and fresh Corner Bakery croissants steps from the transit mall.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-01T07:55:00Z",
+        "hours": "Mon–Fri 6:00am – 3:00pm",
+        "address": "88 SW Morrison St, Portland, OR",
+        "lat": 45.5189,
+        "lng": -122.6782,
+        "seo": {
+          "metaTitle": "Morning Cup Corner Kiosk",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "menu_item",
+      "id": "beans",
+      "wpId": 820,
+      "legacyPermalink": "https://morningcup.example/shop/beans/",
+      "newRoutePath": "/c/menu_item/beans",
+      "status": "publish",
+      "doc": {
+        "title": "House beans",
+        "wpSlug": "/beans",
+        "excerpt": "",
+        "body": "Washed Colombian & Ethiopian blend roasted for espresso and filter.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-02T09:00:00Z",
+        "category": "beans",
+        "supplier": "roastery",
+        "priceCents": 1800,
+        "name": "House beans",
+        "seo": {
+          "metaTitle": "House beans",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "menu_item",
+      "id": "oat-latte",
+      "wpId": 821,
+      "legacyPermalink": "https://morningcup.example/shop/oat-latte/",
+      "newRoutePath": "/c/menu_item/oat-latte",
+      "status": "publish",
+      "doc": {
+        "title": "Oat-milk latte",
+        "wpSlug": "/oat-latte",
+        "excerpt": "",
+        "body": "Double shot of House beans over silky steamed barista oat milk.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-02T09:05:00Z",
+        "category": "drink",
+        "supplier": "roastery",
+        "priceCents": 500,
+        "name": "Oat-milk latte",
+        "seo": {
+          "metaTitle": "Oat-milk latte",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "menu_item",
+      "id": "espresso",
+      "wpId": 822,
+      "legacyPermalink": "https://morningcup.example/shop/espresso/",
+      "newRoutePath": "/c/menu_item/espresso",
+      "status": "publish",
+      "doc": {
+        "title": "Espresso",
+        "wpSlug": "/espresso",
+        "excerpt": "",
+        "body": "18g in, 36g out in 28 seconds with notes of dark chocolate and citrus.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-02T09:10:00Z",
+        "category": "drink",
+        "supplier": "roastery",
+        "priceCents": 300,
+        "name": "Espresso",
+        "seo": {
+          "metaTitle": "Espresso",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "menu_item",
+      "id": "croissant",
+      "wpId": 823,
+      "legacyPermalink": "https://morningcup.example/shop/croissant/",
+      "newRoutePath": "/c/menu_item/croissant",
+      "status": "publish",
+      "doc": {
+        "title": "Croissant",
+        "wpSlug": "/croissant",
+        "excerpt": "",
+        "body": "27-layer cultured butter croissant from Corner Bakery.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-02T09:15:00Z",
+        "category": "pastry",
+        "supplier": "bakery",
+        "priceCents": 350,
+        "name": "Croissant",
+        "seo": {
+          "metaTitle": "Croissant",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "menu_item",
+      "id": "muffin",
+      "wpId": 824,
+      "legacyPermalink": "https://morningcup.example/shop/muffin/",
+      "newRoutePath": "/c/menu_item/muffin",
+      "status": "publish",
+      "doc": {
+        "title": "Blueberry muffin",
+        "wpSlug": "/muffin",
+        "excerpt": "",
+        "body": "Wild Maine blueberry muffin topped with demerara sugar crunch.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-02T09:20:00Z",
+        "category": "pastry",
+        "supplier": "bakery",
+        "priceCents": 325,
+        "name": "Blueberry muffin",
+        "seo": {
+          "metaTitle": "Blueberry muffin",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "pages",
+      "id": "welcome",
+      "wpId": 840,
+      "legacyPermalink": "https://morningcup.example/welcome/",
+      "newRoutePath": "/p/welcome",
+      "status": "publish",
+      "doc": {
+        "title": "Welcome to Morning Cup",
+        "wpSlug": "/welcome",
+        "excerpt": "Track inventory, suppliers, and sales.",
+        "body": "Track inventory, suppliers, and sales. Ask the agent for a trends report, or edit your records in Content.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-01T08:00:00Z",
+        "seo": {
+          "metaTitle": "Welcome to Morning Cup",
+          "metaDescription": "Track inventory, suppliers, and sales in Morning Cup.",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "pages",
+      "id": "catering",
+      "wpId": 841,
+      "legacyPermalink": "https://morningcup.example/catering/",
+      "newRoutePath": "/p/catering",
+      "status": "publish",
+      "doc": {
+        "title": "Coffee Bar Catering & Wholesale Inquiries",
+        "wpSlug": "/catering",
+        "excerpt": "Book our mobile La Marzocco espresso cart for your next event.",
+        "body": "## Mobile Espresso Bar & Pastry Catering\n\nWe bring specialty coffee, house-made syrups, and Corner Bakery pastries to conferences and weddings across Portland.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-02T11:00:00Z",
+        "seo": {
+          "metaTitle": "Coffee Bar Catering & Wholesale Inquiries",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "v60-pour-over-ratio",
+      "wpId": 860,
+      "legacyPermalink": "https://morningcup.example/2026/09/01/v60-pour-over-ratio/",
+      "newRoutePath": "/post/v60-pour-over-ratio",
+      "status": "publish",
+      "doc": {
+        "title": "Mastering the V60 Pour-Over Ratio",
+        "wpSlug": "/v60-pour-over-ratio",
+        "excerpt": "Why a 1:16 coffee-to-water ratio unlocks floral clarity.",
+        "body": "Start with 20g of freshly ground **House beans** and 320g of filtered water at 94°C.\n\n![V60 Coffee Bloom](/api/media/ebf4f635a17d10d6)",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-01T10:00:00Z",
+        "seo": {
+          "metaTitle": "Mastering the V60 Pour-Over Ratio",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "dialing-in-espresso-extraction",
+      "wpId": 861,
+      "legacyPermalink": "https://morningcup.example/2026/09/03/dialing-in-espresso-extraction/",
+      "newRoutePath": "/post/dialing-in-espresso-extraction",
+      "status": "publish",
+      "doc": {
+        "title": "Dialing In Espresso Extraction Yield",
+        "wpSlug": "/dialing-in-espresso-extraction",
+        "excerpt": "Balancing sweetness and acidity at 9 bars of pressure.",
+        "body": "Aim for an 18g dose yielding 36g of liquid espresso in 27–30 seconds.\n\n![Video](/api/media/c8c5af84ac765d91.mp4)\n\n*Bottomless portafilter extraction*",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-03T10:00:00Z",
+        "seo": {
+          "metaTitle": "Dialing In Espresso Extraction Yield",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "chemex-brewing-guide",
+      "wpId": 862,
+      "legacyPermalink": "https://morningcup.example/2026/09/05/chemex-brewing-guide/",
+      "newRoutePath": "/post/chemex-brewing-guide",
+      "status": "publish",
+      "doc": {
+        "title": "Chemex Brewing Guide for Clean Sweet Cups",
+        "wpSlug": "/chemex-brewing-guide",
+        "excerpt": "Bonded paper filters remove sediment and highlight stone-fruit notes.",
+        "body": "Coarse-medium grind size prevents stalling during the final drawdown phase.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-05T10:00:00Z",
+        "seo": {
+          "metaTitle": "Chemex Brewing Guide for Clean Sweet Cups",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "aeropress-inverted-method",
+      "wpId": 863,
+      "legacyPermalink": "https://morningcup.example/2026/09/07/aeropress-inverted-method/",
+      "newRoutePath": "/post/aeropress-inverted-method",
+      "status": "publish",
+      "doc": {
+        "title": "AeroPress Inverted Method for Travel",
+        "wpSlug": "/aeropress-inverted-method",
+        "excerpt": "Immersion steeping meets pneumatic pressure.",
+        "body": "Steep for 90 seconds before flipping and pressing gently over 30 seconds.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-07T10:00:00Z",
+        "seo": {
+          "metaTitle": "AeroPress Inverted Method for Travel",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "cold-brew-concentrate-guide",
+      "wpId": 864,
+      "legacyPermalink": "https://morningcup.example/2026/09/09/cold-brew-concentrate-guide/",
+      "newRoutePath": "/post/cold-brew-concentrate-guide",
+      "status": "publish",
+      "doc": {
+        "title": "Cold Brew Concentrate at Scale",
+        "wpSlug": "/cold-brew-concentrate-guide",
+        "excerpt": "16-hour ambient extraction for chocolatey, low-acid refreshment.",
+        "body": "Dilute 1:1 with filtered water or oat milk over large cube ice.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-09T10:00:00Z",
+        "seo": {
+          "metaTitle": "Cold Brew Concentrate at Scale",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "french-press-clean-cup",
+      "wpId": 865,
+      "legacyPermalink": "https://morningcup.example/2026/09/11/french-press-clean-cup/",
+      "newRoutePath": "/post/french-press-clean-cup",
+      "status": "publish",
+      "doc": {
+        "title": "French Press Without the Silt: The Hoffmann Technique",
+        "wpSlug": "/french-press-clean-cup",
+        "excerpt": "Skimming the crust and waiting 5 minutes before plunging.",
+        "body": "Resting the brew lets fine particles settle to the bottom of the carafe.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-11T10:00:00Z",
+        "seo": {
+          "metaTitle": "French Press Without the Silt: The Hoffmann Technique",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "steaming-oat-milk-microfoam",
+      "wpId": 866,
+      "legacyPermalink": "https://morningcup.example/2026/09/13/steaming-oat-milk-microfoam/",
+      "newRoutePath": "/post/steaming-oat-milk-microfoam",
+      "status": "publish",
+      "doc": {
+        "title": "Steaming Barista Oat Milk to Microfoam Perfection",
+        "wpSlug": "/steaming-oat-milk-microfoam",
+        "excerpt": "Why temperature control at 60°C prevents splitting.",
+        "body": "Introduce air during the first 3 seconds, then submerge the wand to vortex.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-13T10:00:00Z",
+        "seo": {
+          "metaTitle": "Steaming Barista Oat Milk to Microfoam Perfection",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "water-chemistry-for-coffee",
+      "wpId": 867,
+      "legacyPermalink": "https://morningcup.example/2026/09/15/water-chemistry-for-coffee/",
+      "newRoutePath": "/post/water-chemistry-for-coffee",
+      "status": "publish",
+      "doc": {
+        "title": "Water Chemistry for Specialty Coffee: GH and KH Explained",
+        "wpSlug": "/water-chemistry-for-coffee",
+        "excerpt": "Magnesium ions bind to volatile aromatics while bicarbonate buffers acidity.",
+        "body": "Target 60 ppm general hardness and 40 ppm alkalinity for balanced extraction.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-15T10:00:00Z",
+        "seo": {
+          "metaTitle": "Water Chemistry for Specialty Coffee: GH and KH Explained",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "kalita-wave-dripper-guide",
+      "wpId": 868,
+      "legacyPermalink": "https://morningcup.example/2026/09/17/kalita-wave-dripper-guide/",
+      "newRoutePath": "/post/kalita-wave-dripper-guide",
+      "status": "publish",
+      "doc": {
+        "title": "Kalita Wave Flat-Bottom Dripper Guide",
+        "wpSlug": "/kalita-wave-dripper-guide",
+        "excerpt": "Three-hole flat bed geometry promotes even extraction.",
+        "body": "Pulse pour in 50g increments to keep the wave filter walls hydrated without bypassing.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-17T10:00:00Z",
+        "seo": {
+          "metaTitle": "Kalita Wave Flat-Bottom Dripper Guide",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "roast-resting-and-degassing",
+      "wpId": 869,
+      "legacyPermalink": "https://morningcup.example/2026/09/19/roast-resting-and-degassing/",
+      "newRoutePath": "/post/roast-resting-and-degassing",
+      "status": "publish",
+      "doc": {
+        "title": "Roast Resting & Degassing: When Do Beans Peak?",
+        "wpSlug": "/roast-resting-and-degassing",
+        "excerpt": "Why light roasts shine at day 10–14 post-roast.",
+        "body": "CO2 trapped during roasting escapes through one-way valve bags over the first week.",
+        "author": "Morning Cup Admin",
+        "publishedDate": "2026-09-19T10:00:00Z",
+        "seo": {
+          "metaTitle": "Roast Resting & Degassing: When Do Beans Peak?",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    }
+  ],
+  "redirects": [
+    {
+      "from": "/beans/yirgacheffe-halo-beriti/",
+      "to": "/c/coffee_bean/yirgacheffe-halo-beriti",
+      "statusCode": 301,
+      "wpId": 805,
+      "postType": "coffee_bean"
+    },
+    {
+      "from": "/beans/yirgacheffe-halo-beriti",
+      "to": "/c/coffee_bean/yirgacheffe-halo-beriti",
+      "statusCode": 301,
+      "wpId": 805,
+      "postType": "coffee_bean"
+    },
+    {
+      "from": "/beans/huila-finca-el-mirador/",
+      "to": "/c/coffee_bean/huila-finca-el-mirador",
+      "statusCode": 301,
+      "wpId": 806,
+      "postType": "coffee_bean"
+    },
+    {
+      "from": "/beans/huila-finca-el-mirador",
+      "to": "/c/coffee_bean/huila-finca-el-mirador",
+      "statusCode": 301,
+      "wpId": 806,
+      "postType": "coffee_bean"
+    },
+    {
+      "from": "/locations/roastery-flagship/",
+      "to": "/c/store_location/roastery-flagship",
+      "statusCode": 301,
+      "wpId": 807,
+      "postType": "store_location"
+    },
+    {
+      "from": "/locations/roastery-flagship",
+      "to": "/c/store_location/roastery-flagship",
+      "statusCode": 301,
+      "wpId": 807,
+      "postType": "store_location"
+    },
+    {
+      "from": "/locations/corner-kiosk/",
+      "to": "/c/store_location/corner-kiosk",
+      "statusCode": 301,
+      "wpId": 808,
+      "postType": "store_location"
+    },
+    {
+      "from": "/locations/corner-kiosk",
+      "to": "/c/store_location/corner-kiosk",
+      "statusCode": 301,
+      "wpId": 808,
+      "postType": "store_location"
+    },
+    {
+      "from": "/shop/beans/",
+      "to": "/c/menu_item/beans",
+      "statusCode": 301,
+      "wpId": 820,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/beans",
+      "to": "/c/menu_item/beans",
+      "statusCode": 301,
+      "wpId": 820,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/oat-latte/",
+      "to": "/c/menu_item/oat-latte",
+      "statusCode": 301,
+      "wpId": 821,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/oat-latte",
+      "to": "/c/menu_item/oat-latte",
+      "statusCode": 301,
+      "wpId": 821,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/espresso/",
+      "to": "/c/menu_item/espresso",
+      "statusCode": 301,
+      "wpId": 822,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/espresso",
+      "to": "/c/menu_item/espresso",
+      "statusCode": 301,
+      "wpId": 822,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/croissant/",
+      "to": "/c/menu_item/croissant",
+      "statusCode": 301,
+      "wpId": 823,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/croissant",
+      "to": "/c/menu_item/croissant",
+      "statusCode": 301,
+      "wpId": 823,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/muffin/",
+      "to": "/c/menu_item/muffin",
+      "statusCode": 301,
+      "wpId": 824,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/shop/muffin",
+      "to": "/c/menu_item/muffin",
+      "statusCode": 301,
+      "wpId": 824,
+      "postType": "menu_item"
+    },
+    {
+      "from": "/welcome/",
+      "to": "/p/welcome",
+      "statusCode": 301,
+      "wpId": 840,
+      "postType": "page"
+    },
+    {
+      "from": "/welcome",
+      "to": "/p/welcome",
+      "statusCode": 301,
+      "wpId": 840,
+      "postType": "page"
+    },
+    {
+      "from": "/catering/",
+      "to": "/p/catering",
+      "statusCode": 301,
+      "wpId": 841,
+      "postType": "page"
+    },
+    {
+      "from": "/catering",
+      "to": "/p/catering",
+      "statusCode": 301,
+      "wpId": 841,
+      "postType": "page"
+    },
+    {
+      "from": "/2026/09/01/v60-pour-over-ratio/",
+      "to": "/post/v60-pour-over-ratio",
+      "statusCode": 301,
+      "wpId": 860,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/01/v60-pour-over-ratio",
+      "to": "/post/v60-pour-over-ratio",
+      "statusCode": 301,
+      "wpId": 860,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/03/dialing-in-espresso-extraction/",
+      "to": "/post/dialing-in-espresso-extraction",
+      "statusCode": 301,
+      "wpId": 861,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/03/dialing-in-espresso-extraction",
+      "to": "/post/dialing-in-espresso-extraction",
+      "statusCode": 301,
+      "wpId": 861,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/05/chemex-brewing-guide/",
+      "to": "/post/chemex-brewing-guide",
+      "statusCode": 301,
+      "wpId": 862,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/05/chemex-brewing-guide",
+      "to": "/post/chemex-brewing-guide",
+      "statusCode": 301,
+      "wpId": 862,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/07/aeropress-inverted-method/",
+      "to": "/post/aeropress-inverted-method",
+      "statusCode": 301,
+      "wpId": 863,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/07/aeropress-inverted-method",
+      "to": "/post/aeropress-inverted-method",
+      "statusCode": 301,
+      "wpId": 863,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/09/cold-brew-concentrate-guide/",
+      "to": "/post/cold-brew-concentrate-guide",
+      "statusCode": 301,
+      "wpId": 864,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/09/cold-brew-concentrate-guide",
+      "to": "/post/cold-brew-concentrate-guide",
+      "statusCode": 301,
+      "wpId": 864,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/11/french-press-clean-cup/",
+      "to": "/post/french-press-clean-cup",
+      "statusCode": 301,
+      "wpId": 865,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/11/french-press-clean-cup",
+      "to": "/post/french-press-clean-cup",
+      "statusCode": 301,
+      "wpId": 865,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/13/steaming-oat-milk-microfoam/",
+      "to": "/post/steaming-oat-milk-microfoam",
+      "statusCode": 301,
+      "wpId": 866,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/13/steaming-oat-milk-microfoam",
+      "to": "/post/steaming-oat-milk-microfoam",
+      "statusCode": 301,
+      "wpId": 866,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/15/water-chemistry-for-coffee/",
+      "to": "/post/water-chemistry-for-coffee",
+      "statusCode": 301,
+      "wpId": 867,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/15/water-chemistry-for-coffee",
+      "to": "/post/water-chemistry-for-coffee",
+      "statusCode": 301,
+      "wpId": 867,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/17/kalita-wave-dripper-guide/",
+      "to": "/post/kalita-wave-dripper-guide",
+      "statusCode": 301,
+      "wpId": 868,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/17/kalita-wave-dripper-guide",
+      "to": "/post/kalita-wave-dripper-guide",
+      "statusCode": 301,
+      "wpId": 868,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/19/roast-resting-and-degassing/",
+      "to": "/post/roast-resting-and-degassing",
+      "statusCode": 301,
+      "wpId": 869,
+      "postType": "post"
+    },
+    {
+      "from": "/2026/09/19/roast-resting-and-degassing",
+      "to": "/post/roast-resting-and-degassing",
+      "statusCode": 301,
+      "wpId": 869,
+      "postType": "post"
+    }
+  ],
+  "detectedSkills": [
+    "@tanstack/skill-faceted-directory",
+    "@tanstack/skill-forms-lead-capture",
+    "@tanstack/skill-redirects-and-broken-links",
+    "@tanstack/skill-seo-autonomous"
+  ],
+  "seoAuditProposalsCount": 20
+}

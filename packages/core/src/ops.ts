@@ -307,4 +307,52 @@ export const opSchemas: Array<OpSchema> = [
         .describe('`nextCursor` from the previous page of the same query.'),
     }),
   },
+  {
+    name: 'listSkills',
+    kind: 'read',
+    description:
+      'List available TanStack CMS Integration Skills (replacing WordPress plugins like Contact Form 7, Yoast SEO, ACF/FacetWP, and Redirection) that can be proposed for installation.',
+    inputSchema: z.object({
+      wpPlugin: z
+        .string()
+        .optional()
+        .describe(
+          'Optional WordPress plugin slug (e.g. "contact-form-7", "wordpress-seo") to filter matching skills.',
+        ),
+    }),
+  },
+  {
+    name: 'proposeSkillInstall',
+    kind: 'write',
+    description:
+      'Propose installing a TanStack CMS Integration Skill (e.g. "forms-lead-capture", "seo-autonomous", "faceted-directory", "redirects-and-broken-links"). Stages collection schemas, persistent schedules, and UI blocks for human approval in the review queue.',
+    inputSchema: z.object({
+      skillId: z
+        .string()
+        .min(1)
+        .describe(
+          'Skill ID or slug, e.g. "forms-lead-capture" or "@tanstack/skill-forms-lead-capture".',
+        ),
+      collectionName: z
+        .string()
+        .optional()
+        .describe(
+          'Optional custom collection name (e.g. "catering_leads" instead of "form_submissions").',
+        ),
+      collectionLabel: z
+        .string()
+        .optional()
+        .describe('Optional human-readable label for the collection.'),
+      targetPageId: z
+        .string()
+        .optional()
+        .describe(
+          'Optional page document ID (e.g. "contact") to embed a block such as formEmbed.',
+        ),
+      formSlug: z
+        .string()
+        .optional()
+        .describe('Optional form slug when embedding a form block.'),
+    }),
+  },
 ]

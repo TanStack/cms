@@ -1,0 +1,252 @@
+{
+  "site": {
+    "title": "Metro Habitat Real Estate Directory",
+    "link": "https://metrohabitat.example",
+    "detectedPlugins": [
+      "advanced-custom-fields"
+    ]
+  },
+  "entitiesCount": 12,
+  "collections": [
+    {
+      "postType": "agent",
+      "collectionName": "agent",
+      "label": "Agent",
+      "routePrefix": "/c/agent",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "license_number",
+        "phone",
+        "email",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "listing",
+      "collectionName": "listing",
+      "label": "Listing",
+      "routePrefix": "/c/listing",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "neighborhood",
+        "price",
+        "property_type",
+        "bedrooms",
+        "amenities",
+        "agents",
+        "seo",
+        "published"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "collection": "agent",
+      "id": "sarah-jenkins",
+      "wpId": 101,
+      "legacyPermalink": "https://metrohabitat.example/agents/sarah-jenkins/",
+      "newRoutePath": "/c/agent/sarah-jenkins",
+      "status": "publish",
+      "doc": {
+        "title": "Sarah Jenkins",
+        "wpSlug": "/sarah-jenkins",
+        "excerpt": "Senior Waterfront & Luxury Penthouse Specialist.",
+        "body": "Sarah has closed over $140M in residential waterfront transactions over the past decade.",
+        "author": "Lead Broker",
+        "publishedDate": "2026-02-01T09:00:00Z",
+        "license_number": "DRE-0192831",
+        "phone": "555-0142",
+        "email": "sarah@metrohabitat.example",
+        "seo": {
+          "metaTitle": "Sarah Jenkins",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "agent",
+      "id": "marcus-chen",
+      "wpId": 102,
+      "legacyPermalink": "https://metrohabitat.example/agents/marcus-chen/",
+      "newRoutePath": "/c/agent/marcus-chen",
+      "status": "publish",
+      "doc": {
+        "title": "Marcus Chen",
+        "wpSlug": "/marcus-chen",
+        "excerpt": "Architectural Lofts & Historic Adaptive Reuse Specialist.",
+        "body": "Marcus specializes in timber-frame warehouse conversions and sustainable urban infill.",
+        "author": "Lead Broker",
+        "publishedDate": "2026-02-02T09:00:00Z",
+        "license_number": "DRE-0204912",
+        "phone": "555-0188",
+        "email": "marcus@metrohabitat.example",
+        "seo": {
+          "metaTitle": "Marcus Chen",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "listing",
+      "id": "pier-9-glass-penthouse",
+      "wpId": 950,
+      "legacyPermalink": "https://metrohabitat.example/listings/pier-9-glass-penthouse/",
+      "newRoutePath": "/c/listing/pier-9-glass-penthouse",
+      "status": "publish",
+      "doc": {
+        "title": "The Pier 9 Glass Penthouse",
+        "wpSlug": "/pier-9-glass-penthouse",
+        "excerpt": "Panoramic harbor views with private rooftop lap pool.",
+        "body": "Occupying the entire top floor of Pier 9, this residence features 14-foot floor-to-ceiling low-iron glass and direct elevator access.",
+        "author": "Lead Broker",
+        "publishedDate": "2026-03-10T10:00:00Z",
+        "neighborhood": [
+          "waterfront"
+        ],
+        "price": 2450000,
+        "property_type": "condo",
+        "bedrooms": 3,
+        "amenities": [
+          {
+            "name": "Pool",
+            "icon": "water"
+          },
+          {
+            "name": "EV Charger",
+            "icon": "bolt"
+          }
+        ],
+        "agents": [
+          "sarah-jenkins",
+          "marcus-chen"
+        ],
+        "seo": {
+          "metaTitle": "The Pier 9 Glass Penthouse",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "listing",
+      "id": "foundry-district-timber-loft",
+      "wpId": 951,
+      "legacyPermalink": "https://metrohabitat.example/listings/foundry-district-timber-loft/",
+      "newRoutePath": "/c/listing/foundry-district-timber-loft",
+      "status": "publish",
+      "doc": {
+        "title": "Foundry District Timber Loft",
+        "wpSlug": "/foundry-district-timber-loft",
+        "excerpt": "Authentic 1912 heavy-timber warehouse loft with private terrace.",
+        "body": "Exposed Douglas fir beams, hydronic radiant concrete floors, and chef-grade induction kitchen.",
+        "author": "Lead Broker",
+        "publishedDate": "2026-03-14T15:00:00Z",
+        "neighborhood": [
+          "downtown"
+        ],
+        "price": 1180000,
+        "property_type": "loft",
+        "bedrooms": 2,
+        "amenities": [
+          {
+            "name": "Rooftop Deck",
+            "icon": "sun"
+          }
+        ],
+        "agents": [
+          "marcus-chen"
+        ],
+        "seo": {
+          "metaTitle": "Foundry District Timber Loft",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    }
+  ],
+  "redirects": [
+    {
+      "from": "/agents/sarah-jenkins/",
+      "to": "/c/agent/sarah-jenkins",
+      "statusCode": 301,
+      "wpId": 101,
+      "postType": "agent"
+    },
+    {
+      "from": "/agents/sarah-jenkins",
+      "to": "/c/agent/sarah-jenkins",
+      "statusCode": 301,
+      "wpId": 101,
+      "postType": "agent"
+    },
+    {
+      "from": "/agents/marcus-chen/",
+      "to": "/c/agent/marcus-chen",
+      "statusCode": 301,
+      "wpId": 102,
+      "postType": "agent"
+    },
+    {
+      "from": "/agents/marcus-chen",
+      "to": "/c/agent/marcus-chen",
+      "statusCode": 301,
+      "wpId": 102,
+      "postType": "agent"
+    },
+    {
+      "from": "/listings/pier-9-glass-penthouse/",
+      "to": "/c/listing/pier-9-glass-penthouse",
+      "statusCode": 301,
+      "wpId": 950,
+      "postType": "listing"
+    },
+    {
+      "from": "/listings/pier-9-glass-penthouse",
+      "to": "/c/listing/pier-9-glass-penthouse",
+      "statusCode": 301,
+      "wpId": 950,
+      "postType": "listing"
+    },
+    {
+      "from": "/listings/foundry-district-timber-loft/",
+      "to": "/c/listing/foundry-district-timber-loft",
+      "statusCode": 301,
+      "wpId": 951,
+      "postType": "listing"
+    },
+    {
+      "from": "/listings/foundry-district-timber-loft",
+      "to": "/c/listing/foundry-district-timber-loft",
+      "statusCode": 301,
+      "wpId": 951,
+      "postType": "listing"
+    }
+  ],
+  "detectedSkills": [
+    "@tanstack/skill-faceted-directory",
+    "@tanstack/skill-redirects-and-broken-links",
+    "@tanstack/skill-seo-autonomous"
+  ],
+  "seoAuditProposalsCount": 4
+}

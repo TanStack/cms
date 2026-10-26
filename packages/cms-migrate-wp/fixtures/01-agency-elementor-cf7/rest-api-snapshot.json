@@ -1,0 +1,163 @@
+{
+  "root": {
+    "name": "Apex Digital Studio",
+    "description": "Brand, Web & Product Engineering Agency",
+    "url": "https://apexstudio.example",
+    "namespaces": [
+      "wp/v2",
+      "yoast/v1",
+      "contact-form-7/v1",
+      "elementor/v1"
+    ]
+  },
+  "types": {
+    "post": {
+      "slug": "post",
+      "name": "Posts",
+      "rest_base": "posts"
+    },
+    "page": {
+      "slug": "page",
+      "name": "Pages",
+      "rest_base": "pages"
+    },
+    "testimonial": {
+      "slug": "testimonial",
+      "name": "Testimonials",
+      "rest_base": "testimonial"
+    },
+    "case_study": {
+      "slug": "case_study",
+      "name": "Case Studies",
+      "rest_base": "case_study"
+    }
+  },
+  "categories": [
+    {
+      "id": 12,
+      "slug": "insights",
+      "name": "Insights"
+    }
+  ],
+  "tags": [],
+  "media": [
+    {
+      "id": 501,
+      "slug": "agency-hero-poster",
+      "status": "inherit",
+      "type": "attachment",
+      "date_gmt": "2026-04-01T09:00:00",
+      "link": "https://apexstudio.example/agency-hero-poster",
+      "title": {
+        "rendered": "Agency Hero Showreel Poster"
+      },
+      "source_url": "https://apexstudio.example/wp-content/uploads/2026/04/hero-poster.png"
+    }
+  ],
+  "pages": [
+    {
+      "id": 10,
+      "slug": "home",
+      "status": "publish",
+      "type": "page",
+      "date_gmt": "2026-04-01T10:00:00",
+      "link": "https://apexstudio.example/home/",
+      "featured_media": 501,
+      "title": {
+        "rendered": "Home — Digital Product Studio"
+      },
+      "excerpt": {
+        "rendered": "<p>We design and ship resilient web platforms.</p>"
+      },
+      "content": {
+        "rendered": "<div class=\"elementor-section elementor-top-section\"><div class=\"elementor-container elementor-column-gap-default\"><div class=\"elementor-row\"><div class=\"elementor-column elementor-col-100\"><div class=\"elementor-column-wrap elementor-element-populated\"><div class=\"elementor-widget-wrap\"><div class=\"elementor-element elementor-widget\"><div class=\"elementor-widget-container\"><div class=\"et_pb_section et_pb_section_0\"><div class=\"et_pb_row et_pb_row_0\"><div class=\"et_pb_column et_pb_column_4_4\"><div class=\"et_pb_module et_pb_text\"><div class=\"vc_row wpb_row vc_row-fluid\"><div class=\"vc_column_container vc_col-sm-12\"><div class=\"wp-block-group__inner-container\"><h2>Modern Digital Platforms Without Legacy Bloat</h2><p>We partner with ambitious teams to replace brittle PHP monoliths with <strong>edge-ready TypeScript applications</strong>.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>"
+      },
+      "yoast_head_json": {
+        "title": "Home — Digital Product Studio · Apex Digital Studio",
+        "description": "Apex Digital Studio transforms legacy WordPress sites into type-safe TanStack Start applications."
+      }
+    },
+    {
+      "id": 13,
+      "slug": "contact",
+      "status": "publish",
+      "type": "page",
+      "date_gmt": "2026-04-02T11:00:00",
+      "link": "https://apexstudio.example/about/contact/",
+      "title": {
+        "rendered": "Contact Us"
+      },
+      "excerpt": {
+        "rendered": "<p>Start a conversation with our engineering leadership.</p>"
+      },
+      "content": {
+        "rendered": "<div class=\"elementor-section elementor-top-section\"><div class=\"elementor-container elementor-column-gap-default\"><div class=\"elementor-row\"><div class=\"elementor-column elementor-col-100\"><div class=\"elementor-column-wrap elementor-element-populated\"><div class=\"elementor-widget-wrap\"><div class=\"elementor-element elementor-widget\"><div class=\"elementor-widget-container\"><div class=\"et_pb_section et_pb_section_0\"><div class=\"et_pb_row et_pb_row_0\"><div class=\"et_pb_column et_pb_column_4_4\"><div class=\"et_pb_module et_pb_text\"><div class=\"vc_row wpb_row vc_row-fluid\"><div class=\"vc_column_container vc_col-sm-12\"><div class=\"wp-block-group__inner-container\"><h2>Tell Us About Your Roadmap</h2><p>Fill out the project brief below and our principal architects will respond within one business day.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>\n[contact-form-7 id=\"42\" title=\"Request a Quote\"]"
+      }
+    }
+  ],
+  "posts": [],
+  "testimonial": [
+    {
+      "id": 150,
+      "slug": "vanguard-pay-cto",
+      "status": "publish",
+      "type": "testimonial",
+      "date_gmt": "2026-04-12T09:00:00",
+      "link": "https://apexstudio.example/testimonials/vanguard-pay-cto/",
+      "title": {
+        "rendered": "Vanguard Pay CTO Endorsement"
+      },
+      "excerpt": {
+        "rendered": "<p>Our P99 latency dropped from 420ms to 12ms overnight.</p>"
+      },
+      "content": {
+        "rendered": "<blockquote><p>Apex Digital Studio evacuated our 600-page Elementor site in one afternoon without losing a single Google ranking.</p></blockquote>"
+      },
+      "acf": {
+        "author_name": "Devon Brooks",
+        "author_role": "CTO, Vanguard Pay",
+        "rating": 5
+      }
+    }
+  ],
+  "case_study": [
+    {
+      "id": 201,
+      "slug": "vanguard-pay-replatform",
+      "status": "publish",
+      "type": "case_study",
+      "date_gmt": "2026-04-15T14:00:00",
+      "link": "https://apexstudio.example/work/2026/04/vanguard-pay-replatform/",
+      "featured_media": 501,
+      "title": {
+        "rendered": "Vanguard Pay: Global Checkout Replatform"
+      },
+      "excerpt": {
+        "rendered": "<p>Sub-50ms global checkout latency across 40 currencies.</p>"
+      },
+      "content": {
+        "rendered": "<div class=\"elementor-section elementor-top-section\"><div class=\"elementor-container elementor-column-gap-default\"><div class=\"elementor-row\"><div class=\"elementor-column elementor-col-100\"><div class=\"elementor-column-wrap elementor-element-populated\"><div class=\"elementor-widget-wrap\"><div class=\"elementor-element elementor-widget\"><div class=\"elementor-widget-container\"><div class=\"et_pb_section et_pb_section_0\"><div class=\"et_pb_row et_pb_row_0\"><div class=\"et_pb_column et_pb_column_4_4\"><div class=\"et_pb_module et_pb_text\"><div class=\"vc_row wpb_row vc_row-fluid\"><div class=\"vc_column_container vc_col-sm-12\"><div class=\"wp-block-group__inner-container\"><h2>The Challenge</h2><p>Vanguard Pay outgrew their WooCommerce + Elementor brochure site as enterprise volume scaled past $2B annually.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>"
+      },
+      "acf": {
+        "client_name": "Vanguard Pay",
+        "launch_date": "2026-04-15",
+        "project_url": "https://vanguardpay.example",
+        "featured_study": true,
+        "deliverables": [
+          {
+            "phase": "Architecture & Schema Design",
+            "hours": 120
+          },
+          {
+            "phase": "Zero-Downtime Edge Cutover",
+            "hours": 160
+          }
+        ]
+      },
+      "yoast_head_json": {
+        "title": "Vanguard Pay Case Study · Apex Digital Studio",
+        "description": "How Apex Digital Studio cut Vanguard Pay TTFB by 84% with TanStack Start."
+      }
+    }
+  ]
+}

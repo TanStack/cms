@@ -1,0 +1,686 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>Morning Cup</title>
+  <link>https://morningcup.example</link>
+  <description>Artisanal Coffee Shop, Roastery &amp; Bakery — WordPress Legacy Twin of app/base</description>
+  <pubDate>Mon, 05 Oct 2026 12:00:00 +0000</pubDate>
+  <language>en-US</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://morningcup.example</wp:base_site_url>
+  <wp:base_blog_url>https://morningcup.example</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[barista]]></wp:author_login>
+    <wp:author_email><![CDATA[admin@morningcup.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Morning Cup Admin]]></wp:author_display_name>
+  </wp:author>
+
+  <item>
+    <title>V60 Bloom Photo</title>
+    <link>https://morningcup.example/v60-bloom-png</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>809</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>v60-bloom-png</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://morningcup.example/wp-content/uploads/2026/09/v60-bloom.png</wp:attachment_url>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Coffee Bean Origin &amp; Roast Specs</title>
+    <link>https://morningcup.example/?post_type=acf-field-group&amp;p=790</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>790</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>group_mc_coffee_bean</wp:post_name>
+    <wp:post_type>acf-field-group</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:1:{s:8:"location";a:1:{i:0;a:1:{i:0;a:3:{s:5:"param";s:9:"post_type";s:8:"operator";s:2:"==";s:5:"value";s:11:"coffee_bean";}}}}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Origin</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=791</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>791</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_bean_origin</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>790</wp:post_parent>
+    <excerpt:encoded><![CDATA[origin]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:4:"text";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Roast Level</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=792</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>792</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_bean_roast_level</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>790</wp:post_parent>
+    <excerpt:encoded><![CDATA[roast_level]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:3:{s:4:"type";s:6:"select";s:8:"required";i:1;s:7:"choices";a:3:{s:5:"light";s:5:"Light";s:6:"medium";s:6:"Medium";s:4:"dark";s:4:"Dark";}}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Tasting Notes</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=793</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>793</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_bean_tasting_notes</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>790</wp:post_parent>
+    <excerpt:encoded><![CDATA[tasting_notes]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:4:"text";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Price (cents)</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=794</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>794</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_bean_price_cents</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>790</wp:post_parent>
+    <excerpt:encoded><![CDATA[price_cents]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:6:"number";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Menu Item Fields</title>
+    <link>https://morningcup.example/?post_type=acf-field-group&amp;p=800</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>800</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>group_morning_cup_menu_items</wp:post_name>
+    <wp:post_type>acf-field-group</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:1:{s:8:"location";a:1:{i:0;a:1:{i:0;a:3:{s:5:"param";s:9:"post_type";s:8:"operator";s:2:"==";s:5:"value";s:9:"menu_item";}}}}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Category</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=801</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>801</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_product_category</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>800</wp:post_parent>
+    <excerpt:encoded><![CDATA[category]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:3:{s:4:"type";s:6:"select";s:8:"required";i:1;s:7:"choices";a:3:{s:5:"beans";s:5:"beans";s:5:"drink";s:5:"drink";s:6:"pastry";s:6:"pastry";}}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Supplier</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=802</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>802</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_product_supplier</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>800</wp:post_parent>
+    <excerpt:encoded><![CDATA[supplier]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:4:"text";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Price (cents)</title>
+    <link>https://morningcup.example/?post_type=acf-field&amp;p=803</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>803</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_mc_product_price_cents</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>800</wp:post_parent>
+    <excerpt:encoded><![CDATA[priceCents]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:6:"number";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Yirgacheffe Halo Beriti</title>
+    <link>https://morningcup.example/beans/yirgacheffe-halo-beriti/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>805</wp:post_id>
+    <wp:post_date_gmt>2026-09-01 07:30:00</wp:post_date_gmt>
+    <wp:post_name>yirgacheffe-halo-beriti</wp:post_name>
+    <wp:post_type>coffee_bean</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Washed heirloom lot from Gedeb, Ethiopia.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Grown at 2,150m elevation with vibrant jasmine, bergamot, and white peach notes.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>origin</wp:meta_key>
+      <wp:meta_value><![CDATA[Ethiopia]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_origin</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_origin]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>roast_level</wp:meta_key>
+      <wp:meta_value><![CDATA[light]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_roast_level</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_roast_level]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>tasting_notes</wp:meta_key>
+      <wp:meta_value><![CDATA[Jasmine, Bergamot, White Peach]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_tasting_notes</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_tasting_notes]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>price_cents</wp:meta_key>
+      <wp:meta_value><![CDATA[2100]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_price_cents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Huila Finca El Mirador</title>
+    <link>https://morningcup.example/beans/huila-finca-el-mirador/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>806</wp:post_id>
+    <wp:post_date_gmt>2026-09-01 07:45:00</wp:post_date_gmt>
+    <wp:post_name>huila-finca-el-mirador</wp:post_name>
+    <wp:post_type>coffee_bean</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Sweet pink bourbon lot from Pitalito, Colombia.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Balanced caramel body with bright blood orange acidity and cocoa finish.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>origin</wp:meta_key>
+      <wp:meta_value><![CDATA[Colombia]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_origin</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_origin]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>roast_level</wp:meta_key>
+      <wp:meta_value><![CDATA[medium]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_roast_level</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_roast_level]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>tasting_notes</wp:meta_key>
+      <wp:meta_value><![CDATA[Caramel, Blood Orange, Cocoa]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_tasting_notes</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_tasting_notes]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>price_cents</wp:meta_key>
+      <wp:meta_value><![CDATA[1950]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_price_cents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_bean_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Morning Cup Roastery &amp; Flagship Bar</title>
+    <link>https://morningcup.example/locations/roastery-flagship/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>807</wp:post_id>
+    <wp:post_date_gmt>2026-09-01 07:50:00</wp:post_date_gmt>
+    <wp:post_name>roastery-flagship</wp:post_name>
+    <wp:post_type>store_location</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Our main production roastery and tasting bar.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Watch daily roast batches on our Loring S15 Falcon while enjoying single-origin flights.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>hours</wp:meta_key>
+      <wp:meta_value><![CDATA[Mon–Sun 6:30am – 6:00pm]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>address</wp:meta_key>
+      <wp:meta_value><![CDATA[412 NW Couch St, Portland, OR]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>lat</wp:meta_key>
+      <wp:meta_value><![CDATA[45.5236]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>lng</wp:meta_key>
+      <wp:meta_value><![CDATA[-122.675]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Morning Cup Corner Kiosk</title>
+    <link>https://morningcup.example/locations/corner-kiosk/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>808</wp:post_id>
+    <wp:post_date_gmt>2026-09-01 07:55:00</wp:post_date_gmt>
+    <wp:post_name>corner-kiosk</wp:post_name>
+    <wp:post_type>store_location</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Express walk-up espresso window and warm pastries.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Fast morning espresso and fresh Corner Bakery croissants steps from the transit mall.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>hours</wp:meta_key>
+      <wp:meta_value><![CDATA[Mon–Fri 6:00am – 3:00pm]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>address</wp:meta_key>
+      <wp:meta_value><![CDATA[88 SW Morrison St, Portland, OR]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>lat</wp:meta_key>
+      <wp:meta_value><![CDATA[45.5189]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>lng</wp:meta_key>
+      <wp:meta_value><![CDATA[-122.6782]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>House beans</title>
+    <link>https://morningcup.example/shop/beans/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>820</wp:post_id>
+    <wp:post_date_gmt>2026-09-02 09:00:00</wp:post_date_gmt>
+    <wp:post_name>beans</wp:post_name>
+    <wp:post_type>menu_item</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Washed Colombian &amp; Ethiopian blend roasted for espresso and filter.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>name</wp:meta_key>
+      <wp:meta_value><![CDATA[House beans]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>category</wp:meta_key>
+      <wp:meta_value><![CDATA[beans]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_category</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_category]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[roastery]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_supplier]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[1800]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Oat-milk latte</title>
+    <link>https://morningcup.example/shop/oat-latte/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>821</wp:post_id>
+    <wp:post_date_gmt>2026-09-02 09:05:00</wp:post_date_gmt>
+    <wp:post_name>oat-latte</wp:post_name>
+    <wp:post_type>menu_item</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Double shot of House beans over silky steamed barista oat milk.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>name</wp:meta_key>
+      <wp:meta_value><![CDATA[Oat-milk latte]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>category</wp:meta_key>
+      <wp:meta_value><![CDATA[drink]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_category</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_category]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[roastery]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_supplier]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[500]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Espresso</title>
+    <link>https://morningcup.example/shop/espresso/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>822</wp:post_id>
+    <wp:post_date_gmt>2026-09-02 09:10:00</wp:post_date_gmt>
+    <wp:post_name>espresso</wp:post_name>
+    <wp:post_type>menu_item</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>18g in, 36g out in 28 seconds with notes of dark chocolate and citrus.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>name</wp:meta_key>
+      <wp:meta_value><![CDATA[Espresso]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>category</wp:meta_key>
+      <wp:meta_value><![CDATA[drink]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_category</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_category]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[roastery]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_supplier]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[300]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Croissant</title>
+    <link>https://morningcup.example/shop/croissant/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>823</wp:post_id>
+    <wp:post_date_gmt>2026-09-02 09:15:00</wp:post_date_gmt>
+    <wp:post_name>croissant</wp:post_name>
+    <wp:post_type>menu_item</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>27-layer cultured butter croissant from Corner Bakery.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>name</wp:meta_key>
+      <wp:meta_value><![CDATA[Croissant]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>category</wp:meta_key>
+      <wp:meta_value><![CDATA[pastry]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_category</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_category]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[bakery]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_supplier]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[350]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Blueberry muffin</title>
+    <link>https://morningcup.example/shop/muffin/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>824</wp:post_id>
+    <wp:post_date_gmt>2026-09-02 09:20:00</wp:post_date_gmt>
+    <wp:post_name>muffin</wp:post_name>
+    <wp:post_type>menu_item</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Wild Maine blueberry muffin topped with demerara sugar crunch.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>name</wp:meta_key>
+      <wp:meta_value><![CDATA[Blueberry muffin]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>category</wp:meta_key>
+      <wp:meta_value><![CDATA[pastry]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_category</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_category]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[bakery]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_supplier</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_supplier]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[325]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_priceCents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_mc_product_price_cents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Welcome to Morning Cup</title>
+    <link>https://morningcup.example/welcome/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>840</wp:post_id>
+    <wp:post_date_gmt>2026-09-01 08:00:00</wp:post_date_gmt>
+    <wp:post_name>welcome</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Track inventory, suppliers, and sales.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Track inventory, suppliers, and sales. Ask the agent for a trends report, or edit your records in Content.</p><!-- /wp:paragraph -->]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[Welcome to Morning Cup]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>
+      <wp:meta_value><![CDATA[Track inventory, suppliers, and sales in Morning Cup.]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Coffee Bar Catering &amp; Wholesale Inquiries</title>
+    <link>https://morningcup.example/catering/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>841</wp:post_id>
+    <wp:post_date_gmt>2026-09-02 11:00:00</wp:post_date_gmt>
+    <wp:post_name>catering</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Book our mobile La Marzocco espresso cart for your next event.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>Mobile Espresso Bar &amp; Pastry Catering</h2><p>We bring specialty coffee, house-made syrups, and Corner Bakery pastries to conferences and weddings across Portland.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+
+[wpforms id="19" title="Catering Inquiry"]]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_edit_mode</wp:meta_key>
+      <wp:meta_value><![CDATA[builder]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Mastering the V60 Pour-Over Ratio</title>
+    <link>https://morningcup.example/2026/09/01/v60-pour-over-ratio/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>860</wp:post_id>
+    <wp:post_date_gmt>2026-09-01 10:00:00</wp:post_date_gmt>
+    <wp:post_name>v60-pour-over-ratio</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Why a 1:16 coffee-to-water ratio unlocks floral clarity.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Start with 20g of freshly ground <strong>House beans</strong> and 320g of filtered water at 94°C.</p><!-- /wp:paragraph --><!-- wp:image --><figure class="wp-block-image"><img src="https://morningcup.example/wp-content/uploads/2026/09/v60-bloom.png" alt="V60 Coffee Bloom" /></figure><!-- /wp:image -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Dialing In Espresso Extraction Yield</title>
+    <link>https://morningcup.example/2026/09/03/dialing-in-espresso-extraction/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>861</wp:post_id>
+    <wp:post_date_gmt>2026-09-03 10:00:00</wp:post_date_gmt>
+    <wp:post_name>dialing-in-espresso-extraction</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Balancing sweetness and acidity at 9 bars of pressure.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Aim for an 18g dose yielding 36g of liquid espresso in 27–30 seconds.</p><!-- /wp:paragraph --><!-- wp:video --><figure class="wp-block-video"><video controls src="https://morningcup.example/wp-content/uploads/2026/09/bottomless-shot.mp4"></video><figcaption>Bottomless portafilter extraction</figcaption></figure><!-- /wp:video -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Chemex Brewing Guide for Clean Sweet Cups</title>
+    <link>https://morningcup.example/2026/09/05/chemex-brewing-guide/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>862</wp:post_id>
+    <wp:post_date_gmt>2026-09-05 10:00:00</wp:post_date_gmt>
+    <wp:post_name>chemex-brewing-guide</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Bonded paper filters remove sediment and highlight stone-fruit notes.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Coarse-medium grind size prevents stalling during the final drawdown phase.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>AeroPress Inverted Method for Travel</title>
+    <link>https://morningcup.example/2026/09/07/aeropress-inverted-method/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>863</wp:post_id>
+    <wp:post_date_gmt>2026-09-07 10:00:00</wp:post_date_gmt>
+    <wp:post_name>aeropress-inverted-method</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Immersion steeping meets pneumatic pressure.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Steep for 90 seconds before flipping and pressing gently over 30 seconds.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Cold Brew Concentrate at Scale</title>
+    <link>https://morningcup.example/2026/09/09/cold-brew-concentrate-guide/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>864</wp:post_id>
+    <wp:post_date_gmt>2026-09-09 10:00:00</wp:post_date_gmt>
+    <wp:post_name>cold-brew-concentrate-guide</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[16-hour ambient extraction for chocolatey, low-acid refreshment.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Dilute 1:1 with filtered water or oat milk over large cube ice.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>French Press Without the Silt: The Hoffmann Technique</title>
+    <link>https://morningcup.example/2026/09/11/french-press-clean-cup/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>865</wp:post_id>
+    <wp:post_date_gmt>2026-09-11 10:00:00</wp:post_date_gmt>
+    <wp:post_name>french-press-clean-cup</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Skimming the crust and waiting 5 minutes before plunging.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Resting the brew lets fine particles settle to the bottom of the carafe.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Steaming Barista Oat Milk to Microfoam Perfection</title>
+    <link>https://morningcup.example/2026/09/13/steaming-oat-milk-microfoam/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>866</wp:post_id>
+    <wp:post_date_gmt>2026-09-13 10:00:00</wp:post_date_gmt>
+    <wp:post_name>steaming-oat-milk-microfoam</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Why temperature control at 60°C prevents splitting.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Introduce air during the first 3 seconds, then submerge the wand to vortex.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Water Chemistry for Specialty Coffee: GH and KH Explained</title>
+    <link>https://morningcup.example/2026/09/15/water-chemistry-for-coffee/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>867</wp:post_id>
+    <wp:post_date_gmt>2026-09-15 10:00:00</wp:post_date_gmt>
+    <wp:post_name>water-chemistry-for-coffee</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Magnesium ions bind to volatile aromatics while bicarbonate buffers acidity.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Target 60 ppm general hardness and 40 ppm alkalinity for balanced extraction.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Kalita Wave Flat-Bottom Dripper Guide</title>
+    <link>https://morningcup.example/2026/09/17/kalita-wave-dripper-guide/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>868</wp:post_id>
+    <wp:post_date_gmt>2026-09-17 10:00:00</wp:post_date_gmt>
+    <wp:post_name>kalita-wave-dripper-guide</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Three-hole flat bed geometry promotes even extraction.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Pulse pour in 50g increments to keep the wave filter walls hydrated without bypassing.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Roast Resting &amp; Degassing: When Do Beans Peak?</title>
+    <link>https://morningcup.example/2026/09/19/roast-resting-and-degassing/</link>
+    <dc:creator><![CDATA[barista]]></dc:creator>
+    <wp:post_id>869</wp:post_id>
+    <wp:post_date_gmt>2026-09-19 10:00:00</wp:post_date_gmt>
+    <wp:post_name>roast-resting-and-degassing</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Why light roasts shine at day 10–14 post-roast.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>CO2 trapped during roasting escapes through one-way valve bags over the first week.</p><!-- /wp:paragraph -->]]></content:encoded>
+  </item>
+</channel>
+</rss>

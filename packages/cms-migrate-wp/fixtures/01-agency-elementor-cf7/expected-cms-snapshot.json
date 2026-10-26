@@ -1,0 +1,400 @@
+{
+  "site": {
+    "title": "Apex Digital Studio",
+    "link": "https://apexstudio.example",
+    "detectedPlugins": [
+      "advanced-custom-fields",
+      "contact-form-7",
+      "wordpress-seo"
+    ]
+  },
+  "entitiesCount": 10,
+  "collections": [
+    {
+      "postType": "page",
+      "collectionName": "pages",
+      "label": "Pages",
+      "routePrefix": "/p",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "featuredImage",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "testimonial",
+      "collectionName": "testimonial",
+      "label": "Testimonial",
+      "routePrefix": "/c/testimonial",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "author_name",
+        "author_role",
+        "rating",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "case_study",
+      "collectionName": "case_study",
+      "label": "Case Study",
+      "routePrefix": "/c/case_study",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "featuredImage",
+        "industry",
+        "client_name",
+        "launch_date",
+        "project_url",
+        "featured_study",
+        "deliverables",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "wpcf7_contact_form",
+      "collectionName": "quote_requests",
+      "label": "Quote Requests",
+      "routePrefix": "/c/quote_requests",
+      "fieldNames": [
+        "title",
+        "your_name",
+        "your_email",
+        "service",
+        "your_message",
+        "status",
+        "published"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "collection": "pages",
+      "id": "home",
+      "wpId": 10,
+      "legacyPermalink": "https://apexstudio.example/home/",
+      "newRoutePath": "/p/home",
+      "status": "publish",
+      "doc": {
+        "title": "Home — Digital Product Studio",
+        "wpSlug": "/home",
+        "excerpt": "We design and ship resilient web platforms.",
+        "body": "## Modern Digital Platforms Without Legacy Bloat\n\nWe partner with ambitious teams to replace brittle PHP monoliths with **edge-ready TypeScript applications**.\n\n![Video](/api/media/c8c5af84ac765d91.mp4)\n\n*2026 Studio Showreel*\n\n[Explore Our Engineering Process](/services)",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-01T10:00:00Z",
+        "featuredImage": "/api/media/ebf4f635a17d10d6",
+        "seo": {
+          "metaTitle": "Home — Digital Product Studio · Apex Digital Studio",
+          "metaDescription": "Apex Digital Studio transforms legacy WordPress sites into type-safe TanStack Start applications.",
+          "ogImage": "/api/media/ebf4f635a17d10d6",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "pages",
+      "id": "about",
+      "wpId": 11,
+      "legacyPermalink": "https://apexstudio.example/about/",
+      "newRoutePath": "/p/about",
+      "status": "publish",
+      "doc": {
+        "title": "About Our Studio",
+        "wpSlug": "/about",
+        "excerpt": "Principal engineers and product designers working in sync.",
+        "body": "## Built by Systems Engineers\n\nFounded in 2019, our team has migrated over 150 enterprise properties off legacy page builders.",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-01T11:00:00Z",
+        "featuredImage": "",
+        "seo": {
+          "metaTitle": "About Our Studio · Apex Digital Studio",
+          "metaDescription": "Meet the principal engineers behind Apex Digital Studio.",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "pages",
+      "id": "services",
+      "wpId": 12,
+      "legacyPermalink": "https://apexstudio.example/services/",
+      "newRoutePath": "/p/services",
+      "status": "publish",
+      "doc": {
+        "title": "Services & Capabilities",
+        "wpSlug": "/services",
+        "excerpt": "Full-stack TypeScript architecture, SEO evacuation, and design systems.",
+        "body": "## What We Ship\n\n- Zero-SEO-loss WordPress Evacuations\n- TanStack Start & Local-First SQLite Platforms\n- Autonomous Content & SEO Agent Workflows",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-01T12:00:00Z",
+        "featuredImage": "",
+        "seo": {
+          "metaTitle": "Services & Capabilities · Apex Digital Studio",
+          "metaDescription": "Enterprise WordPress evacuation, TanStack Start development, and technical SEO.",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "pages",
+      "id": "contact",
+      "wpId": 13,
+      "legacyPermalink": "https://apexstudio.example/about/contact/",
+      "newRoutePath": "/p/contact",
+      "status": "publish",
+      "doc": {
+        "title": "Contact Us",
+        "wpSlug": "/contact",
+        "excerpt": "Start a conversation with our engineering leadership.",
+        "body": "## Tell Us About Your Roadmap\n\nFill out the project brief below and our principal architects will respond within one business day.",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-02T11:00:00Z",
+        "featuredImage": "",
+        "seo": {
+          "metaTitle": "Contact Us",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "testimonial",
+      "id": "vanguard-pay-cto",
+      "wpId": 150,
+      "legacyPermalink": "https://apexstudio.example/testimonials/vanguard-pay-cto/",
+      "newRoutePath": "/c/testimonial/vanguard-pay-cto",
+      "status": "publish",
+      "doc": {
+        "title": "Vanguard Pay CTO Endorsement",
+        "wpSlug": "/vanguard-pay-cto",
+        "excerpt": "Our P99 latency dropped from 420ms to 12ms overnight.",
+        "body": "> Apex Digital Studio evacuated our 600-page Elementor site in one afternoon without losing a single Google ranking.",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-12T09:00:00Z",
+        "author_name": "Devon Brooks",
+        "author_role": "CTO, Vanguard Pay",
+        "rating": 5,
+        "seo": {
+          "metaTitle": "Vanguard Pay CTO Endorsement",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "case_study",
+      "id": "vanguard-pay-replatform",
+      "wpId": 201,
+      "legacyPermalink": "https://apexstudio.example/work/2026/04/vanguard-pay-replatform/",
+      "newRoutePath": "/c/case_study/vanguard-pay-replatform",
+      "status": "publish",
+      "doc": {
+        "title": "Vanguard Pay: Global Checkout Replatform",
+        "wpSlug": "/vanguard-pay-replatform",
+        "excerpt": "Sub-50ms global checkout latency across 40 currencies.",
+        "body": "## The Challenge\n\nVanguard Pay outgrew their WooCommerce + Elementor brochure site as enterprise volume scaled past $2B annually.\n\n![Vanguard Pay Architecture](/api/media/ebf4f635a17d10d6)",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-15T14:00:00Z",
+        "featuredImage": "/api/media/ebf4f635a17d10d6",
+        "industry": [
+          "fintech"
+        ],
+        "client_name": "Vanguard Pay",
+        "launch_date": "2026-04-15",
+        "project_url": "https://vanguardpay.example",
+        "featured_study": 1,
+        "deliverables": [
+          {
+            "phase": "Architecture & Schema Design",
+            "hours": 120
+          },
+          {
+            "phase": "Zero-Downtime Edge Cutover",
+            "hours": 160
+          }
+        ],
+        "seo": {
+          "metaTitle": "Vanguard Pay Case Study · Apex Digital Studio",
+          "metaDescription": "How Apex Digital Studio cut Vanguard Pay TTFB by 84% with TanStack Start.",
+          "ogImage": "/api/media/ebf4f635a17d10d6",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "case_study",
+      "id": "helios-health-portal",
+      "wpId": 202,
+      "legacyPermalink": "https://apexstudio.example/work/2026/04/helios-health-portal/",
+      "newRoutePath": "/c/case_study/helios-health-portal",
+      "status": "publish",
+      "doc": {
+        "title": "Helios Health: Patient Portal Modernization",
+        "wpSlug": "/helios-health-portal",
+        "excerpt": "HIPAA-aligned content workflows with human review queues.",
+        "body": "## Clinical Precision\n\nHelios Health replaced 24 fragile runtime plugins with audited TanStack CMS Integration Skills.",
+        "author": "Elena Vance",
+        "publishedDate": "2026-04-20T16:00:00Z",
+        "featuredImage": "/api/media/ebf4f635a17d10d6",
+        "industry": [
+          "healthcare"
+        ],
+        "client_name": "Helios Health",
+        "launch_date": "2026-04-20",
+        "project_url": "https://helioshealth.example",
+        "featured_study": 0,
+        "deliverables": [
+          {
+            "phase": "Content Evacuation & Audit",
+            "hours": 95
+          }
+        ],
+        "seo": {
+          "metaTitle": "Helios Health: Patient Portal Modernization",
+          "metaDescription": "",
+          "ogImage": "/api/media/ebf4f635a17d10d6",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    }
+  ],
+  "redirects": [
+    {
+      "from": "/home/",
+      "to": "/p/home",
+      "statusCode": 301,
+      "wpId": 10,
+      "postType": "page"
+    },
+    {
+      "from": "/home",
+      "to": "/p/home",
+      "statusCode": 301,
+      "wpId": 10,
+      "postType": "page"
+    },
+    {
+      "from": "/about/",
+      "to": "/p/about",
+      "statusCode": 301,
+      "wpId": 11,
+      "postType": "page"
+    },
+    {
+      "from": "/about",
+      "to": "/p/about",
+      "statusCode": 301,
+      "wpId": 11,
+      "postType": "page"
+    },
+    {
+      "from": "/services/",
+      "to": "/p/services",
+      "statusCode": 301,
+      "wpId": 12,
+      "postType": "page"
+    },
+    {
+      "from": "/services",
+      "to": "/p/services",
+      "statusCode": 301,
+      "wpId": 12,
+      "postType": "page"
+    },
+    {
+      "from": "/about/contact/",
+      "to": "/p/contact",
+      "statusCode": 301,
+      "wpId": 13,
+      "postType": "page"
+    },
+    {
+      "from": "/about/contact",
+      "to": "/p/contact",
+      "statusCode": 301,
+      "wpId": 13,
+      "postType": "page"
+    },
+    {
+      "from": "/testimonials/vanguard-pay-cto/",
+      "to": "/c/testimonial/vanguard-pay-cto",
+      "statusCode": 301,
+      "wpId": 150,
+      "postType": "testimonial"
+    },
+    {
+      "from": "/testimonials/vanguard-pay-cto",
+      "to": "/c/testimonial/vanguard-pay-cto",
+      "statusCode": 301,
+      "wpId": 150,
+      "postType": "testimonial"
+    },
+    {
+      "from": "/work/2026/04/vanguard-pay-replatform/",
+      "to": "/c/case_study/vanguard-pay-replatform",
+      "statusCode": 301,
+      "wpId": 201,
+      "postType": "case_study"
+    },
+    {
+      "from": "/work/2026/04/vanguard-pay-replatform",
+      "to": "/c/case_study/vanguard-pay-replatform",
+      "statusCode": 301,
+      "wpId": 201,
+      "postType": "case_study"
+    },
+    {
+      "from": "/work/2026/04/helios-health-portal/",
+      "to": "/c/case_study/helios-health-portal",
+      "statusCode": 301,
+      "wpId": 202,
+      "postType": "case_study"
+    },
+    {
+      "from": "/work/2026/04/helios-health-portal",
+      "to": "/c/case_study/helios-health-portal",
+      "statusCode": 301,
+      "wpId": 202,
+      "postType": "case_study"
+    }
+  ],
+  "detectedSkills": [
+    "@tanstack/skill-faceted-directory",
+    "@tanstack/skill-forms-lead-capture",
+    "@tanstack/skill-redirects-and-broken-links",
+    "@tanstack/skill-seo-autonomous"
+  ],
+  "seoAuditProposalsCount": 3
+}

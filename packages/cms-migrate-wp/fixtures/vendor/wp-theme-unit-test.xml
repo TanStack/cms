@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>Theme Unit Test</title>
+  <link>https://wpthemetestdata.wordpress.com</link>
+  <description>Official WordPress Theme Unit Test Data Snapshot</description>
+  <pubDate>Mon, 05 Oct 2026 12:00:00 +0000</pubDate>
+  <language>en-US</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://wpthemetestdata.wordpress.com</wp:base_site_url>
+  <wp:base_blog_url>https://wpthemetestdata.wordpress.com</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[themedemos]]></wp:author_login>
+    <wp:author_email><![CDATA[themedemos@wordpress.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Theme Buster]]></wp:author_display_name>
+  </wp:author>
+  <wp:author>
+    <wp:author_id>2</wp:author_id>
+    <wp:author_login><![CDATA[johndoe]]></wp:author_login>
+    <wp:author_email><![CDATA[john@wordpress.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[John Doe]]></wp:author_display_name>
+  </wp:author>
+  <wp:category>
+    <wp:term_id>1</wp:term_id>
+    <wp:category_nicename>markup</wp:category_nicename>
+    <wp:category_parent></wp:category_parent>
+    <wp:cat_name><![CDATA[Markup]]></wp:cat_name>
+  </wp:category>
+  <wp:category>
+    <wp:term_id>2</wp:term_id>
+    <wp:category_nicename>edge-case-2</wp:category_nicename>
+    <wp:category_parent></wp:category_parent>
+    <wp:cat_name><![CDATA[Edge Case]]></wp:cat_name>
+  </wp:category>
+  <wp:tag>
+    <wp:term_id>3</wp:term_id>
+    <wp:tag_slug>formatting</wp:tag_slug>
+    <wp:tag_name><![CDATA[formatting]]></wp:tag_name>
+  </wp:tag>
+  <wp:tag>
+    <wp:term_id>4</wp:term_id>
+    <wp:tag_slug>html</wp:tag_slug>
+    <wp:tag_name><![CDATA[html]]></wp:tag_name>
+  </wp:tag>
+
+  <item>
+    <title>unicorn-wallpaper</title>
+    <link>https://wpthemetestdata.wordpress.com/unicorn-wallpaper/</link>
+    <dc:creator><![CDATA[themedemos]]></dc:creator>
+    <wp:post_id>100</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>unicorn-wallpaper</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://wpthemetestdata.wordpress.com/wp-content/uploads/2026/01/unicorn.png</wp:attachment_url>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Markup: HTML Tags and Formatting</title>
+    <link>https://wpthemetestdata.wordpress.com/2026/01/11/markup-html-tags-and-formatting/</link>
+    <dc:creator><![CDATA[themedemos]]></dc:creator>
+    <wp:post_id>1178</wp:post_id>
+    <wp:post_date_gmt>2026-01-11 20:22:19</wp:post_date_gmt>
+    <wp:post_name>markup-html-tags-and-formatting</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="markup"><![CDATA[Markup]]></category>
+    <category domain="post_tag" nicename="formatting"><![CDATA[formatting]]></category>
+    <category domain="post_tag" nicename="html"><![CDATA[html]]></category>
+    <excerpt:encoded><![CDATA[All standard HTML tags, blockquotes, tables, and code blocks.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:heading {"level":2} --><h2>Headings &amp; Typography</h2><!-- /wp:heading -->
+
+<!-- wp:paragraph --><p>Verify that <strong>bold text</strong>, <em>italicized words</em>, and <code>inline code</code> survive migration cleanly.</p><!-- /wp:paragraph -->
+
+<!-- wp:quote --><blockquote><p>Single line blockquote with smart quotes — “Stay hungry, stay foolish.”</p></blockquote><!-- /wp:quote -->
+
+<!-- wp:table --><table><thead><tr><th>Division</th><th>Q1</th><th>Q2</th></tr></thead><tbody><tr><td>Cloud</td><td>42</td><td>58</td></tr><tr><td>Edge</td><td>19</td><td>31</td></tr></tbody></table><!-- /wp:table -->
+
+<!-- wp:code --><pre><code>const cms = createCms({ storage: sqliteAdapter() })</code></pre><!-- /wp:code -->]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_thumbnail_id</wp:meta_key>
+      <wp:meta_value><![CDATA[100]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_edit_lock</wp:meta_key>
+      <wp:meta_value><![CDATA[1700000000:1]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Markup: Title With Special Characters ~`!@#$%^&amp;*()-_=+{}[]/\;:'&quot;?,.&lt;&gt;</title>
+    <link>https://wpthemetestdata.wordpress.com/2026/01/12/markup-title-with-special-characters/</link>
+    <dc:creator><![CDATA[themedemos]]></dc:creator>
+    <wp:post_id>1179</wp:post_id>
+    <wp:post_date_gmt>2026-01-12 10:00:00</wp:post_date_gmt>
+    <wp:post_name>markup-title-with-special-characters</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="edge-case-2"><![CDATA[Edge Case]]></category>
+    <excerpt:encoded><![CDATA[Putting special characters in the title should have no adverse effect on the layout or functionality.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Putting special characters in the title should have no adverse effect on the layout or functionality.</p><ul><li>Unordered list item one</li><li>Unordered list item two</li></ul>]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Edge Case: Draft Post With Unserialized Meta</title>
+    <link>https://wpthemetestdata.wordpress.com/?p=1180</link>
+    <dc:creator><![CDATA[themedemos]]></dc:creator>
+    <wp:post_id>1180</wp:post_id>
+    <wp:post_date_gmt>2026-01-13 10:00:00</wp:post_date_gmt>
+    <wp:post_name>edge-case-draft-post</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>draft</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>This draft post verifies non-published status preservation.</p>]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Level 1 Parent Page</title>
+    <link>https://wpthemetestdata.wordpress.com/level-1-parent-page/</link>
+    <dc:creator><![CDATA[themedemos]]></dc:creator>
+    <wp:post_id>701</wp:post_id>
+    <wp:post_date_gmt>2026-01-05 09:00:00</wp:post_date_gmt>
+    <wp:post_name>level-1-parent-page</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Top-level parent page in the hierarchy.</p>]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Level 2 Child Page</title>
+    <link>https://wpthemetestdata.wordpress.com/level-1-parent-page/level-2-child-page/</link>
+    <dc:creator><![CDATA[themedemos]]></dc:creator>
+    <wp:post_id>702</wp:post_id>
+    <wp:post_date_gmt>2026-01-05 09:30:00</wp:post_date_gmt>
+    <wp:post_name>level-2-child-page</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>701</wp:post_parent>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Child page testing hierarchical parentWpId resolution and 301 redirect rules.</p>]]></content:encoded>
+  </item>
+</channel>
+</rss>

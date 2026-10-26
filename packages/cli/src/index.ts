@@ -21,6 +21,7 @@ import {
   migrate,
   seed,
 } from './commands/data'
+import { migrateWpCommand, skillCommand } from './commands/wp'
 import { consoleIo } from './io'
 import { loadCms } from './load'
 import type { Io } from './io'
@@ -31,6 +32,7 @@ export {
   patchRouter,
   patchViteConfig,
 } from './commands/init'
+export { migrateWpCommand, skillCommand } from './commands/wp'
 export { findConfig, loadCms } from './load'
 export type { Io } from './io'
 
@@ -39,6 +41,8 @@ const HELP = `tanstack-cms <command> [options]
 Commands:
   init                     Add TanStack CMS to this TanStack Start app (--dir <app>, --force to overwrite cms.config.ts)
   migrate                  Apply storage and content migrations (--status, --dry-run, --collections)
+  migrate-wp               Evacuate a WordPress site via live REST API (--url) or WXR archive (--wxr, --uploads, --target code|base, --install-skills)
+  skill                    List or install TanStack CMS Integration Skills (skill list, skill add <id>)
   seed                     Write defineCms({ seed }) documents (--force to re-apply)
   export                   Export content as JSON (--out, --collections, --revisions)
   import <file>            Import a JSON export as-is, skipping hooks, validation, and reference checks (--mode merge|skip-existing|replace, --yes)
@@ -83,6 +87,11 @@ export async function main(
         mode: { type: 'string' },
         yes: { type: 'boolean', short: 'y' },
         dir: { type: 'string' },
+        url: { type: 'string' },
+        wxr: { type: 'string' },
+        uploads: { type: 'string' },
+        target: { type: 'string' },
+        'install-skills': { type: 'boolean' },
       },
     })
   } catch (e) {
@@ -105,6 +114,34 @@ export async function main(
   if (command === 'init') {
     init({ dir: values.dir ?? cwd, force: values.force }, io)
     return 0
+  }
+
+  if (command === 'migrate-wp') {
+    return migrateWpCommand(
+      {
+        url: values.url,
+        wxr: values.wxr,
+        uploads: values.uploads,
+        out: values.out,
+        target: values.target as 'code' | 'base' | undefined,
+        installSkills: values['install-skills'],
+        cwd,
+      },
+      io,
+    )
+  }
+
+  if (command === 'skill') {
+    return skillCommand(
+      {
+        subcommand: rest[0],
+        skillId: rest[1],
+        target: values.target as 'code' | 'base' | undefined,
+        out: values.out,
+        cwd,
+      },
+      io,
+    )
   }
 
   const known = ['migrate', 'seed', 'export', 'import', 'backup']

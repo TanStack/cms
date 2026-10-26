@@ -13,6 +13,14 @@ export const preferencesInput = z.object({
   name: z.string().trim().min(1).max(100),
   pairingsEnabled: z.boolean(),
 })
+export const wpEvacuateInput = z
+  .object({
+    url: z.string().trim().optional(),
+    wxr: z.string().optional(),
+  })
+  .refine((v) => Boolean(v.url || v.wxr), {
+    message: 'Provide either a WordPress URL or a WXR XML export.',
+  })
 export const baseOps = [
   defineOp({
     name: 'baseListSchemas',
@@ -124,6 +132,21 @@ export const baseOps = [
     run: createServerOnlyFn(
       async (data: z.infer<typeof preferencesInput>, ctx: CmsOpContext) =>
         (await import('./operations.server')).completeOnboarding(data, ctx),
+    ),
+  }),
+  defineOp({
+    name: 'baseEvacuateWp',
+    method: 'POST',
+    access: 'settings.manage',
+    description:
+      'Evacuate a WordPress site from a live URL or WXR XML archive into Base dynamic collections, re-hosting media, installing Integration Skills, and staging SEO audits in the review queue.',
+    input: wpEvacuateInput,
+    run: createServerOnlyFn(
+      async (data: z.infer<typeof wpEvacuateInput>, ctx: CmsOpContext) =>
+        (await import('./operations.server')).evacuateWordPressToBase(
+          data,
+          ctx,
+        ),
     ),
   }),
   defineOp({

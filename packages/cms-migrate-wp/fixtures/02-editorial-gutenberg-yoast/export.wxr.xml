@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>The Stack Dispatch</title>
+  <link>https://stackdispatch.example</link>
+  <description>Deep-dive journalism on distributed systems and modern web architecture</description>
+  <pubDate>Mon, 05 Oct 2026 12:00:00 +0000</pubDate>
+  <language>en-US</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://stackdispatch.example</wp:base_site_url>
+  <wp:base_blog_url>https://stackdispatch.example</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[claire]]></wp:author_login>
+    <wp:author_email><![CDATA[claire@stackdispatch.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Claire Lin]]></wp:author_display_name>
+  </wp:author>
+  <wp:author>
+    <wp:author_id>2</wp:author_id>
+    <wp:author_login><![CDATA[marcus]]></wp:author_login>
+    <wp:author_email><![CDATA[marcus@stackdispatch.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Marcus Vance]]></wp:author_display_name>
+  </wp:author>
+  <wp:category>
+    <wp:term_id>1</wp:term_id>
+    <wp:category_nicename>engineering</wp:category_nicename>
+    <wp:category_parent></wp:category_parent>
+    <wp:cat_name><![CDATA[Engineering]]></wp:cat_name>
+  </wp:category>
+  <wp:category>
+    <wp:term_id>2</wp:term_id>
+    <wp:category_nicename>distributed-systems</wp:category_nicename>
+    <wp:category_parent>engineering</wp:category_parent>
+    <wp:cat_name><![CDATA[Distributed Systems]]></wp:cat_name>
+  </wp:category>
+  <wp:category>
+    <wp:term_id>3</wp:term_id>
+    <wp:category_nicename>storage-engines</wp:category_nicename>
+    <wp:category_parent>distributed-systems</wp:category_parent>
+    <wp:cat_name><![CDATA[Storage Engines]]></wp:cat_name>
+  </wp:category>
+  <wp:tag>
+    <wp:term_id>4</wp:term_id>
+    <wp:tag_slug>sqlite</wp:tag_slug>
+    <wp:tag_name><![CDATA[SQLite]]></wp:tag_name>
+  </wp:tag>
+  <wp:tag>
+    <wp:term_id>5</wp:term_id>
+    <wp:tag_slug>edge</wp:tag_slug>
+    <wp:tag_name><![CDATA[Edge]]></wp:tag_name>
+  </wp:tag>
+  <wp:term>
+    <wp:term_id>6</wp:term_id>
+    <wp:term_taxonomy>series</wp:term_taxonomy>
+    <wp:term_slug>post-wordpress-era</wp:term_slug>
+    <wp:term_parent></wp:term_parent>
+    <wp:term_name><![CDATA[The Post-WordPress Era]]></wp:term_name>
+  </wp:term>
+
+  <item>
+    <title>Benchmark Flamegraph Cover</title>
+    <link>https://stackdispatch.example/benchmark-flamegraph-cover</link>
+    <dc:creator><![CDATA[claire]]></dc:creator>
+    <wp:post_id>301</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>benchmark-flamegraph-cover</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://stackdispatch.example/wp-content/uploads/2024/01/flamegraph.png</wp:attachment_url>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Live Migration Demo Video</title>
+    <link>https://stackdispatch.example/demo-mp4</link>
+    <dc:creator><![CDATA[claire]]></dc:creator>
+    <wp:post_id>88</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>demo-mp4</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://stackdispatch.example/wp-content/uploads/2024/01/demo.mp4</wp:attachment_url>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Why Runtime PHP Plugins Are Dying in the AI Era</title>
+    <link>https://stackdispatch.example/2023/11/14/why-php-is-dying/</link>
+    <dc:creator><![CDATA[claire]]></dc:creator>
+    <wp:post_id>401</wp:post_id>
+    <wp:post_date_gmt>2023-11-14 08:30:00</wp:post_date_gmt>
+    <wp:post_name>why-php-is-dying</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="engineering"><![CDATA[Engineering]]></category>
+    <category domain="category" nicename="distributed-systems"><![CDATA[Distributed Systems]]></category>
+    <category domain="category" nicename="storage-engines"><![CDATA[Storage Engines]]></category>
+    <category domain="post_tag" nicename="sqlite"><![CDATA[SQLite]]></category>
+    <category domain="series" nicename="post-wordpress-era"><![CDATA[The Post-WordPress Era]]></category>
+    <excerpt:encoded><![CDATA[Eliminating N+1 network hops and opaque runtime hooks.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph -->
+
+<p>Every network hop between your application server and database adds tail latency. With <strong>libSQL</strong> and embedded SQLite replicas, reads happen in microseconds.</p>
+
+<!-- /wp:paragraph -->
+
+<!-- wp:columns -->
+
+<div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><p><strong>Legacy PHP Plugins</strong>: Mutate global state on every request.</p></div><!-- /wp:column --><!-- wp:column --><div class="wp-block-column"><p><strong>TanStack Integration Skills</strong>: Audited TypeScript schemas and durable outbox events.</p></div><!-- /wp:column --></div>
+
+<!-- /wp:columns -->
+
+<!-- wp:video {"id":88} -->
+
+<figure class="wp-block-video"><video controls src="https://stackdispatch.example/wp-content/uploads/2024/01/demo.mp4"></video><figcaption>60-second live evacuation walkthrough</figcaption></figure>
+
+<!-- /wp:video -->
+
+<!-- wp:image {"id":301} -->
+
+<figure class="wp-block-image"><img src="https://stackdispatch.example/wp-content/uploads/2024/01/flamegraph.png" alt="P99 Flamegraph Comparison" /><figcaption>Flamegraph captured under 5,000 RPS load</figcaption></figure>
+
+<!-- /wp:image -->
+
+<!-- wp:quote -->
+
+<blockquote><p>The fastest query is the one that never crosses a socket.</p></blockquote>
+
+<!-- /wp:quote -->]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_thumbnail_id</wp:meta_key>
+      <wp:meta_value><![CDATA[301]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>reading_time_minutes</wp:meta_key>
+      <wp:meta_value><![CDATA[7]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[%%title%% %%sep%% %%sitename%%]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>
+      <wp:meta_value><![CDATA[Full P99 latency benchmarks comparing embedded SQLite and TanStack Skills against traditional WordPress setups.]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_canonical</wp:meta_key>
+      <wp:meta_value><![CDATA[https://stackdispatch.example/2023/11/14/why-php-is-dying/]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_opengraph_image</wp:meta_key>
+      <wp:meta_value><![CDATA[https://stackdispatch.example/wp-content/uploads/2024/01/flamegraph.png]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Zero-SEO-Loss Migrations: Preserving 10 Years of Backlinks</title>
+    <link>https://stackdispatch.example/2024/02/08/zero-seo-loss-migrations/</link>
+    <dc:creator><![CDATA[marcus]]></dc:creator>
+    <wp:post_id>402</wp:post_id>
+    <wp:post_date_gmt>2024-02-08 14:15:00</wp:post_date_gmt>
+    <wp:post_name>zero-seo-loss-migrations</wp:post_name>
+    <wp:post_type>post</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="category" nicename="engineering"><![CDATA[Engineering]]></category>
+    <category domain="post_tag" nicename="edge"><![CDATA[Edge]]></category>
+    <category domain="series" nicename="post-wordpress-era"><![CDATA[The Post-WordPress Era]]></category>
+    <excerpt:encoded><![CDATA[How automated 301 route compilation protects organic search traffic.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph -->
+
+<p>The #1 reason editorial teams hesitate to leave WordPress is fear of breaking date-prefixed URLs like <code>/2023/11/14/why-php-is-dying/</code>.</p>
+
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+
+<p>See our companion piece on <a href="https://stackdispatch.example/2023/11/14/why-php-is-dying/">why runtime PHP plugins are dying</a> for the full benchmark suite.</p>
+
+<!-- /wp:paragraph -->]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>reading_time_minutes</wp:meta_key>
+      <wp:meta_value><![CDATA[5]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[Zero-SEO-Loss Migrations %%sep%% %%sitename%%]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Editorial Ethics &amp; Fact-Checking Charter</title>
+    <link>https://stackdispatch.example/about/editorial-charter/</link>
+    <dc:creator><![CDATA[claire]]></dc:creator>
+    <wp:post_id>403</wp:post_id>
+    <wp:post_date_gmt>2024-01-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>editorial-charter</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[How we verify benchmarks and disclose sponsorships.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<!-- wp:paragraph --><p>Every benchmark published on <strong>The Stack Dispatch</strong> includes reproducible scripts and raw telemetry datasets.</p><!-- /wp:paragraph -->]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>rank_math_title</wp:meta_key>
+      <wp:meta_value><![CDATA[Editorial Charter | The Stack Dispatch]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>rank_math_description</wp:meta_key>
+      <wp:meta_value><![CDATA[Our reproducible benchmark methodology and editorial independence standards.]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+</channel>
+</rss>

@@ -1,0 +1,195 @@
+{
+  "site": {
+    "title": "The Stack Dispatch",
+    "link": "https://stackdispatch.example",
+    "detectedPlugins": [
+      "wordpress-seo"
+    ]
+  },
+  "entitiesCount": 5,
+  "collections": [
+    {
+      "postType": "post",
+      "collectionName": "posts",
+      "label": "Posts",
+      "routePrefix": "/post",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "featuredImage",
+        "categories",
+        "tags",
+        "series",
+        "reading_time_minutes",
+        "seo",
+        "published"
+      ]
+    },
+    {
+      "postType": "page",
+      "collectionName": "pages",
+      "label": "Pages",
+      "routePrefix": "/p",
+      "fieldNames": [
+        "title",
+        "wpSlug",
+        "excerpt",
+        "body",
+        "author",
+        "publishedDate",
+        "seo",
+        "published"
+      ]
+    }
+  ],
+  "documents": [
+    {
+      "collection": "posts",
+      "id": "why-php-is-dying",
+      "wpId": 401,
+      "legacyPermalink": "https://stackdispatch.example/2023/11/14/why-php-is-dying/",
+      "newRoutePath": "/post/why-php-is-dying",
+      "status": "publish",
+      "doc": {
+        "title": "Why Runtime PHP Plugins Are Dying in the AI Era",
+        "wpSlug": "/why-php-is-dying",
+        "excerpt": "Eliminating N+1 network hops and opaque runtime hooks.",
+        "body": "Every network hop between your application server and database adds tail latency. With **libSQL** and embedded SQLite replicas, reads happen in microseconds.\n\n**Legacy PHP Plugins**: Mutate global state on every request.\n\n**TanStack Integration Skills**: Audited TypeScript schemas and durable outbox events.\n\n![Video](/api/media/c8c5af84ac765d91.mp4)\n\n*60-second live evacuation walkthrough*\n\n![P99 Flamegraph Comparison](/api/media/ebf4f635a17d10d6)\n\n*Flamegraph captured under 5,000 RPS load*\n\n> The fastest query is the one that never crosses a socket.",
+        "author": "Claire Lin",
+        "publishedDate": "2023-11-14T08:30:00Z",
+        "featuredImage": "/api/media/ebf4f635a17d10d6",
+        "categories": [
+          "engineering",
+          "distributed-systems",
+          "storage-engines"
+        ],
+        "tags": [
+          "sqlite"
+        ],
+        "series": [
+          "post-wordpress-era"
+        ],
+        "reading_time_minutes": 7,
+        "seo": {
+          "metaTitle": "Why Runtime PHP Plugins Are Dying in the AI Era · The Stack Dispatch",
+          "metaDescription": "Full P99 latency benchmarks comparing embedded SQLite and TanStack Skills against traditional WordPress setups.",
+          "canonicalUrl": "https://stackdispatch.example/2023/11/14/why-php-is-dying/",
+          "ogImage": "/api/media/ebf4f635a17d10d6",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "posts",
+      "id": "zero-seo-loss-migrations",
+      "wpId": 402,
+      "legacyPermalink": "https://stackdispatch.example/2024/02/08/zero-seo-loss-migrations/",
+      "newRoutePath": "/post/zero-seo-loss-migrations",
+      "status": "publish",
+      "doc": {
+        "title": "Zero-SEO-Loss Migrations: Preserving 10 Years of Backlinks",
+        "wpSlug": "/zero-seo-loss-migrations",
+        "excerpt": "How automated 301 route compilation protects organic search traffic.",
+        "body": "The #1 reason editorial teams hesitate to leave WordPress is fear of breaking date-prefixed URLs like `/2023/11/14/why-php-is-dying/`.\n\nSee our companion piece on [why runtime PHP plugins are dying](/2023/11/14/why-php-is-dying/) for the full benchmark suite.",
+        "author": "Marcus Vance",
+        "publishedDate": "2024-02-08T14:15:00Z",
+        "featuredImage": "",
+        "categories": [
+          "engineering"
+        ],
+        "tags": [
+          "edge"
+        ],
+        "series": [
+          "post-wordpress-era"
+        ],
+        "reading_time_minutes": 5,
+        "seo": {
+          "metaTitle": "Zero-SEO-Loss Migrations · The Stack Dispatch",
+          "metaDescription": "",
+          "noIndex": false,
+          "jsonLdType": "Article"
+        },
+        "published": true
+      }
+    },
+    {
+      "collection": "pages",
+      "id": "editorial-charter",
+      "wpId": 403,
+      "legacyPermalink": "https://stackdispatch.example/about/editorial-charter/",
+      "newRoutePath": "/p/editorial-charter",
+      "status": "publish",
+      "doc": {
+        "title": "Editorial Ethics & Fact-Checking Charter",
+        "wpSlug": "/editorial-charter",
+        "excerpt": "How we verify benchmarks and disclose sponsorships.",
+        "body": "Every benchmark published on **The Stack Dispatch** includes reproducible scripts and raw telemetry datasets.",
+        "author": "Claire Lin",
+        "publishedDate": "2024-01-10T12:00:00Z",
+        "seo": {
+          "metaTitle": "Editorial Charter | The Stack Dispatch",
+          "metaDescription": "Our reproducible benchmark methodology and editorial independence standards.",
+          "noIndex": false,
+          "jsonLdType": "WebPage"
+        },
+        "published": true
+      }
+    }
+  ],
+  "redirects": [
+    {
+      "from": "/2023/11/14/why-php-is-dying/",
+      "to": "/post/why-php-is-dying",
+      "statusCode": 301,
+      "wpId": 401,
+      "postType": "post"
+    },
+    {
+      "from": "/2023/11/14/why-php-is-dying",
+      "to": "/post/why-php-is-dying",
+      "statusCode": 301,
+      "wpId": 401,
+      "postType": "post"
+    },
+    {
+      "from": "/2024/02/08/zero-seo-loss-migrations/",
+      "to": "/post/zero-seo-loss-migrations",
+      "statusCode": 301,
+      "wpId": 402,
+      "postType": "post"
+    },
+    {
+      "from": "/2024/02/08/zero-seo-loss-migrations",
+      "to": "/post/zero-seo-loss-migrations",
+      "statusCode": 301,
+      "wpId": 402,
+      "postType": "post"
+    },
+    {
+      "from": "/about/editorial-charter/",
+      "to": "/p/editorial-charter",
+      "statusCode": 301,
+      "wpId": 403,
+      "postType": "page"
+    },
+    {
+      "from": "/about/editorial-charter",
+      "to": "/p/editorial-charter",
+      "statusCode": 301,
+      "wpId": 403,
+      "postType": "page"
+    }
+  ],
+  "detectedSkills": [
+    "@tanstack/skill-redirects-and-broken-links",
+    "@tanstack/skill-seo-autonomous"
+  ],
+  "seoAuditProposalsCount": 1
+}

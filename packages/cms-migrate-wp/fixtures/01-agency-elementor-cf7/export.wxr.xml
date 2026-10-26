@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>Apex Digital Studio</title>
+  <link>https://apexstudio.example</link>
+  <description>Brand, Web &amp; Product Engineering Agency</description>
+  <pubDate>Mon, 05 Oct 2026 12:00:00 +0000</pubDate>
+  <language>en-US</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://apexstudio.example</wp:base_site_url>
+  <wp:base_blog_url>https://apexstudio.example</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[elena]]></wp:author_login>
+    <wp:author_email><![CDATA[elena@apexstudio.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Elena Vance]]></wp:author_display_name>
+  </wp:author>
+  <wp:term>
+    <wp:term_id>10</wp:term_id>
+    <wp:term_taxonomy>industry</wp:term_taxonomy>
+    <wp:term_slug>fintech</wp:term_slug>
+    <wp:term_parent></wp:term_parent>
+    <wp:term_name><![CDATA[Fintech]]></wp:term_name>
+  </wp:term>
+  <wp:term>
+    <wp:term_id>11</wp:term_id>
+    <wp:term_taxonomy>industry</wp:term_taxonomy>
+    <wp:term_slug>healthcare</wp:term_slug>
+    <wp:term_parent></wp:term_parent>
+    <wp:term_name><![CDATA[Healthcare]]></wp:term_name>
+  </wp:term>
+  <wp:category>
+    <wp:term_id>12</wp:term_id>
+    <wp:category_nicename>insights</wp:category_nicename>
+    <wp:category_parent></wp:category_parent>
+    <wp:cat_name><![CDATA[Insights]]></wp:cat_name>
+  </wp:category>
+
+  <item>
+    <title>Agency Hero Showreel Poster</title>
+    <link>https://apexstudio.example/agency-hero-poster</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>501</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>agency-hero-poster</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://apexstudio.example/wp-content/uploads/2026/04/hero-poster.png</wp:attachment_url>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Duplicate Agency Hero Showreel Poster</title>
+    <link>https://apexstudio.example/agency-hero-poster-copy</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>502</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>agency-hero-poster-copy</wp:post_name>
+    <wp:post_type>attachment</wp:post_type>
+    <wp:status>inherit</wp:status>
+    <wp:attachment_url>https://apexstudio.example/wp-content/uploads/2026/04/hero-poster-copy.png</wp:attachment_url>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Request a Quote</title>
+    <link>https://apexstudio.example/?post_type=wpcf7_contact_form&amp;p=42</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>42</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>request-a-quote</wp:post_name>
+    <wp:post_type>wpcf7_contact_form</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[[text* your-name] [email* your-email] [select service "Web Design" "SEO"] [textarea your-message]]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_form</wp:meta_key>
+      <wp:meta_value><![CDATA[[text* your-name] [email* your-email] [select service "Web Design" "SEO"] [textarea your-message]]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Home — Digital Product Studio</title>
+    <link>https://apexstudio.example/home/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>10</wp:post_id>
+    <wp:post_date_gmt>2026-04-01 10:00:00</wp:post_date_gmt>
+    <wp:post_name>home</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[We design and ship resilient web platforms.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>Modern Digital Platforms Without Legacy Bloat</h2><p>We partner with ambitious teams to replace brittle PHP monoliths with <strong>edge-ready TypeScript applications</strong>.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+
+<!-- wp:video -->
+
+<figure class="wp-block-video"><video controls src="https://apexstudio.example/wp-content/uploads/2026/04/showreel.mp4"></video><figcaption>2026 Studio Showreel</figcaption></figure>
+
+<!-- /wp:video -->]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_edit_mode</wp:meta_key>
+      <wp:meta_value><![CDATA[builder]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_version</wp:meta_key>
+      <wp:meta_value><![CDATA[3.21.0]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_data</wp:meta_key>
+      <wp:meta_value><![CDATA[[{"id":"sec-hero","elType":"section","elements":[{"id":"col-hero","elType":"column","elements":[{"id":"wid-cta","elType":"widget","widgetType":"button","settings":{"text":"Explore Our Engineering Process","link":{"url":"https://apexstudio.example/services"}}}]}]}]]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_thumbnail_id</wp:meta_key>
+      <wp:meta_value><![CDATA[501]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[%%title%% %%sep%% %%sitename%%]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>
+      <wp:meta_value><![CDATA[Apex Digital Studio transforms legacy WordPress sites into type-safe TanStack Start applications.]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_opengraph_image</wp:meta_key>
+      <wp:meta_value><![CDATA[https://apexstudio.example/wp-content/uploads/2026/04/hero-poster.png]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>About Our Studio</title>
+    <link>https://apexstudio.example/about/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>11</wp:post_id>
+    <wp:post_date_gmt>2026-04-01 11:00:00</wp:post_date_gmt>
+    <wp:post_name>about</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Principal engineers and product designers working in sync.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>Built by Systems Engineers</h2><p>Founded in 2019, our team has migrated over 150 enterprise properties off legacy page builders.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_edit_mode</wp:meta_key>
+      <wp:meta_value><![CDATA[builder]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[About Our Studio %%sep%% %%sitename%%]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>
+      <wp:meta_value><![CDATA[Meet the principal engineers behind Apex Digital Studio.]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Services &amp; Capabilities</title>
+    <link>https://apexstudio.example/services/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>12</wp:post_id>
+    <wp:post_date_gmt>2026-04-01 12:00:00</wp:post_date_gmt>
+    <wp:post_name>services</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Full-stack TypeScript architecture, SEO evacuation, and design systems.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>What We Ship</h2><ul><li>Zero-SEO-loss WordPress Evacuations</li><li>TanStack Start &amp; Local-First SQLite Platforms</li><li>Autonomous Content &amp; SEO Agent Workflows</li></ul></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_edit_mode</wp:meta_key>
+      <wp:meta_value><![CDATA[builder]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[Services & Capabilities %%sep%% %%sitename%%]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>
+      <wp:meta_value><![CDATA[Enterprise WordPress evacuation, TanStack Start development, and technical SEO.]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Contact Us</title>
+    <link>https://apexstudio.example/about/contact/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>13</wp:post_id>
+    <wp:post_date_gmt>2026-04-02 11:00:00</wp:post_date_gmt>
+    <wp:post_name>contact</wp:post_name>
+    <wp:post_type>page</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Start a conversation with our engineering leadership.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>Tell Us About Your Roadmap</h2><p>Fill out the project brief below and our principal architects will respond within one business day.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+
+[contact-form-7 id="42" title="Request a Quote"]]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_elementor_edit_mode</wp:meta_key>
+      <wp:meta_value><![CDATA[builder]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_wp_page_template</wp:meta_key>
+      <wp:meta_value><![CDATA[elementor_header_footer]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Vanguard Pay CTO Endorsement</title>
+    <link>https://apexstudio.example/testimonials/vanguard-pay-cto/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>150</wp:post_id>
+    <wp:post_date_gmt>2026-04-12 09:00:00</wp:post_date_gmt>
+    <wp:post_name>vanguard-pay-cto</wp:post_name>
+    <wp:post_type>testimonial</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Our P99 latency dropped from 420ms to 12ms overnight.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<blockquote><p>Apex Digital Studio evacuated our 600-page Elementor site in one afternoon without losing a single Google ranking.</p></blockquote>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>author_name</wp:meta_key>
+      <wp:meta_value><![CDATA[Devon Brooks]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>author_role</wp:meta_key>
+      <wp:meta_value><![CDATA[CTO, Vanguard Pay]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>rating</wp:meta_key>
+      <wp:meta_value><![CDATA[5]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Vanguard Pay: Global Checkout Replatform</title>
+    <link>https://apexstudio.example/work/2026/04/vanguard-pay-replatform/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>201</wp:post_id>
+    <wp:post_date_gmt>2026-04-15 14:00:00</wp:post_date_gmt>
+    <wp:post_name>vanguard-pay-replatform</wp:post_name>
+    <wp:post_type>case_study</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="industry" nicename="fintech"><![CDATA[Fintech]]></category>
+    <excerpt:encoded><![CDATA[Sub-50ms global checkout latency across 40 currencies.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>The Challenge</h2><p>Vanguard Pay outgrew their WooCommerce + Elementor brochure site as enterprise volume scaled past $2B annually.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+
+<figure class="wp-block-image"><img src="https://apexstudio.example/wp-content/uploads/2026/04/hero-poster.png" alt="Vanguard Pay Architecture" /></figure>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_thumbnail_id</wp:meta_key>
+      <wp:meta_value><![CDATA[501]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>client_name</wp:meta_key>
+      <wp:meta_value><![CDATA[Vanguard Pay]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>launch_date</wp:meta_key>
+      <wp:meta_value><![CDATA[2026-04-15]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>project_url</wp:meta_key>
+      <wp:meta_value><![CDATA[https://vanguardpay.example]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>featured_study</wp:meta_key>
+      <wp:meta_value><![CDATA[1]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables</wp:meta_key>
+      <wp:meta_value><![CDATA[2]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_deliverables</wp:meta_key>
+      <wp:meta_value><![CDATA[field_66a100]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables_0_phase</wp:meta_key>
+      <wp:meta_value><![CDATA[Architecture & Schema Design]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables_0_hours</wp:meta_key>
+      <wp:meta_value><![CDATA[120]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables_1_phase</wp:meta_key>
+      <wp:meta_value><![CDATA[Zero-Downtime Edge Cutover]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables_1_hours</wp:meta_key>
+      <wp:meta_value><![CDATA[160]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_title</wp:meta_key>
+      <wp:meta_value><![CDATA[Vanguard Pay Case Study %%sep%% %%sitename%%]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_yoast_wpseo_metadesc</wp:meta_key>
+      <wp:meta_value><![CDATA[How Apex Digital Studio cut Vanguard Pay TTFB by 84% with TanStack Start.]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Helios Health: Patient Portal Modernization</title>
+    <link>https://apexstudio.example/work/2026/04/helios-health-portal/</link>
+    <dc:creator><![CDATA[elena]]></dc:creator>
+    <wp:post_id>202</wp:post_id>
+    <wp:post_date_gmt>2026-04-20 16:00:00</wp:post_date_gmt>
+    <wp:post_name>helios-health-portal</wp:post_name>
+    <wp:post_type>case_study</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="industry" nicename="healthcare"><![CDATA[Healthcare]]></category>
+    <excerpt:encoded><![CDATA[HIPAA-aligned content workflows with human review queues.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<div class="elementor-section elementor-top-section"><div class="elementor-container elementor-column-gap-default"><div class="elementor-row"><div class="elementor-column elementor-col-100"><div class="elementor-column-wrap elementor-element-populated"><div class="elementor-widget-wrap"><div class="elementor-element elementor-widget"><div class="elementor-widget-container"><div class="et_pb_section et_pb_section_0"><div class="et_pb_row et_pb_row_0"><div class="et_pb_column et_pb_column_4_4"><div class="et_pb_module et_pb_text"><div class="vc_row wpb_row vc_row-fluid"><div class="vc_column_container vc_col-sm-12"><div class="wp-block-group__inner-container"><h2>Clinical Precision</h2><p>Helios Health replaced 24 fragile runtime plugins with audited TanStack CMS Integration Skills.</p></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>_thumbnail_id</wp:meta_key>
+      <wp:meta_value><![CDATA[502]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>client_name</wp:meta_key>
+      <wp:meta_value><![CDATA[Helios Health]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>launch_date</wp:meta_key>
+      <wp:meta_value><![CDATA[2026-04-20]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>project_url</wp:meta_key>
+      <wp:meta_value><![CDATA[https://helioshealth.example]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>featured_study</wp:meta_key>
+      <wp:meta_value><![CDATA[0]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables</wp:meta_key>
+      <wp:meta_value><![CDATA[1]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_deliverables</wp:meta_key>
+      <wp:meta_value><![CDATA[field_66a100]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables_0_phase</wp:meta_key>
+      <wp:meta_value><![CDATA[Content Evacuation & Audit]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>deliverables_0_hours</wp:meta_key>
+      <wp:meta_value><![CDATA[95]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+</channel>
+</rss>

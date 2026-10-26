@@ -9,11 +9,23 @@
  * Server-only.
  */
 import type { CmsToolResult } from '../ops'
-import { agentOps, runOp } from './cms-ops'
+import {
+  agentOps,
+  listSkillsCatalog,
+  proposeSkillInstallOp,
+  runOp,
+} from './cms-ops'
+import type { CoreSkillSummary } from './cms-ops'
 import { loadTanstackAi } from './optional'
 import { currentSession } from './auth'
 import { hasPermission } from '../lib/access'
 import { CmsError } from '../errors'
+
+export {
+  listSkillsCatalog as listSkills,
+  proposeSkillInstallOp as proposeSkillInstall,
+}
+export type { CoreSkillSummary }
 
 export async function cmsTools(
   actor: string,

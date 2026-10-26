@@ -62,6 +62,290 @@ const TOOL_ACCESS: Record<
   update_document: { permission: 'content.write', action: 'update' },
   delete_document: { permission: 'content.delete', action: 'delete' },
   unpublish_document: { permission: 'content.publish', action: 'publish' },
+  proposeSkillInstall: { permission: 'settings.manage', action: 'create' },
+}
+
+export interface CoreSkillSummary {
+  id: string
+  slug: string
+  version: string
+  replacesWpPlugins: Array<string>
+  description: string
+  collections: Array<{
+    name: string
+    label: string
+    titleField: string
+    fields: Array<Record<string, unknown>>
+  }>
+  agentTools: Array<string>
+}
+
+const BUILT_IN_SKILLS: ReadonlyArray<CoreSkillSummary> = [
+  {
+    id: '@tanstack/skill-forms-lead-capture',
+    slug: 'forms-lead-capture',
+    version: '0.1.0',
+    replacesWpPlugins: [
+      'contact-form-7',
+      'wpforms-lite',
+      'wpforms',
+      'gravityforms',
+      'ninja-forms',
+    ],
+    description:
+      'Lead capture collection, TanStack Form block, durable Postgres outbox notifications, and conversational lead triage.',
+    collections: [
+      {
+        name: 'form_submissions',
+        label: 'Form Submissions',
+        titleField: 'title',
+        fields: [
+          { name: 'title', label: 'Lead Summary', type: 'text', required: true },
+          {
+            name: 'formSlug',
+            label: 'Form Slug',
+            type: 'text',
+            defaultValue: 'contact-us',
+          },
+          { name: 'senderEmail', label: 'Sender Email', type: 'email' },
+          {
+            name: 'status',
+            label: 'Lead Status',
+            type: 'select',
+            options: ['new', 'contacted', 'qualified', 'archived'],
+            defaultValue: 'new',
+          },
+          {
+            name: 'spamScore',
+            label: 'Spam Score',
+            type: 'number',
+            min: 0,
+            max: 100,
+            defaultValue: 0,
+          },
+          {
+            name: 'message',
+            label: 'Message',
+            type: 'textarea',
+            defaultValue: '',
+          },
+        ],
+      },
+    ],
+    agentTools: ['queryFormSubmissions', 'triageLeads', 'archiveSpamLeads'],
+  },
+  {
+    id: '@tanstack/skill-seo-autonomous',
+    slug: 'seo-autonomous',
+    version: '0.1.0',
+    replacesWpPlugins: [
+      'wordpress-seo',
+      'yoast-seo',
+      'seo-by-rank-math',
+      'rank-math',
+      'all-in-one-seo-pack',
+    ],
+    description:
+      'Nested seo field mixin, automated /sitemap.xml and /robots.txt routes, and scheduled autonomous SEO review agent.',
+    collections: [],
+    agentTools: ['auditSeo', 'proposeSeoImprovements', 'generateSitemap'],
+  },
+  {
+    id: '@tanstack/skill-faceted-directory',
+    slug: 'faceted-directory',
+    version: '0.1.0',
+    replacesWpPlugins: [
+      'advanced-custom-fields',
+      'advanced-custom-fields-pro',
+      'custom-post-type-ui',
+      'facetwp',
+      'wp-grid-builder',
+    ],
+    description:
+      'Bridges @tanstack/cms-core collections to @tanstack/search-cms and @tanstack/search-ui-react with filterable facets and AI search.',
+    collections: [],
+    agentTools: ['searchFacetedDirectory', 'configureCollectionFacets'],
+  },
+  {
+    id: '@tanstack/skill-redirects-and-broken-links',
+    slug: 'redirects-and-broken-links',
+    version: '0.1.0',
+    replacesWpPlugins: [
+      'redirection',
+      'pretty-links',
+      'broken-link-checker',
+      'safe-redirect-manager',
+    ],
+    description:
+      'Managed redirects collection and automatic afterUpdate 301 redirect creation when a published slug changes.',
+    collections: [
+      {
+        name: 'redirects',
+        label: 'Redirects',
+        titleField: 'title',
+        fields: [
+          {
+            name: 'title',
+            label: 'Redirect Label',
+            type: 'text',
+            required: true,
+          },
+          {
+            name: 'sourcePath',
+            label: 'Source Path',
+            type: 'text',
+            required: true,
+            defaultValue: '/',
+          },
+          {
+            name: 'destinationUrl',
+            label: 'Destination URL',
+            type: 'text',
+            required: true,
+            defaultValue: '/',
+          },
+          {
+            name: 'statusCode',
+            label: 'Status Code',
+            type: 'select',
+            options: ['301', '302', '307'],
+            defaultValue: '301',
+          },
+          {
+            name: 'hitCount',
+            label: 'Hit Count',
+            type: 'number',
+            min: 0,
+            defaultValue: 0,
+          },
+        ],
+      },
+    ],
+    agentTools: ['listRedirects', 'createRedirect', 'checkBrokenLinks'],
+  },
+]
+
+export function listSkillsCatalog(options?: {
+  wpPlugin?: string
+}): Array<CoreSkillSummary> {
+  const filter = options?.wpPlugin?.trim().toLowerCase()
+  if (!filter) return [...BUILT_IN_SKILLS]
+  return BUILT_IN_SKILLS.filter((skill) =>
+    skill.replacesWpPlugins.some(
+      (plugin) =>
+        plugin.toLowerCase().includes(filter) ||
+        filter.includes(plugin.toLowerCase()),
+    ),
+  )
+}
+
+export async function proposeSkillInstallOp(
+  input: {
+    skillId: string
+    collectionName?: string
+    collectionLabel?: string
+    targetPageId?: string
+    formSlug?: string
+  },
+  actor = 'content-agent',
+) {
+  const normalized = input.skillId.trim()
+  const skill = BUILT_IN_SKILLS.find(
+    (s) =>
+      s.id === normalized ||
+      s.slug === normalized ||
+      s.id === `@tanstack/skill-${normalized}`,
+  )
+  if (!skill) {
+    throw new CmsError(
+      `Unknown integration skill "${input.skillId}".`,
+      'NOT_FOUND',
+    )
+  }
+
+  const schemaProposals = skill.collections.map((col) => {
+    const name =
+      input.collectionName && skill.collections.length === 1
+        ? input.collectionName
+        : col.name
+    const label =
+      input.collectionLabel && skill.collections.length === 1
+        ? input.collectionLabel
+        : col.label
+    return {
+      collection: name,
+      action: 'create-collection' as const,
+      definition: {
+        name,
+        label,
+        titleField: col.titleField,
+        fields: col.fields,
+      },
+    }
+  })
+
+  const recordProposals: Array<{
+    collection: string
+    docId: string
+    pendingId?: string
+    instruction: string
+  }> = []
+
+  if (input.targetPageId) {
+    let collectionsConfig: Record<string, unknown> = {}
+    try {
+      collectionsConfig = getCmsConfig().collections
+    } catch {
+      collectionsConfig = {}
+    }
+    const formSlug =
+      input.formSlug ??
+      input.collectionName?.replace(/_/g, '-') ??
+      'contact-us'
+    const instruction = `Add formEmbed (${formSlug}) block to /${input.targetPageId} page draft`
+    if (collectionsConfig.page) {
+      const existing = await store.readDocument('page', input.targetPageId)
+      const pending = await store.stageWrite({
+        collection: 'page',
+        docId: input.targetPageId,
+        type: existing ? 'update' : 'create',
+        doc: {
+          ...(existing ?? { title: input.targetPageId, published: true }),
+          blocks: [
+            ...(Array.isArray(existing?.blocks) ? existing.blocks : []),
+            {
+              _type: 'formEmbed',
+              formSlug,
+            },
+          ],
+        },
+        actor,
+        instruction,
+      })
+      recordProposals.push({
+        collection: 'page',
+        docId: input.targetPageId,
+        pendingId: pending.id,
+        instruction,
+      })
+    } else {
+      recordProposals.push({
+        collection: 'page',
+        docId: input.targetPageId,
+        instruction,
+      })
+    }
+  }
+
+  return {
+    skillId: skill.id,
+    skillSlug: skill.slug,
+    status: 'staged_for_review' as const,
+    summary: `Proposed ${skill.id} for human review.`,
+    schemaProposals,
+    recordProposals,
+    agentToolsExposed: skill.agentTools,
+  }
 }
 
 /** The built-in agent tools as operations, so every transport can serve them. */
@@ -306,6 +590,12 @@ async function dispatch(
 
     case 'list_translations':
       return store.listTranslations(input.collection, input.id, session)
+
+    case 'listSkills':
+      return listSkillsCatalog({ wpPlugin: input?.wpPlugin })
+
+    case 'proposeSkillInstall':
+      return proposeSkillInstallOp(input, actor)
 
     default:
       throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')

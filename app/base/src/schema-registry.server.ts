@@ -500,21 +500,23 @@ export function publishedSchemas(ctx: CmsOpContext): PublishedSchemas {
 }
 
 const snapshots = new WeakMap<StorageAdapter, Map<number, StorageAdapter>>()
+const underlyingAdapter = new WeakMap<StorageAdapter, StorageAdapter>()
 function snapshotStorage(
   adapter: StorageAdapter,
   revision: number,
 ): StorageAdapter {
-  let versions = snapshots.get(adapter)
+  const rootAdapter = underlyingAdapter.get(adapter) ?? adapter
+  let versions = snapshots.get(rootAdapter)
   if (!versions) {
     versions = new Map()
-    snapshots.set(adapter, versions)
+    snapshots.set(rootAdapter, versions)
   }
   const existing = versions.get(revision)
   if (existing) return existing
   const snapshot: StorageAdapter = {
-    ...adapter,
+    ...rootAdapter,
     transaction: (fn) =>
-      adapter.transaction(async (tx) => {
+      rootAdapter.transaction(async (tx) => {
         const current = await registryFrom(tx)
         if (current.revision !== revision)
           throw new CmsError(
@@ -524,10 +526,75 @@ function snapshotStorage(
         return fn(tx)
       }),
   }
+  underlyingAdapter.set(snapshot, rootAdapter)
   versions.set(revision, snapshot)
   // In-flight requests retain their own snapshot; only keep recent versions.
   if (versions.size > 2) versions.delete(versions.keys().next().value!)
   return snapshot
+}
+
+export async function publishCollectionBlueprints(
+  blueprints: ReadonlyArray<CollectionDefinition>,
+  ctx: CmsOpContext,
+): Promise<Array<string>> {
+  admin(ctx)
+  const publishedNames: Array<string> = []
+  for (const blueprint of blueprints) {
+    const currentRegistry = await readRegistry()
+    const existing = currentRegistry.entries.find(
+      (e) => e.name === blueprint.name,
+    )
+    if (existing?.protected) continue
+
+    const mergedFields = [...(existing?.definition?.fields ?? [])]
+    for (const f of blueprint.fields) {
+      if (!mergedFields.some((ef) => ef.name === f.name)) {
+        mergedFields.push(f)
+      }
+    }
+
+    const definition: CollectionDefinition = {
+      name: blueprint.name,
+      label: blueprint.label,
+      titleField: existing?.definition?.titleField ?? blueprint.titleField,
+      fields: mergedFields,
+    }
+
+    const drafted = await saveSchemaDraft(
+      {
+        definition: JSON.parse(
+          JSON.stringify(definition),
+        ) as z.infer<typeof draftInput>['definition'],
+        expectedVersion: existing?.version ?? 0,
+        expectedDraftVersion: existing?.draftVersion ?? 0,
+      },
+      ctx,
+    )
+    await publishSchemaDraft(
+      { name: drafted.name, draftVersion: drafted.draftVersion },
+      ctx,
+    )
+    publishedNames.push(drafted.name)
+
+    // Refresh active request config snapshot so subsequent writes see the new revision
+    const updatedRegistry = await readRegistry()
+    const cfg = getCmsConfig()
+    cfg.collections = Object.fromEntries(
+      updatedRegistry.entries
+        .filter((e) => e.definition)
+        .map((e) => [e.name, runtimeCollection(e)]),
+    )
+    if (cfg.storage) {
+      cfg.storage = snapshotStorage(cfg.storage, updatedRegistry.revision)
+    }
+    const storeCtx = registryContext.getStore()
+    if (storeCtx) {
+      storeCtx.revision = updatedRegistry.revision
+      storeCtx.draftSequence = updatedRegistry.draftSequence
+      storeCtx.entries = updatedRegistry.entries
+    }
+  }
+  return publishedNames
 }
 
 const registryContext = new AsyncLocalStorage<SchemaRegistry>()

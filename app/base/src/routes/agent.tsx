@@ -17,6 +17,16 @@ type Inspection = {
   report: unknown
 }
 type Report = { title: string; result: TrendsResult; query: unknown }
+type WpEvacuationResult = {
+  ok: boolean
+  siteTitle: string
+  collectionsCreated: Array<string>
+  documentsImported: number
+  redirectsCreated: number
+  skillsInstalled: Array<string>
+  stagedReviewCount: number
+  humanReviewReportMarkdown: string
+}
 export const Route = createFileRoute('/agent')({ component: Agent })
 function Agent() {
   const auth = useCmsAuth()
@@ -30,6 +40,10 @@ function Agent() {
     [pairings, setPairings] = useState(true)
   const [inspection, setInspection] = useState<Inspection | null>(null),
     [complete, setComplete] = useState(false)
+  const [wpOpen, setWpOpen] = useState(false),
+    [wpUrl, setWpUrl] = useState(''),
+    [wpWxr, setWpWxr] = useState(''),
+    [wpResult, setWpResult] = useState<WpEvacuationResult | null>(null)
   const [messages, setMessages] = useState<
     Array<{ role: 'user' | 'assistant'; content: string }>
   >([])
@@ -124,6 +138,18 @@ function Agent() {
     setInspection(result)
     setMessages([...next, { role: 'assistant', content: result.reply }])
   }
+  async function evacuateWp() {
+    const result = (await callOp({
+      data: {
+        name: 'baseEvacuateWp',
+        input: {
+          url: wpUrl.trim() || undefined,
+          wxr: wpWxr.trim() || undefined,
+        },
+      },
+    })) as WpEvacuationResult
+    setWpResult(result)
+  }
 
   return (
     <BaseLayout>
@@ -154,9 +180,65 @@ function Agent() {
             {inspection?.reply ?? 'What are you keeping track of?'}
           </div>
           {step === 'intro' && (
-            <button disabled={!hydrated} onClick={() => advance('template')}>
-              My coffee inventory and sales
-            </button>
+            <div className="row">
+              <button disabled={!hydrated} onClick={() => advance('template')}>
+                My coffee inventory and sales
+              </button>
+              <button
+                disabled={!hydrated}
+                className="secondary"
+                onClick={() => setWpOpen((prev) => !prev)}
+              >
+                Evacuate from WordPress
+              </button>
+            </div>
+          )}
+          {wpOpen && (
+            <div className="card" aria-label="WordPress evacuation">
+              <h3>Evacuate from WordPress</h3>
+              <p>
+                Enter your WordPress site URL or upload a WXR XML export to
+                migrate post types, ACF fields, media, 301 redirects, and
+                Integration Skills.
+              </p>
+              <label>
+                WordPress site URL
+                <input
+                  placeholder="https://legacy-agency-site.com"
+                  value={wpUrl}
+                  onChange={(e) => setWpUrl(e.target.value)}
+                />
+              </label>
+              <label>
+                WXR XML export
+                <textarea
+                  rows={4}
+                  placeholder="Paste WXR XML export or upload below"
+                  value={wpWxr}
+                  onChange={(e) => setWpWxr(e.target.value)}
+                />
+              </label>
+              <button
+                disabled={
+                  busy || !auth.isAdmin || (!wpUrl.trim() && !wpWxr.trim())
+                }
+                onClick={() => void work(evacuateWp)}
+              >
+                Run WordPress evacuation
+              </button>
+              {wpResult && (
+                <div role="status">
+                  <p>
+                    Migrated <strong>{wpResult.documentsImported}</strong>{' '}
+                    documents across{' '}
+                    <strong>{wpResult.collectionsCreated.join(', ')}</strong> ·{' '}
+                    <strong>{wpResult.redirectsCreated}</strong> 301 redirects ·{' '}
+                    <strong>{wpResult.stagedReviewCount}</strong> staged review
+                    items. <a href="/review">Review staged changes</a>
+                  </p>
+                </div>
+              )}
+            </div>
           )}
           {step === 'template' && (
             <>

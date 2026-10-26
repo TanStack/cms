@@ -1,0 +1,332 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>Metro Habitat Real Estate Directory</title>
+  <link>https://metrohabitat.example</link>
+  <description>Structured property &amp; agent catalog built with CPT UI, ACF Pro Repeaters, and FacetWP</description>
+  <pubDate>Mon, 05 Oct 2026 12:00:00 +0000</pubDate>
+  <language>en-US</language>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:base_site_url>https://metrohabitat.example</wp:base_site_url>
+  <wp:base_blog_url>https://metrohabitat.example</wp:base_blog_url>
+
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[broker]]></wp:author_login>
+    <wp:author_email><![CDATA[broker@metrohabitat.example]]></wp:author_email>
+    <wp:author_display_name><![CDATA[Lead Broker]]></wp:author_display_name>
+  </wp:author>
+  <wp:term>
+    <wp:term_id>21</wp:term_id>
+    <wp:term_taxonomy>neighborhood</wp:term_taxonomy>
+    <wp:term_slug>downtown</wp:term_slug>
+    <wp:term_parent></wp:term_parent>
+    <wp:term_name><![CDATA[Downtown]]></wp:term_name>
+  </wp:term>
+  <wp:term>
+    <wp:term_id>22</wp:term_id>
+    <wp:term_taxonomy>neighborhood</wp:term_taxonomy>
+    <wp:term_slug>waterfront</wp:term_slug>
+    <wp:term_parent></wp:term_parent>
+    <wp:term_name><![CDATA[Waterfront]]></wp:term_name>
+  </wp:term>
+
+  <item>
+    <title>Property Listing Fields</title>
+    <link>https://metrohabitat.example/?post_type=acf-field-group&amp;p=900</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>900</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>group_listing_details</wp:post_name>
+    <wp:post_type>acf-field-group</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:1:{s:8:"location";a:1:{i:0;a:1:{i:0;a:3:{s:5:"param";s:9:"post_type";s:8:"operator";s:2:"==";s:5:"value";s:7:"listing";}}}}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Price</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=901</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>901</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_listing_price</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>900</wp:post_parent>
+    <excerpt:encoded><![CDATA[price]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:6:"number";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Property Type</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=902</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>902</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_listing_property_type</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>900</wp:post_parent>
+    <excerpt:encoded><![CDATA[property_type]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:3:{s:4:"type";s:6:"select";s:8:"required";i:1;s:7:"choices";a:3:{s:5:"condo";s:11:"Condominium";s:13:"single_family";s:18:"Single Family Home";s:4:"loft";s:15:"Industrial Loft";}}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Bedrooms</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=903</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>903</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_listing_bedrooms</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>900</wp:post_parent>
+    <excerpt:encoded><![CDATA[bedrooms]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:6:"number";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Amenities</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=904</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>904</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_64a100</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>900</wp:post_parent>
+    <excerpt:encoded><![CDATA[amenities]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:8:"repeater";s:8:"required";i:0;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Amenity Name</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=905</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>905</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_64a101</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>904</wp:post_parent>
+    <excerpt:encoded><![CDATA[name]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:4:"text";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Amenity Icon</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=906</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>906</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_64a102</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>904</wp:post_parent>
+    <excerpt:encoded><![CDATA[icon]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:2:{s:4:"type";s:4:"text";s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Listing Agents</title>
+    <link>https://metrohabitat.example/?post_type=acf-field&amp;p=907</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>907</wp:post_id>
+    <wp:post_date_gmt>2026-05-10 12:00:00</wp:post_date_gmt>
+    <wp:post_name>field_listing_agents</wp:post_name>
+    <wp:post_type>acf-field</wp:post_type>
+    <wp:status>publish</wp:status>
+    <wp:post_parent>900</wp:post_parent>
+    <excerpt:encoded><![CDATA[agents]]></excerpt:encoded>
+    <content:encoded><![CDATA[a:3:{s:4:"type";s:12:"relationship";s:9:"post_type";a:1:{i:0;s:5:"agent";}s:8:"required";i:1;}]]></content:encoded>
+  </item>
+
+  <item>
+    <title>Sarah Jenkins</title>
+    <link>https://metrohabitat.example/agents/sarah-jenkins/</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>101</wp:post_id>
+    <wp:post_date_gmt>2026-02-01 09:00:00</wp:post_date_gmt>
+    <wp:post_name>sarah-jenkins</wp:post_name>
+    <wp:post_type>agent</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Senior Waterfront & Luxury Penthouse Specialist.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Sarah has closed over $140M in residential waterfront transactions over the past decade.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>license_number</wp:meta_key>
+      <wp:meta_value><![CDATA[DRE-0192831]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>phone</wp:meta_key>
+      <wp:meta_value><![CDATA[555-0142]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>email</wp:meta_key>
+      <wp:meta_value><![CDATA[sarah@metrohabitat.example]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Marcus Chen</title>
+    <link>https://metrohabitat.example/agents/marcus-chen/</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>102</wp:post_id>
+    <wp:post_date_gmt>2026-02-02 09:00:00</wp:post_date_gmt>
+    <wp:post_name>marcus-chen</wp:post_name>
+    <wp:post_type>agent</wp:post_type>
+    <wp:status>publish</wp:status>
+    <excerpt:encoded><![CDATA[Architectural Lofts & Historic Adaptive Reuse Specialist.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Marcus specializes in timber-frame warehouse conversions and sustainable urban infill.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>license_number</wp:meta_key>
+      <wp:meta_value><![CDATA[DRE-0204912]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>phone</wp:meta_key>
+      <wp:meta_value><![CDATA[555-0188]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>email</wp:meta_key>
+      <wp:meta_value><![CDATA[marcus@metrohabitat.example]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>The Pier 9 Glass Penthouse</title>
+    <link>https://metrohabitat.example/listings/pier-9-glass-penthouse/</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>950</wp:post_id>
+    <wp:post_date_gmt>2026-03-10 10:00:00</wp:post_date_gmt>
+    <wp:post_name>pier-9-glass-penthouse</wp:post_name>
+    <wp:post_type>listing</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="neighborhood" nicename="waterfront"><![CDATA[Waterfront]]></category>
+    <excerpt:encoded><![CDATA[Panoramic harbor views with private rooftop lap pool.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Occupying the entire top floor of Pier 9, this residence features 14-foot floor-to-ceiling low-iron glass and direct elevator access.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>price</wp:meta_key>
+      <wp:meta_value><![CDATA[2450000]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_price</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_price]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>property_type</wp:meta_key>
+      <wp:meta_value><![CDATA[condo]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_property_type</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_property_type]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>bedrooms</wp:meta_key>
+      <wp:meta_value><![CDATA[3]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_bedrooms</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_bedrooms]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities</wp:meta_key>
+      <wp:meta_value><![CDATA[2]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_amenities</wp:meta_key>
+      <wp:meta_value><![CDATA[field_64a100]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities_0_name</wp:meta_key>
+      <wp:meta_value><![CDATA[Pool]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities_0_icon</wp:meta_key>
+      <wp:meta_value><![CDATA[water]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities_1_name</wp:meta_key>
+      <wp:meta_value><![CDATA[EV Charger]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities_1_icon</wp:meta_key>
+      <wp:meta_value><![CDATA[bolt]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>agents</wp:meta_key>
+      <wp:meta_value><![CDATA[a:2:{i:0;s:3:"101";i:1;s:3:"102";}]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_agents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_agents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title>Foundry District Timber Loft</title>
+    <link>https://metrohabitat.example/listings/foundry-district-timber-loft/</link>
+    <dc:creator><![CDATA[broker]]></dc:creator>
+    <wp:post_id>951</wp:post_id>
+    <wp:post_date_gmt>2026-03-14 15:00:00</wp:post_date_gmt>
+    <wp:post_name>foundry-district-timber-loft</wp:post_name>
+    <wp:post_type>listing</wp:post_type>
+    <wp:status>publish</wp:status>
+    <category domain="neighborhood" nicename="downtown"><![CDATA[Downtown]]></category>
+    <excerpt:encoded><![CDATA[Authentic 1912 heavy-timber warehouse loft with private terrace.]]></excerpt:encoded>
+    <content:encoded><![CDATA[<p>Exposed Douglas fir beams, hydronic radiant concrete floors, and chef-grade induction kitchen.</p>]]></content:encoded>
+    <wp:postmeta>
+      <wp:meta_key>price</wp:meta_key>
+      <wp:meta_value><![CDATA[1180000]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_price</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_price]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>property_type</wp:meta_key>
+      <wp:meta_value><![CDATA[loft]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_property_type</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_property_type]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>bedrooms</wp:meta_key>
+      <wp:meta_value><![CDATA[2]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_bedrooms</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_bedrooms]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities</wp:meta_key>
+      <wp:meta_value><![CDATA[1]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_amenities</wp:meta_key>
+      <wp:meta_value><![CDATA[field_64a100]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities_0_name</wp:meta_key>
+      <wp:meta_value><![CDATA[Rooftop Deck]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>amenities_0_icon</wp:meta_key>
+      <wp:meta_value><![CDATA[sun]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>agents</wp:meta_key>
+      <wp:meta_value><![CDATA[a:1:{i:0;s:3:"102";}]]></wp:meta_value>
+    </wp:postmeta>
+    <wp:postmeta>
+      <wp:meta_key>_agents</wp:meta_key>
+      <wp:meta_value><![CDATA[field_listing_agents]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+</channel>
+</rss>

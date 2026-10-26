@@ -142,7 +142,12 @@ export type {
   MigrateContentOptions,
 } from './server/content-migrations'
 export { agentOps, runOp } from './server/cms-ops'
-export { cmsTools } from './server/cms-tools'
+export {
+  cmsTools,
+  listSkills,
+  proposeSkillInstall,
+} from './server/cms-tools'
+export type { CoreSkillSummary } from './server/cms-tools'
 export { isMissingModule, loadTanstackAi, missingPeer } from './server/optional'
 export {
   resolveSession,

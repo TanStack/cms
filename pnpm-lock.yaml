@@ -116,6 +116,12 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@tanstack/cms-migrate-wp':
+        specifier: workspace:*
+        version: link:../../packages/cms-migrate-wp
+      '@tanstack/cms-skills':
+        specifier: workspace:*
+        version: link:../../packages/cms-skills
       '@tanstack/cms-ui-react':
         specifier: workspace:*
         version: link:../../packages/ui-react
@@ -137,6 +143,9 @@ importers:
       '@tanstack/react-start':
         specifier: ^1.159.0
         version: 1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(supports-color@7.2.0)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      '@tanstack/search-cms':
+        specifier: workspace:*
+        version: link:../../packages/search-cms
       nitro:
         specifier: 3.0.260610-beta
         version: 3.0.260610-beta(@libsql/client@0.15.15)(aws4fetch@1.0.20)(chokidar@5.0.0)(dotenv@16.4.7)(drizzle-orm@0.45.2(@libsql/client@0.15.15)(@types/pg@8.23.1)(pg@8.23.1))(jiti@2.7.0)(lru-cache@11.5.3)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
@@ -215,7 +224,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -300,7 +309,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -382,7 +391,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -665,7 +674,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -738,7 +747,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -942,7 +951,7 @@ importers:
         version: 0.19.4(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-gemini':
         specifier: ^0.34.2
-        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
+        version: 0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -1032,6 +1041,12 @@ importers:
 
   packages/cli:
     dependencies:
+      '@tanstack/cms-migrate-wp':
+        specifier: workspace:*
+        version: link:../cms-migrate-wp
+      '@tanstack/cms-skills':
+        specifier: workspace:*
+        version: link:../cms-skills
       jiti:
         specifier: ^2.7.0
         version: 2.7.0
@@ -1063,6 +1078,41 @@ importers:
       '@tanstack/query-db-collection':
         specifier: 1.4.2
         version: 1.4.2(@tanstack/query-core@5.104.1)(typescript@5.9.3)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/cms-migrate-wp:
+    dependencies:
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tanstack/cms-skills':
+        specifier: workspace:*
+        version: link:../cms-skills
+      zod:
+        specifier: ^4.2.0
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.19.2
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  packages/cms-skills:
+    dependencies:
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.2.0
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.19.2
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -9768,7 +9818,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@google/genai@2.27.0(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(supports-color@7.2.0)':
+  '@google/genai@2.27.0(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(supports-color@7.2.0)':
     dependencies:
       google-auth-library: 10.9.1(supports-color@7.2.0)
       p-retry: 4.6.2
@@ -11311,9 +11361,9 @@ snapshots:
     dependencies:
       '@tanstack/devtools-event-client': 0.4.4
 
-  '@tanstack/ai-gemini@0.34.2(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)':
+  '@tanstack/ai-gemini@0.34.2(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(@tanstack/ai@0.64.1(zod@4.6.5))(supports-color@7.2.0)':
     dependencies:
-      '@google/genai': 2.27.0(@modelcontextprotocol/sdk@1.32.0(zod@4.6.5))(supports-color@7.2.0)
+      '@google/genai': 2.27.0(@modelcontextprotocol/sdk@1.32.0(supports-color@7.2.0)(zod@4.6.5))(supports-color@7.2.0)
       '@tanstack/ai': 0.64.1(zod@4.6.5)
       '@tanstack/ai-utils': 0.4.1
       partial-json: 0.1.7
@@ -11812,7 +11862,7 @@ snapshots:
 
   '@types/busboy@1.5.4':
     dependencies:
-      '@types/node': 24.19.1
+      '@types/node': 24.19.2
 
   '@types/chai@5.2.3':
     dependencies:
@@ -11887,7 +11937,7 @@ snapshots:
 
   '@types/sax@1.2.7':
     dependencies:
-      '@types/node': 24.19.1
+      '@types/node': 24.19.2
 
   '@types/trusted-types@2.0.7': {}
 
@@ -15425,7 +15475,7 @@ snapshots:
       '@protobufjs/path': 1.1.2
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.2
-      '@types/node': 24.19.1
+      '@types/node': 24.19.2
       long: 5.3.2
 
   proxy-addr@2.0.8:
@@ -15973,7 +16023,7 @@ snapshots:
 
   sitemap@9.0.1:
     dependencies:
-      '@types/node': 24.19.1
+      '@types/node': 24.19.2
       '@types/sax': 1.2.7
       arg: 5.0.2
       sax: 1.6.1

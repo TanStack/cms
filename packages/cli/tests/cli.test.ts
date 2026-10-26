@@ -234,3 +234,89 @@ describe('tanstack-cms init', () => {
     expect(io.out.join('\n')).toContain('npm install @tanstack/cms-core')
   })
 })
+
+describe('tanstack-cms migrate-wp and skill commands', () => {
+  it('lists and installs Integration Skills in code and base modes', async () => {
+    const dir = tmp()
+    const listIo = capture()
+    expect(await main(['skill', 'list', '--cwd', dir], listIo)).toBe(0)
+    expect(listIo.out.join('\n')).toContain('@tanstack/skill-forms-lead-capture')
+
+    const addCodeIo = capture()
+    expect(
+      await main(
+        [
+          'skill',
+          'add',
+          'forms-lead-capture',
+          '--target',
+          'code',
+          '--out',
+          dir,
+          '--cwd',
+          dir,
+        ],
+        addCodeIo,
+      ),
+    ).toBe(0)
+    expect(addCodeIo.out.join('\n')).toContain(
+      'Installed @tanstack/skill-forms-lead-capture',
+    )
+
+    const addBaseIo = capture()
+    expect(
+      await main(
+        ['skill', 'add', 'seo-autonomous', '--target', 'base', '--cwd', dir],
+        addBaseIo,
+      ),
+    ).toBe(0)
+    expect(addBaseIo.out.join('\n')).toContain(
+      'Staged @tanstack/skill-seo-autonomous',
+    )
+  })
+
+  it('evacuates a WordPress WXR file via migrate-wp', async () => {
+    const dir = tmp()
+    const wxrPath = path.join(dir, 'export.xml')
+    writeFileSync(
+      wxrPath,
+      `<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/">
+<channel>
+  <item>
+    <title>Welcome Agency</title>
+    <link>https://agency.example.com/2024/05/welcome-agency/</link>
+    <wp:post_id>10</wp:post_id>
+    <wp:post_date_gmt>2024-05-01 12:00:00</wp:post_date_gmt>
+    <wp:post_name>welcome-agency</wp:post_name>
+    <wp:status>publish</wp:status>
+    <wp:post_type>post</wp:post_type>
+    <content:encoded><![CDATA[<p>Hello [contact-form-7 id="1" title="Contact"]</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[Welcome excerpt]]></excerpt:encoded>
+  </item>
+</channel>
+</rss>`,
+    )
+    const io = capture()
+    const outDir = path.join(dir, 'evacuated')
+    const code = await main(
+      [
+        'migrate-wp',
+        '--wxr',
+        wxrPath,
+        '--out',
+        outDir,
+        '--target',
+        'code',
+        '--install-skills',
+        '--cwd',
+        dir,
+      ],
+      io,
+    )
+    expect(code).toBe(0)
+    expect(io.out.join('\n')).toContain('WordPress evacuation complete')
+    expect(existsSync(path.join(outDir, 'cms.config.ts'))).toBe(true)
+    expect(existsSync(path.join(outDir, 'redirects.json'))).toBe(true)
+  })
+})
