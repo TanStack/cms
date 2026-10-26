@@ -59,10 +59,7 @@ export const facetedDirectorySkill: CmsSkillManifest = {
     facetTypes: ['select', 'multiselect', 'number', 'boolean'],
     enableAiSearch: true,
   },
-  agentTools: [
-    'searchFacetedDirectory',
-    'configureCollectionFacets',
-  ],
+  agentTools: ['searchFacetedDirectory', 'configureCollectionFacets'],
   uiBlocks: [
     {
       name: 'facetedCatalog',

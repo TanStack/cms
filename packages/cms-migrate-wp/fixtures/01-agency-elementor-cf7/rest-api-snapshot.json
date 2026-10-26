@@ -3,12 +3,7 @@
     "name": "Apex Digital Studio",
     "description": "Brand, Web & Product Engineering Agency",
     "url": "https://apexstudio.example",
-    "namespaces": [
-      "wp/v2",
-      "yoast/v1",
-      "contact-form-7/v1",
-      "elementor/v1"
-    ]
+    "namespaces": ["wp/v2", "yoast/v1", "contact-form-7/v1", "elementor/v1"]
   },
   "types": {
     "post": {

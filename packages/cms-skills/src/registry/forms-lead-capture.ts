@@ -166,7 +166,13 @@ export const onFormSubmissionCreated = defineEventHandler({
             id: 'leadsTable',
             type: 'table',
             props: {
-              columns: ['title', 'senderEmail', 'formSlug', 'status', 'spamScore'],
+              columns: [
+                'title',
+                'senderEmail',
+                'formSlug',
+                'status',
+                'spamScore',
+              ],
             },
             children: [],
             dataSource: `const rows = await cms.query('form_submissions', { limit: 50 }); return rows.items.map(r => r.doc);`,
@@ -175,11 +181,7 @@ export const onFormSubmissionCreated = defineEventHandler({
       },
     },
   ],
-  agentTools: [
-    'queryFormSubmissions',
-    'triageLeads',
-    'archiveSpamLeads',
-  ],
+  agentTools: ['queryFormSubmissions', 'triageLeads', 'archiveSpamLeads'],
   uiBlocks: [
     {
       name: 'formEmbed',

@@ -1,9 +1,5 @@
 import { sanitizeCollectionName } from '../schema-infer/infer'
-import type {
-  ExtractedSeoMeta,
-  RedirectMapping,
-  WpIrEntity,
-} from '../types'
+import type { ExtractedSeoMeta, RedirectMapping, WpIrEntity } from '../types'
 
 export function extractLegacyPath(permalink: string): string {
   if (!permalink) return '/'
@@ -20,7 +16,8 @@ export function extractLegacyPath(permalink: string): string {
 }
 
 export function computeNewRoutePath(entity: WpIrEntity): string {
-  const cleanSlug = entity.slug.replace(/^\/+|\/+$/g, '') || `item-${entity.wpId}`
+  const cleanSlug =
+    entity.slug.replace(/^\/+|\/+$/g, '') || `item-${entity.wpId}`
   if (entity.postType === 'page') {
     return `/p/${cleanSlug}`
   }

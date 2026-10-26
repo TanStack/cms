@@ -186,7 +186,14 @@ function mapAcfFieldToDataField(
         fields:
           subFields.length > 0
             ? subFields
-            : [{ name: 'value', label: 'Value', type: 'text', defaultValue: '' }],
+            : [
+                {
+                  name: 'value',
+                  label: 'Value',
+                  type: 'text',
+                  defaultValue: '',
+                },
+              ],
       }
     }
     case 'group': {
@@ -200,7 +207,14 @@ function mapAcfFieldToDataField(
         fields:
           subFields.length > 0
             ? subFields
-            : [{ name: 'value', label: 'Value', type: 'text', defaultValue: '' }],
+            : [
+                {
+                  name: 'value',
+                  label: 'Value',
+                  type: 'text',
+                  defaultValue: '',
+                },
+              ],
       }
     }
     default:
@@ -250,7 +264,14 @@ function inferFieldFromSamples(
         fields:
           childFields.length > 0
             ? childFields
-            : [{ name: 'value', label: 'Value', type: 'text', defaultValue: '' }],
+            : [
+                {
+                  name: 'value',
+                  label: 'Value',
+                  type: 'text',
+                  defaultValue: '',
+                },
+              ],
       }
     }
     const strItems = Array.from(
@@ -672,9 +693,7 @@ export function inferSchemasFromWpEntities(
     for (const group of acfFieldGroups) {
       if (group.targetPostTypes.includes(postType)) {
         for (const acfField of group.fields) {
-          addField(
-            mapAcfFieldToDataField(acfField, entitySlugById, byPostType),
-          )
+          addField(mapAcfFieldToDataField(acfField, entitySlugById, byPostType))
         }
       }
     }
@@ -694,12 +713,7 @@ export function inferSchemasFromWpEntities(
       const candidateName = sanitizeFieldName(rawKey)
       if (fieldsByName.has(candidateName)) continue
       addField(
-        inferFieldFromSamples(
-          rawKey,
-          samples,
-          attachmentIds,
-          entitySlugById,
-        ),
+        inferFieldFromSamples(rawKey, samples, attachmentIds, entitySlugById),
       )
     }
 
@@ -750,9 +764,7 @@ export function inferSchemasFromWpEntities(
   }
 
   const collectionCodeBlocks = collections.map((col) => {
-    const fieldsCode = col.fields
-      .map((f) => generateFieldCode(f, 6))
-      .join('\n')
+    const fieldsCode = col.fields.map((f) => generateFieldCode(f, 6)).join('\n')
     return `  ${col.collectionName}: defineCollection({
     name: ${JSON.stringify(col.collectionName)},
     label: ${JSON.stringify(col.label)},

@@ -2,9 +2,7 @@
   "site": {
     "title": "The Stack Dispatch",
     "link": "https://stackdispatch.example",
-    "detectedPlugins": [
-      "wordpress-seo"
-    ]
+    "detectedPlugins": ["wordpress-seo"]
   },
   "entitiesCount": 5,
   "collections": [
@@ -62,17 +60,9 @@
         "author": "Claire Lin",
         "publishedDate": "2023-11-14T08:30:00Z",
         "featuredImage": "/api/media/ebf4f635a17d10d6",
-        "categories": [
-          "engineering",
-          "distributed-systems",
-          "storage-engines"
-        ],
-        "tags": [
-          "sqlite"
-        ],
-        "series": [
-          "post-wordpress-era"
-        ],
+        "categories": ["engineering", "distributed-systems", "storage-engines"],
+        "tags": ["sqlite"],
+        "series": ["post-wordpress-era"],
         "reading_time_minutes": 7,
         "seo": {
           "metaTitle": "Why Runtime PHP Plugins Are Dying in the AI Era · The Stack Dispatch",
@@ -100,15 +90,9 @@
         "author": "Marcus Vance",
         "publishedDate": "2024-02-08T14:15:00Z",
         "featuredImage": "",
-        "categories": [
-          "engineering"
-        ],
-        "tags": [
-          "edge"
-        ],
-        "series": [
-          "post-wordpress-era"
-        ],
+        "categories": ["engineering"],
+        "tags": ["edge"],
+        "series": ["post-wordpress-era"],
         "reading_time_minutes": 5,
         "seo": {
           "metaTitle": "Zero-SEO-Loss Migrations · The Stack Dispatch",

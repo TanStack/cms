@@ -99,11 +99,7 @@ export const onSlugChangedCreateRedirect = defineEventHandler({
 `,
     },
   ],
-  agentTools: [
-    'listRedirects',
-    'createRedirect',
-    'checkBrokenLinks',
-  ],
+  agentTools: ['listRedirects', 'createRedirect', 'checkBrokenLinks'],
   skillMarkdown: `# @tanstack/skill-redirects-and-broken-links
 
 Replaces Redirection, Pretty Links, and Broken Link Checker.

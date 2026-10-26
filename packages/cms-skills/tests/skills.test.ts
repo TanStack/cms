@@ -101,13 +101,17 @@ describe('@tanstack/cms-skills engine & registry', () => {
           name: 'posts',
           label: 'Posts',
           titleField: 'title',
-          fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+          fields: [
+            { name: 'title', label: 'Title', type: 'text', required: true },
+          ],
         },
         {
           name: 'shop',
           label: 'Shop',
           titleField: 'name',
-          fields: [{ name: 'name', label: 'Name', type: 'text', required: true }],
+          fields: [
+            { name: 'name', label: 'Name', type: 'text', required: true },
+          ],
         },
       ],
     })
@@ -137,7 +141,9 @@ describe('@tanstack/cms-skills engine & registry', () => {
 
     const blockFile = path.join(root, 'components', 'blocks', 'formEmbed.tsx')
     expect(existsSync(blockFile)).toBe(true)
-    expect(readFileSync(blockFile, 'utf8')).toContain('export function FormBlock')
+    expect(readFileSync(blockFile, 'utf8')).toContain(
+      'export function FormBlock',
+    )
 
     const manifestFile = path.join(
       root,

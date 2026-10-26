@@ -375,7 +375,8 @@ export function buildVendorThemeUnitTestSpec(): WxrSiteSpec {
           { domain: 'post_tag', slug: 'formatting', name: 'formatting' },
           { domain: 'post_tag', slug: 'html', name: 'html' },
         ],
-        excerpt: 'All standard HTML tags, blockquotes, tables, and code blocks.',
+        excerpt:
+          'All standard HTML tags, blockquotes, tables, and code blocks.',
         content: [
           '<!-- wp:heading {"level":2} --><h2>Headings &amp; Typography</h2><!-- /wp:heading -->',
           '<!-- wp:paragraph --><p>Verify that <strong>bold text</strong>, <em>italicized words</em>, and <code>inline code</code> survive migration cleanly.</p><!-- /wp:paragraph -->',
@@ -584,7 +585,8 @@ export function buildArchetype01AgencySpec(): WxrSiteSpec {
         status: 'publish',
         publishedAtGmt: '2026-04-01 12:00:00',
         legacyPermalink: 'https://apexstudio.example/services/',
-        excerpt: 'Full-stack TypeScript architecture, SEO evacuation, and design systems.',
+        excerpt:
+          'Full-stack TypeScript architecture, SEO evacuation, and design systems.',
         content: wrapElementorDivSoup(
           '<h2>What We Ship</h2><ul><li>Zero-SEO-loss WordPress Evacuations</li><li>TanStack Start &amp; Local-First SQLite Platforms</li><li>Autonomous Content &amp; SEO Agent Workflows</li></ul>',
           15,
@@ -667,8 +669,7 @@ export function buildArchetype01AgencySpec(): WxrSiteSpec {
           deliverables_0_hours: 120,
           deliverables_1_phase: 'Zero-Downtime Edge Cutover',
           deliverables_1_hours: 160,
-          _yoast_wpseo_title:
-            'Vanguard Pay Case Study %%sep%% %%sitename%%',
+          _yoast_wpseo_title: 'Vanguard Pay Case Study %%sep%% %%sitename%%',
           _yoast_wpseo_metadesc:
             'How Apex Digital Studio cut Vanguard Pay TTFB by 84% with TanStack Start.',
         },
@@ -712,12 +713,7 @@ export function buildArchetype01RestApiSnapshot() {
       name: 'Apex Digital Studio',
       description: 'Brand, Web & Product Engineering Agency',
       url: 'https://apexstudio.example',
-      namespaces: [
-        'wp/v2',
-        'yoast/v1',
-        'contact-form-7/v1',
-        'elementor/v1',
-      ],
+      namespaces: ['wp/v2', 'yoast/v1', 'contact-form-7/v1', 'elementor/v1'],
     },
     types: {
       post: { slug: 'post', name: 'Posts', rest_base: 'posts' },
@@ -801,7 +797,8 @@ export function buildArchetype01RestApiSnapshot() {
         link: 'https://apexstudio.example/testimonials/vanguard-pay-cto/',
         title: { rendered: 'Vanguard Pay CTO Endorsement' },
         excerpt: {
-          rendered: '<p>Our P99 latency dropped from 420ms to 12ms overnight.</p>',
+          rendered:
+            '<p>Our P99 latency dropped from 420ms to 12ms overnight.</p>',
         },
         content: {
           rendered:
@@ -1008,7 +1005,8 @@ export function buildArchetype02EditorialSpec(): WxrSiteSpec {
             name: 'The Post-WordPress Era',
           },
         ],
-        excerpt: 'How automated 301 route compilation protects organic search traffic.',
+        excerpt:
+          'How automated 301 route compilation protects organic search traffic.',
         content: [
           '<!-- wp:paragraph -->',
           '<p>The #1 reason editorial teams hesitate to leave WordPress is fear of breaking date-prefixed URLs like <code>/2023/11/14/why-php-is-dying/</code>.</p>',
@@ -1065,7 +1063,12 @@ export function buildArchetype03AcfDirectorySpec(): WxrSiteSpec {
     ],
     terms: [
       { id: 21, domain: 'neighborhood', slug: 'downtown', name: 'Downtown' },
-      { id: 22, domain: 'neighborhood', slug: 'waterfront', name: 'Waterfront' },
+      {
+        id: 22,
+        domain: 'neighborhood',
+        slug: 'waterfront',
+        name: 'Waterfront',
+      },
     ],
     items: [
       // ACF Field Group Definition for `listing`
@@ -1260,7 +1263,8 @@ export function buildArchetype03AcfDirectorySpec(): WxrSiteSpec {
         taxonomies: [
           { domain: 'neighborhood', slug: 'downtown', name: 'Downtown' },
         ],
-        excerpt: 'Authentic 1912 heavy-timber warehouse loft with private terrace.',
+        excerpt:
+          'Authentic 1912 heavy-timber warehouse loft with private terrace.',
         content:
           '<p>Exposed Douglas fir beams, hydronic radiant concrete floors, and chef-grade induction kitchen.</p>',
         meta: {
@@ -1322,7 +1326,8 @@ export function buildArchetype04RoasteryLegacyWpSpec(): WxrSiteSpec {
       publishedAtGmt: '2026-09-05 10:00:00',
       legacyPermalink:
         'https://morningcup.example/2026/09/05/chemex-brewing-guide/',
-      excerpt: 'Bonded paper filters remove sediment and highlight stone-fruit notes.',
+      excerpt:
+        'Bonded paper filters remove sediment and highlight stone-fruit notes.',
       content:
         '<!-- wp:paragraph --><p>Coarse-medium grind size prevents stalling during the final drawdown phase.</p><!-- /wp:paragraph -->',
     },
@@ -1348,7 +1353,8 @@ export function buildArchetype04RoasteryLegacyWpSpec(): WxrSiteSpec {
       publishedAtGmt: '2026-09-09 10:00:00',
       legacyPermalink:
         'https://morningcup.example/2026/09/09/cold-brew-concentrate-guide/',
-      excerpt: '16-hour ambient extraction for chocolatey, low-acid refreshment.',
+      excerpt:
+        '16-hour ambient extraction for chocolatey, low-acid refreshment.',
       content:
         '<!-- wp:paragraph --><p>Dilute 1:1 with filtered water or oat milk over large cube ice.</p><!-- /wp:paragraph -->',
     },
@@ -1387,7 +1393,8 @@ export function buildArchetype04RoasteryLegacyWpSpec(): WxrSiteSpec {
       publishedAtGmt: '2026-09-15 10:00:00',
       legacyPermalink:
         'https://morningcup.example/2026/09/15/water-chemistry-for-coffee/',
-      excerpt: 'Magnesium ions bind to volatile aromatics while bicarbonate buffers acidity.',
+      excerpt:
+        'Magnesium ions bind to volatile aromatics while bicarbonate buffers acidity.',
       content:
         '<!-- wp:paragraph --><p>Target 60 ppm general hardness and 40 ppm alkalinity for balanced extraction.</p><!-- /wp:paragraph -->',
     },
@@ -1781,7 +1788,8 @@ export function buildArchetype04RoasteryLegacyWpSpec(): WxrSiteSpec {
         status: 'publish',
         publishedAtGmt: '2026-09-02 11:00:00',
         legacyPermalink: 'https://morningcup.example/catering/',
-        excerpt: 'Book our mobile La Marzocco espresso cart for your next event.',
+        excerpt:
+          'Book our mobile La Marzocco espresso cart for your next event.',
         content: [
           wrapElementorDivSoup(
             '<h2>Mobile Espresso Bar &amp; Pastry Catering</h2><p>We bring specialty coffee, house-made syrups, and Corner Bakery pastries to conferences and weddings across Portland.</p>',
@@ -1803,17 +1811,17 @@ export function buildArchetype04RoasteryLegacyWpSpec(): WxrSiteSpec {
 // Deterministic Fixture Materializer
 // ============================================================================
 const TINY_PNG = new Uint8Array([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00,
-  0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06,
+  0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44,
+  0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d,
+  0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
+  0x60, 0x82,
 ])
 
 const TINY_MP4 = new Uint8Array([
-  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d,
-  0x00, 0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x32,
+  0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00,
+  0x00, 0x02, 0x00, 0x69, 0x73, 0x6f, 0x6d, 0x69, 0x73, 0x6f, 0x32,
 ])
 
 export async function runDeterministicEvacuation(
@@ -1893,8 +1901,7 @@ export async function generateAllFixtures(
 // Allow running directly via `npx tsx packages/cms-migrate-wp/fixtures/generate-fixtures.ts`
 if (
   process.argv[1] &&
-  path.resolve(process.argv[1]) ===
-    path.resolve(fileURLToPath(import.meta.url))
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
 ) {
   await generateAllFixtures()
 }

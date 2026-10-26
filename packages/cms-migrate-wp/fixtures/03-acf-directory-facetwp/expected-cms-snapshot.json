@@ -2,9 +2,7 @@
   "site": {
     "title": "Metro Habitat Real Estate Directory",
     "link": "https://metrohabitat.example",
-    "detectedPlugins": [
-      "advanced-custom-fields"
-    ]
+    "detectedPlugins": ["advanced-custom-fields"]
   },
   "entitiesCount": 12,
   "collections": [
@@ -117,9 +115,7 @@
         "body": "Occupying the entire top floor of Pier 9, this residence features 14-foot floor-to-ceiling low-iron glass and direct elevator access.",
         "author": "Lead Broker",
         "publishedDate": "2026-03-10T10:00:00Z",
-        "neighborhood": [
-          "waterfront"
-        ],
+        "neighborhood": ["waterfront"],
         "price": 2450000,
         "property_type": "condo",
         "bedrooms": 3,
@@ -133,10 +129,7 @@
             "icon": "bolt"
           }
         ],
-        "agents": [
-          "sarah-jenkins",
-          "marcus-chen"
-        ],
+        "agents": ["sarah-jenkins", "marcus-chen"],
         "seo": {
           "metaTitle": "The Pier 9 Glass Penthouse",
           "metaDescription": "",
@@ -160,9 +153,7 @@
         "body": "Exposed Douglas fir beams, hydronic radiant concrete floors, and chef-grade induction kitchen.",
         "author": "Lead Broker",
         "publishedDate": "2026-03-14T15:00:00Z",
-        "neighborhood": [
-          "downtown"
-        ],
+        "neighborhood": ["downtown"],
         "price": 1180000,
         "property_type": "loft",
         "bedrooms": 2,
@@ -172,9 +163,7 @@
             "icon": "sun"
           }
         ],
-        "agents": [
-          "marcus-chen"
-        ],
+        "agents": ["marcus-chen"],
         "seo": {
           "metaTitle": "Foundry District Timber Loft",
           "metaDescription": "",

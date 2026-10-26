@@ -312,9 +312,9 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
     expect(result.stagedReviewCount).toBeGreaterThan(0)
     const pendingReviews = await withSchemaRegistry(true, () => listPending())
     expect(pendingReviews.length).toBe(result.stagedReviewCount)
-    expect(
-      pendingReviews.some((p) => p.actor === 'seo-autonomous-agent'),
-    ).toBe(true)
+    expect(pendingReviews.some((p) => p.actor === 'seo-autonomous-agent')).toBe(
+      true,
+    )
   })
 
   it('evacuates Fixture 04 (04-roastery-legacy-wp/export.wxr.xml) into a blank app/base Coffee Shop instance', async () => {

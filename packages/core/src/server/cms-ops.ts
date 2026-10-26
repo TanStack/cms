@@ -100,7 +100,12 @@ const BUILT_IN_SKILLS: ReadonlyArray<CoreSkillSummary> = [
         label: 'Form Submissions',
         titleField: 'title',
         fields: [
-          { name: 'title', label: 'Lead Summary', type: 'text', required: true },
+          {
+            name: 'title',
+            label: 'Lead Summary',
+            type: 'text',
+            required: true,
+          },
           {
             name: 'formSlug',
             label: 'Form Slug',
@@ -299,9 +304,7 @@ export async function proposeSkillInstallOp(
       collectionsConfig = {}
     }
     const formSlug =
-      input.formSlug ??
-      input.collectionName?.replace(/_/g, '-') ??
-      'contact-us'
+      input.formSlug ?? input.collectionName?.replace(/_/g, '-') ?? 'contact-us'
     const instruction = `Add formEmbed (${formSlug}) block to /${input.targetPageId} page draft`
     if (collectionsConfig.page) {
       const existing = await store.readDocument('page', input.targetPageId)

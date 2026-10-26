@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { imageDimensions, sniffMedia, sniffVideo } from '@tanstack/cms-core/media'
+import {
+  imageDimensions,
+  sniffMedia,
+  sniffVideo,
+} from '@tanstack/cms-core/media'
 import type { RehostedMediaAsset, WpIrEntity } from '../types'
 
 export interface MediaRehosterOptions {
@@ -22,8 +26,7 @@ export interface MediaRehosterOptions {
 
 function extractInlineUploadUrls(htmlOrText: string): Array<string> {
   const urls = new Set<string>()
-  const re =
-    /https?:\/\/[^\s"'<>)\]]+\/wp-content\/uploads\/[^\s"'<>)\]]+/gi
+  const re = /https?:\/\/[^\s"'<>)\]]+\/wp-content\/uploads\/[^\s"'<>)\]]+/gi
   let m: RegExpExecArray | null
   while ((m = re.exec(htmlOrText)) !== null) {
     if (m[0]) urls.add(m[0])

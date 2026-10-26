@@ -18,36 +18,36 @@ operations — with every agent write routed through a human review queue.
 
 ### Worktrees
 
-| Path | Branch | Commit |
-| --- | --- | --- |
-| `/Users/jherr/projects/tanstack/tanstack-cms` | `feat/persistent-interfaces` | `b5c59dc` |
-| `/Users/jherr/.codex/worktrees/249c/tanstack-cms` | `main` | `b5c59dc` |
-| `/private/tmp/tanstack-base-main` | `integrate/base-main` | `0ddf748` (prunable) |
-| `/private/tmp/tanstack-cms-main-review` | `fix/main-architecture-invariants` | `0918d74` (prunable) |
+| Path                                              | Branch                             | Commit               |
+| ------------------------------------------------- | ---------------------------------- | -------------------- |
+| `/Users/jherr/projects/tanstack/tanstack-cms`     | `feat/persistent-interfaces`       | `b5c59dc`            |
+| `/Users/jherr/.codex/worktrees/249c/tanstack-cms` | `main`                             | `b5c59dc`            |
+| `/private/tmp/tanstack-base-main`                 | `integrate/base-main`              | `0ddf748` (prunable) |
+| `/private/tmp/tanstack-cms-main-review`           | `fix/main-architecture-invariants` | `0918d74` (prunable) |
 
 The two `/private/tmp` worktrees are marked prunable and can be removed with
 `git worktree prune`.
 
 ## Packages (all `0.1.0`)
 
-| Package | Purpose |
-| --- | --- |
-| `@tanstack/cms-core` | Schema-as-code, ops registry, server ops/tools, media subsystem, events & hooks |
-| `@tanstack/cms-api` | Server-fn surface wiring ops to TanStack Start |
-| `@tanstack/cms-client` | Client-side TanStack DB collection bindings |
-| `@tanstack/cms-cli` | `tanstack-cms init` scaffolding CLI |
-| `@tanstack/cms-ui-react` | React admin UI (editor, blocks, agent chat, i18n) |
-| `@tanstack/cms-ui-svelte` | Svelte admin UI |
-| `@tanstack/cms-store-libsql` | libSQL storage adapter |
-| `@tanstack/cms-store-postgres` | PostgreSQL storage adapter (+ event outbox) |
-| `@tanstack/cms-media-s3` | S3 media adapter |
-| `@tanstack/flags` | Feature flags |
-| `@tanstack/search-core` | Search engine core |
-| `@tanstack/search-cms` | CMS ↔ search integration |
-| `@tanstack/search-ai` | AI-assisted search |
-| `@tanstack/search-client` | Search client bindings |
-| `@tanstack/search-headless` | Headless search primitives |
-| `@tanstack/search-ui-react` | React search UI (faceted search, picks catalog) |
+| Package                        | Purpose                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| `@tanstack/cms-core`           | Schema-as-code, ops registry, server ops/tools, media subsystem, events & hooks |
+| `@tanstack/cms-api`            | Server-fn surface wiring ops to TanStack Start                                  |
+| `@tanstack/cms-client`         | Client-side TanStack DB collection bindings                                     |
+| `@tanstack/cms-cli`            | `tanstack-cms init` scaffolding CLI                                             |
+| `@tanstack/cms-ui-react`       | React admin UI (editor, blocks, agent chat, i18n)                               |
+| `@tanstack/cms-ui-svelte`      | Svelte admin UI                                                                 |
+| `@tanstack/cms-store-libsql`   | libSQL storage adapter                                                          |
+| `@tanstack/cms-store-postgres` | PostgreSQL storage adapter (+ event outbox)                                     |
+| `@tanstack/cms-media-s3`       | S3 media adapter                                                                |
+| `@tanstack/flags`              | Feature flags                                                                   |
+| `@tanstack/search-core`        | Search engine core                                                              |
+| `@tanstack/search-cms`         | CMS ↔ search integration                                                        |
+| `@tanstack/search-ai`          | AI-assisted search                                                              |
+| `@tanstack/search-client`      | Search client bindings                                                          |
+| `@tanstack/search-headless`    | Headless search primitives                                                      |
+| `@tanstack/search-ui-react`    | React search UI (faceted search, picks catalog)                                 |
 
 ## Apps
 
@@ -69,6 +69,7 @@ The two `/private/tmp` worktrees are marked prunable and can be removed with
 - `24fd9d6` feat(store-postgres): PostgreSQL storage adapter
 
 ### Markdown-with-media (merged)
+
 Images and videos can be embedded in markdown/textarea/richtext fields when the
 field sets `media: true`. Uses pure-markdown video embedding (`![alt](url.mp4)`)
 plus a smart `img→video` renderer (shared `Markdown` component), video byte
@@ -88,6 +89,7 @@ server instructions and proposal rendering. Base adds reviewed schema proposals
 and server-only local provider configuration for Anthropic and OpenAI.
 
 **New files:**
+
 - `app/base/src/ai.server.ts` — server-only AI provider config (Anthropic/OpenAI)
 - `app/base/src/chat.server.ts` — Base chat server fn
 - `app/base/src/chat.tsx` — Base chat UI
@@ -96,6 +98,7 @@ and server-only local provider configuration for Anthropic and OpenAI.
 - `packages/ui-react/tests/agent-chat.test.tsx` — chat component tests
 
 **Modified (highlights):**
+
 - `packages/api/src/ops.ts`, `packages/core/src/ops.ts`,
   `packages/core/src/server/cms-ops.ts`, `packages/core/src/server/cms-tools.ts`
   — ops + tools for chat

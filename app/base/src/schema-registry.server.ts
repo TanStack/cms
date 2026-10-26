@@ -562,9 +562,9 @@ export async function publishCollectionBlueprints(
 
     const drafted = await saveSchemaDraft(
       {
-        definition: JSON.parse(
-          JSON.stringify(definition),
-        ) as z.infer<typeof draftInput>['definition'],
+        definition: JSON.parse(JSON.stringify(definition)) as z.infer<
+          typeof draftInput
+        >['definition'],
         expectedVersion: existing?.version ?? 0,
         expectedDraftVersion: existing?.draftVersion ?? 0,
       },

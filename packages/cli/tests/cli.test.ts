@@ -240,7 +240,9 @@ describe('tanstack-cms migrate-wp and skill commands', () => {
     const dir = tmp()
     const listIo = capture()
     expect(await main(['skill', 'list', '--cwd', dir], listIo)).toBe(0)
-    expect(listIo.out.join('\n')).toContain('@tanstack/skill-forms-lead-capture')
+    expect(listIo.out.join('\n')).toContain(
+      '@tanstack/skill-forms-lead-capture',
+    )
 
     const addCodeIo = capture()
     expect(

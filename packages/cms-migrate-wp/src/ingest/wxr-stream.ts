@@ -213,7 +213,10 @@ function parseItemBlock(
 }
 
 async function* toStringChunks(
-  source: AsyncIterable<string | Uint8Array> | ReadableStream<Uint8Array> | string,
+  source:
+    | AsyncIterable<string | Uint8Array>
+    | ReadableStream<Uint8Array>
+    | string,
 ): AsyncGenerator<string, void, void> {
   if (typeof source === 'string') {
     if (!source.trimStart().startsWith('<') && existsSync(source)) {
@@ -259,7 +262,10 @@ async function* toStringChunks(
  * at a time without loading the full XML DOM into memory.
  */
 export async function* streamWxrEntities(
-  source: AsyncIterable<string | Uint8Array> | ReadableStream<Uint8Array> | string,
+  source:
+    | AsyncIterable<string | Uint8Array>
+    | ReadableStream<Uint8Array>
+    | string,
   onSiteMetadata?: (site: WpSiteMetadata) => void,
 ): AsyncGenerator<WpIrEntity, WpSiteMetadata, void> {
   const site: WpSiteMetadata = {
@@ -452,7 +458,10 @@ export async function* streamWxrEntities(
  * and all `WpIrEntity` records, optionally writing `wp-ir.jsonl` on the fly.
  */
 export async function parseWxrToIr(
-  source: AsyncIterable<string | Uint8Array> | ReadableStream<Uint8Array> | string,
+  source:
+    | AsyncIterable<string | Uint8Array>
+    | ReadableStream<Uint8Array>
+    | string,
   options?: { jsonlOutputPath?: string },
 ): Promise<{ site: WpSiteMetadata; entities: Array<WpIrEntity> }> {
   const entities: Array<WpIrEntity> = []

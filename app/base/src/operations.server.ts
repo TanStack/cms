@@ -325,10 +325,7 @@ export async function evacuateWordPressToBase(
 
   // 3. Commit 301 redirect rules into the redirects collection
   let redirectsCreated = 0
-  if (
-    evacResult.redirects.length > 0 &&
-    getCmsConfig().collections.redirects
-  ) {
+  if (evacResult.redirects.length > 0 && getCmsConfig().collections.redirects) {
     for (let i = 0; i < evacResult.redirects.length; i++) {
       const rule = evacResult.redirects[i]
       if (!rule) continue

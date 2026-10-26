@@ -1,9 +1,5 @@
 import type { JsonValue } from '@tanstack/cms-core'
-import type {
-  DeSoupBlock,
-  DeSoupResult,
-  ShortcodeSkillTrigger,
-} from '../types'
+import type { DeSoupBlock, DeSoupResult, ShortcodeSkillTrigger } from '../types'
 
 export interface DeSoupOptions {
   /** Map of legacy URL -> canonical TanStack media URL. */
@@ -88,7 +84,10 @@ function parseShortcodeAttrs(attrString: string): Record<string, string> {
   return attrs
 }
 
-function slugifyFormTitle(title: string | undefined, fallbackId: string): string {
+function slugifyFormTitle(
+  title: string | undefined,
+  fallbackId: string,
+): string {
   if (!title) return fallbackId ? `form-${fallbackId}` : 'contact-us'
   const slug = title
     .toLowerCase()
@@ -124,7 +123,9 @@ export function extractElementorDataHtml(elementorData: unknown): string {
     const widgetType =
       typeof rec.widgetType === 'string' ? rec.widgetType : undefined
     const settings =
-      rec.settings && typeof rec.settings === 'object' && !Array.isArray(rec.settings)
+      rec.settings &&
+      typeof rec.settings === 'object' &&
+      !Array.isArray(rec.settings)
         ? (rec.settings as Record<string, unknown>)
         : undefined
 
@@ -141,10 +142,7 @@ export function extractElementorDataHtml(elementorData: unknown): string {
         typeof settings.editor === 'string'
       ) {
         fragments.push(settings.editor)
-      } else if (
-        widgetType === 'button' &&
-        typeof settings.text === 'string'
-      ) {
+      } else if (widgetType === 'button' && typeof settings.text === 'string') {
         const urlObj =
           settings.link &&
           typeof settings.link === 'object' &&
@@ -190,36 +188,39 @@ export function collapseDivSoup(html: string): string {
 }
 
 function convertTablesToGfm(html: string): string {
-  return html.replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_, tableInner: string) => {
-    const rows: Array<Array<string>> = []
-    const rowRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
-    let rm: RegExpExecArray | null
-    while ((rm = rowRe.exec(tableInner)) !== null) {
-      const cells: Array<string> = []
-      const cellRe = /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi
-      let cm: RegExpExecArray | null
-      while ((cm = cellRe.exec(rm[1] ?? '')) !== null) {
-        cells.push(
-          convertInlineHtml(cm[1] ?? '')
-            .replace(/\s+/g, ' ')
-            .replace(/\|/g, '\\|')
-            .trim(),
-        )
+  return html.replace(
+    /<table\b[^>]*>([\s\S]*?)<\/table>/gi,
+    (_, tableInner: string) => {
+      const rows: Array<Array<string>> = []
+      const rowRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
+      let rm: RegExpExecArray | null
+      while ((rm = rowRe.exec(tableInner)) !== null) {
+        const cells: Array<string> = []
+        const cellRe = /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi
+        let cm: RegExpExecArray | null
+        while ((cm = cellRe.exec(rm[1] ?? '')) !== null) {
+          cells.push(
+            convertInlineHtml(cm[1] ?? '')
+              .replace(/\s+/g, ' ')
+              .replace(/\|/g, '\\|')
+              .trim(),
+          )
+        }
+        if (cells.length > 0) rows.push(cells)
       }
-      if (cells.length > 0) rows.push(cells)
-    }
-    if (rows.length === 0) return ''
-    const header = rows[0] ?? []
-    const cols = header.length
-    const pad = (r: Array<string>) =>
-      Array.from({ length: cols }, (__, i) => r[i] ?? '')
-    const lines = [
-      `| ${pad(header).join(' | ')} |`,
-      `| ${header.map(() => '---').join(' | ')} |`,
-      ...rows.slice(1).map((r) => `| ${pad(r).join(' | ')} |`),
-    ]
-    return `\n\n${lines.join('\n')}\n\n`
-  })
+      if (rows.length === 0) return ''
+      const header = rows[0] ?? []
+      const cols = header.length
+      const pad = (r: Array<string>) =>
+        Array.from({ length: cols }, (__, i) => r[i] ?? '')
+      const lines = [
+        `| ${pad(header).join(' | ')} |`,
+        `| ${header.map(() => '---').join(' | ')} |`,
+        ...rows.slice(1).map((r) => `| ${pad(r).join(' | ')} |`),
+      ]
+      return `\n\n${lines.join('\n')}\n\n`
+    },
+  )
 }
 
 function convertListsToMarkdown(html: string): string {
@@ -278,9 +279,7 @@ function convertInlineHtml(
       collectedMedia?.add(decodeHtmlEntities(src.trim()))
       const resolved = resolveMediaUrl(src, options?.mediaUrlMap)
       const alt =
-        getAttr(attrs, 'aria-label') ||
-        getAttr(attrs, 'title') ||
-        'Video'
+        getAttr(attrs, 'aria-label') || getAttr(attrs, 'title') || 'Video'
       return `![${alt.replace(/[[\]]/g, '')}](${resolved})`
     },
   )
@@ -291,7 +290,8 @@ function convertInlineHtml(
     if (!src) return ''
     collectedMedia?.add(decodeHtmlEntities(src.trim()))
     const resolved = resolveMediaUrl(src, options?.mediaUrlMap)
-    const alt = getAttr(attrs, 'aria-label') || getAttr(attrs, 'title') || 'Video'
+    const alt =
+      getAttr(attrs, 'aria-label') || getAttr(attrs, 'title') || 'Video'
     return `![${alt.replace(/[[\]]/g, '')}](${resolved})`
   })
 
@@ -373,10 +373,17 @@ function htmlFragmentToMarkdown(
   const codeFences: Array<{ lang: string; code: string }> = []
   s = s.replace(
     /<pre\b[^>]*>\s*(?:<code\b([^>]*)>([\s\S]*?)<\/code>|([\s\S]*?))\s*<\/pre>/gi,
-    (_, codeAttrs: string | undefined, codeInner: string | undefined, preInner: string | undefined) => {
+    (
+      _,
+      codeAttrs: string | undefined,
+      codeInner: string | undefined,
+      preInner: string | undefined,
+    ) => {
       const cls = codeAttrs ? getAttr(codeAttrs, 'class') : ''
       const lang = /(?:language|lang)-([\w-]+)/i.exec(cls)?.[1] ?? ''
-      const rawCode = decodeHtmlEntities((codeInner ?? preInner ?? '').replace(/\r\n/g, '\n')).replace(/\n$/, '')
+      const rawCode = decodeHtmlEntities(
+        (codeInner ?? preInner ?? '').replace(/\r\n/g, '\n'),
+      ).replace(/\n$/, '')
       const idx = codeFences.push({ lang, code: rawCode }) - 1
       return `\n\n__CMS_CODE_FENCE_${idx}__\n\n`
     },
@@ -420,7 +427,9 @@ function htmlFragmentToMarkdown(
     /<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi,
     (_, inner: string) => {
       const text = convertInlineHtml(
-        inner.replace(/<\/?p\b[^>]*>/gi, '\n').replace(/<cite\b[^>]*>([\s\S]*?)<\/cite>/gi, '\n— $1'),
+        inner
+          .replace(/<\/?p\b[^>]*>/gi, '\n')
+          .replace(/<cite\b[^>]*>([\s\S]*?)<\/cite>/gi, '\n— $1'),
         options,
         collectedMedia,
       )
@@ -577,9 +586,7 @@ export function deSoupWpContent(
         /<!--\s*wp:column\b[^>]*-->([\s\S]*?)<!--\s*\/wp:column\s*-->/gi
       let cm: RegExpExecArray | null
       while ((cm = colRe.exec(inner)) !== null) {
-        cols.push(
-          htmlFragmentToMarkdown(cm[1] ?? '', options, collectedMedia),
-        )
+        cols.push(htmlFragmentToMarkdown(cm[1] ?? '', options, collectedMedia))
       }
       const idx =
         structuralBlocks.push({

@@ -47,9 +47,7 @@ describe('WordPress Evacuation Test Corpus & Fixture Generator', () => {
     expect(String(formattingPost?.doc.body)).toContain(
       '## Headings & Typography',
     )
-    expect(String(formattingPost?.doc.body)).toContain(
-      '| Division | Q1 | Q2 |',
-    )
+    expect(String(formattingPost?.doc.body)).toContain('| Division | Q1 | Q2 |')
     expect(String(formattingPost?.doc.body)).toContain(
       '> Single line blockquote with smart quotes — “Stay hungry, stay foolish.”',
     )
@@ -240,7 +238,9 @@ describe('WordPress Evacuation Test Corpus & Fixture Generator', () => {
     expect(String(post?.doc.body)).toContain(
       '**TanStack Integration Skills**: Audited TypeScript schemas and durable outbox events.',
     )
-    expect(String(post?.doc.body)).toMatch(/!\[Video\]\(\/api\/media\/.+\.mp4\)/)
+    expect(String(post?.doc.body)).toMatch(
+      /!\[Video\]\(\/api\/media\/.+\.mp4\)/,
+    )
 
     expect(result.redirects).toContainEqual(
       expect.objectContaining({
@@ -300,7 +300,8 @@ describe('WordPress Evacuation Test Corpus & Fixture Generator', () => {
     expect(brewingPosts).toHaveLength(10)
 
     const yirgacheffe = result.documents.find(
-      (d) => d.collection === 'coffee_bean' && d.id === 'yirgacheffe-halo-beriti',
+      (d) =>
+        d.collection === 'coffee_bean' && d.id === 'yirgacheffe-halo-beriti',
     )
     expect(yirgacheffe?.doc).toMatchObject({
       origin: 'Ethiopia',

@@ -48,10 +48,7 @@ class PhpUnserializer {
 
   private readUntil(delimiter: number): string {
     const start = this.pos
-    while (
-      this.pos < this.bytes.length &&
-      this.bytes[this.pos] !== delimiter
-    ) {
+    while (this.pos < this.bytes.length && this.bytes[this.pos] !== delimiter) {
       this.pos++
     }
     if (this.pos >= this.bytes.length) {

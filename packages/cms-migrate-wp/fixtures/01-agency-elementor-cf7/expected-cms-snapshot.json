@@ -224,9 +224,7 @@
         "author": "Elena Vance",
         "publishedDate": "2026-04-15T14:00:00Z",
         "featuredImage": "/api/media/ebf4f635a17d10d6",
-        "industry": [
-          "fintech"
-        ],
+        "industry": ["fintech"],
         "client_name": "Vanguard Pay",
         "launch_date": "2026-04-15",
         "project_url": "https://vanguardpay.example",
@@ -266,9 +264,7 @@
         "author": "Elena Vance",
         "publishedDate": "2026-04-20T16:00:00Z",
         "featuredImage": "/api/media/ebf4f635a17d10d6",
-        "industry": [
-          "healthcare"
-        ],
+        "industry": ["healthcare"],
         "client_name": "Helios Health",
         "launch_date": "2026-04-20",
         "project_url": "https://helioshealth.example",

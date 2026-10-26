@@ -121,7 +121,13 @@ export const onDocumentSeoAudit = defineEventHandler({
             id: 'auditTable',
             type: 'table',
             props: {
-              columns: ['title', 'slug', 'metaTitle', 'metaDescription', 'jsonLdType'],
+              columns: [
+                'title',
+                'slug',
+                'metaTitle',
+                'metaDescription',
+                'jsonLdType',
+              ],
             },
             children: [],
             dataSource: `const pages = await cms.query('page', { limit: 50 }); return pages.items.map(i => ({ title: i.doc.title, slug: i.id, ...(i.doc.seo || {}) }));`,
@@ -133,7 +139,8 @@ export const onDocumentSeoAudit = defineEventHandler({
   routes: [
     {
       path: '/sitemap.xml',
-      description: 'Dynamic XML sitemap built from all published public collections.',
+      description:
+        'Dynamic XML sitemap built from all published public collections.',
       template: `import { buildSitemap, listSitemapEntries } from '@tanstack/cms-core/server'
 
 export async function handleSitemapRequest(siteUrl: string): Promise<Response> {
@@ -157,11 +164,7 @@ export function handleRobotsRequest(siteUrl: string): Response {
 `,
     },
   ],
-  agentTools: [
-    'auditSeo',
-    'proposeSeoImprovements',
-    'generateSitemap',
-  ],
+  agentTools: ['auditSeo', 'proposeSeoImprovements', 'generateSitemap'],
   skillMarkdown: `# @tanstack/skill-seo-autonomous
 
 Replaces Yoast SEO, RankMath, and All in One SEO.

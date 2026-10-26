@@ -174,7 +174,9 @@ export async function crawlWpRestApi(
     )
     for (const t of terms) {
       termsById.set(t.id, {
-        domain: t.taxonomy || (taxEndpoint === 'categories' ? 'category' : 'post_tag'),
+        domain:
+          t.taxonomy ||
+          (taxEndpoint === 'categories' ? 'category' : 'post_tag'),
         slug: t.slug,
         name: t.name,
       })
@@ -189,7 +191,14 @@ export async function crawlWpRestApi(
   const typeEndpoints: Array<{ postType: string; restBase: string }> = []
   if (typesRes.data && typeof typesRes.data === 'object') {
     for (const [key, val] of Object.entries(typesRes.data)) {
-      if (['wp_block', 'wp_template', 'wp_template_part', 'wp_navigation'].includes(key)) {
+      if (
+        [
+          'wp_block',
+          'wp_template',
+          'wp_template_part',
+          'wp_navigation',
+        ].includes(key)
+      ) {
         continue
       }
       typeEndpoints.push({
@@ -285,7 +294,9 @@ export async function crawlWpRestApi(
         authorEmail: `author-${item.author ?? 1}@wordpress.local`,
         title: item.title?.rendered ?? item.slug ?? `Item ${item.id}`,
         rawContent,
-        excerpt: (item.excerpt?.rendered ?? '').replace(/<\/?p[^>]*>/gi, '').trim(),
+        excerpt: (item.excerpt?.rendered ?? '')
+          .replace(/<\/?p[^>]*>/gi, '')
+          .trim(),
         ...(item.parent ? { parentWpId: item.parent } : {}),
         ...(item.source_url ? { attachmentUrl: item.source_url } : {}),
         taxonomies,
