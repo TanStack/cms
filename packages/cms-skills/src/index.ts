@@ -14,6 +14,7 @@ export {
   seoMixinField,
   facetedDirectorySkill,
   redirectsAndBrokenLinksSkill,
+  atprotoConnectorSkill,
 } from './registry/index'
 export type {
   CmsSkillManifest,

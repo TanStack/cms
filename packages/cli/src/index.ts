@@ -22,6 +22,7 @@ import {
   seed,
 } from './commands/data'
 import { migrateWpCommand, skillCommand } from './commands/wp'
+import { atprotoCommand } from './commands/atproto'
 import { consoleIo } from './io'
 import { loadCms } from './load'
 import type { Io } from './io'
@@ -33,6 +34,7 @@ export {
   patchViteConfig,
 } from './commands/init'
 export { migrateWpCommand, skillCommand } from './commands/wp'
+export { atprotoCommand } from './commands/atproto'
 export { findConfig, loadCms } from './load'
 export type { Io } from './io'
 
@@ -43,6 +45,7 @@ Commands:
   migrate                  Apply storage and content migrations (--status, --dry-run, --collections)
   migrate-wp               Evacuate a WordPress site via live REST API (--url) or WXR archive (--wxr, --uploads, --target code|base, --install-skills)
   skill                    List or install TanStack CMS Integration Skills (skill list, skill add <id>)
+  atproto                  AT Protocol (Bluesky) connector: connect, pull (--handle/--did), publish <collection> <id>, sync
   seed                     Write defineCms({ seed }) documents (--force to re-apply)
   export                   Export content as JSON (--out, --collections, --revisions)
   import <file>            Import a JSON export as-is, skipping hooks, validation, and reference checks (--mode merge|skip-existing|replace, --yes)
@@ -92,6 +95,11 @@ export async function main(
         uploads: { type: 'string' },
         target: { type: 'string' },
         'install-skills': { type: 'boolean' },
+        handle: { type: 'string' },
+        did: { type: 'string' },
+        collection: { type: 'string' },
+        since: { type: 'string' },
+        max: { type: 'string' },
       },
     })
   } catch (e) {
@@ -138,6 +146,30 @@ export async function main(
         skillId: rest[1],
         target: values.target as 'code' | 'base' | undefined,
         out: values.out,
+        cwd,
+      },
+      io,
+    )
+  }
+
+  if (command === 'atproto') {
+    const max = values.max ? Number(values.max) : undefined
+    if (max !== undefined && !Number.isFinite(max)) {
+      io.error('--max must be a number')
+      return 2
+    }
+    return atprotoCommand(
+      {
+        subcommand: rest[0],
+        args: rest.slice(1),
+        handle: values.handle,
+        did: values.did,
+        collection: values.collection,
+        mode: values.mode as 'repo' | 'feed' | undefined,
+        since: values.since,
+        ...(max !== undefined ? { max } : {}),
+        out: values.out,
+        config: values.config,
         cwd,
       },
       io,

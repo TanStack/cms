@@ -10,7 +10,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { init, main, patchRouter, patchViteConfig } from '../src/index'
+import {
+  atprotoCommand,
+  init,
+  main,
+  patchRouter,
+  patchViteConfig,
+} from '../src/index'
 import type { Io } from '../src/index'
 
 const APP = fileURLToPath(new URL('./fixtures/app', import.meta.url))
@@ -320,5 +326,119 @@ describe('tanstack-cms migrate-wp and skill commands', () => {
     expect(io.out.join('\n')).toContain('WordPress evacuation complete')
     expect(existsSync(path.join(outDir, 'cms.config.ts'))).toBe(true)
     expect(existsSync(path.join(outDir, 'redirects.json'))).toBe(true)
+  })
+})
+
+describe('tanstack-cms atproto command', () => {
+  function fakeClient(feed: Array<Record<string, unknown>> = []) {
+    return {
+      did: 'did:plc:fake',
+      handle: 'me.bsky.social',
+      async createRecord({ collection }: { collection: string }) {
+        return { uri: `at://did:plc:fake/${collection}/rk1`, cid: 'cid1' }
+      },
+      async putRecord() {
+        return { uri: 'at://x', cid: 'c' }
+      },
+      async deleteRecord() {},
+      async listRecords() {
+        return {
+          records: feed.map((value, i) => ({
+            uri: `at://did:plc:fake/app.bsky.feed.post/rk${i}`,
+            cid: `cid${i}`,
+            value: value as never,
+          })),
+        }
+      },
+      async getAuthorFeed() {
+        return {
+          feed: feed.map((record, i) => ({
+            uri: `at://did:plc:fake/app.bsky.feed.post/rk${i}`,
+            cid: `cid${i}`,
+            authorDid: 'did:plc:fake',
+            record: record as never,
+          })),
+        }
+      },
+      async uploadBlob() {
+        return {
+          $type: 'blob' as const,
+          ref: { $link: 'b' },
+          mimeType: 'image/png',
+          size: 1,
+        }
+      },
+      async downloadBlob() {
+        return new Uint8Array()
+      },
+      async resolveHandle() {
+        return 'did:plc:fake'
+      },
+    }
+  }
+
+  it('connect prints the authenticated identity', async () => {
+    const io = capture()
+    const code = await atprotoCommand(
+      { subcommand: 'connect', cwd: tmp(), createClient: async () => fakeClient() },
+      io,
+    )
+    expect(code).toBe(0)
+    expect(io.out.join('\n')).toContain('did:plc:fake')
+  })
+
+  it('pull writes IR + document artifacts', async () => {
+    const dir = tmp()
+    const io = capture()
+    const code = await atprotoCommand(
+      {
+        subcommand: 'pull',
+        handle: 'me.bsky.social',
+        out: dir,
+        cwd: dir,
+        createClient: async () =>
+          fakeClient([
+            { text: 'first post', createdAt: '2026-01-01T00:00:00Z' },
+            { text: 'second post', createdAt: '2026-01-02T00:00:00Z' },
+          ]),
+      },
+      io,
+    )
+    expect(code).toBe(0)
+    expect(existsSync(path.join(dir, 'atp-ir.jsonl'))).toBe(true)
+    const docs = JSON.parse(
+      readFileSync(path.join(dir, 'atp-documents.json'), 'utf8'),
+    ) as { collection: string; documents: Array<{ doc: { source: string } }> }
+    expect(docs.collection).toBe('atproto_posts')
+    expect(docs.documents).toHaveLength(2)
+    expect(docs.documents[0]?.doc.source).toBe('inbound')
+  })
+
+  it('pull requires an actor', async () => {
+    const io = capture()
+    expect(
+      await atprotoCommand(
+        { subcommand: 'pull', cwd: tmp(), createClient: async () => fakeClient() },
+        io,
+      ),
+    ).toBe(2)
+  })
+
+  it('rejects an unknown subcommand', async () => {
+    const io = capture()
+    expect(
+      await atprotoCommand(
+        { subcommand: 'frobnicate', cwd: tmp(), createClient: async () => fakeClient() },
+        io,
+      ),
+    ).toBe(2)
+  })
+
+  it('is reachable through the main router', async () => {
+    const io = capture()
+    // Unknown subcommand path still proves routing (no network/SDK needed).
+    const code = await main(['atproto', 'frobnicate', '--cwd', tmp()], io)
+    expect(code).toBe(2)
+    expect(io.err.join('\n')).toContain('Unknown atproto subcommand')
   })
 })

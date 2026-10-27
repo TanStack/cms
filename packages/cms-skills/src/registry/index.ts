@@ -2,6 +2,7 @@ import { formsLeadCaptureSkill } from './forms-lead-capture'
 import { seoAutonomousSkill, seoMixinField } from './seo-autonomous'
 import { facetedDirectorySkill } from './faceted-directory'
 import { redirectsAndBrokenLinksSkill } from './redirects-and-broken-links'
+import { atprotoConnectorSkill } from './atproto'
 import type { CmsSkillManifest } from '../engine/types'
 
 export {
@@ -10,6 +11,7 @@ export {
   seoMixinField,
   facetedDirectorySkill,
   redirectsAndBrokenLinksSkill,
+  atprotoConnectorSkill,
 }
 
 export const CORE_SKILLS: ReadonlyArray<CmsSkillManifest> = [
@@ -17,4 +19,5 @@ export const CORE_SKILLS: ReadonlyArray<CmsSkillManifest> = [
   seoAutonomousSkill,
   facetedDirectorySkill,
   redirectsAndBrokenLinksSkill,
+  atprotoConnectorSkill,
 ]

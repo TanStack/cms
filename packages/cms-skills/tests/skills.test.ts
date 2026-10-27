@@ -24,13 +24,14 @@ afterEach(() => {
 })
 
 describe('@tanstack/cms-skills engine & registry', () => {
-  it('registers all 4 Tier-1 Official Core Skills and detects WP plugin replacements', () => {
+  it('registers all Tier-1 Official Core Skills and detects WP plugin replacements', () => {
     const all = listSkills()
     expect(all.map((s) => s.id)).toEqual([
       '@tanstack/skill-forms-lead-capture',
       '@tanstack/skill-seo-autonomous',
       '@tanstack/skill-faceted-directory',
       '@tanstack/skill-redirects-and-broken-links',
+      '@tanstack/skill-connect-atproto',
     ])
 
     expect(getSkill('forms-lead-capture')?.id).toBe(
