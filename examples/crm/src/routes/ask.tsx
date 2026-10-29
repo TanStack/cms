@@ -14,11 +14,11 @@
  *   offline/demo environments while still proving the read-only + citation
  *   contract.
  */
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useState } from 'react'
 import { slugify } from '@tanstack/cms-core'
-import { Markdown } from '@tanstack/cms-ui-react'
+import { Markdown, useCmsAi } from '@tanstack/cms-ui-react'
 import { agentChat } from '@tanstack/cms-api/start'
 import {
   interactionsCollection,
@@ -26,7 +26,22 @@ import {
   peopleCollection,
   talksCollection,
 } from '../db'
-import { CrmShell, TierBadge } from '../components/crm-shell'
+import {
+  AppShell,
+  PageMain,
+  notifyReviewChanged,
+} from '../components/app-shell'
+import { CitedPersonCard } from '../components/person-card'
+import {
+  AgentBanner,
+  AiOffBanner,
+  Button,
+  ErrorState,
+  Eyebrow,
+  NotInCrmCallout,
+  VerifiedPill,
+  cx,
+} from '../components/ui'
 import type { PersonRow } from '../db'
 
 export const Route = createFileRoute('/ask')({
@@ -189,8 +204,24 @@ function answerLocallyFromCrm(
   }
 }
 
+function toSummary(p: PersonRow) {
+  return {
+    id: String(p.id),
+    name: p.name,
+    photoUrl: p.photo,
+    headline: p.headline,
+    tags: p.tags ?? [],
+    interests: p.interests ?? [],
+    tier: p.tier,
+    enrichmentStatus: p.enrichmentStatus,
+    interactionCount: p.lastContactAt ? 1 : 0,
+    lastContact: p.lastContactAt,
+  }
+}
+
 function AskCrmPage() {
-  const { data: people } = useLiveQuery({
+  const ai = useCmsAi()
+  const { data: people, isError } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
   const { data: talks } = useLiveQuery({
@@ -206,8 +237,13 @@ function AskCrmPage() {
   const [turns, setTurns] = useState<Array<ChatTurn>>([])
   const [input, setInput] = useState('')
   const [asking, setAsking] = useState(false)
-  const [actionBanner, setActionBanner] = useState<string | null>(null)
+  const [actionBanner, setActionBanner] = useState<{
+    busy?: boolean
+    title: string
+    body: string
+  } | null>(null)
   const [noteDraft, setNoteDraft] = useState<{
+    turn: number
     name: string
     text: string
   } | null>(null)
@@ -295,9 +331,11 @@ function AskCrmPage() {
         published: true,
       })
     }
-    setActionBanner(
-      `Created "${offer.name}" (${id}) and triggered deep-snoop enrichment. All proposed fields will land in /review.`,
-    )
+    setActionBanner({
+      busy: true,
+      title: `Snooping on ${offer.name}.`,
+      body: 'Findings land in Review. Nothing is saved until you approve it.',
+    })
     try {
       await agentChat({
         data: {
@@ -310,8 +348,17 @@ function AskCrmPage() {
           ],
         },
       })
+      setActionBanner({
+        title: `Snoop finished for ${offer.name}.`,
+        body: 'Findings are staged in Review.',
+      })
     } catch {
-      // Handled via banner
+      setActionBanner({
+        title: `Card created for ${offer.name}.`,
+        body: "The snoop didn't finish, so the card has only the name.",
+      })
+    } finally {
+      notifyReviewChanged()
     }
   }
 
@@ -335,14 +382,20 @@ function AskCrmPage() {
         published: true,
       })
     }
-    setActionBanner(`Saved human-authored note on "${noteDraft.name}".`)
+    setActionBanner({
+      title: `Saved your note on ${noteDraft.name}.`,
+      body: 'It is marked as added by Jack, with no source.',
+    })
     setNoteDraft(null)
+    notifyReviewChanged()
   }
 
   async function handleSaveBriefing(content: string) {
-    setActionBanner(
-      'Handing briefing off to /agent (`content-agent`) to stage as a reviewable note…',
-    )
+    setActionBanner({
+      busy: true,
+      title: 'Saving briefing.',
+      body: 'The content agent is staging it as a reviewable note.',
+    })
     try {
       await agentChat({
         data: {
@@ -354,209 +407,221 @@ function AskCrmPage() {
           ],
         },
       })
-      setActionBanner('Briefing staged in /review via /agent.')
+      setActionBanner({
+        title: 'Briefing staged.',
+        body: 'Approve it in Review to save it.',
+      })
     } catch {
-      setActionBanner(
-        'Open /agent to stage this briefing when ANTHROPIC_API_KEY is configured.',
-      )
+      setActionBanner({
+        title: "Briefing wasn't saved.",
+        body: 'Open Agent to stage it once ANTHROPIC_API_KEY is configured.',
+      })
+    } finally {
+      notifyReviewChanged()
     }
   }
 
   return (
-    <CrmShell active="ask">
-      <div className="mb-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-xs font-bold tracking-widest text-amber-700 uppercase">
-              Read-Only Q&amp;A (`actor: crm-chat` · zero write tools · no web)
-            </p>
-            <h1 className="mt-1 text-2xl font-bold text-slate-900">
-              Ask the CRM
-            </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Ask cross-person questions, get tier-ordered conference briefings,
-              or check if you&apos;ve talked with someone. Every claim cites CRM
-              records; missing facts never hallucinate from model memory.
-            </p>
+    <AppShell active="ask">
+      <PageMain narrow className="flex-auto pb-6 sm:pb-6">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Eyebrow>Read-only Q&amp;A</Eyebrow>
+            <VerifiedPill>Read-only toolset verified</VerifiedPill>
           </div>
-          <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">
-            Read-only toolset verified
-          </span>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {SAMPLE_QUESTIONS.map((q) => (
-            <button
-              key={q}
-              type="button"
-              onClick={() => void submitQuestion(q)}
-              className="rounded-full border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-medium text-slate-800 hover:border-amber-400 hover:bg-amber-50"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {actionBanner && (
-        <div
-          role="status"
-          className="mb-4 flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-        >
-          <span>{actionBanner}</span>
-          <Link to="/review" className="font-semibold underline">
-            Open /review →
-          </Link>
-        </div>
-      )}
-
-      {noteDraft && (
-        <form
-          onSubmit={handleSaveHumanNote}
-          className="mb-4 rounded-2xl border border-stone-300 bg-white p-4 shadow-xs"
-        >
-          <p className="text-xs font-bold text-slate-800">
-            Add a Jack-entered note for {noteDraft.name}
+          <h1 className="m-0 font-display text-[40px] leading-[44px] font-bold tracking-[-0.6px] sm:text-[52px] sm:leading-[56px] sm:tracking-[-0.8px]">
+            Ask the CRM.
+          </h1>
+          <p className="m-0 text-base leading-6 text-ink-2">
+            Answers come only from people already in the CRM. If someone
+            isn&apos;t here, it says so.
           </p>
-          <textarea
-            rows={3}
-            value={noteDraft.text}
-            onChange={(e) =>
-              setNoteDraft({ ...noteDraft, text: e.target.value })
-            }
-            placeholder="Dictate what you know (e.g. Met in the speaker lounge, works on agent sandboxes)…"
-            className="mt-2 w-full rounded-lg border border-stone-300 p-2.5 text-xs"
+          <div className="flex flex-wrap gap-2 pt-1">
+            {SAMPLE_QUESTIONS.map((q) => (
+              <button
+                key={q}
+                type="button"
+                disabled={asking}
+                onClick={() => void submitQuestion(q)}
+                className="min-h-10 rounded-full border border-line-strong bg-surface px-3.5 text-left text-sm font-medium text-ink hover:border-ink-2 disabled:opacity-50"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {!ai.text ? (
+          <AiOffBanner>
+            Answers come from a keyword search of the CRM instead of the model.
+            Snoop is off.
+          </AiOffBanner>
+        ) : null}
+
+        {isError ? (
+          <ErrorState
+            title="Couldn't load the CRM."
+            message="Answers may be incomplete until people load."
+            onRetry={() => void peopleCollection.utils.refetch()}
           />
-          <div className="mt-2 flex gap-2">
-            <button
-              type="submit"
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              Save note
-            </button>
-            <button
-              type="button"
-              onClick={() => setNoteDraft(null)}
-              className="rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-slate-600"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
+        ) : null}
 
-      <div className="space-y-4">
-        {turns.map((turn, idx) => (
-          <div
-            key={idx}
-            className={`rounded-2xl border p-5 ${
-              turn.role === 'user'
-                ? 'border-stone-200 bg-stone-100/80'
-                : 'border-stone-200 bg-white shadow-xs'
-            }`}
-          >
-            <div className="mb-2 flex items-center justify-between text-xs font-bold tracking-wider text-slate-500 uppercase">
-              <span>{turn.role === 'user' ? 'You asked' : 'CRM Answer'}</span>
-              {turn.role === 'assistant' && (
-                <button
-                  type="button"
-                  onClick={() => void handleSaveBriefing(turn.content)}
-                  className="text-[11px] font-semibold text-amber-800 underline normal-case"
-                >
-                  Save as briefing via /agent →
-                </button>
-              )}
-            </div>
-
-            {/* Dyslexia-friendly cited person cards FIRST (§6.1) */}
-            {turn.citedPeople && turn.citedPeople.length > 0 && (
-              <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {turn.citedPeople.map((p) => {
-                  const pid = String(p.id)
-                  return (
-                    <Link
-                      key={pid}
-                      to="/people/$id"
-                      params={{ id: pid }}
-                      className="flex items-start gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 hover:border-amber-400"
-                    >
-                      {p.photo ? (
-                        <img
-                          src={p.photo}
-                          alt={p.name}
-                          className="h-11 w-11 shrink-0 rounded-xl object-cover"
-                        />
-                      ) : null}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          <TierBadge tier={p.tier} />
-                          <span className="truncate text-xs font-bold text-slate-700">
-                            {p.name}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs font-semibold text-slate-900">
-                          {p.headline}
-                        </p>
-                      </div>
-                    </Link>
-                  )
-                })}
-              </div>
-            )}
-
-            <div className="prose prose-sm max-w-none text-slate-800">
-              <Markdown>{turn.content}</Markdown>
-            </div>
-
-            {turn.offer && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3.5">
-                <span className="text-xs font-semibold text-amber-950">
-                  Not in CRM ({turn.offer.name}):
+        <section aria-label="Conversation" className="flex flex-col gap-5">
+          {turns.map((turn, idx) =>
+            turn.role === 'user' ? (
+              <div
+                key={idx}
+                className="flex max-w-[80%] flex-col items-end gap-1 self-end"
+              >
+                <span className="font-mono text-[11px] tracking-[1.5px] text-ink-3 uppercase">
+                  You asked
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void handleSnoopOffer(turn.offer!)}
-                  className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
-                >
-                  Snoop the web for this
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setNoteDraft({ name: turn.offer!.name, text: '' })
-                  }
-                  className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-stone-100"
-                >
-                  Add a note
-                </button>
+                <p className="m-0 rounded-2xl bg-cream px-4 py-2.5 text-base leading-[23px] text-ink-2">
+                  {turn.content}
+                </p>
               </div>
-            )}
-          </div>
-        ))}
-      </div>
+            ) : (
+              <article
+                key={idx}
+                className="flex flex-col gap-[18px] rounded-card border border-line bg-surface p-5 shadow-card sm:p-6"
+              >
+                <span className="font-mono text-[11px] font-semibold tracking-[1.5px] text-sea uppercase">
+                  CRM answer
+                  {turn.citedPeople && turn.citedPeople.length > 0
+                    ? ` · ${turn.citedPeople.length} ${turn.citedPeople.length === 1 ? 'person' : 'people'} cited`
+                    : ''}
+                </span>
+
+                {turn.citedPeople && turn.citedPeople.length > 0 ? (
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-2.5">
+                    {turn.citedPeople.map((p) => (
+                      <CitedPersonCard key={String(p.id)} person={toSummary(p)} />
+                    ))}
+                  </div>
+                ) : null}
+
+                {turn.offer ? (
+                  <NotInCrmCallout
+                    name={turn.offer.name}
+                    snoopDisabled={!ai.text}
+                    onSnoop={() => void handleSnoopOffer(turn.offer!)}
+                    noteOpen={noteDraft?.turn === idx}
+                    onAddNote={() =>
+                      setNoteDraft(
+                        noteDraft?.turn === idx
+                          ? null
+                          : { turn: idx, name: turn.offer!.name, text: '' },
+                      )
+                    }
+                  >
+                    {noteDraft ? (
+                      <form
+                        onSubmit={handleSaveHumanNote}
+                        aria-label="Add a note"
+                        className="flex flex-col gap-2.5 rounded-[10px] bg-surface p-3.5"
+                      >
+                        <label className="flex flex-col gap-1.5 text-xs font-semibold text-ink-2">
+                          What do you know about {noteDraft.name}?
+                          <textarea
+                            rows={3}
+                            value={noteDraft.text}
+                            onChange={(e) =>
+                              setNoteDraft({ ...noteDraft, text: e.target.value })
+                            }
+                            placeholder="Met at the speaker dinner. Works on agent sandboxes somewhere in Berlin?"
+                            className="w-full resize-y rounded-field border border-field bg-surface px-3 py-2.5 text-[15px] leading-[22px] font-normal text-ink"
+                          />
+                        </label>
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="font-medium"
+                            onClick={() => setNoteDraft(null)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button
+                            type="submit"
+                            variant="ink"
+                            size="sm"
+                            disabled={!noteDraft.text.trim()}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      </form>
+                    ) : null}
+                  </NotInCrmCallout>
+                ) : (
+                  <>
+                    <div className="flex min-w-0 flex-col gap-2.5 text-base leading-[26px] break-words [&_a]:text-sea [&_code]:font-mono [&_code]:text-sm [&_h1]:font-display [&_h1]:text-xl [&_h1]:font-bold [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-bold [&_h3]:font-display [&_h3]:text-lg [&_h3]:font-bold [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:m-0 [&_ul]:list-disc [&_ul]:pl-5">
+                      <Markdown>{turn.content}</Markdown>
+                    </div>
+                    <div className="flex justify-end border-t border-line pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveBriefing(turn.content)}
+                        className="inline-flex min-h-11 items-center text-sm font-semibold text-sea hover:text-ink"
+                      >
+                        Save as briefing →
+                      </button>
+                    </div>
+                  </>
+                )}
+              </article>
+            ),
+          )}
+
+          {asking ? (
+            <div
+              role="status"
+              className="flex items-center gap-2.5 text-sm text-sea"
+            >
+              <span
+                aria-hidden="true"
+                className="size-2.5 rounded-full bg-sea-mid ring-4 ring-sea-mid/25 motion-safe:animate-pulse"
+              />
+              Checking CRM…
+            </div>
+          ) : null}
+
+          {actionBanner ? (
+            <AgentBanner busy={actionBanner.busy} title={actionBanner.title}>
+              {actionBanner.body}
+            </AgentBanner>
+          ) : null}
+        </section>
+      </PageMain>
 
       <form
         onSubmit={(e) => {
           e.preventDefault()
           void submitQuestion(input)
         }}
-        className="mt-6 flex gap-2"
+        aria-label="Ask a question"
+        className="sticky bottom-[74px] z-10 border-t border-line bg-paper/95 px-4 pt-3.5 pb-[18px] sm:bottom-0 sm:px-6"
       >
-        <input
-          type="text"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask anything about the people, talks, or interactions in your CRM…"
-          className="flex-1 rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm shadow-xs"
-        />
-        <button
-          type="submit"
-          disabled={asking || !input.trim()}
-          className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          {asking ? 'Checking CRM…' : 'Ask'}
-        </button>
+        <div className="mx-auto flex max-w-[812px] items-center gap-2 rounded-full border border-field bg-surface py-1.5 pr-1.5 pl-5 shadow-float">
+          <label className="flex min-w-0 flex-auto">
+            <span className="sr-only">Question</span>
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask about someone, a topic, or an event…"
+              className="h-11 min-w-0 flex-auto border-0 bg-transparent text-base text-ink outline-offset-4 placeholder:text-ink-3/80"
+            />
+          </label>
+          <Button
+            type="submit"
+            disabled={asking || !input.trim()}
+            className={cx('px-[22px] text-[15px] shadow-none', asking && 'disabled:opacity-80')}
+          >
+            {asking ? 'Checking CRM…' : 'Ask'}
+          </Button>
+        </div>
       </form>
-    </CrmShell>
+    </AppShell>
   )
 }

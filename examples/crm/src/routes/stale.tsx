@@ -11,8 +11,30 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useMemo, useState } from 'react'
 import { agentChat } from '@tanstack/cms-api/start'
-import { peopleCollection } from '../db'
-import { CrmShell, StatusBadge, TierBadge } from '../components/crm-shell'
+import { useCmsAi } from '@tanstack/cms-ui-react'
+import { organisationsCollection, peopleCollection } from '../db'
+import {
+  AppShell,
+  PageHeader,
+  PageMain,
+  notifyReviewChanged,
+} from '../components/app-shell'
+import { headlineOf } from '../components/person-card'
+import {
+  AI_OFF_REASON,
+  AgentBanner,
+  AiOffBanner,
+  Avatar,
+  Button,
+  CountChip,
+  EmptyState,
+  ErrorState,
+  SkeletonList,
+  StatusBadge,
+  TierBadge,
+  buttonClass,
+} from '../components/ui'
+import type { BannerTone } from '../components/ui'
 
 export const Route = createFileRoute('/stale')({
   component: StalePage,
@@ -32,9 +54,19 @@ export function isPersonStale(
 }
 
 function StalePage() {
-  const { data: people } = useLiveQuery({
+  const ai = useCmsAi()
+  const {
+    data: people,
+    isLoading,
+    isError,
+  } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
+  const { data: orgs } = useLiveQuery({
+    query: (q) => q.from({ o: organisationsCollection }),
+  })
+  const orgName = (orgId?: string) =>
+    orgId ? (orgs.find((o) => String(o.id) === orgId)?.name ?? orgId) : null
 
   const disambiguationList = useMemo(
     () =>
@@ -51,10 +83,22 @@ function StalePage() {
     [people],
   )
 
-  const [statusMsg, setStatusMsg] = useState<string | null>(null)
+  const [refreshing, setRefreshing] = useState<string | null>(null)
+  const [banner, setBanner] = useState<{
+    tone: BannerTone
+    busy?: boolean
+    title: string
+    body: string
+  } | null>(null)
 
   async function handleRefreshPerson(id: string, name: string) {
-    setStatusMsg(`Running diff-only refresh for ${name}…`)
+    setRefreshing(id)
+    setBanner({
+      tone: 'info',
+      busy: true,
+      title: `Refreshing ${name}.`,
+      body: 'Diff-only, budget $0.25. Only changed fields are proposed.',
+    })
     try {
       const res = await agentChat({
         data: {
@@ -67,89 +111,111 @@ function StalePage() {
           ],
         },
       })
-      setStatusMsg(res.reply)
+      setBanner({ tone: 'info', title: 'Refresh finished.', body: res.reply })
     } catch (err) {
-      setStatusMsg(
-        err instanceof Error
-          ? err.message
-          : 'Configure ANTHROPIC_API_KEY to run enrichment.',
-      )
+      setBanner({
+        tone: 'alert',
+        title: 'Refresh stopped.',
+        body:
+          err instanceof Error
+            ? err.message
+            : 'Configure ANTHROPIC_API_KEY to run enrichment.',
+      })
+    } finally {
+      setRefreshing(null)
+      notifyReviewChanged()
     }
   }
 
   return (
-    <CrmShell active="stale">
-      <div className="mb-6 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-        <p className="text-xs font-bold tracking-widest text-amber-700 uppercase">
-          CRM Hygiene
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">
-          Needs Disambiguation & Stale Cards (&gt;90 days)
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          The agent never merges or guesses between same-name people (§5.2), and
-          cards enriched more than 90 days ago surface here for diff-only
-          refresh (§5.4).
-        </p>
-      </div>
+    <AppShell active="stale">
+      <PageMain className="gap-9">
+        <PageHeader
+          eyebrow="CRM hygiene"
+          title="Stale & disambiguate."
+          lede="The agent never merges people who share a name. When it finds more than one match, the card waits here until you pick."
+        />
 
-      {statusMsg && (
-        <div
-          role="status"
-          className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
-        >
-          {statusMsg}
-        </div>
-      )}
+        {!ai.text ? <AiOffBanner /> : null}
 
-      <div className="space-y-8">
-        <section>
-          <h2 className="mb-3 text-base font-bold text-rose-900">
-            Needs Disambiguation ({disambiguationList.length})
-          </h2>
-          {disambiguationList.length === 0 ? (
-            <p className="rounded-xl border border-stone-200 bg-white p-4 text-sm text-slate-500">
-              No people waiting on disambiguation.
-            </p>
+        {banner ? (
+          <AgentBanner
+            tone={banner.tone}
+            busy={banner.busy}
+            title={banner.title}
+            linkLabel="Review staged diff →"
+          >
+            {banner.body}
+          </AgentBanner>
+        ) : null}
+
+        {isError ? (
+          <ErrorState
+            title="Couldn't load people."
+            message="The CMS didn't respond."
+            onRetry={() => void peopleCollection.utils.refetch()}
+          />
+        ) : null}
+
+        <section aria-labelledby="dis-h" className="flex flex-col gap-3.5">
+          <div className="flex items-baseline gap-3 border-b-2 border-ink pb-2.5">
+            <h2
+              id="dis-h"
+              className="m-0 flex-auto font-display text-[22px] leading-7 font-bold sm:text-[26px] sm:leading-8"
+            >
+              Needs disambiguation
+            </h2>
+            <CountChip tone="clay">
+              {isLoading ? '–' : disambiguationList.length}
+            </CountChip>
+          </div>
+          {isLoading ? (
+            <SkeletonList
+              count={2}
+              label="Loading people…"
+              className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4"
+            />
+          ) : disambiguationList.length === 0 ? (
+            <EmptyState title="No people waiting on disambiguation.">
+              Every name points to one person.
+            </EmptyState>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(420px,100%),1fr))] gap-4">
               {disambiguationList.map((p) => {
                 const pid = String(p.id)
+                const context = [orgName(p.org), p.location]
+                  .filter(Boolean)
+                  .join(' · ')
                 return (
                   <article
                     key={pid}
-                    className="rounded-2xl border border-rose-200 bg-white p-5 shadow-xs"
+                    className="flex min-w-0 flex-col gap-3 rounded-card border border-clay-line bg-surface p-[22px] shadow-card"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <StatusBadge status={p.enrichmentStatus} />
-                          <TierBadge tier={p.tier} />
-                        </div>
-                        <Link
-                          to="/people/$id"
-                          params={{ id: pid }}
-                          className="mt-1.5 block text-lg font-bold text-slate-900 hover:text-amber-800"
-                        >
-                          {p.headline}
-                        </Link>
-                        <p className="text-sm font-semibold text-slate-700">
-                          {p.name}
-                        </p>
-                      </div>
-                      <Link
-                        to="/people/$id"
-                        params={{ id: pid }}
-                        className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-                      >
-                        Resolve candidates →
-                      </Link>
+                    <div className="flex flex-wrap gap-1.5">
+                      <StatusBadge status={p.enrichmentStatus} />
+                      <TierBadge tier={p.tier} />
                     </div>
-                    {p.notes && (
-                      <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-rose-50/70 p-3 font-sans text-xs text-rose-950">
+                    <h3 className="m-0 font-display text-[19px] leading-[25px] font-bold">
+                      {headlineOf(p)}
+                    </h3>
+                    <p className="m-0 text-sm text-ink-2">
+                      <strong className="font-semibold text-ink">
+                        {p.name}
+                      </strong>
+                      {context ? ` · ${context}` : ''}
+                    </p>
+                    {p.notes ? (
+                      <pre className="m-0 overflow-x-auto rounded-field border border-line bg-paper px-3.5 py-3 font-mono text-[12.5px] leading-5 whitespace-pre-wrap text-ink-2">
                         {p.notes}
                       </pre>
-                    )}
+                    ) : null}
+                    <Link
+                      to="/people/$id"
+                      params={{ id: pid }}
+                      className={buttonClass('danger', 'md', 'self-start')}
+                    >
+                      Resolve candidates →
+                    </Link>
                   </article>
                 )
               })}
@@ -157,65 +223,82 @@ function StalePage() {
           )}
         </section>
 
-        <section>
-          <h2 className="mb-3 text-base font-bold text-slate-900">
-            Stale Cards — Enriched &gt; 90 Days Ago ({staleList.length})
-          </h2>
-          {staleList.length === 0 ? (
-            <p className="rounded-xl border border-stone-200 bg-white p-4 text-sm text-slate-500">
-              All enriched cards are fresh.
-            </p>
+        <section aria-labelledby="stale-h" className="flex flex-col gap-3.5">
+          <div className="flex items-baseline gap-3 border-b-2 border-ink pb-2.5">
+            <h2
+              id="stale-h"
+              className="m-0 flex-auto font-display text-[22px] leading-7 font-bold sm:text-[26px] sm:leading-8"
+            >
+              Stale cards{' '}
+              <span className="font-sans text-[15px] font-normal text-ink-3">
+                enriched more than 90 days ago
+              </span>
+            </h2>
+            <CountChip tone="sun">{isLoading ? '–' : staleList.length}</CountChip>
+          </div>
+          {isLoading ? (
+            <SkeletonList
+              count={1}
+              label="Loading people…"
+              className="flex flex-col gap-3"
+            />
+          ) : staleList.length === 0 ? (
+            <EmptyState title="All enriched cards are fresh.">
+              Nothing older than 90 days.
+            </EmptyState>
           ) : (
-            <div className="space-y-3">
-              {staleList.map((p) => {
-                const pid = String(p.id)
-                return (
-                  <article
-                    key={pid}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <StatusBadge status="stale" />
-                        <span className="text-xs text-slate-500">
-                          Last enriched: {p.enrichedAt ?? 'unknown'}
-                        </span>
-                      </div>
+            staleList.map((p) => {
+              const pid = String(p.id)
+              const meta = [p.name, orgName(p.org)].filter(Boolean).join(' · ')
+              return (
+                <article
+                  key={pid}
+                  className="flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-card border border-line bg-surface px-5 py-[18px]"
+                >
+                  <Avatar name={p.name} photoUrl={p.photo} size={48} />
+                  <div className="flex min-w-0 flex-[999_1_420px] flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusBadge status="stale" />
+                      <span className="font-mono text-xs text-ink-3">
+                        Last enriched: {p.enrichedAt ?? 'unknown'}
+                      </span>
+                    </div>
+                    <h3 className="m-0 font-display text-lg leading-6 font-bold">
                       <Link
                         to="/people/$id"
                         params={{ id: pid }}
-                        className="mt-1 block text-base font-bold text-slate-900 hover:text-amber-800"
+                        className="text-ink no-underline hover:underline"
                       >
-                        {p.headline}
+                        {headlineOf(p)}
                       </Link>
-                      <p className="text-xs font-semibold text-slate-700">
-                        {p.name}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleRefreshPerson(pid, p.name)}
-                        className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-                      >
-                        Refresh (diff-only)
-                      </button>
-                      <Link
-                        to="/people/$id"
-                        params={{ id: pid }}
-                        className="text-xs font-semibold text-slate-700 underline"
-                      >
-                        Card →
-                      </Link>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
+                    </h3>
+                    <p className="m-0 text-[13px] text-ink-3">{meta}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      meta="$0.25"
+                      className="shadow-none"
+                      disabled={!ai.text || refreshing !== null}
+                      disabledReason={ai.text ? undefined : AI_OFF_REASON}
+                      onClick={() => void handleRefreshPerson(pid, p.name)}
+                    >
+                      {refreshing === pid ? 'Refreshing…' : 'Refresh (diff-only)'}
+                    </Button>
+                    <Link
+                      to="/people/$id"
+                      params={{ id: pid }}
+                      className="inline-flex min-h-11 items-center px-2 text-sm font-semibold"
+                    >
+                      Card →
+                    </Link>
+                  </div>
+                </article>
+              )
+            })
           )}
         </section>
-      </div>
-    </CrmShell>
+      </PageMain>
+    </AppShell>
   )
 }

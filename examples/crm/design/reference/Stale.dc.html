@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stale and disambiguate</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#faf8f2;color:#111111;font-family:Inter, ui-sans-serif, system-ui, sans-serif}
+a{color:#003e53}a:hover{color:#111111}
+:focus-visible{outline:2px solid #3aa3c4;outline-offset:1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #faf8f2; color: #111111; font-family: Inter, ui-sans-serif, system-ui, sans-serif">
+
+<header style="position: sticky; top: 0; z-index: 10; background: #ffffff; border-bottom: 1px solid #eeebd4">
+<div style="max-width: 1150px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #111111; min-height: 44px">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; background: #003e53; color: #ffffff; border-radius: 9999px; padding: 4px 9px">CRM</span>
+<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 21px; letter-spacing: -0.4px">Who Does What</span>
+</a>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 auto">
+<a href="Main.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; color: #3e3529; font-size: 14px; font-weight: 500; text-decoration: none">People</a>
+<a href="Event.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; color: #3e3529; font-size: 14px; font-weight: 500; text-decoration: none">Summit 2026</a>
+<a href="Ask.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; color: #3e3529; font-size: 14px; font-weight: 500; text-decoration: none">Ask CRM</a>
+<a href="Stale.dc.html" aria-current="page" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; background: #111111; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none">Stale &amp; Disambiguate</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
+<a href="#review" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 16px; border-radius: 9999px; background: #003e53; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.12), inset 0 1px 0 0 rgba(255,255,255,0.18)">Review Queue<span aria-label="9 changes waiting" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; background: #f4d648; color: #111111; border-radius: 9999px; min-width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; box-sizing: border-box">9</span></a>
+<a href="#agent" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 9999px; color: #3e3529; font-size: 13px; font-weight: 500; text-decoration: none">Agent</a>
+<a href="#content" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 9999px; color: #3e3529; font-size: 13px; font-weight: 500; text-decoration: none">Content</a>
+<span role="img" aria-label="Signed in as Jack" style="width: 36px; height: 36px; border-radius: 9999px; background: #eeebd4; color: #3e3529; display: inline-flex; align-items: center; justify-content: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 15px">J</span>
+</div>
+</div>
+</header>
+
+<main style="max-width: 1150px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 36px; box-sizing: border-box">
+
+<div style="display: flex; flex-direction: column; gap: 10px; max-width: 760px">
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase; color: #5a5042">CRM hygiene</span>
+<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 52px; line-height: 56px; letter-spacing: -0.8px">Stale &amp; disambiguate.</h1>
+<p style="margin: 0; font-size: 17px; line-height: 26px; color: #3e3529">The agent never merges people who share a name. When it finds more than one match, the card waits here until you pick.</p>
+</div>
+
+<section aria-labelledby="dis-h" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 2px solid #111111">
+<h2 id="dis-h" style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 26px; line-height: 32px; flex: 1 1 auto">Needs disambiguation</h2>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; background: #f9d8c4; color: #5f1a06; border-radius: 9999px; padding: 3px 10px">2</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px">
+<sc-for list="{{dis}}" as="d" hint-placeholder-count="2">
+<article style="background: #ffffff; border: 1px solid #edaa8d; border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03)">
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; border-radius: 9999px; padding: 4px 10px; background: #f9d8c4; color: #5f1a06"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 9999px; background: #d3481b"></span>Needs disambiguation</span>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; border-radius: 9999px; padding: 4px 10px; background: #ffffff; color: #5a5042; border: 1px dashed #aea691">Unranked</span>
+</div>
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 19px; line-height: 25px">{{d.headline}}</h3>
+<p style="margin: 0; font-size: 14px; color: #3e3529"><strong style="font-weight: 600; color: #111111">{{d.name}}</strong> · {{d.context}}</p>
+<pre style="margin: 0; background: #faf8f2; border: 1px solid #eeebd4; border-radius: 8px; padding: 12px 14px; font: 400 12.5px/20px 'IBM Plex Mono', monospace; color: #3e3529; white-space: pre-wrap">{{d.candidates}}</pre>
+<a href="Person.dc.html" style="align-self: flex-start; display: inline-flex; align-items: center; height: 44px; padding: 0 18px; border-radius: 9999px; background: #5f1a06; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none">Resolve candidates →</a>
+</article>
+</sc-for>
+</div>
+</section>
+
+<section aria-labelledby="stale-h" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 12px; padding-bottom: 10px; border-bottom: 2px solid #111111">
+<h2 id="stale-h" style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 26px; line-height: 32px; flex: 1 1 auto">Stale cards <span style="font-family: Inter, sans-serif; font-size: 15px; font-weight: 400; color: #5a5042">enriched more than 90 days ago</span></h2>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 13px; font-weight: 600; background: #fef6cc; color: #624a00; border-radius: 9999px; padding: 3px 10px">1</span>
+</div>
+<sc-for list="{{stale}}" as="s" hint-placeholder-count="1">
+<article style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; background: #ffffff; border: 1px solid #eeebd4; border-radius: 12px; padding: 18px 20px">
+<span aria-hidden="true" style="flex: none; width: 48px; height: 48px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 17px; background: {{s.avBg}}; color: {{s.avFg}}">{{s.initials}}</span>
+<div style="flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; border-radius: 9999px; padding: 3px 10px; background: #fef6cc; color: #624a00"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 9999px; background: #ffa216"></span>Stale</span>
+<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #5a5042">Last enriched: {{s.last}}</span>
+</div>
+<h3 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 18px; line-height: 24px">{{s.headline}}</h3>
+<p style="margin: 0; font-size: 13px; color: #5a5042">{{s.name}}</p>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<button type="button" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border: 0; border-radius: 9999px; background: #eeebd4; color: #111111; font: 600 14px Inter, sans-serif; cursor: pointer">Refresh (diff-only)<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 500; color: #3e3529">$0.25</span></button>
+<a href="Person.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; font-size: 14px; font-weight: 600; color: #003e53">Card →</a>
+</div>
+</article>
+</sc-for>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      dis: [
+        { name: 'Sam Rivera', context: 'added from a note, 2026-10-24', headline: '2 public profiles match this name — confirm which one you met',
+          candidates: 'A  linkedin.com/in/[profile-a]\n   Staff engineer, agent sandboxes · Berlin\n   match: medium (role fits your note)\n\nB  github.com/[profile-b]\n   Designer, design systems · Toronto\n   match: low\n\nAgent: no Summit talk found under this name.' },
+        { name: 'Jordan Lee', context: 'added from Summit import, 2026-10-22', headline: '3 public profiles match this name — confirm which one is speaking',
+          candidates: 'A  [conference bio URL]\n   Developer advocate, AI tooling\n   match: medium\n\nB  linkedin.com/in/[profile-b]\n   Data engineer · match: low\n\nC  bsky.app/profile/[handle]\n   No role listed · match: low' }
+      ],
+      stale: [
+        { initials: 'VS', avBg: '#fef6cc', avFg: '#624a00', last: '2026-06-30', headline: 'Co-founder & CTO, Nx — monorepo task graph intelligence and autonomous repo-scale refactoring agents', name: 'Victor Savkin · Nx' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

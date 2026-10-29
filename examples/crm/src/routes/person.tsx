@@ -4,17 +4,17 @@
  * Displays:
  * - Photo + What they do (`headline`) as the hero header, then Name & Org/Role
  * - Every enriched field with its provenance badge (`high`, `medium`,
- *   `low / inferred`) or "no source — added by Jack / inferred" (§2.3)
- * - Interests always labelled `inferred (low confidence)` (§4)
+ *   `low / inferred`) or "no source — added by Jack" / "no source — inferred" (§2.3)
+ * - Interests always labelled inferred (§4)
  * - Talks at conferences + Jack's hook
  * - Interaction timeline ("have I talked with X?") + one-tap **Log interaction**
  * - Deep-snoop Markdown `notes` (§5.6) + one-tap **Enrich** button
- * - Full Sources table listing every `personSource` row for this person
+ * - Field provenance table listing every `personSource` row for this person
  */
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useMemo, useState } from 'react'
-import { Markdown } from '@tanstack/cms-ui-react'
+import { Markdown, useCmsAi } from '@tanstack/cms-ui-react'
 import { agentChat } from '@tanstack/cms-api/start'
 import {
   eventsCollection,
@@ -26,11 +26,36 @@ import {
 } from '../db'
 import { INTERACTION_KIND_OPTIONS } from '../collections'
 import {
+  AppShell,
+  CURRENT_EVENT,
+  PageMain,
+  notifyReviewChanged,
+} from '../components/app-shell'
+import {
+  AI_OFF_REASON,
+  AgentBanner,
+  AiOffBanner,
+  Avatar,
+  Button,
+  Card,
   ConfidenceBadge,
-  CrmShell,
+  EmptyState,
+  ErrorState,
+  Eyebrow,
+  HookCallout,
+  InterestChip,
+  KindPill,
+  SkeletonList,
   StatusBadge,
+  TalkedIndicator,
   TierBadge,
-} from '../components/crm-shell'
+  buttonClass,
+  cx,
+  fieldClass,
+  fieldLabelClass,
+} from '../components/ui'
+import type { BannerTone } from '../components/ui'
+import { displayUrl, formatDate } from '../format'
 
 export const Route = createFileRoute('/people/$id')({
   component: PersonDetailPage,
@@ -46,14 +71,65 @@ const TRACKED_FIELDS: Array<{ key: string; label: string }> = [
   { key: 'linkedin', label: 'LinkedIn' },
   { key: 'bluesky', label: 'Bluesky' },
   { key: 'xHandle', label: 'X (stored fact)' },
-  { key: 'interests', label: 'Interests (inferred)' },
+  { key: 'interests', label: 'Interests' },
   { key: 'notes', label: 'Deep-snoop notes' },
 ]
 
+const INFERRED_FIELDS = new Set(['interests'])
+
+interface Banner {
+  tone: BannerTone
+  busy?: boolean
+  title: string
+  body: string
+}
+
+/** Split the fixed `## Heading` notes structure (§5.6) into sections. */
+function splitNotes(notes: string) {
+  const sections: Array<{ title: string | null; body: string }> = []
+  let current: { title: string | null; lines: Array<string> } = {
+    title: null,
+    lines: [],
+  }
+  for (const line of notes.split('\n')) {
+    const heading = /^#{1,3}\s+(.+?)\s*$/.exec(line)
+    if (heading) {
+      if (current.title || current.lines.join('').trim()) {
+        sections.push({
+          title: current.title,
+          body: current.lines.join('\n').trim(),
+        })
+      }
+      current = { title: heading[1]!, lines: [] }
+    } else {
+      current.lines.push(line)
+    }
+  }
+  if (current.title || current.lines.join('').trim()) {
+    sections.push({ title: current.title, body: current.lines.join('\n').trim() })
+  }
+  return sections
+}
+
+function listItems(body: string) {
+  return body
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean)
+}
+
+const markdownBody =
+  'min-w-0 [&_a]:text-sea [&_code]:font-mono [&_code]:text-[13px] [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:m-0 [&_p+p]:mt-2 [&_ul]:list-disc [&_ul]:pl-5'
+
 function PersonDetailPage() {
   const { id } = Route.useParams()
+  const ai = useCmsAi()
 
-  const { data: people, isLoading } = useLiveQuery({
+  const {
+    data: people,
+    isLoading,
+    isError,
+  } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
   const { data: orgs } = useLiveQuery({
@@ -108,34 +184,50 @@ function PersonDetailPage() {
   const [summary, setSummary] = useState('')
   const [followUp, setFollowUp] = useState('')
   const [enriching, setEnriching] = useState(false)
-  const [enrichMessage, setEnrichMessage] = useState<string | null>(null)
+  const [banner, setBanner] = useState<Banner | null>(null)
+
+  if (isError) {
+    return (
+      <AppShell active="people">
+        <PageMain>
+          <ErrorState
+            title="Couldn't load this card."
+            message="The CMS didn't respond."
+            onRetry={() => void peopleCollection.utils.refetch()}
+          />
+        </PageMain>
+      </AppShell>
+    )
+  }
 
   if (isLoading) {
     return (
-      <CrmShell active="people">
-        <p className="text-sm text-slate-500">Loading person card…</p>
-      </CrmShell>
+      <AppShell active="people">
+        <PageMain className="gap-5 pt-7 sm:pt-7">
+          <SkeletonList
+            count={3}
+            label="Loading person card…"
+            className="flex flex-col gap-5"
+          />
+        </PageMain>
+      </AppShell>
     )
   }
 
   if (!person) {
     return (
-      <CrmShell active="people">
-        <div className="rounded-2xl border border-stone-200 bg-white p-8">
-          <h1 className="text-xl font-bold">Not in the CRM: {id}</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            No person card with id <code>{id}</code> exists yet.
-          </p>
-          <Link
-            to="/people"
-            className="mt-4 inline-block text-sm font-semibold text-amber-700 underline"
-          >
-            ← Back to /people
-          </Link>
-        </div>
-      </CrmShell>
+      <AppShell active="people">
+        <PageMain>
+          <EmptyState title={`Not in the CRM: ${id}`}>
+            The card may have been merged or removed.{' '}
+            <Link to="/people">All people →</Link>
+          </EmptyState>
+        </PageMain>
+      </AppShell>
     )
   }
+
+  const firstName = person.name.split(' ')[0] ?? person.name
 
   function handleLogInteraction(e: React.FormEvent) {
     e.preventDefault()
@@ -150,7 +242,7 @@ function PersonDetailPage() {
       kind,
       summary: clean,
       ...(followUp.trim() ? { followUp: followUp.trim() } : {}),
-      event: 'ai-coding-summit-2026',
+      event: CURRENT_EVENT.id,
       published: true,
     })
     peopleCollection.update(id, (draft) => {
@@ -163,9 +255,15 @@ function PersonDetailPage() {
   async function handleEnrich(depth: 'deep' | 'refresh' = 'deep') {
     if (!person) return
     setEnriching(true)
-    setEnrichMessage(
-      `Running ${depth === 'deep' ? 'deep snoop ($1.00 cap)' : 'diff-only refresh ($0.25 cap)'} via enrichment-agent…`,
-    )
+    setBanner({
+      tone: 'info',
+      busy: true,
+      title: depth === 'deep' ? 'Deep Snoop running.' : 'Refresh running.',
+      body:
+        depth === 'deep'
+          ? 'Budget $1.00. Findings land in Review; nothing is saved until you approve it.'
+          : 'Diff-only, budget $0.25. Only changed fields are proposed.',
+    })
     try {
       const res = await agentChat({
         data: {
@@ -181,409 +279,504 @@ function PersonDetailPage() {
           ],
         },
       })
-      setEnrichMessage(res.reply)
+      setBanner({
+        tone: 'info',
+        title: depth === 'deep' ? 'Deep Snoop finished.' : 'Refresh finished.',
+        body: res.reply,
+      })
     } catch (err) {
-      setEnrichMessage(
-        err instanceof Error
-          ? err.message
-          : 'Enrichment requires ANTHROPIC_API_KEY (and EXA_API_KEY for live web search).',
-      )
+      setBanner({
+        tone: 'alert',
+        title: depth === 'deep' ? 'Snoop stopped.' : 'Refresh stopped.',
+        body:
+          err instanceof Error
+            ? err.message
+            : 'Enrichment requires ANTHROPIC_API_KEY (and EXA_API_KEY for live web search).',
+      })
     } finally {
       setEnriching(false)
+      notifyReviewChanged()
     }
   }
 
+  const githubHandle = person.github?.replace(/^@/, '')
+  const blueskyHandle = person.bluesky?.replace(/^@/, '')
+  const publicLinks: Array<{ label: string; href?: string }> = [
+    { label: 'Website', href: person.website },
+    {
+      label: 'GitHub',
+      href: githubHandle ? `https://github.com/${githubHandle}` : undefined,
+    },
+    { label: 'LinkedIn', href: person.linkedin },
+    {
+      label: 'Bluesky',
+      href: blueskyHandle
+        ? `https://bsky.app/profile/${blueskyHandle}`
+        : undefined,
+    },
+  ]
+
+  const notesSource = sourceByField.get('notes')
+  const noteSections = person.notes ? splitNotes(person.notes) : []
+  const roleLine = [
+    [person.role, org ? `@ ${org.name}` : null].filter(Boolean).join(' '),
+    person.location,
+  ].filter(Boolean)
+
   return (
-    <CrmShell active="people">
-      <div className="mb-4 flex items-center justify-between">
-        <Link
-          to="/people"
-          className="text-sm font-medium text-slate-600 hover:text-slate-900"
-        >
-          ← All people
-        </Link>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={enriching}
-            onClick={() => void handleEnrich('deep')}
-            className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
-          >
-            {enriching ? 'Snooping…' : 'Enrich (Deep Snoop)'}
-          </button>
-          <button
-            type="button"
-            disabled={enriching}
-            onClick={() => void handleEnrich('refresh')}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-stone-100 disabled:opacity-50"
-          >
-            Refresh diff
-          </button>
+    <AppShell active="people">
+      <PageMain className="gap-5 pt-7 sm:pt-7">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
-            to="/edit/$collection/$id"
-            params={{ collection: 'person', id }}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-stone-100"
+            to="/people"
+            className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink-2 no-underline"
           >
-            Edit in CMS
+            ← All people
           </Link>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={enriching || !ai.text}
+              disabledReason={ai.text ? undefined : AI_OFF_REASON}
+              onClick={() => void handleEnrich('deep')}
+              meta="$1.00 budget"
+            >
+              {enriching ? 'Snooping…' : 'Enrich (Deep Snoop)'}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={enriching || !ai.text}
+              disabledReason={ai.text ? undefined : AI_OFF_REASON}
+              onClick={() => void handleEnrich('refresh')}
+              meta="$0.25"
+            >
+              Refresh diff
+            </Button>
+            <Link
+              to="/edit/$collection/$id"
+              params={{ collection: 'person', id }}
+              className={buttonClass('outline', 'md', 'px-4 font-medium')}
+            >
+              Edit in CMS
+            </Link>
+          </div>
         </div>
-      </div>
 
-      {enrichMessage && (
-        <div
-          role="status"
-          className="mb-4 flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
+        {!ai.text ? <AiOffBanner /> : null}
+
+        {banner ? (
+          <AgentBanner
+            tone={banner.tone}
+            busy={banner.busy}
+            title={banner.title}
+            linkLabel="Review staged diff →"
+          >
+            {banner.body}
+          </AgentBanner>
+        ) : null}
+
+        <Card
+          aria-label="Profile"
+          className="flex flex-wrap gap-8 p-5 sm:p-8"
         >
-          <span>{enrichMessage}</span>
-          <Link to="/review" className="ml-4 shrink-0 font-semibold underline">
-            Review staged diff →
-          </Link>
-        </div>
-      )}
-
-      {/* Hero card: What-they-do FIRST */}
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          {person.photo ? (
-            <img
-              src={person.photo}
-              alt={person.name}
-              className="h-24 w-24 shrink-0 rounded-2xl object-cover ring-1 ring-stone-200"
-            />
-          ) : (
-            <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-slate-800 text-2xl font-bold text-white">
-              {person.name
-                .split(' ')
-                .map((p) => p[0])
-                .join('')
-                .slice(0, 2)}
-            </div>
-          )}
-
-          <div className="min-w-0 flex-1">
+          <Avatar name={person.name} photoUrl={person.photo} size={160} />
+          <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
             <div className="flex flex-wrap items-center gap-2">
               <TierBadge tier={person.tier} />
               <StatusBadge status={person.enrichmentStatus} />
-              {personInteractions.length > 0 ? (
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-900">
-                  ✓ Talked ({personInteractions.length}×, last{' '}
-                  {personInteractions[0]?.date})
-                </span>
-              ) : (
-                <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-600">
-                  Not talked yet
-                </span>
-              )}
+              <TalkedIndicator
+                variant="outlined"
+                count={personInteractions.length}
+                lastDate={personInteractions[0]?.date}
+              />
             </div>
-
-            {/* Primary recall headline */}
-            <h1 className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">
+            <h1 className="m-0 max-w-[820px] font-display text-[30px] leading-9 font-bold tracking-[-0.4px] break-words sm:text-[40px] sm:leading-[46px] sm:tracking-[-0.5px]">
               {person.headline}
             </h1>
-
-            <p className="mt-1 text-base font-semibold text-slate-700">
-              {person.name}
-              {person.role ? ` · ${person.role}` : ''}
-              {org ? ` @ ${org.name}` : ''}
-              {person.location ? ` · ${person.location}` : ''}
+            <p className="m-0 text-base leading-6 text-ink-2">
+              <strong className="font-semibold text-ink">{person.name}</strong>
+              {roleLine.length > 0 ? ` · ${roleLine.join(' · ')}` : ''}
             </p>
-
-            {/* Socials & public links */}
-            <div className="mt-3 flex flex-wrap gap-3 text-xs font-medium text-amber-800">
-              {person.website && (
-                <a
-                  href={person.website}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  Website ↗
-                </a>
-              )}
-              {person.github && (
-                <a
-                  href={`https://github.com/${person.github.replace(/^@/, '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  GitHub (@{person.github.replace(/^@/, '')}) ↗
-                </a>
-              )}
-              {person.bluesky && (
-                <a
-                  href={`https://bsky.app/profile/${person.bluesky.replace(/^@/, '')}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  Bluesky ({person.bluesky}) ↗
-                </a>
-              )}
-              {person.linkedin && (
-                <a
-                  href={person.linkedin}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline"
-                >
-                  LinkedIn ↗
-                </a>
-              )}
-              {person.xHandle && (
-                <span
-                  title="Stored fact from allowed profile; X is never used as a sourcing channel (§2.4)"
-                  className="text-slate-500"
-                >
-                  X: {person.xHandle} (stored fact only)
-                </span>
-              )}
-            </div>
-
-            {/* Interests (always labelled inferred per §4) */}
-            {person.interests && person.interests.length > 0 && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-xs font-semibold text-slate-500">
-                  Interests (inferred):
-                </span>
-                {person.interests.map((interest) => (
+            <div className="flex flex-wrap gap-2">
+              {publicLinks.map((l) =>
+                l.href ? (
+                  <a
+                    key={l.label}
+                    href={l.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] font-medium text-sea no-underline hover:border-line-strong"
+                  >
+                    {l.label} ↗
+                  </a>
+                ) : (
                   <span
-                    key={interest}
-                    className="rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-xs font-medium text-purple-900"
+                    key={l.label}
+                    className="inline-flex min-h-9 items-center rounded-full border border-dashed border-field px-3 text-[13px] text-ink-3"
                   >
-                    {interest} · inferred
+                    No {l.label} found
                   </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.35fr_1fr]">
-        <div className="space-y-6">
-          {/* Deep-snoop narrative notes (§5.6) */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-base font-bold text-slate-900">
-                Deep-Snoop Notes & Conversation Starters
-              </h2>
-              {sourceByField.get('notes') ? (
-                <ConfidenceBadge
-                  confidence={sourceByField.get('notes')?.confidence}
-                />
+                ),
+              )}
+              {person.xHandle ? (
+                <span
+                  title="Stored as a fact only. X is never used as a source."
+                  className="inline-flex min-h-9 items-center rounded-full border border-line px-3 text-[13px] text-ink-2"
+                >
+                  X {person.xHandle}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] font-medium tracking-[1.5px] text-ink-3 uppercase">
+                Interests
+              </span>
+              {person.interests && person.interests.length > 0 ? (
+                person.interests.map((interest) => (
+                  <InterestChip key={interest}>{interest}</InterestChip>
+                ))
               ) : (
-                <span className="text-xs text-slate-500">
-                  no source — added by Jack / inferred
+                <span className="text-[13px] text-ink-3 italic">
+                  None inferred from public sources yet.
                 </span>
               )}
             </div>
-            {person.notes ? (
-              <div className="prose prose-sm max-w-none text-slate-800 [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h2]:text-sm [&_h2]:font-bold [&_h2]:uppercase [&_h2]:tracking-wider [&_h2]:text-amber-800 [&_ul]:list-disc [&_ul]:pl-5">
-                <Markdown>{person.notes}</Markdown>
-              </div>
-            ) : (
-              <p className="text-sm text-slate-500">
-                No notes yet. Click <strong>Enrich (Deep Snoop)</strong> to
-                gather career timeline, projects, shared people, and
-                conversation starters.
-              </p>
-            )}
-          </section>
+          </div>
+        </Card>
 
-          {/* Field-by-field provenance table (§2.3 & §4) */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-bold text-slate-900">
-              Per-Field Provenance (`personSource`)
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Every enriched field traces to an allowed public URL, or is
-              explicitly labelled unsourced (§2.3).
-            </p>
-            <div className="mt-4 divide-y divide-stone-100 text-xs">
-              {TRACKED_FIELDS.map(({ key, label }) => {
-                const rawVal = (person as unknown as Record<string, unknown>)[
-                  key
-                ]
-                const hasVal =
-                  rawVal !== undefined &&
-                  rawVal !== null &&
-                  rawVal !== '' &&
-                  (!Array.isArray(rawVal) || rawVal.length > 0)
-                if (!hasVal) return null
-                const src = sourceByField.get(key)
-                return (
-                  <div
-                    key={key}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+        <div className="flex flex-wrap items-start gap-5">
+          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
+            <section
+              aria-labelledby="notes-h"
+              className="flex flex-col gap-[18px] rounded-card border border-line bg-surface p-5 sm:p-7"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col gap-1">
+                  <Eyebrow className="text-[11px]">
+                    {person.enrichedAt
+                      ? `Written by agent · approved ${person.enrichedAt}`
+                      : 'Not enriched yet'}
+                  </Eyebrow>
+                  <h2
+                    id="notes-h"
+                    className="m-0 font-display text-2xl leading-[29px] font-bold"
                   >
-                    <div>
-                      <span className="font-semibold text-slate-800">
-                        {label}
-                      </span>{' '}
-                      <span className="text-slate-400">({key})</span>
-                    </div>
-                    {src ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <ConfidenceBadge
-                          confidence={
-                            key === 'interests' ? 'low' : src.confidence
-                          }
-                        />
-                        <a
-                          href={src.sourceUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="max-w-xs truncate text-amber-800 underline"
-                        >
-                          {src.sourceUrl}
-                        </a>
-                        <span className="text-slate-400">
-                          ({src.fetchedAt})
-                        </span>
+                    Deep-Snoop notes &amp; conversation starters
+                  </h2>
+                </div>
+                {notesSource ? (
+                  <ConfidenceBadge
+                    confidence={notesSource.confidence}
+                    suffix={
+                      notesSource.confidence === 'low' ? undefined : 'CONFIDENCE'
+                    }
+                  />
+                ) : person.notes ? (
+                  <span className="font-mono text-xs text-ink-3">
+                    no source — inferred
+                  </span>
+                ) : null}
+              </div>
+              {noteSections.length > 0 ? (
+                <div className="flex flex-col gap-[18px] text-[15px] leading-6 text-ink">
+                  {noteSections.map((s, i) =>
+                    s.title && /conversation starters/i.test(s.title) ? (
+                      <div
+                        key={i}
+                        className="flex flex-col gap-2 rounded-card bg-sand px-[18px] py-4"
+                      >
+                        <h3 className="m-0 font-display text-base font-bold">
+                          {s.title}
+                        </h3>
+                        <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-5">
+                          {listItems(s.body).map((item, j) => (
+                            <li key={j}>{item}</li>
+                          ))}
+                        </ol>
                       </div>
                     ) : (
-                      <span className="rounded bg-stone-100 px-2 py-0.5 font-medium text-stone-600">
-                        no source — added by Jack / inferred
-                      </span>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        </div>
+                      <div key={i} className="flex flex-col gap-1">
+                        {s.title ? (
+                          <h3 className="m-0 font-display text-base font-bold">
+                            {s.title}
+                          </h3>
+                        ) : null}
+                        <div className={markdownBody}>
+                          <Markdown>{s.body || '—'}</Markdown>
+                        </div>
+                      </div>
+                    ),
+                  )}
+                </div>
+              ) : (
+                <p className="m-0 text-[15px] leading-6 text-ink-3">
+                  No notes yet.{' '}
+                  {ai.text ? (
+                    <>
+                      Run <strong className="text-ink-2">Enrich (Deep Snoop)</strong>{' '}
+                      to gather a career timeline, projects, shared people and
+                      conversation starters.
+                    </>
+                  ) : (
+                    'Notes appear here after a Deep Snoop, which needs AI configured.'
+                  )}
+                </p>
+              )}
+            </section>
 
-        <div className="space-y-6">
-          {/* Conference Talks & Hook */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-bold text-slate-900">
-              Talks & Jack&apos;s Hook
-            </h2>
-            {personTalks.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">
-                No talks linked to this person.
+            <section
+              aria-labelledby="prov-h"
+              className="flex flex-col gap-3.5 rounded-card border border-line bg-surface p-5 sm:p-7"
+            >
+              <div className="flex flex-col gap-1">
+                <Eyebrow className="text-[11px]">
+                  Every fact shows its source
+                </Eyebrow>
+                <h2
+                  id="prov-h"
+                  className="m-0 font-display text-2xl leading-[29px] font-bold"
+                >
+                  Field provenance
+                </h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] border-collapse text-sm">
+                  <thead>
+                    <tr>
+                      {['Field', 'Confidence', 'Source', 'Fetched'].map(
+                        (h, i) => (
+                          <th
+                            key={h}
+                            scope="col"
+                            className={cx(
+                              'border-b border-line-strong py-2 text-left font-mono text-[11px] font-semibold tracking-[1px] text-ink-3 uppercase',
+                              i === 0 ? 'pr-2.5' : i === 3 ? 'pl-2.5' : 'px-2.5',
+                            )}
+                          >
+                            {h}
+                          </th>
+                        ),
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {TRACKED_FIELDS.map(({ key, label }) => {
+                      const rawVal = (
+                        person as unknown as Record<string, unknown>
+                      )[key]
+                      const hasVal =
+                        rawVal !== undefined &&
+                        rawVal !== null &&
+                        rawVal !== '' &&
+                        (!Array.isArray(rawVal) || rawVal.length > 0)
+                      if (!hasVal) return null
+                      const src = sourceByField.get(key)
+                      const inferred = INFERRED_FIELDS.has(key)
+                      return (
+                        <tr key={key}>
+                          <th
+                            scope="row"
+                            className="border-b border-line py-3 pr-2.5 text-left font-semibold"
+                          >
+                            {label}
+                          </th>
+                          <td className="border-b border-line px-2.5 py-3">
+                            <ConfidenceBadge
+                              confidence={
+                                inferred ? 'low' : (src?.confidence ?? null)
+                              }
+                            />
+                          </td>
+                          <td className="border-b border-line px-2.5 py-3 font-mono text-xs break-all">
+                            {src ? (
+                              <a
+                                href={src.sourceUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="text-sea"
+                              >
+                                {displayUrl(src.sourceUrl)}
+                              </a>
+                            ) : (
+                              <span className="text-ink-3">
+                                {inferred
+                                  ? 'no source — inferred'
+                                  : 'no source — added by Jack'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="border-b border-line py-3 pl-2.5 font-mono text-xs whitespace-nowrap text-ink-3">
+                            {src?.fetchedAt ?? '—'}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="m-0 text-[13px] text-ink-3">
+                X handle is stored as a fact only and is never used as a source.
               </p>
-            ) : (
-              <ul className="mt-3 space-y-3">
-                {personTalks.map((t) => {
+            </section>
+          </div>
+
+          <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-5">
+            <section
+              aria-labelledby="talk-h"
+              className="flex flex-col gap-3.5 rounded-card border border-line bg-surface p-6"
+            >
+              <h2
+                id="talk-h"
+                className="m-0 font-display text-xl leading-[25px] font-bold"
+              >
+                Talks &amp; Jack&apos;s hook
+              </h2>
+              {personTalks.length === 0 ? (
+                <p className="m-0 text-sm text-ink-3">
+                  No talks linked to this person.
+                </p>
+              ) : (
+                personTalks.map((t) => {
                   const ev = events.find(
                     (e) => String(e.id) === String(t.event),
                   )
                   return (
-                    <li
-                      key={t.id}
-                      className="rounded-xl border border-stone-200 bg-stone-50 p-3.5"
-                    >
-                      <p className="text-sm font-bold text-slate-900">
-                        {t.title}
-                      </p>
-                      {ev && (
-                        <Link
-                          to="/events/$id"
-                          params={{ id: String(ev.id) }}
-                          className="mt-0.5 inline-block text-xs font-medium text-amber-800 underline"
-                        >
-                          {ev.name} ({ev.startsAt})
-                        </Link>
-                      )}
-                      {t.hook && (
-                        <p className="mt-2 rounded-lg bg-amber-50/80 p-2.5 text-xs text-amber-950">
-                          <strong>Jack&apos;s hook:</strong> {t.hook}
-                        </p>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-          </section>
-
-          {/* Interaction timeline + Log interaction form */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-bold text-slate-900">
-              Interactions (&ldquo;Have I talked with {person.name}?&rdquo;)
-            </h2>
-
-            <form
-              onSubmit={handleLogInteraction}
-              aria-label="Log interaction"
-              className="mt-3 space-y-2.5 rounded-xl border border-stone-200 bg-stone-50 p-3.5"
-            >
-              <div className="flex gap-2">
-                <select
-                  aria-label="Interaction kind"
-                  value={kind}
-                  onChange={(e) =>
-                    setKind(
-                      e.target.value as (typeof INTERACTION_KIND_OPTIONS)[number],
-                    )
-                  }
-                  className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium"
-                >
-                  {INTERACTION_KIND_OPTIONS.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  placeholder="One-line summary (e.g. Met after Tuesday panel)"
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  className="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs"
-                />
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Optional follow-up action…"
-                  value={followUp}
-                  onChange={(e) => setFollowUp(e.target.value)}
-                  className="flex-1 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs"
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  Log interaction
-                </button>
-              </div>
-            </form>
-
-            {personInteractions.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-500">
-                No interactions logged yet.
-              </p>
-            ) : (
-              <ul className="mt-4 space-y-3">
-                {personInteractions.map((item) => (
-                  <li
-                    key={item.id}
-                    className="rounded-xl border border-stone-200 p-3 text-xs"
-                  >
-                    <div className="flex items-center justify-between text-slate-500">
-                      <span className="rounded bg-stone-100 px-1.5 py-0.5 font-semibold uppercase text-slate-700">
-                        {item.kind}
-                      </span>
-                      <span>{item.date}</span>
+                    <div key={t.id} className="flex flex-col gap-3.5">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-base leading-[22px] font-semibold">
+                          &ldquo;{t.title}&rdquo;
+                        </span>
+                        {ev ? (
+                          <Link
+                            to="/events/$id"
+                            params={{ id: String(ev.id) }}
+                            className="text-[13px] font-medium"
+                          >
+                            {ev.name} ·{' '}
+                            {formatDate(ev.startsAt, {
+                              month: 'short',
+                              day: 'numeric',
+                            })}{' '}
+                            →
+                          </Link>
+                        ) : null}
+                      </div>
+                      <HookCallout hook={t.hook} />
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-slate-900">
-                      {item.summary}
-                    </p>
-                    {item.followUp && (
-                      <p className="mt-1 text-amber-800">
-                        <strong>Follow-up:</strong> {item.followUp}
+                  )
+                })
+              )}
+            </section>
+
+            <section
+              aria-labelledby="int-h"
+              className="flex flex-col gap-4 rounded-card border border-line bg-surface p-5 sm:p-6"
+            >
+              <div className="flex flex-col gap-0.5">
+                <Eyebrow className="text-[11px]">
+                  Have I talked with {firstName}?
+                </Eyebrow>
+                <h2
+                  id="int-h"
+                  className="m-0 font-display text-xl leading-[25px] font-bold"
+                >
+                  Interactions
+                </h2>
+              </div>
+
+              <form
+                onSubmit={handleLogInteraction}
+                aria-label="Log an interaction"
+                className="flex flex-col gap-3 rounded-card bg-paper p-3.5"
+              >
+                <fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
+                  <legend className="pb-1.5 text-xs font-semibold text-ink-2">
+                    Kind
+                  </legend>
+                  {INTERACTION_KIND_OPTIONS.map((k) => (
+                    <label
+                      key={k}
+                      className={cx(
+                        'relative inline-flex min-h-11 cursor-pointer items-center rounded-full border px-3 text-[13px] font-medium sm:min-h-9',
+                        'has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-sea-mid',
+                        kind === k
+                          ? 'border-ink bg-ink text-white'
+                          : 'border-line-strong bg-surface text-ink-2',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="kind"
+                        value={k}
+                        checked={kind === k}
+                        onChange={() => setKind(k)}
+                        className="sr-only"
+                      />
+                      {k}
+                    </label>
+                  ))}
+                </fieldset>
+                <label className={fieldLabelClass}>
+                  One-line summary
+                  <input
+                    type="text"
+                    placeholder="What did you talk about?"
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    className={cx(fieldClass, 'font-normal')}
+                  />
+                </label>
+                <label className={fieldLabelClass}>
+                  <span>
+                    Follow-up{' '}
+                    <span className="font-normal text-ink-3">(optional)</span>
+                  </span>
+                  <input
+                    type="text"
+                    placeholder="e.g. send the demo link"
+                    value={followUp}
+                    onChange={(e) => setFollowUp(e.target.value)}
+                    className={cx(fieldClass, 'font-normal')}
+                  />
+                </label>
+                <Button type="submit" variant="ink">
+                  Log interaction
+                </Button>
+              </form>
+
+              {personInteractions.length === 0 ? (
+                <p className="m-0 text-sm text-ink-3">
+                  No interactions logged yet.
+                </p>
+              ) : (
+                <ol className="m-0 flex list-none flex-col p-0">
+                  {personInteractions.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex flex-col gap-1.5 border-t border-line py-3.5"
+                    >
+                      <div className="flex items-center gap-2">
+                        <KindPill kind={item.kind} />
+                        <span className="font-mono text-xs text-ink-3">
+                          {item.date}
+                        </span>
+                      </div>
+                      <p className="m-0 text-sm leading-[21px]">
+                        {item.summary}
                       </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+                      {item.followUp ? (
+                        <p className="m-0 text-[13px] leading-[19px] text-ink-2">
+                          <strong className="font-semibold">Follow-up:</strong>{' '}
+                          {item.followUp}
+                        </p>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
         </div>
-      </div>
-    </CrmShell>
+      </PageMain>
+    </AppShell>
   )
 }

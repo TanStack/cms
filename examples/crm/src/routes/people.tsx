@@ -5,34 +5,70 @@
  * Every card leads with photo + headline ("Head of AI Platform, Flo Health —
  * coding-agent memory"), with name secondary.
  *
- * Uses `@tanstack/search-cms` + `@tanstack/search-headless` +
- * `@tanstack/search-ui-react` for faceted filtering over `tier`, `org`, `tags`,
- * `interests`, and `enrichmentStatus`.
+ * Uses `@tanstack/search-cms` + `@tanstack/search-headless` for faceted
+ * filtering over `tier`, `org`, `tags`, `interests`, and `enrichmentStatus`.
  */
-import { Link, createFileRoute } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useLiveQuery } from '@tanstack/react-db'
 import { useEffect, useMemo, useState } from 'react'
 import { slugify } from '@tanstack/cms-core'
 import { agentChat } from '@tanstack/cms-api/start'
+import { useCmsAi } from '@tanstack/cms-ui-react'
 import { createSearchClient } from '@tanstack/search-client'
 import { createSearch } from '@tanstack/search-headless'
-import {
-  ActiveFilters,
-  FacetList,
-  Pagination,
-  ResultCount,
-  Results,
-  SearchInput,
-  useSearchState,
-} from '@tanstack/search-ui-react'
+import { useSearchState } from '@tanstack/search-ui-react'
+import type { SearchStore } from '@tanstack/search-headless'
+import type { FilterValue, ValueCount } from '@tanstack/search-core'
+import type { ReactNode } from 'react'
 import { organisationsCollection, peopleCollection } from '../db'
-import { CrmShell, StatusBadge, TierBadge } from '../components/crm-shell'
+import { ENRICHMENT_STATUS_OPTIONS, TIER_OPTIONS } from '../collections'
+import {
+  AppShell,
+  PageHeader,
+  PageMain,
+  notifyReviewChanged,
+} from '../components/app-shell'
+import { PersonCard } from '../components/person-card'
+import {
+  AI_OFF_REASON,
+  AgentBanner,
+  AiOffBanner,
+  Button,
+  EmptyState,
+  ErrorState,
+  InferredText,
+  SkeletonCard,
+  cx,
+  fieldClass,
+  fieldLabelClass,
+  statusLabel,
+  tierLabel,
+} from '../components/ui'
+import type { BannerTone } from '../components/ui'
 import { searchPeople } from '../search.functions'
-import '../styles.css'
 
 export const Route = createFileRoute('/people')({
   component: PeoplePage,
 })
+
+interface Banner {
+  tone: BannerTone
+  busy?: boolean
+  title: string
+  body: string
+}
+
+const FACETS: Array<{ field: string; label: string; order?: ReadonlyArray<string> }> = [
+  { field: 'tier', label: 'Priority tier', order: TIER_OPTIONS },
+  { field: 'org', label: 'Organisation' },
+  { field: 'tags', label: 'Tags' },
+  { field: 'interests', label: 'Interests · inferred' },
+  {
+    field: 'enrichmentStatus',
+    label: 'Enrichment status',
+    order: ENRICHMENT_STATUS_OPTIONS,
+  },
+]
 
 function PeoplePage() {
   const [search] = useState(() => {
@@ -46,6 +82,7 @@ function PeoplePage() {
     })
   })
   const state = useSearchState(search)
+  const ai = useCmsAi()
 
   const { data: orgs } = useLiveQuery({
     query: (q) => q.from({ o: organisationsCollection }),
@@ -60,12 +97,24 @@ function PeoplePage() {
 
   const [newName, setNewName] = useState('')
   const [newHint, setNewHint] = useState('')
-  const [addingStatus, setAddingStatus] = useState<string | null>(null)
+  const [banner, setBanner] = useState<Banner | null>(null)
+  const [firstLoadDone, setFirstLoadDone] = useState(false)
 
   useEffect(() => {
-    void search.refresh()
+    void search.refresh().finally(() => setFirstLoadDone(true))
     return () => search.cancel()
   }, [search])
+
+  const loading = (state.isLoading || !firstLoadDone) && !state.hits.length
+
+  function facetText(field: string, value: FilterValue): string {
+    const v = String(value)
+    if (field === 'tier') return tierLabel(v)
+    if (field === 'enrichmentStatus') return statusLabel(v)
+    if (field === 'org') return orgLabels[v] ?? v
+    if (field === 'tags') return `#${v}`
+    return v
+  }
 
   async function handleQuickAdd(e: React.FormEvent) {
     e.preventDefault()
@@ -73,7 +122,6 @@ function PeoplePage() {
     if (!cleanName) return
     const id = slugify(cleanName)
     const hint = newHint.trim()
-    setAddingStatus(`Adding ${cleanName}…`)
     try {
       peopleCollection.insert({
         id,
@@ -83,268 +131,486 @@ function PeoplePage() {
         enrichmentStatus: 'new',
         published: true,
       })
-      setNewName('')
-      setNewHint('')
-      setAddingStatus(
-        `Added "${cleanName}". Triggering deep-snoop enrichment (staged to /review)…`,
-      )
-      try {
-        await agentChat({
-          data: {
-            agent: 'enrich',
-            messages: [
-              {
-                role: 'user',
-                content: `Deep-snoop enrich "${cleanName}" (id: "${id}"${hint ? `, hint: "${hint}"` : ''}). Stage field updates and personSource provenance rows for review.`,
-              },
-            ],
-          },
-        })
-        setAddingStatus(
-          `Deep snoop for "${cleanName}" staged in /review for approval.`,
-        )
-      } catch {
-        setAddingStatus(
-          `Saved "${cleanName}" (configure ANTHROPIC_API_KEY + EXA_API_KEY or click Enrich on the card to run deep snoop).`,
-        )
-      }
-      setTimeout(() => void search.refresh(), 300)
     } catch (err) {
-      setAddingStatus(
-        err instanceof Error ? err.message : 'Could not add person.',
-      )
+      setBanner({
+        tone: 'alert',
+        title: `Couldn't add ${cleanName}.`,
+        body: err instanceof Error ? err.message : 'The CMS rejected the card.',
+      })
+      return
+    }
+    setNewName('')
+    setNewHint('')
+    setTimeout(() => void search.refresh(), 300)
+
+    if (!ai.text) {
+      setBanner({
+        tone: 'neutral',
+        title: `Added ${cleanName}.`,
+        body: "Snoop is off because AI isn't configured, so the card has only what you typed.",
+      })
+      return
+    }
+
+    setBanner({
+      tone: 'info',
+      busy: true,
+      title: `Snooping on ${cleanName}.`,
+      body: 'Findings land in Review. Nothing is saved until you approve it.',
+    })
+    try {
+      await agentChat({
+        data: {
+          agent: 'enrich',
+          messages: [
+            {
+              role: 'user',
+              content: `Deep-snoop enrich "${cleanName}" (id: "${id}"${hint ? `, hint: "${hint}"` : ''}). Stage field updates and personSource provenance rows for review.`,
+            },
+          ],
+        },
+      })
+      setBanner({
+        tone: 'info',
+        title: `Snoop finished for ${cleanName}.`,
+        body: 'Findings are staged in Review. Nothing is saved until you approve it.',
+      })
+    } catch (err) {
+      setBanner({
+        tone: 'alert',
+        title: 'Snoop stopped.',
+        body: `${cleanName} was saved, but enrichment failed: ${
+          err instanceof Error ? err.message : 'unknown error'
+        }`,
+      })
+    } finally {
+      notifyReviewChanged()
     }
   }
 
+  const sortValue =
+    typeof state.sort === 'object'
+      ? `${state.sort.field}:${state.sort.dir}`
+      : 'relevance'
+
   return (
-    <CrmShell active="people">
-      <div className="mb-6 flex flex-col justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs md:flex-row md:items-center">
-        <div>
-          <p className="text-xs font-bold tracking-widest text-amber-700 uppercase">
-            Recall by what they do
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            People in your orbit
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Search by what they build, their talk topic, company, or role first
-            — name second.
-          </p>
-        </div>
-
-        <form
-          onSubmit={(e) => void handleQuickAdd(e)}
-          aria-label="Add person to snoop"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <input
-            type="text"
-            placeholder="Name (e.g. Sunil Pai)"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <input
-            type="text"
-            placeholder="Hint (e.g. Cloudflare, PartyKit)"
-            value={newHint}
-            onChange={(e) => setNewHint(e.target.value)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            className="rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            + Add & Snoop
-          </button>
-        </form>
-      </div>
-
-      {addingStatus && (
-        <div
-          role="status"
-          className="mb-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-950"
-        >
-          <span>{addingStatus}</span>
-          <Link to="/review" className="font-semibold underline">
-            Open /review →
-          </Link>
-        </div>
-      )}
-
-      <div className="mb-6">
-        <SearchInput
-          search={search}
-          label="Search by what they do, role, project, or name"
-          placeholder="Try 'durable state', 'coding-agent memory', 'PartyKit', 'monorepo', 'guitar'…"
-          className="w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base shadow-xs"
+    <AppShell active="people">
+      <PageMain className="gap-6">
+        <PageHeader
+          eyebrow="Recall by what they do"
+          title="People in your orbit."
+          aside={
+            <form
+              onSubmit={(e) => void handleQuickAdd(e)}
+              aria-label="Quick add"
+              className="flex flex-wrap items-end gap-2 rounded-card border border-line bg-surface p-3 shadow-card"
+            >
+              <label className={fieldLabelClass}>
+                Name
+                <input
+                  type="text"
+                  placeholder="Sunil Pai"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  className={cx(fieldClass, 'w-[150px]')}
+                />
+              </label>
+              <label className={fieldLabelClass}>
+                Hint
+                <input
+                  type="text"
+                  placeholder="Cloudflare, PartyKit"
+                  value={newHint}
+                  onChange={(e) => setNewHint(e.target.value)}
+                  className={cx(fieldClass, 'w-[180px]')}
+                />
+              </label>
+              <span title={ai.text ? undefined : AI_OFF_REASON}>
+                <Button type="submit">
+                  <PlusIcon />
+                  {ai.text ? 'Add & Snoop' : 'Add'}
+                </Button>
+              </span>
+            </form>
+          }
         />
-      </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="crm-facets rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-          <FacetList search={search} field="tier" label="Priority Tier" />
-          <FacetList search={search} field="org" label="Organisation" />
-          <FacetList search={search} field="tags" label="Tags" />
-          <FacetList search={search} field="interests" label="Interests" />
-          <FacetList
-            search={search}
-            field="enrichmentStatus"
-            label="Enrichment Status"
+        {!ai.text ? <AiOffBanner /> : null}
+
+        {banner ? (
+          <AgentBanner tone={banner.tone} busy={banner.busy} title={banner.title}>
+            {banner.body}
+          </AgentBanner>
+        ) : null}
+
+        <label className="relative block">
+          <span className="sr-only">Search people by what they do</span>
+          <SearchIcon />
+          <input
+            type="search"
+            value={state.text}
+            onChange={(e) => search.setText(e.target.value)}
+            placeholder="Try “durable state”, “coding-agent memory”, “PartyKit”, “monorepo”, “guitar”"
+            className="h-16 w-full rounded-full border border-field bg-surface pr-6 pl-[58px] text-base text-ink shadow-soft placeholder:text-ink-3/80 sm:text-lg"
           />
+        </label>
+
+        <div className="flex flex-wrap items-start gap-8">
+          <aside
+            aria-label="Filters"
+            className="flex max-w-[260px] min-w-0 flex-[1_1_220px] flex-col gap-[22px]"
+          >
+            {FACETS.map((f) => (
+              <FacetGroup
+                key={f.field}
+                search={search}
+                field={f.field}
+                label={f.label}
+                order={f.order}
+                format={(value) =>
+                  f.field === 'interests' ? (
+                    <InferredText>{String(value)}</InferredText>
+                  ) : (
+                    facetText(f.field, value)
+                  )
+                }
+              />
+            ))}
+            <button
+              type="button"
+              onClick={() => search.clearFacets()}
+              className="min-h-10 self-start rounded-full border border-field px-3.5 text-[13px] font-medium text-ink-2 hover:border-ink-2 hover:bg-surface"
+            >
+              Clear all filters
+            </button>
+          </aside>
+
+          <section
+            aria-label="Results"
+            className="flex min-w-0 flex-[999_1_560px] flex-col gap-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="font-display text-lg font-bold"
+                >
+                  {loading
+                    ? 'Searching…'
+                    : `${state.total} ${state.total === 1 ? 'person' : 'people'}`}
+                </span>
+                <ActiveFilterChips search={search} format={facetText} />
+              </div>
+              <label className="flex items-center gap-2 text-[13px] text-ink-2">
+                Sort
+                <select
+                  aria-label="Sort people"
+                  className="h-10 rounded-field border border-field bg-surface px-2.5 text-sm font-medium text-ink"
+                  value={sortValue}
+                  onChange={(e) => {
+                    const val = e.target.value
+                    if (val === 'relevance') search.setSort('relevance')
+                    else {
+                      const [field, dir] = val.split(':')
+                      search.setSort({
+                        field: field!,
+                        dir: dir === 'desc' ? 'desc' : 'asc',
+                      })
+                    }
+                  }}
+                >
+                  <option value="relevance">Relevance</option>
+                  <option value="tier:asc">Tier 1 first</option>
+                  <option value="lastContactAt:desc">Recent contact</option>
+                  <option value="name:asc">Name A–Z</option>
+                </select>
+              </label>
+            </div>
+
+            {state.error ? (
+              <ErrorState
+                title="Couldn't load people."
+                message={state.error.message}
+                onRetry={() => void search.refresh()}
+              />
+            ) : loading ? (
+              <div
+                role="status"
+                className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4"
+              >
+                <span className="sr-only">Loading people…</span>
+                {Array.from({ length: 6 }, (_, i) => (
+                  <SkeletonCard key={i} />
+                ))}
+              </div>
+            ) : state.hits.length === 0 ? (
+              <EmptyState title="Nobody matches that yet.">
+                Try a different topic, or clear the filters.
+              </EmptyState>
+            ) : (
+              <ul
+                aria-busy={state.isLoading}
+                className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4 p-0"
+              >
+                {state.hits.map(({ id, doc }) => {
+                  const orgId = doc.org ? String(doc.org) : ''
+                  return (
+                    <li key={id} className="min-w-0">
+                      <PersonCard
+                        person={{
+                          id,
+                          name: String(doc.name ?? id),
+                          photoUrl: doc.photo ? String(doc.photo) : null,
+                          headline: doc.headline ? String(doc.headline) : null,
+                          organisation: orgId ? (orgLabels[orgId] ?? orgId) : null,
+                          location: doc.location ? String(doc.location) : null,
+                          tags: Array.isArray(doc.tags) ? doc.tags.map(String) : [],
+                          interests: Array.isArray(doc.interests)
+                            ? doc.interests.map(String)
+                            : [],
+                          tier: doc.tier ? String(doc.tier) : 'unranked',
+                          enrichmentStatus: doc.enrichmentStatus
+                            ? String(doc.enrichmentStatus)
+                            : 'new',
+                          interactionCount: doc.lastContactAt ? 1 : 0,
+                          lastContact: doc.lastContactAt
+                            ? String(doc.lastContactAt)
+                            : null,
+                        }}
+                      />
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+
+            <Pager search={search} />
+          </section>
+        </div>
+      </PageMain>
+    </AppShell>
+  )
+}
+
+function FacetGroup<Doc>({
+  search,
+  field,
+  label,
+  order,
+  format,
+}: {
+  search: SearchStore<Doc>
+  field: string
+  label: string
+  order?: ReadonlyArray<string>
+  format: (value: FilterValue) => ReactNode
+}) {
+  const state = useSearchState(search)
+  const selection = search
+    .getSelections()
+    .find((item) => item.field === field)?.filter
+  const selected = selection && 'in' in selection ? selection.in : []
+  const values = (state.facetCounts[field] ?? []).filter(
+    (item): item is ValueCount => 'value' in item,
+  )
+  // Keep selected values removable even when refinement gives them zero results.
+  for (const value of selected)
+    if (!values.some((item) => item.value === value))
+      values.push({ value, count: 0 })
+  values.sort((a, b) =>
+    order
+      ? order.indexOf(String(a.value)) - order.indexOf(String(b.value))
+      : b.count - a.count,
+  )
+  const [expanded, setExpanded] = useState(false)
+  if (values.length === 0) return null
+  const visible =
+    expanded || values.length <= FACET_LIMIT
+      ? values
+      : values.filter(
+          (item, i) => i < FACET_LIMIT || selected.includes(item.value),
+        )
+
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-col gap-0.5 border-0 p-0">
+      <legend className="pb-2 font-mono text-[11px] font-semibold tracking-[1.5px] text-ink-3 uppercase">
+        {label}
+      </legend>
+      {visible.map(({ value, count }) => (
+        <label
+          key={JSON.stringify(value)}
+          className="flex min-h-[34px] cursor-pointer items-center gap-2.5 text-sm text-ink"
+        >
+          <input
+            type="checkbox"
+            checked={selected.includes(value)}
+            onChange={() => search.toggleFacet(field, value)}
+            className="m-0 size-4 shrink-0 accent-sea"
+          />
+          <span className="min-w-0 flex-auto truncate">{format(value)}</span>
+          <span className="font-mono text-xs text-ink-3">{count}</span>
+        </label>
+      ))}
+      {values.length > FACET_LIMIT ? (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+          className="min-h-[34px] self-start text-[13px] font-semibold text-sea hover:text-ink"
+        >
+          {expanded ? 'Show fewer' : `Show all ${values.length}`}
+        </button>
+      ) : null}
+    </fieldset>
+  )
+}
+
+const FACET_LIMIT = 8
+
+function ActiveFilterChips<Doc>({
+  search,
+  format,
+}: {
+  search: SearchStore<Doc>
+  format: (field: string, value: FilterValue) => string
+}) {
+  useSearchState(search)
+  const chips: Array<{
+    key: string
+    label: string
+    inferred: boolean
+    remove: () => void
+  }> = []
+  if (search.getQueryFilter()) {
+    chips.push({
+      key: 'query',
+      label: 'Query filter',
+      inferred: false,
+      remove: () => search.clearQueryFilter(),
+    })
+  }
+  for (const { field, filter } of search.getSelections()) {
+    if ('in' in filter) {
+      for (const value of filter.in) {
+        chips.push({
+          key: `${field}:${JSON.stringify(value)}`,
+          label: format(field, value),
+          inferred: field === 'interests',
+          remove: () => search.toggleFacet(field, value),
+        })
+      }
+    } else {
+      chips.push({
+        key: field,
+        label: field,
+        inferred: false,
+        remove: () => search.removeFacet(field),
+      })
+    }
+  }
+  if (chips.length === 0) return null
+  return (
+    <ul aria-label="Active filters" className="m-0 flex list-none flex-wrap gap-2 p-0">
+      {chips.map((chip) => (
+        <li
+          key={chip.key}
+          className={cx(
+            'inline-flex h-[30px] items-center gap-1.5 rounded-full bg-ink pr-1.5 pl-3 text-[13px] font-medium text-white',
+            chip.inferred && 'border border-dashed border-plum',
+          )}
+        >
+          {chip.label}
+          {chip.inferred ? <em className="opacity-80">(inferred)</em> : null}
           <button
             type="button"
-            onClick={() => search.clearFacets()}
-            className="mt-2 w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100"
+            onClick={chip.remove}
+            aria-label={`Remove filter ${chip.label}`}
+            className="inline-flex size-[22px] items-center justify-center rounded-full bg-white/20 p-0 text-white hover:bg-white/30"
           >
-            Clear all filters
+            <svg
+              aria-hidden="true"
+              width="10"
+              height="10"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+            >
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
-        </aside>
+        </li>
+      ))}
+    </ul>
+  )
+}
 
-        <section>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-            <ResultCount search={search} />
-            <div className="flex items-center gap-2">
-              <label htmlFor="crm-sort" className="text-xs font-medium">
-                Sort:
-              </label>
-              <select
-                id="crm-sort"
-                aria-label="Sort people"
-                className="rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs"
-                value={
-                  typeof state.sort === 'object'
-                    ? `${state.sort.field}:${state.sort.dir}`
-                    : 'relevance'
-                }
-                onChange={(e) => {
-                  const val = e.target.value
-                  if (val === 'relevance') search.setSort('relevance')
-                  else {
-                    const [field, dir] = val.split(':')
-                    search.setSort({
-                      field: field!,
-                      dir: dir === 'desc' ? 'desc' : 'asc',
-                    })
-                  }
-                }}
-              >
-                <option value="relevance">Relevance</option>
-                <option value="tier:asc">Priority tier (Tier 1 first)</option>
-                <option value="lastContactAt:desc">Recent contact</option>
-                <option value="name:asc">Name (A–Z)</option>
-              </select>
-            </div>
-          </div>
+function Pager<Doc>({ search }: { search: SearchStore<Doc> }) {
+  const state = useSearchState(search)
+  const page = Math.floor(state.offset / state.limit)
+  const pages = Math.max(1, Math.ceil(state.total / state.limit))
+  return (
+    <nav
+      aria-label="Pagination"
+      className="flex items-center justify-between gap-3 pt-2"
+    >
+      <Button
+        variant="outline"
+        disabled={page === 0 || state.isLoading}
+        onClick={() => search.setPage(page - 1)}
+        className="font-medium"
+      >
+        ← Previous
+      </Button>
+      <span className="font-mono text-xs text-ink-3">
+        Page {page + 1} of {pages}
+      </span>
+      <Button
+        variant="outline"
+        disabled={page + 1 >= pages || state.isLoading}
+        onClick={() => search.setPage(page + 1)}
+        className="font-medium"
+      >
+        Next →
+      </Button>
+    </nav>
+  )
+}
 
-          <ActiveFilters search={search} />
+function PlusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
 
-          <Results
-            search={search}
-            getKey={(hit) => hit.id}
-            className="mt-3 [&>ul]:grid [&>ul]:grid-cols-1 [&>ul]:gap-4 [&>ul]:p-0 [&>ul]:list-none md:[&>ul]:grid-cols-2"
-          >
-            {({ id, doc }) => {
-              const orgId = doc.org ? String(doc.org) : ''
-              const orgName = orgId ? (orgLabels[orgId] ?? orgId) : ''
-              const tags = Array.isArray(doc.tags) ? doc.tags.map(String) : []
-              const interests = Array.isArray(doc.interests)
-                ? doc.interests.map(String)
-                : []
-
-              return (
-                <Link
-                  to="/people/$id"
-                  params={{ id }}
-                  className="group flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-xs transition hover:border-amber-400 hover:shadow-md"
-                >
-                  <div>
-                    <div className="flex items-start gap-3.5">
-                      {doc.photo ? (
-                        <img
-                          src={String(doc.photo)}
-                          alt={String(doc.name)}
-                          className="h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-stone-200"
-                        />
-                      ) : (
-                        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-slate-800 text-lg font-bold text-white">
-                          {String(doc.name ?? '?')
-                            .split(' ')
-                            .map((p) => p[0])
-                            .join('')
-                            .slice(0, 2)}
-                        </div>
-                      )}
-
-                      <div className="min-w-0 flex-1">
-                        {/* What-they-do FIRST (§2.1) */}
-                        <p className="text-base leading-snug font-semibold text-slate-900 group-hover:text-amber-800">
-                          {String(doc.headline ?? 'No headline yet')}
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                          <span className="font-bold text-slate-800">
-                            {String(doc.name)}
-                          </span>
-                          {orgName && <span>· {orgName}</span>}
-                          {doc.location ? (
-                            <span>· {String(doc.location)}</span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-
-                    {(tags.length > 0 || interests.length > 0) && (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {tags.map((t) => (
-                          <span
-                            key={t}
-                            className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-700"
-                          >
-                            #{t}
-                          </span>
-                        ))}
-                        {interests.map((interest) => (
-                          <span
-                            key={interest}
-                            title="Inferred interest (low confidence)"
-                            className="rounded-md border border-purple-200 bg-purple-50 px-2 py-0.5 text-[11px] font-medium text-purple-800"
-                          >
-                            {interest} (inferred)
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between border-t border-stone-100 pt-2.5 text-xs text-slate-500">
-                    <div className="flex items-center gap-1.5">
-                      <TierBadge
-                        tier={doc.tier ? String(doc.tier) : 'unranked'}
-                      />
-                      <StatusBadge
-                        status={
-                          doc.enrichmentStatus
-                            ? String(doc.enrichmentStatus)
-                            : 'new'
-                        }
-                      />
-                    </div>
-                    <span>
-                      {doc.lastContactAt
-                        ? `Talked ${String(doc.lastContactAt)}`
-                        : 'No interaction logged'}
-                    </span>
-                  </div>
-                </Link>
-              )
-            }}
-          </Results>
-
-          <div className="mt-6">
-            <Pagination search={search} />
-          </div>
-        </section>
-      </div>
-    </CrmShell>
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      className="pointer-events-none absolute top-1/2 left-[22px] -translate-y-1/2 text-ink-2"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-3.5-3.5" />
+    </svg>
   )
 }

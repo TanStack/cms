@@ -77,7 +77,17 @@ export const cms = defineCms({
     },
   },
   theme: {
-    name: 'Personal CRM',
+    name: 'Who Does What',
     tagline: 'Recall people by what they do — sourced, staged, and reviewed.',
+    // Matches design/tokens/theme.css so the page ground and body font are
+    // right before the CRM stylesheet loads.
+    tokens: {
+      bg: '#faf8f2',
+      fg: '#111111',
+      'font-body': 'Inter, ui-sans-serif, system-ui, sans-serif',
+    },
+    fontLinks: [
+      'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap',
+    ],
   },
 })

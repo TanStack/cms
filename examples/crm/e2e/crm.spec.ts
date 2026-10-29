@@ -28,13 +28,15 @@ test('CRM smoke flow: /people search & facets, /people/$id provenance & interact
       name: /Head of AI Platform, Flo Health/,
     }),
   ).toBeVisible()
-  await expect(page.getByText('Per-Field Provenance')).toBeVisible()
-  await expect(page.getByText('low / inferred').first()).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Field provenance' }),
+  ).toBeVisible()
+  await expect(page.getByText('LOW / INFERRED').first()).toBeVisible()
 
   // Log an interaction from the card
-  const form = page.getByRole('form', { name: 'Log interaction' })
+  const form = page.getByRole('form', { name: 'Log an interaction' })
   await form
-    .getByPlaceholder(/One-line summary/)
+    .getByLabel('One-line summary')
     .fill('Caught up in the speaker lounge about Durable Objects')
   await form.getByRole('button', { name: 'Log interaction' }).click()
   await expect(
@@ -50,7 +52,7 @@ test('CRM smoke flow: /people search & facets, /people/$id provenance & interact
   ).toBeVisible()
   await expect(
     page.getByRole('heading', {
-      name: /Tier 1 — High-priority targets/,
+      name: /High-priority targets/,
     }),
   ).toBeVisible()
 
@@ -62,7 +64,7 @@ test('CRM smoke flow: /people search & facets, /people/$id provenance & interact
   await page
     .getByRole('button', { name: 'Have I talked with Ada Lovelace?' })
     .click()
-  await expect(page.getByText(/Not in the CRM yet/)).toBeVisible()
+  await expect(page.getByText(/Not in CRM \(Ada Lovelace\)/)).toBeVisible()
   await expect(
     page.getByRole('button', { name: 'Snoop the web for this' }),
   ).toBeVisible()
