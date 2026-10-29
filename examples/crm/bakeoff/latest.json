@@ -1,10 +1,14 @@
 {
-  "ranAt": "2026-10-29T18:03:32.195Z",
-  "mode": "fixture",
+  "ranAt": "2026-10-29T18:50:20.046Z",
+  "mode": "live",
   "winner": "exa",
   "summary": {
-    "exaFactRecallAvg": 1,
-    "tavilyFactRecallAvg": 0.675
+    "exaFactRecallAvg": 0.875,
+    "tavilyFactRecallAvg": 0.975,
+    "exaPrimaryIdentityHits": 30,
+    "tavilyPrimaryIdentityHits": 18,
+    "exaCompositeScore": 0.738,
+    "tavilyCompositeScore": 0.667
   },
   "subjects": [
     {
@@ -12,35 +16,37 @@
       "exa": {
         "name": "Sunil Pai",
         "provider": "exa",
-        "hitCount": 2,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 1,
+        "primaryIdentityHits": 3,
+        "factRecallRate": 0.75,
         "matchedFacts": [
           "cloudflare",
           "partykit",
-          "react",
-          "glamor"
+          "react"
         ],
         "sampleUrls": [
-          "https://sunilpai.dev/about",
-          "https://kentcdodds.com/chats/01/20/sunil-pai"
+          "https://blog.cloudflare.com/cloudflare-acquires-partykit/",
+          "https://sunilpai.dev/about/",
+          "https://sunilpai.dev/"
         ]
       },
       "tavily": {
         "name": "Sunil Pai",
         "provider": "tavily",
-        "hitCount": 2,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 1,
+        "primaryIdentityHits": 3,
+        "factRecallRate": 0.75,
         "matchedFacts": [
           "cloudflare",
           "partykit",
-          "react",
-          "glamor"
+          "react"
         ],
         "sampleUrls": [
-          "https://sunilpai.dev/about",
-          "https://kentcdodds.com/chats/01/20/sunil-pai"
+          "https://uk.linkedin.com/in/sunil-pai-a47732253",
+          "https://kentcdodds.com/chats/05/20/harnessing-real-time-experiences-with-sunil-pai",
+          "https://ai.engineer/speakers/sunil-pai"
         ]
       }
     },
@@ -49,8 +55,9 @@
       "exa": {
         "name": "Kent C. Dodds",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 5,
         "factRecallRate": 1,
         "matchedFacts": [
           "epicweb",
@@ -59,22 +66,28 @@
           "react"
         ],
         "sampleUrls": [
-          "https://github.com/kentcdodds"
+          "https://kentcdodds.com/",
+          "https://kentcdodds.com/resume",
+          "https://github.com/kentcdodds/kody"
         ]
       },
       "tavily": {
         "name": "Kent C. Dodds",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.75,
+        "primaryIdentityHits": 5,
+        "factRecallRate": 1,
         "matchedFacts": [
           "epicweb",
           "testing",
-          "kody"
+          "kody",
+          "react"
         ],
         "sampleUrls": [
-          "https://github.com/kentcdodds"
+          "https://ai.engineer/speakers/kent-c-dodds",
+          "https://github.com/kentcdodds",
+          "https://kentcdodds.com/talks/testing-library"
         ]
       }
     },
@@ -83,8 +96,9 @@
       "exa": {
         "name": "David Khourshid",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 5,
         "factRecallRate": 1,
         "matchedFacts": [
           "stately",
@@ -92,14 +106,17 @@
           "state"
         ],
         "sampleUrls": [
-          "https://github.com/davidkhourshid"
+          "https://davidk.dev/",
+          "https://stately.ai/docs",
+          "https://github.com/statelyai/xstate"
         ]
       },
       "tavily": {
         "name": "David Khourshid",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
         "factRecallRate": 1,
         "matchedFacts": [
           "stately",
@@ -107,7 +124,9 @@
           "state"
         ],
         "sampleUrls": [
-          "https://github.com/davidkhourshid"
+          "https://www.callstack.com/podcasts/state-machines-for-ai-agents-with-david-khourshid",
+          "https://www.youtube.com/watch?v=Fo3IFAYVWMk",
+          "https://www.youtube.com/watch?v=mZJxGgI7FXU"
         ]
       }
     },
@@ -116,8 +135,9 @@
       "exa": {
         "name": "Victor Savkin",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 3,
         "factRecallRate": 1,
         "matchedFacts": [
           "nx",
@@ -125,21 +145,27 @@
           "monorepo"
         ],
         "sampleUrls": [
-          "https://github.com/victorsavkin"
+          "https://blog.nrwl.io/nx-angular-cli-power-ups-for-modern-development-37b42e4c8b16",
+          "https://github.com/nrwl/nx",
+          "https://nx.dev/company"
         ]
       },
       "tavily": {
         "name": "Victor Savkin",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.6666666666666666,
+        "primaryIdentityHits": 3,
+        "factRecallRate": 1,
         "matchedFacts": [
           "nx",
-          "nrwl"
+          "nrwl",
+          "monorepo"
         ],
         "sampleUrls": [
-          "https://github.com/victorsavkin"
+          "https://github.com/vsavkin",
+          "https://ai.engineer/speakers/victor-savkin",
+          "https://www.youtube.com/watch?v=h5FIGDn5YM0"
         ]
       }
     },
@@ -148,8 +174,9 @@
       "exa": {
         "name": "Tanner Linsley",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 3,
         "factRecallRate": 1,
         "matchedFacts": [
           "tanstack",
@@ -157,21 +184,27 @@
           "router"
         ],
         "sampleUrls": [
-          "https://github.com/tannerlinsley"
+          "https://tanstack.com/start/latest/docs/framework/react/guide/tanstack-query",
+          "https://tanstack.dev/start/latest/docs/framework/react/guide/routing",
+          "https://tannerlinsley.com/about"
         ]
       },
       "tavily": {
         "name": "Tanner Linsley",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.6666666666666666,
+        "primaryIdentityHits": 0,
+        "factRecallRate": 1,
         "matchedFacts": [
           "tanstack",
-          "query"
+          "query",
+          "router"
         ],
         "sampleUrls": [
-          "https://github.com/tannerlinsley"
+          "https://www.callstack.com/podcasts/exploring-tanstack-ecosystem-with-tanner-linsley",
+          "https://strapi.io/blog/building-better-apps-with-tan-stack-start-and-tanner-linsley",
+          "https://podrocket.logrocket.com/tanstack-tanstack-start-and-whats-coming-next-with-tanner-linsley"
         ]
       }
     },
@@ -180,8 +213,9 @@
       "exa": {
         "name": "Eugene Sergueev",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 2,
         "factRecallRate": 1,
         "matchedFacts": [
           "flo",
@@ -189,21 +223,27 @@
           "agent"
         ],
         "sampleUrls": [
-          "https://github.com/eugenesergueev"
+          "https://2026.platformcon.com/sessions/from-tool-rollouts-to-genai-platform-products-evals-cost-and-governance",
+          "https://2026.platformcon.com/speakers/eugene-sergueev",
+          "https://aws.amazon.com/blogs/machine-learning/scaling-medical-content-review-at-flo-health-with-amazon-bedrock-part-2/"
         ]
       },
       "tavily": {
         "name": "Eugene Sergueev",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.6666666666666666,
+        "primaryIdentityHits": 0,
+        "factRecallRate": 1,
         "matchedFacts": [
           "flo",
-          "ai"
+          "ai",
+          "agent"
         ],
         "sampleUrls": [
-          "https://github.com/eugenesergueev"
+          "https://aws.amazon.com/blogs/machine-learning/scaling-medical-content-review-at-flo-health-with-amazon-bedrock-part-2",
+          "https://platformengineering.org/authors/eugene-sergueev",
+          "https://uk.linkedin.com/in/esergueev"
         ]
       }
     },
@@ -212,28 +252,35 @@
       "exa": {
         "name": "Dominik Kundel",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 3,
         "factRecallRate": 1,
         "matchedFacts": [
           "developer",
           "experience"
         ],
         "sampleUrls": [
-          "https://github.com/dominikkundel"
+          "https://dkundel.com/",
+          "https://linkedin.com/in/dkundel",
+          "https://github.com/dkundel"
         ]
       },
       "tavily": {
         "name": "Dominik Kundel",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.5,
+        "primaryIdentityHits": 3,
+        "factRecallRate": 1,
         "matchedFacts": [
-          "developer"
+          "developer",
+          "experience"
         ],
         "sampleUrls": [
-          "https://github.com/dominikkundel"
+          "https://dkundel.com",
+          "https://www.linkedin.com/in/dkundel",
+          "https://www.youtube.com/watch?v=iXhba366fQc"
         ]
       }
     },
@@ -242,28 +289,35 @@
       "exa": {
         "name": "Maya Shavin",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 3,
         "factRecallRate": 1,
         "matchedFacts": [
           "frontend",
           "accessibility"
         ],
         "sampleUrls": [
-          "https://github.com/mayashavin"
+          "https://mayashavin.com/articles?filter=accessibility",
+          "https://gitnation.com/contents/accessible-component-system-through-customization",
+          "https://mayashavin.com/about"
         ]
       },
       "tavily": {
         "name": "Maya Shavin",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.5,
+        "primaryIdentityHits": 0,
+        "factRecallRate": 1,
         "matchedFacts": [
-          "frontend"
+          "frontend",
+          "accessibility"
         ],
         "sampleUrls": [
-          "https://github.com/mayashavin"
+          "https://www.linkedin.com/in/terraelise",
+          "https://jsnation.com/2026",
+          "https://www.oreilly.com/search/skills/accessibility"
         ]
       }
     },
@@ -272,28 +326,35 @@
       "exa": {
         "name": "Kiriti Badam",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
         "factRecallRate": 1,
         "matchedFacts": [
           "runtime",
           "ai"
         ],
         "sampleUrls": [
-          "https://github.com/kiritibadam"
+          "https://gitnation.com/contents/from-issue-to-verified-pr-sizing-the-harness-for-coding-agents",
+          "https://maven.com/aishwarya-kiriti/harness-engineering",
+          "https://www.linkedin.com/posts/shantikurupati_ungoverned-agents-activity-7506675712074883072-24qZ"
         ]
       },
       "tavily": {
         "name": "Kiriti Badam",
         "provider": "tavily",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
-        "factRecallRate": 0.5,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
         "matchedFacts": [
-          "runtime"
+          "runtime",
+          "ai"
         ],
         "sampleUrls": [
-          "https://github.com/kiritibadam"
+          "https://www.linkedin.com/posts/shantikurupati_ungoverned-agents-activity-7506675712074883072-24qZ",
+          "https://www.linkedin.com/posts/levelup-labs-ai_openclaw-hit-40k-live-instances-three-weeks-activity-7439702338308599808-vv7X",
+          "https://thenuancedperspective.substack.com/p/how-to-choose-your-ai-agent-stack"
         ]
       }
     },
@@ -302,28 +363,32 @@
       "exa": {
         "name": "Sachin Malhotra",
         "provider": "exa",
-        "hitCount": 1,
+        "hitCount": 5,
         "allowedUrlRate": 1,
+        "primaryIdentityHits": 2,
+        "factRecallRate": 0,
+        "matchedFacts": [],
+        "sampleUrls": [
+          "https://www.wearedevelopers.com/world-congress-north-america/agenda/sessions/give-the-agent-a-budget-not-a-token-1228451",
+          "https://www.wearedevelopers.com/world-congress-north-america/agenda/sessions",
+          "https://whobuilt.net/video/rbjWzZK2LU0"
+        ]
+      },
+      "tavily": {
+        "name": "Sachin Malhotra",
+        "provider": "tavily",
+        "hitCount": 5,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 2,
         "factRecallRate": 1,
         "matchedFacts": [
           "observability",
           "telemetry"
         ],
         "sampleUrls": [
-          "https://github.com/sachinmalhotra"
-        ]
-      },
-      "tavily": {
-        "name": "Sachin Malhotra",
-        "provider": "tavily",
-        "hitCount": 1,
-        "allowedUrlRate": 1,
-        "factRecallRate": 0.5,
-        "matchedFacts": [
-          "observability"
-        ],
-        "sampleUrls": [
-          "https://github.com/sachinmalhotra"
+          "https://www.wearedevelopers.com/world-congress-north-america/agenda/sessions",
+          "https://abp.io/community/articles/speakers-recap-wearedevelopers-san-jose-america-2026-sb885fj2",
+          "https://ai.engineer/topics/observability-and-reliability"
         ]
       }
     }

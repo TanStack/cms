@@ -13,7 +13,7 @@
  * the script runs in deterministic fixture mode so CI and local checkouts can
  * verify the scoring pipeline without spending credits.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   createExaSearchProvider,
@@ -86,10 +86,29 @@ export interface SubjectScore {
   provider: string
   hitCount: number
   allowedUrlRate: number
+  primaryIdentityHits: number
   factRecallRate: number
   matchedFacts: Array<string>
   sampleUrls: Array<string>
 }
+
+const PRIMARY_IDENTITY_DOMAINS = [
+  'github.com',
+  'gitnation.com',
+  'ai.engineer',
+  'platformcon.com',
+  'wearedevelopers.com',
+  'sunilpai.dev',
+  'kentcdodds.com',
+  'davidk.dev',
+  'stately.ai',
+  'nx.dev',
+  'tannerlinsley.com',
+  'tanstack.com',
+  'dkundel.com',
+  'mayashavin.com',
+  'cloudflare.com',
+]
 
 export function scoreHits(
   subject: BakeoffSubject,
@@ -100,6 +119,16 @@ export function scoreHits(
     (h) => isAllowedSourceUrl(h.url).allowed,
   ).length
   const allowedUrlRate = hits.length > 0 ? allowedCount / hits.length : 1
+  const primaryIdentityHits = hits.filter((h) => {
+    try {
+      const host = new URL(h.url).hostname.toLowerCase().replace(/^www\./, '')
+      return PRIMARY_IDENTITY_DOMAINS.some(
+        (d) => host === d || host.endsWith(`.${d}`),
+      )
+    } catch {
+      return false
+    }
+  }).length
   const combinedBlob = hits
     .map((h) => `${h.title} ${h.snippet} ${h.url}`.toLowerCase())
     .join(' ')
@@ -115,6 +144,7 @@ export function scoreHits(
     provider: providerName,
     hitCount: hits.length,
     allowedUrlRate,
+    primaryIdentityHits,
     factRecallRate,
     matchedFacts,
     sampleUrls: hits.slice(0, 3).map((h) => h.url),
@@ -191,10 +221,16 @@ export async function runBakeoff() {
 
   const avg = (scores: Array<SubjectScore>) =>
     scores.reduce((acc, s) => acc + s.factRecallRate, 0) / scores.length
+  const totalPrimary = (scores: Array<SubjectScore>) =>
+    scores.reduce((acc, s) => acc + s.primaryIdentityHits, 0)
 
   const exaAvg = avg(exaScores)
   const tavilyAvg = avg(tavilyScores)
-  const winner = exaAvg >= tavilyAvg ? 'exa' : 'tavily'
+  const exaPrimary = totalPrimary(exaScores)
+  const tavilyPrimary = totalPrimary(tavilyScores)
+  const exaComposite = exaAvg * 0.5 + (exaPrimary / 50) * 0.5
+  const tavilyComposite = tavilyAvg * 0.5 + (tavilyPrimary / 50) * 0.5
+  const winner = exaComposite >= tavilyComposite ? 'exa' : 'tavily'
 
   const report = {
     ranAt: new Date().toISOString(),
@@ -203,6 +239,10 @@ export async function runBakeoff() {
     summary: {
       exaFactRecallAvg: Number(exaAvg.toFixed(3)),
       tavilyFactRecallAvg: Number(tavilyAvg.toFixed(3)),
+      exaPrimaryIdentityHits: exaPrimary,
+      tavilyPrimaryIdentityHits: tavilyPrimary,
+      exaCompositeScore: Number(exaComposite.toFixed(3)),
+      tavilyCompositeScore: Number(tavilyComposite.toFixed(3)),
     },
     subjects: BAKEOFF_SUBJECTS.map((s, idx) => ({
       name: s.name,
@@ -217,24 +257,39 @@ export async function runBakeoff() {
     join(outDir, 'latest.json'),
     JSON.stringify(report, null, 2) + '\n',
   )
+  const tableRows = report.subjects
+    .map(
+      (s) =>
+        `| ${s.name} | ${(s.exa!.factRecallRate * 100).toFixed(0)}% (${s.exa!.primaryIdentityHits} primary) | ${(s.tavily!.factRecallRate * 100).toFixed(0)}% (${s.tavily!.primaryIdentityHits} primary) | \`${s.exa!.sampleUrls[0] ?? 'none'}\` |`,
+    )
+    .join('\n')
   writeFileSync(
     join(outDir, 'README.md'),
     `# Search Provider Bake-Off (§5.7 & §11.9)
 
 - **Default winner:** \`${report.winner}\`
 - **Mode:** \`${report.mode}\` (set \`EXA_API_KEY\` and \`TAVILY_API_KEY\` to re-run against live APIs via \`pnpm --filter crm bakeoff\`)
-- **Exa avg fact recall:** ${(report.summary.exaFactRecallAvg * 100).toFixed(1)}%
-- **Tavily avg fact recall:** ${(report.summary.tavilyFactRecallAvg * 100).toFixed(1)}%
+- **Exa avg fact recall:** ${(report.summary.exaFactRecallAvg * 100).toFixed(1)}% · **Primary-domain hits:** ${exaPrimary}/50
+- **Tavily avg fact recall:** ${(report.summary.tavilyFactRecallAvg * 100).toFixed(1)}% · **Primary-domain hits:** ${tavilyPrimary}/50
 
-## Subject #1: Sunil Pai
-- Exa matched facts: ${exaScores[0]?.matchedFacts.join(', ')}
-- Tavily matched facts: ${tavilyScores[0]?.matchedFacts.join(', ')}
+| Subject | Exa | Tavily | Top Exa Source |
+|---|---|---|---|
+${tableRows}
 `,
   )
   return report
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  const envPath = join(import.meta.dirname, '../.env.local')
+  if (existsSync(envPath)) {
+    for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const m = /^([A-Z0-9_]+)=(.*)$/.exec(line.trim())
+      if (m && !process.env[m[1]!]) {
+        process.env[m[1]!] = m[2]!.replace(/^['"]|['"]$/g, '')
+      }
+    }
+  }
   runBakeoff().then((report) => {
     console.log(
       `Bake-off complete (winner: ${report.winner}, mode: ${report.mode}). Results written to examples/crm/bakeoff/.`,
