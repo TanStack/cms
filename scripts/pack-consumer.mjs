@@ -85,6 +85,8 @@ const thirdParty = [
   '@libsql/client',
   'pg',
   '@tanstack/ai',
+  '@tanstack/ai-code-mode',
+  '@tanstack/ai-isolate-quickjs',
   '@tanstack/ai-mcp',
   '@tanstack/db',
   '@tanstack/query-core',

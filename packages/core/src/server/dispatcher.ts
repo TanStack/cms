@@ -16,10 +16,15 @@
  * Server-only.
  */
 import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
-import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
-import { enqueueEvent, runWithCausation } from './outbox'
+import {
+  WEBHOOK_EVENT_TYPE,
+  enqueueEvent,
+  runWithCausation,
+} from './outbox'
+import { deliverWebhookOnce } from './webhooks'
 import { nextCronRun } from './cron'
+import { ORPHAN_SWEEP_HANDLER_ID, orphanSweepHandler } from './asset-sweep'
 import {
   getStorage,
   registerDispatchKick,
@@ -31,13 +36,14 @@ import {
   deleteDocument,
   unpublishDocument,
 } from './store/write'
+import type { CmsConfig, CmsWebhook } from '../config'
 import type {
   CmsEventEnvelope,
   EventHandlerDefinition,
   ScopedCmsClient,
 } from '../events'
 import type { Doc, JsonValue } from '../schema'
-import type { EventData } from './outbox'
+import type { EventData, WebhookEventData } from './outbox'
 import type {
   EventRecord,
   ScheduleRecord,
@@ -77,10 +83,19 @@ function resolveId(def: EventHandlerDefinition, index: number): string {
   return def.id ?? `${def.on}:${def.collection ?? '*'}:${index}`
 }
 
-/** The registered handlers with a stable id resolved for each. */
+/**
+ * The registered handlers with a stable id resolved for each, plus the
+ * engine's built-in handlers (the asset orphan-sweep cron). Built-ins are
+ * appended last and carry explicit ids, so app handlers keep their index-based
+ * default ids. The built-in sweep always registers its schedule; its `run`
+ * no-ops unless `assets.orphanSweep.enabled` — see `asset-sweep.ts`.
+ */
 export function eventHandlers(): Array<ResolvedHandler> {
   const list = getCmsConfig().eventHandlers ?? []
-  return list.map((def, i) => ({ ...def, id: resolveId(def, i) }))
+  const resolved = list.map((def, i) => ({ ...def, id: resolveId(def, i) }))
+  const sweep = orphanSweepHandler()
+  resolved.push({ ...sweep, id: sweep.id ?? ORPHAN_SWEEP_HANDLER_ID })
+  return resolved
 }
 
 // --- per-handler disable state (persisted in the meta table) ---------------
@@ -301,10 +316,75 @@ function backoffDelay(attempts: number, baseMs: number, maxMs: number): number {
 
 type Outcome = 'done' | 'retry' | 'dead'
 
+/** Record a retry or dead-letter for an event (shared by handlers + webhooks). */
+async function rescheduleOrDeadLetter(
+  storage: StorageAdapter,
+  rec: EventRecord,
+  maxAttempts: number,
+  error: string,
+): Promise<'retry' | 'dead'> {
+  const attempts = rec.attempts + 1
+  if (attempts >= maxAttempts) {
+    await storage.deadLetterEvent?.({ ...rec, attempts }, error)
+    return 'dead'
+  }
+  const { baseRetryMs, maxRetryMs } = settings()
+  const nextAttemptAt = new Date(
+    Date.now() + backoffDelay(attempts, baseRetryMs, maxRetryMs),
+  ).toISOString()
+  await storage.markEventFailed?.(rec.id, attempts, nextAttemptAt, error)
+  return 'retry'
+}
+
+/**
+ * Deliver one `webhook` outbox row: a single HTTP attempt to the pinned hook,
+ * marked done on success and otherwise retried/dead-lettered with the same
+ * backoff as handler events. A hook that is no longer configured, or a
+ * non-retryable HTTP response (4xx other than 429), dead-letters immediately —
+ * retrying cannot help.
+ */
+async function deliverWebhookRecord(
+  storage: StorageAdapter,
+  rec: EventRecord,
+): Promise<Outcome> {
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- stored JSON column round-trips through the WebhookEventData shape written by enqueueWebhooks
+  const data = rec.data as unknown as WebhookEventData
+  const hooks: Array<CmsWebhook> = getCmsConfig().webhooks ?? []
+  const hook = hooks[data.hookIndex]
+  if (!hook) {
+    await storage.deadLetterEvent?.(
+      rec,
+      `Webhook #${data.hookIndex} (${data.url}) is no longer configured`,
+    )
+    return 'dead'
+  }
+  const attempt = await deliverWebhookOnce(hook, data.payload, rec.id)
+  if (attempt.ok) {
+    await storage.markEventDone?.(rec.id)
+    return 'done'
+  }
+  const error = attempt.error ?? `HTTP ${attempt.status ?? 'error'}`
+  cmsLogger().warn(
+    `[tanstack-cms] webhook ${data.payload.event} → ${data.url} failed (attempt ${rec.attempts + 1}): ${error}`,
+    {
+      event: data.payload.event,
+      collection: data.payload.collection,
+      id: data.payload.id,
+    },
+  )
+  // A definitive client error (non-retryable) will fail identically forever;
+  // dead-letter it rather than burning the full attempt budget.
+  const maxAttempts = attempt.retryable ? settings().maxAttempts : 1
+  return rescheduleOrDeadLetter(storage, rec, maxAttempts, error)
+}
+
 async function deliver(
   storage: StorageAdapter,
   rec: EventRecord,
 ): Promise<Outcome> {
+  if (rec.type === WEBHOOK_EVENT_TYPE) {
+    return deliverWebhookRecord(storage, rec)
+  }
   const env = toEnvelope(rec)
   const matched = matchingHandlers(env).filter(isDeliverableHere)
 
@@ -567,8 +647,9 @@ async function stopDispatch(): Promise<void> {
 }
 
 /**
- * Nudge a background drain. No-op in `manual` dispatch mode or when no handlers
- * are registered. De-duplicated: concurrent kicks coalesce into one drain that
+ * Nudge a background drain. No-op in `manual` dispatch mode or when the outbox
+ * has no possible work (no event handlers and no webhooks — webhooks also ride
+ * the outbox now). De-duplicated: concurrent kicks coalesce into one drain that
  * re-runs if work arrived while it was busy.
  */
 export function kickDispatch(): void {
@@ -579,7 +660,9 @@ export function kickDispatch(): void {
     return
   }
   if ((cfg.events?.dispatch ?? 'auto') !== 'auto') return
-  if (!(cfg.eventHandlers?.length ?? 0)) return
+  const hasHandlers = (cfg.eventHandlers?.length ?? 0) > 0
+  const hasWebhooks = (cfg.webhooks?.length ?? 0) > 0
+  if (!hasHandlers && !hasWebhooks) return
   let runner = runners.get(cfg)
   if (!runner) {
     const timer = setInterval(() => runWithCmsConfig(cfg, kickDispatch), 1000)

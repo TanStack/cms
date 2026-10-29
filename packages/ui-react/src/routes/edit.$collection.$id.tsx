@@ -15,9 +15,11 @@ import {
   contentLocales,
   emptyDoc,
   isCollectionReadOnly,
+  isFieldVisible,
 } from '@tanstack/cms-core'
 import * as api from '@tanstack/cms-api/start'
 import {
+  createPreviewToken,
   discardDraft,
   getDocEditorMeta,
   getDocument,
@@ -36,6 +38,8 @@ import { FieldInput } from '../components/editor/field-input'
 import type { FieldAccessContext } from '../components/editor/field-input'
 import { LocaleControls } from '../components/editor/locale-controls'
 import { Diff } from '../components/editor/diff'
+import { CommentsPanel } from '../components/editor/comments-panel'
+import { AssigneePanel } from '../components/editor/assignee-panel'
 import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
 
 /** Prefill for a new document, used by "Add translation". */
@@ -196,6 +200,7 @@ function Editor() {
           },
     )
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [previewShared, setPreviewShared] = useState(false)
   const [baseRevision, setBaseRevision] = useState<number | undefined>(
     typeof loaded?._revision === 'number' ? loaded._revision : undefined,
   )
@@ -345,6 +350,31 @@ function Editor() {
     }
   }
 
+  async function onSharePreview() {
+    setBusy(true)
+    setError(null)
+    try {
+      const { token } = await createPreviewToken({
+        data: { collection: collectionName, id },
+      })
+      const url = `${window.location.origin}/preview/${encodeURIComponent(
+        collectionName,
+      )}/${encodeURIComponent(id)}?t=${encodeURIComponent(token)}`
+      try {
+        await navigator.clipboard.writeText(url)
+      } catch {
+        // Clipboard may be unavailable (insecure context): fall back to a prompt.
+        window.prompt(adminT('editor.sharePreview'), url)
+      }
+      setPreviewShared(true)
+      window.setTimeout(() => setPreviewShared(false), 3000)
+    } catch (e) {
+      setError(e, adminT('editor.previewLinkFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function onDelete() {
     setBusy(true)
     setError(null)
@@ -446,6 +476,18 @@ function Editor() {
                 >
                   {adminT('editor.viewOnSite')}
                 </a>
+              )}
+              {canWrite && Boolean(loaded) && !collection.isSingleton && (
+                <button
+                  type="button"
+                  onClick={() => void onSharePreview()}
+                  disabled={busy}
+                  className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50 disabled:opacity-40"
+                >
+                  {previewShared
+                    ? adminT('editor.previewLinkCopied')
+                    : adminT('editor.sharePreview')}
+                </button>
               )}
               {Boolean(loaded || saved) &&
                 !collection.isSingleton &&
@@ -622,6 +664,7 @@ function Editor() {
           >
             {collection.fields
               .filter((field) => canReadField(field, auth, fieldAccess.doc))
+              .filter((field) => isFieldVisible(field, doc))
               .map((field) => (
                 <FieldInput
                   key={field.name}
@@ -679,6 +722,19 @@ function Editor() {
               onReject={() => setProposed(null)}
             />
           )}
+
+          {loaded && (
+            <AssigneePanel
+              collection={collectionName}
+              id={id}
+              {...(typeof doc._assignee === 'string' && doc._assignee
+                ? { assignee: doc._assignee }
+                : {})}
+              canWrite={canWrite}
+            />
+          )}
+
+          {loaded && <CommentsPanel collection={collectionName} id={id} />}
 
           <div className="rounded-lg border border-neutral-200 bg-white p-4 space-y-3">
             <h3 className="text-sm font-semibold">

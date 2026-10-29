@@ -44,6 +44,7 @@ try {
               slug: id,
               publishAt: null,
               unpublishAt: null,
+              deletedAt: null,
             },
           )
         }

@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getCmsConfig } from '../config'
+import { assetCollectionName } from '../assets'
 import { isCollectionReadOnly } from '../schema'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
@@ -84,6 +85,25 @@ async function allMedia(storage: StorageOps): Promise<Array<MediaRecord>> {
   for (let offset = 0; ; offset += PAGE) {
     const { items } = await storage.listMedia({ limit: PAGE, offset })
     out.push(...items)
+    if (items.length < PAGE) return out
+  }
+}
+
+/** Blob keys referenced by asset documents (bytes live in the media adapter). */
+async function assetBlobKeys(storage: StorageOps): Promise<Array<string>> {
+  const collection = assetCollectionName()
+  if (!getCmsConfig().collections[collection]) return []
+  const out: Array<string> = []
+  for (let offset = 0; ; offset += PAGE) {
+    const { items } = await storage.queryDocuments({
+      collections: [collection],
+      limit: PAGE,
+      offset,
+    })
+    for (const row of items) {
+      const key = row.doc.blobKey
+      if (typeof key === 'string' && key) out.push(key)
+    }
     if (items.length < PAGE) return out
   }
 }
@@ -575,14 +595,17 @@ export async function backupCms(dir: string): Promise<BackupResult> {
   const mediaDir = join(dir, 'media')
   const adapter = resolveMediaAdapter()
   let media = 0
-  for (const record of await allMedia(storage)) {
-    const object = await adapter.get(record.key)
+  // Blobs are keyed either by a legacy `media` row's `key` or by an asset
+  // document's `blobKey`; back up both, de-duplicated by key.
+  const keys = new Set<string>()
+  for (const record of await allMedia(storage)) keys.add(record.key)
+  for (const key of await assetBlobKeys(storage)) keys.add(key)
+  for (const key of keys) {
+    const object = await adapter.get(key)
     if (!object)
-      throw new Error(
-        `Backup incomplete: missing media object "${record.key}".`,
-      )
+      throw new Error(`Backup incomplete: missing media object "${key}".`)
     await mkdir(mediaDir, { recursive: true })
-    await writeFile(join(mediaDir, record.key), object.bytes)
+    await writeFile(join(mediaDir, key), object.bytes)
     media++
   }
   await writeFile(

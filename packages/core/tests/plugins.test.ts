@@ -83,7 +83,9 @@ describe('defineCms({ plugins })', () => {
       blockTypes: [],
       plugins: [analytics],
     })
-    expect(Object.keys(cms.collections)).toEqual(['post', 'pageview'])
+    // `asset` is the built-in collection injected into every config, between
+    // the app's own collections and the plugins' collections.
+    expect(Object.keys(cms.collections)).toEqual(['post', 'asset', 'pageview'])
     expect(getCmsConfig().blockTypes.map((b) => b.type)).toEqual(['chart'])
     expect(fieldTypeDefinitions()).toHaveProperty('percent')
     expect(configuredOps().map((o) => o.name)).toEqual(['topPages'])
@@ -138,7 +140,8 @@ describe('defineCms({ plugins })', () => {
   it('applies plugins for scoped configs, with a stable identity', () => {
     const raw = { collections: {}, blockTypes: [], plugins: [analytics] }
     const seen = runWithCmsConfig(raw, () => getCmsConfig())
-    expect(Object.keys(seen.collections)).toEqual(['pageview'])
+    // The built-in `asset` collection is injected ahead of plugin collections.
+    expect(Object.keys(seen.collections)).toEqual(['asset', 'pageview'])
     expect(runWithCmsConfig(raw, () => getCmsConfig())).toBe(seen)
   })
 })

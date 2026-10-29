@@ -44,6 +44,7 @@ export function index(
     locale: 'en',
     publishAt: null,
     unpublishAt: null,
+    deletedAt: null,
     ...extra,
   }
 }

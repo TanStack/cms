@@ -526,6 +526,7 @@ describe('persisted runtime collection schemas', () => {
         slug: null,
         publishAt: null,
         unpublishAt: null,
+        deletedAt: null,
       },
     )
     await expect(publishSchemaDraft(ref(nextDraft), ctx())).rejects.toThrow(

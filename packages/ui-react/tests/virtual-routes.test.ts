@@ -35,6 +35,7 @@ describe('cmsVirtualRoutes', () => {
       '/',
       '/p/$id',
       '/post/$id',
+      '/preview/$collection/$id',
       '/sitemap.xml',
       '/robots.txt',
       '/$',

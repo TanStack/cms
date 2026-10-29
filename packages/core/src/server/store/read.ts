@@ -6,7 +6,7 @@
  */
 import { CmsError } from '../../errors'
 import { canAccessCollection } from '../../lib/access'
-import { blockTypeMap, isCollectionReadOnly } from '../../schema'
+import { blockTypeMap, isCollectionReadOnly, relationTarget } from '../../schema'
 import { fieldPath } from '../../storage/where'
 import {
   assertQueryableFields,
@@ -45,6 +45,12 @@ export interface DocSummary {
   translationOf?: string
   revision?: number
   updatedAt?: string
+  /** ISO datetime the document was soft-deleted (trashed); absent when live. */
+  deletedAt?: string
+  /** User id this document is assigned to (editorial workflow). */
+  assignee?: string
+  /** Count of open (unresolved) editorial comments. */
+  openComments?: number
   /** Values of the requested list columns (scalars and string lists only). */
   values?: Record<string, JsonValue>
 }
@@ -79,12 +85,17 @@ function columnValues(
 }
 
 export function listCollectionsMeta() {
-  return Object.values(collections()).map((c) => ({
-    name: c.name,
-    label: c.label,
-    fields: c.fields,
-    ...(isCollectionReadOnly(c) ? { readOnly: true } : {}),
-  }))
+  // System-managed collections (e.g. the built-in `asset` collection) are
+  // governed documents but hidden from the normal collection list and the
+  // "New document" menu — they are surfaced through dedicated admin views.
+  return Object.values(collections())
+    .filter((c) => !c.system)
+    .map((c) => ({
+      name: c.name,
+      label: c.label,
+      fields: c.fields,
+      ...(isCollectionReadOnly(c) ? { readOnly: true } : {}),
+    }))
 }
 
 async function summarize(
@@ -113,12 +124,16 @@ async function summarize(
       ? { translationOf }
       : {}),
     ...(typeof revision === 'number' ? { revision } : {}),
+    ...(typeof doc._assignee === 'string' && doc._assignee
+      ? { assignee: doc._assignee }
+      : {}),
     updatedAt: row.updatedAt,
+    ...(row.deletedAt ? { deletedAt: row.deletedAt } : {}),
     ...columnValues(doc, columns),
   }
 }
 
-export type DocStatus = 'published' | 'draft' | 'scheduled'
+export type DocStatus = 'published' | 'draft' | 'scheduled' | 'trash'
 
 export interface DocumentSummaryQuery {
   collection: string
@@ -132,6 +147,8 @@ export interface DocumentSummaryQuery {
   offset?: number
   /** Field names whose values to include in each summary's `values`. */
   columns?: Array<string>
+  /** Only documents assigned to this user id ("assigned to me" filter). */
+  assignedTo?: string
   /** When set, sorting on fields `session` may not read is `FORBIDDEN`. */
   session?: CmsSession
 }
@@ -156,8 +173,11 @@ export async function queryDocumentSummaries(
     assertQueryableFields([collection.name], undefined, sortField, q.session)
   }
   const storage = await getStorage()
+  const trashedOnly = q.status === 'trash'
   const where: Array<WhereClause> = []
   if (q.ids) where.push({ field: 'id', op: 'in', value: q.ids })
+  if (q.assignedTo)
+    where.push({ field: '_assignee', value: q.assignedTo, scalar: true })
   if (q.status === 'published') where.push({ field: 'published', value: true })
   if (q.status === 'draft' || q.status === 'scheduled') {
     where.push(
@@ -168,8 +188,10 @@ export async function queryDocumentSummaries(
   const columns = q.columns?.filter((name) =>
     collection.fields.some((field) => field.name === name),
   )
+  // The trash lists only committed, soft-deleted documents; pending creates
+  // (never committed) can't be in the trash.
   const pendingCreates =
-    q.status === 'published'
+    q.status === 'published' || trashedOnly
       ? []
       : await pendingCreateSummaries(
           storage,
@@ -183,6 +205,7 @@ export async function queryDocumentSummaries(
   const matching = pendingCreates.filter(
     (summary) =>
       (!wanted || wanted.has(summary.id)) &&
+      (!q.assignedTo || summary.assignee === q.assignedTo) &&
       (q.status !== 'scheduled' || summary.scheduled) &&
       (q.status !== 'draft' || !summary.scheduled),
   )
@@ -199,6 +222,7 @@ export async function queryDocumentSummaries(
       search: q.search,
       where,
       sort: q.sort,
+      ...(trashedOnly ? { trashedOnly: true } : {}),
       limit:
         q.limit === undefined
           ? undefined
@@ -210,8 +234,20 @@ export async function queryDocumentSummaries(
   const items = await Promise.all(
     result.items.map((row) => summarize(collection, row, columns, q.session)),
   )
+  const all = [...pendingPage, ...items]
+  // Annotate each row with its open-comment count, for the list badge.
+  if (storage.countOpenComments && all.length) {
+    const counts = await storage.countOpenComments(
+      collection.name,
+      all.map((s) => s.id),
+    )
+    for (const s of all) {
+      const n = counts[s.id]
+      if (n) s.openComments = n
+    }
+  }
   return {
-    items: [...pendingPage, ...items],
+    items: all,
     total: result.total + matching.length,
   }
 }
@@ -244,6 +280,9 @@ async function pendingCreateSummaries(
         ? { publishAt: after.publishAt, scheduled: !after.published }
         : {}),
       ...(typeof after.locale === 'string' ? { locale: after.locale } : {}),
+      ...(typeof after._assignee === 'string' && after._assignee
+        ? { assignee: after._assignee }
+        : {}),
       ...columnValues(after, columns),
     })
   }
@@ -292,10 +331,28 @@ export async function listDocuments(
 export async function readDocument(
   collectionName: string,
   id: string,
+  options?: { includeDeleted?: boolean },
 ): Promise<Doc | null> {
   const storage = await getStorage()
   const row = await storage.getDocument(collectionName, id)
   if (!row) return null
+  // A soft-deleted (trashed) document is hidden from normal reads. Pass
+  // `includeDeleted` (restore / trash tooling) to see it anyway.
+  if (row.deletedAt && !options?.includeDeleted) return null
+  return applyAfterRead(collectionName, id, row.doc)
+}
+
+/**
+ * Read a trashed document (one with a `deletedAt` stamp), or `null` if it is
+ * not in the trash. Used by restore and trash tooling.
+ */
+export async function readTrashedDocument(
+  collectionName: string,
+  id: string,
+): Promise<Doc | null> {
+  const storage = await getStorage()
+  const row = await storage.getDocument(collectionName, id)
+  if (!row || !row.deletedAt) return null
   return applyAfterRead(collectionName, id, row.doc)
 }
 
@@ -332,8 +389,13 @@ export async function readDocumentWithPending(
       livePublished,
     }
   }
+  // A trashed live document (no restoring pending overlay) is hidden, matching
+  // `readDocument`. Restore reads it directly via `readTrashedDocument`.
   return {
-    doc: live ? await applyAfterRead(collectionName, id, live.doc) : null,
+    doc:
+      live && !live.deletedAt
+        ? await applyAfterRead(collectionName, id, live.doc)
+        : null,
     isPending: false,
     livePublished,
   }
@@ -370,15 +432,12 @@ export async function populateRelations(
     path: string,
     isNested: boolean,
   ) => {
-    if (!field.collection) return
-    const targetCol = collections()[field.collection]
+    const targetName = relationTarget(field)
+    if (!targetName) return
+    const targetCol = collections()[targetName]
     if (
       session &&
-      !canAccessCollection(
-        session,
-        targetCol ?? { name: field.collection },
-        'read',
-      )
+      !canAccessCollection(session, targetCol ?? { name: targetName }, 'read')
     ) {
       return
     }
@@ -388,15 +447,15 @@ export async function populateRelations(
         ? [raw]
         : []
     if (isNested && ids.length === 0) return
-    const rows = await storage.getDocuments(field.collection, ids)
+    const rows = await storage.getDocuments(targetName, ids)
     const docs: Array<Doc> = []
     for (const row of rows) {
       if (opts.publishedOnly && !row.published) continue
-      let targetDoc = await applyAfterRead(field.collection, row.id, row.doc)
+      let targetDoc = await applyAfterRead(targetName, row.id, row.doc)
       if (opts.publishedOnly && !targetDoc.published) continue
       if (session) {
         if (!canAccessCollection(session, targetCol, 'read', row.doc)) continue
-        targetDoc = redactDoc(field.collection, targetDoc, session)
+        targetDoc = redactDoc(targetName, targetDoc, session)
       }
       docs.push(targetDoc)
     }
@@ -414,7 +473,7 @@ export async function populateRelations(
       const v = value[f.name]
       const at = [...prefix, f.name]
       const path = at.join('.')
-      if (f.type === 'relation' && f.collection) {
+      if (relationTarget(f)) {
         await resolveField(f, v, path, prefix.length > 0)
       } else if (f.type === 'group' && f.fields && isRecord(v)) {
         await walk(f.fields, v, at)
@@ -456,7 +515,7 @@ export async function readSingleton(
   const storage = await getStorage()
   const direct = await storage.getDocument(collectionName, collectionName)
   const row =
-    direct ??
+    (direct && !direct.deletedAt ? direct : undefined) ??
     (
       await storage.queryDocuments({
         collections: [collectionName],
@@ -499,9 +558,10 @@ export async function readDocumentBySlug(
       : {}),
   })
   // An id match wins (and an unpublished id match under publishedOnly
-  // returns null rather than falling through to slug matches).
+  // returns null rather than falling through to slug matches). Trashed
+  // documents are hidden, same as `findDocumentsBySlug`.
   const direct = await storage.getDocument(collectionName, slugOrId)
-  if (direct) {
+  if (direct && !direct.deletedAt) {
     if (options?.publishedOnly && !direct.published) return null
     return withRelations(
       slugOrId,
@@ -690,7 +750,7 @@ export async function findReferences(
   }
   for (const source of Object.values(collections())) {
     for (const field of source.fields) {
-      if (field.type !== 'relation' || field.collection !== collectionName) {
+      if (relationTarget(field) !== collectionName) {
         continue
       }
       const { items } = await storage.queryDocuments({

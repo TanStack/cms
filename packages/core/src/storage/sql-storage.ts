@@ -19,12 +19,14 @@ import type {
   ApiKeyRecord,
   AuthUserRecord,
   AuditRecord,
+  CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
   DocumentRecord,
   EventRecord,
   EventStatus,
   IndexedDocumentRecord,
+  MediaKind,
   MediaRecord,
   Page,
   PendingRecord,
@@ -47,7 +49,7 @@ const SAFE_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
 const DOC_COLUMNS = `d.collection AS collection, d.id AS id, d.doc AS doc,
   d.updated_at AS updated_at, d.published AS published, d.locale AS locale,
   d.slug AS slug, d.title AS title, d.publish_at AS publish_at,
-  d.unpublish_at AS unpublish_at`
+  d.unpublish_at AS unpublish_at, d.deleted_at AS deleted_at`
 
 interface DocRow {
   collection: string
@@ -60,6 +62,7 @@ interface DocRow {
   title: string | null
   publish_at: string | null
   unpublish_at: string | null
+  deleted_at: string | null
 }
 
 interface PendingRow {
@@ -84,9 +87,14 @@ interface MediaRow {
   ext: string
   mime: string
   size_bytes: number
+  kind: string | null
   width: number | null
   height: number | null
   alt: string | null
+  caption: string | null
+  credit: string | null
+  description: string | null
+  tags: string | null
   created_at: string
 }
 
@@ -118,6 +126,7 @@ function toDocRecord(r: DocRow): IndexedDocumentRecord {
     title: r.title ?? r.id,
     publishAt: r.publish_at,
     unpublishAt: r.unpublish_at,
+    deletedAt: r.deleted_at,
   }
 }
 
@@ -140,7 +149,20 @@ function toPending(r: PendingRow): PendingRecord {
   }
 }
 
+function parseTags(raw: string | null): Array<string> | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.length)
+      return parsed.map((t) => String(t))
+  } catch {
+    // not JSON — ignore
+  }
+  return undefined
+}
+
 function toMedia(r: MediaRow): MediaRecord {
+  const tags = parseTags(r.tags)
   return {
     id: r.id,
     key: r.key,
@@ -148,9 +170,14 @@ function toMedia(r: MediaRow): MediaRecord {
     ext: r.ext,
     mime: r.mime,
     sizeBytes: Number(r.size_bytes),
+    ...(r.kind ? { kind: r.kind as MediaKind } : {}),
     ...(r.width != null ? { width: Number(r.width) } : {}),
     ...(r.height != null ? { height: Number(r.height) } : {}),
     ...(r.alt ? { alt: r.alt } : {}),
+    ...(r.caption ? { caption: r.caption } : {}),
+    ...(r.credit ? { credit: r.credit } : {}),
+    ...(r.description ? { description: r.description } : {}),
+    ...(tags ? { tags } : {}),
     createdAt: r.created_at,
   }
 }
@@ -232,6 +259,36 @@ function toSchedule(r: ScheduleRow): ScheduleRecord {
     cron: r.cron,
     nextRunAt: r.next_run_at,
     payload: r.payload ? (JSON.parse(r.payload) as JsonValue) : null,
+  }
+}
+
+interface CommentRow {
+  id: string
+  collection: string
+  doc_id: string
+  field_path: string | null
+  parent_id: string | null
+  author: string
+  body: string
+  created_at: string
+  resolved: number
+  resolved_by: string | null
+  resolved_at: string | null
+}
+
+function toComment(r: CommentRow): CommentRecord {
+  return {
+    id: r.id,
+    collection: r.collection,
+    docId: r.doc_id,
+    fieldPath: r.field_path,
+    parentId: r.parent_id,
+    author: r.author,
+    body: r.body,
+    createdAt: r.created_at,
+    resolved: Number(r.resolved) === 1,
+    resolvedBy: r.resolved_by,
+    resolvedAt: r.resolved_at,
   }
 }
 
@@ -339,6 +396,7 @@ const COLUMN_SQL: Record<string, string> = {
   updatedAt: 'd.updated_at',
   publishAt: 'd.publish_at',
   unpublishAt: 'd.unpublish_at',
+  deletedAt: 'd.deleted_at',
 }
 
 const TYPE_GUARD: Record<'string' | 'number' | 'boolean', string> = {
@@ -429,6 +487,10 @@ function buildQuery(
   const cols = q.collections
   clauses.push(`d.collection IN (${cols.map(() => '?').join(', ')})`)
   params.push(...cols)
+  // Soft-deleted (trashed) rows are hidden by default; `trashedOnly` shows only
+  // them, `includeDeleted` shows both live and trashed.
+  if (q.trashedOnly) clauses.push(`d.deleted_at IS NOT NULL`)
+  else if (!q.includeDeleted) clauses.push(`d.deleted_at IS NULL`)
   if (q.publishedOnly) clauses.push(`d.published = 1`)
   if (q.locale) {
     clauses.push(`d.locale = ?`)
@@ -563,7 +625,7 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async findDocumentsBySlug(collection, slug) {
       const rows = await db.all<DocRow>(
-        `SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection = ? AND d.slug = ? ORDER BY d.rowid`,
+        `SELECT ${DOC_COLUMNS} FROM documents d WHERE d.collection = ? AND d.slug = ? AND d.deleted_at IS NULL ORDER BY d.rowid`,
         [collection, slug.replace(/^\/+/, '')],
       )
       return rows.map(toDocRecord)
@@ -644,7 +706,7 @@ function opsFor(db: SqlExecutor): StorageOps {
     async findDueScheduled(nowIso) {
       const rows = await db.all<DocRow>(
         `SELECT ${DOC_COLUMNS} FROM documents d
-         WHERE d.publish_at IS NOT NULL AND d.publish_at <= ? AND d.published = 0
+         WHERE d.publish_at IS NOT NULL AND d.publish_at <= ? AND d.published = 0 AND d.deleted_at IS NULL
          ORDER BY d.publish_at`,
         [nowIso],
       )
@@ -654,7 +716,7 @@ function opsFor(db: SqlExecutor): StorageOps {
     async findDueUnpublish(nowIso) {
       const rows = await db.all<DocRow>(
         `SELECT ${DOC_COLUMNS} FROM documents d
-         WHERE d.unpublish_at IS NOT NULL AND d.unpublish_at <= ? AND d.published = 1
+         WHERE d.unpublish_at IS NOT NULL AND d.unpublish_at <= ? AND d.published = 1 AND d.deleted_at IS NULL
          ORDER BY d.unpublish_at`,
         [nowIso],
       )
@@ -664,13 +726,14 @@ function opsFor(db: SqlExecutor): StorageOps {
     async putDocument(record: DocumentRecord, index: DocumentIndex) {
       await db.run(
         `INSERT INTO documents
-           (collection, id, doc, updated_at, published, locale, slug, title, publish_at, unpublish_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (collection, id, doc, updated_at, published, locale, slug, title, publish_at, unpublish_at, deleted_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (collection, id) DO UPDATE SET
            doc = excluded.doc, updated_at = excluded.updated_at,
            published = excluded.published, locale = excluded.locale,
            slug = excluded.slug, title = excluded.title,
-           publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at`,
+           publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at,
+           deleted_at = excluded.deleted_at`,
         [
           record.collection,
           record.id,
@@ -682,6 +745,7 @@ function opsFor(db: SqlExecutor): StorageOps {
           index.title,
           index.publishAt,
           index.unpublishAt,
+          index.deletedAt,
         ],
       )
     },
@@ -881,13 +945,31 @@ function opsFor(db: SqlExecutor): StorageOps {
       return row ? toMedia(row) : null
     },
 
-    async listMedia(page) {
+    async listMedia(filter) {
+      const where: Array<string> = []
+      const whereParams: Array<SqlValue> = []
+      if (filter?.kind) {
+        // Rows predating the `kind` column are images.
+        where.push(
+          filter.kind === 'image' ? `(kind = ? OR kind IS NULL)` : `kind = ?`,
+        )
+        whereParams.push(filter.kind)
+      }
+      if (filter?.search) {
+        const like = `%${escapeLike(filter.search.toLowerCase())}%`
+        where.push(
+          `(lower(filename) LIKE ? ESCAPE '\\' OR lower(ifnull(alt, '')) LIKE ? ESCAPE '\\' OR lower(ifnull(tags, '')) LIKE ? ESCAPE '\\')`,
+        )
+        whereParams.push(like, like, like)
+      }
+      const whereClause = where.length ? ` WHERE ${where.join(' AND ')}` : ''
       const countRow = await db.get<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM media`,
+        `SELECT COUNT(*) AS n FROM media${whereClause}`,
+        whereParams,
       )
-      const params: Array<SqlValue> = []
+      const params: Array<SqlValue> = [...whereParams]
       const rows = await db.all<MediaRow>(
-        `SELECT * FROM media ORDER BY created_at DESC, rowid DESC${pageClause(page, params)}`,
+        `SELECT * FROM media${whereClause} ORDER BY created_at DESC, rowid DESC${pageClause(filter, params)}`,
         params,
       )
       return { items: rows.map(toMedia), total: Number(countRow?.n ?? 0) }
@@ -895,12 +977,14 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async putMedia(m: MediaRecord) {
       await db.run(
-        `INSERT INTO media (id, key, filename, ext, mime, size_bytes, width, height, alt, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO media (id, key, filename, ext, mime, size_bytes, kind, width, height, alt, caption, credit, description, tags, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            key = excluded.key, filename = excluded.filename, ext = excluded.ext,
-           mime = excluded.mime, size_bytes = excluded.size_bytes,
-           width = excluded.width, height = excluded.height, alt = excluded.alt`,
+           mime = excluded.mime, size_bytes = excluded.size_bytes, kind = excluded.kind,
+           width = excluded.width, height = excluded.height, alt = excluded.alt,
+           caption = excluded.caption, credit = excluded.credit,
+           description = excluded.description, tags = excluded.tags`,
         [
           m.id,
           m.key,
@@ -908,9 +992,14 @@ function opsFor(db: SqlExecutor): StorageOps {
           m.ext,
           m.mime,
           m.sizeBytes,
+          m.kind ?? null,
           m.width ?? null,
           m.height ?? null,
           m.alt ?? null,
+          m.caption ?? null,
+          m.credit ?? null,
+          m.description ?? null,
+          m.tags && m.tags.length ? JSON.stringify(m.tags) : null,
           m.createdAt,
         ],
       )
@@ -1169,6 +1258,80 @@ function opsFor(db: SqlExecutor): StorageOps {
         `SELECT * FROM event_schedules ORDER BY next_run_at`,
       )
       return rows.map(toSchedule)
+    },
+
+    async insertComment(c: CommentRecord) {
+      await db.run(
+        `INSERT INTO comments
+           (id, collection, doc_id, field_path, parent_id, author, body, created_at, resolved, resolved_by, resolved_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          c.id,
+          c.collection,
+          c.docId,
+          c.fieldPath,
+          c.parentId,
+          c.author,
+          c.body,
+          c.createdAt,
+          c.resolved ? 1 : 0,
+          c.resolvedBy,
+          c.resolvedAt,
+        ],
+      )
+    },
+
+    async getComment(id) {
+      const row = await db.get<CommentRow>(
+        `SELECT * FROM comments WHERE id = ?`,
+        [id],
+      )
+      return row ? toComment(row) : null
+    },
+
+    async listComments(collection, docId) {
+      const rows = await db.all<CommentRow>(
+        `SELECT * FROM comments WHERE collection = ? AND doc_id = ?
+         ORDER BY created_at, rowid`,
+        [collection, docId],
+      )
+      return rows.map(toComment)
+    },
+
+    async setCommentResolved(id, resolved, resolvedBy, resolvedAt) {
+      await db.run(
+        `UPDATE comments SET resolved = ?, resolved_by = ?, resolved_at = ? WHERE id = ?`,
+        [resolved ? 1 : 0, resolvedBy, resolvedAt, id],
+      )
+    },
+
+    async deleteComment(id) {
+      // Remove the comment and any direct replies to it.
+      await db.run(`DELETE FROM comments WHERE id = ? OR parent_id = ?`, [
+        id,
+        id,
+      ])
+    },
+
+    async deleteCommentsFor(collection, docId) {
+      await db.run(`DELETE FROM comments WHERE collection = ? AND doc_id = ?`, [
+        collection,
+        docId,
+      ])
+    },
+
+    async countOpenComments(collection, docIds) {
+      if (docIds.length === 0) return {}
+      const rows = await db.all<{ doc_id: string; n: number }>(
+        `SELECT doc_id, COUNT(*) AS n FROM comments
+         WHERE collection = ? AND resolved = 0
+           AND doc_id IN (${docIds.map(() => '?').join(', ')})
+         GROUP BY doc_id`,
+        [collection, ...docIds],
+      )
+      const out: Record<string, number> = {}
+      for (const r of rows) out[r.doc_id] = Number(r.n)
+      return out
     },
 
     async getMeta(key) {

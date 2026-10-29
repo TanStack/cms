@@ -24,6 +24,7 @@ const docSummary = z.object({
   translationOf: z.string().optional(),
   revision: z.number().optional(),
   updatedAt: z.string().optional(),
+  deletedAt: z.string().optional(),
   values: z.record(z.string(), z.unknown()).optional(),
 })
 
@@ -34,9 +35,14 @@ const mediaItem = z.object({
   ext: z.string(),
   mime: z.string(),
   sizeBytes: z.number(),
+  kind: z.enum(['image', 'video', 'audio', 'doc']).optional(),
   width: z.number().optional(),
   height: z.number().optional(),
   alt: z.string().optional(),
+  caption: z.string().optional(),
+  credit: z.string().optional(),
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
   createdAt: z.string(),
   url: z.string(),
 })

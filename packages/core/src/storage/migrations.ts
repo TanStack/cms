@@ -97,6 +97,13 @@ async function addColumns(
   }
 }
 
+/**
+ * Version of the field-level-localization migration. Kept as a single named
+ * constant (not inlined) so a later integration step can renumber it in one
+ * place if another branch also claims the next integer.
+ */
+const FIELD_I18N_MIGRATION_VERSION = 13
+
 export const SQL_MIGRATIONS: Array<SqlMigration> = [
   {
     version: 1,
@@ -363,6 +370,12 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       // generic `action`/`target` columns; the doc-centric columns stay but
       // become nullable (non-document actions omit them). SQLite cannot drop a
       // NOT NULL constraint in place, so rebuild the table, preserving rows.
+      // A partial database (e.g. a migration fixture starting above v1) may not
+      // have an `audit` table yet; there is nothing to generalize there.
+      const hasAudit = await db.all<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'audit'`,
+      )
+      if (hasAudit.length === 0) return
       await addColumns(db, 'audit', [
         ['action', 'TEXT'],
         ['target', 'TEXT'],
@@ -386,6 +399,138 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
         DROP TABLE audit;
         ALTER TABLE audit_new RENAME TO audit;
         CREATE INDEX IF NOT EXISTS idx_audit_at ON audit (at DESC);
+      `)
+    },
+  },
+  {
+    version: 11,
+    name: 'richer media metadata (kind, caption, credit, description, tags)',
+    up: async (db) => {
+      await addColumns(db, 'media', [
+        ['kind', 'TEXT'],
+        ['caption', 'TEXT'],
+        ['credit', 'TEXT'],
+        ['description', 'TEXT'],
+        ['tags', 'TEXT'],
+      ])
+    },
+  },
+  {
+    version: 12,
+    name: 'soft delete (trash): deleted_at column',
+    up: async (db) => {
+      await addColumns(db, 'documents', [['deleted_at', 'TEXT']])
+      await db.exec(`
+        UPDATE documents
+          SET deleted_at = NULLIF(json_extract(doc, '$.deletedAt'), '')
+          WHERE deleted_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_documents_deleted_at
+          ON documents (collection, deleted_at);
+      `)
+    },
+  },
+  {
+    // Field-level localization (`localized: true` fields) stores a per-locale
+    // value map inside the JSON `doc` column, so no new tables or columns are
+    // needed. The denormalized title/slug/locale columns are recomputed from
+    // config on every write (and by `reindexDocuments()`), so a localized
+    // title/slug tracks its default locale automatically. This entry reserves
+    // the version and advances `schema_version`. Idempotent (may run on any
+    // database); expand it here if a dedicated column is ever added.
+    version: FIELD_I18N_MIGRATION_VERSION,
+    name: 'field-level localization (per-locale value maps live in the JSON doc column)',
+    up: async (db) => {
+      await db.exec(`SELECT 1`)
+    },
+  },
+  {
+    version: 14,
+    name: 'editorial comments + assignee index',
+    up: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS comments (
+          id TEXT PRIMARY KEY,
+          collection TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          field_path TEXT,
+          parent_id TEXT,
+          author TEXT NOT NULL,
+          body TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          resolved INTEGER NOT NULL DEFAULT 0,
+          resolved_by TEXT,
+          resolved_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_comments_doc
+          ON comments (collection, doc_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_comments_parent
+          ON comments (parent_id);
+      `)
+      // Speed up the "assigned to me" content-list filter (a JSON field query).
+      await db.exec(
+        `CREATE INDEX IF NOT EXISTS idx_documents_assignee
+           ON documents (collection, json_extract(doc, '$."_assignee"'))`,
+      )
+    },
+  },
+  {
+    version: 15,
+    name: 'assets as documents: migrate media rows into the asset collection',
+    up: async (db) => {
+      // Back-fill each legacy `media` row as a first-class `asset` document
+      // (collection 'asset', id == media.id, doc = metadata + blobKey=key). The
+      // bytes are untouched; the `media` table is kept for dual-read. Assets are
+      // migrated as published (approved) and at revision 1. Only rows without an
+      // existing asset document are inserted, so this is idempotent. Apps that
+      // override `assets.collection` keep serving via the media-table fallback.
+      const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+      // Build the asset doc JSON from the media row, dropping null/empty fields.
+      const docJson = `json_patch(
+        json_object(
+          'kind', COALESCE(m.kind, 'image'),
+          'blobKey', m.key,
+          'filename', m.filename,
+          'mime', m.mime,
+          'sizeBytes', m.size_bytes,
+          '_revision', 1,
+          '_updatedAt', m.created_at,
+          '_contentVersion', 0,
+          'published', json('true')
+        ),
+        json_object(
+          'alt', m.alt,
+          'caption', m.caption,
+          'credit', m.credit,
+          'description', m.description,
+          'width', m.width,
+          'height', m.height,
+          'tags', CASE WHEN m.tags IS NOT NULL AND m.tags <> ''
+                       THEN json(m.tags) ELSE NULL END
+        )
+      )`
+      await db.exec(`
+        INSERT INTO documents
+          (collection, id, doc, updated_at, published, locale, slug, title,
+           publish_at, unpublish_at, deleted_at)
+        SELECT
+          'asset', m.id, ${docJson}, m.created_at, 1, 'en', NULL, m.filename,
+          NULL, NULL, NULL
+        FROM media m
+        WHERE NOT EXISTS (
+          SELECT 1 FROM documents d
+          WHERE d.collection = 'asset' AND d.id = m.id
+        );
+        -- A revision row so history/restore work for migrated assets.
+        INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, summary, created_at)
+        SELECT
+          'mig-asset-' || d.id, 'asset', d.id, 1, d.doc, 'migration',
+          'Migrated from media table', ${NOW}
+        FROM documents d
+        WHERE d.collection = 'asset'
+          AND NOT EXISTS (
+            SELECT 1 FROM revisions r
+            WHERE r.collection = 'asset' AND r.doc_id = d.id
+          );
       `)
     },
   },

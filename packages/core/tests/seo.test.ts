@@ -15,8 +15,8 @@ import {
   closeStore,
   commitDocument,
   deleteDocument,
-  flushWebhooks,
   resolveRedirect,
+  runEventDispatch,
   signWebhook,
   verifyWebhookSignature,
 } from '../src/server'
@@ -202,9 +202,20 @@ describe('webhooks', () => {
     return calls
   }
 
+  // Webhooks now ride the durable outbox; drain the dispatcher to deliver
+  // whatever was enqueued in the commit transactions. `manual` dispatch keeps
+  // delivery deterministic (one drain, no background timer).
+  async function deliver() {
+    for (let i = 0; i < 10; i++) {
+      const r = await runEventDispatch()
+      if (r.claimed === 0) break
+    }
+  }
+
   it('posts signed publish and delete events', async () => {
     const calls = captureFetch()
     setup({
+      events: { dispatch: 'manual' },
       webhooks: [
         {
           url: 'https://hooks.example.com/cms',
@@ -217,7 +228,7 @@ describe('webhooks', () => {
     await commitDocument('post', 'a', { title: 'A2', published: true })
     await commitDocument('redirect', 'r', { from: '/x', to: '/y' })
     await deleteDocument('post', 'a')
-    await flushWebhooks()
+    await deliver()
 
     const events = calls.map(
       (c) => (c.init.headers as Record<string, string>)['x-cms-event'],
@@ -258,9 +269,12 @@ describe('webhooks', () => {
   it('does not retry 4xx responses', async () => {
     const calls = captureFetch(400)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    setup({ webhooks: [{ url: 'https://hooks.example.com/cms' }] })
+    setup({
+      events: { dispatch: 'manual' },
+      webhooks: [{ url: 'https://hooks.example.com/cms' }],
+    })
     await commitDocument('post', 'a', { title: 'A', published: true })
-    await flushWebhooks()
+    await deliver()
     expect(calls).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('HTTP 400'), {
       event: 'publish',
@@ -273,10 +287,11 @@ describe('webhooks', () => {
   it('opts into change events', async () => {
     const calls = captureFetch()
     setup({
+      events: { dispatch: 'manual' },
       webhooks: [{ url: 'https://hooks.example.com/cms', events: ['change'] }],
     })
     await commitDocument('post', 'a', { title: 'A', published: false })
-    await flushWebhooks()
+    await deliver()
     expect(calls).toHaveLength(1)
   })
 })

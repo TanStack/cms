@@ -118,6 +118,14 @@ export const deleteDoc = createServerFn({ method: 'POST' })
   .validator(ops.deleteDoc.input)
   .handler(({ data }) => invokeOp('deleteDoc', data, req()))
 
+export const restoreDoc = createServerFn({ method: 'POST' })
+  .validator(ops.restoreDoc.input)
+  .handler(({ data }) => invokeOp('restoreDoc', data, req()))
+
+export const purgeDoc = createServerFn({ method: 'POST' })
+  .validator(ops.purgeDoc.input)
+  .handler(({ data }) => invokeOp('purgeDoc', data, req()))
+
 export const bulkDocuments = createServerFn({ method: 'POST' })
   .validator(ops.bulkDocuments.input)
   .handler(({ data }) => invokeOp('bulkDocuments', data, req()))
@@ -170,6 +178,18 @@ export const revokeApiKey = createServerFn({ method: 'POST' })
   .validator(ops.revokeApiKey.input)
   .handler(({ data }) => invokeOp('revokeApiKey', data, req()))
 
+export const createPreviewToken = createServerFn({ method: 'POST' })
+  .validator(ops.createPreviewToken.input)
+  .handler(({ data }) => invokeOp('createPreviewToken', data, req()))
+
+export const revokePreviewToken = createServerFn({ method: 'POST' })
+  .validator(ops.revokePreviewToken.input)
+  .handler(({ data }) => invokeOp('revokePreviewToken', data, req()))
+
+export const getPreviewDocument = createServerFn({ method: 'GET' })
+  .validator(ops.getPreviewDocument.input)
+  .handler(({ data }) => invokeOp('getPreviewDocument', data, req()))
+
 export const listUserRoleMappings = createServerFn({ method: 'GET' })
   .validator(ops.listUserRoleMappings.input)
   .handler(({ data }) => invokeOp('listUserRoleMappings', data, req()))
@@ -193,6 +213,18 @@ export const createDbUser = createServerFn({ method: 'POST' })
 export const setDbUserDisabled = createServerFn({ method: 'POST' })
   .validator(ops.setDbUserDisabled.input)
   .handler(({ data }) => invokeOp('setDbUserDisabled', data, req()))
+
+export const listComments = createServerFn({ method: 'GET' })
+  .validator(ops.listComments.input)
+  .handler(({ data }) => invokeOp('listComments', data, req()))
+
+export const resolveComment = createServerFn({ method: 'POST' })
+  .validator(ops.resolveComment.input)
+  .handler(({ data }) => invokeOp('resolveComment', data, req()))
+
+export const deleteComment = createServerFn({ method: 'POST' })
+  .validator(ops.deleteComment.input)
+  .handler(({ data }) => invokeOp('deleteComment', data, req()))
 export const listActivityLog = createServerFn({ method: 'GET' })
   .validator(ops.listActivityLog.input)
   .handler(({ data }) => invokeOp('listActivityLog', data, req()))

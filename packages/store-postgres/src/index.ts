@@ -9,11 +9,13 @@ import type {
   ApiKeyRecord,
   AuditRecord,
   AuthUserRecord,
+  CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
   EventRecord,
   EventStatus,
   IndexedDocumentRecord,
+  MediaListFilter,
   MediaRecord,
   PendingRecord,
   RevisionRecord,
@@ -420,7 +422,7 @@ export function postgresStorage(
       async findDocumentsBySlug(collection, slug) {
         return (
           await q<DocumentRow>(
-            `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND slug = $2 ORDER BY sequence`,
+            `SELECT d.* FROM ${t('documents')} d WHERE collection = $1 AND slug = $2 AND deleted_at IS NULL ORDER BY sequence`,
             [collection, slug.replace(/^\/+/, '')],
           )
         ).map(toDocument)
@@ -446,7 +448,7 @@ export function postgresStorage(
       async findDueScheduled(nowIso) {
         return (
           await q<DocumentRow>(
-            `SELECT d.* FROM ${t('documents')} d WHERE publish_at <= $1 AND published = FALSE ORDER BY publish_at, sequence`,
+            `SELECT d.* FROM ${t('documents')} d WHERE publish_at <= $1 AND published = FALSE AND deleted_at IS NULL ORDER BY publish_at, sequence`,
             [nowIso],
           )
         ).map(toDocument)
@@ -454,7 +456,7 @@ export function postgresStorage(
       async findDueUnpublish(nowIso) {
         return (
           await q<DocumentRow>(
-            `SELECT d.* FROM ${t('documents')} d WHERE unpublish_at <= $1 AND published = TRUE ORDER BY unpublish_at, sequence`,
+            `SELECT d.* FROM ${t('documents')} d WHERE unpublish_at <= $1 AND published = TRUE AND deleted_at IS NULL ORDER BY unpublish_at, sequence`,
             [nowIso],
           )
         ).map(toDocument)
@@ -471,11 +473,12 @@ export function postgresStorage(
             ? record.doc.translationOf
             : null
         await q(
-          `INSERT INTO ${t('documents')}(collection, id, doc, doc_text, index_data, updated_at, publish_at, unpublish_at, translation_collection, translation_of)
-          VALUES ($1, $2, $3::text::jsonb, $3::text, $4::jsonb, $5, $6, $7, $8, $9)
+          `INSERT INTO ${t('documents')}(collection, id, doc, doc_text, index_data, updated_at, publish_at, unpublish_at, translation_collection, translation_of, deleted_at)
+          VALUES ($1, $2, $3::text::jsonb, $3::text, $4::jsonb, $5, $6, $7, $8, $9, $10)
           ON CONFLICT(collection, id) DO UPDATE SET doc = excluded.doc, doc_text = excluded.doc_text, index_data = excluded.index_data,
             updated_at = excluded.updated_at, publish_at = excluded.publish_at, unpublish_at = excluded.unpublish_at,
-            translation_collection = excluded.translation_collection, translation_of = excluded.translation_of`,
+            translation_collection = excluded.translation_collection, translation_of = excluded.translation_of,
+            deleted_at = excluded.deleted_at`,
           [
             record.collection,
             record.id,
@@ -486,6 +489,7 @@ export function postgresStorage(
             index.unpublishAt,
             parent ? record.collection : null,
             parent,
+            index.deletedAt ?? null,
           ],
         )
       },
@@ -627,14 +631,108 @@ export function postgresStorage(
           ],
         )
       },
-      getMedia: (id) => one<MediaRecord>('media', id),
-      async listMedia(page) {
-        const [row] = await q<{ n: string }>(
-          `SELECT count(*) AS n FROM ${t('media')}`,
+      async insertComment(record) {
+        await q(
+          `INSERT INTO ${t('comments')}(id, collection, doc_id, parent_id, resolved, record, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+          [
+            record.id,
+            record.collection,
+            record.docId,
+            record.parentId,
+            record.resolved,
+            JSON.stringify(record),
+            record.createdAt,
+          ],
         )
+      },
+      getComment: (id) => one<CommentRecord>('comments', id),
+      listComments: (collection, docId) =>
+        records<CommentRecord>(
+          `SELECT record FROM ${t('comments')} WHERE collection = $1 AND doc_id = $2 ORDER BY created_at, sequence`,
+          [collection, docId],
+        ),
+      async setCommentResolved(id, resolved, resolvedBy, resolvedAt) {
+        await q(
+          `UPDATE ${t('comments')} SET resolved = $2,
+             record = record || jsonb_build_object('resolved', $2::boolean, 'resolvedBy', $3::text, 'resolvedAt', $4::text)
+           WHERE id = $1`,
+          [id, resolved, resolvedBy, resolvedAt],
+        )
+      },
+      async deleteComment(id) {
+        await q(
+          `DELETE FROM ${t('comments')} WHERE id = $1 OR parent_id = $1`,
+          [id],
+        )
+      },
+      async deleteCommentsFor(collection, docId) {
+        await q(
+          `DELETE FROM ${t('comments')} WHERE collection = $1 AND doc_id = $2`,
+          [collection, docId],
+        )
+      },
+      async countOpenComments(collection, docIds) {
+        if (docIds.length === 0) return {}
+        const rows = await q<{ doc_id: string; n: string }>(
+          `SELECT doc_id, count(*) AS n FROM ${t('comments')}
+           WHERE collection = $1 AND resolved = false AND doc_id = ANY($2::text[])
+           GROUP BY doc_id`,
+          [collection, [...docIds]],
+        )
+        const out: Record<string, number> = {}
+        for (const row of rows) out[row.doc_id] = Number(row.n)
+        return out
+      },
+      getMedia: (id) => one<MediaRecord>('media', id),
+      async listMedia(filter?: MediaListFilter) {
+        const where: Array<string> = []
+        const countParams = new Parameters()
+        if (filter?.kind) {
+          where.push(
+            filter.kind === 'image'
+              ? `(record->>'kind' = ${countParams.add(filter.kind)} OR record->>'kind' IS NULL)`
+              : `record->>'kind' = ${countParams.add(filter.kind)}`,
+          )
+        }
+        if (filter?.search) {
+          const like = `%${filter.search.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+          const pat = countParams.add(like)
+          where.push(
+            `(lower(record->>'filename') LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'alt', '')) LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'tags', '')) LIKE ${pat} ESCAPE '\\')`,
+          )
+        }
+        const whereClause = where.length ? ` WHERE ${where.join(' AND ')}` : ''
+        const [row] = await q<{ n: string }>(
+          `SELECT count(*) AS n FROM ${t('media')}${whereClause}`,
+          countParams.values,
+        )
+        // Rebuild params for the data query (same predicates, fresh placeholders).
         const p = new Parameters()
+        const dataWhere: Array<string> = []
+        if (filter?.kind) {
+          dataWhere.push(
+            filter.kind === 'image'
+              ? `(record->>'kind' = ${p.add(filter.kind)} OR record->>'kind' IS NULL)`
+              : `record->>'kind' = ${p.add(filter.kind)}`,
+          )
+        }
+        if (filter?.search) {
+          const like = `%${filter.search.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+          const pat = p.add(like)
+          dataWhere.push(
+            `(lower(record->>'filename') LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'alt', '')) LIKE ${pat} ESCAPE '\\'` +
+              ` OR lower(coalesce(record->>'tags', '')) LIKE ${pat} ESCAPE '\\')`,
+          )
+        }
+        const dataWhereClause = dataWhere.length
+          ? ` WHERE ${dataWhere.join(' AND ')}`
+          : ''
         const items = await records<MediaRecord>(
-          `SELECT record FROM ${t('media')} ORDER BY created_at DESC, sequence DESC${pageQuery(page, p)}`,
+          `SELECT record FROM ${t('media')}${dataWhereClause} ORDER BY created_at DESC, sequence DESC${pageQuery(filter, p)}`,
           p.values,
         )
         return { items, total: Number(row?.n ?? 0) }

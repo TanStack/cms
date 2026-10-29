@@ -32,6 +32,8 @@ export type {
   CmsVariant,
   CmsAiConfig,
   CmsMcpConfig,
+  CmsNotification,
+  CmsNotificationsConfig,
   CmsUploadsConfig,
   CmsSecurityConfig,
   CmsSeoConfig,
@@ -98,6 +100,7 @@ export {
   aiBlocksSchema,
   normalizeBlocks,
   normalizeFieldOptions,
+  isFieldVisible,
   schemaFor,
   scalarSchemaFor,
   emptyDoc,
@@ -128,6 +131,7 @@ export type {
   FieldOption,
   NormalizedFieldOption,
   Field,
+  FieldCondition,
   FieldFacet,
   BlockType,
   Collection,
@@ -146,6 +150,34 @@ export type {
   FieldValidatorFn,
   StandardSchemaV1Like,
 } from './schema'
+export type { AssetMediaKind } from './schema'
+
+// Assets as a first-class collection: the built-in `asset` collection and the
+// `asset` field type (a kind-narrowable relation to the asset collection).
+export {
+  DEFAULT_ASSET_COLLECTION,
+  ASSET_MEDIA_KINDS,
+  assetCollectionName,
+  buildAssetCollection,
+  assetField,
+  isAssetField,
+  isRelationField,
+  relationTarget,
+} from './assets'
+export type { AssetDoc, AssetFieldOptions, CmsAssetsConfig } from './assets'
+
+// Field-level localization: per-locale value maps + fallback-chain resolution.
+export {
+  LOCALIZED_MARKER,
+  isLocalizedField,
+  isLocalizedValue,
+  makeLocalizedValue,
+  localeFallbackChain,
+  resolveLocalizedValue,
+  primaryLocaleValue,
+  resolveDocumentLocale,
+} from './i18n'
+export type { LocalizedValue } from './i18n'
 
 // The CMS operation registry (client-safe: names, descriptions, input schemas).
 export {

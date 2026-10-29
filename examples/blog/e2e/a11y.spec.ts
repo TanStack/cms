@@ -54,7 +54,7 @@ test('the media library has no serious accessibility violations', async ({
   await open(page, '/edit/page/home')
   const field = page.getByRole('group', { name: 'Featured image' })
   await field.getByRole('button', { name: 'Media library' }).click()
-  await expect(field.getByText(/^Media library \(\d+\)$/)).toBeVisible()
+  await expect(field.getByText(/^Showing \d+ of \d+$/)).toBeVisible()
   expect(await blockingViolations(page)).toEqual([])
 })
 

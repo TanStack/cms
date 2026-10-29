@@ -52,6 +52,8 @@ export interface DocumentIndex {
   title: string
   publishAt: string | null
   unpublishAt: string | null
+  /** ISO datetime the document was soft-deleted (in trash); `null` when live. */
+  deletedAt: string | null
 }
 
 export interface IndexedDocumentRecord extends DocumentRecord, DocumentIndex {}
@@ -118,6 +120,9 @@ export interface RevisionRecord {
   createdAt: string
 }
 
+/** Broad media class, used for library filtering. */
+export type MediaKind = 'image' | 'video' | 'audio' | 'doc'
+
 export interface MediaRecord {
   id: string
   /** Backend object key (e.g. `<id>.png`). */
@@ -126,10 +131,34 @@ export interface MediaRecord {
   ext: string
   mime: string
   sizeBytes: number
+  /** Broad class for filtering. Older rows without it are treated as `image`. */
+  kind?: MediaKind
   width?: number
   height?: number
+  /**
+   * Normalized focal point (0..1 in each axis) for art-directed crops: when a
+   * transform changes the aspect ratio, the crop is centered here instead of
+   * the image center. Images only; absent means center (0.5, 0.5).
+   */
+  focalPoint?: { x: number; y: number }
+  /** Alternative text (images). */
   alt?: string
+  /** Visible caption shown alongside the asset. */
+  caption?: string
+  /** Attribution / source credit. */
+  credit?: string
+  /** Longer free-form description. */
+  description?: string
+  /** Free-form tags, for organizing and searching the library. */
+  tags?: Array<string>
   createdAt: string
+}
+
+/** Filters for `listMedia`: free-text search and a media-kind narrow. */
+export interface MediaListFilter extends Page {
+  /** Case-insensitive substring over filename, alt, and tags. */
+  search?: string
+  kind?: MediaKind
 }
 
 export interface ApiKeyRecord {
@@ -228,6 +257,61 @@ export interface DeadLetterRecord {
   failedAt: string
 }
 
+/**
+ * An editorial comment / annotation attached to a document (and optionally to
+ * a specific field path). Threaded via `parentId`; `resolved` tracks the
+ * review state. Collaboration metadata, persisted alongside audit/revisions —
+ * not a content document.
+ */
+export interface CommentRecord {
+  id: string
+  collection: string
+  docId: string
+  /** Dotted field path the comment annotates (e.g. `seo.title`), or null for the whole document. */
+  fieldPath: string | null
+  /** The comment this one replies to (a root comment has `null`). */
+  parentId: string | null
+  /** User id / name of the author. */
+  author: string
+  body: string
+  createdAt: string
+  resolved: boolean
+  resolvedBy: string | null
+  resolvedAt: string | null
+}
+
+/**
+ * The editorial-comment surface, optional so read-only and bespoke adapters
+ * need not implement it (the engine reports `comments are not supported by this
+ * storage backend` when it is absent). SQLite-family adapters get it for free
+ * from `createSqlStorage`.
+ */
+export interface CommentOps {
+  insertComment?: (record: CommentRecord) => Promise<void>
+  getComment?: (id: string) => Promise<CommentRecord | null>
+  /** Comments on one document, oldest first (thread order). */
+  listComments?: (
+    collection: string,
+    docId: string,
+  ) => Promise<Array<CommentRecord>>
+  /** Mark a comment resolved/unresolved. */
+  setCommentResolved?: (
+    id: string,
+    resolved: boolean,
+    resolvedBy: string | null,
+    resolvedAt: string | null,
+  ) => Promise<void>
+  /** Delete a comment and any direct replies to it. */
+  deleteComment?: (id: string) => Promise<void>
+  /** Delete every comment on a document (called when the document is deleted). */
+  deleteCommentsFor?: (collection: string, docId: string) => Promise<void>
+  /** Open comment counts grouped by document, for list badges. */
+  countOpenComments?: (
+    collection: string,
+    docIds: ReadonlyArray<string>,
+  ) => Promise<Record<string, number>>
+}
+
 /** A persisted cron schedule for a `cron` event handler. */
 export interface ScheduleRecord {
   id: string
@@ -292,6 +376,14 @@ export interface StorageQuery {
   /** Collections to search (at least one). */
   collections: Array<string>
   publishedOnly?: boolean
+  /**
+   * Soft-deleted (trashed) documents are excluded by default. Set
+   * `includeDeleted` to return them alongside live ones, or `trashedOnly` to
+   * return only trashed documents (the trash listing). `trashedOnly` implies
+   * `includeDeleted`.
+   */
+  includeDeleted?: boolean
+  trashedOnly?: boolean
   locale?: string
   /** Substring search over title + document body. */
   search?: string
@@ -328,7 +420,7 @@ export interface Page {
 }
 
 /** Every read/write available both on the adapter and inside a transaction. */
-export interface StorageOps extends OutboxOps {
+export interface StorageOps extends OutboxOps, CommentOps {
   /**
    * Claim a collection-wide invariant until the transaction ends (singletons).
    * Multi-writer adapters implement this; serialized-writer adapters already
@@ -393,7 +485,7 @@ export interface StorageOps extends OutboxOps {
   // media metadata
   getMedia: (id: string) => Promise<MediaRecord | null>
   listMedia: (
-    page?: Page,
+    filter?: MediaListFilter,
   ) => Promise<{ items: Array<MediaRecord>; total: number }>
   putMedia: (record: MediaRecord) => Promise<void>
   deleteMedia: (id: string) => Promise<void>

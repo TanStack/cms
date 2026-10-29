@@ -19,6 +19,8 @@ export type {
   AuditRecord,
   RevisionRecord,
   MediaRecord,
+  MediaKind,
+  MediaListFilter,
   ApiKeyRecord,
   DocumentRecord,
   DocumentIndex,
@@ -30,6 +32,7 @@ export * from './store/connection'
 export * from './store/read'
 export * from './store/query'
 export * from './store/review'
+export * from './store/collaboration'
 export * from './store/write'
 export * from './store/revisions'
 export * from './store/scheduling'

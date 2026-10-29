@@ -13,6 +13,7 @@
  * entry imports its `cms.config.ts` (which calls `defineCms`) before anything
  * touches `getCmsConfig()`, so the config is always registered first.
  */
+import { DEFAULT_ASSET_COLLECTION, buildAssetCollection } from './assets'
 import type {
   BlockType,
   Collection,
@@ -23,6 +24,7 @@ import type {
 import type { CmsAuthConfig, CmsSession } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
+import type { MediaKind } from './media/sniff'
 import type { Permission } from './lib/access'
 import type { CmsOpDefinition, CmsOpContext } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
@@ -94,6 +96,55 @@ export interface CmsAiConfig {
   imageAdapter?: () => unknown
   /** Additional server-only instructions for the conversational agent. */
   agentInstructions?: string | ((ctx: CmsOpContext) => string | Promise<string>)
+}
+
+/**
+ * A single editorial notification, handed to `notifications.notify`. A thin,
+ * provider-agnostic envelope over the events that trigger it — enough for an
+ * app to send an email/Slack message, with no CMS internals leaking in.
+ */
+export interface CmsNotification {
+  /**
+   * Why the notification fired:
+   * - `review.submitted` — a write entered the review queue.
+   * - `document.assigned` — a document was assigned to a user.
+   */
+  type: 'review.submitted' | 'document.assigned'
+  collection: string
+  documentId: string
+  /** Who caused it (the proposer / the person who assigned). */
+  actor: string
+  /** The user the notification is addressed to (the assignee), when there is one. */
+  recipient?: string
+  /** A short human-readable summary, safe to use as an email subject. */
+  title: string
+  /** ISO timestamp. */
+  at: string
+}
+
+/**
+ * Editorial notifications seam. Plug in email/Slack by supplying `notify`; it
+ * is invoked off the write path (from an async event handler) when work enters
+ * review or is assigned to someone, so it never blocks or fails a write. Ship
+ * nothing and the engine logs each notification to the configured logger.
+ *
+ * ```ts
+ * defineCms({
+ *   notifications: {
+ *     notify: async (n) => {
+ *       if (n.type === 'document.assigned' && n.recipient)
+ *         await sendEmail(n.recipient, n.title)
+ *     },
+ *   },
+ * })
+ * ```
+ */
+export interface CmsNotificationsConfig {
+  notify?: (notification: CmsNotification) => void | Promise<void>
+  /** Fire on review submission. Default true. */
+  onReviewSubmitted?: boolean
+  /** Fire on assignment. Default true. */
+  onAssigned?: boolean
 }
 
 /** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */
@@ -171,6 +222,8 @@ export interface CmsConfig {
   media?: MediaAdapter
   /** Upload limits and policy. */
   uploads?: CmsUploadsConfig
+  /** Built-in asset collection settings (name / label override). */
+  assets?: CmsAssetsConfig
   /** CSRF origin checks and rate limits. */
   security?: CmsSecurityConfig
   /** Sitemap, robots.txt, and redirects. */
@@ -184,6 +237,11 @@ export interface CmsConfig {
   eventHandlers?: ReadonlyArray<EventHandlerDefinition>
   /** Async event delivery settings (dispatch mode, retries, batch size). */
   events?: CmsEventsConfig
+  /**
+   * Editorial notifications seam (email / Slack / …). Wired to the review and
+   * assignment events; `notify` runs off the write path. Default: log only.
+   */
+  notifications?: CmsNotificationsConfig
   /** Admin UI mount point and translations. */
   admin?: CmsAdminConfig
   /**
@@ -301,6 +359,14 @@ export interface CmsLocale {
   code: string
   /** Name shown in the admin. Defaults to `code`. */
   label?: string
+  /**
+   * Locale(s) a read falls back to when this locale has no value for a
+   * field-level localized field — a code or an ordered list, applied
+   * transitively (`en-GB → en → defaultLocale`). When omitted, the fallback is
+   * derived from the BCP-47 parent tags (`en-GB → en`), then the default
+   * locale. The default locale is always tried last regardless.
+   */
+  fallback?: string | ReadonlyArray<string>
 }
 
 export interface CmsI18nConfig {
@@ -419,7 +485,10 @@ export interface CmsSecurityConfig {
    * transforms) 120/min.
    */
   rateLimits?: Partial<
-    Record<'ai' | 'upload' | 'mcp' | 'auth' | 'transform', CmsRateLimit | false>
+    Record<
+      'ai' | 'upload' | 'mcp' | 'auth' | 'transform' | 'preview',
+      CmsRateLimit | false
+    >
   >
   rateLimitStore?: RateLimitStore
   /** Largest JSON request body the HTTP API and MCP accept. Default 4 MiB. */
@@ -431,11 +500,60 @@ export interface CmsSecurityConfig {
   eventStreams?: { max?: number; perClient?: number }
 }
 
+/** Built-in asset-collection settings. */
+export interface CmsAssetsConfig {
+  /** Name of the asset collection. Default `asset`. */
+  collection?: string
+  /** Human label shown in the admin. Default `Assets`. */
+  label?: string
+  /**
+   * The reconciliation job that deletes blobs with no backing asset document
+   * (and asset docs whose blob lingered after a crash). Reuses the event/cron
+   * dispatcher, so it needs `events.dispatch: 'auto'` (the default) or a cron
+   * that calls `runEventDispatch()`.
+   */
+  orphanSweep?: CmsOrphanSweepConfig
+}
+
+/** Settings for the asset orphan-sweep reconciliation job. */
+export interface CmsOrphanSweepConfig {
+  /**
+   * Enable the scheduled sweep. Default `false` — opt-in, because it deletes
+   * bytes. `sweepAssetOrphans()` can always be called manually regardless.
+   */
+  enabled?: boolean
+  /**
+   * 5-field UTC cron for the scheduled sweep. Default `17 4 * * *`
+   * (04:17 daily, off the top of the hour to avoid thundering herds).
+   */
+  schedule?: string
+  /**
+   * Minimum age, in milliseconds, a blob must reach before it is eligible for
+   * deletion — a safety window so a freshly uploaded blob whose asset-document
+   * commit is still in flight (or a crash recovery) is never swept. Default 24h.
+   */
+  graceMs?: number
+  /**
+   * Hard cap on blobs deleted per run, so a misconfiguration can't wipe a
+   * whole bucket in one pass. Default 1000.
+   */
+  maxDeletesPerRun?: number
+}
+
 export interface CmsUploadsConfig {
   /** Largest accepted upload in bytes. Default 10 MiB. */
   maxBytes?: number
   /** Accept SVG uploads (sanitized: scripts, handlers, external refs removed). Default true. */
   allowSvg?: boolean
+  /**
+   * Accepted upload types. Defaults to images plus common video/audio/PDF and
+   * document formats (see `DEFAULT_ACCEPT_EXTS`). Narrow by listing media
+   * kinds (`'image' | 'video' | 'audio' | 'doc'`) and/or individual lowercase
+   * file extensions (`'mp4'`, `'pdf'`, …); an upload is accepted when its
+   * sniffed kind or extension is in the list. `images-only` restores the
+   * pre-1.0 behaviour. An empty array rejects everything.
+   */
+  accept?: 'all' | 'images-only' | Array<MediaKind | string>
 }
 
 /**
@@ -541,16 +659,20 @@ function claim(
 export function applyPlugins<TConfig extends CmsConfig>(
   config: TConfig,
 ): WithPlugins<TConfig> {
-  if (!config.plugins?.length || merged.has(config)) {
-    return config as WithPlugins<TConfig>
-  }
+  if (merged.has(config)) return config as WithPlugins<TConfig>
   const cached = withPlugins.get(config)
   if (cached) return cached as WithPlugins<TConfig>
   const collections = { ...config.collections }
-  const blockTypes = [...config.blockTypes]
+  const blockTypes = [...(config.blockTypes ?? [])]
   const fieldTypes = [...(config.fieldTypes ?? [])]
   const ops = [...(config.ops ?? [])]
   const eventHandlers = [...(config.eventHandlers ?? [])]
+  // The built-in `asset` collection: injected into every CMS so assets are
+  // first-class documents. An app may override it by defining a collection of
+  // the same name (hence the `??`), e.g. to add fields or custom access rules.
+  const assetName = config.assets?.collection || DEFAULT_ASSET_COLLECTION
+  collections[assetName] ??= buildAssetCollection(config.assets)
+
   const plugins = new Set<string>()
   const taken = {
     collection: new Set(Object.keys(collections)),
@@ -558,7 +680,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
     'field type': new Set(fieldTypes.map((f) => f.name)),
     op: new Set(ops.map((o) => o.name)),
   }
-  for (const plugin of config.plugins) {
+  for (const plugin of config.plugins ?? []) {
     if (plugins.has(plugin.name)) {
       throw new Error(`Plugin "${plugin.name}" is registered twice.`)
     }

@@ -9,10 +9,14 @@ import {
   canReadField,
   canWriteField,
   collections,
+  contentLocales,
   emptyArrayItem,
   emptyBlock,
   getFieldTypeDefinition,
   isBuiltInFieldType,
+  isFieldVisible,
+  isLocalizedValue,
+  makeLocalizedValue,
   normalizeFieldOptions,
 } from '@tanstack/cms-core'
 import { MarkdownEditor } from '../markdown-editor'
@@ -154,13 +158,20 @@ interface FieldInputComponentProps {
   error?: string
 }
 
-/** The `group` / `array` sub-fields `access` may see, and whether each is writable. */
+/**
+ * The `group` / `array` / block sub-fields visible in the editor: filtered by
+ * field-level read `access` and by each field's `showWhen` condition, which is
+ * resolved against `siblings` — the enclosing object (the group value, the
+ * array item, or the block). Also reports whether each field is writable.
+ */
 function visibleSubFields(
   fields: ReadonlyArray<Field> | undefined,
   access: FieldAccessContext | undefined,
+  siblings: Record<string, JsonValue | undefined> | undefined,
 ): Array<{ field: Field; writable: boolean }> {
   return (fields ?? [])
     .filter((f) => !access || canReadField(f, access.session, access.doc))
+    .filter((f) => isFieldVisible(f, siblings))
     .map((f) => ({
       field: f,
       writable: !access || canWriteField(f, access.session, access.doc),
@@ -168,6 +179,83 @@ function visibleSubFields(
 }
 
 export function FieldInput(props: FieldInputComponentProps) {
+  // A localized field renders a locale switcher around the normal control,
+  // editing one locale's value at a time inside its per-locale value map.
+  if (props.field.localized && contentLocales()) {
+    return <LocalizedFieldInput {...props} />
+  }
+  return <FieldInputInner {...props} />
+}
+
+/**
+ * Per-field locale affordance: a row of locale tabs, the active locale's value
+ * fed into the field's normal control, and writes folded back into the stored
+ * `LocalizedValue` map. Non-default locales are optional (they fall back on
+ * read), so only the default locale carries the field's `required` marker.
+ */
+function LocalizedFieldInput(props: FieldInputComponentProps) {
+  const i18n = contentLocales()
+  const defaultLocale = i18n?.defaultLocale ?? 'en'
+  const [active, setActive] = useState(defaultLocale)
+  const values: Record<string, JsonValue> = isLocalizedValue(props.value)
+    ? { ...props.value.values }
+    : // Adopt a pre-localization plain value as the default locale's value.
+      props.value === null || props.value === undefined
+      ? {}
+      : { [defaultLocale]: props.value }
+  const localeValue = active in values ? (values[active] as JsonValue) : null
+  const setLocaleValue = (next: JsonValue) => {
+    props.onChange(makeLocalizedValue({ ...values, [active]: next }))
+  }
+  const locales = i18n?.locales ?? [{ code: defaultLocale }]
+  return (
+    <div className="space-y-1.5">
+      <div
+        role="tablist"
+        aria-label={adminT('field.localeTabs', { label: props.field.label })}
+        className="flex flex-wrap gap-1"
+      >
+        {locales.map((l) => {
+          const filled = l.code in values && values[l.code] !== ''
+          const isActive = l.code === active
+          return (
+            <button
+              key={l.code}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActive(l.code)}
+              className={
+                isActive
+                  ? 'rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-medium text-white'
+                  : `rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                      filled
+                        ? 'bg-neutral-200 text-neutral-700'
+                        : 'bg-neutral-100 text-neutral-400'
+                    } hover:bg-neutral-200`
+              }
+            >
+              {l.code === defaultLocale ? `${l.code} ★` : l.code}
+            </button>
+          )
+        })}
+      </div>
+      <FieldInputInner
+        {...props}
+        // Only the default locale shows the field's `required` marker.
+        field={
+          active === defaultLocale
+            ? props.field
+            : { ...props.field, required: false }
+        }
+        value={localeValue}
+        onChange={setLocaleValue}
+      />
+    </div>
+  )
+}
+
+function FieldInputInner(props: FieldInputComponentProps) {
   const errorMessage = props.error ? (
     <p
       data-field-error={props.field.name}
@@ -275,7 +363,7 @@ function FieldControl({
         <legend className="px-1 text-sm font-medium text-neutral-700">
           {field.label}
         </legend>
-        {visibleSubFields(field.fields, access).map(
+        {visibleSubFields(field.fields, access, obj).map(
           ({ field: sub, writable }) => (
             <FieldInput
               key={sub.name}
@@ -563,7 +651,6 @@ function ArrayFieldInput({
   access?: FieldAccessContext
   onChange: (v: JsonValue) => void
 }) {
-  const subFields = visibleSubFields(field.fields, access)
   const labelId = useId()
   const atMax = field.max !== undefined && value.length >= field.max
   const atMin = field.min !== undefined && value.length <= field.min
@@ -619,18 +706,20 @@ function ArrayFieldInput({
                 </button>
               </span>
             </div>
-            {subFields.map(({ field: sub, writable }) => (
-              <FieldInput
-                key={sub.name}
-                field={sub}
-                value={item[sub.name] ?? null}
-                store={store}
-                changed={false}
-                disabled={!disabled && !writable}
-                access={access}
-                onChange={(v) => update(i, { ...item, [sub.name]: v })}
-              />
-            ))}
+            {visibleSubFields(field.fields, access, item).map(
+              ({ field: sub, writable }) => (
+                <FieldInput
+                  key={sub.name}
+                  field={sub}
+                  value={item[sub.name] ?? null}
+                  store={store}
+                  changed={false}
+                  disabled={!disabled && !writable}
+                  access={access}
+                  onChange={(v) => update(i, { ...item, [sub.name]: v })}
+                />
+              ),
+            )}
           </li>
         ))}
         <li>
@@ -749,7 +838,7 @@ function BlockCard({
   onMove: (dir: -1 | 1) => void
 }) {
   const bt = blockTypeMap()[block._type]
-  const subFields = visibleSubFields(bt?.fields, access)
+  const subFields = visibleSubFields(bt?.fields, access, block)
   return (
     <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
       <div className="mb-2 flex items-center justify-between">

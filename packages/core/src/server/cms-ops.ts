@@ -61,8 +61,12 @@ const TOOL_ACCESS: Record<
   create_document: { permission: 'content.write', action: 'create' },
   update_document: { permission: 'content.write', action: 'update' },
   delete_document: { permission: 'content.delete', action: 'delete' },
+  restore_document: { permission: 'content.delete', action: 'delete' },
   unpublish_document: { permission: 'content.publish', action: 'publish' },
   proposeSkillInstall: { permission: 'settings.manage', action: 'create' },
+  // Anyone who can read a document can comment on it.
+  add_comment: { permission: 'content.read', action: 'read' },
+  list_comments: { permission: 'content.read', action: 'read' },
 }
 
 export interface CoreSkillSummary {
@@ -510,6 +514,21 @@ async function dispatch(
       )
     }
 
+    case 'restore_document': {
+      const pending = (await store.restoreDocument(
+        input.collection,
+        input.id,
+        { actor, stage: true, instruction: input.instruction },
+      )) as store.Pending
+      return {
+        ...staged(
+          pending,
+          'Restore staged for human approval in the review queue.',
+        ),
+        resultingDocument: redact(session, input.collection, pending.after),
+      }
+    }
+
     case 'unpublish_document': {
       const pending = (await store.unpublishDocument(
         input.collection,
@@ -599,6 +618,35 @@ async function dispatch(
 
     case 'proposeSkillInstall':
       return proposeSkillInstallOp(input, actor)
+
+    case 'assign_document': {
+      const doc = await store.assignDocument({
+        collection: input.collection,
+        docId: input.id,
+        assignee: input.assignee ?? '',
+        ...(session?.user ? {} : { actor }),
+        ...(session ? { session } : {}),
+      })
+      return { ok: true, assignee: input.assignee || null, document: doc }
+    }
+
+    case 'list_comments':
+      return store.listComments(input.collection, input.id, session)
+
+    case 'add_comment': {
+      // The author is the session user when there is one; fall back to the
+      // transport actor (e.g. `api`, `mcp`) for an unauthenticated caller.
+      const comment = await store.addComment({
+        collection: input.collection,
+        docId: input.id,
+        body: input.body,
+        fieldPath: input.fieldPath ?? null,
+        parentId: input.parentId ?? null,
+        ...(session?.user ? {} : { author: actor }),
+        ...(session ? { session } : {}),
+      })
+      return comment
+    }
 
     default:
       throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')

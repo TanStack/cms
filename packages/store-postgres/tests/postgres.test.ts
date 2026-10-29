@@ -8,7 +8,11 @@ import {
   stageWrite,
 } from '@tanstack/cms-core/server'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
-import { postgresStorage } from '../src'
+import {
+  LATEST_POSTGRES_SCHEMA_VERSION as LATEST,
+  POSTGRES_MIGRATIONS,
+  postgresStorage,
+} from '../src'
 import type { PostgresOps } from '../src'
 import {
   createStorage,
@@ -704,7 +708,7 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
         translationOf: 'en',
       })
       expect((await storage.getDocument('post', 'en'))?.title).toBe('English')
-      await deleteDocument('post', 'en')
+      await deleteDocument('post', 'en', { purge: true })
       expect(await readDocument('post', 'en')).toBeNull()
       expect((await readDocument('post', 'fr'))?.translationOf).toBeUndefined()
       expect(await storage.listRevisions('post', 'en')).toEqual([])
@@ -722,18 +726,19 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
 })
 
 describe.skipIf(!url)('Postgres migrations', () => {
+  const versions = POSTGRES_MIGRATIONS.map((m) => m.version)
   it('round trips up/down and serializes concurrent migrators', async () => {
     const prefix = newPrefix()
     const first = createStorage(prefix)
     const second = createStorage(prefix)
-    expect(await first.schemaStatus()).toEqual({ current: 0, latest: 2 })
+    expect(await first.schemaStatus()).toEqual({ current: 0, latest: LATEST })
     const applied = await Promise.all([first.migrate(), second.migrate()])
-    expect(applied.flat()).toEqual([1, 2])
-    expect(await first.schemaStatus()).toEqual({ current: 2, latest: 2 })
-    expect(await first.migrateTo(0)).toEqual([2, 1])
-    expect(await first.schemaStatus()).toEqual({ current: 0, latest: 2 })
+    expect(applied.flat()).toEqual(versions)
+    expect(await first.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
+    expect(await first.migrateTo(0)).toEqual([...versions].reverse())
+    expect(await first.schemaStatus()).toEqual({ current: 0, latest: LATEST })
     await first.init()
-    expect(await first.schemaStatus()).toEqual({ current: 2, latest: 2 })
+    expect(await first.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
     await expect(first.migrateTo(99)).rejects.toThrow('Invalid')
     await first.transact(async () => {
       await expect(first.migrate()).rejects.toThrow(
@@ -761,7 +766,7 @@ describe.skipIf(!url)('Postgres migrations', () => {
     }
     try {
       await s.init()
-      expect(await s.schemaStatus()).toEqual({ current: 2, latest: 2 })
+      expect(await s.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
     } finally {
       await s.close()
     }
@@ -793,7 +798,7 @@ describe.skipIf(!url)('Postgres migrations', () => {
     try {
       expect(
         (await Promise.all([owned.migrate(), owned.migrate()])).flat(),
-      ).toEqual([1, 2])
+      ).toEqual(versions)
       expect(reads).toBe(1)
     } finally {
       await owned.close()

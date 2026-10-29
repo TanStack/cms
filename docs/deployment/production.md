@@ -342,16 +342,21 @@ Per instance, by design:
 - **Scheduled publishing** runs on whichever instance touches the store; it is
   idempotent, so several instances running it is safe.
 
-### Webhooks are best-effort
+### Webhooks are durable
 
-In 1.0, webhooks are delivered from the instance that made the change, with up
-to three attempts (retrying network errors, `429`, and `5xx`) and a 10 second
-timeout each. There is no durable queue: a delivery still in flight when the
-process exits is lost, and a delivery that fails every attempt is logged
-through `logger.warn` and dropped. Call `flushWebhooks()` from
-`@tanstack/cms-core/server` during graceful shutdown, make receivers
-idempotent, and reconcile from the API (for example `listDocumentSummaries`
-sorted by `updatedAt`) if you can't miss an event.
+Webhooks ride the same transactional outbox as async event handlers: each
+matching delivery is enqueued in the commit transaction and then delivered by
+the dispatcher, with per-delivery retries (network errors, `429`, and `5xx`,
+backing off up to `events.maxAttempts`) and a 10 second timeout each. A
+delivery still pending when the process exits is **not** lost — the next
+dispatcher sweep (or restart) picks it up. A delivery that exhausts its retries
+is **dead-lettered** (inspect with `listDeadLetterEvents()`), and a
+non-retryable `4xx` dead-letters immediately; each failed attempt is logged
+through `logger.warn`. Delivery is at-least-once, so make receivers idempotent
+(the `x-cms-delivery` header is stable per delivery). Webhooks require a
+storage adapter with the outbox (`sqlite`/`libsql`/`d1`/`postgres`); the
+read-only `markdown` adapter enqueues nothing. In `events.dispatch: 'manual'`
+mode, run `runEventDispatch()` (a worker or cron) to drain deliveries.
 
 ## Search engines
 

@@ -10,7 +10,6 @@ import {
   getStorage,
   listAudit,
   listPending,
-  listRevisions,
   onCmsEvent,
   queryDocuments,
   readDocument,
@@ -117,6 +116,7 @@ describe('1.0 workflow invariants', () => {
           slug: null,
           publishAt: null,
           unpublishAt: null,
+          deletedAt: null,
         },
       )
       expect(await tx.count?.('post', { publishedOnly: true })).toBe(1)
@@ -370,7 +370,7 @@ describe('1.0 workflow invariants', () => {
     expect(await readDocument('author', 'ann')).toBeNull()
   })
 
-  it('unlinks translations when an approved proposal deletes one', async () => {
+  it('soft-deletes (trashes) a document when an approved proposal deletes one', async () => {
     await setup()
     await commitDocument('post', 'en', {
       title: 'English',
@@ -384,8 +384,12 @@ describe('1.0 workflow invariants', () => {
     const pending = await deleteDocument('post', 'fr', { stage: true })
     if (typeof pending === 'boolean') throw new Error('Expected a proposal')
     await approve(pending.id)
-    expect((await readDocument('post', 'en'))?.translations).toEqual({})
-    expect(await listRevisions('post', 'en')).toHaveLength(2)
+    // The trashed translation leaves normal reads but is retained; its link on
+    // the canonical is kept intact so a restore brings it back.
+    expect(await readDocument('post', 'fr')).toBeNull()
+    expect((await readDocument('post', 'en'))?.translations).toEqual({
+      fr: 'fr',
+    })
   })
 
   it('protects relations from pending creates during reviewed deletion', async () => {

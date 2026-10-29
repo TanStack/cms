@@ -252,7 +252,7 @@ interface CmsWebhook {
 }
 ```
 
-`publish` fires whenever a published version is committed (including edits to live content), `unpublish` when a live document is taken down, `delete` on deletion, and `change` on every commit. Deliveries are JSON `POST`s signed with `x-cms-signature`; see [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and `flushWebhooks()` in [`/server`](./cms-core-server#webhooks).
+`publish` fires whenever a published version is committed (including edits to live content), `unpublish` when a live document is taken down, `delete` on deletion, and `change` on every commit. Deliveries are JSON `POST`s signed with `x-cms-signature`; they are durable (enqueued in the commit transaction on the transactional outbox and delivered by the dispatcher with retries + dead-lettering). See [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and [`/server`](./cms-core-server#webhooks) for delivery semantics.
 
 ### `CmsAdminConfig`
 
@@ -596,6 +596,7 @@ function getBlocksField(collection: Collection): string | undefined // blocksFie
 function getImageField(collection: Collection): string | undefined // imageField, else first `image` field
 function getSlugField(collection: Collection): string | undefined // slugField, else a field named `slug`
 function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<NormalizedFieldOption>
+function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undefined> | undefined): boolean // field.showWhen vs siblings
 ```
 
 ### Schema types
@@ -605,6 +606,7 @@ function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<Norm
 | `FieldType` | The 20 field type names (`'text'`, `'textarea'`, `'markdown'`, `'richtext'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'`, `'date'`, `'datetime'`, `'json'`, `'slug'`, `'email'`, `'url'`, `'color'`, `'group'`, `'array'`). |
 | `Field` | A field descriptor. See [Field properties](../schema/collections-and-fields#field-properties). |
 | `FieldOption` / `NormalizedFieldOption` | `string \| { value, label }` / `{ value, label }`. |
+| `FieldCondition` | `{ field, equals?, oneOf? }` — a field's `showWhen` visibility rule. See [Conditional fields](../schema/collections-and-fields#conditional-fields). |
 | `FieldValidator` | `StandardSchemaV1Like \| FieldValidatorFn`. |
 | `FieldValidatorFn` | `(value, { doc, id, collection }) => string \| true \| null \| undefined \| void` (or a Promise of it). A non-empty string is an error. |
 | `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |

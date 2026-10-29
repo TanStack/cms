@@ -28,6 +28,7 @@ import {
   getCmsConfig,
   hasPermission,
   normalizeBlocks,
+  resolveDocumentLocale,
   scalarSchemaFor,
   schemaFor,
   sortInput,
@@ -45,6 +46,7 @@ import {
   discardDraft,
   saveDraft,
   deleteDocument,
+  restoreDocument,
   findDocumentBySlug,
   findReferences,
   listAudit,
@@ -62,6 +64,9 @@ import {
   createApiKey,
   listApiKeys,
   revokeApiKey,
+  createPreviewToken,
+  revokePreviewToken,
+  verifyPreviewToken,
   listUserRoleMappings,
   setUserRole,
   removeUserRole,
@@ -70,6 +75,9 @@ import {
   setDbUserDisabled,
   getPending,
   stageWrite,
+  listComments,
+  resolveComment,
+  deleteComment,
   CmsError,
   rateLimit,
   reject,
@@ -137,7 +145,9 @@ const saveDocInput = docRef.extend({
 const listDocumentSummariesInput = z.object({
   collection: z.string(),
   search: z.string().optional(),
-  status: z.enum(['all', 'published', 'draft', 'scheduled']).optional(),
+  status: z
+    .enum(['all', 'published', 'draft', 'scheduled', 'trash'])
+    .optional(),
   locale: z.string().optional(),
   ids: z.array(z.string().min(1)).max(500).optional(),
   sort: z
@@ -146,15 +156,22 @@ const listDocumentSummariesInput = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
   columns: z.array(z.string()).max(20).optional(),
+  /** `"me"` resolves to the current user; any other value filters by that user id. */
+  assignedTo: z.string().optional(),
 })
 const bulkDocumentsInput = z.object({
   collection: z.string(),
   ids: z.array(z.string().min(1)).min(1).max(100),
-  action: z.enum(['publish', 'unpublish', 'delete']),
+  action: z.enum(['publish', 'unpublish', 'delete', 'restore', 'purge']),
 })
 const getPublicDocumentInput = z.object({
   slugOrId: z.string(),
   preferred: z.array(z.string()).optional(),
+  /**
+   * Requested content locale. Field-level localized fields are resolved to
+   * this locale (through the fallback chain) before the document is returned.
+   */
+  locale: z.string().optional(),
 })
 const listPublishedInput = z.object({
   collection: z.string(),
@@ -163,6 +180,8 @@ const listPublishedInput = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(100),
   offset: z.coerce.number().int().min(0).default(0),
   cursor: z.string().optional(),
+  /** Requested content locale for field-level localized fields (see `getPublicDocument`). */
+  locale: z.string().optional(),
 })
 const createDocInput = docRef.extend({
   doc: z.record(z.string(), z.unknown()).optional(),
@@ -184,6 +203,13 @@ const rejectChangeInput = z.object({
   expectedVersion: z.number().int().min(0).optional(),
 })
 const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
+const purgeDocInput = docRef.extend({ force: z.boolean().optional() })
+const listCommentsInput = docRef
+const resolveCommentInput = z.object({
+  id: z.string(),
+  resolved: z.boolean().optional(),
+})
+const deleteCommentInput = z.object({ id: z.string() })
 const agentChatInput = z.object({
   messages: z
     .array(
@@ -245,6 +271,33 @@ const listActivityLogInput = z.object({
   offset: z.coerce.number().int().min(0).default(0),
 })
 
+const createPreviewTokenInput = docRef.extend({
+  /** Lifetime in hours (clamped server-side to 30 days). */
+  ttlHours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .optional(),
+})
+const revokePreviewTokenInput = z.object({ id: z.string() })
+const getPreviewDocumentInput = docRef.extend({ token: z.string().min(1) })
+
+/**
+ * Resolve field-level localized fields in a document to `locale` (through the
+ * fallback chain) for public rendering. A no-op without a requested locale or
+ * when the collection has no localized fields.
+ */
+function localizeDoc(
+  collection: string,
+  doc: Doc | null,
+  locale: string | undefined,
+): Doc | null {
+  if (!doc || !locale) return doc
+  const fields = getCmsConfig().collections[collection]?.fields
+  if (!fields) return doc
+  return resolveDocumentLocale(fields, doc, locale) as Doc
+}
 const setUserRoleInput = z
   .object({
     userId: z.string().min(1).max(256).optional(),
@@ -392,8 +445,14 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       assertCollectionAccess(ctx.session, input.collection, 'read')
+      // `"me"` is resolved on the server so the client never guesses the id.
+      const assignedTo =
+        input.assignedTo === 'me'
+          ? (ctx.session.user?.id ?? ctx.session.user?.name)
+          : input.assignedTo
       return queryDocumentSummaries({
         ...input,
+        ...(assignedTo ? { assignedTo } : {}),
         session: ctx.session,
       })
     },
@@ -464,7 +523,11 @@ const _ops = {
       return found
         ? {
             ...found,
-            doc: redactDoc(found.collection, found.doc, ctx.session),
+            doc: localizeDoc(
+              found.collection,
+              redactDoc(found.collection, found.doc, ctx.session),
+              input.locale,
+            ) as Doc,
           }
         : null
     },
@@ -500,7 +563,7 @@ const _ops = {
       return {
         items: result.items.map((i) => ({
           id: i.id,
-          doc: i.doc,
+          doc: localizeDoc(input.collection, i.doc, input.locale) as Doc,
         })),
         total: result.total,
         ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
@@ -732,7 +795,7 @@ const _ops = {
     method: 'POST',
     access: 'content.delete',
     description:
-      'Delete a document. Fails while other documents reference it unless `force`.',
+      'Move a document to the trash (reversible soft delete). Fails while other documents reference it unless `force`. Restore with restoreDoc, or remove permanently with purgeDoc.',
     input: deleteDocInput,
     output: okOutput,
     run: async (input: z.infer<typeof deleteDocInput>, ctx: CmsOpContext) => {
@@ -754,6 +817,52 @@ const _ops = {
     },
   },
 
+  restoreDoc: {
+    method: 'POST',
+    access: 'content.delete',
+    description:
+      'Restore a soft-deleted (trashed) document, bringing it back out of the trash.',
+    input: docRef,
+    output: okOutput,
+    run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(ctx.session, input.collection, 'delete', live)
+      await restoreDocument(input.collection, input.id, {
+        session: ctx.session,
+        actor: 'human',
+        stage: false,
+      })
+      return { ok: true }
+    },
+  },
+
+  purgeDoc: {
+    method: 'POST',
+    access: 'content.delete',
+    description:
+      'Permanently delete a document (hard delete), removing it and its trash entry for good. Fails while other documents reference it unless `force`.',
+    input: purgeDocInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof purgeDocInput>, ctx: CmsOpContext) => {
+      const current = await readDocumentWithPending(input.collection, input.id)
+      const live = await readDocument(input.collection, input.id)
+      assertCollectionAccess(
+        ctx.session,
+        input.collection,
+        'delete',
+        live ?? current.doc,
+      )
+      await deleteDocument(input.collection, input.id, {
+        session: ctx.session,
+        actor: 'human',
+        stage: false,
+        force: input.force,
+        purge: true,
+      })
+      return { ok: true }
+    },
+  },
+
   bulkDocuments: {
     method: 'POST',
     access: 'content.write',
@@ -765,7 +874,7 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       const { collection, action } = input
-      if (action === 'delete') {
+      if (action === 'delete' || action === 'restore' || action === 'purge') {
         await requirePermission('content.delete', ctx.session)
         assertCollectionAccess(ctx.session, collection, 'delete')
       } else await requirePermission('content.publish', ctx.session)
@@ -776,10 +885,19 @@ const _ops = {
       }> = []
       for (const id of [...new Set(input.ids)]) {
         try {
-          if (action === 'delete') {
+          if (action === 'delete' || action === 'purge') {
             const live = await readDocument(collection, id)
             assertCollectionAccess(ctx.session, collection, 'delete', live)
             await deleteDocument(collection, id, {
+              session: ctx.session,
+              actor: 'human',
+              stage: false,
+              purge: action === 'purge',
+            })
+          } else if (action === 'restore') {
+            const live = await readDocument(collection, id)
+            assertCollectionAccess(ctx.session, collection, 'delete', live)
+            await restoreDocument(collection, id, {
               session: ctx.session,
               actor: 'human',
               stage: false,
@@ -1274,6 +1392,86 @@ const _ops = {
     }),
   },
 
+  createPreviewToken: {
+    method: 'POST',
+    access: 'content.write',
+    description:
+      'Mint a shareable, expiring, read-only preview link for one document’s draft/pending version. The token is shown once.',
+    input: createPreviewTokenInput,
+    run: async (
+      input: z.infer<typeof createPreviewTokenInput>,
+      ctx: CmsOpContext,
+    ) => {
+      // Minting a preview link requires the right to read the document (and, as
+      // the editor affordance, to write it). Scope the check to this document.
+      const live = await readDocument(input.collection, input.id)
+      const current =
+        live ?? (await readDocumentWithPending(input.collection, input.id)).doc
+      if (!current) {
+        throw new CmsError(
+          `No ${input.collection} with id "${input.id}".`,
+          'NOT_FOUND',
+        )
+      }
+      assertCollectionAccess(ctx.session, input.collection, 'read', current)
+      assertCollectionAccess(ctx.session, input.collection, 'update', current)
+      const { token, record } = await createPreviewToken({
+        collection: input.collection,
+        docId: input.id,
+        ttlMs: input.ttlHours ? input.ttlHours * 60 * 60 * 1000 : undefined,
+        createdBy: ctx.session.user?.name ?? ctx.session.user?.id ?? 'human',
+      })
+      return { token, record }
+    },
+  },
+
+  revokePreviewToken: {
+    method: 'POST',
+    access: 'content.write',
+    description: 'Revoke a shareable preview token by id.',
+    input: revokePreviewTokenInput,
+    output: okOutput,
+    run: async (input: z.infer<typeof revokePreviewTokenInput>) => ({
+      ok: await revokePreviewToken(input.id),
+    }),
+  },
+
+  getPreviewDocument: {
+    method: 'GET',
+    access: 'public',
+    description:
+      'Resolve a document’s draft/pending version using a shareable preview token. No session required; the token must be valid, unexpired, and bound to exactly this document.',
+    input: getPreviewDocumentInput,
+    run: async (
+      input: z.infer<typeof getPreviewDocumentInput>,
+      ctx: CmsOpContext,
+    ) => {
+      // Rate-limit every attempt (valid or not) so tokens can't be brute-forced.
+      await rateLimit('preview', ctx.request, ctx.session)
+      const verified = await verifyPreviewToken(
+        input.token,
+        input.collection,
+        input.id,
+      )
+      if (!verified.ok) {
+        // Never distinguish unknown/expired/mismatch to a caller: all 404.
+        throw new CmsError('Preview not found.', 'NOT_FOUND')
+      }
+      const result = await readDocumentWithPending(input.collection, input.id)
+      if (!result.doc) throw new CmsError('Preview not found.', 'NOT_FOUND')
+      // Read-only, single document: return the draft/pending version as-is,
+      // with no session-scoped relations or sibling exposure.
+      return {
+        collection: input.collection,
+        id: input.id,
+        doc: result.doc,
+        isPending: result.isPending,
+        livePublished: result.livePublished,
+        expiresAt: verified.record.expiresAt,
+      }
+    },
+  },
+
   listUserRoleMappings: {
     method: 'GET',
     access: 'settings.manage',
@@ -1353,6 +1551,48 @@ const _ops = {
         })
       return { ok }
     },
+  },
+
+  listComments: {
+    method: 'GET',
+    access: 'content.read',
+    description: 'List the editorial comments on a document (admin).',
+    input: listCommentsInput,
+    run: async (
+      input: z.infer<typeof listCommentsInput>,
+      ctx: CmsOpContext,
+    ) => {
+      assertCollectionAccess(ctx.session, input.collection, 'read')
+      return listComments(input.collection, input.id, ctx.session)
+    },
+  },
+
+  resolveComment: {
+    method: 'POST',
+    access: 'content.read',
+    description:
+      'Resolve or reopen an editorial comment. The author or a reviewer only.',
+    input: resolveCommentInput,
+    run: async (
+      input: z.infer<typeof resolveCommentInput>,
+      ctx: CmsOpContext,
+    ) =>
+      resolveComment(input.id, {
+        session: ctx.session,
+        ...(input.resolved !== undefined ? { resolved: input.resolved } : {}),
+      }),
+  },
+
+  deleteComment: {
+    method: 'POST',
+    access: 'content.read',
+    description: 'Delete an editorial comment. The author or a reviewer only.',
+    input: deleteCommentInput,
+    output: okOutput,
+    run: async (
+      input: z.infer<typeof deleteCommentInput>,
+      ctx: CmsOpContext,
+    ) => ({ ok: await deleteComment(input.id, { session: ctx.session }) }),
   },
 
   listActivityLog: {

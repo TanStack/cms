@@ -227,6 +227,127 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       `)
     },
   },
+  {
+    version: 5,
+    name: 'soft delete (trash): deleted_at column',
+    async up({ client, table: t }) {
+      // Written on each put like publish_at: a text->timestamptz cast depends
+      // on the session time zone, so it cannot back a generated column.
+      await client.query(`
+        ALTER TABLE ${t('documents')} ADD COLUMN deleted_at TIMESTAMPTZ;
+        UPDATE ${t('documents')}
+          SET deleted_at = (index_data->>'deletedAt')::timestamptz
+          WHERE index_data->>'deletedAt' IS NOT NULL;
+        CREATE INDEX ${t('idx_deleted_at')}
+          ON ${t('documents')}(collection, deleted_at);
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(
+        `DROP INDEX ${t('idx_deleted_at')}; ALTER TABLE ${t('documents')} DROP COLUMN deleted_at`,
+      )
+    },
+  },
+  {
+    version: 6,
+    name: 'editorial comments + assignee index',
+    async up({ client, table: t }) {
+      await client.query(`
+      CREATE TABLE ${t('comments')} (
+        id TEXT PRIMARY KEY,
+        collection TEXT NOT NULL,
+        doc_id TEXT NOT NULL,
+        parent_id TEXT,
+        resolved BOOLEAN NOT NULL DEFAULT false,
+        record JSONB NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL,
+        sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE
+      );
+      CREATE INDEX ${t('idx_comments_doc')} ON ${t('comments')}(collection, doc_id, created_at);
+      CREATE INDEX ${t('idx_comments_parent')} ON ${t('comments')}(parent_id);
+      CREATE INDEX ${t('idx_documents_assignee')}
+        ON ${t('documents')}((doc->>'_assignee'));
+    `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`DROP INDEX ${t('idx_documents_assignee')}`)
+      await client.query(`DROP TABLE ${t('comments')}`)
+    },
+  },
+  {
+    version: 7,
+    name: 'assets as documents: migrate media rows into the asset collection',
+    async up({ client, table: t }) {
+      // Back-fill each legacy `media` row (`record` JSONB == MediaRecord) as a
+      // first-class `asset` document. Bytes untouched; `media` kept for
+      // dual-read. Migrated assets are published (approved) at revision 1.
+      // Idempotent: only rows without an existing asset document are inserted.
+      await client.query(`
+        INSERT INTO ${t('documents')} (collection, id, doc, doc_text, index_data, updated_at)
+        SELECT
+          'asset',
+          m.id,
+          doc.v,
+          doc.v::text,
+          jsonb_build_object(
+            'published', true,
+            'locale', 'en',
+            'title', m.record->>'filename'
+          ),
+          COALESCE((m.record->>'createdAt')::timestamptz, m.created_at)
+        FROM ${t('media')} m
+        CROSS JOIN LATERAL (
+          SELECT (
+            jsonb_strip_nulls(
+              jsonb_build_object(
+                'kind', COALESCE(m.record->>'kind', 'image'),
+                'blobKey', m.record->>'key',
+                'filename', m.record->>'filename',
+                'mime', m.record->>'mime',
+                'sizeBytes', (m.record->>'sizeBytes')::bigint,
+                'alt', m.record->'alt',
+                'caption', m.record->'caption',
+                'credit', m.record->'credit',
+                'description', m.record->'description',
+                'width', m.record->'width',
+                'height', m.record->'height',
+                'tags', m.record->'tags'
+              )
+            )
+            || jsonb_build_object('published', true, '_revision', 1,
+                                  '_contentVersion', 0,
+                                  '_updatedAt', COALESCE(m.record->>'createdAt', m.created_at::text))
+          ) AS v
+        ) doc
+        WHERE NOT EXISTS (
+          SELECT 1 FROM ${t('documents')} d
+          WHERE d.collection = 'asset' AND d.id = m.id
+        );
+
+        INSERT INTO ${t('revisions')} (id, collection, doc_id, revision, record, created_at)
+        SELECT
+          'mig-asset-' || d.id, 'asset', d.id, 1,
+          jsonb_build_object('id', 'mig-asset-' || d.id, 'collection', 'asset',
+                             'docId', d.id, 'revision', 1, 'doc', d.doc,
+                             'actor', 'migration',
+                             'summary', 'Migrated from media table',
+                             'createdAt', to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')),
+          now()
+        FROM ${t('documents')} d
+        WHERE d.collection = 'asset'
+          AND NOT EXISTS (
+            SELECT 1 FROM ${t('revisions')} r
+            WHERE r.collection = 'asset' AND r.doc_id = d.id
+          );
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`
+        DELETE FROM ${t('revisions')} WHERE collection = 'asset' AND id LIKE 'mig-asset-%';
+        DELETE FROM ${t('documents')} WHERE collection = 'asset';
+      `)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

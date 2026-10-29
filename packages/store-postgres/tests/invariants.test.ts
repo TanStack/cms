@@ -458,8 +458,8 @@ describe.skipIf(!url)(
       )
       const reader = stream.body!.getReader()
       await reader.read()
-      await deleteDocument('post', 'hidden')
-      await deleteDocument('post', 'mine')
+      await deleteDocument('post', 'hidden', { purge: true })
+      await deleteDocument('post', 'mine', { purge: true })
       let body = ''
       const decoder = new TextDecoder()
       while (!body.includes('"mine"')) {

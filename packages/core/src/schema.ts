@@ -28,6 +28,7 @@ export type BuiltInFieldType =
   | 'number'
   | 'boolean'
   | 'image'
+  | 'asset'
   | 'blocks'
   | 'select'
   | 'multiselect'
@@ -120,6 +121,7 @@ const BUILT_IN_FIELD_TYPES: ReadonlySet<string> = new Set<BuiltInFieldType>([
   'number',
   'boolean',
   'image',
+  'asset',
   'blocks',
   'select',
   'multiselect',
@@ -185,6 +187,32 @@ export type JsonValue =
   | { [key: string]: JsonValue }
   | Array<JsonValue>
 
+/**
+ * Broad class of an asset's bytes. A superset of the uploader's `MediaKind`
+ * (`image | video | audio | doc`) with a catch-all `file`, so the `asset`
+ * collection generalizes the media subsystem to arbitrary blobs. Kept here
+ * (client-safe) so `Field.kinds` and the asset collection need no server import.
+ */
+export type AssetMediaKind = 'image' | 'video' | 'audio' | 'doc' | 'file'
+
+/**
+ * A declarative visibility condition for a field: the field is shown only when
+ * a *sibling* field (resolved within the same scope — the collection root, the
+ * enclosing `group` object, or the current `array` item) matches. Prefer the
+ * declarative shape; it stays serializable and keeps full type inference.
+ *
+ * Exactly the matching rule(s) you set apply; when both `equals` and `oneOf`
+ * are given, the field is visible when *either* matches.
+ */
+export interface FieldCondition {
+  /** Name of the sibling field to test, within the same scope. */
+  field: string
+  /** Visible when the sibling value strictly equals this. */
+  equals?: JsonValue
+  /** Visible when the sibling value is one of these. */
+  oneOf?: ReadonlyArray<JsonValue>
+}
+
 /** Optional search metadata; structurally compatible with @tanstack/search-core. */
 export type FieldFacet =
   | true
@@ -201,10 +229,23 @@ export interface Field {
   options?: ReadonlyArray<FieldOption>
   /** Target collection name for `relation` fields. */
   collection?: string
-  /** If true on a `relation` field, stores an array of target document IDs. */
+  /** If true on a `relation` or `asset` field, stores an array of target document IDs. */
   many?: boolean
+  /**
+   * `asset` fields only: narrow the picker to these media kinds (e.g.
+   * `['image']` for an image-only picker). When omitted, any kind is allowed.
+   */
+  kinds?: ReadonlyArray<AssetMediaKind>
   /** Whether the field is required. When explicitly `false`, scalar fields become optional with a default. */
   required?: boolean
+  /**
+   * Store a per-locale value map (field-level localization) instead of a single
+   * value. Requires `defineCms({ i18n })`. The admin edits one locale at a time
+   * and reads resolve the requested locale through the fallback chain; the
+   * resolved value keeps the field's normal type, so `InferDoc` is unchanged.
+   * `required` and format rules apply to the default locale only.
+   */
+  localized?: boolean
   /** Explicit default value for new documents/blocks. */
   defaultValue?: JsonValue
   /** Optional description appended to the schema description for forms and AI tools. */
@@ -238,6 +279,13 @@ export interface Field {
    * renderer turns into a `<video controls>` element.
    */
   media?: boolean
+  /**
+   * Show this field only when a sibling field matches `showWhen`. A hidden
+   * field is not rendered in the admin form and is not validated: its
+   * `required`, `validate`, and bounds never block a save while it is hidden,
+   * and its stored value is left as-is (not cleared). See `isFieldVisible`.
+   */
+  showWhen?: FieldCondition
 }
 
 type MaybePromise<T> = T | Promise<T>
@@ -377,6 +425,13 @@ export interface Collection {
   /** If true, this collection represents a single global document. */
   isSingleton?: boolean
   /**
+   * If true, this is a system-managed collection (e.g. the built-in `asset`
+   * collection): it is a fully governed document collection, but hidden from
+   * the normal collection list and the "New document" menu. It is surfaced
+   * through a dedicated admin view (the media library) instead.
+   */
+  system?: boolean
+  /**
    * If true, documents in this collection are read-only (cannot be created,
    * updated, staged, or deleted). Automatically true when backed by a
    * read-only storage adapter such as `markdownStorage()`.
@@ -420,10 +475,16 @@ export interface SystemMetadata {
   locale?: string
   translationOf?: string
   translations?: Record<string, string>
+  /** ISO datetime the document was soft-deleted (moved to trash); absent when live. */
+  deletedAt?: string
   _revision?: number
   _updatedAt?: string
   /** Data-migration version the document was written at (`Collection.migrations`). */
   _contentVersion?: number
+  /** User id this document is assigned to (editorial workflow). */
+  _assignee?: string
+  /** User id that owns this document (editorial workflow). */
+  _owner?: string
 }
 
 type InferSelectOption<TOpt> = TOpt extends string
@@ -471,7 +532,7 @@ type InferBuiltInFieldValue<TField extends Field> = TField['type'] extends
             ? boolean
             : TField['type'] extends 'multiselect'
               ? Array<string>
-              : TField['type'] extends 'relation'
+              : TField['type'] extends 'relation' | 'asset'
                 ? TField['many'] extends true
                   ? Array<string>
                   : string
@@ -561,6 +622,34 @@ export function getBylineField(collection: Collection): string | undefined {
   )
 }
 
+/** Default name of the built-in asset collection (`defineCms({ assets })` overrides). */
+export const DEFAULT_ASSET_COLLECTION = 'asset'
+
+/** The configured asset-collection name, or the default when unset. */
+export function assetCollectionName(): string {
+  try {
+    return getCmsConfig().assets?.collection || DEFAULT_ASSET_COLLECTION
+  } catch {
+    return DEFAULT_ASSET_COLLECTION
+  }
+}
+
+/**
+ * The target collection a relation-like field points at: `field.collection`
+ * for a `relation`, the asset collection for an `asset`. Returns `undefined`
+ * for any other field type.
+ */
+export function relationTarget(field: Field): string | undefined {
+  if (field.type === 'relation') return field.collection
+  if (field.type === 'asset') return field.collection ?? assetCollectionName()
+  return undefined
+}
+
+/** Whether a field stores document id(s) that reference another collection. */
+export function isRelationField(field: Field): boolean {
+  return field.type === 'relation' || field.type === 'asset'
+}
+
 /**
  * Return the long-form body field of a flat (non-block) document: the first
  * `markdown` field, else the first `richtext` field.
@@ -588,6 +677,40 @@ export function normalizeFieldOptions(
   return options.map((opt) =>
     typeof opt === 'string' ? { value: opt, label: opt } : opt,
   )
+}
+
+function jsonEquals(a: JsonValue | undefined, b: JsonValue): boolean {
+  if (a === b) return true
+  if (
+    (typeof a === 'object' && a !== null) ||
+    (typeof b === 'object' && b !== null)
+  ) {
+    return JSON.stringify(a) === JSON.stringify(b)
+  }
+  return false
+}
+
+/**
+ * Whether a field is visible given its `showWhen` condition and the values of
+ * its sibling fields (the enclosing object: the collection root, the `group`
+ * object, or the current `array` item). A field with no `showWhen` is always
+ * visible. When both `equals` and `oneOf` are set, either matching shows it.
+ */
+export function isFieldVisible(
+  field: Field,
+  siblings: Record<string, JsonValue | undefined> | undefined,
+): boolean {
+  const cond = field.showWhen
+  if (!cond) return true
+  const actual = siblings?.[cond.field]
+  let matched = false
+  if ('equals' in cond && cond.equals !== undefined) {
+    matched = jsonEquals(actual, cond.equals)
+  }
+  if (!matched && cond.oneOf) {
+    matched = cond.oneOf.some((v) => jsonEquals(actual, v))
+  }
+  return matched
 }
 
 /** The app's block palette (from `defineCms`). */
@@ -743,7 +866,65 @@ function fieldsShape(fields: ReadonlyArray<Field>) {
   return shape
 }
 
-function fieldZod(field: Field): z.ZodTypeAny {
+/**
+ * Wrap a field's value schema so a `localized: true` field validates as a
+ * tagged per-locale map (`{ _i18n: true, values: { <code>: <value> } }`).
+ *
+ * The default (primary) locale's entry is validated by the field's real schema
+ * — so `required` and format rules bind there — while other locales are
+ * validated loosely (any JSON) because a missing or empty translation is
+ * allowed and resolves through the fallback chain on read. The whole map is
+ * optional: a field with no translations yet stores a plain default value, and
+ * the input is accepted either way (plain value or map).
+ */
+function localizedFieldZod(field: Field, base: z.ZodTypeAny): z.ZodTypeAny {
+  const i18n = contentLocales()
+  // Without configured locales there is nothing to key a map on; behave as a
+  // normal field so `localized` is a no-op rather than an error.
+  if (!i18n) return base
+  const defaultLocale = i18n.defaultLocale
+  const map = z
+    .object({
+      _i18n: z.literal(true),
+      values: z
+        .record(z.string(), z.unknown())
+        .superRefine((values, ctx) => {
+          const parsed = base.safeParse(
+            (values as Record<string, unknown>)[defaultLocale],
+          )
+          if (!parsed.success) {
+            for (const issue of parsed.error.issues) {
+              ctx.addIssue({
+                code: 'custom',
+                message: issue.message,
+                path: [defaultLocale, ...issue.path],
+              })
+            }
+          }
+        }),
+    })
+    .describe(describeField(`${field.label} (localized)`, field))
+  // Accept either the tagged map or a plain value (pre-localization content,
+  // or a non-localized write); plain values are validated by the base schema.
+  // Optional at the object level so an omitted localized field is allowed (the
+  // inner `base` already carries the field's own required/default rules).
+  return z.union([map, base]).optional()
+}
+
+function fieldZod(rawField: Field): z.ZodTypeAny {
+  if (rawField.localized) {
+    return localizedFieldZod(
+      rawField,
+      fieldZod({ ...rawField, localized: false }),
+    )
+  }
+  // A conditionally-visible field is never hard-required in the base Zod
+  // schema: its `required` / bounds are enforced only when visible, in
+  // `checkFieldRules` (which has access to sibling values). This keeps a save
+  // from being blocked by a hidden field.
+  const field: Field = rawField.showWhen
+    ? { ...rawField, required: false }
+    : rawField
   const isOptionalScalar =
     field.required === false || field.defaultValue !== undefined
 
@@ -816,6 +997,11 @@ function fieldZod(field: Field): z.ZodTypeAny {
       )
     }
     case 'image': {
+      // `image` is the URL-valued specialization of an image asset: it stores
+      // the portable `/api/media/<id>` string (which resolves to a kind-narrowed
+      // `asset` document), rather than an asset id like the `asset` field. Kept
+      // as its own type because markdown bodies and block `src` fields embed the
+      // same URL string; use `asset`/`assetField` for a governed id reference.
       const schema =
         field.required === true
           ? z.string().min(1)
@@ -894,18 +1080,17 @@ function fieldZod(field: Field): z.ZodTypeAny {
           ),
         )
     }
+    case 'asset':
     case 'relation': {
-      const target = field.collection ?? 'document'
+      const target = relationTarget(field) ?? 'document'
+      const noun = field.type === 'asset' ? 'asset' : `related ${target}`
       if (field.many) {
         const def = fieldDefault(field)
         return countRules(field, z.array(z.string()))
           .optional()
           .default(Array.isArray(def) ? (def as Array<string>) : [])
           .describe(
-            describeField(
-              `${field.label} (IDs of related ${target} documents)`,
-              field,
-            ),
+            describeField(`${field.label} (IDs of ${noun} documents)`, field),
           )
       }
       const schema =
@@ -916,10 +1101,7 @@ function fieldZod(field: Field): z.ZodTypeAny {
               .optional()
               .default(String(fieldDefault(field)))
       return schema.describe(
-        describeField(
-          `${field.label} (ID of related ${target} document)`,
-          field,
-        ),
+        describeField(`${field.label} (ID of a ${noun} document)`, field),
       )
     }
     case 'json': {
@@ -1004,10 +1186,10 @@ export function aiBlocksSchema() {
     const byType = new Map<string, Array<Field>>()
     for (const f of fields) {
       const key =
-        f.type === 'relation'
+        f.type === 'relation' || f.type === 'asset'
           ? f.many
-            ? 'relation:many'
-            : 'relation:one'
+            ? `${f.type}:many`
+            : `${f.type}:one`
           : f.type
       const group = byType.get(key) ?? []
       group.push(f)
@@ -1108,6 +1290,7 @@ function coerceBlockFieldValue(field: Field, rawVal: unknown): JsonValue {
       return fieldDefault(field)
     }
     case 'relation':
+    case 'asset':
     case 'blocks':
     case 'json':
     case 'group':
@@ -1164,8 +1347,22 @@ const systemMetadataShape: Record<string, z.ZodTypeAny> = {
     .record(z.string(), z.string())
     .optional()
     .describe('Map of locale code to translated document ID.'),
+  deletedAt: z
+    .string()
+    .optional()
+    .describe(
+      'ISO datetime when this document was soft-deleted (moved to trash). Absent for live documents.',
+    ),
   _revision: z.number().optional(),
   _updatedAt: z.string().optional(),
+  _assignee: z
+    .string()
+    .optional()
+    .describe('User id this document is assigned to (editorial workflow).'),
+  _owner: z
+    .string()
+    .optional()
+    .describe('User id that owns this document (editorial workflow).'),
 }
 
 /** System metadata, with `locale` limited to `defineCms({ i18n })` codes when set. */
@@ -1215,6 +1412,7 @@ function fieldDefault(field: Field): JsonValue {
     case 'multiselect':
       return []
     case 'relation':
+    case 'asset':
       return field.many ? [] : ''
     case 'select': {
       const opts = normalizeFieldOptions(field.options)

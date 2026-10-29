@@ -37,6 +37,55 @@
   --cms-page-width: 64rem;
 }
 
+/*
+ * Admin chrome tokens. The admin UI keeps its own neutral palette (independent
+ * of the app's public `--cms-*` theme) and supports light/dark. The admin
+ * shell and command palette style themselves from `--cms-admin-*` via Tailwind
+ * arbitrary values (e.g. `bg-[var(--cms-admin-bg)]`), so switching palettes is
+ * a token swap. `useAdminTheme()` sets `data-cms-theme` on <html> to pick the
+ * palette; the light values below are the default when the attribute is
+ * absent. Public-site styling is unaffected.
+ */
+:root {
+  --cms-admin-bg: #fafafa;
+  --cms-admin-surface: #ffffff;
+  --cms-admin-surface-2: #f5f5f5;
+  --cms-admin-fg: #171717;
+  --cms-admin-fg-strong: #0a0a0a;
+  --cms-admin-muted: #525252;
+  --cms-admin-faint: #737373;
+  --cms-admin-border: #e5e5e5;
+  --cms-admin-border-strong: #d4d4d4;
+  --cms-admin-accent: #4f46e5;
+  --cms-admin-accent-fg: #ffffff;
+  --cms-admin-accent-soft: #eef2ff;
+  --cms-admin-hover: #f5f5f5;
+  --cms-admin-active-bg: #171717;
+  --cms-admin-active-fg: #ffffff;
+  --cms-admin-ring: #6366f1;
+  --cms-admin-overlay: rgba(10, 10, 10, 0.5);
+}
+
+[data-cms-theme='dark'] {
+  --cms-admin-bg: #0a0a0a;
+  --cms-admin-surface: #171717;
+  --cms-admin-surface-2: #1f1f1f;
+  --cms-admin-fg: #e5e5e5;
+  --cms-admin-fg-strong: #fafafa;
+  --cms-admin-muted: #a3a3a3;
+  --cms-admin-faint: #8f8f8f;
+  --cms-admin-border: #2e2e2e;
+  --cms-admin-border-strong: #404040;
+  --cms-admin-accent: #818cf8;
+  --cms-admin-accent-fg: #0a0a0a;
+  --cms-admin-accent-soft: #1e1b4b;
+  --cms-admin-hover: #262626;
+  --cms-admin-active-bg: #e5e5e5;
+  --cms-admin-active-fg: #0a0a0a;
+  --cms-admin-ring: #818cf8;
+  --cms-admin-overlay: rgba(0, 0, 0, 0.6);
+}
+
 html {
   background: var(--cms-bg);
   color: var(--cms-fg);

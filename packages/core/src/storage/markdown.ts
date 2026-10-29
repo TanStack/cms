@@ -211,6 +211,7 @@ function indexForMarkdownDoc(
   const slug = typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
   const publishAt = raw.publishAt
   const unpublishAt = raw.unpublishAt
+  const deletedAt = raw.deletedAt
   return {
     published: Boolean(raw.published),
     locale: typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en',
@@ -219,6 +220,7 @@ function indexForMarkdownDoc(
     publishAt: typeof publishAt === 'string' && publishAt ? publishAt : null,
     unpublishAt:
       typeof unpublishAt === 'string' && unpublishAt ? unpublishAt : null,
+    deletedAt: typeof deletedAt === 'string' && deletedAt ? deletedAt : null,
   }
 }
 
@@ -273,6 +275,9 @@ export function evaluateStorageQuery(
 
   const filtered = allRecords.filter((r) => {
     if (!colOrder.has(r.collection)) return false
+    if (query.trashedOnly) {
+      if (!r.deletedAt) return false
+    } else if (!query.includeDeleted && r.deletedAt) return false
     if (query.publishedOnly && !r.published) return false
     if (query.locale && r.locale !== query.locale) return false
     if (needle) {

@@ -76,7 +76,12 @@ function ColumnCell({
   return <>{formatValue(field, value)}</>
 }
 
-export type StatusFilter = 'all' | 'published' | 'draft' | 'scheduled'
+export type StatusFilter =
+  | 'all'
+  | 'published'
+  | 'draft'
+  | 'scheduled'
+  | 'trash'
 
 /** Search params of the admin content list route. */
 export interface ContentSearch {
@@ -85,6 +90,8 @@ export interface ContentSearch {
   status?: StatusFilter
   /** Only documents in this locale (`defineCms({ i18n })` codes). */
   locale?: string
+  /** Only documents assigned to the current user. */
+  assignedToMe?: boolean
   page?: number
   sort?: string
   dir?: 'asc' | 'desc'
@@ -279,6 +286,13 @@ function SortHeader({
 }
 
 function StatusBadge({ item }: { item: DocSummary }) {
+  if (item.deletedAt) {
+    return (
+      <span className="rounded bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
+        {adminT('content.status.trash')}
+      </span>
+    )
+  }
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       {item.pending && (
@@ -303,22 +317,41 @@ function StatusBadge({ item }: { item: DocSummary }) {
             : adminT('content.status.draft')}
         </span>
       )}
+      {item.assignee && (
+        <span
+          className="rounded bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700"
+          title={adminT('assignee.label')}
+        >
+          @{item.assignee}
+        </span>
+      )}
+      {item.openComments ? (
+        <span
+          className="rounded bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600"
+          title={adminT('comments.title')}
+        >
+          {adminT('comments.titleCount', { count: item.openComments })}
+        </span>
+      ) : null}
     </span>
   )
 }
 
-type BulkAction = 'publish' | 'unpublish' | 'delete'
+type BulkAction = 'publish' | 'unpublish' | 'delete' | 'restore' | 'purge'
 
 function BulkBar({
   collection,
   selected,
   onDone,
   setMessage,
+  trash,
 }: {
   collection: Collection
   selected: Array<string>
   onDone: () => void
   setMessage: (message: string | null) => void
+  /** The trash view: offers restore / purge instead of publish / delete. */
+  trash?: boolean
 }) {
   const router = useRouter()
   const canPublish = useCan('publish', collection.name)
@@ -327,9 +360,14 @@ function BulkBar({
 
   async function run(action: BulkAction) {
     if (
-      action === 'delete' &&
+      (action === 'delete' || action === 'purge') &&
       !window.confirm(
-        adminT('content.bulk.confirmDelete', { count: selected.length }),
+        adminT(
+          action === 'purge'
+            ? 'content.bulk.confirmPurge'
+            : 'content.bulk.confirmDelete',
+          { count: selected.length },
+        ),
       )
     ) {
       return
@@ -372,36 +410,61 @@ function BulkBar({
       <span className="font-medium text-indigo-900">
         {adminT('content.selected', { count: selected.length })}
       </span>
-      {canPublish && (
-        <>
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void run('publish')}
-            className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
-          >
-            {adminT('content.bulk.publish')}
-          </button>
-          <button
-            type="button"
-            disabled={busy !== null}
-            onClick={() => void run('unpublish')}
-            className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
-          >
-            {adminT('content.bulk.unpublish')}
-          </button>
-        </>
-      )}
-      {canDelete && (
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={() => void run('delete')}
-          className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
-        >
-          {adminT('content.bulk.delete')}
-        </button>
-      )}
+      {trash
+        ? canDelete && (
+            <>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void run('restore')}
+                className={`${button} bg-white text-emerald-700 ring-emerald-200 hover:bg-emerald-50`}
+              >
+                {adminT('content.bulk.restore')}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void run('purge')}
+                className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
+              >
+                {adminT('content.bulk.purge')}
+              </button>
+            </>
+          )
+        : (
+            <>
+              {canPublish && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void run('publish')}
+                    className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
+                  >
+                    {adminT('content.bulk.publish')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => void run('unpublish')}
+                    className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
+                  >
+                    {adminT('content.bulk.unpublish')}
+                  </button>
+                </>
+              )}
+              {canDelete && (
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void run('delete')}
+                  className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
+                >
+                  {adminT('content.bulk.delete')}
+                </button>
+              )}
+            </>
+          )}
       <button
         type="button"
         onClick={onDone}
@@ -421,6 +484,7 @@ export function CollectionSection({
   page,
   pageSize,
   sort,
+  status = 'all',
 }: {
   collection: Collection
   items: Array<DocSummary>
@@ -429,6 +493,7 @@ export function CollectionSection({
   page: number
   pageSize: number
   sort: ListSort
+  status?: StatusFilter
 }) {
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
@@ -438,7 +503,9 @@ export function CollectionSection({
   const canCreate = useCan('create', collection.name)
   const canPublish = useCan('publish', collection.name)
   const canDelete = useCan('delete', collection.name)
-  const selectable = !collection.isSingleton && (canPublish || canDelete)
+  const trash = status === 'trash'
+  const selectable =
+    !collection.isSingleton && (trash ? canDelete : canPublish || canDelete)
   const singletonId = items[0]?.id ?? collection.name
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const fieldsByName = new Map(collection.fields.map((f) => [f.name, f]))
@@ -529,6 +596,7 @@ export function CollectionSection({
           selected={selected}
           onDone={() => setSelected([])}
           setMessage={setBulkMessage}
+          trash={trash}
         />
       )}
       <p

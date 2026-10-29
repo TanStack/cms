@@ -344,6 +344,7 @@ function renderGenericFieldHtml(
     case 'select':
     case 'multiselect':
     case 'relation':
+    case 'asset':
     case 'array':
     case 'blocks':
     case 'group':

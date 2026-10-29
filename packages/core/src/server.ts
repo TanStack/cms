@@ -43,7 +43,9 @@ export {
   mediaIdFromUrl,
   resolveMediaAdapter,
   snapWidth,
+  snapHeight,
   snapQuality,
+  focalCropWindow,
   IMAGE_WIDTHS,
   IMAGE_QUALITIES,
   MEDIA_URL_PREFIX,
@@ -53,10 +55,16 @@ export type {
   MediaItem,
   MediaRead,
   SaveMediaOptions,
+  UpdateMediaPatch,
   ImageFormat,
   ImageTransform,
   ReadMediaOptions,
 } from './server/media'
+export {
+  sweepAssetOrphans,
+  ORPHAN_SWEEP_HANDLER_ID,
+} from './server/asset-sweep'
+export type { OrphanSweepResult } from './server/asset-sweep'
 export { sanitizeSvg } from './server/svg'
 export {
   buildRobots,
@@ -69,11 +77,18 @@ export {
 export type { RedirectMatch, SitemapEntry } from './server/seo'
 export {
   deliverWebhook,
-  flushWebhooks,
   signWebhook,
   verifyWebhookSignature,
 } from './server/webhooks'
-export type { WebhookDelivery, WebhookPayload } from './server/webhooks'
+export type {
+  WebhookAttempt,
+  WebhookDelivery,
+  WebhookPayload,
+} from './server/webhooks'
+export {
+  queueNotification,
+  flushNotifications,
+} from './server/notifications'
 export {
   onCmsEvent,
   cmsEventDocument,
@@ -107,6 +122,8 @@ export type {
   DeadLetterRecord,
   ScheduleRecord,
   OutboxOps,
+  CommentRecord,
+  CommentOps,
 } from './storage/types'
 export {
   CMS_EXPORT_FORMAT,
@@ -163,6 +180,20 @@ export {
   API_KEY_PREFIX,
 } from './server/auth'
 export type { CreateApiKeyInput, ApiKeySummary } from './server/auth'
+export {
+  createPreviewToken,
+  verifyPreviewToken,
+  revokePreviewToken,
+  PREVIEW_TOKEN_PREFIX,
+  DEFAULT_PREVIEW_TTL_MS,
+  MAX_PREVIEW_TTL_MS,
+} from './server/preview-tokens'
+export type {
+  CreatePreviewTokenInput,
+  PreviewTokenRecord,
+  PreviewTokenSummary,
+  PreviewTokenFailure,
+} from './server/preview-tokens'
 export {
   resolveUserRole,
   listUserRoleMappings,

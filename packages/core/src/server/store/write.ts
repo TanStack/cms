@@ -5,8 +5,9 @@
  */
 import { emitCmsEvent } from '../events'
 import { enqueueDocumentChange, enqueueDocumentDelete } from '../outbox'
+import { deleteAssetBlob } from '../media-store'
 import { CmsError } from '../../errors'
-import { emptyDoc } from '../../schema'
+import { assetCollectionName, emptyDoc } from '../../schema'
 import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
@@ -72,6 +73,8 @@ export async function commitDocument(
           locale: existing.locale,
           translationOf: existing.translationOf,
           translations: existing.translations,
+          _assignee: existing._assignee,
+          _owner: existing._owner,
         }
       : {}),
     ...doc,
@@ -166,13 +169,21 @@ export interface DeleteOptions {
   instruction?: string
   /** Delete even when other documents still reference this one. */
   force?: boolean
+  /**
+   * Permanently remove the document (hard delete / purge) instead of moving it
+   * to the trash. Default `false`: a delete is a reversible soft delete.
+   */
+  purge?: boolean
   session?: CmsSession
 }
 
 /**
- * Delete a document. With `stage: true` a `'delete'` change goes to the
- * review queue; otherwise it is deleted now with a revision + audit entry.
- * Refuses (CONFLICT) while other documents reference it unless `force`.
+ * Delete a document. By default this is a reversible **soft delete**: the
+ * document gets a `deletedAt` stamp, leaves normal reads/lists/queries, and
+ * can be restored. With `purge: true` it is hard-deleted (the old behavior),
+ * removing the row permanently. With `stage: true` a `'delete'` change goes to
+ * the review queue (approving it soft-deletes). Refuses (CONFLICT) while other
+ * documents reference it unless `force`.
  */
 export async function deleteDocument(
   collectionName: string,
@@ -205,8 +216,11 @@ export async function deleteDocument(
       id,
       {
         actor,
-        summary: options?.instruction ?? 'Deleted document',
+        summary:
+          options?.instruction ??
+          (options?.purge ? 'Purged document' : 'Deleted document'),
         force: options?.force,
+        purge: options?.purge,
         session: options?.session,
       },
       now,
@@ -223,6 +237,51 @@ export async function deleteDocument(
   return true
 }
 
+/**
+ * Restore a soft-deleted (trashed) document: clear its `deletedAt` stamp so it
+ * returns to normal reads/lists/queries. With `stage: true` the restore is
+ * staged for review; otherwise it is committed as a new revision. Throws
+ * `NOT_FOUND` when there is no trashed document with that id.
+ */
+export async function restoreDocument(
+  collectionName: string,
+  id: string,
+  options?: {
+    actor?: string
+    stage?: boolean
+    instruction?: string
+    session?: CmsSession
+  },
+): Promise<Doc | Pending> {
+  requireWritableCollection(collectionName)
+  const storage = await getStorage()
+  const row = await storage.getDocument(collectionName, id)
+  if (!row || !row.deletedAt) {
+    throw new CmsError(
+      `No trashed ${collectionName} document with id "${id}".`,
+      'NOT_FOUND',
+    )
+  }
+  const stored = await upgradeStoredDoc(collectionName, id, row.doc)
+  const { deletedAt: _gone, ...rest } = stored
+  const summary = options?.instruction ?? 'Restored document from trash'
+  if (options?.stage) {
+    return stageWrite({
+      collection: collectionName,
+      docId: id,
+      type: 'update',
+      doc: rest,
+      actor: options.actor ?? 'agent',
+      instruction: summary,
+    })
+  }
+  return commitDocument(collectionName, id, rest, {
+    actor: options?.actor ?? 'human',
+    summary,
+    session: options?.session,
+  })
+}
+
 export async function commitDeletion(
   tx: StorageOps,
   collectionName: string,
@@ -231,6 +290,8 @@ export async function commitDeletion(
     actor: string
     summary: string
     force?: boolean
+    /** Hard delete (remove the row) instead of a reversible soft delete. */
+    purge?: boolean
     auditId?: string
     auditActor?: string
     session?: CmsSession
@@ -268,6 +329,48 @@ export async function commitDeletion(
   }
   const actor = options.actor
   const revision = (await tx.maxRevision(collectionName, id)) + 1
+
+  // Soft delete: stamp `deletedAt`, keep the row, record a revision + audit.
+  // The document leaves normal reads/queries (the storage layer hides trashed
+  // rows) but is retained and restorable. Translations stay linked so a
+  // restore brings the document back intact.
+  if (!options.purge && existingRow) {
+    const stored = await upgradeStoredDoc(collectionName, id, existingRow.doc)
+    const trashed: Doc = {
+      ...stored,
+      deletedAt: now,
+      _revision: revision,
+      _updatedAt: now,
+    }
+    await writeDocument(tx, collectionName, id, trashed, now)
+    await tx.deletePendingFor(collectionName, id)
+    await recordRevision(tx, {
+      collection: collectionName,
+      docId: id,
+      revision,
+      doc: trashed,
+      actor,
+      summary: options.summary,
+      at: now,
+    })
+    await recordAudit(tx, {
+      id: options.auditId,
+      collection: collectionName,
+      docId: id,
+      type: 'delete',
+      actor: options.auditActor ?? actor,
+      decision: 'approved',
+      at: now,
+    })
+    await enqueueDocumentDelete(tx, {
+      collection: collectionName,
+      id,
+      actor,
+      last: stored,
+      occurredAt: now,
+    })
+    return stored
+  }
   const unlinked = await unlinkTranslations(tx, collectionName, id)
   const unlinkedRevisions = await Promise.all(
     unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
@@ -304,6 +407,7 @@ export async function commitDeletion(
   // exists. Backends with cascading history can then delete it atomically.
   await tx.deleteDocument(collectionName, id)
   await tx.deletePendingFor(collectionName, id)
+  await tx.deleteCommentsFor?.(collectionName, id)
   await recordAudit(tx, {
     id: options.auditId,
     collection: collectionName,
@@ -320,6 +424,13 @@ export async function commitDeletion(
     last: existingRow?.doc ?? pendingRow?.after ?? null,
     occurredAt: now,
   })
+  // Purging an asset document removes its row for good, so its bytes are now
+  // orphaned — delete them. (Soft delete keeps the row and the blob, so a
+  // restore brings the asset back intact.)
+  if (collectionName === assetCollectionName()) {
+    const blobKey = (existingRow?.doc ?? pendingRow?.after)?.blobKey
+    if (typeof blobKey === 'string') await deleteAssetBlob(blobKey)
+  }
   return existingRow?.doc ?? pendingRow?.after ?? null
 }
 

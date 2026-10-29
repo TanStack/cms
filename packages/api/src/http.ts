@@ -62,6 +62,7 @@ import {
   runWithSession,
   saveMedia,
   snapWidth,
+  snapHeight,
   storageHealth,
   onCmsEvent,
   cmsEventDocument,
@@ -316,9 +317,11 @@ export async function handleMcpApi(request: Request): Promise<Response> {
 const IMAGE_FORMATS = new Set<ImageFormat>(['webp', 'avif', 'png', 'jpeg'])
 
 /**
- * Serve media: `GET /api/media/:id[?w=640&format=webp&q=80]`. Transforms
- * need the optional `sharp` package; widths snap to `IMAGE_WIDTHS`.
- * `format=auto` picks AVIF/WebP from the `Accept` header.
+ * Serve media: `GET /api/media/:id[?w=640&h=480&format=webp&q=80]`. Transforms
+ * need the optional `sharp` package; widths/heights snap to `IMAGE_WIDTHS`.
+ * `format=auto` picks AVIF/WebP from the `Accept` header. When both `w` and `h`
+ * are given and the aspect ratio differs, the crop is centered on the asset's
+ * focal point (center when none is set).
  */
 export async function handleMediaApi(
   request: Request,
@@ -326,6 +329,7 @@ export async function handleMediaApi(
 ): Promise<Response> {
   const url = new URL(request.url)
   const w = Number(url.searchParams.get('w') ?? url.searchParams.get('width'))
+  const h = Number(url.searchParams.get('h') ?? url.searchParams.get('height'))
   let format = url.searchParams.get('format') ?? undefined
   if (format === 'auto') {
     const accept = request.headers.get('accept') ?? ''
@@ -338,6 +342,7 @@ export async function handleMediaApi(
   const q = Number(url.searchParams.get('q'))
   const transform: ImageTransform = {
     ...(Number.isFinite(w) && w > 0 ? { width: snapWidth(w) } : {}),
+    ...(Number.isFinite(h) && h > 0 ? { height: snapHeight(h) } : {}),
     ...(format && IMAGE_FORMATS.has(format as ImageFormat)
       ? { format: format as ImageFormat }
       : {}),
@@ -345,8 +350,12 @@ export async function handleMediaApi(
   }
   let file
   try {
+    // Resolve the session so a pending (staged) asset is served to its
+    // uploader — exactly how a draft document preview is shown to its author.
+    const session = await resolveSession(request)
     file = await readMedia(name, transform, {
       beforeTransform: () => rateLimit('transform', request),
+      session,
     })
   } catch (e) {
     return opError(e, request)
@@ -363,7 +372,7 @@ export async function handleMediaApi(
   }
   const etag = `"${file.record.id}${
     file.transformed
-      ? `-${transform.width ?? 0}-${transform.format ?? ''}-${transform.quality ?? ''}`
+      ? `-${transform.width ?? 0}x${transform.height ?? 0}-${transform.format ?? ''}-${transform.quality ?? ''}`
       : ''
   }"`
   const headers = mediaResponseHeaders(file, etag)
@@ -409,7 +418,9 @@ async function readBodyLimited(
 
 /**
  * Upload media: `POST /api/media` with `multipart/form-data` (`file`, plus
- * optional `alt`) or a raw image body. Returns `{ result: MediaItem }`.
+ * optional `alt`, `caption`, `credit`, `description`, `tags`) or a raw body.
+ * Accepts images and non-images (video, audio, PDF, documents) subject to the
+ * `uploads.accept` policy. Returns `{ result: MediaItem }`.
  */
 export async function handleMediaUploadApi(
   request: Request,
@@ -432,7 +443,15 @@ export async function handleMediaUploadApi(
     let bytes: Uint8Array
     let hintMime: string | undefined
     let filename: string | undefined
-    let alt: string | undefined
+    const meta: {
+      alt?: string
+      caption?: string
+      credit?: string
+      description?: string
+      tags?: Array<string>
+    } = {}
+    const str = (v: FormDataEntryValue | string | null) =>
+      typeof v === 'string' && v ? v : undefined
     if (type.includes('multipart/form-data')) {
       const form = await new Response(body as BodyInit, {
         headers: { 'content-type': type },
@@ -444,16 +463,24 @@ export async function handleMediaUploadApi(
       bytes = new Uint8Array(await file.arrayBuffer())
       hintMime = file.type
       filename = file.name
-      const altField = form.get('alt')
-      alt = typeof altField === 'string' ? altField : undefined
+      meta.alt = str(form.get('alt'))
+      meta.caption = str(form.get('caption'))
+      meta.credit = str(form.get('credit'))
+      meta.description = str(form.get('description'))
+      const tags = str(form.get('tags'))
+      if (tags)
+        meta.tags = tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
     } else {
       bytes = body
       hintMime = type.split(';')[0]
       const params = new URL(request.url).searchParams
       filename = params.get('filename') ?? undefined
-      alt = params.get('alt') ?? undefined
+      meta.alt = str(params.get('alt'))
     }
-    const item = await saveMedia(bytes, { hintMime, filename, alt })
+    const item = await saveMedia(bytes, { hintMime, filename, ...meta, session })
     return json({ result: item }, 201)
   } catch (e) {
     return opError(e, request)

@@ -30,6 +30,7 @@ function index(
     slug: string | null
     publishAt: string | null
     unpublishAt: string | null
+    deletedAt: string | null
   }> = {},
 ) {
   return {
@@ -39,6 +40,7 @@ function index(
     title,
     publishAt: extra.publishAt ?? null,
     unpublishAt: extra.unpublishAt ?? null,
+    deletedAt: extra.deletedAt ?? null,
   }
 }
 
@@ -142,6 +144,50 @@ export function runStorageConformance(
         expect((await s.findDocumentsBySlug('post', '/hello'))[0]?.id).toBe('a')
         expect((await s.findDocumentsBySlug('post', 'hello'))[0]?.id).toBe('a')
         expect(await s.findDocumentsBySlug('post', 'nope')).toEqual([])
+      }))
+
+    it('hides soft-deleted documents from queries and slug lookups', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        // Trash post 'a'.
+        await s.putDocument(
+          {
+            collection: 'post',
+            id: 'a',
+            doc: {
+              title: 'Hello world',
+              published: true,
+              deletedAt: now,
+            } as never,
+            updatedAt: now,
+          },
+          index('Hello world', {
+            published: true,
+            slug: 'hello',
+            deletedAt: now,
+          }),
+        )
+        // Default queries exclude it.
+        const live = await s.queryDocuments({ collections: ['post'] })
+        expect(live.total).toBe(2)
+        expect(live.items.map((i) => i.id)).toEqual(['b', 'c'])
+        // Slug lookup excludes it.
+        expect(await s.findDocumentsBySlug('post', 'hello')).toEqual([])
+        // trashedOnly returns only it, carrying deletedAt.
+        const trash = await s.queryDocuments({
+          collections: ['post'],
+          trashedOnly: true,
+        })
+        expect(trash.items.map((i) => i.id)).toEqual(['a'])
+        expect(trash.items[0]?.deletedAt).toBe(now)
+        // includeDeleted returns everything.
+        const both = await s.queryDocuments({
+          collections: ['post'],
+          includeDeleted: true,
+        })
+        expect(both.total).toBe(3)
+        // A direct id read still sees the trashed document (for restore).
+        expect((await s.getDocument('post', 'a'))?.deletedAt).toBe(now)
       }))
 
     it('queries with filters, search, sort, and pagination', () =>
@@ -534,6 +580,90 @@ export function runStorageConformance(
         ])
       }))
 
+    it('stores threaded editorial comments with open counts', () =>
+      withStorage(async (s) => {
+        // Comment ops are an optional capability; skip adapters without them.
+        const insertComment = s.insertComment
+        const listComments = s.listComments
+        const getComment = s.getComment
+        const setCommentResolved = s.setCommentResolved
+        const deleteComment = s.deleteComment
+        const deleteCommentsFor = s.deleteCommentsFor
+        const countOpenComments = s.countOpenComments
+        if (
+          !insertComment ||
+          !listComments ||
+          !getComment ||
+          !setCommentResolved ||
+          !deleteComment ||
+          !deleteCommentsFor ||
+          !countOpenComments
+        ) {
+          return
+        }
+        await insertComment({
+          id: 'c1',
+          collection: 'post',
+          docId: 'a',
+          fieldPath: null,
+          parentId: null,
+          author: 'ada',
+          body: 'Needs a stronger intro.',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        })
+        await insertComment({
+          id: 'c2',
+          collection: 'post',
+          docId: 'a',
+          fieldPath: 'title',
+          parentId: 'c1',
+          author: 'linus',
+          body: 'Agreed.',
+          createdAt: '2026-01-02T00:00:00.000Z',
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        })
+        await insertComment({
+          id: 'c3',
+          collection: 'post',
+          docId: 'b',
+          fieldPath: null,
+          parentId: null,
+          author: 'ada',
+          body: 'Other doc.',
+          createdAt: '2026-01-03T00:00:00.000Z',
+          resolved: false,
+          resolvedBy: null,
+          resolvedAt: null,
+        })
+
+        const list = await listComments('post', 'a')
+        expect(list.map((c) => c.id)).toEqual(['c1', 'c2'])
+        expect(list[1]?.parentId).toBe('c1')
+
+        expect(await countOpenComments('post', ['a', 'b'])).toEqual({
+          a: 2,
+          b: 1,
+        })
+
+        await setCommentResolved('c1', true, 'editor', now)
+        const resolved = await getComment('c1')
+        expect(resolved?.resolved).toBe(true)
+        expect(resolved?.resolvedBy).toBe('editor')
+        expect(await countOpenComments('post', ['a'])).toEqual({ a: 1 })
+
+        // Deleting a root comment removes its direct replies too.
+        await deleteComment('c1')
+        expect((await listComments('post', 'a')).map((c) => c.id)).toEqual([])
+
+        await deleteCommentsFor('post', 'b')
+        expect(await listComments('post', 'b')).toEqual([])
+      }))
+
     it('combines declared-field text terms, relevance, pagination and aggregation', () =>
       withStorage(async (s) => {
         for (const [id, title, notes] of [
@@ -633,13 +763,43 @@ export function runStorageConformance(
           ext: 'jpg',
           mime: 'image/jpeg',
           sizeBytes: 20,
+          kind: 'image',
           alt: 'A dog',
+          caption: 'Good dog',
+          credit: 'Jane',
+          description: 'A happy dog.',
+          tags: ['pets', 'dog'],
           createdAt: '2026-01-02T00:00:00.000Z',
         })
+        await s.putMedia({
+          id: 'm3',
+          key: 'm3.pdf',
+          filename: 'spec.pdf',
+          ext: 'pdf',
+          mime: 'application/pdf',
+          sizeBytes: 30,
+          kind: 'doc',
+          createdAt: '2026-01-03T00:00:00.000Z',
+        })
         expect((await s.getMedia('m1'))?.width).toBe(4)
+        const m2 = await s.getMedia('m2')
+        expect(m2?.caption).toBe('Good dog')
+        expect(m2?.credit).toBe('Jane')
+        expect(m2?.description).toBe('A happy dog.')
+        expect(m2?.tags).toEqual(['pets', 'dog'])
         const list = await s.listMedia()
-        expect(list.total).toBe(2)
-        expect(list.items.map((m) => m.id)).toEqual(['m2', 'm1'])
+        expect(list.total).toBe(3)
+        expect(list.items.map((m) => m.id)).toEqual(['m3', 'm2', 'm1'])
+        // kind filter (m1 has no kind -> treated as image)
+        const images = await s.listMedia({ kind: 'image' })
+        expect(images.items.map((m) => m.id).sort()).toEqual(['m1', 'm2'])
+        const docs = await s.listMedia({ kind: 'doc' })
+        expect(docs.items.map((m) => m.id)).toEqual(['m3'])
+        // search over filename / alt / tags
+        expect((await s.listMedia({ search: 'spec' })).total).toBe(1)
+        expect((await s.listMedia({ search: 'A dog' })).total).toBe(1)
+        expect((await s.listMedia({ search: 'pets' })).total).toBe(1)
+        expect((await s.listMedia({ search: 'nope' })).total).toBe(0)
         const m1 = await s.getMedia('m1')
         if (!m1) throw new Error('media m1 missing')
         await s.putMedia({ ...m1, alt: 'A cat' })

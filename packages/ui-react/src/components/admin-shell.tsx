@@ -2,7 +2,12 @@
  * The admin chrome — the editor, content agent, and review queue. This is the
  * CMS itself, so it keeps the neutral TanStack look across every app (only the
  * brand name follows the app's theme). The public-facing routes use SiteShell.
+ *
+ * The chrome styles itself from the `--cms-admin-*` tokens (see styles.css),
+ * which swap for a dark palette when `data-cms-theme="dark"` is set. The header
+ * carries a light/dark/system toggle and opens the ⌘K command palette.
  */
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
   adminPath,
@@ -12,16 +17,65 @@ import {
 } from '@tanstack/cms-core'
 import { AuthHeaderSlot, useCan, useCmsAuth } from '../lib/auth'
 import { adminT } from '../lib/i18n'
+import { useAdminTheme } from '../lib/admin-theme'
+import { CommandPalette } from './command-palette'
+import type { AdminMessageId } from '../lib/i18n'
+import type { AdminThemePreference } from '../lib/admin-theme'
 
 function NavLink({ to, children }: { to: string; children: React.ReactNode }) {
   return (
     <Link
       to={to}
       activeOptions={{ exact: to === adminPath('/content') }}
-      className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-indigo-500 data-[status=active]:bg-neutral-900 data-[status=active]:text-white"
+      className="rounded-md px-3 py-1.5 text-sm font-medium text-[var(--cms-admin-muted)] hover:bg-[var(--cms-admin-hover)] focus-visible:outline-2 focus-visible:outline-[var(--cms-admin-ring)] data-[status=active]:bg-[var(--cms-admin-active-bg)] data-[status=active]:text-[var(--cms-admin-active-fg)]"
     >
       {children}
     </Link>
+  )
+}
+
+const THEME_ICON: Record<AdminThemePreference, string> = {
+  light: '☀',
+  dark: '☾',
+  system: '◐',
+}
+const THEME_LABEL: Record<AdminThemePreference, AdminMessageId> = {
+  light: 'theme.light',
+  dark: 'theme.dark',
+  system: 'theme.system',
+}
+
+function ThemeToggle() {
+  const { preference, cycle } = useAdminTheme()
+  return (
+    <button
+      type="button"
+      onClick={cycle}
+      aria-label={adminT('theme.switchTo', {
+        mode: adminT(THEME_LABEL[preference]),
+      })}
+      title={adminT('theme.toggle')}
+      className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--cms-admin-muted)] ring-1 ring-[var(--cms-admin-border-strong)] hover:bg-[var(--cms-admin-hover)] hover:text-[var(--cms-admin-fg)] focus-visible:outline-2 focus-visible:outline-[var(--cms-admin-ring)]"
+    >
+      <span aria-hidden="true">{THEME_ICON[preference]}</span>
+    </button>
+  )
+}
+
+function PaletteButton({ onOpen }: { onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={adminT('palette.openShortcut')}
+      title={adminT('palette.open')}
+      className="hidden items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--cms-admin-muted)] ring-1 ring-[var(--cms-admin-border-strong)] hover:bg-[var(--cms-admin-hover)] hover:text-[var(--cms-admin-fg)] focus-visible:outline-2 focus-visible:outline-[var(--cms-admin-ring)] sm:flex"
+    >
+      <span>{adminT('palette.open')}</span>
+      <kbd className="rounded bg-[var(--cms-admin-surface-2)] px-1.5 py-0.5 font-sans text-[10px]">
+        ⌘K
+      </kbd>
+    </button>
   )
 }
 
@@ -32,14 +86,37 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const canRead = useCan('content.read')
   const canUseAgent = useCan('agent.use')
   const canManage = useCan('settings.manage')
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const pluginNav = pluginAdminNav().filter((item) =>
     hasPermission(auth, item.permission ?? 'content.read'),
   )
+
+  // Global ⌘K / Ctrl+K shortcut to open the palette (ignored while typing in a
+  // field, so editor shortcuts keep working). Only when the session can read.
+  useEffect(() => {
+    if (!canRead) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        const el = e.target as HTMLElement | null
+        const typing =
+          el &&
+          (el.tagName === 'INPUT' ||
+            el.tagName === 'TEXTAREA' ||
+            el.isContentEditable)
+        if (typing) return
+        e.preventDefault()
+        setPaletteOpen((v) => !v)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [canRead])
+
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900">
+    <div className="min-h-screen bg-[var(--cms-admin-bg)] text-[var(--cms-admin-fg)]">
       <a
         href="#cms-admin-main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--cms-admin-surface)] focus:px-3 focus:py-2 focus:text-sm focus:shadow"
       >
         {adminT('shell.skipToContent')}
       </a>
@@ -48,10 +125,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <Link
             to={adminPath('/content')}
             activeOptions={{ exact: true, includeSearch: true }}
-            className="text-xl font-bold tracking-tight"
+            className="text-xl font-bold tracking-tight text-[var(--cms-admin-fg-strong)]"
           >
             {name}
-            <span className="ml-2 align-middle text-xs font-medium text-neutral-400">
+            <span className="ml-2 align-middle text-xs font-medium text-[var(--cms-admin-faint)]">
               {adminT('shell.admin')}
             </span>
           </Link>
@@ -83,11 +160,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               )}
             </nav>
           )}
-          <div className="ml-auto flex items-center gap-4">
+          <div className="ml-auto flex items-center gap-3">
+            {canRead && <PaletteButton onOpen={() => setPaletteOpen(true)} />}
+            <ThemeToggle />
             <AuthHeaderSlot />
             <Link
               to="/"
-              className="text-sm font-medium text-neutral-500 hover:text-neutral-900"
+              className="text-sm font-medium text-[var(--cms-admin-faint)] hover:text-[var(--cms-admin-fg)]"
             >
               {adminT('shell.viewSite')}
             </Link>
@@ -97,11 +176,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           {canRead ? (
             children
           ) : (
-            <div className="rounded-xl border border-amber-200 bg-white p-8 text-center shadow-2xs">
-              <h1 className="text-lg font-semibold text-neutral-900">
+            <div className="rounded-xl border border-amber-200 bg-[var(--cms-admin-surface)] p-8 text-center shadow-2xs">
+              <h1 className="text-lg font-semibold text-[var(--cms-admin-fg-strong)]">
                 {adminT('shell.accessRequired')}
               </h1>
-              <p className="mx-auto mt-2 max-w-md text-sm text-neutral-600">
+              <p className="mx-auto mt-2 max-w-md text-sm text-[var(--cms-admin-muted)]">
                 {isAuthenticated
                   ? adminT('shell.signedInNoRole', {
                       name: user?.name ?? 'a customer',
@@ -112,7 +191,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <div className="mt-5 flex items-center justify-center gap-3">
                 <Link
                   to="/"
-                  className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+                  className="rounded-md bg-[var(--cms-admin-active-bg)] px-4 py-2 text-sm font-medium text-[var(--cms-admin-active-fg)] hover:opacity-90"
                 >
                   {adminT('shell.backToSite')}
                 </Link>
@@ -121,6 +200,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           )}
         </main>
       </div>
+      {canRead && (
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+        />
+      )}
     </div>
   )
 }

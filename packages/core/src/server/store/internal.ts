@@ -6,14 +6,16 @@
  * Server-only.
  */
 import { randomUUID } from 'node:crypto'
-import { getCmsConfig } from '../../config'
+import { contentLocales, getCmsConfig } from '../../config'
 import { CmsError } from '../../errors'
 import {
   blockTypeMap,
   fillDerivedFields,
   isCollectionReadOnly,
+  isFieldVisible,
   schemaFor,
 } from '../../schema'
+import { isLocalizedValue, primaryLocaleValue } from '../../i18n'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { emitCmsEvent } from '../events'
@@ -192,8 +194,15 @@ export const SCALAR_TYPES = new Set([
 /** Whether a field always stores one scalar (so equality can use an index). */
 export function isScalarField(field: Field | undefined): boolean {
   if (!field) return false
-  if (field.type === 'relation') return !field.many
+  if (field.type === 'relation' || field.type === 'asset') return !field.many
   return SCALAR_TYPES.has(field.type)
+}
+
+/** Whether a value counts as "empty" for a `required` check. */
+function isEmptyFieldValue(v: JsonValue | undefined): boolean {
+  if (v === undefined || v === null || v === '') return true
+  if (Array.isArray(v)) return v.length === 0
+  return false
 }
 
 /**
@@ -216,8 +225,24 @@ export async function checkFieldRules(
     path: Array<string>,
   ): Promise<void> => {
     for (const f of fields) {
-      const v = value?.[f.name] as JsonValue | undefined
+      let v = value?.[f.name] as JsonValue | undefined
       const at = [...path, f.name]
+      // A hidden conditional field is not validated at all: skip its
+      // `required`, `validate`, and any nested sub-field checks.
+      if (f.showWhen && !isFieldVisible(f, value as Doc | undefined)) continue
+      // A localized field validates against its default (primary) locale: a
+      // missing non-default translation is allowed (it falls back on read).
+      if (f.localized && isLocalizedValue(v)) {
+        v = primaryLocaleValue(
+          v,
+          contentLocales()?.defaultLocale ?? 'en',
+        ) as JsonValue | undefined
+      }
+      // `required` for conditional fields is enforced here (the base Zod
+      // schema relaxed it so a hidden field can never block a save).
+      if (f.showWhen && f.required === true && isEmptyFieldValue(v)) {
+        issues.push({ path: at, message: `${f.label} is required` })
+      }
       if (f.validate && options?.validators !== false) {
         const message = await runValidator(f.validate, v, ctx)
         if (message) issues.push({ path: at, message })
