@@ -8,7 +8,7 @@
  *
  * Server-only.
  */
-import type { CmsToolResult } from '../ops'
+import type { CmsOpDefinition, CmsToolResult } from '../ops'
 import {
   agentOps,
   listSkillsCatalog,
@@ -27,15 +27,21 @@ export {
 }
 export type { CoreSkillSummary }
 
+export interface CmsToolsOptions {
+  authorizedOnly?: boolean
+  /** Keep only read operations (`op.agent?.kind !== 'write'`). */
+  readOnly?: boolean
+  /** Custom operation filter. */
+  include?: (op: CmsOpDefinition) => boolean
+  onResult?: (result: CmsToolResult) => void
+}
+
 export async function cmsTools(
   actor: string,
-  options?: {
-    authorizedOnly?: boolean
-    onResult?: (result: CmsToolResult) => void
-  },
+  options?: CmsToolsOptions,
 ) {
   const { toolDefinition } = await loadTanstackAi()
-  const session = currentSession()
+  const buildSession = currentSession()
   const observe = (
     result: Omit<CmsToolResult, 'result'> & { result: unknown },
   ) => {
@@ -49,21 +55,32 @@ export async function cmsTools(
     }
   }
   return agentOps()
-    .filter(
-      (op) =>
-        !options?.authorizedOnly ||
-        !session ||
-        op.access === 'public' ||
-        hasPermission(session, op.access),
-    )
+    .filter((op) => {
+      if (options?.readOnly && (op.agent?.kind ?? 'read') !== 'read') {
+        return false
+      }
+      if (options?.include && !options.include(op)) {
+        return false
+      }
+      if (options?.authorizedOnly && buildSession) {
+        if (op.access !== 'public' && !hasPermission(buildSession, op.access)) {
+          return false
+        }
+      }
+      return true
+    })
     .map((op) =>
       toolDefinition({
         name: op.name,
         description: op.description,
         inputSchema: op.input,
       }).server(async (input) => {
+        const execSession = currentSession() ?? buildSession
+        const resolvedActor = execSession?.agent
+          ? `${actor}:${execSession.agent}`
+          : actor
         try {
-          const result = await runOp(op.name, input, actor)
+          const result = await runOp(op.name, input, resolvedActor)
           observe({
             name: op.name,
             kind: op.agent?.kind ?? 'read',

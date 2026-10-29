@@ -14,6 +14,7 @@
 import { getCmsConfig } from '@tanstack/cms-core'
 import {
   cmsTools,
+  currentSession,
   isMissingModule,
   missingPeer,
 } from '@tanstack/cms-core/server'
@@ -22,9 +23,10 @@ import type * as AiMcpServer from '@tanstack/ai-mcp/server'
 
 type McpServer = ReturnType<typeof AiMcpServer.createMCPServer>
 
-// One server per config, built on first use so app ops registered with
-// `defineCms({ ops })` are part of its tool list.
-const servers = new WeakMap<CmsConfig, Promise<McpServer>>()
+// One server per (config, role-signature), built on first use so app ops
+// registered with `defineCms({ ops })` are part of its tool list and
+// read-only keys only expose read operations in `tools/list`.
+const servers = new WeakMap<CmsConfig, Map<string, Promise<McpServer>>>()
 
 async function createServer(): Promise<McpServer> {
   let mod: typeof AiMcpServer
@@ -39,16 +41,25 @@ async function createServer(): Promise<McpServer> {
   return mod.createMCPServer({
     name: 'tanstack-cms',
     version: '1.0.0',
-    tools: await cmsTools('mcp'),
+    tools: await cmsTools('mcp', { authorizedOnly: true }),
   })
 }
 
 function serverFor(config: CmsConfig): Promise<McpServer> {
-  let server = servers.get(config)
+  let byRole = servers.get(config)
+  if (!byRole) {
+    byRole = new Map()
+    servers.set(config, byRole)
+  }
+  const session = currentSession()
+  const cacheKey = session
+    ? `${session.role ?? 'none'}:${[...session.permissions].sort().join(',')}`
+    : '__all__'
+  let server = byRole.get(cacheKey)
   if (!server) {
     server = createServer()
-    server.catch(() => servers.delete(config))
-    servers.set(config, server)
+    server.catch(() => byRole.delete(cacheKey))
+    byRole.set(cacheKey, server)
   }
   return server
 }

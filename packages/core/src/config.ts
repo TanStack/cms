@@ -89,6 +89,27 @@ export interface CmsTheme {
  * }
  * ```
  */
+/**
+ * Named conversational agent definition (`defineCms({ ai: { agents } })`).
+ * Invoked via `agentChat({ agent: '<name>', messages })` or `runAgent(name, messages)`.
+ */
+export interface CmsAgentConfig {
+  /** Recorded on staged writes. Defaults to `name` (`content-agent` for the default agent). */
+  actor?: string
+  /** System instructions (replaces the default content-agent prompt unless `extendDefaultInstructions` is true). */
+  instructions?: string | ((ctx: CmsOpContext) => string | Promise<string>)
+  /** When true, prepend the built-in content-agent system prompt (collections + blocks brief). Default: false. */
+  extendDefaultInstructions?: boolean
+  /** Agent loop iteration cap (`maxIterations`). Default: 10. */
+  maxIterations?: number
+  /** Built-in CMS toolset to attach: `'all'` (default), `'read'` (read ops only), or `'none'`. */
+  toolset?: 'all' | 'read' | 'none'
+  /** Additional `@tanstack/ai` tools available only to this agent. */
+  tools?: (
+    ctx: CmsOpContext,
+  ) => Array<unknown> | Promise<Array<unknown>>
+}
+
 export interface CmsAiConfig {
   /** A `@tanstack/ai` text adapter (OpenAI, Anthropic, Gemini, Ollama, …). */
   textAdapter?: () => unknown
@@ -96,6 +117,8 @@ export interface CmsAiConfig {
   imageAdapter?: () => unknown
   /** Additional server-only instructions for the conversational agent. */
   agentInstructions?: string | ((ctx: CmsOpContext) => string | Promise<string>)
+  /** Named conversational agents with custom actors, prompts, iteration caps, and toolsets. */
+  agents?: Record<string, CmsAgentConfig>
 }
 
 /**
@@ -147,6 +170,16 @@ export interface CmsNotificationsConfig {
   onAssigned?: boolean
 }
 
+/** A role-scoped static token accepted on `/api/mcp`. */
+export interface CmsMcpKeyConfig {
+  /** Bearer token (or a server-only factory returning it, so secrets stay out of client bundles). */
+  key: string | (() => string | undefined)
+  /** CMS role this key acts as (must have `agent.use`). */
+  role: string
+  /** Optional human-readable label (and default agent slug). */
+  label?: string
+}
+
 /** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */
 export interface CmsMcpConfig {
   /**
@@ -156,6 +189,12 @@ export interface CmsMcpConfig {
   apiKey?: string
   /** Role the shared `apiKey` acts as. Default `author` (read, and stage writes for review). */
   apiKeyRole?: string
+  /**
+   * Additional role-scoped static keys accepted on `/api/mcp` (e.g. a read-only
+   * key mapped to a custom role with `['content.read', 'agent.use']` alongside
+   * a full `author` key).
+   */
+  keys?: ReadonlyArray<CmsMcpKeyConfig>
   /** Set to `false` to let anyone use `/api/mcp` as an `author`. Default: authentication required. */
   requireAuth?: boolean
 }

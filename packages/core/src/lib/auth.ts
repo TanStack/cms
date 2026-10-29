@@ -58,6 +58,8 @@ export interface CmsSession {
   /** Narrowed access, e.g. an API key limited to some collections. */
   scope?: CmsSessionScope
   ai?: CmsAiCapabilities
+  /** Optional agent identifier (e.g. from `x-cms-agent` on `/api/mcp`), appended to the actor (`mcp:<agent>`). */
+  agent?: string
 }
 
 export interface CmsSessionScope {
@@ -185,6 +187,7 @@ export function normalizeSession(
   let declaredAdmin: boolean
   let scope: CmsSessionScope | undefined
   let ai: CmsAiCapabilities | undefined
+  let agent: string | undefined
   if ('isAuthenticated' in input) {
     isAuthenticated = Boolean(input.isAuthenticated)
     user = isAuthenticated ? (input.user ?? null) : null
@@ -192,6 +195,7 @@ export function normalizeSession(
     declaredAdmin = Boolean(input.isAdmin || input.user?.isAdmin)
     scope = input.scope
     ai = input.ai
+    agent = input.agent
   } else {
     isAuthenticated = true
     user = input
@@ -213,5 +217,6 @@ export function normalizeSession(
     user: user ? { ...user, isAdmin } : null,
     ...(scope ? { scope } : {}),
     ...(ai ? { ai } : {}),
+    ...(agent ? { agent } : {}),
   }
 }

@@ -102,6 +102,37 @@ The system prompt is built at request time from your registered config, so the m
 
 Field `description`s are the best way to steer the agent toward your conventions.
 
+### Named Agents (`ai.agents`)
+
+Apps that need additional conversational surfaces alongside `/agent` — for example a read-only Q&A assistant or a specialized enrichment agent with custom tools and its own actor in the review queue — can declare named agents under `defineCms({ ai: { agents } })`:
+
+```ts
+export const cms = defineCms({
+  collections,
+  blockTypes,
+  ai: {
+    textAdapter,
+    agents: {
+      ask: {
+        actor: 'crm-chat',
+        toolset: 'read', // read operations only
+        maxIterations: 12,
+        instructions: 'Answer questions from the CRM with cited document links.',
+      },
+      enrich: {
+        actor: 'enrichment-agent',
+        toolset: 'all',
+        maxIterations: 30,
+        instructions: enrichmentPrompt,
+        tools: async () => [webSearchTool, fetchUrlTool],
+      },
+    },
+  },
+})
+```
+
+Pass `agent: '<name>'` to `agentChat({ agent: 'ask', messages })` (or call `runAgent('enrich', messages)` from server code such as an event handler).
+
 ## The Editing Agent (`/edit/$collection/$id`)
 
 The document editor shows the collection's form (generated from its fields) next to an **Editing agent** prompt box. Submitting an instruction calls `proposeEdit` with the current, unsaved form state:

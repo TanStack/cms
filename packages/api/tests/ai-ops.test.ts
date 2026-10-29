@@ -290,4 +290,60 @@ describe('AI operations with a configured adapter', () => {
       ).code,
     ).toBe('FORBIDDEN')
   })
+
+  it('supports named agents in ai.agents with custom prompts, readOnly toolset, and runAgent()', async () => {
+    const fake = fakeTextAdapter(() => ({}), 'Read-only answer.')
+    setupCms({
+      collections: {
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [{ name: 'title', label: 'Title', type: 'text' }],
+        },
+      },
+      ai: {
+        textAdapter: () => fake.adapter as never,
+        agents: {
+          ask: {
+            actor: 'crm-chat',
+            toolset: 'read',
+            maxIterations: 12,
+            instructions: 'You are the read-only CRM Q&A assistant.',
+          },
+        },
+      },
+    })
+    const res = await call('agentChat', {
+      agent: 'ask',
+      messages: [{ role: 'user', content: 'Who works at Cloudflare?' }],
+    })
+    expect(res.status).toBe(200)
+    expect(res.result).toEqual({ reply: 'Read-only answer.' })
+    const lastCall = fake.calls[0] as {
+      systemPrompts?: Array<string>
+      tools?: Array<{ name: string }>
+    }
+    expect(lastCall.systemPrompts).toEqual([
+      'You are the read-only CRM Q&A assistant.',
+    ])
+    const toolNames = (lastCall.tools ?? []).map((t) => t.name)
+    expect(toolNames).toContain('list_documents')
+    expect(toolNames).toContain('search_documents')
+    expect(toolNames).not.toContain('create_document')
+    expect(toolNames).not.toContain('update_document')
+    expect(toolNames).not.toContain('delete_document')
+
+    const unknown = await call('agentChat', {
+      agent: 'nonexistent',
+      messages: [{ role: 'user', content: 'hi' }],
+    })
+    expect(unknown.code).toBe('NOT_FOUND')
+
+    const { runAgent } = await import('../src/ops')
+    const direct = await runAgent('ask', [
+      { role: 'user', content: 'Direct server call' },
+    ])
+    expect(direct.reply).toBe('Read-only answer.')
+  })
 })

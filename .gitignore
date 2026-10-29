@@ -20,6 +20,8 @@ dist-ts
 .env
 .env.*
 !.env.example
+examples/crm/src/seed.private.ts
+examples/crm/src/seed.private.json
 
 # misc
 .DS_Store

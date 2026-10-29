@@ -151,4 +151,23 @@ describe('app-defined operations', () => {
     const body = (await res.json()) as { result: Array<{ name: string }> }
     expect(body.result.map((c) => c.name)).toEqual(['post'])
   })
+
+  it('cmsTools supports readOnly and include filters', async () => {
+    setupCms({ ops: [suggestTitle] })
+    const readTools = await cmsTools('ask', { readOnly: true })
+    const names = readTools.map((t) => t.name)
+    expect(names).toContain('list_documents')
+    expect(names).toContain('read_document')
+    expect(names).toContain('search_documents')
+    expect(names).toContain('list_revisions')
+    expect(names).not.toContain('create_document')
+    expect(names).not.toContain('update_document')
+    expect(names).not.toContain('delete_document')
+    expect(names).not.toContain('suggest_title')
+
+    const custom = await cmsTools('custom', {
+      include: (op) => op.name === 'list_documents',
+    })
+    expect(custom.map((t) => t.name)).toEqual(['list_documents'])
+  })
 })

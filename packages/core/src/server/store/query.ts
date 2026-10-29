@@ -379,11 +379,18 @@ export async function groupDocuments(
     }),
   )
   const merged = new Map<string, StorageGroup>()
-  for (const group of groups.flat()) {
-    const key = JSON.stringify(group.value)
+  const addGroup = (value: unknown, count: number) => {
+    const key = JSON.stringify(value)
     const current = merged.get(key)
-    if (current) current.count += group.count
-    else merged.set(key, { ...group })
+    if (current) current.count += count
+    else merged.set(key, { value: value as StorageGroup['value'], count })
+  }
+  for (const group of groups.flat()) {
+    if (Array.isArray(group.value)) {
+      for (const item of group.value) addGroup(item, group.count)
+    } else {
+      addGroup(group.value, group.count)
+    }
   }
   return [...merged.values()]
 }

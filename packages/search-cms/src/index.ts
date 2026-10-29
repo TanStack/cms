@@ -51,7 +51,11 @@ export function cmsSearchFields(collection: Collection): FieldRegistry {
                   'color',
                   'date',
                   'datetime',
-                ].includes(field.type)
+                ].includes(field.type) ||
+                (field.type === 'relation' && !field.many) ||
+                (field.type === 'multiselect' &&
+                  field.facet &&
+                  !searchable.has(path))
               ? 'string'
               : undefined
       if (!type) {
@@ -62,6 +66,7 @@ export function cmsSearchFields(collection: Collection): FieldRegistry {
       fields[path] = {
         type,
         ...(field.facet ? { facet: field.facet } : {}),
+        ...(field.type === 'multiselect' ? { scalar: false } : {}),
         searchable: searchable.has(path),
       }
     }
@@ -97,7 +102,11 @@ function compileValidatedFilter(
   if ('eq' in filter)
     return filter.eq === null
       ? { field, op: 'exists', value: false }
-      : { field, value: filter.eq, scalar: true }
+      : {
+          field,
+          value: filter.eq,
+          scalar: registry[field]?.scalar !== false,
+        }
   if ('in' in filter)
     return {
       or: filter.in.map((value) =>

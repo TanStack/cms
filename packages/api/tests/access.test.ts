@@ -719,7 +719,7 @@ describe('MCP', () => {
       name: 'create_document',
       arguments: { collection: 'post', id: 'x', doc: { title: 'X' } },
     })
-    expect(write.text).toMatch(/content\.write|Forbidden/)
+    expect(write.text).toMatch(/content\.write|Forbidden|not found/)
     expect(await readDocument('post', 'x')).toBeNull()
   })
 
@@ -745,10 +745,10 @@ describe('MCP', () => {
     })
     expect(update.text).toContain('Staged')
     expect((await tool(author, 'delete_document')).text).toMatch(
-      /content\.delete|Forbidden/,
+      /content\.delete|Forbidden|not found/,
     )
     expect((await tool(author, 'unpublish_document')).text).toMatch(
-      /content\.publish|Forbidden/,
+      /content\.publish|Forbidden|not found/,
     )
     expect((await tool(editor, 'delete_document')).text).toContain(
       'Deletion staged',
@@ -756,5 +756,55 @@ describe('MCP', () => {
     expect((await tool(editor, 'unpublish_document')).text).toContain(
       'Unpublish staged',
     )
+  })
+
+  it('scopes tools/list by mcp.keys role and attributes writes to mcp:<agent> via x-cms-agent', async () => {
+    setupCms({
+      ...twoCollections,
+      roles: { 'agent-reader': ['content.read', 'agent.use'] },
+      mcp: {
+        keys: [
+          { key: 'read-key-123', role: 'agent-reader', label: 'reader' },
+          { key: 'write-key-456', role: 'author', label: 'writer' },
+        ],
+      },
+    })
+    await seed()
+
+    const listTools = await mcp('read-key-123', 'tools/list', {})
+    expect(listTools.status).toBe(200)
+    expect(listTools.text).toContain('list_documents')
+    expect(listTools.text).not.toContain('create_document')
+    expect(listTools.text).not.toContain('update_document')
+
+    const staged = await handler(
+      req('/api/mcp', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          authorization: 'Bearer write-key-456',
+          'x-cms-agent': 'cursor-agent',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'update_document',
+            arguments: {
+              collection: 'post',
+              id: 'hello',
+              doc: { title: 'Updated by Cursor' },
+            },
+          },
+        }),
+      }),
+    )
+    expect(staged.status).toBe(200)
+    expect(await staged.text()).toContain('Staged')
+    const { listPending } = await import('@tanstack/cms-core/server')
+    const pending = await listPending()
+    expect(pending[0]?.actor).toBe('mcp:cursor-agent')
   })
 })

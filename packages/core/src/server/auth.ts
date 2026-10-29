@@ -400,47 +400,97 @@ const OPEN_MCP_SESSION: CmsSession = {
   user: { id: 'mcp:anonymous', name: 'Anonymous MCP client', role: 'author' },
 }
 
+const AGENT_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
+
+function parseMcpAgentHeader(request: Request): string | undefined {
+  const raw =
+    request.headers.get('x-cms-agent')?.trim() ||
+    request.headers.get('x-crm-agent')?.trim() ||
+    ''
+  if (!raw) return undefined
+  return AGENT_SLUG_RE.test(raw) ? raw : undefined
+}
+
+function withMcpAgent(session: CmsSession, request: Request): CmsSession {
+  const agent = parseMcpAgentHeader(request)
+  if (!agent) return session
+  return { ...session, agent }
+}
+
 /**
  * Authorize an `/api/mcp` request. Allowed: a CMS API key or a session with
  * `agent.use`; the shared `mcp.apiKey` / `CMS_MCP_API_KEY` (acting as
- * `mcp.apiKeyRole`, default `author`); or anyone when `mcp.requireAuth` is
- * explicitly `false`.
+ * `mcp.apiKeyRole`, default `author`); any configured `mcp.keys` entry; or
+ * anyone when `mcp.requireAuth` is explicitly `false`.
  */
 export async function verifyMcpAccess(
   request: Request,
 ): Promise<{ allowed: boolean; reason?: string; session?: CmsSession }> {
   const mcpCfg = getCmsConfig().mcp
   const sharedKey = mcpCfg?.apiKey ?? process.env.CMS_MCP_API_KEY
+  const configuredKeys: Array<{
+    key: string
+    role: string
+    label?: string
+  }> = []
   if (sharedKey) {
+    configuredKeys.push({
+      key: sharedKey,
+      role: mcpCfg?.apiKeyRole ?? 'author',
+      label: 'MCP (shared key)',
+    })
+  }
+  for (const entry of mcpCfg?.keys ?? []) {
+    const resolved =
+      typeof entry.key === 'function' ? entry.key() : entry.key
+    if (resolved) {
+      configuredKeys.push({
+        key: resolved,
+        role: entry.role,
+        label: entry.label,
+      })
+    }
+  }
+  if (configuredKeys.length > 0) {
     const header = request.headers.get('authorization') ?? ''
     const presented =
       (header.startsWith('Bearer ') ? header.slice(7).trim() : '') ||
       request.headers.get('x-cms-api-key')?.trim() ||
       ''
     if (presented && !presented.startsWith(API_KEY_PREFIX)) {
-      if (!safeEqual(presented, sharedKey)) await rateLimit('auth', request)
-    }
-    if (presented && safeEqual(presented, sharedKey)) {
-      const role = mcpCfg?.apiKeyRole ?? 'author'
-      const session = normalizeSession({
-        isAuthenticated: true,
-        isAdmin: role === 'admin',
-        role,
-        user: { id: 'mcp:shared-key', name: 'MCP (shared key)', role },
-      })
-      if (!hasPermission(session, 'agent.use')) {
-        return {
-          allowed: false,
-          reason: `Forbidden: the shared MCP key's role "${role}" lacks agent.use.`,
+      const matched = configuredKeys.find((entry) =>
+        safeEqual(presented, entry.key),
+      )
+      if (!matched) {
+        await rateLimit('auth', request)
+      } else {
+        const role = matched.role
+        const session = normalizeSession({
+          isAuthenticated: true,
+          isAdmin: role === 'admin',
+          role,
+          user: {
+            id: `mcp:${matched.label ?? role}`,
+            name: matched.label ?? `MCP (${role})`,
+            role,
+          },
+        })
+        if (!hasPermission(session, 'agent.use')) {
+          return {
+            allowed: false,
+            reason: `Forbidden: the shared MCP key's role "${role}" lacks agent.use.`,
+          }
         }
+        return { allowed: true, session: withMcpAgent(session, request) }
       }
-      return { allowed: true, session }
     }
   }
   const session = await resolveSession(request)
-  if (hasPermission(session, 'agent.use')) return { allowed: true, session }
+  if (hasPermission(session, 'agent.use')) {
+    return { allowed: true, session: withMcpAgent(session, request) }
+  }
   if (mcpCfg?.requireAuth === false) {
-    return { allowed: true, session: OPEN_MCP_SESSION }
+    return { allowed: true, session: withMcpAgent(OPEN_MCP_SESSION, request) }
   }
   return {
     allowed: false,

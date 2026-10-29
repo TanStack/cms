@@ -17,6 +17,7 @@
  */
 import { z } from 'zod'
 import {
+  DEFAULT_UNCONFIGURED_SESSION,
   aiBlocksSchema,
   blockTypeMap,
   blockTypes,
@@ -86,6 +87,7 @@ import {
   resolveSession,
   restoreRevision,
   runWithSession,
+  currentSession,
 } from '@tanstack/cms-core/server'
 import { aiCapabilities, requireTextAdapter } from './ai'
 import { mediaOps } from './media-ops'
@@ -211,6 +213,7 @@ const resolveCommentInput = z.object({
 })
 const deleteCommentInput = z.object({ id: z.string() })
 const agentChatInput = z.object({
+  agent: z.string().min(1).max(64).optional(),
   messages: z
     .array(
       z.object({
@@ -1145,47 +1148,7 @@ const _ops = {
       'Conversational content agent. Its writes are staged for review.',
     input: agentChatInput,
     run: async (input: z.infer<typeof agentChatInput>, ctx: CmsOpContext) => {
-      const adapter = await requireTextAdapter('The content agent')
-      const { chat, maxIterations } = await loadTanstackAi()
-      const toolResults: Array<CmsToolResult> = []
-      const instructions = getCmsConfig().ai?.agentInstructions
-      const extra =
-        typeof instructions === 'function'
-          ? await instructions(ctx)
-          : instructions
-      let reply: string
-      try {
-        reply = await chat({
-          adapter,
-          tools: await cmsTools('content-agent', {
-            authorizedOnly: true,
-            onResult: (result) => {
-              toolResults.push(result)
-            },
-          }),
-          systemPrompts: [contentAgentSystem(ctx), ...(extra ? [extra] : [])],
-          agentLoopStrategy: maxIterations(10),
-          messages: input.messages,
-          stream: false,
-        })
-      } catch {
-        // Provider errors may contain credentials. Preserve proposal receipts
-        // without returning the SDK's raw error message to the browser.
-        if (
-          toolResults.some(
-            (tool) => tool.kind === 'write' && tool.status === 'success',
-          )
-        ) {
-          reply =
-            'Changes were proposed before the model stopped responding. Review the proposal cards or the review queue before retrying.'
-        } else {
-          throw new CmsError(
-            'The AI provider could not complete this request. Check its configuration or try again later.',
-            'INTERNAL',
-          )
-        }
-      }
-      return { reply, ...(input.includeToolResults ? { toolResults } : {}) }
+      return executeAgentChat(input, ctx)
     },
   },
 
@@ -1780,6 +1743,125 @@ const contentAgentSystem = (ctx: CmsOpContext) =>
   `Never invent image URLs — a human adds images in the editor.\n` +
   `- Write real, specific copy — never lorem ipsum or placeholders.\n` +
   `- Be concise. After acting, summarize what you staged in one or two sentences.`
+
+async function executeAgentChat(
+  input: z.infer<typeof agentChatInput>,
+  ctx: CmsOpContext,
+): Promise<{ reply: string; toolResults?: Array<CmsToolResult> }> {
+  const aiCfg = getCmsConfig().ai
+  const agentName = input.agent
+  const namedCfg = agentName ? aiCfg?.agents?.[agentName] : undefined
+  if (agentName && !namedCfg) {
+    throw new CmsError(`Unknown agent: "${agentName}"`, 'NOT_FOUND')
+  }
+
+  const actor = namedCfg?.actor ?? agentName ?? 'content-agent'
+  const loopMax = namedCfg?.maxIterations ?? 10
+  const toolset = namedCfg?.toolset ?? 'all'
+
+  const adapter = await requireTextAdapter(
+    agentName ? `The "${agentName}" agent` : 'The content agent',
+  )
+  const { chat, maxIterations } = await loadTanstackAi()
+  const toolResults: Array<CmsToolResult> = []
+
+  let systemPrompts: Array<string>
+  if (namedCfg) {
+    const custom =
+      typeof namedCfg.instructions === 'function'
+        ? await namedCfg.instructions(ctx)
+        : namedCfg.instructions
+    systemPrompts = [
+      ...(namedCfg.extendDefaultInstructions ? [contentAgentSystem(ctx)] : []),
+      ...(custom ? [custom] : []),
+    ]
+    if (systemPrompts.length === 0) {
+      systemPrompts = [contentAgentSystem(ctx)]
+    }
+  } else {
+    const instructions = aiCfg?.agentInstructions
+    const extra =
+      typeof instructions === 'function'
+        ? await instructions(ctx)
+        : instructions
+    systemPrompts = [contentAgentSystem(ctx), ...(extra ? [extra] : [])]
+  }
+
+  const builtInTools =
+    toolset === 'none'
+      ? []
+      : await cmsTools(actor, {
+          authorizedOnly: true,
+          readOnly: toolset === 'read',
+          onResult: (result) => {
+            toolResults.push(result)
+          },
+        })
+  const extraTools = (
+    namedCfg?.tools ? await namedCfg.tools(ctx) : []
+  ) as typeof builtInTools
+
+  let reply: string
+  try {
+    reply = await chat({
+      adapter,
+      tools: [...builtInTools, ...extraTools],
+      systemPrompts,
+      agentLoopStrategy: maxIterations(loopMax),
+      messages: input.messages,
+      stream: false,
+    })
+  } catch {
+    // Provider errors may contain credentials. Preserve proposal receipts
+    // without returning the SDK's raw error message to the browser.
+    if (
+      toolResults.some(
+        (tool) => tool.kind === 'write' && tool.status === 'success',
+      )
+    ) {
+      reply =
+        'Changes were proposed before the model stopped responding. Review the proposal cards or the review queue before retrying.'
+    } else {
+      throw new CmsError(
+        'The AI provider could not complete this request. Check its configuration or try again later.',
+        'INTERNAL',
+      )
+    }
+  }
+  return { reply, ...(input.includeToolResults ? { toolResults } : {}) }
+}
+
+/**
+ * Run a named agent (`defineCms({ ai: { agents } })`) or the default content
+ * agent (`name` undefined) from server code (e.g. an event handler) without an
+ * HTTP hop. Binds `options.session` (or the current session / a system admin
+ * session) so `cmsTools` and `runOp` enforce access and stage writes.
+ */
+export async function runAgent(
+  name: string | undefined,
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>,
+  options?: {
+    session?: CmsSession
+    includeToolResults?: boolean
+  },
+): Promise<{ reply: string; toolResults?: Array<CmsToolResult> }> {
+  const session =
+    options?.session ?? currentSession() ?? DEFAULT_UNCONFIGURED_SESSION
+  const actor =
+    (name ? getCmsConfig().ai?.agents?.[name]?.actor : undefined) ??
+    name ??
+    'content-agent'
+  return runWithSession(session, () =>
+    executeAgentChat(
+      {
+        ...(name ? { agent: name } : {}),
+        messages,
+        includeToolResults: options?.includeToolResults,
+      },
+      { session, actor },
+    ),
+  )
+}
 
 const onPageSystem = () =>
   `You edit the blocks of a CMS page in place. Given the current blocks and an ` +

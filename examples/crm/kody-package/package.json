@@ -1,0 +1,12 @@
+{
+  "name": "@tanstack/crm-snoop-skill",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portable Kody package for the TanStack CMS Personal CRM deep-snoop enrichment skill (§14).",
+  "main": "./index.ts",
+  "kody": {
+    "secrets": ["EXA_API_KEY"],
+    "mcpServers": ["crm"]
+  }
+}

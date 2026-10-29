@@ -17,6 +17,7 @@ export interface SearchField {
   type: 'string' | 'number' | 'boolean'
   facet?: true | FacetDefinition
   searchable?: boolean
+  scalar?: boolean
 }
 export type FieldRegistry = Readonly<Record<string, SearchField>>
 export type SearchSort = 'relevance' | { field: string; dir: 'asc' | 'desc' }

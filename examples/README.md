@@ -18,6 +18,7 @@ supply a content model (collections and block palette) through `defineCms` in
 | [`data-ecommerce`](./data-ecommerce)               | 3022 | One live query joining CMS copy with mocked PIM, pricing, and inventory services.                    |
 
 | [`picks`](./picks) | 3023 | Standalone faceted search controls over a CMS guitar-pick catalog, with optional flag-gated AI. |
+| [`crm`](./crm) | 3024 | Agentic personal CRM: recall people by what they do, deep-snoop enrichment with per-field provenance, read-only `/ask` Q&A chat, and hosted MCP (`/api/mcp`). |
 
 Run one with `pnpm --filter <name> dev`.
 
