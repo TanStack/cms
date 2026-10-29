@@ -76,6 +76,14 @@ class PhpUnserializer {
     return value
   }
 
+  /** PHP numbers `r:`/`R:` back-references by values only, never keys. */
+  private parseKey(): unknown {
+    const refCount = this.refs.length
+    const key = this.parseValue()
+    this.refs.length = refCount
+    return key
+  }
+
   parseValue(): unknown {
     const typeByte = this.bytes[this.pos]
     if (typeByte === undefined) {
@@ -154,7 +162,7 @@ class PhpUnserializer {
 
         let isSequentialList = true
         for (let i = 0; i < count; i++) {
-          const k = this.parseValue()
+          const k = this.parseKey()
           const v = this.parseValue()
           if (typeof k !== 'number' || k !== i) {
             isSequentialList = false
@@ -192,7 +200,7 @@ class PhpUnserializer {
         this.refs.push(obj)
 
         for (let i = 0; i < propCount; i++) {
-          const rawKey = String(this.parseValue())
+          const rawKey = String(this.parseKey())
           // Clean PHP private/protected visibility prefixes: \0*\0prop or \0Class\0prop
           const cleanKey = rawKey.replace(/^\0(?:\*|[^\0]+)\0/, '')
           obj[cleanKey] = this.parseValue()

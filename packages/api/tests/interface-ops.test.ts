@@ -140,4 +140,117 @@ describe('interface operations over HTTP', () => {
     expect(read.status).toBe(200)
     expect(read.body.result.result.nodes[0].props.value).toBe(1)
   })
+  it('lists, inspects, refreshes, and runs button events on published interfaces', async () => {
+    const withButton = {
+      ...definition,
+      nodes: [
+        ...definition.nodes,
+        {
+          id: 'ping',
+          type: 'button',
+          props: { label: 'Ping' },
+          handlers: { onPress: 'return { message: "pong" }' },
+        },
+      ],
+      rootIds: ['total', 'ping'],
+    }
+    async function publish(
+      id: string,
+      kind: string,
+      mode: string,
+      def: object,
+    ) {
+      const staged = await call('submitInterface', {
+        id,
+        title: id,
+        kind,
+        mode,
+        definition: def,
+        expectedRevision: 0,
+        expectedPendingVersion: 0,
+      })
+      expect(staged.status).toBe(200)
+      const approved = await call('approveChange', {
+        id: staged.body.result.pendingId,
+        expectedVersion: staged.body.result.pendingVersion,
+      })
+      expect(approved.status).toBe(200)
+    }
+    await publish('board', 'page', 'live', withButton)
+    await publish('nightly', 'report', 'snapshot', definition)
+
+    const listed = await call('listInterfaces', {}, 'viewer')
+    expect(
+      listed.body.result.map((i: { id: string; mode: string }) => [
+        i.id,
+        i.mode,
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        ['board', 'live'],
+        ['nightly', 'snapshot'],
+      ]),
+    )
+    const editor = await call('getInterfaceEditor', { id: 'board' })
+    expect(editor.body.result.definition.nodes).toHaveLength(2)
+    expect(
+      (await call('getInterfaceEditor', { id: 'board' }, 'viewer')).status,
+    ).toBe(403)
+    expect(
+      (
+        await call(
+          'getInterfaceMetadata',
+          { id: 'board', kind: 'page' },
+          'viewer',
+        )
+      ).body.result,
+    ).toEqual({
+      id: 'board',
+      kind: 'page',
+      title: 'board',
+      mode: 'live',
+      revision: 1,
+    })
+
+    expect(
+      (await call('getInterfaceScheduleStatus', { id: 'nightly' })).body.result,
+    ).toMatchObject({ schedule: null })
+    expect(
+      (await call('refreshInterfaceSnapshot', { id: 'nightly' })).body.result,
+    ).toEqual({ revision: 2 })
+
+    const preview = await call('previewInterfaceEvent', {
+      definition: withButton,
+      componentId: 'ping',
+      event: { x: 1 },
+    })
+    expect(preview.body.result.message).toBe('pong')
+    const pressed = await call(
+      'dispatchInterfaceEvent',
+      {
+        id: 'board',
+        kind: 'page',
+        componentId: 'ping',
+        event: { x: 1 },
+        expectedRevision: 1,
+      },
+      'viewer',
+    )
+    expect(pressed.body.result.message).toBe('pong')
+    expect(
+      (
+        await call(
+          'dispatchInterfaceEvent',
+          {
+            id: 'board',
+            kind: 'page',
+            componentId: 'ping',
+            event: { blob: 'x'.repeat(16001) },
+            expectedRevision: 1,
+          },
+          'viewer',
+        )
+      ).status,
+    ).toBe(400)
+  })
 })

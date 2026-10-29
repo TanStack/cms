@@ -380,7 +380,11 @@ describe('tanstack-cms atproto command', () => {
   it('connect prints the authenticated identity', async () => {
     const io = capture()
     const code = await atprotoCommand(
-      { subcommand: 'connect', cwd: tmp(), createClient: async () => fakeClient() },
+      {
+        subcommand: 'connect',
+        cwd: tmp(),
+        createClient: async () => fakeClient(),
+      },
       io,
     )
     expect(code).toBe(0)
@@ -414,11 +418,163 @@ describe('tanstack-cms atproto command', () => {
     expect(docs.documents[0]?.doc.source).toBe('inbound')
   })
 
+  it('connect reports anonymous sessions and connection failures', async () => {
+    const anon = capture()
+    expect(
+      await atprotoCommand(
+        {
+          subcommand: 'connect',
+          cwd: tmp(),
+          createClient: async () => ({ ...fakeClient(), did: '' }),
+        },
+        anon,
+      ),
+    ).toBe(0)
+    expect(anon.out.join('\n')).toContain('Connected anonymously')
+
+    const failed = capture()
+    expect(
+      await atprotoCommand(
+        {
+          cwd: tmp(),
+          createClient: async () => {
+            throw new Error('bad app password')
+          },
+        },
+        failed,
+      ),
+    ).toBe(1)
+    expect(failed.err).toEqual(['bad app password'])
+  })
+
+  it('sync writes artifacts for the requested collection', async () => {
+    const dir = tmp()
+    const io = capture()
+    const code = await atprotoCommand(
+      {
+        subcommand: 'sync',
+        did: 'did:plc:fake',
+        since: '2026-01-01T12:00:00Z',
+        max: 5,
+        collection: 'bsky',
+        out: 'out',
+        cwd: dir,
+        createClient: async () =>
+          fakeClient([
+            { text: 'old post', createdAt: '2026-01-01T00:00:00Z' },
+            { text: 'new post', createdAt: '2026-01-02T00:00:00Z' },
+          ]),
+      },
+      io,
+    )
+    expect(code).toBe(0)
+    const docs = JSON.parse(
+      readFileSync(path.join(dir, 'out', 'atp-documents.json'), 'utf8'),
+    ) as { collection: string; documents: Array<unknown> }
+    expect(docs.collection).toBe('bsky')
+    expect(io.out.join('\n')).toContain(
+      'tanstack-cms import out/atp-documents.json',
+    )
+  })
+
+  it('pull surfaces client errors', async () => {
+    const io = capture()
+    const code = await atprotoCommand(
+      {
+        subcommand: 'pull',
+        handle: 'me.bsky.social',
+        mode: 'feed',
+        max: 1,
+        cwd: tmp(),
+        createClient: async () => ({
+          ...fakeClient(),
+          async getAuthorFeed() {
+            throw new Error('rate limited')
+          },
+          async listRecords() {
+            throw new Error('rate limited')
+          },
+        }),
+      },
+      io,
+    )
+    expect(code).toBe(1)
+    expect(io.err).toEqual(['rate limited'])
+  })
+
+  it('publish posts a stored document', async () => {
+    expect((await run(['seed'])).code).toBe(0)
+    const io = capture()
+    const code = await atprotoCommand(
+      {
+        subcommand: 'publish',
+        args: ['post', 'hello'],
+        cwd: APP,
+        createClient: async () => fakeClient(),
+      },
+      io,
+    )
+    expect(code).toBe(0)
+    expect(io.out.join('\n')).toContain(
+      'Published post/hello → at://did:plc:fake/app.bsky.feed.post/rk1',
+    )
+  })
+
+  it('publish reports missing documents, bad configs, and bad usage', async () => {
+    const missing = capture()
+    expect(
+      await atprotoCommand(
+        {
+          subcommand: 'publish',
+          args: ['post', 'nope'],
+          cwd: APP,
+          createClient: async () => fakeClient(),
+        },
+        missing,
+      ),
+    ).toBe(1)
+    expect(missing.err).toEqual(['Document not found: post/nope'])
+
+    const badConfig = capture()
+    expect(
+      await atprotoCommand(
+        {
+          subcommand: 'publish',
+          args: ['post', 'hello'],
+          config: 'missing.config.ts',
+          cwd: APP,
+        },
+        badConfig,
+      ),
+    ).toBe(1)
+    expect(badConfig.err).toHaveLength(1)
+
+    const usage = capture()
+    expect(
+      await atprotoCommand(
+        { subcommand: 'publish', args: ['post'], cwd: APP },
+        usage,
+      ),
+    ).toBe(2)
+  })
+
+  it('rejects a non-numeric --max', async () => {
+    const io = capture()
+    expect(
+      await main(['atproto', 'pull', '--handle', 'x', '--max', 'lots'], io),
+    ).toBe(2)
+    expect(io.err).toEqual(['--max must be a number'])
+  })
+
   it('pull requires an actor', async () => {
     const io = capture()
     expect(
       await atprotoCommand(
-        { subcommand: 'pull', cwd: tmp(), createClient: async () => fakeClient() },
+        {
+          subcommand: 'pull',
+          cwd: tmp(),
+          createClient: async () => fakeClient(),
+        },
         io,
       ),
     ).toBe(2)
@@ -428,7 +584,11 @@ describe('tanstack-cms atproto command', () => {
     const io = capture()
     expect(
       await atprotoCommand(
-        { subcommand: 'frobnicate', cwd: tmp(), createClient: async () => fakeClient() },
+        {
+          subcommand: 'frobnicate',
+          cwd: tmp(),
+          createClient: async () => fakeClient(),
+        },
         io,
       ),
     ).toBe(2)
