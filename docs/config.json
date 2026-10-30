@@ -208,6 +208,11 @@
       "tab": "guides",
       "children": [
         {
+          "label": "Architecture Overview",
+          "to": "architecture/overview",
+          "addedAt": "2026-10-29"
+        },
+        {
           "label": "Routes in a Package",
           "to": "architecture/routes-in-a-package",
           "addedAt": "2026-10-05",

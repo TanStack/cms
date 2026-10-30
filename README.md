@@ -46,6 +46,18 @@ TanStack Start app, and your UI reads its content through TanStack DB.
   `markdownStorage()` from `@tanstack/cms-core/storage` (or loaded directly via
   `loadMarkdownDir()` from `@tanstack/cms-api/markdown`).
 
+```mermaid
+flowchart LR
+  admin["Admin UI and app loaders"] -- "@tanstack/cms-api/start" --> ops
+  components["Components<br/>useLiveQuery"] -- "createCmsCollectionOptions()" --> http["/api/cms/v1"] --> ops
+  agents["MCP, WebMCP,<br/>content agent"] --> ops
+  ops["CMS operations<br/>@tanstack/cms-api"] --> core["@tanstack/cms-core<br/>validation, access,<br/>revisions, review queue"]
+  core --> storage[("Storage and media adapters")]
+```
+
+See the [architecture overview](./docs/architecture/overview.md) for diagrams of
+data loading, storage, mutations, and agent review.
+
 ```ts
 // A CMS collection as a TanStack DB collection
 const products = createCollection(

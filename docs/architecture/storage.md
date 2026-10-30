@@ -25,6 +25,8 @@ TanStack CMS separates the content engine from where bytes live:
 
 The engine in `@tanstack/cms-core/server` owns all domain logic (validation, hooks, the review gate, scheduling, access control), so an adapter only implements plain reads and writes. Adapters share the engine and query contract; retention of deleted-document history can differ by backend. Documents always reference media by the portable URL `/api/media/<id>`.
 
+For a diagram of the adapter boundary, see [Data Storage](./overview#data-storage) in the architecture overview.
+
 ## Defaults
 
 With no `storage` or `media` configured, everything lives under one data directory:

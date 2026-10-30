@@ -25,6 +25,8 @@ The CMS owns the content model, validation, revisions, and the review queue. Tan
 
 The built-in admin UI calls the server functions directly and doesn't use TanStack DB. TanStack DB is what you use in your own routes and components.
 
+For diagrams of these paths, see [Data Loading](./overview#data-loading) and [Mutations](./overview#mutations) in the architecture overview.
+
 ## Three Sources, One Query Model
 
 The repo has an example for each kind of source. All three read data with `useLiveQuery` from `@tanstack/react-db`; only the collection definitions differ.
