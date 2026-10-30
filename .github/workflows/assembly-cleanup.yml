@@ -1,0 +1,29 @@
+name: assembly-cleanup
+
+# Stops an assembly PR's example sites and removes its worktrees on the Studio
+# once the PR is merged or closed. Needs no token: it only touches local state.
+
+on:
+  # pull_request_target so this always runs main's copy. Nothing from the PR is
+  # checked out or run.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  cleanup:
+    name: Cleanup
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'assembly/')
+    runs-on: [self-hosted, assembly]
+    concurrency:
+      group: item-${{ github.event.pull_request.head.ref }}
+    timeout-minutes: 5
+    steps:
+      - name: Clean up
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: ~/assembly/bin/cleanup "$NUMBER" "$HEAD_REF"
