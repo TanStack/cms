@@ -7,11 +7,6 @@ on:
   issues:
     types: [labeled]
 
-# One run at a time per item, shared with the other assembly-* workflows,
-# which key PRs by their assembly/<issue> branch.
-concurrency:
-  group: item-assembly/${{ github.event.issue.number }}
-
 permissions: {}
 
 jobs:
@@ -22,6 +17,11 @@ jobs:
       vars.ASSEMBLY_ENABLED == 'true' &&
       !contains(github.event.issue.labels.*.name, 'agent:paused')
     runs-on: [self-hosted, assembly]
+    # Job-level, not workflow-level: events this job skips (e.g. the risk:*
+    # label the triager adds alongside state:*) must not take the pending
+    # slot and cancel a real run. Keyed by item; PR branches are assembly/<issue>.
+    concurrency:
+      group: item-assembly/${{ github.event.issue.number }}
     timeout-minutes: 20
     steps:
       - name: Mint triager token

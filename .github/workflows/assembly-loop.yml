@@ -19,12 +19,6 @@ on:
   pull_request_review:
     types: [submitted]
 
-# Same key as assembly-triage: the PR branch is assembly/<issue>.
-concurrency:
-  group: >-
-    item-${{ github.event.issue.number && format('assembly/{0}', github.event.issue.number) ||
-    github.event.pull_request.head.ref }}
-
 permissions: {}
 
 jobs:
@@ -53,6 +47,13 @@ jobs:
         )
       )
     runs-on: [self-hosted, assembly]
+    # Job-level, not workflow-level: events this job skips (e.g. the risk:*
+    # label the triager adds alongside state:*) must not take the pending
+    # slot and cancel a real run. Keyed by item; PR branches are assembly/<issue>.
+    concurrency:
+      group: >-
+        item-${{ github.event.issue.number && format('assembly/{0}', github.event.issue.number) ||
+        github.event.pull_request.head.ref }}
     timeout-minutes: 60
     steps:
       - name: Mint looper token
