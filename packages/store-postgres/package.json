@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-store-postgres",
   "version": "0.1.0",
-  "description": "PostgreSQL storage adapter for TanStack CMS — pooled connections, JSONB queries, trigram search, and transactional migrations.",
+  "description": "PostgreSQL storage adapter for TanStack CMS \u2014 pooled connections, JSONB queries, trigram search, and transactional migrations.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "bugs": {
@@ -68,7 +68,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
-    "embedded-postgres": "18.4.0-beta.17",
+    "embedded-postgres": "16.14.0-beta.17",
     "pg": "^8.16.3",
     "typescript": "5.9.3"
   },
