@@ -27,6 +27,15 @@ packages:
   - '!examples/wordpress-before'
 
 allowBuilds:
+  # Platform Postgres binaries for store-postgres tests; postinstall restores lib symlinks.
+  '@embedded-postgres/darwin-arm64': true
+  '@embedded-postgres/darwin-x64': true
+  '@embedded-postgres/linux-arm': true
+  '@embedded-postgres/linux-arm64': true
+  '@embedded-postgres/linux-ia32': true
+  '@embedded-postgres/linux-ppc64': true
+  '@embedded-postgres/linux-x64': true
+  '@embedded-postgres/windows-x64': true
   '@google/genai': true
   '@parcel/watcher': false
   esbuild: true
