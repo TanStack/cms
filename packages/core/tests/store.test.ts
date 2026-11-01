@@ -1107,4 +1107,51 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(expired?.published).toBe(false)
     expect(expired?.unpublishAt).toBeUndefined()
   })
+
+  it('auto-approves staged writes when review.autoApprove is enabled', async () => {
+    const dir = makeTempDir()
+    defineCms({
+      dataDir: dir,
+      review: {
+        autoApprove: ({ actor }) => actor !== 'manual-review-agent',
+      },
+      collections: {
+        post: {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            { name: 'published', label: 'Published', type: 'boolean' },
+          ],
+        },
+      },
+      blockTypes: [],
+    })
+
+    await stageWrite({
+      collection: 'post',
+      docId: 'auto-1',
+      type: 'create',
+      doc: { title: 'Auto Approved', published: true },
+      actor: 'enrichment-agent',
+      instruction: 'Seeded automatically',
+    })
+
+    expect(await listPending()).toHaveLength(0)
+    const doc = await readDocument('post', 'auto-1')
+    expect(doc?.title).toBe('Auto Approved')
+    const audits = await listAudit()
+    expect(audits[0]?.actor).toContain('auto-approve')
+
+    await stageWrite({
+      collection: 'post',
+      docId: 'manual-1',
+      type: 'create',
+      doc: { title: 'Needs Review', published: true },
+      actor: 'manual-review-agent',
+    })
+    expect(await listPending()).toHaveLength(1)
+    expect(await readDocument('post', 'manual-1')).toBeNull()
+  })
 })

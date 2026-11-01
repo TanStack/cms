@@ -180,6 +180,27 @@ export interface CmsMcpKeyConfig {
   label?: string
 }
 
+/** Context passed to `CmsReviewConfig.autoApprove`. */
+export interface CmsReviewAutoApproveContext {
+  collection: string
+  docId: string
+  type: 'create' | 'update' | 'delete'
+  actor: string
+  source: 'agent' | 'draft' | 'review'
+}
+
+/** Optional review-queue behaviour (`defineCms({ review })`). */
+export interface CmsReviewConfig {
+  /**
+   * When true (or when the predicate returns true), staged writes (`source !== 'draft'`)
+   * are immediately approved as actor `auto-approve`, preserving revisions,
+   * audit log entries, and event delivery without waiting in `/review`.
+   */
+  autoApprove?:
+    | boolean
+    | ((ctx: CmsReviewAutoApproveContext) => boolean | Promise<boolean>)
+}
+
 /** Optional authentication settings for the HTTP MCP endpoint (`/api/mcp`). */
 export interface CmsMcpConfig {
   /**
@@ -249,6 +270,8 @@ export interface CmsConfig {
   }
   /** Optional MCP server security configuration. */
   mcp?: CmsMcpConfig
+  /** Optional review-queue behaviour (e.g. `autoApprove`). */
+  review?: CmsReviewConfig
   /**
    * Persistence backend. Defaults to `sqliteStorage()` at `<dataDir>/cms.db`.
    * See `@tanstack/cms-core/storage` and `@tanstack/cms-store-libsql`.

@@ -1,0 +1,108 @@
+/*
+ * Who Does What: Tailwind v4 theme.
+ * Values come from the TanStack design system (light + dark themes).
+ * Usage: in the app stylesheet,
+ *   @import "tailwindcss";
+ *   @import "./theme.css";
+ *
+ * Ramp names avoid Tailwind's defaults so nothing collides:
+ *   sea = TanStack blue/teal, sun = amber, leaf = green,
+ *   clay = terracotta, plum = purple (inferred only).
+ */
+@theme {
+  /* Type */
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Neutrals (warm, never cool grey) */
+  --color-paper: #faf8f2;      /* page ground */
+  --color-surface: #ffffff;    /* cards, inputs */
+  --color-sand: #f5f2e9;       /* quiet blocks: tags, starters, empty hooks */
+  --color-cream: #eeebd4;      /* secondary buttons, "you asked" bubbles, tier 3 */
+  --color-line: #eeebd4;       /* card borders, row dividers */
+  --color-line-strong: #cec8b2;/* table header rule, outline pills */
+  --color-field: #aea691;      /* input borders, dashed unranked/empty */
+  --color-ink: #111111;        /* headings, body, active nav, ink buttons */
+  --color-ink-2: #3e3529;      /* secondary copy */
+  --color-ink-3: #5a5042;      /* meta, eyebrows, counts */
+
+  /* Brand / primary */
+  --color-sea: #003e53;        /* primary buttons, links, Review pill, logo pill */
+  --color-sea-mid: #3aa3c4;    /* focus ring, enriching dot */
+  --color-sea-tint: #d8f0f3;   /* info banner, tier 2, enriching badge */
+
+  /* Priority & hooks */
+  --color-sun: #f4d648;        /* Tier 1 fill, review count chip. Nowhere else. */
+  --color-sun-tint: #fef6cc;   /* hook callout, MEDIUM, stale, not-in-CRM */
+  --color-sun-ink: #624a00;    /* text on sun-tint */
+  --color-sun-dot: #ffa216;    /* stale dot */
+
+  /* Talked / enriched / HIGH */
+  --color-leaf: #39af46;       /* dots, progress bar, outlined talked border */
+  --color-leaf-tint: #d8f0da;
+  --color-leaf-ink: #1d4226;
+
+  /* Disambiguation / errors */
+  --color-clay: #d3481b;       /* dots, error border */
+  --color-clay-line: #edaa8d;  /* disambiguation card border */
+  --color-clay-tint: #f9d8c4;
+  --color-clay-ink: #5f1a06;
+
+  /* Inferred: dashed outline only */
+  --color-plum: #b64cc7;       /* dashed border */
+  --color-plum-ink: #541f5d;   /* text */
+
+  /* Shape */
+  --radius-card: 12px;
+  --radius-field: 8px;
+
+  /* Depth: soft, one or two layers */
+  --shadow-card: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -1px rgb(0 0 0 / 0.03);
+  --shadow-soft: 0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px 0 rgb(0 0 0 / 0.03);
+  --shadow-float: 0 10px 15px -3px rgb(0 0 0 / 0.05), 0 4px 6px -2px rgb(0 0 0 / 0.03);
+  --shadow-button: 0 1px 2px 0 rgb(0 0 0 / 0.12), inset 0 1px 0 0 rgb(255 255 255 / 0.18);
+  --shadow-button-hover: 0 6px 16px -4px rgb(0 0 0 / 0.28), inset 0 1px 0 0 rgb(255 255 255 / 0.25);
+}
+
+/* Dark theme overrides synchronized with the CMS admin theme (`[data-cms-theme='dark']`). */
+[data-cms-theme='dark'] {
+  --color-paper: #12110e;
+  --color-surface: #1b1915;
+  --color-sand: #23201a;
+  --color-cream: #2b2720;
+  --color-line: #2f2a22;
+  --color-line-strong: #463f33;
+  --color-field: #5f5647;
+  --color-ink: #f5f2e9;
+  --color-ink-2: #d0c8b6;
+  --color-ink-3: #9e9583;
+
+  --color-sea: #2b8cad;
+  --color-sea-mid: #4eb8d9;
+  --color-sea-tint: #132a33;
+
+  --color-sun: #f4d648;
+  --color-sun-tint: #332a10;
+  --color-sun-ink: #fce588;
+  --color-sun-dot: #ffb638;
+
+  --color-leaf: #45c454;
+  --color-leaf-tint: #142b18;
+  --color-leaf-ink: #9be6a3;
+
+  --color-clay: #e56238;
+  --color-clay-line: #7a351e;
+  --color-clay-tint: #33180f;
+  --color-clay-ink: #f7b399;
+
+  --color-plum: #ce6ee0;
+  --color-plum-ink: #e8b5f2;
+}
+
+@layer base {
+  html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); }
+  :focus-visible { outline: 2px solid var(--color-sea-mid); outline-offset: 1px; }
+  a { color: var(--color-sea); }
+  a:hover { color: var(--color-ink); }
+}

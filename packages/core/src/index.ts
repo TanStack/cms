@@ -34,6 +34,8 @@ export type {
   CmsAgentConfig,
   CmsMcpConfig,
   CmsMcpKeyConfig,
+  CmsReviewConfig,
+  CmsReviewAutoApproveContext,
   CmsNotification,
   CmsNotificationsConfig,
   CmsUploadsConfig,

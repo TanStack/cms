@@ -1,0 +1,68 @@
+import { defineConfig } from 'vite'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import { nitro } from 'nitro/vite'
+import viteReact from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { route } from '@tanstack/virtual-file-routes'
+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+
+export default defineConfig({
+  plugins: [
+    tanstackCms(),
+    tailwindcss(),
+    tanstackStart({
+      router: {
+        virtualRouteConfig: cmsVirtualRoutes({
+          rootFile: './__root.tsx',
+          include: { public: false, admin: true, api: true },
+          children: [
+            route('/', './index.tsx'),
+            route('/setup', './setup.tsx'),
+            route('/login', './login.tsx'),
+            route('/invite/$token', './invite.$token.tsx'),
+            route('/prm-settings', './prm-settings.tsx'),
+            route('/people', './people.tsx'),
+            route('/people/$id', './person.tsx'),
+            route('/groups', './groups.tsx'),
+            route('/groups/$id', './group.tsx'),
+            route('/events/$id', './event.tsx'),
+            route('/stale', './stale.tsx'),
+            route('/ask', './ask.tsx'),
+            route('/api/prm-auth/$action', './api.prm-auth.$action.ts'),
+          ],
+        }),
+      },
+    }),
+    nitro(),
+    viteReact(),
+  ],
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      '@tanstack/react-router',
+      '@tanstack/react-db',
+      '@tanstack/db',
+      '@tanstack/query-core',
+      '@tanstack/query-db-collection',
+      'zod',
+    ],
+  },
+  resolve: {
+    tsconfigPaths: true,
+    dedupe: ['react', 'react-dom'],
+  },
+  server: {
+    strictPort: true,
+    port: 3024,
+    host: true,
+  },
+  build: {
+    target: 'es2022',
+  },
+  nitro: {},
+})

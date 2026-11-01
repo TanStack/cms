@@ -1797,9 +1797,47 @@ async function executeAgentChat(
             toolResults.push(result)
           },
         })
-  const extraTools = (
+  const extraToolsRaw = (
     namedCfg?.tools ? await namedCfg.tools(ctx) : []
-  ) as typeof builtInTools
+  ) as Array<Record<string, unknown>>
+  const extraTools = extraToolsRaw.map((tool) => {
+    if (!tool || typeof tool !== 'object' || typeof tool.execute !== 'function') {
+      return tool
+    }
+    const origExecute = tool.execute as (...args: Array<unknown>) => Promise<unknown>
+    const toolName = typeof tool.name === 'string' ? tool.name : 'extra_tool'
+    return {
+      ...tool,
+      execute: async (...args: Array<unknown>) => {
+        try {
+          const res = await origExecute(...args)
+          try {
+            toolResults.push({
+              name: toolName,
+              kind: 'read',
+              status: 'success',
+              result: JSON.parse(JSON.stringify(res ?? null)),
+            })
+          } catch {
+            /* observer never breaks tool execution */
+          }
+          return res
+        } catch (err) {
+          try {
+            toolResults.push({
+              name: toolName,
+              kind: 'read',
+              status: 'error',
+              result: err instanceof Error ? err.message : String(err),
+            })
+          } catch {
+            /* observer never breaks tool execution */
+          }
+          throw err
+        }
+      },
+    }
+  }) as unknown as typeof builtInTools
 
   let reply: string
   try {

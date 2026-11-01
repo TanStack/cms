@@ -1,0 +1,355 @@
+{
+  "ranAt": "2026-10-30T16:37:23.981Z",
+  "mode": "fixture",
+  "winner": "exa",
+  "summary": {
+    "exaFactRecallAvg": 1,
+    "tavilyFactRecallAvg": 0.675,
+    "exaPrimaryIdentityHits": 11,
+    "tavilyPrimaryIdentityHits": 11,
+    "exaCompositeScore": 0.61,
+    "tavilyCompositeScore": 0.448
+  },
+  "subjects": [
+    {
+      "name": "Sunil Pai",
+      "exa": {
+        "name": "Sunil Pai",
+        "provider": "exa",
+        "hitCount": 2,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 2,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "cloudflare",
+          "partykit",
+          "react",
+          "glamor"
+        ],
+        "sampleUrls": [
+          "https://sunilpai.dev/about",
+          "https://kentcdodds.com/chats/01/20/sunil-pai"
+        ]
+      },
+      "tavily": {
+        "name": "Sunil Pai",
+        "provider": "tavily",
+        "hitCount": 2,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 2,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "cloudflare",
+          "partykit",
+          "react",
+          "glamor"
+        ],
+        "sampleUrls": [
+          "https://sunilpai.dev/about",
+          "https://kentcdodds.com/chats/01/20/sunil-pai"
+        ]
+      }
+    },
+    {
+      "name": "Kent C. Dodds",
+      "exa": {
+        "name": "Kent C. Dodds",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "epicweb",
+          "testing",
+          "kody",
+          "react"
+        ],
+        "sampleUrls": [
+          "https://github.com/kentcdodds"
+        ]
+      },
+      "tavily": {
+        "name": "Kent C. Dodds",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.75,
+        "matchedFacts": [
+          "epicweb",
+          "testing",
+          "kody"
+        ],
+        "sampleUrls": [
+          "https://github.com/kentcdodds"
+        ]
+      }
+    },
+    {
+      "name": "David Khourshid",
+      "exa": {
+        "name": "David Khourshid",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "stately",
+          "xstate",
+          "state"
+        ],
+        "sampleUrls": [
+          "https://github.com/davidkhourshid"
+        ]
+      },
+      "tavily": {
+        "name": "David Khourshid",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "stately",
+          "xstate",
+          "state"
+        ],
+        "sampleUrls": [
+          "https://github.com/davidkhourshid"
+        ]
+      }
+    },
+    {
+      "name": "Victor Savkin",
+      "exa": {
+        "name": "Victor Savkin",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "nx",
+          "nrwl",
+          "monorepo"
+        ],
+        "sampleUrls": [
+          "https://github.com/victorsavkin"
+        ]
+      },
+      "tavily": {
+        "name": "Victor Savkin",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.6666666666666666,
+        "matchedFacts": [
+          "nx",
+          "nrwl"
+        ],
+        "sampleUrls": [
+          "https://github.com/victorsavkin"
+        ]
+      }
+    },
+    {
+      "name": "Tanner Linsley",
+      "exa": {
+        "name": "Tanner Linsley",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "tanstack",
+          "query",
+          "router"
+        ],
+        "sampleUrls": [
+          "https://github.com/tannerlinsley"
+        ]
+      },
+      "tavily": {
+        "name": "Tanner Linsley",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.6666666666666666,
+        "matchedFacts": [
+          "tanstack",
+          "query"
+        ],
+        "sampleUrls": [
+          "https://github.com/tannerlinsley"
+        ]
+      }
+    },
+    {
+      "name": "Eugene Sergueev",
+      "exa": {
+        "name": "Eugene Sergueev",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "flo",
+          "ai",
+          "agent"
+        ],
+        "sampleUrls": [
+          "https://github.com/eugenesergueev"
+        ]
+      },
+      "tavily": {
+        "name": "Eugene Sergueev",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.6666666666666666,
+        "matchedFacts": [
+          "flo",
+          "ai"
+        ],
+        "sampleUrls": [
+          "https://github.com/eugenesergueev"
+        ]
+      }
+    },
+    {
+      "name": "Dominik Kundel",
+      "exa": {
+        "name": "Dominik Kundel",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "developer",
+          "experience"
+        ],
+        "sampleUrls": [
+          "https://github.com/dominikkundel"
+        ]
+      },
+      "tavily": {
+        "name": "Dominik Kundel",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.5,
+        "matchedFacts": [
+          "developer"
+        ],
+        "sampleUrls": [
+          "https://github.com/dominikkundel"
+        ]
+      }
+    },
+    {
+      "name": "Maya Shavin",
+      "exa": {
+        "name": "Maya Shavin",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "frontend",
+          "accessibility"
+        ],
+        "sampleUrls": [
+          "https://github.com/mayashavin"
+        ]
+      },
+      "tavily": {
+        "name": "Maya Shavin",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.5,
+        "matchedFacts": [
+          "frontend"
+        ],
+        "sampleUrls": [
+          "https://github.com/mayashavin"
+        ]
+      }
+    },
+    {
+      "name": "Kiriti Badam",
+      "exa": {
+        "name": "Kiriti Badam",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "runtime",
+          "ai"
+        ],
+        "sampleUrls": [
+          "https://github.com/kiritibadam"
+        ]
+      },
+      "tavily": {
+        "name": "Kiriti Badam",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.5,
+        "matchedFacts": [
+          "runtime"
+        ],
+        "sampleUrls": [
+          "https://github.com/kiritibadam"
+        ]
+      }
+    },
+    {
+      "name": "Sachin Malhotra",
+      "exa": {
+        "name": "Sachin Malhotra",
+        "provider": "exa",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 1,
+        "matchedFacts": [
+          "observability",
+          "telemetry"
+        ],
+        "sampleUrls": [
+          "https://github.com/sachinmalhotra"
+        ]
+      },
+      "tavily": {
+        "name": "Sachin Malhotra",
+        "provider": "tavily",
+        "hitCount": 1,
+        "allowedUrlRate": 1,
+        "primaryIdentityHits": 1,
+        "factRecallRate": 0.5,
+        "matchedFacts": [
+          "observability"
+        ],
+        "sampleUrls": [
+          "https://github.com/sachinmalhotra"
+        ]
+      }
+    }
+  ]
+}

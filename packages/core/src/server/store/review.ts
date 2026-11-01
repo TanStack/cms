@@ -10,6 +10,7 @@ import { queueNotification } from '../notifications'
 import { enqueueDocumentChange, enqueueEvent } from '../outbox'
 import { deleteAssetBlob } from '../media-store'
 import { CmsError } from '../../errors'
+import { getCmsConfig } from '../../config'
 import { assetCollectionName, emptyDoc } from '../../schema'
 import {
   stampContentVersion,
@@ -107,6 +108,27 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
   const source = args.source ?? 'agent'
   // A draft is the author's own private save; it has not "entered review".
   const entersReview = source !== 'draft'
+  let shouldAutoApprove = false
+  if (entersReview) {
+    try {
+      const rule = getCmsConfig().review?.autoApprove
+      if (typeof rule === 'boolean') {
+        shouldAutoApprove = rule
+      } else if (typeof rule === 'function') {
+        shouldAutoApprove = Boolean(
+          await rule({
+            collection: args.collection,
+            docId: args.docId,
+            type,
+            actor: args.actor,
+            source,
+          }),
+        )
+      }
+    } catch {
+      shouldAutoApprove = false
+    }
+  }
   const pending = await storage.transaction(async (tx) => {
     const current = await tx.getDocument(args.collection, args.docId)
     assertExpectedRevision(
@@ -144,7 +166,7 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
     await tx.putPending(record)
     // Record the "entered review" event in the same transaction as the stage,
     // so a durable handler and the notifier see every submission exactly once.
-    if (entersReview && !latest) {
+    if (entersReview && !shouldAutoApprove && !latest) {
       await enqueueEvent(tx, {
         type: 'review.submitted',
         collection: record.collection,
@@ -161,6 +183,9 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
     }
     return record
   })
+  if (shouldAutoApprove) {
+    return approve(pending.id, { approver: 'auto-approve', force: true })
+  }
   // Fire the notification off the write path (coalesced re-stages of an
   // existing proposal do not re-notify — only the first submission does).
   if (entersReview && pending.version === 1) {

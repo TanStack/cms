@@ -39,6 +39,21 @@
         "scripts/*.mjs"
       ],
       "ignoreBinaries": ["ffprobe"]
+    },
+    "app/prm": {
+      "entry": [
+        "src/cms.config.ts",
+        "src/routes/**/*.{ts,tsx}",
+        "src/*.functions.ts",
+        "bin/*.ts",
+        "scripts/*.ts",
+        "tests/**/*.test.ts",
+        "e2e/**/*.spec.ts",
+        "*.config.ts",
+        "kody-package/index.ts"
+      ],
+      "ignore": ["design/**"],
+      "ignoreDependencies": ["@tanstack/router-plugin"]
     }
   }
 }

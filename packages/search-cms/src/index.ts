@@ -53,6 +53,10 @@ export function cmsSearchFields(collection: Collection): FieldRegistry {
                   'datetime',
                 ].includes(field.type) ||
                 (field.type === 'relation' && !field.many) ||
+                (field.type === 'relation' &&
+                  field.many &&
+                  field.facet &&
+                  !searchable.has(path)) ||
                 (field.type === 'multiselect' &&
                   field.facet &&
                   !searchable.has(path))
@@ -66,7 +70,10 @@ export function cmsSearchFields(collection: Collection): FieldRegistry {
       fields[path] = {
         type,
         ...(field.facet ? { facet: field.facet } : {}),
-        ...(field.type === 'multiselect' ? { scalar: false } : {}),
+        ...(field.type === 'multiselect' ||
+        (field.type === 'relation' && field.many)
+          ? { scalar: false }
+          : {}),
         searchable: searchable.has(path),
       }
     }

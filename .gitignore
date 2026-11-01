@@ -22,6 +22,8 @@ dist-ts
 !.env.example
 examples/crm/src/seed.private.ts
 examples/crm/src/seed.private.json
+app/prm/src/seed.private.ts
+app/prm/src/seed.private.json
 
 # misc
 .DS_Store
