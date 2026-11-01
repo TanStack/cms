@@ -1801,10 +1801,16 @@ async function executeAgentChat(
     namedCfg?.tools ? await namedCfg.tools(ctx) : []
   ) as Array<Record<string, unknown>>
   const extraTools = extraToolsRaw.map((tool) => {
-    if (!tool || typeof tool !== 'object' || typeof tool.execute !== 'function') {
+    if (
+      !tool ||
+      typeof tool !== 'object' ||
+      typeof tool.execute !== 'function'
+    ) {
       return tool
     }
-    const origExecute = tool.execute as (...args: Array<unknown>) => Promise<unknown>
+    const origExecute = tool.execute as (
+      ...args: Array<unknown>
+    ) => Promise<unknown>
     const toolName = typeof tool.name === 'string' ? tool.name : 'extra_tool'
     return {
       ...tool,

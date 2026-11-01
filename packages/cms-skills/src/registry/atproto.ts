@@ -31,7 +31,12 @@ export const atprotoConnectorSkill: CmsSkillManifest = {
           description: 'at:// URI of the post record.',
         },
         { name: 'cid', label: 'CID', type: 'text', defaultValue: '' },
-        { name: 'authorDid', label: 'Author DID', type: 'text', defaultValue: '' },
+        {
+          name: 'authorDid',
+          label: 'Author DID',
+          type: 'text',
+          defaultValue: '',
+        },
         {
           name: 'authorHandle',
           label: 'Author Handle',
@@ -53,7 +58,12 @@ export const atprotoConnectorSkill: CmsSkillManifest = {
           type: 'json',
           description: 'Normalized embed refs (images/video/external).',
         },
-        { name: 'published', label: 'Published', type: 'boolean', defaultValue: true },
+        {
+          name: 'published',
+          label: 'Published',
+          type: 'boolean',
+          defaultValue: true,
+        },
       ],
     },
   ],

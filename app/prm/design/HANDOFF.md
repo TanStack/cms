@@ -23,31 +23,31 @@ Read this file first, then `tokens/theme.css`, then `components/`. Use `referenc
 
 ## Colour language (replaces the current Tailwind defaults)
 
-| Old baseline | New token | Meaning |
-|---|---|---|
-| `bg-stone-*` page | `bg-paper` | page ground |
-| white cards | `bg-surface border-line shadow-card rounded-card` | cards |
-| `text-slate-*` | `text-ink`, `text-ink-2`, `text-ink-3` | primary, secondary, meta |
-| amber accent / primary buttons | `bg-sea text-white` | primary actions, Review Queue pill, logo pill |
-| amber hook / Tier 1 | `bg-sun` (Tier 1 only), `bg-sun-tint` (hooks, MEDIUM, stale) | priority and Jack's hook |
-| `slate-900` secondary button | `bg-cream text-ink` | secondary buttons |
-| emerald | `leaf` | talked, enriched, HIGH |
-| rose | `clay` | needs disambiguation, errors |
-| purple | `plum` (dashed outline only) | inferred |
+| Old baseline                   | New token                                                    | Meaning                                       |
+| ------------------------------ | ------------------------------------------------------------ | --------------------------------------------- |
+| `bg-stone-*` page              | `bg-paper`                                                   | page ground                                   |
+| white cards                    | `bg-surface border-line shadow-card rounded-card`            | cards                                         |
+| `text-slate-*`                 | `text-ink`, `text-ink-2`, `text-ink-3`                       | primary, secondary, meta                      |
+| amber accent / primary buttons | `bg-sea text-white`                                          | primary actions, Review Queue pill, logo pill |
+| amber hook / Tier 1            | `bg-sun` (Tier 1 only), `bg-sun-tint` (hooks, MEDIUM, stale) | priority and Jack's hook                      |
+| `slate-900` secondary button   | `bg-cream text-ink`                                          | secondary buttons                             |
+| emerald                        | `leaf`                                                       | talked, enriched, HIGH                        |
+| rose                           | `clay`                                                       | needs disambiguation, errors                  |
+| purple                         | `plum` (dashed outline only)                                 | inferred                                      |
 
 Rules: Tier 1 is the only solid `sun` fill in the app. Status colours never carry meaning alone; each badge also has a word, and status badges have a dot. The `*-ink` text colours pass 4.5:1 on their own tint.
 
 ## Type
 
-| Role | Classes |
-|---|---|
-| Page title (H1) | `font-display font-bold text-[52px] leading-[56px] tracking-[-0.8px]`, ends with a period ("People in your orbit.") |
-| Person H1 (headline) | `font-display font-bold text-[40px] leading-[46px] tracking-[-0.5px]` |
-| Section H2 | `font-display font-bold text-2xl` (24/29) or `text-[26px]` for tier group headings |
-| Card headline | `font-display font-bold text-[19px] leading-[25px]` |
-| Eyebrow | `font-mono text-xs font-medium uppercase tracking-[1.5px] text-ink-3` |
-| Body | `font-sans text-[15px] leading-6` (notes), `text-sm` in dense UI |
-| Meta / dates / counts | `font-mono text-xs text-ink-3` |
+| Role                  | Classes                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Page title (H1)       | `font-display font-bold text-[52px] leading-[56px] tracking-[-0.8px]`, ends with a period ("People in your orbit.") |
+| Person H1 (headline)  | `font-display font-bold text-[40px] leading-[46px] tracking-[-0.5px]`                                               |
+| Section H2            | `font-display font-bold text-2xl` (24/29) or `text-[26px]` for tier group headings                                  |
+| Card headline         | `font-display font-bold text-[19px] leading-[25px]`                                                                 |
+| Eyebrow               | `font-mono text-xs font-medium uppercase tracking-[1.5px] text-ink-3`                                               |
+| Body                  | `font-sans text-[15px] leading-6` (notes), `text-sm` in dense UI                                                    |
+| Meta / dates / counts | `font-mono text-xs text-ink-3`                                                                                      |
 
 ## Global shell (`components/AppShell.tsx`)
 
@@ -60,6 +60,7 @@ Rules: Tier 1 is the only solid `sun` fill in the app. Status colours never carr
 ## Screens
 
 ### `/people` (reference/Main.dc.html)
+
 - Header row: eyebrow "Recall by what they do", H1 "People in your orbit." On the right, a quick-add form card: Name and Hint fields (44px) and a **+ Add & Snoop** button.
 - After an add: an `AgentBanner` with tone `info`: "**Snooping on {name}.** Findings land in Review. Nothing is saved until you approve it." plus "Review →".
 - Search: a 64px pill input with a search icon and the topic-style placeholder from the brief.
@@ -70,6 +71,7 @@ Rules: Tier 1 is the only solid `sun` fill in the app. Status colours never carr
 - Pagination: Previous, "Page x of y" (mono), Next.
 
 ### `/people/:id` (reference/Person.dc.html)
+
 - An action row: "← All people" on the left; on the right **Enrich (Deep Snoop)** (primary, with a "$1.00 budget" sub-pill), **Refresh diff** (secondary, "$0.25"), **Edit in CMS** (outline).
 - `AgentBanner` with the agent's reply and "Review staged diff →". Include the spend when known ("Spent $0.62 of $1.00").
 - Hero card: a 160px avatar; then badges (tier, status, `TalkedIndicator` outlined variant); the headline as H1; "**Name** · Role @ Org · Location"; public link pills (show a dashed "No Bluesky found" pill when a profile is missing); an Interests row of `InterestChip`s or "None inferred from public sources yet."
@@ -81,6 +83,7 @@ Rules: Tier 1 is the only solid `sun` fill in the app. Status colours never carr
 - Missing person: the `EmptyState` "Not in the CRM: {id}" with a link back.
 
 ### `/events/:id` (reference/Event.dc.html)
+
 - Eyebrow "Conference target map", H1 event name, "dates · location · Event site ↗".
 - Progress on the right: "{talked} of {total} talked" and a `leaf` progress bar (`role="progressbar"`), plus mono "{n} days out".
 - Import panel: one card with an explainer line and an **Import speaker-map Markdown** toggle (`aria-expanded`). Open, it shows a mono textarea on `bg-paper`, a **Stage import to /review** primary button, and a status pill ("2 rows parsed: 0 new people, 2 updates staged.").
@@ -88,6 +91,7 @@ Rules: Tier 1 is the only solid `sun` fill in the app. Status colours never carr
 - `SpeakerRow`: avatar, headline (link), meta, talk in quotes, and an inline hook strip (a `sun-tint` "HOOK" label and text). Without a hook, show a `sand` strip reading "No hook yet. Add one from the card." On the right: a `TalkedIndicator` pill and "Open card →".
 
 ### `/ask` (reference/Ask.dc.html)
+
 - Narrow column: `max-w-[860px]`.
 - Eyebrow "Read-only Q&A" plus a `leaf` "✓ Read-only toolset verified" pill. H1 "Ask the CRM." and the lede "Answers come only from people already in the CRM. If someone isn't here, it says so."
 - Suggested questions are outline pill buttons.
@@ -97,6 +101,7 @@ Rules: Tier 1 is the only solid `sun` fill in the app. Status colours never carr
 - The input bar is sticky at the bottom: a pill input with an Ask button. While a request runs, the button reads "Checking CRM…" and a status line appears with a pulsing `sea` dot.
 
 ### `/stale` (reference/Stale.dc.html)
+
 - Eyebrow "CRM hygiene", H1 "Stale & disambiguate.", and the lede about never merging people who share a name.
 - **Needs disambiguation**: a heading with a `clay` count chip. The cards use a `clay-line` border, status and tier badges, the headline, "**Name** · context", candidates in a `<pre>` on `bg-paper`, and a **Resolve candidates →** button (`bg-clay-ink text-white`).
 - **Stale cards**: rows with a stale badge, mono "Last enriched: date", headline, name, **Refresh (diff-only) $0.25** (secondary) and "Card →".

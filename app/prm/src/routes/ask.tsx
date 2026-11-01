@@ -159,12 +159,12 @@ function answerLocallyFromCrm(
   const scored = people
     .map((p) => {
       const words =
-      `${p.headline} ${p.name} ${p.role ?? ''} ${p.notes ?? ''} ${(p.interests ?? []).join(' ')}`
-        .toLowerCase()
-        .replace(/[^a-z0-9\s-]/g, ' ')
-        .split(/\s+/)
-    const wordSet = new Set(words)
-    const hits = terms.filter((t) => wordSet.has(t)).length
+        `${p.headline} ${p.name} ${p.role ?? ''} ${p.notes ?? ''} ${(p.interests ?? []).join(' ')}`
+          .toLowerCase()
+          .replace(/[^a-z0-9\s-]/g, ' ')
+          .split(/\s+/)
+      const wordSet = new Set(words)
+      const hits = terms.filter((t) => wordSet.has(t)).length
       return { person: p, hits }
     })
     .filter((x) => x.hits > 0)
@@ -495,7 +495,10 @@ function AskCrmPage() {
                 {turn.citedPeople && turn.citedPeople.length > 0 ? (
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-2.5">
                     {turn.citedPeople.map((p) => (
-                      <CitedPersonCard key={String(p.id)} person={toSummary(p)} />
+                      <CitedPersonCard
+                        key={String(p.id)}
+                        person={toSummary(p)}
+                      />
                     ))}
                   </div>
                 ) : null}
@@ -526,7 +529,10 @@ function AskCrmPage() {
                             rows={3}
                             value={noteDraft.text}
                             onChange={(e) =>
-                              setNoteDraft({ ...noteDraft, text: e.target.value })
+                              setNoteDraft({
+                                ...noteDraft,
+                                text: e.target.value,
+                              })
                             }
                             placeholder="Met at the speaker dinner. Works on agent sandboxes somewhere in Berlin?"
                             className="w-full resize-y rounded-field border border-field bg-surface px-3 py-2.5 text-[15px] leading-[22px] font-normal text-ink"
@@ -616,7 +622,10 @@ function AskCrmPage() {
           <Button
             type="submit"
             disabled={asking || !input.trim()}
-            className={cx('px-[22px] text-[15px] shadow-none', asking && 'disabled:opacity-80')}
+            className={cx(
+              'px-[22px] text-[15px] shadow-none',
+              asking && 'disabled:opacity-80',
+            )}
           >
             {asking ? 'Checking PRM…' : 'Ask'}
           </Button>

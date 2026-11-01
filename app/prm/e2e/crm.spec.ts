@@ -103,6 +103,10 @@ test('PRM end-to-end flow: first-run /setup, /people search & AKAs, /people/$id 
     .getByRole('button', { name: 'Have I talked with Ada Lovelace?' })
     .click()
   await expect(
-    page.getByText(/Not in (?:PRM|CRM) \(Ada Lovelace\)|not in the (?:PRM|CRM) yet/i).first(),
+    page
+      .getByText(
+        /Not in (?:PRM|CRM) \(Ada Lovelace\)|not in the (?:PRM|CRM) yet/i,
+      )
+      .first(),
   ).toBeVisible()
 })

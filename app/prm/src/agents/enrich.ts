@@ -46,7 +46,9 @@ Rules (§2, §4, §5, §8):
 6. CLOSE THE LOOP (§5.2 step 6): Include \`enrichmentStatus: "enriched"\` and \`enrichedAt: "<today YYYY-MM-DD>"\` in the staged \`person\` update so approval marks the card enriched.
 7. NO PERSONAL CONTACT DETAILS (§2.4): Never propose email, phone, birthday, or address fields — those are human-only in this PRM. Never invent a photo URL or social handle; leave any unverified field empty.`
 
-export async function createEnrichmentWebTools(depth: EnrichmentDepth = 'deep') {
+export async function createEnrichmentWebTools(
+  depth: EnrichmentDepth = 'deep',
+) {
   const { loadTanstackAi } = await import('@tanstack/cms-core/server')
   const { toolDefinition } = await loadTanstackAi()
   const budget = createBudgetTracker(depth)

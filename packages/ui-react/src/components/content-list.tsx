@@ -76,12 +76,7 @@ function ColumnCell({
   return <>{formatValue(field, value)}</>
 }
 
-export type StatusFilter =
-  | 'all'
-  | 'published'
-  | 'draft'
-  | 'scheduled'
-  | 'trash'
+export type StatusFilter = 'all' | 'published' | 'draft' | 'scheduled' | 'trash'
 
 /** Search params of the admin content list route. */
 export interface ContentSearch {
@@ -410,61 +405,61 @@ function BulkBar({
       <span className="font-medium text-indigo-900">
         {adminT('content.selected', { count: selected.length })}
       </span>
-      {trash
-        ? canDelete && (
+      {trash ? (
+        canDelete && (
+          <>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void run('restore')}
+              className={`${button} bg-white text-emerald-700 ring-emerald-200 hover:bg-emerald-50`}
+            >
+              {adminT('content.bulk.restore')}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void run('purge')}
+              className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
+            >
+              {adminT('content.bulk.purge')}
+            </button>
+          </>
+        )
+      ) : (
+        <>
+          {canPublish && (
             <>
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => void run('restore')}
-                className={`${button} bg-white text-emerald-700 ring-emerald-200 hover:bg-emerald-50`}
+                onClick={() => void run('publish')}
+                className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
               >
-                {adminT('content.bulk.restore')}
+                {adminT('content.bulk.publish')}
               </button>
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => void run('purge')}
-                className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
+                onClick={() => void run('unpublish')}
+                className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
               >
-                {adminT('content.bulk.purge')}
+                {adminT('content.bulk.unpublish')}
               </button>
-            </>
-          )
-        : (
-            <>
-              {canPublish && (
-                <>
-                  <button
-                    type="button"
-                    disabled={busy !== null}
-                    onClick={() => void run('publish')}
-                    className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
-                  >
-                    {adminT('content.bulk.publish')}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy !== null}
-                    onClick={() => void run('unpublish')}
-                    className={`${button} bg-white text-neutral-800 ring-neutral-300 hover:bg-neutral-50`}
-                  >
-                    {adminT('content.bulk.unpublish')}
-                  </button>
-                </>
-              )}
-              {canDelete && (
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void run('delete')}
-                  className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
-                >
-                  {adminT('content.bulk.delete')}
-                </button>
-              )}
             </>
           )}
+          {canDelete && (
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => void run('delete')}
+              className={`${button} bg-white text-red-700 ring-red-200 hover:bg-red-50`}
+            >
+              {adminT('content.bulk.delete')}
+            </button>
+          )}
+        </>
+      )}
       <button
         type="button"
         onClick={onDone}

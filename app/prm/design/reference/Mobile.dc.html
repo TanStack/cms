@@ -1,86 +1,471 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Hallway quick log on a phone</title>
-<script src="./support.js"></script>
-</head>
-<body>
-<x-dc>
-<helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
-<style>
-body{margin:0;background:#faf8f2}
-a{color:#003e53}a:hover{color:#111111}
-:focus-visible{outline:2px solid #3aa3c4;outline-offset:1px}
-</style>
-</helmet>
-<div style="width: 390px; height: 844px; box-sizing: border-box; background: #faf8f2; color: #111111; font-family: Inter, ui-sans-serif, system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+  <head>
+    <meta charset="utf-8" />
+    <title>Hallway quick log on a phone</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+            background: #faf8f2;
+          }
+          a {
+            color: #003e53;
+          }
+          a:hover {
+            color: #111111;
+          }
+          :focus-visible {
+            outline: 2px solid #3aa3c4;
+            outline-offset: 1px;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          width: 390px;
+          height: 844px;
+          box-sizing: border-box;
+          background: #faf8f2;
+          color: #111111;
+          font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        "
+      >
+        <header
+          style="
+            background: #ffffff;
+            border-bottom: 1px solid #eeebd4;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+          "
+        >
+          <a
+            href="Main.dc.html"
+            style="
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              text-decoration: none;
+              color: #111111;
+              min-height: 44px;
+            "
+          >
+            <span
+              style="
+                font-family: 'IBM Plex Mono', monospace;
+                font-size: 10px;
+                font-weight: 600;
+                letter-spacing: 1.5px;
+                background: #003e53;
+                color: #ffffff;
+                border-radius: 9999px;
+                padding: 3px 8px;
+              "
+              >CRM</span
+            >
+            <span
+              style="
+                font-family: 'Bricolage Grotesque', sans-serif;
+                font-weight: 800;
+                font-size: 18px;
+                letter-spacing: -0.3px;
+              "
+              >Who Does What</span
+            >
+          </a>
+          <a
+            href="#review"
+            aria-label="Review Queue, 9 changes waiting"
+            style="
+              display: inline-flex;
+              align-items: center;
+              gap: 6px;
+              min-height: 44px;
+              padding: 0 6px 0 12px;
+              border-radius: 9999px;
+              background: #003e53;
+              color: #ffffff;
+              font-size: 13px;
+              font-weight: 600;
+              text-decoration: none;
+            "
+            >Review<span
+              style="
+                font-family: 'IBM Plex Mono', monospace;
+                font-size: 11px;
+                font-weight: 600;
+                background: #f4d648;
+                color: #111111;
+                border-radius: 9999px;
+                min-width: 22px;
+                height: 22px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+              "
+              >9</span
+            ></a
+          >
+        </header>
 
-<header style="background: #ffffff; border-bottom: 1px solid #eeebd4; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px">
-<a href="Main.dc.html" style="display: flex; align-items: center; gap: 8px; text-decoration: none; color: #111111; min-height: 44px">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 1.5px; background: #003e53; color: #ffffff; border-radius: 9999px; padding: 3px 8px">CRM</span>
-<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 18px; letter-spacing: -0.3px">Who Does What</span>
-</a>
-<a href="#review" aria-label="Review Queue, 9 changes waiting" style="display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 6px 0 12px; border-radius: 9999px; background: #003e53; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none">Review<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; background: #f4d648; color: #111111; border-radius: 9999px; min-width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center">9</span></a>
-</header>
+        <main
+          style="
+            flex: 1 1 auto;
+            overflow: hidden;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+          "
+        >
+          <a
+            href="Event.dc.html"
+            style="
+              font-family: 'IBM Plex Mono', monospace;
+              font-size: 11px;
+              font-weight: 500;
+              letter-spacing: 1.5px;
+              text-transform: uppercase;
+              color: #5a5042;
+              text-decoration: none;
+            "
+            >← Summit 2026 · Day 1</a
+          >
 
-<main style="flex: 1 1 auto; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 14px">
-<a href="Event.dc.html" style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase; color: #5a5042; text-decoration: none">← Summit 2026 · Day 1</a>
+          <article
+            style="
+              background: #ffffff;
+              border: 1px solid #eeebd4;
+              border-radius: 12px;
+              padding: 16px;
+              display: flex;
+              flex-direction: column;
+              gap: 10px;
+            "
+          >
+            <div style="display: flex; gap: 12px; align-items: flex-start">
+              <span
+                aria-hidden="true"
+                style="
+                  flex: none;
+                  width: 48px;
+                  height: 48px;
+                  border-radius: 10px;
+                  background: #d8f0da;
+                  color: #1d4226;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-family: 'Bricolage Grotesque', sans-serif;
+                  font-weight: 700;
+                  font-size: 17px;
+                "
+                >DK</span
+              >
+              <div
+                style="
+                  display: flex;
+                  flex-direction: column;
+                  gap: 4px;
+                  min-width: 0;
+                "
+              >
+                <h1
+                  style="
+                    margin: 0;
+                    font-family: 'Bricolage Grotesque', sans-serif;
+                    font-weight: 700;
+                    font-size: 18px;
+                    line-height: 23px;
+                  "
+                >
+                  Founder of Stately &amp; creator of XState — actor model for
+                  deterministic agents
+                </h1>
+                <p style="margin: 0; font-size: 13px; color: #5a5042">
+                  David Khourshid · Stately
+                </p>
+              </div>
+            </div>
+            <div
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+                align-items: center;
+              "
+            >
+              <span
+                style="
+                  font-family: 'IBM Plex Mono', monospace;
+                  font-size: 10px;
+                  font-weight: 600;
+                  letter-spacing: 1px;
+                  text-transform: uppercase;
+                  border-radius: 9999px;
+                  padding: 3px 9px;
+                  background: #d8f0f3;
+                  color: #003e53;
+                "
+                >Tier 2</span
+              >
+              <span
+                style="
+                  font-size: 12px;
+                  font-weight: 600;
+                  border-radius: 9999px;
+                  padding: 3px 10px;
+                  background: #ffffff;
+                  border: 1px solid #cec8b2;
+                  color: #3e3529;
+                "
+                >○ Not talked yet</span
+              >
+            </div>
+            <div
+              style="
+                background: #fef6cc;
+                border-radius: 10px;
+                padding: 10px 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+              "
+            >
+              <span
+                style="
+                  font-family: 'IBM Plex Mono', monospace;
+                  font-size: 10px;
+                  font-weight: 600;
+                  letter-spacing: 1.5px;
+                  text-transform: uppercase;
+                  color: #624a00;
+                "
+                >Jack's hook</span
+              >
+              <span style="font-size: 14px; line-height: 20px; font-weight: 500"
+                >Could actor-model state drive TanStack AI tool loops?</span
+              >
+            </div>
+          </article>
 
-<article style="background: #ffffff; border: 1px solid #eeebd4; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
-<div style="display: flex; gap: 12px; align-items: flex-start">
-<span aria-hidden="true" style="flex: none; width: 48px; height: 48px; border-radius: 10px; background: #d8f0da; color: #1d4226; display: flex; align-items: center; justify-content: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 17px">DK</span>
-<div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
-<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 18px; line-height: 23px">Founder of Stately &amp; creator of XState — actor model for deterministic agents</h1>
-<p style="margin: 0; font-size: 13px; color: #5a5042">David Khourshid · Stately</p>
-</div>
-</div>
-<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; border-radius: 9999px; padding: 3px 9px; background: #d8f0f3; color: #003e53">Tier 2</span>
-<span style="font-size: 12px; font-weight: 600; border-radius: 9999px; padding: 3px 10px; background: #ffffff; border: 1px solid #cec8b2; color: #3e3529">○ Not talked yet</span>
-</div>
-<div style="background: #fef6cc; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: #624a00">Jack's hook</span>
-<span style="font-size: 14px; line-height: 20px; font-weight: 500">Could actor-model state drive TanStack AI tool loops?</span>
-</div>
-</article>
+          <form
+            aria-label="Log an interaction"
+            style="display: flex; flex-direction: column; gap: 12px"
+          >
+            <fieldset
+              style="
+                border: 0;
+                margin: 0;
+                padding: 0;
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+              "
+            >
+              <legend
+                style="
+                  font-size: 12px;
+                  font-weight: 600;
+                  color: #3e3529;
+                  padding: 0 0 6px;
+                "
+              >
+                What happened?
+              </legend>
+              <sc-for list="{{kinds}}" as="k" hint-placeholder-count="6">
+                <label
+                  style="display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9999px; font-size: 14px; font-weight: 600; cursor: pointer; background: {{k.bg}}; color: {{k.fg}}; border: 1px solid {{k.border}}"
+                  ><input
+                    type="radio"
+                    name="kind"
+                    defaultChecked="{{k.on}}"
+                    style="
+                      position: absolute;
+                      opacity: 0;
+                      width: 1px;
+                      height: 1px;
+                    "
+                  />{{k.label}}</label
+                >
+              </sc-for>
+            </fieldset>
+            <label
+              style="
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                font-size: 12px;
+                font-weight: 600;
+                color: #3e3529;
+              "
+              >One-line summary
+              <input
+                type="text"
+                value="Talked statecharts for agent loops after his session."
+                style="
+                  height: 48px;
+                  box-sizing: border-box;
+                  border: 1px solid #3e3529;
+                  border-radius: 8px;
+                  padding: 0 12px;
+                  font:
+                    400 16px Inter,
+                    sans-serif;
+                  color: #111111;
+                  background: #ffffff;
+                "
+              />
+            </label>
+            <label
+              style="
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                font-size: 12px;
+                font-weight: 600;
+                color: #3e3529;
+              "
+              >Follow-up (optional)
+              <input
+                type="text"
+                placeholder="e.g. send the tool-loop demo"
+                style="
+                  height: 48px;
+                  box-sizing: border-box;
+                  border: 1px solid #aea691;
+                  border-radius: 8px;
+                  padding: 0 12px;
+                  font:
+                    400 16px Inter,
+                    sans-serif;
+                  color: #111111;
+                  background: #ffffff;
+                "
+              />
+            </label>
+            <button
+              type="button"
+              style="
+                height: 52px;
+                border: 0;
+                border-radius: 9999px;
+                background: #003e53;
+                color: #ffffff;
+                font:
+                  600 16px Inter,
+                  sans-serif;
+                cursor: pointer;
+                box-shadow:
+                  0 1px 2px 0 rgba(0, 0, 0, 0.12),
+                  inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+              "
+            >
+              Log interaction
+            </button>
+          </form>
+        </main>
 
-<form aria-label="Log an interaction" style="display: flex; flex-direction: column; gap: 12px">
-<fieldset style="border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
-<legend style="font-size: 12px; font-weight: 600; color: #3e3529; padding: 0 0 6px">What happened?</legend>
-<sc-for list="{{kinds}}" as="k" hint-placeholder-count="6">
-<label style="display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 9999px; font-size: 14px; font-weight: 600; cursor: pointer; background: {{k.bg}}; color: {{k.fg}}; border: 1px solid {{k.border}}"><input type="radio" name="kind" defaultChecked="{{k.on}}" style="position: absolute; opacity: 0; width: 1px; height: 1px">{{k.label}}</label>
-</sc-for>
-</fieldset>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3e3529">One-line summary
-<input type="text" value="Talked statecharts for agent loops after his session." style="height: 48px; box-sizing: border-box; border: 1px solid #3e3529; border-radius: 8px; padding: 0 12px; font: 400 16px Inter, sans-serif; color: #111111; background: #ffffff">
-</label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3e3529">Follow-up (optional)
-<input type="text" placeholder="e.g. send the tool-loop demo" style="height: 48px; box-sizing: border-box; border: 1px solid #aea691; border-radius: 8px; padding: 0 12px; font: 400 16px Inter, sans-serif; color: #111111; background: #ffffff">
-</label>
-<button type="button" style="height: 52px; border: 0; border-radius: 9999px; background: #003e53; color: #ffffff; font: 600 16px Inter, sans-serif; cursor: pointer; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.12), inset 0 1px 0 0 rgba(255,255,255,0.18)">Log interaction</button>
-</form>
-</main>
-
-<nav aria-label="Main" style="background: #ffffff; border-top: 1px solid #eeebd4; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 8px 18px">
-<a href="Main.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 12px; font-weight: 500; color: #3e3529; text-decoration: none">People</a>
-<a href="Event.dc.html" aria-current="page" style="display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 12px; font-weight: 700; color: #111111; text-decoration: none; border-radius: 9999px; background: #eeebd4">Summit</a>
-<a href="Ask.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 12px; font-weight: 500; color: #3e3529; text-decoration: none">Ask</a>
-<a href="Stale.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 48px; font-size: 12px; font-weight: 500; color: #3e3529; text-decoration: none">Cleanup</a>
-</nav>
-</div>
-</x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
-class Component extends DCLogic {
-  renderVals() {
-    var kinds = ['met', 'talked', 'panel', 'emailed', 'call', 'intro'].map(function (k) {
-      var on = k === 'talked';
-      return { label: k, on: on, bg: on ? '#111111' : '#ffffff', fg: on ? '#ffffff' : '#3e3529', border: on ? '#111111' : '#cec8b2' };
-    });
-    return { kinds: kinds };
-  }
-}
-</script>
-</body>
+        <nav
+          aria-label="Main"
+          style="
+            background: #ffffff;
+            border-top: 1px solid #eeebd4;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            padding: 6px 8px 18px;
+          "
+        >
+          <a
+            href="Main.dc.html"
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 48px;
+              font-size: 12px;
+              font-weight: 500;
+              color: #3e3529;
+              text-decoration: none;
+            "
+            >People</a
+          >
+          <a
+            href="Event.dc.html"
+            aria-current="page"
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 48px;
+              font-size: 12px;
+              font-weight: 700;
+              color: #111111;
+              text-decoration: none;
+              border-radius: 9999px;
+              background: #eeebd4;
+            "
+            >Summit</a
+          >
+          <a
+            href="Ask.dc.html"
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 48px;
+              font-size: 12px;
+              font-weight: 500;
+              color: #3e3529;
+              text-decoration: none;
+            "
+            >Ask</a
+          >
+          <a
+            href="Stale.dc.html"
+            style="
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 48px;
+              font-size: 12px;
+              font-weight: 500;
+              color: #3e3529;
+              text-decoration: none;
+            "
+            >Cleanup</a
+          >
+        </nav>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"$preview":{"width":390,"height":844}}'
+    >
+      class Component extends DCLogic {
+        renderVals() {
+          var kinds = ['met', 'talked', 'panel', 'emailed', 'call', 'intro'].map(function (k) {
+            var on = k === 'talked';
+            return { label: k, on: on, bg: on ? '#111111' : '#ffffff', fg: on ? '#ffffff' : '#3e3529', border: on ? '#111111' : '#cec8b2' };
+          });
+          return { kinds: kinds };
+        }
+      }
+    </script>
+  </body>
 </html>

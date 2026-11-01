@@ -8,7 +8,11 @@
  * rewrite embeds when building documents.
  */
 import { createHash } from 'node:crypto'
-import { imageDimensions, sniffMedia, sniffVideo } from '@tanstack/cms-core/media'
+import {
+  imageDimensions,
+  sniffMedia,
+  sniffVideo,
+} from '@tanstack/cms-core/media'
 import type { AtpClient } from '../client'
 import type { AtpIrRecord } from '../types'
 
@@ -72,7 +76,8 @@ export async function rehostBlobs(
 ): Promise<{ urlMap: Map<string, string>; assets: Array<RehostedBlob> }> {
   const jobs = collectJobs(records)
   const concurrency = Math.max(1, options.concurrency ?? 8)
-  const download = options.downloadBlob ?? ((did, cid) => client.downloadBlob(did, cid))
+  const download =
+    options.downloadBlob ?? ((did, cid) => client.downloadBlob(did, cid))
 
   const urlMap = new Map<string, string>()
   const assets: Array<RehostedBlob> = []

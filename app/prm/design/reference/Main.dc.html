@@ -1,185 +1,967 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<title>People in your orbit</title>
-<script src="./support.js"></script>
-</head>
-<body>
-<x-dc>
-<helmet>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap">
-<style>
-body{margin:0;background:#faf8f2;color:#111111;font-family:Inter, ui-sans-serif, system-ui, sans-serif}
-a{color:#003e53}a:hover{color:#111111}
-:focus-visible{outline:2px solid #3aa3c4;outline-offset:1px}
-</style>
-</helmet>
-<div style="min-height: 100vh; background: #faf8f2; color: #111111; font-family: Inter, ui-sans-serif, system-ui, sans-serif">
+  <head>
+    <meta charset="utf-8" />
+    <title>People in your orbit</title>
+    <script src="./support.js"></script>
+  </head>
+  <body>
+    <x-dc>
+      <helmet>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;family=Inter:wght@400;500;600;700&amp;display=swap"
+        />
+        <style>
+          body {
+            margin: 0;
+            background: #faf8f2;
+            color: #111111;
+            font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+          }
+          a {
+            color: #003e53;
+          }
+          a:hover {
+            color: #111111;
+          }
+          :focus-visible {
+            outline: 2px solid #3aa3c4;
+            outline-offset: 1px;
+          }
+        </style>
+      </helmet>
+      <div
+        style="
+          min-height: 100vh;
+          background: #faf8f2;
+          color: #111111;
+          font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        "
+      >
+        <header
+          style="
+            position: sticky;
+            top: 0;
+            z-index: 10;
+            background: #ffffff;
+            border-bottom: 1px solid #eeebd4;
+          "
+        >
+          <div
+            style="
+              max-width: 1150px;
+              margin: 0 auto;
+              padding: 10px 24px;
+              display: flex;
+              flex-wrap: wrap;
+              align-items: center;
+              gap: 8px 28px;
+            "
+          >
+            <a
+              href="Main.dc.html"
+              style="
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                text-decoration: none;
+                color: #111111;
+                min-height: 44px;
+              "
+            >
+              <span
+                style="
+                  font-family: 'IBM Plex Mono', monospace;
+                  font-size: 11px;
+                  font-weight: 600;
+                  letter-spacing: 1.5px;
+                  background: #003e53;
+                  color: #ffffff;
+                  border-radius: 9999px;
+                  padding: 4px 9px;
+                "
+                >CRM</span
+              >
+              <span
+                style="
+                  font-family: 'Bricolage Grotesque', sans-serif;
+                  font-weight: 800;
+                  font-size: 21px;
+                  letter-spacing: -0.4px;
+                "
+                >Who Does What</span
+              >
+            </a>
+            <nav
+              aria-label="Main"
+              style="display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 auto"
+            >
+              <a
+                href="Main.dc.html"
+                aria-current="page"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 40px;
+                  padding: 0 14px;
+                  border-radius: 9999px;
+                  background: #111111;
+                  color: #ffffff;
+                  font-size: 14px;
+                  font-weight: 600;
+                  text-decoration: none;
+                "
+                >People</a
+              >
+              <a
+                href="Event.dc.html"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 40px;
+                  padding: 0 14px;
+                  border-radius: 9999px;
+                  color: #3e3529;
+                  font-size: 14px;
+                  font-weight: 500;
+                  text-decoration: none;
+                "
+                >Summit 2026</a
+              >
+              <a
+                href="Ask.dc.html"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 40px;
+                  padding: 0 14px;
+                  border-radius: 9999px;
+                  color: #3e3529;
+                  font-size: 14px;
+                  font-weight: 500;
+                  text-decoration: none;
+                "
+                >Ask CRM</a
+              >
+              <a
+                href="Stale.dc.html"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 40px;
+                  padding: 0 14px;
+                  border-radius: 9999px;
+                  color: #3e3529;
+                  font-size: 14px;
+                  font-weight: 500;
+                  text-decoration: none;
+                "
+                >Stale &amp; Disambiguate</a
+              >
+            </nav>
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+              "
+            >
+              <a
+                href="#review"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  gap: 8px;
+                  min-height: 40px;
+                  padding: 0 8px 0 16px;
+                  border-radius: 9999px;
+                  background: #003e53;
+                  color: #ffffff;
+                  font-size: 14px;
+                  font-weight: 600;
+                  text-decoration: none;
+                  box-shadow:
+                    0 1px 2px 0 rgba(0, 0, 0, 0.12),
+                    inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+                "
+                >Review Queue<span
+                  aria-label="9 changes waiting"
+                  style="
+                    font-family: 'IBM Plex Mono', monospace;
+                    font-size: 12px;
+                    font-weight: 600;
+                    background: #f4d648;
+                    color: #111111;
+                    border-radius: 9999px;
+                    min-width: 24px;
+                    height: 24px;
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    padding: 0 6px;
+                    box-sizing: border-box;
+                  "
+                  >9</span
+                ></a
+              >
+              <a
+                href="#agent"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 40px;
+                  padding: 0 12px;
+                  border-radius: 9999px;
+                  color: #3e3529;
+                  font-size: 13px;
+                  font-weight: 500;
+                  text-decoration: none;
+                "
+                >Agent</a
+              >
+              <a
+                href="#content"
+                style="
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 40px;
+                  padding: 0 12px;
+                  border-radius: 9999px;
+                  color: #3e3529;
+                  font-size: 13px;
+                  font-weight: 500;
+                  text-decoration: none;
+                "
+                >Content</a
+              >
+              <span
+                role="img"
+                aria-label="Signed in as Jack"
+                style="
+                  width: 36px;
+                  height: 36px;
+                  border-radius: 9999px;
+                  background: #eeebd4;
+                  color: #3e3529;
+                  display: inline-flex;
+                  align-items: center;
+                  justify-content: center;
+                  font-family: 'Bricolage Grotesque', sans-serif;
+                  font-weight: 700;
+                  font-size: 15px;
+                "
+                >J</span
+              >
+            </div>
+          </div>
+        </header>
 
-<header style="position: sticky; top: 0; z-index: 10; background: #ffffff; border-bottom: 1px solid #eeebd4">
-<div style="max-width: 1150px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px">
-<a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #111111; min-height: 44px">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; background: #003e53; color: #ffffff; border-radius: 9999px; padding: 4px 9px">CRM</span>
-<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 21px; letter-spacing: -0.4px">Who Does What</span>
-</a>
-<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 auto">
-<a href="Main.dc.html" aria-current="page" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; background: #111111; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none">People</a>
-<a href="Event.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; color: #3e3529; font-size: 14px; font-weight: 500; text-decoration: none">Summit 2026</a>
-<a href="Ask.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; color: #3e3529; font-size: 14px; font-weight: 500; text-decoration: none">Ask CRM</a>
-<a href="Stale.dc.html" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 9999px; color: #3e3529; font-size: 14px; font-weight: 500; text-decoration: none">Stale &amp; Disambiguate</a>
-</nav>
-<div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
-<a href="#review" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 16px; border-radius: 9999px; background: #003e53; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.12), inset 0 1px 0 0 rgba(255,255,255,0.18)">Review Queue<span aria-label="9 changes waiting" style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; background: #f4d648; color: #111111; border-radius: 9999px; min-width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; box-sizing: border-box">9</span></a>
-<a href="#agent" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 9999px; color: #3e3529; font-size: 13px; font-weight: 500; text-decoration: none">Agent</a>
-<a href="#content" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border-radius: 9999px; color: #3e3529; font-size: 13px; font-weight: 500; text-decoration: none">Content</a>
-<span role="img" aria-label="Signed in as Jack" style="width: 36px; height: 36px; border-radius: 9999px; background: #eeebd4; color: #3e3529; display: inline-flex; align-items: center; justify-content: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 15px">J</span>
-</div>
-</div>
-</header>
+        <main
+          style="
+            max-width: 1150px;
+            margin: 0 auto;
+            padding: 40px 24px 64px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            box-sizing: border-box;
+          "
+        >
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              align-items: flex-end;
+              justify-content: space-between;
+              gap: 24px;
+            "
+          >
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <span
+                style="
+                  font-family: 'IBM Plex Mono', monospace;
+                  font-size: 12px;
+                  font-weight: 500;
+                  letter-spacing: 1.5px;
+                  text-transform: uppercase;
+                  color: #5a5042;
+                "
+                >Recall by what they do</span
+              >
+              <h1
+                style="
+                  margin: 0;
+                  font-family: 'Bricolage Grotesque', sans-serif;
+                  font-weight: 700;
+                  font-size: 52px;
+                  line-height: 56px;
+                  letter-spacing: -0.8px;
+                "
+              >
+                People in your orbit.
+              </h1>
+            </div>
 
-<main style="max-width: 1150px; margin: 0 auto; padding: 40px 24px 64px; display: flex; flex-direction: column; gap: 24px; box-sizing: border-box">
+            <form
+              aria-label="Quick add"
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                align-items: flex-end;
+                gap: 8px;
+                background: #ffffff;
+                border: 1px solid #eeebd4;
+                border-radius: 12px;
+                padding: 12px;
+                box-shadow:
+                  0 4px 6px -1px rgba(0, 0, 0, 0.05),
+                  0 2px 4px -1px rgba(0, 0, 0, 0.03);
+              "
+            >
+              <label
+                style="
+                  display: flex;
+                  flex-direction: column;
+                  gap: 4px;
+                  font-size: 12px;
+                  font-weight: 600;
+                  color: #3e3529;
+                "
+                >Name
+                <input
+                  type="text"
+                  placeholder="Sunil Pai"
+                  style="
+                    width: 150px;
+                    height: 44px;
+                    box-sizing: border-box;
+                    border: 1px solid #aea691;
+                    border-radius: 8px;
+                    padding: 0 12px;
+                    font:
+                      400 14px Inter,
+                      sans-serif;
+                    color: #111111;
+                    background: #ffffff;
+                  "
+                />
+              </label>
+              <label
+                style="
+                  display: flex;
+                  flex-direction: column;
+                  gap: 4px;
+                  font-size: 12px;
+                  font-weight: 600;
+                  color: #3e3529;
+                "
+                >Hint
+                <input
+                  type="text"
+                  placeholder="Cloudflare, PartyKit"
+                  style="
+                    width: 180px;
+                    height: 44px;
+                    box-sizing: border-box;
+                    border: 1px solid #aea691;
+                    border-radius: 8px;
+                    padding: 0 12px;
+                    font:
+                      400 14px Inter,
+                      sans-serif;
+                    color: #111111;
+                    background: #ffffff;
+                  "
+                />
+              </label>
+              <button
+                type="button"
+                style="
+                  height: 44px;
+                  display: inline-flex;
+                  align-items: center;
+                  gap: 8px;
+                  padding: 0 18px;
+                  border: 0;
+                  border-radius: 9999px;
+                  background: #003e53;
+                  color: #ffffff;
+                  font:
+                    600 14px Inter,
+                    sans-serif;
+                  cursor: pointer;
+                  box-shadow:
+                    0 1px 2px 0 rgba(0, 0, 0, 0.12),
+                    inset 0 1px 0 0 rgba(255, 255, 255, 0.18);
+                "
+              >
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                >
+                  <path d="M12 5v14M5 12h14"></path></svg
+                >Add &amp; Snoop
+              </button>
+            </form>
+          </div>
 
-<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px">
-<div style="display: flex; flex-direction: column; gap: 10px">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 500; letter-spacing: 1.5px; text-transform: uppercase; color: #5a5042">Recall by what they do</span>
-<h1 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 52px; line-height: 56px; letter-spacing: -0.8px">People in your orbit.</h1>
-</div>
+          <sc-if value="{{showBanner}}" hint-placeholder-val="{{ true }}">
+            <div
+              role="status"
+              style="
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                background: #d8f0f3;
+                color: #003e53;
+                border-radius: 12px;
+                padding: 12px 16px;
+              "
+            >
+              <div style="display: flex; align-items: center; gap: 12px">
+                <span
+                  aria-hidden="true"
+                  style="
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 9999px;
+                    background: #3aa3c4;
+                    box-shadow: 0 0 0 4px rgba(58, 163, 196, 0.25);
+                    flex: none;
+                  "
+                ></span>
+                <span style="font-size: 14px; line-height: 20px"
+                  ><strong style="font-weight: 600"
+                    >Snooping on Sunil Pai.</strong
+                  >
+                  Findings land in Review. Nothing is saved until you approve
+                  it.</span
+                >
+              </div>
+              <a
+                href="#review"
+                style="
+                  font-size: 14px;
+                  font-weight: 600;
+                  color: #003e53;
+                  display: inline-flex;
+                  align-items: center;
+                  min-height: 44px;
+                "
+                >Review →</a
+              >
+            </div>
+          </sc-if>
 
-<form aria-label="Quick add" style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; background: #ffffff; border: 1px solid #eeebd4; border-radius: 12px; padding: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03)">
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3e3529">Name
-<input type="text" placeholder="Sunil Pai" style="width: 150px; height: 44px; box-sizing: border-box; border: 1px solid #aea691; border-radius: 8px; padding: 0 12px; font: 400 14px Inter, sans-serif; color: #111111; background: #ffffff">
-</label>
-<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3e3529">Hint
-<input type="text" placeholder="Cloudflare, PartyKit" style="width: 180px; height: 44px; box-sizing: border-box; border: 1px solid #aea691; border-radius: 8px; padding: 0 12px; font: 400 14px Inter, sans-serif; color: #111111; background: #ffffff">
-</label>
-<button type="button" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; border: 0; border-radius: 9999px; background: #003e53; color: #ffffff; font: 600 14px Inter, sans-serif; cursor: pointer; box-shadow: 0 1px 2px 0 rgba(0,0,0,0.12), inset 0 1px 0 0 rgba(255,255,255,0.18)"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add &amp; Snoop</button>
-</form>
-</div>
+          <label style="position: relative; display: block">
+            <span
+              style="
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                overflow: hidden;
+                clip: rect(0 0 0 0);
+              "
+              >Search people by what they do</span
+            >
+            <svg
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#3e3529"
+              stroke-width="2.4"
+              stroke-linecap="round"
+              style="
+                position: absolute;
+                left: 22px;
+                top: 50%;
+                transform: translateY(-50%);
+              "
+            >
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="M20 20l-3.5-3.5"></path>
+            </svg>
+            <input
+              type="search"
+              placeholder="Try “durable state”, “coding-agent memory”, “PartyKit”, “monorepo”, “guitar”"
+              style="
+                width: 100%;
+                height: 64px;
+                box-sizing: border-box;
+                border: 1px solid #aea691;
+                border-radius: 9999px;
+                padding: 0 24px 0 58px;
+                font:
+                  400 18px Inter,
+                  sans-serif;
+                color: #111111;
+                background: #ffffff;
+                box-shadow:
+                  0 1px 3px 0 rgba(0, 0, 0, 0.05),
+                  0 1px 2px 0 rgba(0, 0, 0, 0.03);
+              "
+            />
+          </label>
 
-<sc-if value="{{showBanner}}" hint-placeholder-val="{{ true }}">
-<div role="status" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; background: #d8f0f3; color: #003e53; border-radius: 12px; padding: 12px 16px">
-<div style="display: flex; align-items: center; gap: 12px">
-<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 9999px; background: #3aa3c4; box-shadow: 0 0 0 4px rgba(58,163,196,0.25); flex: none"></span>
-<span style="font-size: 14px; line-height: 20px"><strong style="font-weight: 600">Snooping on Sunil Pai.</strong> Findings land in Review. Nothing is saved until you approve it.</span>
-</div>
-<a href="#review" style="font-size: 14px; font-weight: 600; color: #003e53; display: inline-flex; align-items: center; min-height: 44px">Review →</a>
-</div>
-</sc-if>
+          <div
+            style="
+              display: flex;
+              flex-wrap: wrap;
+              gap: 32px;
+              align-items: flex-start;
+            "
+          >
+            <aside
+              aria-label="Filters"
+              style="
+                flex: 1 1 220px;
+                max-width: 260px;
+                display: flex;
+                flex-direction: column;
+                gap: 22px;
+              "
+            >
+              <sc-for list="{{filters}}" as="g" hint-placeholder-count="5">
+                <fieldset
+                  style="
+                    border: 0;
+                    margin: 0;
+                    padding: 0;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 2px;
+                  "
+                >
+                  <legend
+                    style="
+                      font-family: 'IBM Plex Mono', monospace;
+                      font-size: 11px;
+                      font-weight: 600;
+                      letter-spacing: 1.5px;
+                      text-transform: uppercase;
+                      color: #5a5042;
+                      padding: 0 0 8px;
+                    "
+                  >
+                    {{g.title}}
+                  </legend>
+                  <sc-for list="{{g.items}}" as="it" hint-placeholder-count="4">
+                    <label
+                      style="
+                        display: flex;
+                        align-items: center;
+                        gap: 10px;
+                        min-height: 34px;
+                        font-size: 14px;
+                        color: #111111;
+                        cursor: pointer;
+                      "
+                    >
+                      <input
+                        type="checkbox"
+                        defaultChecked="{{it.checked}}"
+                        style="
+                          width: 16px;
+                          height: 16px;
+                          margin: 0;
+                          accent-color: #003e53;
+                        "
+                      />
+                      <span style="flex: 1 1 auto">{{it.label}}</span>
+                      <span
+                        style="
+                          font-family: 'IBM Plex Mono', monospace;
+                          font-size: 12px;
+                          color: #5a5042;
+                        "
+                        >{{it.count}}</span
+                      >
+                    </label>
+                  </sc-for>
+                </fieldset>
+              </sc-for>
+              <button
+                type="button"
+                style="
+                  align-self: flex-start;
+                  min-height: 40px;
+                  padding: 0 14px;
+                  border: 1px solid #aea691;
+                  border-radius: 9999px;
+                  background: transparent;
+                  color: #3e3529;
+                  font:
+                    500 13px Inter,
+                    sans-serif;
+                  cursor: pointer;
+                "
+              >
+                Clear all filters
+              </button>
+            </aside>
 
-<label style="position: relative; display: block">
-<span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search people by what they do</span>
-<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#3e3529" stroke-width="2.4" stroke-linecap="round" style="position: absolute; left: 22px; top: 50%; transform: translateY(-50%)"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-<input type="search" placeholder="Try “durable state”, “coding-agent memory”, “PartyKit”, “monorepo”, “guitar”" style="width: 100%; height: 64px; box-sizing: border-box; border: 1px solid #aea691; border-radius: 9999px; padding: 0 24px 0 58px; font: 400 18px Inter, sans-serif; color: #111111; background: #ffffff; box-shadow: 0 1px 3px 0 rgba(0,0,0,0.05), 0 1px 2px 0 rgba(0,0,0,0.03)">
-</label>
+            <section
+              aria-label="Results"
+              style="
+                flex: 999 1 560px;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 16px;
+              "
+            >
+              <div
+                style="
+                  display: flex;
+                  flex-wrap: wrap;
+                  align-items: center;
+                  justify-content: space-between;
+                  gap: 12px;
+                  padding-bottom: 12px;
+                  border-bottom: 1px solid #eeebd4;
+                "
+              >
+                <div
+                  style="
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    gap: 8px;
+                  "
+                >
+                  <span
+                    style="
+                      font-family: 'Bricolage Grotesque', sans-serif;
+                      font-weight: 700;
+                      font-size: 18px;
+                    "
+                    >6 people</span
+                  >
+                  <span
+                    style="
+                      display: inline-flex;
+                      align-items: center;
+                      gap: 6px;
+                      height: 30px;
+                      padding: 0 6px 0 12px;
+                      border-radius: 9999px;
+                      background: #111111;
+                      color: #ffffff;
+                      font-size: 13px;
+                      font-weight: 500;
+                    "
+                    >#summit-2026<button
+                      type="button"
+                      aria-label="Remove filter #summit-2026"
+                      style="
+                        width: 22px;
+                        height: 22px;
+                        border: 0;
+                        border-radius: 9999px;
+                        background: rgba(255, 255, 255, 0.18);
+                        color: #ffffff;
+                        cursor: pointer;
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        padding: 0;
+                      "
+                    >
+                      <svg
+                        aria-hidden="true"
+                        width="10"
+                        height="10"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="3"
+                        stroke-linecap="round"
+                      >
+                        <path d="M6 6l12 12M18 6L6 18"></path>
+                      </svg></button
+                  ></span>
+                </div>
+                <label
+                  style="
+                    display: flex;
+                    align-items: center;
+                    gap: 8px;
+                    font-size: 13px;
+                    color: #3e3529;
+                  "
+                  >Sort
+                  <select
+                    style="
+                      height: 40px;
+                      border: 1px solid #aea691;
+                      border-radius: 8px;
+                      padding: 0 10px;
+                      font:
+                        500 14px Inter,
+                        sans-serif;
+                      color: #111111;
+                      background: #ffffff;
+                    "
+                  >
+                    <option>Relevance</option>
+                    <option>Tier 1 first</option>
+                    <option>Recent contact</option>
+                    <option>Name A–Z</option>
+                  </select>
+                </label>
+              </div>
 
-<div style="display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start">
+              <div
+                style="
+                  display: grid;
+                  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+                  gap: 16px;
+                "
+              >
+                <sc-for list="{{people}}" as="p" hint-placeholder-count="6">
+                  <article
+                    style="
+                      background: #ffffff;
+                      border: 1px solid #eeebd4;
+                      border-radius: 12px;
+                      padding: 20px;
+                      display: flex;
+                      flex-direction: column;
+                      gap: 14px;
+                      box-shadow:
+                        0 4px 6px -1px rgba(0, 0, 0, 0.05),
+                        0 2px 4px -1px rgba(0, 0, 0, 0.03);
+                    "
+                  >
+                    <div
+                      style="display: flex; gap: 14px; align-items: flex-start"
+                    >
+                      <span
+                        aria-hidden="true"
+                        style="flex: none; width: 56px; height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 20px; background: {{p.avBg}}; color: {{p.avFg}}"
+                        >{{p.initials}}</span
+                      >
+                      <div
+                        style="
+                          min-width: 0;
+                          display: flex;
+                          flex-direction: column;
+                          gap: 6px;
+                        "
+                      >
+                        <h2
+                          style="
+                            margin: 0;
+                            font-family: 'Bricolage Grotesque', sans-serif;
+                            font-weight: 700;
+                            font-size: 19px;
+                            line-height: 25px;
+                            letter-spacing: -0.1px;
+                          "
+                        >
+                          <a
+                            href="Person.dc.html"
+                            style="color: #111111; text-decoration: none"
+                            >{{p.headline}}</a
+                          >
+                        </h2>
+                        <p
+                          style="
+                            margin: 0;
+                            font-size: 13px;
+                            line-height: 18px;
+                            color: #5a5042;
+                          "
+                        >
+                          {{p.meta}}
+                        </p>
+                      </div>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                      <sc-for
+                        list="{{p.tags}}"
+                        as="t"
+                        hint-placeholder-count="2"
+                      >
+                        <span
+                          style="
+                            font-family: 'IBM Plex Mono', monospace;
+                            font-size: 12px;
+                            color: #3e3529;
+                            background: #f5f2e9;
+                            border-radius: 9999px;
+                            padding: 3px 9px;
+                          "
+                          >#{{t}}</span
+                        >
+                      </sc-for>
+                      <sc-for
+                        list="{{p.interests}}"
+                        as="i"
+                        hint-placeholder-count="0"
+                      >
+                        <span
+                          style="
+                            font-size: 12px;
+                            color: #541f5d;
+                            border: 1px dashed #b64cc7;
+                            border-radius: 9999px;
+                            padding: 2px 9px;
+                          "
+                          >{{i}}
+                          <em style="font-style: italic; opacity: 0.85"
+                            >(inferred)</em
+                          ></span
+                        >
+                      </sc-for>
+                    </div>
+                    <div
+                      style="
+                        display: flex;
+                        flex-wrap: wrap;
+                        align-items: center;
+                        gap: 8px;
+                        padding-top: 12px;
+                        border-top: 1px solid #eeebd4;
+                        margin-top: auto;
+                      "
+                    >
+                      <span
+                        style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; border-radius: 9999px; padding: 4px 10px; background: {{p.tierBg}}; color: {{p.tierFg}}; border: {{p.tierBorder}}"
+                        >{{p.tier}}</span
+                      >
+                      <span
+                        style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; border-radius: 9999px; padding: 4px 10px; background: {{p.stBg}}; color: {{p.stFg}}"
+                        ><span
+                          aria-hidden="true"
+                          style="width: 6px; height: 6px; border-radius: 9999px; background: {{p.stDot}}"
+                        ></span
+                        >{{p.status}}</span
+                      >
+                      <span
+                        style="margin-left: auto; font-size: 12px; font-weight: 500; color: {{p.talkFg}}"
+                        >{{p.talk}}</span
+                      >
+                    </div>
+                  </article>
+                </sc-for>
+              </div>
 
-<aside aria-label="Filters" style="flex: 1 1 220px; max-width: 260px; display: flex; flex-direction: column; gap: 22px">
-<sc-for list="{{filters}}" as="g" hint-placeholder-count="5">
-<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
-<legend style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: #5a5042; padding: 0 0 8px">{{g.title}}</legend>
-<sc-for list="{{g.items}}" as="it" hint-placeholder-count="4">
-<label style="display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 14px; color: #111111; cursor: pointer">
-<input type="checkbox" defaultChecked="{{it.checked}}" style="width: 16px; height: 16px; margin: 0; accent-color: #003e53">
-<span style="flex: 1 1 auto">{{it.label}}</span>
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #5a5042">{{it.count}}</span>
-</label>
-</sc-for>
-</fieldset>
-</sc-for>
-<button type="button" style="align-self: flex-start; min-height: 40px; padding: 0 14px; border: 1px solid #aea691; border-radius: 9999px; background: transparent; color: #3e3529; font: 500 13px Inter, sans-serif; cursor: pointer">Clear all filters</button>
-</aside>
-
-<section aria-label="Results" style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
-<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid #eeebd4">
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
-<span style="font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 18px">6 people</span>
-<span style="display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 6px 0 12px; border-radius: 9999px; background: #111111; color: #ffffff; font-size: 13px; font-weight: 500">#summit-2026<button type="button" aria-label="Remove filter #summit-2026" style="width: 22px; height: 22px; border: 0; border-radius: 9999px; background: rgba(255,255,255,0.18); color: #ffffff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></span>
-</div>
-<label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3e3529">Sort
-<select style="height: 40px; border: 1px solid #aea691; border-radius: 8px; padding: 0 10px; font: 500 14px Inter, sans-serif; color: #111111; background: #ffffff">
-<option>Relevance</option><option>Tier 1 first</option><option>Recent contact</option><option>Name A–Z</option>
-</select>
-</label>
-</div>
-
-<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px">
-<sc-for list="{{people}}" as="p" hint-placeholder-count="6">
-<article style="background: #ffffff; border: 1px solid #eeebd4; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03)">
-<div style="display: flex; gap: 14px; align-items: flex-start">
-<span aria-hidden="true" style="flex: none; width: 56px; height: 56px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 20px; background: {{p.avBg}}; color: {{p.avFg}}">{{p.initials}}</span>
-<div style="min-width: 0; display: flex; flex-direction: column; gap: 6px">
-<h2 style="margin: 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 700; font-size: 19px; line-height: 25px; letter-spacing: -0.1px"><a href="Person.dc.html" style="color: #111111; text-decoration: none">{{p.headline}}</a></h2>
-<p style="margin: 0; font-size: 13px; line-height: 18px; color: #5a5042">{{p.meta}}</p>
-</div>
-</div>
-<div style="display: flex; flex-wrap: wrap; gap: 6px">
-<sc-for list="{{p.tags}}" as="t" hint-placeholder-count="2">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #3e3529; background: #f5f2e9; border-radius: 9999px; padding: 3px 9px">#{{t}}</span>
-</sc-for>
-<sc-for list="{{p.interests}}" as="i" hint-placeholder-count="0">
-<span style="font-size: 12px; color: #541f5d; border: 1px dashed #b64cc7; border-radius: 9999px; padding: 2px 9px">{{i}} <em style="font-style: italic; opacity: 0.85">(inferred)</em></span>
-</sc-for>
-</div>
-<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid #eeebd4; margin-top: auto">
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; border-radius: 9999px; padding: 4px 10px; background: {{p.tierBg}}; color: {{p.tierFg}}; border: {{p.tierBorder}}">{{p.tier}}</span>
-<span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; border-radius: 9999px; padding: 4px 10px; background: {{p.stBg}}; color: {{p.stFg}}"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 9999px; background: {{p.stDot}}"></span>{{p.status}}</span>
-<span style="margin-left: auto; font-size: 12px; font-weight: 500; color: {{p.talkFg}}">{{p.talk}}</span>
-</div>
-</article>
-</sc-for>
-</div>
-
-<nav aria-label="Pagination" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px">
-<button type="button" disabled="{{ true }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #aea691; border-radius: 9999px; background: #ffffff; color: #3e3529; font: 500 14px Inter, sans-serif; opacity: 0.5">← Previous</button>
-<span style="font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: #5a5042">Page 1 of 1</span>
-<button type="button" disabled="{{ true }}" style="min-height: 44px; padding: 0 16px; border: 1px solid #aea691; border-radius: 9999px; background: #ffffff; color: #3e3529; font: 500 14px Inter, sans-serif; opacity: 0.5">Next →</button>
-</nav>
-</section>
-</div>
-</main>
-</div>
-</x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"showBanner":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":1560}}'>
-class Component extends DCLogic {
-  renderVals() {
-    var tiers = {
-      t1: { tier: 'Tier 1', tierBg: '#f4d648', tierFg: '#111111', tierBorder: '1px solid #f4d648' },
-      t2: { tier: 'Tier 2', tierBg: '#d8f0f3', tierFg: '#003e53', tierBorder: '1px solid #d8f0f3' },
-      t3: { tier: 'Tier 3', tierBg: '#eeebd4', tierFg: '#3e3529', tierBorder: '1px solid #eeebd4' },
-      un: { tier: 'Unranked', tierBg: '#ffffff', tierFg: '#5a5042', tierBorder: '1px dashed #aea691' }
-    };
-    var sts = {
-      enriched: { status: 'Enriched', stBg: '#d8f0da', stFg: '#1d4226', stDot: '#39af46' },
-      enriching: { status: 'Enriching…', stBg: '#d8f0f3', stFg: '#003e53', stDot: '#3aa3c4' },
-      stale: { status: 'Stale', stBg: '#fef6cc', stFg: '#624a00', stDot: '#ffa216' },
-      disamb: { status: 'Needs disambiguation', stBg: '#f9d8c4', stFg: '#5f1a06', stDot: '#d3481b' },
-      fresh: { status: 'New', stBg: '#eeebd4', stFg: '#3e3529', stDot: '#756c5b' }
-    };
-    function talk(d) {
-      return d ? { talk: '✓ Talked ' + d, talkFg: '#1d4226' } : { talk: 'No interaction logged', talkFg: '#5a5042' };
-    }
-    function person(o, t, s, d) { return Object.assign({}, o, tiers[t], sts[s], talk(d)); }
-    var people = [
-      person({ initials: 'ES', avBg: '#f9d8c4', avFg: '#5f1a06', headline: 'Head of AI Platform, Flo Health — coding-agent memory & evaluation pipelines at scale', meta: 'Eugene Sergueev · Flo Health · London', tags: ['summit-2026', 'agents', 'evals'], interests: [] }, 't1', 'enriched', '2026-10-18'),
-      person({ initials: 'KD', avBg: '#d8f0f3', avFg: '#003e53', headline: 'Creator of EpicWeb & Kody — agents cloud (packages, secrets, MCP registry) and React educator', meta: 'Kent C. Dodds · EpicWeb', tags: ['summit-2026', 'co-panelist', 'agents'], interests: [] }, 't1', 'enriched', '2026-10-27'),
-      person({ initials: 'DK', avBg: '#d8f0da', avFg: '#1d4226', headline: 'Founder of Stately & creator of XState — state machines, actor model for deterministic agents', meta: 'David Khourshid · Stately', tags: ['summit-2026', 'state', 'agents'], interests: ['piano'] }, 't2', 'enriched', null),
-      person({ initials: 'VS', avBg: '#fef6cc', avFg: '#624a00', headline: 'Co-founder & CTO, Nx — monorepo task graph intelligence and repo-scale refactoring agents', meta: 'Victor Savkin · Nx', tags: ['summit-2026', 'monorepo'], interests: [] }, 't2', 'stale', null),
-      person({ initials: 'SP', avBg: '#eeebd4', avFg: '#3e3529', headline: 'Researching… hint: Cloudflare, PartyKit', meta: 'Sunil Pai · Cloudflare', tags: ['summit-2026', 'state'], interests: [] }, 'un', 'enriching', null),
-      person({ initials: 'SR', avBg: '#eeebd4', avFg: '#3e3529', headline: '2 public profiles match this name — confirm which one you met', meta: 'Sam Rivera · organisation unknown', tags: ['summit-2026'], interests: [] }, 'un', 'disamb', null)
-    ];
-    var filters = [
-      { title: 'Priority tier', items: [{ label: 'Tier 1', count: 2 }, { label: 'Tier 2', count: 2 }, { label: 'Tier 3', count: 0 }, { label: 'Unranked', count: 2 }] },
-      { title: 'Organisation', items: [{ label: 'Flo Health', count: 1 }, { label: 'EpicWeb', count: 1 }, { label: 'Stately', count: 1 }, { label: 'Nx', count: 1 }, { label: 'Cloudflare', count: 1 }] },
-      { title: 'Tags', items: [{ label: '#summit-2026', count: 6, checked: true }, { label: '#agents', count: 3 }, { label: '#state', count: 2 }, { label: '#co-panelist', count: 1 }, { label: '#monorepo', count: 1 }] },
-      { title: 'Interests · inferred', items: [{ label: 'piano', count: 1 }] },
-      { title: 'Enrichment status', items: [{ label: 'Enriched', count: 3 }, { label: 'Stale', count: 1 }, { label: 'Enriching', count: 1 }, { label: 'Needs disambiguation', count: 1 }] }
-    ];
-    filters.forEach(function (g) { g.items.forEach(function (it) { it.checked = !!it.checked; }); });
-    return { people: people, filters: filters, showBanner: this.props.showBanner ?? true };
-  }
-}
-</script>
-</body>
+              <nav
+                aria-label="Pagination"
+                style="
+                  display: flex;
+                  align-items: center;
+                  justify-content: space-between;
+                  gap: 12px;
+                  padding-top: 8px;
+                "
+              >
+                <button
+                  type="button"
+                  disabled="{{ true }}"
+                  style="
+                    min-height: 44px;
+                    padding: 0 16px;
+                    border: 1px solid #aea691;
+                    border-radius: 9999px;
+                    background: #ffffff;
+                    color: #3e3529;
+                    font:
+                      500 14px Inter,
+                      sans-serif;
+                    opacity: 0.5;
+                  "
+                >
+                  ← Previous
+                </button>
+                <span
+                  style="
+                    font-family: 'IBM Plex Mono', monospace;
+                    font-size: 12px;
+                    color: #5a5042;
+                  "
+                  >Page 1 of 1</span
+                >
+                <button
+                  type="button"
+                  disabled="{{ true }}"
+                  style="
+                    min-height: 44px;
+                    padding: 0 16px;
+                    border: 1px solid #aea691;
+                    border-radius: 9999px;
+                    background: #ffffff;
+                    color: #3e3529;
+                    font:
+                      500 14px Inter,
+                      sans-serif;
+                    opacity: 0.5;
+                  "
+                >
+                  Next →
+                </button>
+              </nav>
+            </section>
+          </div>
+        </main>
+      </div>
+    </x-dc>
+    <script
+      type="text/x-dc"
+      data-dc-script
+      data-props='{"showBanner":{"editor":"boolean","default":true},"$preview":{"width":1280,"height":1560}}'
+    >
+      class Component extends DCLogic {
+        renderVals() {
+          var tiers = {
+            t1: { tier: 'Tier 1', tierBg: '#f4d648', tierFg: '#111111', tierBorder: '1px solid #f4d648' },
+            t2: { tier: 'Tier 2', tierBg: '#d8f0f3', tierFg: '#003e53', tierBorder: '1px solid #d8f0f3' },
+            t3: { tier: 'Tier 3', tierBg: '#eeebd4', tierFg: '#3e3529', tierBorder: '1px solid #eeebd4' },
+            un: { tier: 'Unranked', tierBg: '#ffffff', tierFg: '#5a5042', tierBorder: '1px dashed #aea691' }
+          };
+          var sts = {
+            enriched: { status: 'Enriched', stBg: '#d8f0da', stFg: '#1d4226', stDot: '#39af46' },
+            enriching: { status: 'Enriching…', stBg: '#d8f0f3', stFg: '#003e53', stDot: '#3aa3c4' },
+            stale: { status: 'Stale', stBg: '#fef6cc', stFg: '#624a00', stDot: '#ffa216' },
+            disamb: { status: 'Needs disambiguation', stBg: '#f9d8c4', stFg: '#5f1a06', stDot: '#d3481b' },
+            fresh: { status: 'New', stBg: '#eeebd4', stFg: '#3e3529', stDot: '#756c5b' }
+          };
+          function talk(d) {
+            return d ? { talk: '✓ Talked ' + d, talkFg: '#1d4226' } : { talk: 'No interaction logged', talkFg: '#5a5042' };
+          }
+          function person(o, t, s, d) { return Object.assign({}, o, tiers[t], sts[s], talk(d)); }
+          var people = [
+            person({ initials: 'ES', avBg: '#f9d8c4', avFg: '#5f1a06', headline: 'Head of AI Platform, Flo Health — coding-agent memory & evaluation pipelines at scale', meta: 'Eugene Sergueev · Flo Health · London', tags: ['summit-2026', 'agents', 'evals'], interests: [] }, 't1', 'enriched', '2026-10-18'),
+            person({ initials: 'KD', avBg: '#d8f0f3', avFg: '#003e53', headline: 'Creator of EpicWeb & Kody — agents cloud (packages, secrets, MCP registry) and React educator', meta: 'Kent C. Dodds · EpicWeb', tags: ['summit-2026', 'co-panelist', 'agents'], interests: [] }, 't1', 'enriched', '2026-10-27'),
+            person({ initials: 'DK', avBg: '#d8f0da', avFg: '#1d4226', headline: 'Founder of Stately & creator of XState — state machines, actor model for deterministic agents', meta: 'David Khourshid · Stately', tags: ['summit-2026', 'state', 'agents'], interests: ['piano'] }, 't2', 'enriched', null),
+            person({ initials: 'VS', avBg: '#fef6cc', avFg: '#624a00', headline: 'Co-founder & CTO, Nx — monorepo task graph intelligence and repo-scale refactoring agents', meta: 'Victor Savkin · Nx', tags: ['summit-2026', 'monorepo'], interests: [] }, 't2', 'stale', null),
+            person({ initials: 'SP', avBg: '#eeebd4', avFg: '#3e3529', headline: 'Researching… hint: Cloudflare, PartyKit', meta: 'Sunil Pai · Cloudflare', tags: ['summit-2026', 'state'], interests: [] }, 'un', 'enriching', null),
+            person({ initials: 'SR', avBg: '#eeebd4', avFg: '#3e3529', headline: '2 public profiles match this name — confirm which one you met', meta: 'Sam Rivera · organisation unknown', tags: ['summit-2026'], interests: [] }, 'un', 'disamb', null)
+          ];
+          var filters = [
+            { title: 'Priority tier', items: [{ label: 'Tier 1', count: 2 }, { label: 'Tier 2', count: 2 }, { label: 'Tier 3', count: 0 }, { label: 'Unranked', count: 2 }] },
+            { title: 'Organisation', items: [{ label: 'Flo Health', count: 1 }, { label: 'EpicWeb', count: 1 }, { label: 'Stately', count: 1 }, { label: 'Nx', count: 1 }, { label: 'Cloudflare', count: 1 }] },
+            { title: 'Tags', items: [{ label: '#summit-2026', count: 6, checked: true }, { label: '#agents', count: 3 }, { label: '#state', count: 2 }, { label: '#co-panelist', count: 1 }, { label: '#monorepo', count: 1 }] },
+            { title: 'Interests · inferred', items: [{ label: 'piano', count: 1 }] },
+            { title: 'Enrichment status', items: [{ label: 'Enriched', count: 3 }, { label: 'Stale', count: 1 }, { label: 'Enriching', count: 1 }, { label: 'Needs disambiguation', count: 1 }] }
+          ];
+          filters.forEach(function (g) { g.items.forEach(function (it) { it.checked = !!it.checked; }); });
+          return { people: people, filters: filters, showBanner: this.props.showBanner ?? true };
+        }
+      }
+    </script>
+  </body>
 </html>

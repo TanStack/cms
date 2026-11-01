@@ -62,7 +62,11 @@ interface Banner {
   body: string
 }
 
-const FACETS: Array<{ field: string; label: string; order?: ReadonlyArray<string> }> = [
+const FACETS: Array<{
+  field: string
+  label: string
+  order?: ReadonlyArray<string>
+}> = [
   { field: 'groups', label: 'Groups & events' },
   { field: 'tier', label: 'Priority tier', order: TIER_OPTIONS },
   { field: 'org', label: 'Organisation' },
@@ -82,7 +86,14 @@ function PeoplePage() {
     })
     return createSearch({
       query: client.search,
-      facets: ['groups', 'tier', 'org', 'tags', 'interests', 'enrichmentStatus'],
+      facets: [
+        'groups',
+        'tier',
+        'org',
+        'tags',
+        'interests',
+        'enrichmentStatus',
+      ],
       initial: { limit: 24 },
     })
   })
@@ -105,7 +116,11 @@ function PeoplePage() {
   const groupLookup = useMemo(() => {
     const map: Record<
       string,
-      { id: string; name: string; color?: 'sea' | 'sun' | 'leaf' | 'clay' | 'plum' | 'ink' }
+      {
+        id: string
+        name: string
+        color?: 'sea' | 'sun' | 'leaf' | 'clay' | 'plum' | 'ink'
+      }
     > = {}
     for (const g of groups) {
       if (g.id) {
@@ -263,7 +278,11 @@ function PeoplePage() {
         {!ai.text ? <AiOffBanner /> : null}
 
         {banner ? (
-          <AgentBanner tone={banner.tone} busy={banner.busy} title={banner.title}>
+          <AgentBanner
+            tone={banner.tone}
+            busy={banner.busy}
+            title={banner.title}
+          >
             {banner.body}
           </AgentBanner>
         ) : null}
@@ -397,10 +416,14 @@ function PeoplePage() {
                           pronouns: doc.pronouns ? String(doc.pronouns) : null,
                           photoUrl: doc.photo ? String(doc.photo) : null,
                           headline: doc.headline ? String(doc.headline) : null,
-                          organisation: orgId ? (orgLabels[orgId] ?? orgId) : null,
+                          organisation: orgId
+                            ? (orgLabels[orgId] ?? orgId)
+                            : null,
                           location: doc.location ? String(doc.location) : null,
                           groups: docGroups,
-                          tags: Array.isArray(doc.tags) ? doc.tags.map(String) : [],
+                          tags: Array.isArray(doc.tags)
+                            ? doc.tags.map(String)
+                            : [],
                           interests: Array.isArray(doc.interests)
                             ? doc.interests.map(String)
                             : [],
@@ -546,7 +569,10 @@ function ActiveFilterChips<Doc>({
   }
   if (chips.length === 0) return null
   return (
-    <ul aria-label="Active filters" className="m-0 flex list-none flex-wrap gap-2 p-0">
+    <ul
+      aria-label="Active filters"
+      className="m-0 flex list-none flex-wrap gap-2 p-0"
+    >
       {chips.map((chip) => (
         <li
           key={chip.key}

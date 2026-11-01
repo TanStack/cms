@@ -32,11 +32,17 @@ export function resolveMediaAdapter(): MediaAdapter {
  * by a crash between the purge and this delete is swept by
  * `sweepAssetOrphans()` (see `asset-sweep.ts`).
  */
-export async function deleteAssetBlob(blobKey: string | undefined): Promise<void> {
+export async function deleteAssetBlob(
+  blobKey: string | undefined,
+): Promise<void> {
   if (!blobKey) return
   try {
     await resolveMediaAdapter().delete(blobKey)
   } catch (error) {
-    cmsLogger().warn('[tanstack-cms] failed to delete asset blob', blobKey, error)
+    cmsLogger().warn(
+      '[tanstack-cms] failed to delete asset blob',
+      blobKey,
+      error,
+    )
   }
 }

@@ -34,11 +34,16 @@ export async function createAskExtraTools() {
     description:
       'Offer UI action buttons ("Snoop the web for this" or "Add a note") when a requested person or fact is not in the PRM yet. Read-only: does not write to the database.',
     inputSchema: z.object({
-      name: z.string().min(1).describe('Name of the person to snoop or add a note to.'),
+      name: z
+        .string()
+        .min(1)
+        .describe('Name of the person to snoop or add a note to.'),
       personId: z
         .string()
         .optional()
-        .describe('Existing person id if the card exists but the specific fact is missing.'),
+        .describe(
+          'Existing person id if the card exists but the specific fact is missing.',
+        ),
       hint: z
         .string()
         .optional()

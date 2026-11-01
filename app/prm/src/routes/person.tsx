@@ -117,7 +117,10 @@ function splitNotes(notes: string) {
     }
   }
   if (current.title || current.lines.join('').trim()) {
-    sections.push({ title: current.title, body: current.lines.join('\n').trim() })
+    sections.push({
+      title: current.title,
+      body: current.lines.join('\n').trim(),
+    })
   }
   return sections
 }
@@ -766,7 +769,9 @@ function PersonDetailPage() {
                   <ConfidenceBadge
                     confidence={notesSource.confidence}
                     suffix={
-                      notesSource.confidence === 'low' ? undefined : 'CONFIDENCE'
+                      notesSource.confidence === 'low'
+                        ? undefined
+                        : 'CONFIDENCE'
                     }
                   />
                 ) : person.notes ? (
@@ -811,7 +816,10 @@ function PersonDetailPage() {
                   No notes yet.{' '}
                   {ai.text ? (
                     <>
-                      Run <strong className="text-ink-2">Enrich (Deep Snoop)</strong>{' '}
+                      Run{' '}
+                      <strong className="text-ink-2">
+                        Enrich (Deep Snoop)
+                      </strong>{' '}
                       to gather a career timeline, projects, shared people and
                       conversation starters.
                     </>
@@ -848,7 +856,11 @@ function PersonDetailPage() {
                             scope="col"
                             className={cx(
                               'border-b border-line-strong py-2 text-left font-mono text-[11px] font-semibold tracking-[1px] text-ink-3 uppercase',
-                              i === 0 ? 'pr-2.5' : i === 3 ? 'pl-2.5' : 'px-2.5',
+                              i === 0
+                                ? 'pr-2.5'
+                                : i === 3
+                                  ? 'pl-2.5'
+                                  : 'px-2.5',
                             )}
                           >
                             {h}

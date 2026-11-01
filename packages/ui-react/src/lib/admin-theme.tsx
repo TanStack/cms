@@ -114,7 +114,8 @@ export interface AdminThemeState {
  */
 export function useAdminTheme(): AdminThemeState {
   const systemDark = useSystemDark()
-  const [preference, setPreferenceState] = useState<AdminThemePreference>('system')
+  const [preference, setPreferenceState] =
+    useState<AdminThemePreference>('system')
 
   // Read storage after mount to keep SSR output deterministic (the head script
   // already applied the right theme before hydration).

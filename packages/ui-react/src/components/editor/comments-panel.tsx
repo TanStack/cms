@@ -62,7 +62,12 @@ export function CommentsPanel({
       await callOp({
         data: {
           name: 'add_comment',
-          input: { collection, id, body: value, parentId: parentId ?? undefined },
+          input: {
+            collection,
+            id,
+            body: value,
+            parentId: parentId ?? undefined,
+          },
         },
       })
       setBody('')

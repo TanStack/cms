@@ -665,8 +665,14 @@ export function focalCropWindow(
   const fx = Math.min(Math.max(focal.x, 0), 1)
   const fy = Math.min(Math.max(focal.y, 0), 1)
   // Center the crop on the focal point, then clamp so it stays in bounds.
-  const left = Math.min(Math.max(Math.round(srcW * fx - cropW / 2), 0), srcW - cropW)
-  const top = Math.min(Math.max(Math.round(srcH * fy - cropH / 2), 0), srcH - cropH)
+  const left = Math.min(
+    Math.max(Math.round(srcW * fx - cropW / 2), 0),
+    srcW - cropW,
+  )
+  const top = Math.min(
+    Math.max(Math.round(srcH * fy - cropH / 2), 0),
+    srcH - cropH,
+  )
   return { left, top, width: cropW, height: cropH }
 }
 
@@ -752,7 +758,9 @@ export async function readMedia(
     if (crop) {
       // Crop around the focal point first, then resize the (now correctly
       // proportioned) window down to the requested box.
-      chain = chain.extract(crop).resize({ width, height, withoutEnlargement: true })
+      chain = chain
+        .extract(crop)
+        .resize({ width, height, withoutEnlargement: true })
     } else if (width || height) {
       chain = chain.resize({
         ...(width ? { width } : {}),

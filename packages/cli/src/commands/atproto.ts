@@ -8,7 +8,10 @@ import {
   syncSince,
 } from '@tanstack/cms-connect-atproto'
 import { loadCms } from '../load'
-import type { AtpClient, AtpConnectorConfig } from '@tanstack/cms-connect-atproto'
+import type {
+  AtpClient,
+  AtpConnectorConfig,
+} from '@tanstack/cms-connect-atproto'
 import type { Io } from '../io'
 
 export interface AtpCommandOptions {
@@ -99,7 +102,9 @@ export async function atprotoCommand(
       io.log(
         `Ingested ${records.length} record(s) → ${documents.length} document(s) for "${collection}".`,
       )
-      io.log(`Wrote ${path.relative(options.cwd, irPath)} and ${path.relative(options.cwd, docsPath)}.`)
+      io.log(
+        `Wrote ${path.relative(options.cwd, irPath)} and ${path.relative(options.cwd, docsPath)}.`,
+      )
       io.log(
         `Import with: tanstack-cms import ${path.relative(options.cwd, docsPath)}`,
       )

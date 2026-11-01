@@ -67,11 +67,7 @@ async function main() {
     if (p.collection === 'person' && p.docId === 'sunil-pai') {
       console.log(
         '\n--- Staged sunil-pai fields ---\n',
-        JSON.stringify(
-          { ...p.after, notes: '<see below>' },
-          null,
-          2,
-        ),
+        JSON.stringify({ ...p.after, notes: '<see below>' }, null, 2),
       )
       console.log('\n--- Staged sunil-pai notes ---\n', p.after?.notes)
     } else if (p.collection === 'personSource') {

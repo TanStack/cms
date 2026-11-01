@@ -7,7 +7,9 @@ export const PrmInstanceSettingsSchema = z.object({
   name: z.string().min(1).default('My PRM'),
   tagline: z
     .string()
-    .default('Recall people by what they do — for you, your team, or your family.'),
+    .default(
+      'Recall people by what they do — for you, your team, or your family.',
+    ),
   approvalRequired: z.boolean().default(false),
   defaultTheme: z.enum(['light', 'dark', 'system']).default('system'),
   aiModel: z.string().default('claude-sonnet-4-6'),

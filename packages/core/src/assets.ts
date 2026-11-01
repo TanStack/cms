@@ -73,7 +73,12 @@ function assetFields(): Array<Field> {
     },
     { name: 'blobKey', label: 'Blob key', type: 'text', required: true },
     { name: 'mime', label: 'MIME type', type: 'text', required: true },
-    { name: 'sizeBytes', label: 'Size (bytes)', type: 'number', required: true },
+    {
+      name: 'sizeBytes',
+      label: 'Size (bytes)',
+      type: 'number',
+      required: true,
+    },
     { name: 'alt', label: 'Alt text', type: 'text', required: false },
     { name: 'caption', label: 'Caption', type: 'textarea', required: false },
     { name: 'credit', label: 'Credit', type: 'text', required: false },
@@ -157,4 +162,3 @@ export function isAssetField(field: Field): boolean {
   if (field.type === 'asset') return true
   return relationTarget(field) === assetCollectionName()
 }
-

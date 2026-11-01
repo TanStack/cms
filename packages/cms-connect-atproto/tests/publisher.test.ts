@@ -9,7 +9,11 @@ describe('publishDocument', () => {
   it('creates a single post with an external card and a link facet', async () => {
     const client = makeFakeClient()
     const res = await publishDocument({
-      doc: { title: 'Hi', summary: 'A post about https://tanstack.com here', slug: 's' },
+      doc: {
+        title: 'Hi',
+        summary: 'A post about https://tanstack.com here',
+        slug: 's',
+      },
       mapping: { linkBase: 'https://site.com/blog' },
       deps: { client, now },
     })
@@ -26,9 +30,16 @@ describe('publishDocument', () => {
   it('uploads an image blob and attaches an images embed', async () => {
     const client = makeFakeClient()
     const fetchFn = (async () =>
-      new Response(pngBytes().buffer as ArrayBuffer, { status: 200 })) as unknown as typeof fetch
+      new Response(pngBytes().buffer as ArrayBuffer, {
+        status: 200,
+      })) as unknown as typeof fetch
     const res = await publishDocument({
-      doc: { title: 'Hi', summary: 'look', image: { url: '/media/a.png', alt: 'cover' }, slug: 's' },
+      doc: {
+        title: 'Hi',
+        summary: 'look',
+        image: { url: '/media/a.png', alt: 'cover' },
+        slug: 's',
+      },
       mapping: { imageField: 'image', linkBase: 'https://site.com' },
       deps: { client, now, fetchFn },
     })
@@ -85,14 +96,21 @@ describe('publishDocument', () => {
 
   it('skips when there is nothing to post', async () => {
     const client = makeFakeClient()
-    const res = await publishDocument({ doc: {}, mapping: {}, deps: { client, now } })
+    const res = await publishDocument({
+      doc: {},
+      mapping: {},
+      deps: { client, now },
+    })
     expect(res.action).toBe('skipped')
     expect(client.created).toHaveLength(0)
   })
 
   it('unpublishes by deleting the record', async () => {
     const client = makeFakeClient()
-    const res = await unpublishPost(client, 'at://did:plc:fake/app.bsky.feed.post/rk9')
+    const res = await unpublishPost(
+      client,
+      'at://did:plc:fake/app.bsky.feed.post/rk9',
+    )
     expect(res.action).toBe('deleted')
     expect(client.deleted[0]).toEqual({
       collection: 'app.bsky.feed.post',

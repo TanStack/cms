@@ -21,7 +21,10 @@ import {
 } from '../src/components/command-palette'
 import { AdminShell } from '../src/components/admin-shell'
 import { renderWithCms } from './render'
-import type { PaletteAction, PaletteDocSearch } from '../src/components/command-palette'
+import type {
+  PaletteAction,
+  PaletteDocSearch,
+} from '../src/components/command-palette'
 import type { Collection } from '@tanstack/cms-core'
 
 const post: Collection = {
@@ -172,9 +175,7 @@ describe('CommandPalette', () => {
     // First registry option runs a navigate and closes the palette.
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(onClose).toHaveBeenCalled()
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/content'),
-    )
+    await waitFor(() => expect(router.state.location.pathname).toBe('/content'))
   })
 
   it('moves the active option with arrow keys', async () => {
@@ -207,9 +208,7 @@ describe('CommandPalette', () => {
     fireEvent.change(screen.getByRole('combobox'), {
       target: { value: 'hello' },
     })
-    await waitFor(() =>
-      expect(screen.getByText('Hello world')).toBeTruthy(),
-    )
+    await waitFor(() => expect(screen.getByText('Hello world')).toBeTruthy())
     expect(search).toHaveBeenCalled()
   })
 

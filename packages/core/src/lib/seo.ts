@@ -387,7 +387,11 @@ export function cmsHead<TDoc extends object = Doc>(
   }
 
   const noIndexDrafts = options?.noIndexDrafts ?? true
-  if (options?.noindex || (noIndexDrafts && rec && !rec.published) || seo.noindex) {
+  if (
+    options?.noindex ||
+    (noIndexDrafts && rec && !rec.published) ||
+    seo.noindex
+  ) {
     meta.push({ name: 'robots', content: 'noindex, nofollow' })
   }
 

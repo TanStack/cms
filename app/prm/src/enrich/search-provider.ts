@@ -58,7 +58,9 @@ export const DEPTH_BUDGETS: Record<
   },
 }
 
-export function createBudgetTracker(depth: EnrichmentDepth = 'deep'): EnrichmentBudget {
+export function createBudgetTracker(
+  depth: EnrichmentDepth = 'deep',
+): EnrichmentBudget {
   return {
     ...DEPTH_BUDGETS[depth],
     searchesUsed: 0,
@@ -236,8 +238,15 @@ export function createExaSearchProvider(
         }>
       }
       return (body.results ?? [])
-        .filter((r): r is { url: string; title?: string; text?: string; publishedDate?: string } =>
-          Boolean(r.url && isAllowedSourceUrl(r.url).allowed),
+        .filter(
+          (
+            r,
+          ): r is {
+            url: string
+            title?: string
+            text?: string
+            publishedDate?: string
+          } => Boolean(r.url && isAllowedSourceUrl(r.url).allowed),
         )
         .map((r) => ({
           title: r.title ?? r.url,
@@ -321,8 +330,15 @@ export function createTavilySearchProvider(
         }>
       }
       return (body.results ?? [])
-        .filter((r): r is { url: string; title?: string; content?: string; published_date?: string } =>
-          Boolean(r.url && isAllowedSourceUrl(r.url).allowed),
+        .filter(
+          (
+            r,
+          ): r is {
+            url: string
+            title?: string
+            content?: string
+            published_date?: string
+          } => Boolean(r.url && isAllowedSourceUrl(r.url).allowed),
         )
         .map((r) => ({
           title: r.title ?? r.url,
@@ -353,7 +369,10 @@ export function createTavilySearchProvider(
           if (first?.raw_content) {
             return {
               url,
-              content: scrubPersonalContactInfo(first.raw_content).slice(0, 8000),
+              content: scrubPersonalContactInfo(first.raw_content).slice(
+                0,
+                8000,
+              ),
               fetchedAt: new Date().toISOString().slice(0, 10),
             }
           }

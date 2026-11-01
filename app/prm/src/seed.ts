@@ -544,7 +544,8 @@ Pick one candidate in \`/agent\` or edit this note with the chosen org/handle an
         person: 'david-khourshid',
         date: '2026-10-20',
         kind: 'panel',
-        summary: 'Panel prep call with Kent and David for the Tuesday afternoon slot.',
+        summary:
+          'Panel prep call with Kent and David for the Tuesday afternoon slot.',
         event: 'ai-coding-summit-2026',
         published: true,
       },
@@ -552,7 +553,8 @@ Pick one candidate in \`/agent\` or edit this note with the chosen org/handle an
         person: 'maya-shavin',
         date: '2026-09-14',
         kind: 'met',
-        summary: 'Met at React Alicante speaker dinner; talked about accessible CMS blocks.',
+        summary:
+          'Met at React Alicante speaker dinner; talked about accessible CMS blocks.',
         published: true,
       },
     },
@@ -561,7 +563,8 @@ Pick one candidate in \`/agent\` or edit this note with the chosen org/handle an
       'src-eugene-headline': {
         person: 'eugene-sergueev',
         field: 'headline',
-        sourceUrl: 'https://aicodingsummit.example.com/speakers/eugene-sergueev',
+        sourceUrl:
+          'https://aicodingsummit.example.com/speakers/eugene-sergueev',
         fetchedAt: '2026-10-28',
         confidence: 'high',
         note: 'GitNation event speaker page bio.',
@@ -570,7 +573,8 @@ Pick one candidate in \`/agent\` or edit this note with the chosen org/handle an
       'src-eugene-org': {
         person: 'eugene-sergueev',
         field: 'org',
-        sourceUrl: 'https://aicodingsummit.example.com/speakers/eugene-sergueev',
+        sourceUrl:
+          'https://aicodingsummit.example.com/speakers/eugene-sergueev',
         fetchedAt: '2026-10-28',
         confidence: 'high',
         published: true,
@@ -578,7 +582,8 @@ Pick one candidate in \`/agent\` or edit this note with the chosen org/handle an
       'src-eugene-interests': {
         person: 'eugene-sergueev',
         field: 'interests',
-        sourceUrl: 'https://aicodingsummit.example.com/speakers/eugene-sergueev',
+        sourceUrl:
+          'https://aicodingsummit.example.com/speakers/eugene-sergueev',
         fetchedAt: '2026-10-28',
         confidence: 'low',
         note: 'Inferred from talk abstract on coding-agent memory and evaluation.',

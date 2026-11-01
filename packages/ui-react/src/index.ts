@@ -14,7 +14,10 @@ export {
   CommandPalette,
   PaletteSearchContext,
 } from './components/command-palette'
-export type { PaletteAction, PaletteDocSearch } from './components/command-palette'
+export type {
+  PaletteAction,
+  PaletteDocSearch,
+} from './components/command-palette'
 export {
   useAdminTheme,
   adminThemeScript,

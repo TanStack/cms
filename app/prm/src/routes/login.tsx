@@ -62,9 +62,7 @@ function LoginPage() {
           <h1 className="m-0 font-display text-3xl leading-9 font-bold tracking-[-0.5px]">
             Sign in.
           </h1>
-          <p className="m-0 text-sm leading-5 text-ink-2">
-            {instance.tagline}
-          </p>
+          <p className="m-0 text-sm leading-5 text-ink-2">{instance.tagline}</p>
         </div>
 
         <Card className="p-6">

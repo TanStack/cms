@@ -233,10 +233,9 @@ export async function checkFieldRules(
       // A localized field validates against its default (primary) locale: a
       // missing non-default translation is allowed (it falls back on read).
       if (f.localized && isLocalizedValue(v)) {
-        v = primaryLocaleValue(
-          v,
-          contentLocales()?.defaultLocale ?? 'en',
-        ) as JsonValue | undefined
+        v = primaryLocaleValue(v, contentLocales()?.defaultLocale ?? 'en') as
+          | JsonValue
+          | undefined
       }
       // `required` for conditional fields is enforced here (the base Zod
       // schema relaxed it so a hidden field can never block a save).

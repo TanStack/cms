@@ -56,7 +56,9 @@ export function recordToDocument(
       authorDid: record.authorDid,
       ...(record.authorHandle ? { authorHandle: record.authorHandle } : {}),
       postedAt: record.createdAt,
-      ...(record.replyParentUri ? { replyParentUri: record.replyParentUri } : {}),
+      ...(record.replyParentUri
+        ? { replyParentUri: record.replyParentUri }
+        : {}),
       source: 'inbound',
       embeds,
       published: true,

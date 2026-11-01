@@ -32,19 +32,32 @@ export type PersonSummary = {
 }
 
 /** "Name · Organisation · Location", skipping missing parts. */
-export function personMeta(p: Pick<PersonSummary, 'name' | 'organisation' | 'location'>) {
+export function personMeta(
+  p: Pick<PersonSummary, 'name' | 'organisation' | 'location'>,
+) {
   return [p.name, p.organisation, p.location].filter(Boolean).join(' · ')
 }
 
 /** Headline fallback while a card has no headline yet. */
-export function headlineOf(p: Pick<PersonSummary, 'headline' | 'enrichmentStatus'>, hint?: string) {
+export function headlineOf(
+  p: Pick<PersonSummary, 'headline' | 'enrichmentStatus'>,
+  hint?: string,
+) {
   if (p.headline) return p.headline
-  if (p.enrichmentStatus === 'enriching') return hint ? `Researching… hint: ${hint}` : 'Researching…'
-  if (p.enrichmentStatus === 'needs-disambiguation') return 'More than one public profile matches this name'
+  if (p.enrichmentStatus === 'enriching')
+    return hint ? `Researching… hint: ${hint}` : 'Researching…'
+  if (p.enrichmentStatus === 'needs-disambiguation')
+    return 'More than one public profile matches this name'
   return 'No headline yet'
 }
 
-export function PersonCard({ person, href }: { person: PersonSummary; href: string }) {
+export function PersonCard({
+  person,
+  href,
+}: {
+  person: PersonSummary
+  href: string
+}) {
   return (
     <article className="flex flex-col gap-3.5 rounded-card border border-line bg-surface p-5 shadow-card">
       <div className="flex items-start gap-3.5">
@@ -55,7 +68,9 @@ export function PersonCard({ person, href }: { person: PersonSummary; href: stri
               {headlineOf(person)}
             </a>
           </h2>
-          <p className="m-0 text-[13px] leading-[18px] text-ink-3">{personMeta(person)}</p>
+          <p className="m-0 text-[13px] leading-[18px] text-ink-3">
+            {personMeta(person)}
+          </p>
         </div>
       </div>
       {person.tags.length + person.interests.length > 0 ? (
@@ -72,7 +87,11 @@ export function PersonCard({ person, href }: { person: PersonSummary; href: stri
         <TierBadge tier={person.tier} />
         <StatusBadge status={person.enrichmentStatus} />
         <span className="ml-auto">
-          <TalkedIndicator variant="text" count={person.interactionCount} lastDate={person.lastContact ?? undefined} />
+          <TalkedIndicator
+            variant="text"
+            count={person.interactionCount}
+            lastDate={person.lastContact ?? undefined}
+          />
         </span>
       </div>
     </article>
@@ -100,14 +119,22 @@ export function SpeakerRow({
           </a>
         </h3>
         <p className="m-0 text-[13px] text-ink-3">{personMeta(person)}</p>
-        <p className="m-0 text-sm text-ink-2">{talkTitle ? `“${talkTitle}”` : 'Talk not matched'}</p>
+        <p className="m-0 text-sm text-ink-2">
+          {talkTitle ? `“${talkTitle}”` : 'Talk not matched'}
+        </p>
         <div className="mt-1">
           <HookCallout size="inline" hook={hook} />
         </div>
       </div>
       <div className="flex flex-[1_1_160px] flex-col items-end gap-2">
-        <TalkedIndicator count={person.interactionCount} lastDate={person.lastContact ?? undefined} />
-        <a href={href} className="inline-flex min-h-10 items-center text-[13px] font-semibold text-sea">
+        <TalkedIndicator
+          count={person.interactionCount}
+          lastDate={person.lastContact ?? undefined}
+        />
+        <a
+          href={href}
+          className="inline-flex min-h-10 items-center text-[13px] font-semibold text-sea"
+        >
           Open card →
         </a>
       </div>
@@ -115,16 +142,27 @@ export function SpeakerRow({
   )
 }
 
-export function CitedPersonCard({ person, href }: { person: PersonSummary; href: string }) {
+export function CitedPersonCard({
+  person,
+  href,
+}: {
+  person: PersonSummary
+  href: string
+}) {
   return (
-    <a href={href} className="flex items-start gap-3 rounded-[10px] border border-line bg-paper p-3 text-ink no-underline hover:border-line-strong">
+    <a
+      href={href}
+      className="flex items-start gap-3 rounded-[10px] border border-line bg-paper p-3 text-ink no-underline hover:border-line-strong"
+    >
       <Avatar name={person.name} photoUrl={person.photoUrl} size={44} />
       <span className="flex min-w-0 flex-col gap-1">
         <span className="flex items-center gap-1.5">
           <TierBadge tier={person.tier} />
           <span className="text-xs text-ink-3">{person.name}</span>
         </span>
-        <span className="font-display text-[15px] font-bold leading-5">{headlineOf(person)}</span>
+        <span className="font-display text-[15px] font-bold leading-5">
+          {headlineOf(person)}
+        </span>
       </span>
     </a>
   )

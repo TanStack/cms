@@ -6,7 +6,11 @@
   "description": "Portable Kody package for the TanStack CMS Personal CRM deep-snoop enrichment skill (§14).",
   "main": "./index.ts",
   "kody": {
-    "secrets": ["EXA_API_KEY"],
-    "mcpServers": ["crm"]
+    "secrets": [
+      "EXA_API_KEY"
+    ],
+    "mcpServers": [
+      "crm"
+    ]
   }
 }

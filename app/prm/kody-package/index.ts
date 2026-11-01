@@ -10,7 +10,10 @@
  */
 import { ENRICHMENT_SKILL_PROMPT } from '../src/agents/enrich'
 import { createExaSearchProvider } from '../src/enrich/search-provider'
-import { isAllowedSourceUrl, scrubPersonalContactInfo } from '../src/enrich/allowlist'
+import {
+  isAllowedSourceUrl,
+  scrubPersonalContactInfo,
+} from '../src/enrich/allowlist'
 
 export {
   ENRICHMENT_SKILL_PROMPT,
@@ -24,10 +27,7 @@ export interface KodyMcpCrmClient {
     collection: string
     limit?: number
   }) => Promise<unknown>
-  read_document: (input: {
-    collection: string
-    id: string
-  }) => Promise<unknown>
+  read_document: (input: { collection: string; id: string }) => Promise<unknown>
   create_document: (input: {
     collection: string
     id: string

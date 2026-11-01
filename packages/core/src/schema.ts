@@ -886,22 +886,20 @@ function localizedFieldZod(field: Field, base: z.ZodTypeAny): z.ZodTypeAny {
   const map = z
     .object({
       _i18n: z.literal(true),
-      values: z
-        .record(z.string(), z.unknown())
-        .superRefine((values, ctx) => {
-          const parsed = base.safeParse(
-            (values as Record<string, unknown>)[defaultLocale],
-          )
-          if (!parsed.success) {
-            for (const issue of parsed.error.issues) {
-              ctx.addIssue({
-                code: 'custom',
-                message: issue.message,
-                path: [defaultLocale, ...issue.path],
-              })
-            }
+      values: z.record(z.string(), z.unknown()).superRefine((values, ctx) => {
+        const parsed = base.safeParse(
+          (values as Record<string, unknown>)[defaultLocale],
+        )
+        if (!parsed.success) {
+          for (const issue of parsed.error.issues) {
+            ctx.addIssue({
+              code: 'custom',
+              message: issue.message,
+              path: [defaultLocale, ...issue.path],
+            })
           }
-        }),
+        }
+      }),
     })
     .describe(describeField(`${field.label} (localized)`, field))
   // Accept either the tagged map or a plain value (pre-localization content,

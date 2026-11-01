@@ -69,8 +69,7 @@ function StalePage() {
     orgId ? (orgs.find((o) => String(o.id) === orgId)?.name ?? orgId) : null
 
   const disambiguationList = useMemo(
-    () =>
-      people.filter((p) => p.enrichmentStatus === 'needs-disambiguation'),
+    () => people.filter((p) => p.enrichmentStatus === 'needs-disambiguation'),
     [people],
   )
 
@@ -234,7 +233,9 @@ function StalePage() {
                 enriched more than 90 days ago
               </span>
             </h2>
-            <CountChip tone="sun">{isLoading ? '–' : staleList.length}</CountChip>
+            <CountChip tone="sun">
+              {isLoading ? '–' : staleList.length}
+            </CountChip>
           </div>
           {isLoading ? (
             <SkeletonList
@@ -283,7 +284,9 @@ function StalePage() {
                       disabledReason={ai.text ? undefined : AI_OFF_REASON}
                       onClick={() => void handleRefreshPerson(pid, p.name)}
                     >
-                      {refreshing === pid ? 'Refreshing…' : 'Refresh (diff-only)'}
+                      {refreshing === pid
+                        ? 'Refreshing…'
+                        : 'Refresh (diff-only)'}
                     </Button>
                     <Link
                       to="/people/$id"

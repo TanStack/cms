@@ -36,10 +36,7 @@ export interface CmsToolsOptions {
   onResult?: (result: CmsToolResult) => void
 }
 
-export async function cmsTools(
-  actor: string,
-  options?: CmsToolsOptions,
-) {
+export async function cmsTools(actor: string, options?: CmsToolsOptions) {
   const { toolDefinition } = await loadTanstackAi()
   const buildSession = currentSession()
   const observe = (

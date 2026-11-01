@@ -1,8 +1,4 @@
-import type {
-  AtpClient,
-  AtpRawFeedItem,
-  AtpRawRecord,
-} from '../src/client'
+import type { AtpClient, AtpRawFeedItem, AtpRawRecord } from '../src/client'
 import type { BlobRef } from '../src/types'
 
 export interface FakeClientState {
@@ -34,7 +30,10 @@ export function makeFakeClient(state: FakeClientState = {}): FakeClient {
   const deleted: FakeClient['deleted'] = []
   const uploaded: FakeClient['uploaded'] = []
 
-  function page<T>(items: Array<T>, cursor?: string): { slice: Array<T>; cursor?: string } {
+  function page<T>(
+    items: Array<T>,
+    cursor?: string,
+  ): { slice: Array<T>; cursor?: string } {
     const start = cursor ? Number(cursor) : 0
     const slice = items.slice(start, start + pageSize)
     const next = start + pageSize
@@ -54,7 +53,10 @@ export function makeFakeClient(state: FakeClientState = {}): FakeClient {
       return { uri, cid: `cid${counter}` }
     },
     async putRecord({ collection, rkey }) {
-      return { uri: `at://${did}/${collection}/${rkey}`, cid: `cid${++counter}` }
+      return {
+        uri: `at://${did}/${collection}/${rkey}`,
+        cid: `cid${++counter}`,
+      }
     },
     async deleteRecord({ collection, rkey }) {
       deleted.push({ collection, rkey })

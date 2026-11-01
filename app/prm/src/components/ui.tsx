@@ -371,7 +371,9 @@ export function CountChip({
     <span
       className={cx(
         'rounded-full px-2.5 py-[3px] font-mono text-[13px] font-semibold',
-        tone === 'clay' ? 'bg-clay-tint text-clay-ink' : 'bg-sun-tint text-sun-ink',
+        tone === 'clay'
+          ? 'bg-clay-tint text-clay-ink'
+          : 'bg-sun-tint text-sun-ink',
       )}
     >
       {children}

@@ -215,10 +215,7 @@ export function AppShell({
 
       {children}
 
-      <CaptureSheet
-        open={captureOpen}
-        onClose={() => setCaptureOpen(false)}
-      />
+      <CaptureSheet open={captureOpen} onClose={() => setCaptureOpen(false)} />
 
       <nav
         aria-label="Mobile navigation"

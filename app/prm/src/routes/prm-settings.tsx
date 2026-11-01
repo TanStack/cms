@@ -33,13 +33,17 @@ function PrmSettingsPage() {
   const [name, setName] = useState('')
   const [tagline, setTagline] = useState('')
   const [approvalRequired, setApprovalRequired] = useState(false)
-  const [searchProvider, setSearchProvider] = useState<'exa' | 'tavily' | 'stub'>('exa')
+  const [searchProvider, setSearchProvider] = useState<
+    'exa' | 'tavily' | 'stub'
+  >('exa')
   const [saving, setSaving] = useState(false)
   const [savedBanner, setSavedBanner] = useState<string | null>(null)
 
   const [inviteName, setInviteName] = useState('')
   const [inviteEmail, setInviteEmail] = useState('')
-  const [inviteRole, setInviteRole] = useState<'member' | 'owner' | 'viewer'>('member')
+  const [inviteRole, setInviteRole] = useState<'member' | 'owner' | 'viewer'>(
+    'member',
+  )
   const [invitePassword, setInvitePassword] = useState('')
   const [inviteLink, setInviteLink] = useState<string | null>(null)
   const [inviteError, setInviteError] = useState<string | null>(null)
@@ -263,7 +267,8 @@ function PrmSettingsPage() {
             {user && (
               <div className="flex items-center gap-3">
                 <span className="text-xs text-ink-2">
-                  Signed in as <strong>{user.name ?? user.email ?? user.id}</strong>
+                  Signed in as{' '}
+                  <strong>{user.name ?? user.email ?? user.id}</strong>
                 </span>
                 <Button
                   type="button"
@@ -298,9 +303,7 @@ function PrmSettingsPage() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      onToggleDisabled(u.id, !u.disabled)
-                    }
+                    onClick={() => onToggleDisabled(u.id, !u.disabled)}
                   >
                     {u.disabled ? 'Re-enable' : 'Disable'}
                   </Button>

@@ -25,7 +25,8 @@ export const Route = createFileRoute('/preview/$collection/$id')({
   }),
   loaderDeps: ({ search }) => ({ t: search.t }),
   loader: async ({ params, deps }) => {
-    if (!deps.t) return { doc: null as Doc | null, collection: params.collection }
+    if (!deps.t)
+      return { doc: null as Doc | null, collection: params.collection }
     try {
       const result = await getPreviewDocument({
         data: { collection: params.collection, id: params.id, token: deps.t },

@@ -515,11 +515,11 @@ async function dispatch(
     }
 
     case 'restore_document': {
-      const pending = (await store.restoreDocument(
-        input.collection,
-        input.id,
-        { actor, stage: true, instruction: input.instruction },
-      )) as store.Pending
+      const pending = (await store.restoreDocument(input.collection, input.id, {
+        actor,
+        stage: true,
+        instruction: input.instruction,
+      })) as store.Pending
       return {
         ...staged(
           pending,

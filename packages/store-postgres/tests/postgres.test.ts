@@ -734,11 +734,17 @@ describe.skipIf(!url)('Postgres migrations', () => {
     expect(await first.schemaStatus()).toEqual({ current: 0, latest: LATEST })
     const applied = await Promise.all([first.migrate(), second.migrate()])
     expect(applied.flat()).toEqual(versions)
-    expect(await first.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
+    expect(await first.schemaStatus()).toEqual({
+      current: LATEST,
+      latest: LATEST,
+    })
     expect(await first.migrateTo(0)).toEqual([...versions].reverse())
     expect(await first.schemaStatus()).toEqual({ current: 0, latest: LATEST })
     await first.init()
-    expect(await first.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
+    expect(await first.schemaStatus()).toEqual({
+      current: LATEST,
+      latest: LATEST,
+    })
     await expect(first.migrateTo(99)).rejects.toThrow('Invalid')
     await first.transact(async () => {
       await expect(first.migrate()).rejects.toThrow(
@@ -766,7 +772,10 @@ describe.skipIf(!url)('Postgres migrations', () => {
     }
     try {
       await s.init()
-      expect(await s.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
+      expect(await s.schemaStatus()).toEqual({
+        current: LATEST,
+        latest: LATEST,
+      })
     } finally {
       await s.close()
     }

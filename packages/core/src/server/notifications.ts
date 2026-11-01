@@ -56,10 +56,7 @@ export function queueNotification(notification: CmsNotification): void {
   const p = Promise.resolve()
     .then(run)
     .catch((err) => {
-      log.error(
-        `[tanstack-cms] notification ${notification.type} failed`,
-        err,
-      )
+      log.error(`[tanstack-cms] notification ${notification.type} failed`, err)
     })
     .finally(() => inFlight.delete(p))
   inFlight.add(p)

@@ -46,9 +46,9 @@ async function seed() {
 describe('soft delete / trash / restore / purge', () => {
   it('deleteDoc trashes the document and excludes it from normal listings', async () => {
     await seed()
-    expect((await call('deleteDoc', { collection: 'post', id: 'a' })).status).toBe(
-      200,
-    )
+    expect(
+      (await call('deleteDoc', { collection: 'post', id: 'a' })).status,
+    ).toBe(200)
     // Gone from normal reads, retained in the trash.
     expect(await readDocument('post', 'a')).toBeNull()
     expect(await readTrashedDocument('post', 'a')).not.toBeNull()
@@ -77,9 +77,9 @@ describe('soft delete / trash / restore / purge', () => {
   it('purgeDoc permanently removes a document', async () => {
     await seed()
     await call('deleteDoc', { collection: 'post', id: 'a' })
-    expect((await call('purgeDoc', { collection: 'post', id: 'a' })).status).toBe(
-      200,
-    )
+    expect(
+      (await call('purgeDoc', { collection: 'post', id: 'a' })).status,
+    ).toBe(200)
     expect(await readTrashedDocument('post', 'a')).toBeNull()
   })
 
@@ -87,7 +87,8 @@ describe('soft delete / trash / restore / purge', () => {
     await seed()
     await call('deleteDoc', { collection: 'post', id: 'a' })
     expect(
-      (await call('restoreDoc', { collection: 'post', id: 'a' }, 'author')).code,
+      (await call('restoreDoc', { collection: 'post', id: 'a' }, 'author'))
+        .code,
     ).toBe('FORBIDDEN')
     expect(
       (await call('purgeDoc', { collection: 'post', id: 'a' }, 'author')).code,

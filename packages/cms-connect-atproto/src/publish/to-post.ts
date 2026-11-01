@@ -57,7 +57,9 @@ function asString(value: JsonValue | undefined): string {
 }
 
 /** A media field may be a URL string or an object holding `url`/`src`/`alt`. */
-function mediaFrom(value: JsonValue | undefined): { url: string; alt: string } | null {
+function mediaFrom(
+  value: JsonValue | undefined,
+): { url: string; alt: string } | null {
   if (typeof value === 'string' && value) return { url: value, alt: '' }
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const obj = value as Record<string, JsonValue>

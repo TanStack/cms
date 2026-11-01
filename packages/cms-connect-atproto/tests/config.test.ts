@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  isPublishEnabled,
-  publishMappingFor,
-} from '../src/config'
+import { isPublishEnabled, publishMappingFor } from '../src/config'
 import { parseAtUri, resolveCredentials } from '../src/client'
 import type { AtpConnectorConfig } from '../src/types'
 

@@ -59,7 +59,9 @@ function GroupsPage() {
   const [createMode, setCreateMode] = useState<'group' | 'event' | null>(null)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [color, setColor] = useState<'sea' | 'sun' | 'leaf' | 'clay' | 'plum' | 'ink'>('sea')
+  const [color, setColor] = useState<
+    'sea' | 'sun' | 'leaf' | 'clay' | 'plum' | 'ink'
+  >('sea')
   const [startsAt, setStartsAt] = useState('')
   const [endsAt, setEndsAt] = useState('')
   const [location, setLocation] = useState('')
@@ -387,10 +389,7 @@ function GroupsPage() {
                         className="group block rounded-card border border-line bg-surface p-5 text-ink no-underline shadow-card transition-all hover:-translate-y-px hover:border-ink/40 hover:text-ink hover:shadow-soft"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <GroupBadge
-                            name="Event"
-                            color={ev.color ?? 'sea'}
-                          />
+                          <GroupBadge name="Event" color={ev.color ?? 'sea'} />
                           {daysLabel && (
                             <span className="font-mono text-xs font-semibold text-ink-3">
                               {daysLabel}

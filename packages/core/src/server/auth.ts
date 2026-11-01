@@ -441,8 +441,7 @@ export async function verifyMcpAccess(
     })
   }
   for (const entry of mcpCfg?.keys ?? []) {
-    const resolved =
-      typeof entry.key === 'function' ? entry.key() : entry.key
+    const resolved = typeof entry.key === 'function' ? entry.key() : entry.key
     if (resolved) {
       configuredKeys.push({
         key: resolved,

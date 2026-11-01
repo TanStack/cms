@@ -85,10 +85,7 @@ export type {
   WebhookDelivery,
   WebhookPayload,
 } from './server/webhooks'
-export {
-  queueNotification,
-  flushNotifications,
-} from './server/notifications'
+export { queueNotification, flushNotifications } from './server/notifications'
 export {
   onCmsEvent,
   cmsEventDocument,

@@ -5,7 +5,11 @@ import {
   createRootRoute,
   redirect,
 } from '@tanstack/react-router'
-import { CmsAuthProvider, WebMcpBadge, adminThemeScript } from '@tanstack/cms-ui-react'
+import {
+  CmsAuthProvider,
+  WebMcpBadge,
+  adminThemeScript,
+} from '@tanstack/cms-ui-react'
 import { getTheme, themeCss } from '@tanstack/cms-core'
 import { getPrmRootState } from '../instance.functions'
 import { PrmInstanceContext } from '../instance-context'
@@ -20,7 +24,9 @@ export const Route = createRootRoute({
       throw redirect({ to: '/setup' })
     }
     if (state.instance.hasUsers && path === '/setup') {
-      throw redirect({ to: state.session.isAuthenticated ? '/people' : '/login' })
+      throw redirect({
+        to: state.session.isAuthenticated ? '/people' : '/login',
+      })
     }
     if (
       state.instance.hasUsers &&

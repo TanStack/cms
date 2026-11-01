@@ -51,7 +51,9 @@ describe('facets', () => {
   })
 
   it('locates mention spans for later resolution', () => {
-    const spans = detectMentionSpans('hi @alice.bsky.social and @bob.example.com')
+    const spans = detectMentionSpans(
+      'hi @alice.bsky.social and @bob.example.com',
+    )
     expect(spans.map((s) => s.handle)).toEqual([
       'alice.bsky.social',
       'bob.example.com',

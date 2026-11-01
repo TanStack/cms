@@ -3,7 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineCms } from '../src/config'
-import type { CmsConfig, CmsWebhook, EventHandlerDefinition } from '../src/index'
+import type {
+  CmsConfig,
+  CmsWebhook,
+  EventHandlerDefinition,
+} from '../src/index'
 import { defineEventHandler } from '../src/index'
 import {
   closeStore,
@@ -87,7 +91,8 @@ describe('webhooks via the durable outbox', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init: RequestInit) => {
-        const code = typeof status === 'function' ? status(calls.length) : status
+        const code =
+          typeof status === 'function' ? status(calls.length) : status
         calls.push({
           url,
           body: init.body as string,
@@ -141,7 +146,11 @@ describe('webhooks via the durable outbox', () => {
       doc: { title: 'Hello' },
     })
     expect(publish.headers['x-cms-signature']).toBe(
-      await signWebhook('topsecret', publish.headers['x-cms-timestamp']!, publish.body),
+      await signWebhook(
+        'topsecret',
+        publish.headers['x-cms-timestamp']!,
+        publish.body,
+      ),
     )
     expect(
       await verifyWebhookSignature({
@@ -167,7 +176,9 @@ describe('webhooks via the durable outbox', () => {
     await deliver()
     await deliver()
     await deliver()
-    expect(calls.filter((c) => c.headers['x-cms-event'] === 'publish')).toHaveLength(1)
+    expect(
+      calls.filter((c) => c.headers['x-cms-event'] === 'publish'),
+    ).toHaveLength(1)
   })
 
   it('fans out one delivery per matching hook with per-hook scoping', async () => {

@@ -62,7 +62,9 @@ function splitRoleOrg(roleOrg: string): { role?: string; orgName?: string } {
   return { role: clean }
 }
 
-export function parseSpeakerMapMarkdown(markdown: string): Array<ParsedSpeakerRow> {
+export function parseSpeakerMapMarkdown(
+  markdown: string,
+): Array<ParsedSpeakerRow> {
   const lines = markdown
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -109,7 +111,8 @@ export function parseSpeakerMapMarkdown(markdown: string): Array<ParsedSpeakerRo
     rows.push({
       name,
       roleOrg:
-        roleOrg || (talkTitle ? `Speaker — ${talkTitle}` : 'Conference speaker'),
+        roleOrg ||
+        (talkTitle ? `Speaker — ${talkTitle}` : 'Conference speaker'),
       ...(role ? { role } : {}),
       ...(orgName ? { orgName } : {}),
       ...(talkTitle ? { talkTitle } : {}),
@@ -141,9 +144,8 @@ export const importPeopleOp = defineOp({
       .describe('Target event document id for imported talks.'),
   }),
   run: async (input) => {
-    const { readDocument, stageWrite } = await import(
-      '@tanstack/cms-core/server'
-    )
+    const { readDocument, stageWrite } =
+      await import('@tanstack/cms-core/server')
     const parsed = parseSpeakerMapMarkdown(input.markdown)
     const today = new Date().toISOString().slice(0, 10)
     const stagedPeople: Array<string> = []

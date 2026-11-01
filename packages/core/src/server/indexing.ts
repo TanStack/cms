@@ -24,9 +24,7 @@ export function denormalize(
   // A localized title/slug indexes against the default locale's value.
   const defaultLocale = contentLocales()?.defaultLocale ?? 'en'
   const resolve = (value: unknown): unknown =>
-    isLocalizedValue(value)
-      ? primaryLocaleValue(value, defaultLocale)
-      : value
+    isLocalizedValue(value) ? primaryLocaleValue(value, defaultLocale) : value
   const rawSlug = resolve(raw[slugField]) ?? resolve(raw.slug)
   const slug = typeof rawSlug === 'string' ? rawSlug.replace(/^\/+/, '') : ''
   const publishAt = raw.publishAt

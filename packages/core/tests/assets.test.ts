@@ -258,7 +258,10 @@ describe('governed upload (review for non-publishers)', () => {
     const pending = (await listPending()).find((p) => p.docId === item.id)!
     await reject(pending.id, { rejecter: 'edie' })
     // The staged document is gone and its blob was cleaned up.
-    const overlay = await readDocumentWithPending(assetCollectionName(), item.id)
+    const overlay = await readDocumentWithPending(
+      assetCollectionName(),
+      item.id,
+    )
     expect(overlay.doc).toBeNull()
     expect(await adapter.get(`${item.id}.png`)).toBeNull()
   })

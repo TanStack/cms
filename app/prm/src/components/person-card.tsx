@@ -143,9 +143,7 @@ export function SpeakerRow({
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <p className="m-0 text-[13px] text-ink-3">{personMeta(person)}</p>
-          {person.pronouns ? (
-            <PronounBadge pronouns={person.pronouns} />
-          ) : null}
+          {person.pronouns ? <PronounBadge pronouns={person.pronouns} /> : null}
         </div>
         <p className="m-0 text-sm text-ink-2">
           {talkTitle ? `“${talkTitle}”` : 'Talk not matched'}

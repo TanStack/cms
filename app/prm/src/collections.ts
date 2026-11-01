@@ -31,19 +31,9 @@ export const INTEREST_OPTIONS = [
   'other',
 ] as const
 
-export const TIER_OPTIONS = [
-  'tier-1',
-  'tier-2',
-  'tier-3',
-  'unranked',
-] as const
+export const TIER_OPTIONS = ['tier-1', 'tier-2', 'tier-3', 'unranked'] as const
 
-export const PRIORITY_OPTIONS = [
-  'high',
-  'medium',
-  'low',
-  'unranked',
-] as const
+export const PRIORITY_OPTIONS = ['high', 'medium', 'low', 'unranked'] as const
 
 export const GROUP_KIND_OPTIONS = ['group', 'event'] as const
 

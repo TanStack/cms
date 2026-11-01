@@ -122,15 +122,11 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     )
     expect(nested.parentId).toBe(root.id)
 
-    const list = await runWithSession(author, () =>
-      listComments('post', 'p1'),
-    )
+    const list = await runWithSession(author, () => listComments('post', 'p1'))
     expect(list).toHaveLength(3)
     expect(list.map((c) => c.id)).toEqual([root.id, reply.id, nested.id])
 
-    const resolved = await runWithSession(author, () =>
-      resolveComment(root.id),
-    )
+    const resolved = await runWithSession(author, () => resolveComment(root.id))
     expect(resolved.resolved).toBe(true)
     expect(resolved.resolvedBy).toBe('ada')
   })
@@ -199,12 +195,10 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     // A reviewer (editor, review.decide) can.
     const resolved = await runWithSession(editor, () => resolveComment(c.id))
     expect(resolved.resolved).toBe(true)
+    expect(await runWithSession(editor, () => deleteComment(c.id))).toBe(true)
     expect(
-      await runWithSession(editor, () => deleteComment(c.id)),
-    ).toBe(true)
-    expect(await runWithSession(author, () => listComments('post', 'p1'))).toEqual(
-      [],
-    )
+      await runWithSession(author, () => listComments('post', 'p1')),
+    ).toEqual([])
   })
 
   it('retains comments on soft delete and removes them on purge', async () => {

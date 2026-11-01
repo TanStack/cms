@@ -23,10 +23,13 @@ async function call(name: string, input: unknown, role = 'editor') {
 
 async function get(name: string, input: unknown, role = 'editor') {
   const res = await handler(
-    req(`/api/cms/v1/ops/${name}?input=${encodeURIComponent(JSON.stringify(input))}`, {
-      method: 'GET',
-      role,
-    }),
+    req(
+      `/api/cms/v1/ops/${name}?input=${encodeURIComponent(JSON.stringify(input))}`,
+      {
+        method: 'GET',
+        role,
+      },
+    ),
   )
   // oxlint-disable-next-line typescript/no-explicit-any -- op-specific result shapes
   const body = (await res.json()) as { result?: any; error?: { code: string } }
@@ -45,16 +48,28 @@ describe('editorial collaboration over HTTP', () => {
       'author',
     )
     expect(added.status).toBe(200)
-    expect(added.result).toMatchObject({ author: 'u-author', fieldPath: 'title' })
+    expect(added.result).toMatchObject({
+      author: 'u-author',
+      fieldPath: 'title',
+    })
 
     const reply = await call(
       'add_comment',
-      { collection: 'post', id: 'p1', body: 'Agreed', parentId: added.result.id },
+      {
+        collection: 'post',
+        id: 'p1',
+        body: 'Agreed',
+        parentId: added.result.id,
+      },
       'editor',
     )
     expect(reply.result.parentId).toBe(added.result.id)
 
-    const list = await get('list_comments', { collection: 'post', id: 'p1' }, 'author')
+    const list = await get(
+      'list_comments',
+      { collection: 'post', id: 'p1' },
+      'author',
+    )
     expect(list.result).toHaveLength(2)
 
     // An editor (review.decide) resolves and deletes.
@@ -88,7 +103,11 @@ describe('editorial collaboration over HTTP', () => {
     expect(mine.result.items[0]).toMatchObject({ assignee: 'u-editor' })
 
     // Unassign via empty string.
-    await call('assign_document', { collection: 'post', id: 'p1', assignee: '' })
+    await call('assign_document', {
+      collection: 'post',
+      id: 'p1',
+      assignee: '',
+    })
     const none = await get('listDocumentSummaries', {
       collection: 'post',
       assignedTo: 'me',
@@ -99,8 +118,16 @@ describe('editorial collaboration over HTTP', () => {
   it('summaries carry an open-comment count badge', async () => {
     setupCms()
     await commitDocument('post', 'p1', { title: 'One' })
-    await call('add_comment', { collection: 'post', id: 'p1', body: 'a' }, 'author')
-    await call('add_comment', { collection: 'post', id: 'p1', body: 'b' }, 'author')
+    await call(
+      'add_comment',
+      { collection: 'post', id: 'p1', body: 'a' },
+      'author',
+    )
+    await call(
+      'add_comment',
+      { collection: 'post', id: 'p1', body: 'b' },
+      'author',
+    )
     const list = await get('listDocumentSummaries', { collection: 'post' })
     const row = list.result.items.find((s: { id: string }) => s.id === 'p1')
     expect(row.openComments).toBe(2)

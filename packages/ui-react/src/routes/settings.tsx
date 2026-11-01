@@ -248,21 +248,21 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
             {Object.values(collections())
               .filter((c) => !c.system)
               .map((c) => (
-              <label key={c.name} className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={scope.includes(c.name)}
-                  onChange={(e) =>
-                    setScope((s) =>
-                      e.target.checked
-                        ? [...s, c.name]
-                        : s.filter((n) => n !== c.name),
-                    )
-                  }
-                />
-                {c.label}
-              </label>
-            ))}
+                <label key={c.name} className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={scope.includes(c.name)}
+                    onChange={(e) =>
+                      setScope((s) =>
+                        e.target.checked
+                          ? [...s, c.name]
+                          : s.filter((n) => n !== c.name),
+                      )
+                    }
+                  />
+                  {c.label}
+                </label>
+              ))}
           </div>
         </fieldset>
         {error && <p className="text-sm text-red-700">{error}</p>}

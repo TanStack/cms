@@ -17,11 +17,7 @@
  */
 import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
 import { CmsError } from '../errors'
-import {
-  WEBHOOK_EVENT_TYPE,
-  enqueueEvent,
-  runWithCausation,
-} from './outbox'
+import { WEBHOOK_EVENT_TYPE, enqueueEvent, runWithCausation } from './outbox'
 import { deliverWebhookOnce } from './webhooks'
 import { nextCronRun } from './cron'
 import { ORPHAN_SWEEP_HANDLER_ID, orphanSweepHandler } from './asset-sweep'

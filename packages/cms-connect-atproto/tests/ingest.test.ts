@@ -15,7 +15,10 @@ function repoRecords(n: number): Array<AtpRawRecord> {
   return Array.from({ length: n }, (_, i) => ({
     uri: `at://did:plc:fake/app.bsky.feed.post/rk${i}`,
     cid: `cid${i}`,
-    value: { text: `post ${i}`, createdAt: `2026-01-0${(i % 9) + 1}T00:00:00Z` },
+    value: {
+      text: `post ${i}`,
+      createdAt: `2026-01-0${(i % 9) + 1}T00:00:00Z`,
+    },
   }))
 }
 
@@ -33,18 +36,27 @@ describe('backfillRepo', () => {
 
   it('honors maxRecords', async () => {
     const client = makeFakeClient({ records: repoRecords(120), pageSize: 50 })
-    const out = await backfillRepo(client, { actor: 'did:plc:fake', maxRecords: 60 })
+    const out = await backfillRepo(client, {
+      actor: 'did:plc:fake',
+      maxRecords: 60,
+    })
     expect(out).toHaveLength(60)
   })
 
   it('paginates getAuthorFeed in feed mode', async () => {
     const client = makeFakeClient({
       feed: Array.from({ length: 30 }, (_, i) =>
-        feedItem(`f${i}`, { text: `f ${i}`, createdAt: '2026-01-01T00:00:00Z' }),
+        feedItem(`f${i}`, {
+          text: `f ${i}`,
+          createdAt: '2026-01-01T00:00:00Z',
+        }),
       ),
       pageSize: 10,
     })
-    const out = await backfillRepo(client, { actor: 'did:plc:fake', mode: 'feed' })
+    const out = await backfillRepo(client, {
+      actor: 'did:plc:fake',
+      mode: 'feed',
+    })
     expect(out).toHaveLength(30)
   })
 })
@@ -134,7 +146,9 @@ describe('rehostBlobs', () => {
 describe('pipeline', () => {
   it('backfillToDocuments maps records to documents', async () => {
     const client = makeFakeClient({ records: repoRecords(3), pageSize: 50 })
-    const { documents } = await backfillToDocuments(client, { actor: 'did:plc:fake' })
+    const { documents } = await backfillToDocuments(client, {
+      actor: 'did:plc:fake',
+    })
     expect(documents).toHaveLength(3)
     expect(documents[0]?.doc.source).toBe('inbound')
   })

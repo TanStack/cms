@@ -48,7 +48,10 @@ function settings(): Required<Omit<CmsOrphanSweepConfig, 'enabled'>> & {
     enabled: cfg.enabled ?? false,
     schedule: cfg.schedule ?? DEFAULTS.schedule,
     graceMs: Math.max(0, cfg.graceMs ?? DEFAULTS.graceMs),
-    maxDeletesPerRun: Math.max(1, cfg.maxDeletesPerRun ?? DEFAULTS.maxDeletesPerRun),
+    maxDeletesPerRun: Math.max(
+      1,
+      cfg.maxDeletesPerRun ?? DEFAULTS.maxDeletesPerRun,
+    ),
   }
 }
 

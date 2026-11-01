@@ -5,7 +5,8 @@ import type { Doc } from '@tanstack/cms-core'
 
 describe('markdownToPlain', () => {
   it('strips headings, emphasis, links, and code', () => {
-    const md = '# Title\n\nSome **bold** and _em_ and [a link](https://x.com) and `code`.'
+    const md =
+      '# Title\n\nSome **bold** and _em_ and [a link](https://x.com) and `code`.'
     const out = markdownToPlain(md)
     expect(out).toContain('Title')
     expect(out).toContain('bold')
@@ -65,7 +66,8 @@ describe('docToPostPlan', () => {
     const long = 'word '.repeat(400)
     const plan = docToPostPlan({ title: 'T', summary: long }, { thread: true })
     expect(plan.texts.length).toBeGreaterThan(1)
-    for (const t of plan.texts) expect(graphemeLength(t)).toBeLessThanOrEqual(300)
+    for (const t of plan.texts)
+      expect(graphemeLength(t)).toBeLessThanOrEqual(300)
   })
 
   it('truncates to one post when not threaded', () => {

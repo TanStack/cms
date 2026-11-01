@@ -480,7 +480,12 @@ export async function handleMediaUploadApi(
       filename = params.get('filename') ?? undefined
       meta.alt = str(params.get('alt'))
     }
-    const item = await saveMedia(bytes, { hintMime, filename, ...meta, session })
+    const item = await saveMedia(bytes, {
+      hintMime,
+      filename,
+      ...meta,
+      session,
+    })
     return json({ result: item }, 201)
   } catch (e) {
     return opError(e, request)

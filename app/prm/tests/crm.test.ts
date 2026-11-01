@@ -142,15 +142,15 @@ describe('CRM acceptance criteria (§11)', () => {
     expect(isAllowedSourceUrl('https://x.com/threepointone').allowed).toBe(
       false,
     )
-    expect(
-      isAllowedSourceUrl('https://twitter.com/kentcdodds').allowed,
-    ).toBe(false)
-    expect(
-      isAllowedSourceUrl('https://rocketreach.co/sunil-pai').allowed,
-    ).toBe(false)
-    expect(isAllowedSourceUrl('https://www.zoominfo.com/p/someone').allowed).toBe(
+    expect(isAllowedSourceUrl('https://twitter.com/kentcdodds').allowed).toBe(
       false,
     )
+    expect(isAllowedSourceUrl('https://rocketreach.co/sunil-pai').allowed).toBe(
+      false,
+    )
+    expect(
+      isAllowedSourceUrl('https://www.zoominfo.com/p/someone').allowed,
+    ).toBe(false)
     expect(isAllowedSourceUrl('https://apollo.io/people/123').allowed).toBe(
       false,
     )
@@ -279,9 +279,7 @@ describe('CRM acceptance criteria (§11)', () => {
 
     // Nothing appears in live `documents` before `/review` approval (§11.3)
     expect(await readDocument('person', 'new-speaker')).toBeNull()
-    expect(
-      await readDocument('personSource', 'src-priya-headline'),
-    ).toBeNull()
+    expect(await readDocument('personSource', 'src-priya-headline')).toBeNull()
 
     const pending = await listPending()
     const personPending = pending.find(
@@ -400,7 +398,14 @@ describe('CRM acceptance criteria (§11)', () => {
     const engine = createCmsSearch({ collection: person })
     const search = createSearch({
       query: engine.search,
-      facets: ['groups', 'tier', 'org', 'tags', 'interests', 'enrichmentStatus'],
+      facets: [
+        'groups',
+        'tier',
+        'org',
+        'tags',
+        'interests',
+        'enrichmentStatus',
+      ],
       initial: { limit: 20 },
     })
 

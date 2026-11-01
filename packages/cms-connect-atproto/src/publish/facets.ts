@@ -57,9 +57,7 @@ export function detectFacets(text: string): Array<AtpFacet> {
         byteStart: byteOffsetAt(text, start),
         byteEnd: byteOffsetAt(text, start + token.length),
       },
-      features: [
-        { $type: 'app.bsky.richtext.facet#tag', tag: token.slice(1) },
-      ],
+      features: [{ $type: 'app.bsky.richtext.facet#tag', tag: token.slice(1) }],
     })
   }
 

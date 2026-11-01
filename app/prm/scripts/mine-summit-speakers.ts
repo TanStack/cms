@@ -37,7 +37,10 @@ import {
   readDocument,
 } from '@tanstack/cms-core/server'
 import { createExaSearchProvider } from '../src/enrich/search-provider'
-import { isAllowedSourceUrl, scrubPersonalContactInfo } from '../src/enrich/allowlist'
+import {
+  isAllowedSourceUrl,
+  scrubPersonalContactInfo,
+} from '../src/enrich/allowlist'
 import { INTEREST_OPTIONS } from '../src/collections'
 import type { SeedStore } from '@tanstack/cms-core'
 
@@ -324,9 +327,7 @@ Return ONLY a valid JSON object matching this exact structure (no markdown fence
   }
 
   const orgName =
-    aiData.orgName?.trim() ||
-    companyHint.split(',')[0]?.trim() ||
-    'Independent'
+    aiData.orgName?.trim() || companyHint.split(',')[0]?.trim() || 'Independent'
   const role =
     aiData.role?.trim() ||
     companyHint.split(',')[1]?.trim() ||
@@ -513,8 +514,7 @@ async function main() {
         const cleanName = speaker.name.trim()
         const personId = slugify(cleanName)
         const talkInfo = contentBySpeakerId.get(speaker.id)
-        const talkTitle =
-          speaker.contents?.[0]?.title ?? talkInfo?.title ?? ''
+        const talkTitle = speaker.contents?.[0]?.title ?? talkInfo?.title ?? ''
         const talkAbstract = talkInfo?.abstract ?? ''
         const shortBio = talkInfo?.shortBio ?? ''
 

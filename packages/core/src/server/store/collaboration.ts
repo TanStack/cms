@@ -86,7 +86,11 @@ export async function addComment(args: AddCommentArgs): Promise<CommentRecord> {
   let parentId: string | null = args.parentId ?? null
   if (parentId) {
     const parent = await storage.getComment?.(parentId)
-    if (!parent || parent.collection !== args.collection || parent.docId !== args.docId) {
+    if (
+      !parent ||
+      parent.collection !== args.collection ||
+      parent.docId !== args.docId
+    ) {
       throw new CmsError('Unknown parent comment.', 'NOT_FOUND')
     }
     // Keep threads one level deep: a reply to a reply attaches to the root.
@@ -231,7 +235,10 @@ export async function assignDocument(args: AssignArgs): Promise<Doc> {
   const actor = args.actor ?? actorName(session)
   // Store '' (not a deleted key) to unassign, so the commit path — which
   // preserves an existing `_assignee` — actually clears it.
-  const next: Record<string, unknown> = { ...existing, _assignee: assignee ?? '' }
+  const next: Record<string, unknown> = {
+    ...existing,
+    _assignee: assignee ?? '',
+  }
   const committed = await commitDocument(args.collection, args.docId, next, {
     actor,
     summary: assignee ? `Assigned to ${assignee}` : 'Unassigned',

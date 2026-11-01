@@ -136,8 +136,12 @@ export async function handlePrmAuth(
       )
     }
 
-    let user: { id: string; email?: string; name?: string; role?: string } | null =
-      null
+    let user: {
+      id: string
+      email?: string
+      name?: string
+      role?: string
+    } | null = null
     if (action === 'setup') {
       const created = await setupOwner(data)
       if (

@@ -298,7 +298,11 @@ describe.skipIf(!url)('async events over Postgres', () => {
     const call = calls[0]!
     expect(call.headers['x-cms-event']).toBe('publish')
     expect(call.headers['x-cms-signature']).toBe(
-      await signWebhook('pg-secret', call.headers['x-cms-timestamp']!, call.body),
+      await signWebhook(
+        'pg-secret',
+        call.headers['x-cms-timestamp']!,
+        call.body,
+      ),
     )
 
     // Now make the receiver fail persistently: it retries then dead-letters.

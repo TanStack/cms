@@ -17,14 +17,7 @@ import {
   peopleCollection,
 } from '../db'
 import { INTERACTION_KIND_OPTIONS } from '../collections'
-import {
-  Avatar,
-  Button,
-  Eyebrow,
-  cx,
-  fieldClass,
-  fieldLabelClass,
-} from './ui'
+import { Avatar, Button, Eyebrow, cx, fieldClass, fieldLabelClass } from './ui'
 
 export function CaptureSheet({
   open,
@@ -75,7 +68,7 @@ export function CaptureSheet({
   const selectedPerson = useMemo(
     () =>
       selectedPersonId
-        ? people.find((p) => String(p.id) === selectedPersonId) ?? null
+        ? (people.find((p) => String(p.id) === selectedPersonId) ?? null)
         : null,
     [people, selectedPersonId],
   )
@@ -250,9 +243,7 @@ export function CaptureSheet({
                     >
                       <span>{p.name}</span>
                       {p.aliases && p.aliases.length > 0 ? (
-                        <span className="text-ink-3">
-                          ({p.aliases[0]})
-                        </span>
+                        <span className="text-ink-3">({p.aliases[0]})</span>
                       ) : null}
                     </button>
                   ))}

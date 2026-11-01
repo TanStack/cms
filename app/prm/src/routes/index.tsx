@@ -68,7 +68,11 @@ function HomeDashboardPage() {
   const groupById = useMemo(() => {
     const m = new Map<
       string,
-      { id: string; name: string; color?: 'sea' | 'sun' | 'leaf' | 'clay' | 'plum' | 'ink' }
+      {
+        id: string
+        name: string
+        color?: 'sea' | 'sun' | 'leaf' | 'clay' | 'plum' | 'ink'
+      }
     >()
     for (const g of groups) {
       m.set(String(g.id), {
@@ -216,9 +220,7 @@ function HomeDashboardPage() {
               </Link>
             </div>
             {upcomingEvents.length === 0 ? (
-              <p className="m-0 text-sm text-ink-3">
-                No events scheduled yet.
-              </p>
+              <p className="m-0 text-sm text-ink-3">No events scheduled yet.</p>
             ) : (
               <div className="flex flex-col gap-2.5">
                 {upcomingEvents.slice(0, 4).map((ev) => {
@@ -277,10 +279,7 @@ function HomeDashboardPage() {
                       params={{ id: String(g.id) }}
                       className="no-underline"
                     >
-                      <GroupBadge
-                        name={g.name}
-                        color={g.color ?? 'sea'}
-                      />
+                      <GroupBadge name={g.name} color={g.color ?? 'sea'} />
                     </Link>
                   ))}
                 </div>
@@ -350,9 +349,7 @@ function HomeDashboardPage() {
                       className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-xs font-medium text-ink no-underline hover:border-sea"
                     >
                       <span>🎂 {p.name}</span>
-                      <span className="font-mono text-ink-3">
-                        {p.birthday}
-                      </span>
+                      <span className="font-mono text-ink-3">{p.birthday}</span>
                     </Link>
                   ))}
                 </div>
@@ -374,30 +371,34 @@ function HomeDashboardPage() {
             </Link>
           </div>
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-3.5">
-            {recentPeople.map(({ person: p, interactionCount, lastContact }) => (
-              <PersonCard
-                key={String(p.id)}
-                person={{
-                  id: String(p.id),
-                  name: p.name,
-                  aliases: p.aliases ?? [],
-                  pronouns: p.pronouns,
-                  photoUrl: p.photo,
-                  headline: p.headline,
-                  organisation: p.org ? orgById.get(String(p.org)) : undefined,
-                  location: p.location,
-                  groups: (p.groups ?? [])
-                    .map((gid) => groupById.get(gid))
-                    .filter((g): g is NonNullable<typeof g> => Boolean(g)),
-                  tags: p.tags ?? [],
-                  interests: p.interests ?? [],
-                  tier: p.tier,
-                  enrichmentStatus: p.enrichmentStatus,
-                  interactionCount,
-                  lastContact,
-                }}
-              />
-            ))}
+            {recentPeople.map(
+              ({ person: p, interactionCount, lastContact }) => (
+                <PersonCard
+                  key={String(p.id)}
+                  person={{
+                    id: String(p.id),
+                    name: p.name,
+                    aliases: p.aliases ?? [],
+                    pronouns: p.pronouns,
+                    photoUrl: p.photo,
+                    headline: p.headline,
+                    organisation: p.org
+                      ? orgById.get(String(p.org))
+                      : undefined,
+                    location: p.location,
+                    groups: (p.groups ?? [])
+                      .map((gid) => groupById.get(gid))
+                      .filter((g): g is NonNullable<typeof g> => Boolean(g)),
+                    tags: p.tags ?? [],
+                    interests: p.interests ?? [],
+                    tier: p.tier,
+                    enrichmentStatus: p.enrichmentStatus,
+                    interactionCount,
+                    lastContact,
+                  }}
+                />
+              ),
+            )}
           </div>
         </section>
       </PageMain>

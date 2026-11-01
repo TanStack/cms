@@ -64,9 +64,7 @@ interface RawDocRow {
 }
 
 async function main(): Promise<void> {
-  const { fromDir, toDir, envFile, dryRun } = parseArgs(
-    process.argv.slice(2),
-  )
+  const { fromDir, toDir, envFile, dryRun } = parseArgs(process.argv.slice(2))
   const sourceDbPath = path.join(fromDir, 'cms.db')
   if (!fs.existsSync(sourceDbPath)) {
     throw new Error(`Source SQLite database not found at ${sourceDbPath}`)
@@ -155,14 +153,13 @@ async function main(): Promise<void> {
   }
 
   for (const [evId, ev] of Object.entries(oldEvents)) {
-    const startsAtRaw = typeof ev.startsAt === 'string' ? ev.startsAt : '2026-11-16'
+    const startsAtRaw =
+      typeof ev.startsAt === 'string' ? ev.startsAt : '2026-11-16'
     const startsAt = startsAtRaw.includes('T')
       ? startsAtRaw
       : `${startsAtRaw}T09:00:00Z`
     const endsAt =
-      evId === 'ai-coding-summit-2026'
-        ? '2026-11-17T18:00:00Z'
-        : undefined
+      evId === 'ai-coding-summit-2026' ? '2026-11-17T18:00:00Z' : undefined
     newGroups[evId] = {
       name: String(ev.name ?? evId),
       kind: 'event',
@@ -365,9 +362,8 @@ async function main(): Promise<void> {
   }
 
   await import('../src/cms.config')
-  const { commitDocument, closeStore } = await import(
-    '@tanstack/cms-core/server'
-  )
+  const { commitDocument, closeStore } =
+    await import('@tanstack/cms-core/server')
 
   const collectionsOrder: Array<
     [string, Record<string, Record<string, unknown>>]

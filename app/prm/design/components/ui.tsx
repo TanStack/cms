@@ -6,17 +6,40 @@
 import * as React from 'react'
 
 export type Tier = 'tier-1' | 'tier-2' | 'tier-3' | 'unranked'
-export type EnrichmentStatus = 'new' | 'enriching' | 'enriched' | 'needs-disambiguation' | 'stale'
+export type EnrichmentStatus =
+  | 'new'
+  | 'enriching'
+  | 'enriched'
+  | 'needs-disambiguation'
+  | 'stale'
 export type Confidence = 'high' | 'medium' | 'low'
-export type InteractionKind = 'met' | 'emailed' | 'talked' | 'panel' | 'call' | 'intro'
+export type InteractionKind =
+  | 'met'
+  | 'emailed'
+  | 'talked'
+  | 'panel'
+  | 'call'
+  | 'intro'
 
-const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ')
+const cx = (...c: Array<string | false | null | undefined>) =>
+  c.filter(Boolean).join(' ')
 
 /* ---------- Text ---------- */
 
-export function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Eyebrow({
+  children,
+  className,
+}: {
+  children: React.ReactNode
+  className?: string
+}) {
   return (
-    <span className={cx('font-mono text-xs font-medium uppercase tracking-[1.5px] text-ink-3', className)}>
+    <span
+      className={cx(
+        'font-mono text-xs font-medium uppercase tracking-[1.5px] text-ink-3',
+        className,
+      )}
+    >
       {children}
     </span>
   )
@@ -24,14 +47,22 @@ export function Eyebrow({ children, className }: { children: React.ReactNode; cl
 
 /* ---------- Buttons ---------- */
 
-type ButtonVariant = 'primary' | 'secondary' | 'ink' | 'outline' | 'ghost' | 'danger'
+type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'ink'
+  | 'outline'
+  | 'ghost'
+  | 'danger'
 
 const buttonVariants: Record<ButtonVariant, string> = {
   primary:
     'bg-sea text-white shadow-button hover:-translate-y-px hover:shadow-button-hover active:translate-y-0',
-  secondary: 'bg-cream text-ink shadow-soft hover:-translate-y-px hover:shadow-card active:translate-y-0',
+  secondary:
+    'bg-cream text-ink shadow-soft hover:-translate-y-px hover:shadow-card active:translate-y-0',
   ink: 'bg-ink text-white hover:-translate-y-px active:translate-y-0',
-  outline: 'border border-field bg-surface text-ink-2 hover:bg-paper hover:border-ink-2',
+  outline:
+    'border border-field bg-surface text-ink-2 hover:bg-paper hover:border-ink-2',
   ghost: 'text-ink-2 hover:bg-ink/5',
   danger: 'bg-clay-ink text-white hover:-translate-y-px active:translate-y-0',
 }
@@ -68,7 +99,9 @@ export function Button({
         <span
           className={cx(
             'rounded-full px-2 py-0.5 font-mono text-[11px] font-medium',
-            variant === 'primary' || variant === 'ink' || variant === 'danger' ? 'bg-white/15' : 'text-ink-2',
+            variant === 'primary' || variant === 'ink' || variant === 'danger'
+              ? 'bg-white/15'
+              : 'text-ink-2',
           )}
         >
           {meta}
@@ -84,30 +117,58 @@ const tierStyles: Record<Tier, { label: string; cls: string }> = {
   'tier-1': { label: 'Tier 1', cls: 'bg-sun text-ink' },
   'tier-2': { label: 'Tier 2', cls: 'bg-sea-tint text-sea' },
   'tier-3': { label: 'Tier 3', cls: 'bg-cream text-ink-2' },
-  unranked: { label: 'Unranked', cls: 'border border-dashed border-field bg-surface text-ink-3' },
+  unranked: {
+    label: 'Unranked',
+    cls: 'border border-dashed border-field bg-surface text-ink-3',
+  },
 }
 
 export function TierBadge({ tier }: { tier: Tier }) {
   const t = tierStyles[tier]
   return (
-    <span className={cx('rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[1px]', t.cls)}>
+    <span
+      className={cx(
+        'rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-[1px]',
+        t.cls,
+      )}
+    >
       {t.label}
     </span>
   )
 }
 
-const statusStyles: Record<EnrichmentStatus, { label: string; cls: string; dot: string }> = {
+const statusStyles: Record<
+  EnrichmentStatus,
+  { label: string; cls: string; dot: string }
+> = {
   new: { label: 'New', cls: 'bg-cream text-ink-2', dot: 'bg-ink-3' },
-  enriching: { label: 'Enriching…', cls: 'bg-sea-tint text-sea', dot: 'bg-sea-mid motion-safe:animate-pulse' },
-  enriched: { label: 'Enriched', cls: 'bg-leaf-tint text-leaf-ink', dot: 'bg-leaf' },
-  'needs-disambiguation': { label: 'Needs disambiguation', cls: 'bg-clay-tint text-clay-ink', dot: 'bg-clay' },
+  enriching: {
+    label: 'Enriching…',
+    cls: 'bg-sea-tint text-sea',
+    dot: 'bg-sea-mid motion-safe:animate-pulse',
+  },
+  enriched: {
+    label: 'Enriched',
+    cls: 'bg-leaf-tint text-leaf-ink',
+    dot: 'bg-leaf',
+  },
+  'needs-disambiguation': {
+    label: 'Needs disambiguation',
+    cls: 'bg-clay-tint text-clay-ink',
+    dot: 'bg-clay',
+  },
   stale: { label: 'Stale', cls: 'bg-sun-tint text-sun-ink', dot: 'bg-sun-dot' },
 }
 
 export function StatusBadge({ status }: { status: EnrichmentStatus }) {
   const s = statusStyles[status]
   return (
-    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium', s.cls)}>
+    <span
+      className={cx(
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+        s.cls,
+      )}
+    >
       <span aria-hidden="true" className={cx('size-1.5 rounded-full', s.dot)} />
       {s.label}
     </span>
@@ -117,13 +178,27 @@ export function StatusBadge({ status }: { status: EnrichmentStatus }) {
 const confidenceStyles: Record<Confidence, { label: string; cls: string }> = {
   high: { label: 'HIGH', cls: 'bg-leaf-tint text-leaf-ink' },
   medium: { label: 'MEDIUM', cls: 'bg-sun-tint text-sun-ink' },
-  low: { label: 'LOW / INFERRED', cls: 'border border-dashed border-plum bg-surface text-plum-ink' },
+  low: {
+    label: 'LOW / INFERRED',
+    cls: 'border border-dashed border-plum bg-surface text-plum-ink',
+  },
 }
 
-export function ConfidenceBadge({ confidence, suffix }: { confidence: Confidence; suffix?: string }) {
+export function ConfidenceBadge({
+  confidence,
+  suffix,
+}: {
+  confidence: Confidence
+  suffix?: string
+}) {
   const c = confidenceStyles[confidence]
   return (
-    <span className={cx('whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[0.5px]', c.cls)}>
+    <span
+      className={cx(
+        'whitespace-nowrap rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[0.5px]',
+        c.cls,
+      )}
+    >
       {c.label}
       {suffix ? ` ${suffix}` : null}
     </span>
@@ -140,7 +215,11 @@ export function InterestChip({ children }: { children: React.ReactNode }) {
 }
 
 export function TagChip({ tag }: { tag: string }) {
-  return <span className="rounded-full bg-sand px-2.5 py-1 font-mono text-xs text-ink-2">#{tag}</span>
+  return (
+    <span className="rounded-full bg-sand px-2.5 py-1 font-mono text-xs text-ink-2">
+      #{tag}
+    </span>
+  )
 }
 
 export function TalkedIndicator({
@@ -163,7 +242,16 @@ export function TalkedIndicator({
       : '○ Not talked yet'
 
   if (variant === 'text') {
-    return <span className={cx('text-xs font-medium', talked ? 'text-leaf-ink' : 'text-ink-3')}>{label}</span>
+    return (
+      <span
+        className={cx(
+          'text-xs font-medium',
+          talked ? 'text-leaf-ink' : 'text-ink-3',
+        )}
+      >
+        {label}
+      </span>
+    )
   }
   return (
     <span
@@ -183,14 +271,35 @@ export function TalkedIndicator({
 
 /* ---------- Callouts & banners ---------- */
 
-export function HookCallout({ hook, size = 'md' }: { hook?: string | null; size?: 'md' | 'inline' }) {
+export function HookCallout({
+  hook,
+  size = 'md',
+}: {
+  hook?: string | null
+  size?: 'md' | 'inline'
+}) {
   if (size === 'inline') {
     return (
-      <div className={cx('flex items-baseline gap-2.5 rounded-[10px] px-3.5 py-2.5', hook ? 'bg-sun-tint' : 'bg-sand')}>
-        <span className={cx('shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[1.5px]', hook ? 'text-sun-ink' : 'text-ink-3')}>
+      <div
+        className={cx(
+          'flex items-baseline gap-2.5 rounded-[10px] px-3.5 py-2.5',
+          hook ? 'bg-sun-tint' : 'bg-sand',
+        )}
+      >
+        <span
+          className={cx(
+            'shrink-0 font-mono text-[10px] font-semibold uppercase tracking-[1.5px]',
+            hook ? 'text-sun-ink' : 'text-ink-3',
+          )}
+        >
           Hook
         </span>
-        <span className={cx('text-sm font-medium', hook ? 'text-ink' : 'text-ink-3')}>
+        <span
+          className={cx(
+            'text-sm font-medium',
+            hook ? 'text-ink' : 'text-ink-3',
+          )}
+        >
           {hook ?? 'No hook yet. Add one from the card.'}
         </span>
       </div>
@@ -198,9 +307,15 @@ export function HookCallout({ hook, size = 'md' }: { hook?: string | null; size?
   }
   return (
     <div className="flex flex-col gap-1.5 rounded-card bg-sun-tint px-4 py-3.5">
-      <span className="font-mono text-[11px] font-semibold uppercase tracking-[1.5px] text-sun-ink">Jack's hook</span>
+      <span className="font-mono text-[11px] font-semibold uppercase tracking-[1.5px] text-sun-ink">
+        Jack's hook
+      </span>
       <p className="m-0 font-display text-[17px] font-semibold leading-[23px] text-ink">
-        {hook ?? <span className="font-sans text-sm font-normal text-ink-3">No hook yet.</span>}
+        {hook ?? (
+          <span className="font-sans text-sm font-normal text-ink-3">
+            No hook yet.
+          </span>
+        )}
       </p>
     </div>
   )
@@ -226,16 +341,31 @@ export function AgentBanner({
     neutral: 'bg-sand text-ink-2',
   }
   return (
-    <div role="status" className={cx('flex flex-wrap items-center justify-between gap-3 rounded-card px-4 py-3', tones[tone])}>
+    <div
+      role="status"
+      className={cx(
+        'flex flex-wrap items-center justify-between gap-3 rounded-card px-4 py-3',
+        tones[tone],
+      )}
+    >
       <div className="flex items-center gap-3">
         {tone === 'info' ? (
-          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-sea-mid ring-4 ring-sea-mid/25 motion-safe:animate-pulse" />
+          <span
+            aria-hidden="true"
+            className="size-2.5 shrink-0 rounded-full bg-sea-mid ring-4 ring-sea-mid/25 motion-safe:animate-pulse"
+          />
         ) : null}
         <span className="text-sm leading-5">
           <strong className="font-semibold">{title}</strong> {children}
         </span>
       </div>
-      <a href={linkHref} className={cx('inline-flex min-h-11 items-center text-sm font-semibold', tone === 'alert' ? 'text-clay-ink' : 'text-sea')}>
+      <a
+        href={linkHref}
+        className={cx(
+          'inline-flex min-h-11 items-center text-sm font-semibold',
+          tone === 'alert' ? 'text-clay-ink' : 'text-sea',
+        )}
+      >
         {linkLabel}
       </a>
     </div>
@@ -256,8 +386,13 @@ export function NotInCrmCallout({
   return (
     <div className="flex flex-col gap-3 rounded-card bg-sun-tint p-[18px]">
       <div className="flex flex-col gap-1">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-[1.5px] text-sun-ink">Not in CRM ({name})</span>
-        <p className="m-0 text-base leading-6">There is no card for this name, so there is nothing to report. No guess was made.</p>
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-[1.5px] text-sun-ink">
+          Not in CRM ({name})
+        </span>
+        <p className="m-0 text-base leading-6">
+          There is no card for this name, so there is nothing to report. No
+          guess was made.
+        </p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button onClick={onSnoop}>Snoop the web for this</Button>
@@ -269,18 +404,35 @@ export function NotInCrmCallout({
   )
 }
 
-export function EmptyState({ title, children }: { title: string; children?: React.ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+}: {
+  title: string
+  children?: React.ReactNode
+}) {
   return (
     <div className="flex flex-col gap-1 rounded-[10px] border border-dashed border-field p-4">
       <span className="font-display text-base font-bold">{title}</span>
-      {children ? <span className="text-[13px] text-ink-2">{children}</span> : null}
+      {children ? (
+        <span className="text-[13px] text-ink-2">{children}</span>
+      ) : null}
     </div>
   )
 }
 
-export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+export function ErrorState({
+  message,
+  onRetry,
+}: {
+  message: string
+  onRetry: () => void
+}) {
   return (
-    <div role="alert" className="flex items-center justify-between gap-3 rounded-[10px] border border-clay px-3.5 py-3">
+    <div
+      role="alert"
+      className="flex items-center justify-between gap-3 rounded-[10px] border border-clay px-3.5 py-3"
+    >
       <span className="text-sm text-clay-ink">
         <strong className="font-semibold">Couldn't load.</strong> {message}
       </span>
@@ -293,7 +445,10 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 
 export function SkeletonCard() {
   return (
-    <div aria-hidden="true" className="flex gap-2.5 rounded-card border border-line bg-surface p-5">
+    <div
+      aria-hidden="true"
+      className="flex gap-2.5 rounded-card border border-line bg-surface p-5"
+    >
       <span className="size-14 shrink-0 rounded-card bg-cream motion-safe:animate-pulse" />
       <span className="flex flex-1 flex-col gap-2 pt-1">
         <span className="h-3 w-[90%] rounded-full bg-cream" />
@@ -316,7 +471,9 @@ const avatarTints = [
 
 function initialsOf(name: string) {
   const parts = name.trim().split(/\s+/)
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase()
+  return (
+    (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')
+  ).toUpperCase()
 }
 
 function hash(s: string) {
@@ -325,7 +482,15 @@ function hash(s: string) {
   return Math.abs(h)
 }
 
-export function Avatar({ name, photoUrl, size = 56 }: { name: string; photoUrl?: string | null; size?: 44 | 48 | 52 | 56 | 160 }) {
+export function Avatar({
+  name,
+  photoUrl,
+  size = 56,
+}: {
+  name: string
+  photoUrl?: string | null
+  size?: 44 | 48 | 52 | 56 | 160
+}) {
   const dims: Record<number, string> = {
     44: 'size-11 rounded-[10px] text-base',
     48: 'size-12 rounded-[10px] text-[17px]',
@@ -334,12 +499,22 @@ export function Avatar({ name, photoUrl, size = 56 }: { name: string; photoUrl?:
     160: 'size-40 rounded-card text-[56px] tracking-[-1px]',
   }
   if (photoUrl) {
-    return <img src={photoUrl} alt="" className={cx('shrink-0 object-cover', dims[size])} />
+    return (
+      <img
+        src={photoUrl}
+        alt=""
+        className={cx('shrink-0 object-cover', dims[size])}
+      />
+    )
   }
   return (
     <span
       aria-hidden="true"
-      className={cx('flex shrink-0 items-center justify-center font-display font-bold', dims[size], avatarTints[hash(name) % avatarTints.length])}
+      className={cx(
+        'flex shrink-0 items-center justify-center font-display font-bold',
+        dims[size],
+        avatarTints[hash(name) % avatarTints.length],
+      )}
     >
       {initialsOf(name)}
     </span>

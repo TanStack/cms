@@ -98,9 +98,7 @@ async function runInit(
   }
 
   const finalSettings =
-    Object.keys(patch).length > 0
-      ? updatePrmInstanceSettings(patch)
-      : settings
+    Object.keys(patch).length > 0 ? updatePrmInstanceSettings(patch) : settings
 
   if (flags.demo) {
     await import('../src/cms.config')
@@ -176,8 +174,7 @@ async function runStart(
   const { settings } = ensurePrmInstanceInitialized()
   const port =
     typeof flags.port === 'string' ? flags.port : String(settings.port)
-  const host =
-    typeof flags.host === 'string' ? flags.host : settings.host
+  const host = typeof flags.host === 'string' ? flags.host : settings.host
 
   const serverEntry = path.resolve(
     path.dirname(new URL(import.meta.url).pathname),

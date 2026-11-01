@@ -6,7 +6,11 @@
  */
 import { CmsError } from '../../errors'
 import { canAccessCollection } from '../../lib/access'
-import { blockTypeMap, isCollectionReadOnly, relationTarget } from '../../schema'
+import {
+  blockTypeMap,
+  isCollectionReadOnly,
+  relationTarget,
+} from '../../schema'
 import { fieldPath } from '../../storage/where'
 import {
   assertQueryableFields,

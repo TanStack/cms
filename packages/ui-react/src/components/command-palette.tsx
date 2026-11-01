@@ -261,7 +261,9 @@ export function CommandPalette({
 
   // Keep the active index in range as the result set changes.
   useEffect(() => {
-    setActive((i) => (filtered.length === 0 ? 0 : Math.min(i, filtered.length - 1)))
+    setActive((i) =>
+      filtered.length === 0 ? 0 : Math.min(i, filtered.length - 1),
+    )
   }, [filtered.length])
 
   if (!open) return null
@@ -393,7 +395,9 @@ export function CommandPalette({
               role="presentation"
               className="px-4 py-6 text-center text-sm text-[var(--cms-admin-faint)]"
             >
-              {searching ? adminT('palette.searching') : adminT('palette.empty')}
+              {searching
+                ? adminT('palette.searching')
+                : adminT('palette.empty')}
             </li>
           )}
         </ul>

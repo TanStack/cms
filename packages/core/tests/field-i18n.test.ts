@@ -54,7 +54,10 @@ describe('field-level localization', () => {
   describe('localized value shape', () => {
     it('round-trips a per-locale value map through the marker helpers', () => {
       const value = makeLocalizedValue({ en: 'Hello', es: 'Hola' })
-      expect(value).toEqual({ _i18n: true, values: { en: 'Hello', es: 'Hola' } })
+      expect(value).toEqual({
+        _i18n: true,
+        values: { en: 'Hello', es: 'Hola' },
+      })
       expect(isLocalizedValue(value)).toBe(true)
       expect(isLocalizedValue({ en: 'Hello' })).toBe(false)
       expect(isLocalizedValue('Hello')).toBe(false)
@@ -181,7 +184,11 @@ describe('field-level localization', () => {
           },
         ],
       })
-      defineCms({ collections: { article: requiredBody }, blockTypes: [], i18n })
+      defineCms({
+        collections: { article: requiredBody },
+        blockTypes: [],
+        i18n,
+      })
       const schema = schemaFor(requiredBody)
       const ok = schema.safeParse({
         title: 'T',
@@ -242,7 +249,11 @@ describe('field-level localization', () => {
           },
         ],
       })
-      defineCms({ collections: { article: requiredBody }, blockTypes: [], i18n })
+      defineCms({
+        collections: { article: requiredBody },
+        blockTypes: [],
+        i18n,
+      })
       const s = schemaFor(requiredBody)
       // Only en provided (default satisfied); es/fr omitted entirely.
       const ok = s.safeParse({

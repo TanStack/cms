@@ -106,9 +106,7 @@ function SetupPage() {
             </label>
 
             <label className="flex flex-col gap-1.5">
-              <span className={fieldLabelClass}>
-                Password (8+ characters)
-              </span>
+              <span className={fieldLabelClass}>Password (8+ characters)</span>
               <input
                 type="password"
                 required

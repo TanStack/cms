@@ -22,23 +22,43 @@ export function AppShell({
   userInitial: string
   children: React.ReactNode
 }) {
-  const nav: Array<{ key: NavKey; href: string; label: string; short: string }> = [
+  const nav: Array<{
+    key: NavKey
+    href: string
+    label: string
+    short: string
+  }> = [
     { key: 'people', href: '/people', label: 'People', short: 'People' },
     { key: 'event', href: eventHref, label: eventLabel, short: 'Event' },
     { key: 'ask', href: '/ask', label: 'Ask CRM', short: 'Ask' },
-    { key: 'stale', href: '/stale', label: 'Stale & Disambiguate', short: 'Cleanup' },
+    {
+      key: 'stale',
+      href: '/stale',
+      label: 'Stale & Disambiguate',
+      short: 'Cleanup',
+    },
   ]
 
   return (
     <div className="min-h-dvh bg-paper pb-20 text-ink sm:pb-0">
       <header className="sticky top-0 z-10 border-b border-line bg-surface">
         <div className="mx-auto flex max-w-[1150px] flex-wrap items-center gap-x-7 gap-y-2 px-4 py-2.5 sm:px-6">
-          <a href="/people" className="flex min-h-11 items-center gap-2.5 text-ink no-underline">
-            <span className="rounded-full bg-sea px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[1.5px] text-white">CRM</span>
-            <span className="font-display text-[21px] font-extrabold tracking-[-0.4px]">Who Does What</span>
+          <a
+            href="/people"
+            className="flex min-h-11 items-center gap-2.5 text-ink no-underline"
+          >
+            <span className="rounded-full bg-sea px-2.5 py-1 font-mono text-[11px] font-semibold tracking-[1.5px] text-white">
+              CRM
+            </span>
+            <span className="font-display text-[21px] font-extrabold tracking-[-0.4px]">
+              Who Does What
+            </span>
           </a>
 
-          <nav aria-label="Main" className="hidden flex-1 flex-wrap gap-0.5 sm:flex">
+          <nav
+            aria-label="Main"
+            className="hidden flex-1 flex-wrap gap-0.5 sm:flex"
+          >
             {nav.map((n) => (
               <a
                 key={n.key}
@@ -69,10 +89,16 @@ export function AppShell({
                 {reviewCount}
               </span>
             </a>
-            <a href="/agent" className="hidden min-h-10 items-center rounded-full px-3 text-[13px] font-medium text-ink-2 no-underline hover:bg-ink/5 sm:inline-flex">
+            <a
+              href="/agent"
+              className="hidden min-h-10 items-center rounded-full px-3 text-[13px] font-medium text-ink-2 no-underline hover:bg-ink/5 sm:inline-flex"
+            >
               Agent
             </a>
-            <a href="/content" className="hidden min-h-10 items-center rounded-full px-3 text-[13px] font-medium text-ink-2 no-underline hover:bg-ink/5 sm:inline-flex">
+            <a
+              href="/content"
+              className="hidden min-h-10 items-center rounded-full px-3 text-[13px] font-medium text-ink-2 no-underline hover:bg-ink/5 sm:inline-flex"
+            >
               Content
             </a>
             <span
@@ -88,7 +114,10 @@ export function AppShell({
 
       {children}
 
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 grid grid-cols-4 border-t border-line bg-surface px-2 pb-[max(18px,env(safe-area-inset-bottom))] pt-1.5 sm:hidden">
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 grid grid-cols-4 border-t border-line bg-surface px-2 pb-[max(18px,env(safe-area-inset-bottom))] pt-1.5 sm:hidden"
+      >
         {nav.map((n) => (
           <a
             key={n.key}
@@ -123,11 +152,15 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-end justify-between gap-6">
       <div className="flex max-w-[760px] flex-col gap-2.5">
-        <span className="font-mono text-xs font-medium uppercase tracking-[1.5px] text-ink-3">{eyebrow}</span>
+        <span className="font-mono text-xs font-medium uppercase tracking-[1.5px] text-ink-3">
+          {eyebrow}
+        </span>
         <h1 className="m-0 font-display text-[40px] font-bold leading-[44px] tracking-[-0.6px] sm:text-[52px] sm:leading-[56px] sm:tracking-[-0.8px]">
           {title}
         </h1>
-        {lede ? <p className="m-0 text-[17px] leading-[26px] text-ink-2">{lede}</p> : null}
+        {lede ? (
+          <p className="m-0 text-[17px] leading-[26px] text-ink-2">{lede}</p>
+        ) : null}
       </div>
       {aside}
     </div>
@@ -135,7 +168,13 @@ export function PageHeader({
 }
 
 /** Main content column. Ask uses `narrow`. */
-export function PageMain({ narrow, children }: { narrow?: boolean; children: React.ReactNode }) {
+export function PageMain({
+  narrow,
+  children,
+}: {
+  narrow?: boolean
+  children: React.ReactNode
+}) {
   return (
     <main
       className={

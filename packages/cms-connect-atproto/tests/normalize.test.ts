@@ -7,7 +7,10 @@ describe('parseEmbeds', () => {
     const embeds = parseEmbeds({
       $type: 'app.bsky.embed.images',
       images: [
-        { image: { ref: { $link: 'cidA' }, mimeType: 'image/png', size: 10 }, alt: 'a' },
+        {
+          image: { ref: { $link: 'cidA' }, mimeType: 'image/png', size: 10 },
+          alt: 'a',
+        },
       ],
     })
     expect(embeds).toEqual([{ kind: 'image', blobCid: 'cidA', alt: 'a' }])
@@ -32,7 +35,12 @@ describe('parseEmbeds', () => {
       $type: 'app.bsky.embed.images',
       images: [
         {
-          image: { $type: 'blob', ref: cidInstance, mimeType: 'image/jpeg', size: 1 },
+          image: {
+            $type: 'blob',
+            ref: cidInstance,
+            mimeType: 'image/jpeg',
+            size: 1,
+          },
           alt: 'pic',
         },
       ],
@@ -67,7 +75,9 @@ describe('normalizeRecord', () => {
         text: 'hello',
         createdAt: '2026-01-02T00:00:00Z',
         langs: ['en'],
-        reply: { parent: { uri: 'at://did:plc:x/app.bsky.feed.post/par', cid: 'c' } },
+        reply: {
+          parent: { uri: 'at://did:plc:x/app.bsky.feed.post/par', cid: 'c' },
+        },
         embed: {
           $type: 'app.bsky.embed.images',
           images: [{ image: { ref: { $link: 'cidZ' } }, alt: '' }],

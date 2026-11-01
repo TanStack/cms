@@ -235,42 +235,42 @@ function DefaultHome({ store }: { store: Store }) {
         {Object.values(collections())
           .filter((collection) => !collection.system)
           .map((collection) => {
-          const docs = store[collection.name] ?? {}
-          const hasBlocks = Boolean(getBlocksField(collection))
-          return (
-            <section key={collection.name}>
-              <h2
-                className="mb-3 text-lg font-semibold"
-                style={{ color: 'var(--cms-heading)' }}
-              >
-                {collection.label}
-              </h2>
-              <ul
-                className="divide-y border bg-[var(--cms-surface)]"
-                style={{
-                  borderColor: 'var(--cms-border)',
-                  borderRadius: 'var(--cms-radius)',
-                }}
-              >
-                {Object.entries(docs)
-                  .filter(([, d]) => d.published)
-                  .map(([id, doc]) => (
-                    <Row
-                      key={id}
-                      to={hasBlocks ? '/p/$id' : '/post/$id'}
-                      id={id}
-                      title={str(doc[collection.titleField])}
-                    />
-                  ))}
-                {Object.keys(docs).length === 0 && (
-                  <li className="px-4 py-3 text-sm text-[var(--cms-muted)]">
-                    No documents yet.
-                  </li>
-                )}
-              </ul>
-            </section>
-          )
-        })}
+            const docs = store[collection.name] ?? {}
+            const hasBlocks = Boolean(getBlocksField(collection))
+            return (
+              <section key={collection.name}>
+                <h2
+                  className="mb-3 text-lg font-semibold"
+                  style={{ color: 'var(--cms-heading)' }}
+                >
+                  {collection.label}
+                </h2>
+                <ul
+                  className="divide-y border bg-[var(--cms-surface)]"
+                  style={{
+                    borderColor: 'var(--cms-border)',
+                    borderRadius: 'var(--cms-radius)',
+                  }}
+                >
+                  {Object.entries(docs)
+                    .filter(([, d]) => d.published)
+                    .map(([id, doc]) => (
+                      <Row
+                        key={id}
+                        to={hasBlocks ? '/p/$id' : '/post/$id'}
+                        id={id}
+                        title={str(doc[collection.titleField])}
+                      />
+                    ))}
+                  {Object.keys(docs).length === 0 && (
+                    <li className="px-4 py-3 text-sm text-[var(--cms-muted)]">
+                      No documents yet.
+                    </li>
+                  )}
+                </ul>
+              </section>
+            )
+          })}
       </div>
     </SiteShell>
   )

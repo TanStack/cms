@@ -304,9 +304,7 @@ export const opSchemas: Array<OpSchema> = [
     inputSchema: z.object({
       collection: z.string(),
       id: z.string(),
-      assignee: z
-        .string()
-        .describe('User id to assign to, or "" to unassign.'),
+      assignee: z.string().describe('User id to assign to, or "" to unassign.'),
     }),
   },
   {
@@ -331,7 +329,9 @@ export const opSchemas: Array<OpSchema> = [
       fieldPath: z
         .string()
         .optional()
-        .describe('Optional dotted field path the comment annotates, e.g. "seo.title".'),
+        .describe(
+          'Optional dotted field path the comment annotates, e.g. "seo.title".',
+        ),
       parentId: z
         .string()
         .optional()

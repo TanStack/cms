@@ -105,9 +105,7 @@ export interface CmsAgentConfig {
   /** Built-in CMS toolset to attach: `'all'` (default), `'read'` (read ops only), or `'none'`. */
   toolset?: 'all' | 'read' | 'none'
   /** Additional `@tanstack/ai` tools available only to this agent. */
-  tools?: (
-    ctx: CmsOpContext,
-  ) => Array<unknown> | Promise<Array<unknown>>
+  tools?: (ctx: CmsOpContext) => Array<unknown> | Promise<Array<unknown>>
 }
 
 export interface CmsAiConfig {

@@ -30,7 +30,7 @@ specialization, `media`-table dual-read removed — table + migration retained).
 
 ## 1. Problem
 
-Media is a *parallel* subsystem, separate from the document engine:
+Media is a _parallel_ subsystem, separate from the document engine:
 
 - Its own flat `media` table keyed by `id` only (`putMedia`/`getMedia`/`listMedia`/`deleteMedia`), not the multi-collection `documents` table.
 - Bytes in a `MediaAdapter` (local/S3) keyed by an opaque `key`; metadata in the `media` row.
@@ -42,7 +42,7 @@ Consequences: no central asset editing with history, no restore of a deleted
 asset, no governance on asset changes, metadata (alt/caption/credit/tags) can't
 be edited once and reused, and "what uses this file?" is a string match.
 
-Meanwhile the document engine *already has* every one of those capabilities —
+Meanwhile the document engine _already has_ every one of those capabilities —
 and wave 1/2 just extended it with soft-delete and (pre-existing) structural
 `findReferences`.
 
@@ -55,12 +55,12 @@ The research surfaced two facts that change the cost calculus:
    the same table. No new document store, no fragmentation.
 2. **`findReferences(collection, id)` already exists** (`server/store/read.ts:668`),
    is exported, used by an op, **session/access-aware**, and scans `relation`
-   fields *including those nested in groups, arrays, and blocks*. This is
+   fields _including those nested in groups, arrays, and blocks_. This is
    exactly the structural where-used an asset collection needs — already built
    and tested.
 
 So "asset as a real document" does **not** mean rebuilding revisions, trash,
-audit, access, review, query, or where-used. It means *reusing* them.
+audit, access, review, query, or where-used. It means _reusing_ them.
 
 ## 3. Recommendation
 
@@ -70,7 +70,7 @@ Bytes stay in the `MediaAdapter`. Documents reference assets through a new
 
 This is Option A from the scoping discussion (asset = real document), chosen
 over Option B (lightweight record + ref) because B would force us to
-*reimplement* trash, audit, access, and where-used per-media — the exact
+_reimplement_ trash, audit, access, and where-used per-media — the exact
 machinery the document engine already provides and that the project's "one
 governed operation path" thesis wants everything to share.
 
@@ -83,7 +83,7 @@ interface AssetDoc {
   // identity + bytes
   id: string
   kind: 'image' | 'video' | 'audio' | 'doc' | 'file'
-  blobKey: string        // key into the MediaAdapter (bytes live there)
+  blobKey: string // key into the MediaAdapter (bytes live there)
   filename: string
   mime: string
   sizeBytes: number
@@ -96,7 +96,7 @@ interface AssetDoc {
   // image-only specialization
   width?: number
   height?: number
-  focalPoint?: { x: number; y: number }   // NEW — enables art-directed crops
+  focalPoint?: { x: number; y: number } // NEW — enables art-directed crops
 }
 ```
 
@@ -124,15 +124,15 @@ interface AssetDoc {
 
 ### 3.3 What we get "for free" by reusing the document engine
 
-| Capability | Source |
-|---|---|
-| Revision history of alt/caption/crop edits + restore | document revisions |
-| Trash + restore of an asset | soft-delete (wave 1) |
-| Audit trail of who changed an asset | audit log |
-| Per-collection / per-field access on assets | collection access rules |
-| Optional review gate on asset edits | review queue |
-| Query/search/filter the library (facets, sort, pagination) | `queryDocuments` + FTS |
-| Correct, access-aware where-used | `findReferences` (verified) |
+| Capability                                                 | Source                      |
+| ---------------------------------------------------------- | --------------------------- |
+| Revision history of alt/caption/crop edits + restore       | document revisions          |
+| Trash + restore of an asset                                | soft-delete (wave 1)        |
+| Audit trail of who changed an asset                        | audit log                   |
+| Per-collection / per-field access on assets                | collection access rules     |
+| Optional review gate on asset edits                        | review queue                |
+| Query/search/filter the library (facets, sort, pagination) | `queryDocuments` + FTS      |
+| Correct, access-aware where-used                           | `findReferences` (verified) |
 
 ## 4. Byte ↔ metadata lifecycle
 
@@ -144,7 +144,7 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
   the metadata write was non-transactional.)
 - **Delete**: trash the asset doc (bytes retained) → on **purge**, delete the
   blob. Mirrors the comments-on-purge rule from wave 2.
-- **Orphan sweep** *(shipped, phase 3)*: a built-in cron handler
+- **Orphan sweep** _(shipped, phase 3)_: a built-in cron handler
   (`asset:orphan-sweep`, injected by the dispatcher) runs `sweepAssetOrphans()`,
   which reconciles adapter keys with no asset doc (live/trashed/pending) and
   deletes those older than a configurable grace period (default 24h), plus blobs
@@ -157,7 +157,7 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
 1. **Data migration** (new SQLite migration + Postgres): for each `media` row,
    insert an `asset` document (`collection='asset'`, `id=media.id`,
    `doc={ kind, blobKey: key, filename, mime, sizeBytes, width, height, alt,
-   caption, credit, description, tags }`). Bytes untouched. Keep the `media`
+caption, credit, description, tags }`). Bytes untouched. Keep the `media`
    table readable during a dual-read transition, then drop it in a later major.
 2. **`image` field compatibility**: `image` fields keep storing/serving the
    `/api/media/<id>` string and keep working (the id resolves to an asset doc).
@@ -175,8 +175,8 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
 1. **Review gate on asset edits? → RESOLVED: yes, govern assets like content.**
    Asset creates/edits/deletes run through the normal write path, so a user
    without publish rights stages to `/review`. **UX implication**: an author's
-   freshly uploaded image is a *pending* asset doc, so `/api/media/<id>` must
-   resolve the pending overlay *for that authenticated user* (exactly how draft
+   freshly uploaded image is a _pending_ asset doc, so `/api/media/<id>` must
+   resolve the pending overlay _for that authenticated user_ (exactly how draft
    document preview already works via `readDocumentWithPending`) — the uploader
    sees their image in their draft immediately; everyone else sees it after
    approval. Bytes are written on upload; if the asset is **rejected**, the
@@ -188,7 +188,7 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
    `image` into `asset` (or drop it) as a hard change, and remove the `media`
    dual-read, before release.
 4. **Per-collection media permissions?** The doc engine enables "can upload to
-   posts but not pages"-style rules. Ship global (as today) and *allow*
+   posts but not pages"-style rules. Ship global (as today) and _allow_
    per-collection later, or design it in now?
 5. **Focal point in 1.0? → RESOLVED + shipped (phase 3).** The model carries
    `focalPoint`; the sharp pipeline now honors it. When a transform supplies both
@@ -206,12 +206,12 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
    becomes a view over the asset collection (search/filter/sort free).
 3. **Blob generalization polish**: per-kind UI (video/audio/doc previews),
    orphan sweep job, optional focal point + art-directed transforms.
-4. **Fold `image` into `asset` and drop the `media` dual-read** *(shipped)* —
+4. **Fold `image` into `asset` and drop the `media` dual-read** _(shipped)_ —
    hard change, no codemod (unreleased). Chosen approach: **keep `image` as a
-   distinct field type**, now formally the *URL-valued specialization of an image
-   asset* (it stores the portable `/api/media/<id>` string, which resolves to a
+   distinct field type**, now formally the _URL-valued specialization of an image
+   asset_ (it stores the portable `/api/media/<id>` string, which resolves to a
    kind-narrowed `asset` document), rather than removing it. Removing `image`
-   entirely was rejected as *less* clean: it is load-bearing in the SEO
+   entirely was rejected as _less_ clean: it is load-bearing in the SEO
    collection, the `image` block type, markdown/`src` embeds, and every UI
    package, none of which store an asset id. The real transitional scaffolding —
    reading the `media` table as a serving/listing fallback — **is removed**:

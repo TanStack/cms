@@ -53,7 +53,10 @@ export function parseEmbeds(embed: JsonValue | undefined): Array<AtpEmbedRef> {
   const out: Array<AtpEmbedRef> = []
 
   // recordWithMedia wraps the real media under `.media`.
-  const media = type === 'app.bsky.embed.recordWithMedia#view' || e.media ? obj(e.media) ?? e : e
+  const media =
+    type === 'app.bsky.embed.recordWithMedia#view' || e.media
+      ? (obj(e.media) ?? e)
+      : e
 
   const images = media.images
   if (Array.isArray(images)) {
