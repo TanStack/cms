@@ -1,0 +1,43 @@
+name: assembly-release
+
+# Release step of the agent assembly line, for phase 2: no agent. When an
+# assembly/* PR is labelled state:ready-to-merge, bin/auto-merge on the Studio
+# merges it only if it is docs-only, two-way, and QA passed its head commit.
+# Anything else is left for a human, with a comment saying why.
+
+on:
+  # pull_request_target so the label trigger always runs main's copy of this
+  # workflow. Nothing from the PR is checked out or run.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  release:
+    name: Release
+    if: >-
+      vars.ASSEMBLY_ENABLED == 'true' &&
+      github.event.label.name == 'state:ready-to-merge' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'assembly/') &&
+      !contains(github.event.pull_request.labels.*.name, 'agent:paused')
+    runs-on: [self-hosted, assembly]
+    concurrency:
+      group: item-${{ github.event.pull_request.head.ref }}
+    timeout-minutes: 10
+    steps:
+      - name: Mint release token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.RELEASE_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      - name: Merge if docs-only
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: ~/assembly/bin/auto-merge "$NUMBER"

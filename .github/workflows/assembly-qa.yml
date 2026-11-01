@@ -1,0 +1,50 @@
+name: assembly-qa
+
+# QA station of the agent assembly line. Runs headless Claude Code on the
+# Studio's self-hosted runner; see the assembly repo for the station prompt.
+# Starts when an assembly/* PR is labelled state:needs-qa.
+
+on:
+  # pull_request_target so the label trigger always runs main's copy of this
+  # workflow. The job never checks out or runs PR code itself; run-station
+  # works in its own worktree on the Studio.
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [labeled]
+
+permissions: {}
+
+jobs:
+  qa:
+    name: QA
+    if: >-
+      vars.ASSEMBLY_ENABLED == 'true' &&
+      github.event.label.name == 'state:needs-qa' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'assembly/') &&
+      !contains(github.event.pull_request.labels.*.name, 'agent:paused')
+    runs-on: [self-hosted, assembly]
+    # Job-level so skipped events don't take the pending slot. Keyed by item;
+    # PR branches are assembly/<issue>.
+    concurrency:
+      group: item-${{ github.event.pull_request.head.ref }}
+    timeout-minutes: 60
+    steps:
+      - name: Mint QA token
+        id: app
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ vars.QA_CLIENT_ID }}
+          private-key: ${{ secrets.QA_APP_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
+          permission-checks: read
+          permission-statuses: read
+      # Only the number is passed; the agent reads PR text itself with gh.
+      - name: Run QA
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT_LOGIN: ${{ steps.app.outputs.app-slug }}[bot]
+          TRIGGER: needs-qa
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: ~/assembly/bin/run-station qa "$NUMBER"
