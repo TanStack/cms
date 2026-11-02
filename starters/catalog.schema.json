@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tanstack.com/schemas/cms-starter-catalog.schema.json",
+  "title": "TanStack CMS Starter Catalog",
+  "description": "Machine-readable catalog of TanStack CMS example starter apps, modes, and banner reference apps.",
+  "type": "object",
+  "required": ["$schema", "version", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 14,
+      "items": {
+        "$ref": "#/$defs/catalogEntry"
+      }
+    }
+  },
+  "$defs": {
+    "seamId": {
+      "type": "string",
+      "enum": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"]
+    },
+    "catalogEntry": {
+      "type": "object",
+      "required": [
+        "id",
+        "class",
+        "audience",
+        "useWhen",
+        "doNotUseWhen",
+        "demonstrates",
+        "requires",
+        "scopeIn",
+        "scopeOut",
+        "banner",
+        "bannerApp",
+        "bannerDepth",
+        "scopeProvenance",
+        "status",
+        "path"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "class": {
+          "type": "object",
+          "required": ["row", "kind", "name"],
+          "additionalProperties": false,
+          "properties": {
+            "row": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 14
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["class", "mode", "reference"]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "audience": {
+          "type": "string",
+          "enum": ["developer", "smb-non-dev", "both"]
+        },
+        "useWhen": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "doNotUseWhen": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "demonstrates": {
+          "type": "object",
+          "required": ["stressCells", "seams"],
+          "additionalProperties": false,
+          "properties": {
+            "stressCells": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "seams": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/seamId"
+              }
+            }
+          }
+        },
+        "requires": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "scopeIn": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "scopeOut": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "banner": {
+          "type": "boolean"
+        },
+        "bannerApp": {
+          "type": ["string", "null"]
+        },
+        "bannerDepth": {
+          "type": ["string", "null"]
+        },
+        "scopeProvenance": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planned", "spec", "building", "exists"]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

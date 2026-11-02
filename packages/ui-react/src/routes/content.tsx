@@ -8,13 +8,13 @@ import {
   hasPermission,
 } from '@tanstack/cms-core'
 import { listDocumentSummaries } from '@tanstack/cms-api/start'
-import { AdminShell } from '../components/admin-shell'
 import {
+  AdminShell,
   CollectionSection,
   columnFields,
   defaultSort,
-} from '../components/content-list'
-import type { ContentSearch, StatusFilter } from '../components/content-list'
+} from '../tools'
+import type { ContentSearch, StatusFilter } from '../tools'
 import { adminT } from '../lib/i18n'
 import { routeSession, useCmsAuth } from '../lib/auth'
 

@@ -13,7 +13,11 @@ keywords:
   - wordpress migration
 ---
 
-TanStack CMS ships four Claude Code skills under `.claude/skills/` that migrate existing CMS projects into TanStack Start apps built on `@tanstack/cms-core` and `@tanstack/cms-ui-react`.
+TanStack CMS ships built-in Claude Code skills under `.claude/skills/`: a starter-selection skill that picks the right starter from [`starters/catalog.json`](https://github.com/TanStack/cms/blob/main/starters/catalog.json) before you build, and four migration skills that port existing CMS projects into TanStack Start apps built on `@tanstack/cms-core` and `@tanstack/cms-ui-react`.
+
+## Starter Selection Skill (`select-cms-starter`)
+
+Before starting a new TanStack CMS project or feature, run the `select-cms-starter` skill (`.claude/skills/select-cms-starter/SKILL.md`). It walks the Q1–Q13 decision flowchart in [Choosing a Starter](./choosing-a-starter) against `starters/catalog.json`, disambiguates nearest-neighbour classes, enforces the banner-app exclusion (`contact-cards` instead of `prm`, `runtime-tables` instead of `data`), and checks `requires` and `status` before any code is written.
 
 Why skills instead of a one-click importer? Because the long tail of a real CMS migration is custom schema code, rich-text ASTs, and site conventions — the exact surface a static CLI importer chokes on, and the exact surface a coding agent with a structured skill and a deterministic converter script handles cleanly.
 

@@ -1,16 +1,14 @@
-## 🎯 Changes
+## Summary
 
-<!-- What changed, and why. If you skipped docs or a changeset, say why here. -->
+<!-- Describe what this PR changes and why. -->
 
-## ✅ Checklist
+## Starter & Documentation Checklist
 
-- [ ] I have followed the steps in the [Contributing guide](https://github.com/TanStack/cms/blob/main/CONTRIBUTING.md).
-- [ ] I have tested code changes locally with `pnpm run test:pr`, or these tests do not apply to this pull request.
-- [ ] I fully understand the code in this pull request, including any code generated with AI assistance.
-- [ ] Docs: I updated `docs/` for this change, or this change is not user-facing.
-- [ ] Changeset: I added a changeset (`pnpm changeset`), or this PR does not change a published package.
+If this PR adds or modifies a starter in `starters/`, a banner app (`app/prm`, `app/base`), or starter documentation:
 
-## 🚀 Release Impact
-
-- [ ] This change affects published code, and I have generated a [changeset](https://github.com/changesets/changesets/blob/main/docs/adding-a-changeset.md).
-- [ ] This change is docs/CI/dev-only (no release).
+- [ ] Catalog entry in `starters/catalog.json` added or updated in the same change as the starter change (`pnpm test:starters`)
+- [ ] Starter README follows the per-starter template, with run and acceptance test commands verified from a fresh checkout
+- [ ] `starters/README.md` table (via `pnpm tsx scripts/verify-starters.ts --write`) and repo root `README.md` starters section updated if ids or statuses changed
+- [ ] `docs/getting-started/choosing-a-starter.md` and `.claude/skills/select-cms-starter/SKILL.md` still match the Q1–Q13 flowchart (no silent divergence)
+- [ ] Banner reference pages (`docs/starters/prm.md`, `docs/starters/data.md`) and in-app `SCOPE.md` notes updated if a `scopeProvenance` tag changed
+- [ ] No prose anywhere calls a starter by a reserved banner app name (`PRM` or `Data`)

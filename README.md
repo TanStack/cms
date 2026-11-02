@@ -175,13 +175,17 @@ export default defineConfig({
 Import `./cms.config` from your router so the model is registered, then start
 the dev server: the admin is at `/content`.
 
+## Starters
+
+TanStack CMS ships a 14-row starter catalog (12 application classes and 2 delivery modes) so every architectural seam (`S1`–`S8`) has a dedicated acceptance instance and every new project starts from a clean, right-sized starting point. Two classes also have full-depth **banner apps** — **PRM** ([`app/prm`](./app/prm)) for bespoke domain apps (#10, whose starter is **Contact Cards** at [`starters/contact-cards`](./starters/contact-cards)) and **Data** ([`app/base`](./app/base)) for runtime-schema generated apps (#12, whose starter is **Runtime Tables** at [`starters/runtime-tables`](./starters/runtime-tables)) — which serve as reference implementations rather than starter templates to clone. See [`starters/README.md`](./starters/README.md), the machine-readable [`starters/catalog.json`](./starters/catalog.json), and [Choosing a Starter](./docs/getting-started/choosing-a-starter.md).
+
 ## Examples
 
 | Example                                                                                                                                                                                              | What it shows                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | [`blog`](./examples/blog)                                                                                                                                                                            | The reference app: posts, pages, blocks, AI editing, and the Playwright suite.                                                       |
 | [`blog-voting`](./examples/blog-voting)                                                                                                                                                              | Extending the CMS with your own collections and routes (votes on posts).                                                             |
-| [`data-markdown`](./examples/data-markdown), [`data-sqlite`](./examples/data-sqlite), [`data-ecommerce`](./examples/data-ecommerce)                                                                  | TanStack DB as the data layer: markdown files, a writable CMS collection, and CMS copy joined with other services in one live query. |
+| [`db-markdown`](./examples/db-markdown), [`db-sqlite`](./examples/db-sqlite), [`db-federated`](./examples/db-federated)                                                                           | TanStack DB as the data layer: markdown files, a writable CMS collection, and CMS copy joined with other services in one live query. |
 | [`payload-after`](./examples/payload-after), [`astro-starlight-after`](./examples/astro-starlight-after), [`emdash-after`](./examples/emdash-after), [`wordpress-after`](./examples/wordpress-after) | Sites migrated from Payload, Astro Starlight, EmDash, and WordPress, each next to its `*-before` source.                             |
 
 ## Migration skills

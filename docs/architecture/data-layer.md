@@ -33,11 +33,11 @@ The repo has an example for each kind of source. All three read data with `useLi
 
 | Example | Port | Source | Collections |
 | --- | --- | --- | --- |
-| [`data-markdown`](https://github.com/TanStack/cms/tree/main/examples/data-markdown) | 3020 | `.md` files with frontmatter (`markdownStorage()`) | One read-only CMS collection backed by `.md` files on disk, loaded into a TanStack DB query collection. No SQLite database. |
-| [`data-sqlite`](https://github.com/TanStack/cms/tree/main/examples/data-sqlite) | 3021 | The CMS store (SQLite) | One CMS collection, readable and writable from the page and from `/content`. |
-| [`data-ecommerce`](https://github.com/TanStack/cms/tree/main/examples/data-ecommerce) | 3022 | The CMS plus three services | Product attributes, prices, and stock from mocked services, joined with localized copy from the CMS. |
+| [`db-markdown`](https://github.com/TanStack/cms/tree/main/examples/db-markdown) | 3020 | `.md` files with frontmatter (`markdownStorage()`) | One read-only CMS collection backed by `.md` files on disk, loaded into a TanStack DB query collection. No SQLite database. |
+| [`db-sqlite`](https://github.com/TanStack/cms/tree/main/examples/db-sqlite) | 3021 | The CMS store (SQLite) | One CMS collection, readable and writable from the page and from `/content`. |
+| [`db-federated`](https://github.com/TanStack/cms/tree/main/examples/db-federated) | 3022 | The CMS plus three services | Product attributes, prices, and stock from mocked services, joined with localized copy from the CMS. |
 
-Run one with `pnpm --filter data-sqlite dev`.
+Run one with `pnpm --filter db-sqlite dev`.
 
 ## CMS Collections in TanStack DB
 
@@ -132,7 +132,7 @@ tanstackStart({
 
 ## Markdown Files as a Collection
 
-`markdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocuments()` inside a Start server function (`examples/data-markdown`):
+`markdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocuments()` inside a Start server function (`examples/db-markdown`):
 
 ```ts
 // src/cms.config.ts
@@ -204,7 +204,7 @@ Name modules that export server functions `*.functions.ts`, not `*.server.ts`. T
 
 ## Joining CMS Content with Other Services
 
-Content rarely lives in one place. In `data-ecommerce`, product attributes come from a PIM, prices and stock come from per-region services, and localized marketing copy is edited in the CMS. Each source is its own collection, and one live query joins them:
+Content rarely lives in one place. In `db-federated`, product attributes come from a PIM, prices and stock come from per-region services, and localized marketing copy is edited in the CMS. Each source is its own collection, and one live query joins them:
 
 ```tsx
 import { useLiveQuery } from '@tanstack/react-db'

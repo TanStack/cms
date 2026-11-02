@@ -1,0 +1,26 @@
+{
+  "name": "starter-themed-smb-site",
+  "private": true,
+  "type": "module",
+  "description": "TanStack CMS Starter #4 — Themed marketing / SMB site (one theme, brochure pages, contact form intake, preview, and SEO basics).",
+  "scripts": {
+    "dev": "tsx src/cms.config.ts",
+    "test:starter": "vitest run",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

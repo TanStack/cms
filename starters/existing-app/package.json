@@ -1,0 +1,22 @@
+{
+  "name": "starter-existing-app",
+  "private": true,
+  "type": "module",
+  "description": "TanStack CMS Starter #3 — Existing app adds CMS later (non-colonizing boundary S7: shared DB, shared host session, embedded admin routes, and URL redirect preservation).",
+  "scripts": {
+    "dev": "tsx src/cms.config.ts",
+    "test:starter": "vitest run",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

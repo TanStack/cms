@@ -1,0 +1,22 @@
+{
+  "name": "starter-team-ops",
+  "private": true,
+  "type": "module",
+  "description": "TanStack CMS Starter #11 — Team internal / ops app (field-level RBAC, multi-step approval chain, immutable audit trail, and zero public surface).",
+  "scripts": {
+    "dev": "tsx src/cms.config.ts",
+    "test:starter": "vitest run",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

@@ -28,6 +28,11 @@
       "inputs": ["default", "^production"],
       "outputs": ["{projectRoot}/coverage"]
     },
+    "test:starter": {
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": ["default", "^production"]
+    },
     "test:coverage": {
       "cache": true,
       "dependsOn": ["^build"],
@@ -58,6 +63,14 @@
     "test:docs": {
       "cache": true,
       "inputs": ["{workspaceRoot}/docs/**/*"]
+    },
+    "test:starters": {
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/starters/**/*",
+        "{workspaceRoot}/scripts/verify-starters.ts",
+        "{workspaceRoot}/app/*/SCOPE.md"
+      ]
     },
     "test:kiira": {
       "cache": true,

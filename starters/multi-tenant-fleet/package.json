@@ -1,0 +1,22 @@
+{
+  "name": "starter-multi-tenant-fleet",
+  "private": true,
+  "type": "module",
+  "description": "TanStack CMS Starter #9 — Multi-site / multi-tenant / agency fleet (query-level tenant isolation, template provisioning, and S8 cross-tenant leak suite).",
+  "scripts": {
+    "dev": "tsx src/cms.config.ts",
+    "test:starter": "vitest run",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

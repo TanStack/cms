@@ -23,6 +23,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./tools": "./src/tools.ts",
     "./site": "./src/site.ts",
     "./virtual-routes": "./src/virtual-routes.ts",
     "./routes/*": "./src/routes/*",
@@ -43,6 +44,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
+      },
+      "./tools": {
+        "types": "./dist/tools.d.ts",
+        "import": "./dist/tools.js"
       },
       "./site": {
         "types": "./dist/site.d.ts",

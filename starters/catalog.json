@@ -1,0 +1,922 @@
+{
+  "$schema": "./catalog.schema.json",
+  "version": 1,
+  "entries": [
+    {
+      "id": "headless-api",
+      "class": {
+        "row": 1,
+        "kind": "mode",
+        "name": "Headless / API-only backend"
+      },
+      "audience": "developer",
+      "useWhen": [
+        "the deliverable is only a backend serving structured content over REST, typed client, and MCP with no site of its own",
+        "one content store feeding web, iOS, Android, and an AI agent via API or MCP",
+        "applied as an overlay when other apps or agents consume a class starter's data purely over API/MCP as a first-class surface"
+      ],
+      "doNotUseWhen": [
+        "any human-facing site or custom UI is the primary deliverable — pick the matching class starter first (#3–#14) and apply headless-api as a mode overlay",
+        "an ops team will do all their work inside the canned admin UI — that is #2, admin-only mode"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "Auth & Actors"
+        ],
+        "seams": [
+          "S3",
+          "S5"
+        ]
+      },
+      "requires": [
+        "database",
+        "API token auth"
+      ],
+      "scopeIn": [
+        "one schema served over three transports (REST, typed client, MCP)",
+        "token auth and actor attribution",
+        "S5 contract test suite parity across REST, client, and MCP (with examples/db-sqlite as the TanStack DB companion)"
+      ],
+      "scopeOut": [
+        "canned admin UI",
+        "public HTML rendering",
+        "sample web or mobile frontends"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/headless-api/"
+    },
+    {
+      "id": "admin-only",
+      "class": {
+        "row": 2,
+        "kind": "mode",
+        "name": "Admin-only CMS — no frontend"
+      },
+      "audience": "both",
+      "useWhen": [
+        "an ops or content team manages all data solely inside the canned admin (/content, /review, /agent) with no public site and no custom screens",
+        "applied as a mode overlay to the parts of a project that are pure data management run from the canned admin"
+      ],
+      "doNotUseWhen": [
+        "you need even one domain-specific screen the generated admin cannot produce (a timeline, graph, or ops board) — that is #10 (contact-cards) or #11 (team-ops)",
+        "there is no UI at all and callers only use REST or MCP — that is #1, headless-api mode"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "Canned Admin",
+          "UI Tools",
+          "Media",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Agent"
+        ],
+        "seams": [
+          "S1",
+          "S2",
+          "S3"
+        ]
+      },
+      "requires": [
+        "database",
+        "staff auth session"
+      ],
+      "scopeIn": [
+        "canned admin (/content, /review, /agent) over a representative schema",
+        "search, filter, bulk edit, and relations in the generated UI",
+        "S1 dogfood baseline where the canned admin uses only public Headless UI Tools"
+      ],
+      "scopeOut": [
+        "public site routes",
+        "custom domain screens",
+        "ops-product polish beyond generated-UI completeness"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/admin-only/"
+    },
+    {
+      "id": "existing-app",
+      "class": {
+        "row": 3,
+        "kind": "class",
+        "name": "Existing app adds CMS later"
+      },
+      "audience": "developer",
+      "useWhen": [
+        "an app or site already exists and the CMS must live inside it, reusing its database, login, and routing",
+        "adding a blog, help centre, or marketing pages to a running TanStack Start SaaS app without replacing its shell",
+        "porting an existing production site such as tanstack.com to TanStack CMS in place"
+      ],
+      "doNotUseWhen": [
+        "starting a brand-new greenfield project with no existing database, auth session, or route tree — pick the content or app class directly (#4–#14)",
+        "running many separate tenant sites from one deployment — that is #9, multi-tenant-fleet"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "UI Tools",
+          "Auth & Actors",
+          "Governance",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S2",
+          "S5",
+          "S7"
+        ]
+      },
+      "requires": [
+        "existing TanStack Start host app",
+        "host database",
+        "host auth/session source"
+      ],
+      "scopeIn": [
+        "small existing Start app gaining a blog and help section on its own DB and session",
+        "schema extension coexisting with host migrations",
+        "admin mounted inside the host routing without taking over the app shell",
+        "URL and redirect preservation checklist (S7)"
+      ],
+      "scopeOut": [
+        "standaloneCMS auth replacing the host login",
+        "parallel CMS database requiring sync",
+        "full tanstack.com production scale inside the starter"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/existing-app/"
+    },
+    {
+      "id": "themed-smb-site",
+      "class": {
+        "row": 4,
+        "kind": "class",
+        "name": "Themed marketing / SMB site"
+      },
+      "audience": "smb-non-dev",
+      "useWhen": [
+        "a business, consultancy, nonprofit, or local service site built from a theme with brochure pages, services, a contact form, and local SEO",
+        "a non-developer edits the site entirely through the canned admin with live preview and block page building",
+        "a WordPress-style marketing site with no member login and no shopping cart"
+      ],
+      "doNotUseWhen": [
+        "mainly one person's static blog and project portfolio — that is #5, personal-blog",
+        "a multi-author publication with paid members and email newsletters — that is #6, editorial-publication",
+        "it sells products with a cart and checkout — that is #8, ecommerce-storefront"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "Canned Admin",
+          "UI Tools",
+          "Rendering",
+          "Media",
+          "Governance"
+        ],
+        "seams": [
+          "S1",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "staff auth session"
+      ],
+      "scopeIn": [
+        "one theme with brochure and service pages",
+        "contact/lead form intake",
+        "live preview and SEO basics (meta, redirects, sitemap)",
+        "canned admin as the entire authoring product with Headless UI Tools invisible underneath"
+      ],
+      "scopeOut": [
+        "deep visual page-builder or plugin marketplace",
+        "multi-theme ecosystem",
+        "member accounts or e-commerce transactions"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/themed-smb-site/"
+    },
+    {
+      "id": "personal-blog",
+      "class": {
+        "row": 5,
+        "kind": "class",
+        "name": "Personal blog & portfolio"
+      },
+      "audience": "both",
+      "useWhen": [
+        "a solo writer or creator wants a static blog plus project portfolio",
+        "single-author, read-mostly publishing with SSG rendering, RSS, and tags/categories",
+        "the cheapest possible publishing setup with near-zero operational overhead"
+      ],
+      "doNotUseWhen": [
+        "several authors, an editorial draft-review-schedule workflow, paid member tiers, or email newsletter issues — that is #6, editorial-publication",
+        "a business brochure site edited through a theme with lead-capture forms — that is #4, themed-smb-site",
+        "product-versioned documentation with hierarchical sidebar navigation — that is #7, documentation-kb"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Canned Admin",
+          "Rendering",
+          "Media"
+        ],
+        "seams": [
+          "S1",
+          "S2",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database"
+      ],
+      "scopeIn": [
+        "single-author posts and pages",
+        "static/SSG rendering, RSS feed, and taxonomy",
+        "canned admin authoring and on-page AI editing"
+      ],
+      "scopeOut": [
+        "member accounts or paywalls (belongs to #6)",
+        "bulk email newsletter delivery (belongs to #6)",
+        "multi-author editorial review pipelines"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "examples/blog/"
+    },
+    {
+      "id": "editorial-publication",
+      "class": {
+        "row": 6,
+        "kind": "class",
+        "name": "Editorial publication"
+      },
+      "audience": "both",
+      "useWhen": [
+        "a multi-author news site, magazine, or Ghost-style paid newsletter",
+        "editorial workflow (draft, review, schedule) with paywall gating and issues sent by email",
+        "subscribers log in as site members whose accounts are separate from staff CMS editors"
+      ],
+      "doNotUseWhen": [
+        "one person's blog without paid member tiers or email issue delivery — that is #5, personal-blog",
+        "members enrol in courses and track lesson-by-lesson completion progress or quizzes — that is #14, membership-course"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "Canned Admin",
+          "UI Tools",
+          "Rendering",
+          "Media",
+          "Search",
+          "Auth & Actors",
+          "Governance"
+        ],
+        "seams": [
+          "S1",
+          "S3",
+          "S4",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "member auth separate from staff auth",
+        "email delivery provider",
+        "payment adapter for paid tier"
+      ],
+      "scopeIn": [
+        "multi-author draft -> review -> schedule editorial workflow",
+        "member actor separate from staff actor (S4)",
+        "one paid membership tier gating paywalled posts",
+        "one email newsletter issue sent to subscribed members"
+      ],
+      "scopeOut": [
+        "promotions, coupon offers, or subscriber analytics suite",
+        "per-member lesson progress or certificates (belongs to #14)",
+        "physical product catalog or shopping cart (belongs to #8)"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/editorial-publication/"
+    },
+    {
+      "id": "documentation-kb",
+      "class": {
+        "row": 7,
+        "kind": "class",
+        "name": "Documentation / knowledge base / help centre"
+      },
+      "audience": "both",
+      "useWhen": [
+        "product documentation versioned alongside software releases with hierarchical navigation",
+        "a public support knowledge base or help centre where readers navigate search-first",
+        "technical docs with code blocks and release-scoped search"
+      ],
+      "doNotUseWhen": [
+        "unversioned help or FAQ pages inside a marketing site or blog — those ride along with #4 (themed-smb-site) or #5 (personal-blog)",
+        "adding a help section into an already-running SaaS app — start from #3 (existing-app) and compose the docs pattern on top"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "Canned Admin",
+          "Rendering",
+          "Search",
+          "Governance"
+        ],
+        "seams": [
+          "S2",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "search provider"
+      ],
+      "scopeIn": [
+        "two product versions of one small documentation set",
+        "hierarchical sidebar navigation per version",
+        "search across and within product versions",
+        "versioned-schema propagation stress (S2)"
+      ],
+      "scopeOut": [
+        "API reference codegen pipelines",
+        "community forum or support ticketing system",
+        "authoring niceties beyond what release versioning forces"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/documentation-kb/"
+    },
+    {
+      "id": "ecommerce-storefront",
+      "class": {
+        "row": 8,
+        "kind": "class",
+        "name": "E-commerce / storefront & catalog"
+      },
+      "audience": "both",
+      "useWhen": [
+        "an online store selling products with variants, prices, a persisted cart, orders, and checkout",
+        "customers have store accounts to view orders that are separate from staff CMS accounts",
+        "money moves through a payment adapter for catalog items"
+      ],
+      "doNotUseWhen": [
+        "selling a single recurring subscription tier for articles or newsletters — that is #6, editorial-publication",
+        "selling access to a gated course with lesson progress — that is #14, membership-course",
+        "a brochure site with a price list but no cart or checkout — that is #4, themed-smb-site"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "Canned Admin",
+          "UI Tools",
+          "Rendering",
+          "Media",
+          "Search",
+          "Auth & Actors",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S1",
+          "S4",
+          "S5",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "payment adapter",
+        "customer actor auth",
+        "search provider"
+      ],
+      "scopeIn": [
+        "products, variants, and prices in the CMS catalog",
+        "persisted shopping cart in the database",
+        "customer actor accounts separate from staff accounts (S4)",
+        "one end-to-end checkout and order creation path (native commerce per D1)"
+      ],
+      "scopeOut": [
+        "shipping carrier rate calculation",
+        "multi-jurisdiction tax engines",
+        "recurring subscription billing or warehouse fulfilment"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/ecommerce-storefront/"
+    },
+    {
+      "id": "multi-tenant-fleet",
+      "class": {
+        "row": 9,
+        "kind": "class",
+        "name": "Multi-site / multi-tenant / agency fleet"
+      },
+      "audience": "developer",
+      "useWhen": [
+        "an agency, franchise, or SaaS platform runs many separate client or location sites from a single deployment",
+        "each tenant has its own domain, theme, users, and content with strict query-layer data isolation",
+        "new tenant sites are provisioned from a template with super-admin vs. tenant-admin actors"
+      ],
+      "doNotUseWhen": [
+        "a single site with many authors or departments — that is #6 (editorial-publication) or #11 (team-ops), not a multi-tenant fleet",
+        "embedding a CMS into one existing host application — that is #3, existing-app"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "Canned Admin",
+          "UI Tools",
+          "Rendering",
+          "Media",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S4",
+          "S8"
+        ]
+      },
+      "requires": [
+        "database with query-layer tenant scoping",
+        "tenant-partitioned search and media",
+        "super-admin and tenant-admin actors"
+      ],
+      "scopeIn": [
+        "two tenants sharing one instance with query-level tenant isolation",
+        "provisioning a third tenant from a template",
+        "super-admin vs. tenant-admin actor enforcement",
+        "S8 cross-tenant leak test suite across API, search, media, and MCP"
+      ],
+      "scopeOut": [
+        "fleet billing or domain registrar console",
+        "cross-tenant analytics warehouse",
+        "self-serve SaaS onboarding portal"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/multi-tenant-fleet/"
+    },
+    {
+      "id": "contact-cards",
+      "class": {
+        "row": 10,
+        "kind": "class",
+        "name": "Bespoke domain app on the CMS database"
+      },
+      "audience": "developer",
+      "useWhen": [
+        "a personal/small-team app over relationship or contact data",
+        "the custom UI is the product; the CMS supplies data, auth and UI primitives",
+        "other agents need MCP access to the same data",
+        "a starting point for a bespoke domain app — this starter, not the PRM banner app"
+      ],
+      "doNotUseWhen": [
+        "a whole team with field-level permissions and approvals — that is #11, team internal / ops",
+        "the schema itself must be definable at runtime by the user — that is #12, generated app (starter: Runtime Tables)",
+        "you want the full PRM product itself — PRM is this class's banner app: a reference entry to read for patterns, never a starter to clone"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "API/MCP",
+          "UI Tools",
+          "Search",
+          "Governance",
+          "Agent"
+        ],
+        "seams": [
+          "S1",
+          "S3",
+          "S5"
+        ]
+      },
+      "requires": [
+        "database",
+        "per-agent MCP actors",
+        "a search provider"
+      ],
+      "scopeIn": [
+        "people + relationships schema (seed data only)",
+        "one person-card view + one timeline view, built only from the Headless UI Tools",
+        "staged /agent writes",
+        "/ask read chat",
+        "Review as the only canned-admin surface",
+        "faceted search by what-people-do"
+      ],
+      "scopeOut": [
+        "public rendering",
+        "member/customer accounts",
+        "multi-tenant isolation",
+        "enrichment / snoop pipeline, relationship-graph and event views, real contact data — all PRM banner product, not starter scope"
+      ],
+      "banner": true,
+      "bannerApp": "prm",
+      "bannerDepth": "Separate banner app — PRM: the full deployable product (enrichment pipeline, cards / timelines / graph views, real contact data). Reference only; do not clone it as a starting point — PRM is too big to be a good starter, which is why this entry exists.",
+      "scopeProvenance": {
+        "review-surface": "architecture (S1)",
+        "agent-staging": "architecture (S3)",
+        "card-and-timeline-views": "architecture (S1/S6)",
+        "enrichment-pipeline": "product — PRM banner only, absent from this starter"
+      },
+      "status": "exists",
+      "path": "starters/contact-cards/"
+    },
+    {
+      "id": "team-ops",
+      "class": {
+        "row": 11,
+        "kind": "class",
+        "name": "Team internal / ops app"
+      },
+      "audience": "both",
+      "useWhen": [
+        "a staff-only inventory, job-tracking, or approvals app for a team with zero public website",
+        "multi-user concurrency, field-level RBAC, an approval chain, and an audit trail are required from day one",
+        "custom operational screens combined with the canned admin for a team where who-can-change-what matters"
+      ],
+      "doNotUseWhen": [
+        "a personal or single-owner bespoke app without field-level RBAC or multi-step team approval chains — that is #10, contact-cards",
+        "non-developers must invent new tables and fields at runtime without code changes — that is #12, runtime-tables",
+        "the team can work entirely inside the unmodified canned admin — that is #2, admin-only mode"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "Canned Admin",
+          "UI Tools",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S1",
+          "S3",
+          "S4",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "multi-user staff auth with field-level RBAC",
+        "audit log storage"
+      ],
+      "scopeIn": [
+        "one team workflow (inventory / job tracking) with zero public surface",
+        "field-level RBAC across team roles (S4)",
+        "one multi-step approval chain through Governance (S3)",
+        "immutable audit trail of field changes and approvals"
+      ],
+      "scopeOut": [
+        "public rendering, SEO, or anonymous traffic",
+        "runtime user-defined schema mutation (belongs to #12)",
+        "general-purpose internal-tools builder platform"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/team-ops/"
+    },
+    {
+      "id": "runtime-tables",
+      "class": {
+        "row": 12,
+        "kind": "class",
+        "name": "Generated app — user/AI-defined schema, forms & views"
+      },
+      "audience": "both",
+      "useWhen": [
+        "non-developers or an AI define and mutate tables, fields, forms, and views at runtime in plain language with no code deploy",
+        "an Airtable- or FileMaker-style custom data app where schema changes themselves go through staging and review",
+        "a clean starting point for a runtime-schema generated app — this starter, not the Data banner app"
+      ],
+      "doNotUseWhen": [
+        "developers define the schema in code and build bespoke domain screens — that is #10 (contact-cards) or #11 (team-ops)",
+        "you want the full Data (TanStack Base) appliance product itself — Data is this class's banner app: a reference entry to read for patterns, never a starter to clone"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "UI Tools",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Agent",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S1",
+          "S2",
+          "S3",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database supporting runtime schema storage",
+        "Headless UI Tools metadata form/view generator",
+        "governance review queue for schema mutations"
+      ],
+      "scopeIn": [
+        "schema defined and mutated at runtime in plain language over a small seed dataset",
+        "metadata-generated forms and list/kanban views from the Headless UI Tools",
+        "schema changes staged and approved through Review (S3)",
+        "immediate runtime propagation of a new field to API, MCP, admin form, and search (S2)"
+      ],
+      "scopeOut": [
+        "coffee-shop appliance onboarding, Docker/Tailscale deployment packaging, and deterministic trend reports — all Data banner product, not starter scope",
+        "public marketing theme rendering",
+        "multi-tenant agency fleet isolation"
+      ],
+      "banner": true,
+      "bannerApp": "data",
+      "bannerDepth": "Separate banner app — Data (app/base): the full self-hosted AI-customizable database appliance. Reference only; do not clone it as a starting point — Data is too big to be a good starter, which is why Runtime Tables exists.",
+      "scopeProvenance": {
+        "runtime-schema-propagation": "architecture (S2)",
+        "reviewed-schema-changes": "architecture (S3)",
+        "generated-forms-and-views": "architecture (S1/S6)",
+        "coffee-shop-appliance-onboarding": "product — Data banner only, absent from this starter"
+      },
+      "status": "exists",
+      "path": "starters/runtime-tables/"
+    },
+    {
+      "id": "directory-listings",
+      "class": {
+        "row": 13,
+        "kind": "class",
+        "name": "Directory / listings / marketplace"
+      },
+      "audience": "both",
+      "useWhen": [
+        "strangers submit listings (a local business directory, job board, or classifieds site) that require moderation or claiming",
+        "faceted and location/geo search is the primary homepage experience",
+        "listings have an external submitter account and a moderation lifecycle"
+      ],
+      "doNotUseWhen": [
+        "all listings or items are authored by the site's own staff — use #4 (themed-smb-site) or #8 (ecommerce-storefront) if items are sold",
+        "visitors buy products through a shopping cart and checkout — that is #8, ecommerce-storefront"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "UI Tools",
+          "Rendering",
+          "Media",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S3",
+          "S4",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "search provider with facets",
+        "submitter actor auth"
+      ],
+      "scopeIn": [
+        "untrusted front-end listing submissions entering the S3 moderation/review queue",
+        "listing claim flow by external submitter actor (S4)",
+        "faceted + location search as the primary homepage UI (S6)"
+      ],
+      "scopeOut": [
+        "two-sided marketplace escrow or split payouts",
+        "automated paid featuring auctions",
+        "messaging between buyers and listing owners"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/directory-listings/"
+    },
+    {
+      "id": "membership-course",
+      "class": {
+        "row": 14,
+        "kind": "class",
+        "name": "Gated membership, course & community"
+      },
+      "audience": "both",
+      "useWhen": [
+        "a course or learning site where members enrol and carry per-person progress state across lessons",
+        "content unlocks via drip schedules, lesson completion, quizzes, or certificates",
+        "access is a per-member progress state machine rather than a binary paywall"
+      ],
+      "doNotUseWhen": [
+        "access is a binary paid/free tier over articles and email newsletters with no per-lesson progress state — that is #6, editorial-publication",
+        "versioned product documentation with no enrolment or progress tracking — that is #7, documentation-kb"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "Canned Admin",
+          "UI Tools",
+          "Rendering",
+          "Media",
+          "Auth & Actors",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S4",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "member actor auth with per-member progress storage"
+      ],
+      "scopeIn": [
+        "one course with ordered lessons and member enrolment",
+        "drip unlock rules and per-member lesson completion progress state machine",
+        "one quiz and completion certificate",
+        "member actor separate from staff actor (S4)"
+      ],
+      "scopeOut": [
+        "community discussion forums, member profiles, and UGC moderation",
+        "live cohort video classrooms",
+        "multi-instructor revenue sharing"
+      ],
+      "banner": false,
+      "bannerApp": null,
+      "bannerDepth": null,
+      "scopeProvenance": {},
+      "status": "exists",
+      "path": "starters/membership-course/"
+    },
+    {
+      "id": "prm",
+      "class": {
+        "row": 10,
+        "kind": "reference",
+        "name": "Bespoke domain app on the CMS database (PRM banner app)"
+      },
+      "audience": "developer",
+      "useWhen": [
+        "reading a full-scale reference implementation of class #10 patterns (never clone as a starter — start from contact-cards instead)"
+      ],
+      "doNotUseWhen": [
+        "starting any new project — PRM is a banner product and reference only; always select contact-cards (#10) as the starting point"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "UI Tools",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Agent",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S1",
+          "S3",
+          "S4",
+          "S5",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database",
+        "per-agent MCP actors",
+        "search provider",
+        "AI provider for deep-snoop enrichment"
+      ],
+      "scopeIn": [
+        "full deployable Personal Relationship Manager product",
+        "deep-snoop enrichment pipeline with per-field provenance",
+        "cards, timelines, groups, events, and relationship views",
+        "read-only /ask Q&A chat and hosted /api/mcp",
+        "PRM_DATA_DIR self-contained instance layout and multi-user invites"
+      ],
+      "scopeOut": [
+        "being used as a starter template to clone for new projects (use starters/contact-cards/)"
+      ],
+      "banner": true,
+      "bannerApp": "prm",
+      "bannerDepth": "This is the #10 banner app itself. Read for patterns; never select or clone as a starter.",
+      "scopeProvenance": {
+        "review-surface": "architecture (S1) — Review screen built from public Headless UI Tools",
+        "agent-staging": "architecture (S3) — staged agent and import writes with actor attribution",
+        "mcp-and-client-parity": "architecture (S5) — hosted /api/mcp and typed client share one operation contract",
+        "card-and-timeline-views": "architecture (S1/S6) — bespoke app shell over shared data hooks and UI primitives",
+        "faceted-people-search": "architecture (S2/S6) — recall people by what they do",
+        "enrichment-snoop-pipeline": "product — deep-snoop web/AI enrichment and per-field personSource provenance",
+        "groups-and-events-tracker": "product — circles, time-bounded events, talked-with progress bar",
+        "mobile-pocket-capture": "product — mobile bottom bar and quick capture sheet",
+        "prm-data-dir-and-invites": "product — standalone PRM_DATA_DIR layout, backups CLI, and family/team invite links"
+      },
+      "status": "building",
+      "path": "app/prm/"
+    },
+    {
+      "id": "data",
+      "class": {
+        "row": 12,
+        "kind": "reference",
+        "name": "Generated app — user/AI-defined schema, forms & views (Data banner app)"
+      },
+      "audience": "both",
+      "useWhen": [
+        "reading a full-scale reference implementation of class #12 runtime-schema patterns (never clone as a starter — start from runtime-tables instead)"
+      ],
+      "doNotUseWhen": [
+        "starting any new project — Data (app/base) is a banner product and reference only; always select runtime-tables (#12) as the starting point"
+      ],
+      "demonstrates": {
+        "stressCells": [
+          "Schema & Data",
+          "API/MCP",
+          "UI Tools",
+          "Search",
+          "Auth & Actors",
+          "Governance",
+          "Agent",
+          "Bespoke / Generated"
+        ],
+        "seams": [
+          "S1",
+          "S2",
+          "S3",
+          "S6"
+        ]
+      },
+      "requires": [
+        "database supporting runtime schema definitions",
+        "Headless UI Tools metadata form/view generator",
+        "governance review queue"
+      ],
+      "scopeIn": [
+        "full deployable self-hosted database appliance (TanStack Base)",
+        "runtime collection and field creation stored in the database",
+        "schema changes staged and reviewed before publishing",
+        "generated collection viewers backed by TanStack DB live queries",
+        "guided coffee-shop template setup and deterministic trend reports"
+      ],
+      "scopeOut": [
+        "being used as a starter template to clone for new projects (use starters/runtime-tables/)"
+      ],
+      "banner": true,
+      "bannerApp": "data",
+      "bannerDepth": "This is the #12 banner app itself (located at app/base). Read for patterns; never select or clone as a starter.",
+      "scopeProvenance": {
+        "runtime-schema-storage": "architecture (S2) — database-stored collection and field definitions propagating to API, MCP, admin, and search",
+        "reviewed-schema-changes": "architecture (S3) — schema mutations staged through Governance before publishing",
+        "generated-collection-views": "architecture (S1/S6) — metadata-driven forms and live-query table views from Headless UI Tools",
+        "events-and-snippets": "architecture (S3) — deterministic Code Mode report execution",
+        "coffee-shop-template-onboarding": "product — pre-seeded coffee shop schema and guided shop preferences wizard",
+        "appliance-docker-tailnet-packaging": "product — Docker Compose, Tailscale sidecar, and CMS_DATA_DIR appliance runtime"
+      },
+      "status": "building",
+      "path": "app/base/"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "starter-directory-listings",
+  "private": true,
+  "type": "module",
+  "description": "TanStack CMS Starter #13 — Directory / listings / marketplace (untrusted front-end submissions into S3 moderation, listing claim flow, and faceted + location search).",
+  "scripts": {
+    "dev": "tsx src/cms.config.ts",
+    "test:starter": "vitest run",
+    "test:types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3",
+    "vitest": "4.1.11"
+  }
+}

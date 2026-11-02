@@ -14,8 +14,8 @@
     "clean": "pnpm --filter \"./packages/**\" run clean",
     "clean:all": "git clean -fdx --exclude=\"!.env\"",
     "test": "pnpm run test:ci",
-    "test:pr": "VITEST_MAX_WORKERS=1 nx affected --targets=test:sherif,test:knip,test:docs,test:kiira,test:oxlint,test:lib,test:types,test:build,build --exclude=*-before && pnpm test:dts",
-    "test:ci": "VITEST_MAX_WORKERS=1 nx run-many --targets=test:sherif,test:knip,test:docs,test:kiira,test:oxlint,test:lib,test:types,test:build,build --exclude=*-before && pnpm test:dts",
+    "test:pr": "VITEST_MAX_WORKERS=1 nx affected --targets=test:sherif,test:knip,test:docs,test:starters,test:kiira,test:oxlint,test:lib,test:starter,test:types,test:build,build --exclude=*-before && pnpm test:dts",
+    "test:ci": "VITEST_MAX_WORKERS=1 nx run-many --targets=test:sherif,test:knip,test:docs,test:starters,test:kiira,test:oxlint,test:lib,test:starter,test:types,test:build,build --exclude=*-before && pnpm test:dts",
     "test:oxlint": "nx affected --target=test:oxlint --exclude=examples/**",
     "test:sherif": "sherif --ignore-dependency typescript --ignore-package payload-before --ignore-package astro-starlight-before",
     "test:lib": "VITEST_MAX_WORKERS=1 nx affected --targets=test:lib --exclude=examples/**",
@@ -28,6 +28,7 @@
     "test:e2e": "pnpm --filter blog test:e2e",
     "test:pack": "node scripts/pack-consumer.mjs",
     "test:docs": "tsx scripts/verify-links.ts",
+    "test:starters": "tsx scripts/verify-starters.ts",
     "test:dts": "node scripts/scan-dangling-dts.mjs",
     "test:kiira": "kiira check",
     "build": "nx affected --skip-nx-cache --targets=build --exclude=examples/**",
@@ -49,7 +50,8 @@
       "test:dts",
       "test:kiira",
       "test:knip",
-      "test:sherif"
+      "test:sherif",
+      "test:starters"
     ]
   },
   "devDependencies": {

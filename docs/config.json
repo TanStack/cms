@@ -27,6 +27,28 @@
           "to": "getting-started/agent-skills",
           "addedAt": "2026-10-05",
           "updatedAt": "2026-10-08"
+        },
+        {
+          "label": "Choosing a Starter",
+          "to": "getting-started/choosing-a-starter"
+        },
+        {
+          "label": "Starter Scope & Banner Apps",
+          "to": "getting-started/starter-scope"
+        }
+      ]
+    },
+    {
+      "label": "Starters & Reference Apps",
+      "tab": "get-started",
+      "children": [
+        {
+          "label": "PRM Banner App (Class #10 Reference)",
+          "to": "starters/prm"
+        },
+        {
+          "label": "Data Banner App (Class #12 Reference)",
+          "to": "starters/data"
         }
       ]
     },
@@ -92,17 +114,17 @@
         },
         {
           "label": "Data Layer: Markdown Files",
-          "to": "framework/react/examples/data-markdown",
+          "to": "framework/react/examples/db-markdown",
           "addedAt": "2026-10-08"
         },
         {
           "label": "Data Layer: SQLite Collections",
-          "to": "framework/react/examples/data-sqlite",
+          "to": "framework/react/examples/db-sqlite",
           "addedAt": "2026-10-08"
         },
         {
           "label": "Data Layer: Federated Ecommerce",
-          "to": "framework/react/examples/data-ecommerce",
+          "to": "framework/react/examples/db-federated",
           "addedAt": "2026-10-08"
         }
       ]
@@ -240,6 +262,10 @@
           "to": "architecture/events-and-hooks",
           "addedAt": "2026-10-10",
           "updatedAt": "2026-10-11"
+        },
+        {
+          "label": "Actor Model & Surface Matrix (Seam S4)",
+          "to": "architecture/actors"
         }
       ]
     },

@@ -74,3 +74,28 @@ export {
 export { InterfaceBuilder } from './components/interface-builder'
 export { AgentChat } from './components/agent-chat'
 export type { AgentChatProps, AgentChatControls } from './components/agent-chat'
+
+// Public Headless UI Tools (Seam S1) — also available at `@tanstack/cms-ui-react/tools`.
+export {
+  AssigneePanel,
+  CollectionSection,
+  CommentsPanel,
+  Diff,
+  FieldInput,
+  ImageField,
+  LocaleControls,
+  MediaInsert,
+  RELATION_PAGE_SIZE,
+  RelationPicker,
+  RelationSearchContext,
+  columnFields,
+  defaultSort,
+} from './tools'
+export type {
+  ContentSearch,
+  FieldAccessContext,
+  ListSort,
+  RelationOption,
+  RelationSearch,
+  StatusFilter,
+} from './tools'

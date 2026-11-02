@@ -3,6 +3,7 @@ import { defineConfig } from 'tsdown'
 export default defineConfig({
   entry: [
     'src/index.ts',
+    'src/tools.ts',
     'src/site.ts',
     'src/virtual-routes.ts',
     'src/vite.ts',

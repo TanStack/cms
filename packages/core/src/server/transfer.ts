@@ -13,6 +13,7 @@ import { isCollectionReadOnly } from '../schema'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
 import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
+import { stageWrite } from './store/review'
 import type { Doc } from '../schema'
 import type {
   ApiKeyRecord,
@@ -184,6 +185,11 @@ export interface ImportOptions {
   mode?: ImportMode
   /** Recorded as the revision actor. Default `import`. */
   actor?: string
+  /**
+   * When true, stage every imported document into the Governance review queue
+   * via `stageWrite` instead of writing directly (Seam S3).
+   */
+  stage?: boolean
 }
 
 export interface ImportResult {
@@ -327,6 +333,31 @@ export async function importContent(
     deleted: 0,
     revisions: 0,
     media: 0,
+  }
+
+  if (options.stage) {
+    for (const entry of data.documents) {
+      if (isCollectionReadOnly(configured[entry.collection])) {
+        result.skipped++
+        continue
+      }
+      const existingDoc = await storage.getDocument(entry.collection, entry.id)
+      if (existingDoc && mode === 'skip-existing') {
+        result.skipped++
+        continue
+      }
+      await stageWrite({
+        collection: entry.collection,
+        docId: entry.id,
+        type: existingDoc ? 'update' : 'create',
+        doc: entry.doc,
+        actor,
+        instruction: 'Imported',
+      })
+      if (existingDoc) result.updated++
+      else result.created++
+    }
+    return result
   }
 
   // Every read happens before the first write, so adapters that commit

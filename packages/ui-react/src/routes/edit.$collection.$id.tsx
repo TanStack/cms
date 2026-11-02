@@ -29,17 +29,19 @@ import {
   saveDoc,
 } from '@tanstack/cms-api/start'
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
-import { AdminShell } from '../components/admin-shell'
+import {
+  AdminShell,
+  AssigneePanel,
+  CommentsPanel,
+  Diff,
+  FieldInput,
+  LocaleControls,
+} from '../tools'
+import type { FieldAccessContext } from '../tools'
 import { adminT } from '../lib/i18n'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/datetime'
 import { editorError } from '../lib/editor-errors'
 import type { EditorError } from '../lib/editor-errors'
-import { FieldInput } from '../components/editor/field-input'
-import type { FieldAccessContext } from '../components/editor/field-input'
-import { LocaleControls } from '../components/editor/locale-controls'
-import { Diff } from '../components/editor/diff'
-import { CommentsPanel } from '../components/editor/comments-panel'
-import { AssigneePanel } from '../components/editor/assignee-panel'
 import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
 
 /** Prefill for a new document, used by "Add translation". */

@@ -12,6 +12,7 @@ const IGNORED_FOLDERS = ['framework', 'reference', 'superpowers']
 // Define the preferred order of sections (folders not listed here will be appended at the end)
 const SECTION_ORDER = [
   'getting-started',
+  'starters',
   'tutorials',
   'comparison',
   'schema',
@@ -30,10 +31,12 @@ const LABEL_OVERRIDES: Record<string, string> = {
   schema: 'Schema & Content Model',
   agents: 'Authoring & AI Agents',
   architecture: 'Architecture & Auth',
+  starters: 'Starters & Reference Apps',
 }
 
 const DEFAULT_SECTION_TABS: Record<string, string> = {
   'getting-started': 'get-started',
+  starters: 'get-started',
   tutorials: 'tutorial',
   comparison: 'get-started',
   schema: 'guides',
