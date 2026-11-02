@@ -1,9 +1,5 @@
 import { defineCms, defineCollection } from '@tanstack/cms-core'
-import {
-  approve,
-  queryDocuments,
-  stageWrite,
-} from '@tanstack/cms-core/server'
+import { approve, queryDocuments, stageWrite } from '@tanstack/cms-core/server'
 import type { CmsConfig, Collection, Field } from '@tanstack/cms-core'
 
 export interface RuntimeFieldSpec {

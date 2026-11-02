@@ -53,9 +53,9 @@ describe('Seam S2 — One schema definition propagates to all five downstream su
       auth: cookieAuth,
     })
 
-    expect(
-      collections().post!.fields.map((f) => f.name),
-    ).not.toContain('locationTag')
+    expect(collections().post!.fields.map((f) => f.name)).not.toContain(
+      'locationTag',
+    )
 
     // Step 2: Add one field (`locationTag`) to the collection definition — change nothing else
     const addedField: Field = {

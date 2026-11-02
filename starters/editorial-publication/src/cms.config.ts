@@ -64,7 +64,12 @@ export function registerEditorialPublicationCms(
             defaultValue: 'free',
           },
           { name: 'scheduledAt', label: 'Scheduled Publish ISO', type: 'text' },
-          { name: 'body', label: 'Article Body', type: 'richtext', required: true },
+          {
+            name: 'body',
+            label: 'Article Body',
+            type: 'richtext',
+            required: true,
+          },
           {
             name: 'emailSent',
             label: 'Newsletter Sent',
@@ -78,7 +83,12 @@ export function registerEditorialPublicationCms(
         label: 'Member Subscriptions',
         titleField: 'email',
         fields: [
-          { name: 'email', label: 'Member Email', type: 'email', required: true },
+          {
+            name: 'email',
+            label: 'Member Email',
+            type: 'email',
+            required: true,
+          },
           {
             name: 'tier',
             label: 'Tier',
@@ -158,9 +168,7 @@ export function registerEditorialPublicationCms(
             limit: 200,
           })
           const recipients = subs.items
-            .filter(
-              (s) => doc.accessTier === 'free' || s.doc.tier === 'paid',
-            )
+            .filter((s) => doc.accessTier === 'free' || s.doc.tier === 'paid')
             .map((s) => String(s.doc.email))
           sentIssuesOutbox.push({
             issueId: input.issueId,

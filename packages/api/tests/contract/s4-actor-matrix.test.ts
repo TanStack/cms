@@ -32,7 +32,11 @@ const actorAuth: NonNullable<CmsConfig['auth']> = {
       return { id: 'staff-2', name: 'Editor Staff', role: 'editor' }
     }
     if (actor === 'agent:enricher') {
-      return { id: 'agent-enricher', name: 'Enricher Agent', role: 'agent-actor' }
+      return {
+        id: 'agent-enricher',
+        name: 'Enricher Agent',
+        role: 'agent-actor',
+      }
     }
     // `member` and `customer` are site actors, never CMS staff sessions
     return null
@@ -49,7 +53,9 @@ function setupActorMatrixCms() {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
-        fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+        fields: [
+          { name: 'title', label: 'Title', type: 'text', required: true },
+        ],
       },
     },
     auth: actorAuth,
@@ -116,7 +122,11 @@ describe('Seam S4 — Actor × Surface allow/deny matrix', () => {
       'create_document',
       { collection: 'post', id: 'agent-post', doc: { title: 'Agent Draft' } },
       {
-        request: actorReq('/api/cms/v1/ops/create_document', 'agent:enricher', {}),
+        request: actorReq(
+          '/api/cms/v1/ops/create_document',
+          'agent:enricher',
+          {},
+        ),
         actor: 'agent:enricher',
       },
     )

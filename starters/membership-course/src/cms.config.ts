@@ -38,7 +38,12 @@ export function registerMembershipCourseCms(
         label: 'Course Lessons',
         titleField: 'title',
         fields: [
-          { name: 'title', label: 'Lesson Title', type: 'text', required: true },
+          {
+            name: 'title',
+            label: 'Lesson Title',
+            type: 'text',
+            required: true,
+          },
           {
             name: 'order',
             label: 'Lesson Number',

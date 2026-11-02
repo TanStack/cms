@@ -3,13 +3,13 @@
 **Catalog id:** `team-ops` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - a staff-only inventory, job-tracking, or approvals app for a team with zero public website
 - multi-user concurrency, field-level RBAC, an approval chain, and an audit trail are required from day one
 - custom operational screens combined with the canned admin for a team where who-can-change-what matters
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - a personal or single-owner bespoke app without field-level RBAC or multi-step team approval chains — that is #10, contact-cards
 - non-developers must invent new tables and fields at runtime without code changes — that is #12, runtime-tables
@@ -30,20 +30,20 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - one team workflow (inventory / job tracking) with zero public surface
 - field-level RBAC across team roles (S4)
 - one multi-step approval chain through Governance (S3)
 - immutable audit trail of field changes and approvals
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - public rendering, SEO, or anonymous traffic
 - runtime user-defined schema mutation (belongs to #12)
 - general-purpose internal-tools builder platform
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database
 - multi-user staff auth with field-level RBAC

@@ -10,10 +10,7 @@ import {
   listPending,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
-import {
-  TEAM_OPS_ROUTES_CONFIG,
-  registerTeamOpsCms,
-} from '../src/cms.config'
+import { TEAM_OPS_ROUTES_CONFIG, registerTeamOpsCms } from '../src/cms.config'
 
 const dirs: Array<string> = []
 

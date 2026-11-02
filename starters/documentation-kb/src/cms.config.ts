@@ -1,18 +1,12 @@
 import { z } from 'zod'
-import {
-  defineCms,
-  defineCollection,
-  defineOp,
-} from '@tanstack/cms-core'
+import { defineCms, defineCollection, defineOp } from '@tanstack/cms-core'
 import {
   queryDocumentSummaries,
   queryDocuments,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 
-export function registerDocumentationKbCms(
-  options: { dataDir?: string } = {},
-) {
+export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
   const auth: NonNullable<CmsConfig['auth']> = {
     getUser: () => ({ id: 'docs-editor', name: 'Docs Editor', role: 'admin' }),
   }
@@ -59,7 +53,12 @@ export function registerDocumentationKbCms(
             type: 'boolean',
             defaultValue: false,
           },
-          { name: 'body', label: 'Markdown Body', type: 'richtext', required: true },
+          {
+            name: 'body',
+            label: 'Markdown Body',
+            type: 'richtext',
+            required: true,
+          },
         ],
       }),
     },
@@ -116,9 +115,7 @@ export function registerDocumentationKbCms(
             columns: ['title', 'version', 'section', 'deprecatedInV2'],
           })
           const items = input.version
-            ? summary.items.filter(
-                (i) => i.values?.version === input.version,
-              )
+            ? summary.items.filter((i) => i.values?.version === input.version)
             : summary.items
           return { total: items.length, items }
         },

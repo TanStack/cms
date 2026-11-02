@@ -88,7 +88,9 @@ describe('starter-themed-smb-site — Seam S1 & S6 acceptance tests', () => {
     }
 
     // SEO sitemap generation
-    const sitemapXml = await buildSitemap('https://oakridge-plumbing.example.com')
+    const sitemapXml = await buildSitemap(
+      'https://oakridge-plumbing.example.com',
+    )
     expect(sitemapXml).toContain('https://oakridge-plumbing.example.com/')
 
     // S6: Public theme component is a pure public renderer

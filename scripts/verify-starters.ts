@@ -254,7 +254,9 @@ export function generateStartersTable(entries: Array<CatalogEntry>): string {
     lines.push('')
     lines.push('### Banner reference apps (read for patterns, never clone)')
     lines.push('')
-    lines.push('| Class | Banner ID | Name | Starter to use instead | Status | Path |')
+    lines.push(
+      '| Class | Banner ID | Name | Starter to use instead | Status | Path |',
+    )
     lines.push('| --- | --- | --- | --- | --- | --- |')
     for (const ref of referenceEntries) {
       const matchingStarter = starterEntries.find(
@@ -596,10 +598,7 @@ async function main() {
     }
     seenIds.add(entry.id)
 
-    if (
-      RESERVED_BANNER_IDS.has(entry.id) &&
-      entry.class.kind !== 'reference'
-    ) {
+    if (RESERVED_BANNER_IDS.has(entry.id) && entry.class.kind !== 'reference') {
       fail(
         `Entry "${entry.id}" uses a reserved banner name but class.kind is "${entry.class.kind}" (must be "reference")`,
       )
@@ -635,7 +634,7 @@ async function main() {
       }
       const readmePath = resolve(absPath, 'README.md')
       if (!existsSync(readmePath)) {
-        fail(`Entry "${entry.id}": missing ${ normalizedPath }/README.md`)
+        fail(`Entry "${entry.id}": missing ${normalizedPath}/README.md`)
       } else {
         verifyStarterReadme(entry, readmePath)
       }

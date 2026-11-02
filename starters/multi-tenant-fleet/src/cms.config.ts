@@ -106,7 +106,12 @@ export function registerMultiTenantFleetCms(
         label: 'Tenant Sites',
         titleField: 'domain',
         fields: [
-          { name: 'tenantId', label: 'Tenant ID', type: 'text', required: true },
+          {
+            name: 'tenantId',
+            label: 'Tenant ID',
+            type: 'text',
+            required: true,
+          },
           { name: 'domain', label: 'Domain', type: 'text', required: true },
           { name: 'theme', label: 'Theme', type: 'text', required: true },
         ],
@@ -116,7 +121,12 @@ export function registerMultiTenantFleetCms(
         label: 'Tenant Pages',
         titleField: 'title',
         fields: [
-          { name: 'tenantId', label: 'Tenant ID', type: 'text', required: true },
+          {
+            name: 'tenantId',
+            label: 'Tenant ID',
+            type: 'text',
+            required: true,
+          },
           { name: 'title', label: 'Page Title', type: 'text', required: true },
           { name: 'slug', label: 'Slug', type: 'text', required: true },
           { name: 'body', label: 'Body', type: 'richtext' },
@@ -127,7 +137,12 @@ export function registerMultiTenantFleetCms(
         label: 'Tenant Media Assets',
         titleField: 'filename',
         fields: [
-          { name: 'tenantId', label: 'Tenant ID', type: 'text', required: true },
+          {
+            name: 'tenantId',
+            label: 'Tenant ID',
+            type: 'text',
+            required: true,
+          },
           { name: 'filename', label: 'Filename', type: 'text', required: true },
           { name: 'url', label: 'Asset URL', type: 'url', required: true },
         ],

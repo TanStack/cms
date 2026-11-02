@@ -87,8 +87,6 @@ describe('starter-directory-listings — Class #13 (Seam S3, S4, S6) acceptance 
 
     await approve(claim.pendingId)
     const updated = await readDocument('listing', 'roaster-olympia')
-    expect(updated?.claimedByEmail).toBe(
-      'owner@cascadia-espresso.example.com',
-    )
+    expect(updated?.claimedByEmail).toBe('owner@cascadia-espresso.example.com')
   })
 })

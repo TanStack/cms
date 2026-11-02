@@ -87,9 +87,9 @@ describe('starter-documentation-kb — Class #7 (Seam S2 & S6) acceptance suite'
     expect(v2Only.items[0]?.id).toBe('v2-install')
 
     // S2 + S6: `deprecatedInV2` field propagates to admin `columnFields` and `DocsLayout` is available
-    expect(
-      columnFields(collections().docPage!).map((f) => f.name),
-    ).toContain('deprecatedInV2')
+    expect(columnFields(collections().docPage!).map((f) => f.name)).toContain(
+      'deprecatedInV2',
+    )
     expect(DocsLayout).toBeTypeOf('function')
   })
 })

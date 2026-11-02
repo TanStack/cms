@@ -9,13 +9,13 @@
 
 This example is held at class #5 scope: single author, static/SSG rendering, RSS, taxonomy, block pages, and on-page AI editing. Multi-author editorial workflows, member accounts, paywalls, and email newsletter delivery belong to **class #6 (`editorial-publication`)** and must not be added here.
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - a solo writer or creator wants a static blog plus project portfolio
 - single-author, read-mostly publishing with SSG rendering, RSS, and tags/categories
 - the cheapest possible publishing setup with near-zero operational overhead
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - several authors, an editorial draft-review-schedule workflow, paid member tiers, or email newsletter issues — that is #6, editorial-publication
 - a business brochure site edited through a theme with lead-capture forms — that is #4, themed-smb-site
@@ -28,19 +28,19 @@ This example is held at class #5 scope: single author, static/SSG rendering, RSS
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - single-author posts and pages
 - static/SSG rendering, RSS feed, and taxonomy
 - canned admin authoring and on-page AI editing
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - member accounts or paywalls (belongs to #6)
 - bulk email newsletter delivery (belongs to #6)
 - multi-author editorial review pipelines
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database
 

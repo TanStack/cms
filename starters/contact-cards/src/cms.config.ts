@@ -1,9 +1,5 @@
 import { z } from 'zod'
-import {
-  defineCms,
-  defineCollection,
-  defineOp,
-} from '@tanstack/cms-core'
+import { defineCms, defineCollection, defineOp } from '@tanstack/cms-core'
 import { queryDocumentSummaries } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 

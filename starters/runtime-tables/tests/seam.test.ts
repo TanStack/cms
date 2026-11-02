@@ -82,9 +82,12 @@ describe('starter-runtime-tables — Class #12 (Seam S1, S2, S3, S6) acceptance 
       'list_collections',
       {},
       {
-        request: new Request('http://localhost/api/cms/v1/ops/list_collections', {
-          headers: { 'x-cms-role': 'admin' },
-        }),
+        request: new Request(
+          'http://localhost/api/cms/v1/ops/list_collections',
+          {
+            headers: { 'x-cms-role': 'admin' },
+          },
+        ),
       },
     )) as Array<{ name: string; fields: Array<{ name: string }> }>
     const mcpDeal = mcpCols.find((c) => c.name === 'dealTrack')

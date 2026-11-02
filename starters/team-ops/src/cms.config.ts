@@ -52,7 +52,11 @@ export function registerTeamOpsCms(options: { dataDir?: string } = {}) {
             options: ['queued', 'in-progress', 'completed'],
             defaultValue: 'queued',
           },
-          { name: 'technicianNotes', label: 'Technician Notes', type: 'textarea' },
+          {
+            name: 'technicianNotes',
+            label: 'Technician Notes',
+            type: 'textarea',
+          },
           {
             name: 'unitCostCents',
             label: 'Internal Unit Cost (cents)',

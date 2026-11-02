@@ -71,46 +71,46 @@ Confidence is high for the top gaps — e-commerce, existing-app, multi-tenant, 
 
 Modes first, then classes. Starter ids are the catalog ids and directory names under `starters/`; they are stable and are never renumbered when classes reorder.
 
-| # | Row | Kind | Starter id | Audience |
-|---|---|---|---|---|
-| 1 | Headless / API-only backend | Mode | `headless-api` (proposed id) | Developer |
-| 2 | Admin-only CMS — no frontend | Mode | `admin-only` (proposed id) | Both |
-| 3 | Existing app adds CMS later | Class | `existing-app` (proposed id) | Developer |
-| 4 | Themed marketing / SMB site | Class | `themed-smb-site` (proposed id) | SMB / non-dev |
-| 5 | Personal blog & portfolio | Class | `personal-blog` (proposed id) | Both · creator |
-| 6 | Editorial publication | Class | `editorial-publication` (proposed id) | Both |
-| 7 | Documentation / knowledge base / help centre | Class | `documentation-kb` (proposed id) | Both · dev-led |
-| 8 | E-commerce / storefront & catalog | Class | `ecommerce-storefront` (proposed id) | Both |
-| 9 | Multi-site / multi-tenant / agency fleet | Class | `multi-tenant-fleet` (proposed id) | Developer / agency |
-| 10 | Bespoke domain app on the CMS database | Class | `contact-cards` | Developer |
-| 11 | Team internal / ops app | Class | `team-ops` (proposed id) | Both |
-| 12 | Generated app — user/AI-defined schema, forms & views | Class | `runtime-tables` | SMB / non-dev · both |
-| 13 | Directory / listings / marketplace | Class | `directory-listings` (proposed id) | Both |
-| 14 | Gated membership, course & community | Class | `membership-course` (proposed id) | Both |
+| #   | Row                                                   | Kind  | Starter id                            | Audience             |
+| --- | ----------------------------------------------------- | ----- | ------------------------------------- | -------------------- |
+| 1   | Headless / API-only backend                           | Mode  | `headless-api` (proposed id)          | Developer            |
+| 2   | Admin-only CMS — no frontend                          | Mode  | `admin-only` (proposed id)            | Both                 |
+| 3   | Existing app adds CMS later                           | Class | `existing-app` (proposed id)          | Developer            |
+| 4   | Themed marketing / SMB site                           | Class | `themed-smb-site` (proposed id)       | SMB / non-dev        |
+| 5   | Personal blog & portfolio                             | Class | `personal-blog` (proposed id)         | Both · creator       |
+| 6   | Editorial publication                                 | Class | `editorial-publication` (proposed id) | Both                 |
+| 7   | Documentation / knowledge base / help centre          | Class | `documentation-kb` (proposed id)      | Both · dev-led       |
+| 8   | E-commerce / storefront & catalog                     | Class | `ecommerce-storefront` (proposed id)  | Both                 |
+| 9   | Multi-site / multi-tenant / agency fleet              | Class | `multi-tenant-fleet` (proposed id)    | Developer / agency   |
+| 10  | Bespoke domain app on the CMS database                | Class | `contact-cards`                       | Developer            |
+| 11  | Team internal / ops app                               | Class | `team-ops` (proposed id)              | Both                 |
+| 12  | Generated app — user/AI-defined schema, forms & views | Class | `runtime-tables`                      | SMB / non-dev · both |
+| 13  | Directory / listings / marketplace                    | Class | `directory-listings` (proposed id)    | Both                 |
+| 14  | Gated membership, course & community                  | Class | `membership-course` (proposed id)     | Both                 |
 
 Only two starter ids are settled — `contact-cards` (#10) and `runtime-tables` (#12) — because they carry the naming rule. The other twelve ids above are proposed in this document for ratification when the catalog is created; once published in `catalog.json`, an id does not change.
 
 Banner apps, for reference:
 
-| Banner app | Class | Its starter (separate build) |
-|---|---|---|
-| PRM | #10 Bespoke domain app | Contact Cards (`contact-cards`) |
-| Data | #12 Generated app | Runtime Tables (`runtime-tables`) |
+| Banner app | Class                  | Its starter (separate build)      |
+| ---------- | ---------------------- | --------------------------------- |
+| PRM        | #10 Bespoke domain app | Contact Cards (`contact-cards`)   |
+| Data       | #12 Generated app      | Runtime Tables (`runtime-tables`) |
 
 Banner candidates, not decisions: tanstack.com (a real production deployment in practice, belonging to #3 regardless of label) and the WordPress-style SMB site (#4; promotion is a go-to-market decision, not an architecture one).
 
 ### Where the original seven went
 
-| Original | Disposition | Now |
-|---|---|---|
-| 1. Headless API | Kept, relabelled as a mode | #1 |
-| 2. CMS pure admin site | Kept, relabelled as a mode | #2 |
-| 3. Personal static blog | Broadened; its scaled-up sibling split out | #5, #6 |
-| 4. Documentation site | Kept, broadened to knowledge base / help centre | #7 |
-| 5. WordPress SMB site | Was doing the work of four rows | #4, #6, #8, #13, #14 |
-| 6. Personal app, bespoke editing (the PRM) | Renamed; its team variant split out | #10, #11 |
-| 7. AI-customizable "Data" app | Kept; class renamed to Generated app — "Data" is now reserved for the #12 banner app | #12 |
-| — (no row) | Implicit in old #1/#6 at most; both get rows | #3, #9 |
+| Original                                   | Disposition                                                                          | Now                  |
+| ------------------------------------------ | ------------------------------------------------------------------------------------ | -------------------- |
+| 1. Headless API                            | Kept, relabelled as a mode                                                           | #1                   |
+| 2. CMS pure admin site                     | Kept, relabelled as a mode                                                           | #2                   |
+| 3. Personal static blog                    | Broadened; its scaled-up sibling split out                                           | #5, #6               |
+| 4. Documentation site                      | Kept, broadened to knowledge base / help centre                                      | #7                   |
+| 5. WordPress SMB site                      | Was doing the work of four rows                                                      | #4, #6, #8, #13, #14 |
+| 6. Personal app, bespoke editing (the PRM) | Renamed; its team variant split out                                                  | #10, #11             |
+| 7. AI-customizable "Data" app              | Kept; class renamed to Generated app — "Data" is now reserved for the #12 banner app | #12                  |
+| — (no row)                                 | Implicit in old #1/#6 at most; both get rows                                         | #3, #9               |
 
 ---
 
@@ -321,22 +321,22 @@ A different-domain miniature (a garden tracker was discussed: plants ↔ beds �
 
 Legend: **●** Core — has to work well · **◐** Light / optional · **—** Absent — must not be forced.
 
-| # | Class | Schema & Data | API / MCP / Client | Canned Admin | Headless UI Tools | Rendering | Media | Search | Auth & Actors | Governance | Agent / AI | Bespoke / Generated |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Headless / API-only (mode) | ● | ● | — | — | — | ◐ | ◐ | ● | ◐ | ◐ | ◐ |
-| 2 | Admin-only CMS (mode) | ● | ◐ | ● | ● | — | ● | ● | ● | ● | ● | — |
-| 3 | Existing app adds CMS | ● | ● | ◐ | ● | ◐ | ◐ | ◐ | ● | ● | ◐ | ● |
-| 4 | Themed marketing / SMB | ● | ◐ | ● | ● | ● | ● | ◐ | ◐ | ● | ◐ | — |
-| 5 | Personal blog & portfolio | ◐ | ◐ | ● | ◐ | ● | ● | ◐ | ◐ | ◐ | ◐ | — |
-| 6 | Editorial publication | ● | ◐ | ● | ● | ● | ● | ● | ● | ● | ◐ | ◐ |
-| 7 | Documentation / KB | ● | ◐ | ● | ◐ | ● | ◐ | ● | ◐ | ● | ◐ | ◐ |
-| 8 | E-commerce / storefront | ● | ● | ● | ● | ● | ● | ● | ● | ◐ | ◐ | ● |
-| 9 | Multi-tenant fleet | ● | ● | ● | ● | ● | ● | ● | ● | ● | ◐ | ● |
-| 10 | Bespoke domain app | ● | ● | ◐ | ● | ◐ | ◐ | ● | ● | ● | ● | ● |
-| 11 | Team internal / ops app | ● | ● | ● | ● | — | ◐ | ● | ● | ● | ◐ | ● |
-| 12 | Generated app (runtime schema) | ● | ● | ◐ | ● | ◐ | ◐ | ● | ● | ● | ● | ● |
-| 13 | Directory / listings | ● | ● | ◐ | ● | ● | ● | ● | ● | ● | ◐ | ● |
-| 14 | Membership / course / community | ● | ◐ | ● | ● | ● | ● | ◐ | ● | ◐ | ◐ | ● |
+| #   | Class                           | Schema & Data | API / MCP / Client | Canned Admin | Headless UI Tools | Rendering | Media | Search | Auth & Actors | Governance | Agent / AI | Bespoke / Generated |
+| --- | ------------------------------- | ------------- | ------------------ | ------------ | ----------------- | --------- | ----- | ------ | ------------- | ---------- | ---------- | ------------------- |
+| 1   | Headless / API-only (mode)      | ●             | ●                  | —            | —                 | —         | ◐     | ◐      | ●             | ◐          | ◐          | ◐                   |
+| 2   | Admin-only CMS (mode)           | ●             | ◐                  | ●            | ●                 | —         | ●     | ●      | ●             | ●          | ●          | —                   |
+| 3   | Existing app adds CMS           | ●             | ●                  | ◐            | ●                 | ◐         | ◐     | ◐      | ●             | ●          | ◐          | ●                   |
+| 4   | Themed marketing / SMB          | ●             | ◐                  | ●            | ●                 | ●         | ●     | ◐      | ◐             | ●          | ◐          | —                   |
+| 5   | Personal blog & portfolio       | ◐             | ◐                  | ●            | ◐                 | ●         | ●     | ◐      | ◐             | ◐          | ◐          | —                   |
+| 6   | Editorial publication           | ●             | ◐                  | ●            | ●                 | ●         | ●     | ●      | ●             | ●          | ◐          | ◐                   |
+| 7   | Documentation / KB              | ●             | ◐                  | ●            | ◐                 | ●         | ◐     | ●      | ◐             | ●          | ◐          | ◐                   |
+| 8   | E-commerce / storefront         | ●             | ●                  | ●            | ●                 | ●         | ●     | ●      | ●             | ◐          | ◐          | ●                   |
+| 9   | Multi-tenant fleet              | ●             | ●                  | ●            | ●                 | ●         | ●     | ●      | ●             | ●          | ◐          | ●                   |
+| 10  | Bespoke domain app              | ●             | ●                  | ◐            | ●                 | ◐         | ◐     | ●      | ●             | ●          | ●          | ●                   |
+| 11  | Team internal / ops app         | ●             | ●                  | ●            | ●                 | —         | ◐     | ●      | ●             | ●          | ◐          | ●                   |
+| 12  | Generated app (runtime schema)  | ●             | ●                  | ◐            | ●                 | ◐         | ◐     | ●      | ●             | ●          | ●          | ●                   |
+| 13  | Directory / listings            | ●             | ●                  | ◐            | ●                 | ●         | ●     | ●      | ●             | ●          | ◐          | ●                   |
+| 14  | Membership / course / community | ●             | ◐                  | ●            | ●                 | ●         | ●     | ◐      | ●             | ◐          | ◐          | ●                   |
 
 **Count check — corrected against the cells.** Auth & Actors is ● in **11 of 14** rows (an earlier draft said 12; the cells count to 11) and is the stress cell in 7 of them. No row is ● everywhere: **#9 comes closest, core in 10 of 11 capabilities**, with #8 and #13 next at 9 — which makes #9 the best single early integration test. If a future edit changes a cell, these counts must be recounted from the cells, not trusted from the prose.
 
@@ -435,11 +435,11 @@ The original v0 sheet ended with three open questions. With 14 rows of evidence,
 2. **Rendering is not one thing — decided.** Themed public rendering, bespoke app shells, and generated views share fetching/caching/actor context and nothing else (S6). #10 and #12 are the counterexamples that break the single-renderer assumption.
 3. **Agent splits into three contracts — yes, decided.** They differ in the only ways that matter at a seam: writes vs. no writes, deterministic vs. token-costing, and who can invoke them.
 
-| Contract | Behaviour | Seam obligations |
-|---|---|---|
-| Read chat — `/ask` | Read-only. Cited answers over the data; "not in the data" is a first-class answer. Costs tokens; its judgment is the point. | Runs as a read-scoped actor (S4); can never stage or apply a write; citations resolve through the same API contract as any client (S5). |
-| Write agent — `/agent` | Proposes, never applies. Enrichment, drafting, snoop-and-stage work (the PRM pattern). Costs tokens; output is a staged change set. | Every output enters Governance (S3) attributed to its per-agent actor; approval is a human act in `/review`, rendered with the headless review UI (S1). |
-| Events & Snippets | Deterministic. The dashboard injects events into the pod stream on timers, triggers, webhooks; stored Code Mode programs (Snippets) re-run saved logic with no LLM rewrite and no token cost per run. Preferred over a message wherever the outcome is mechanical — a message is reserved for when the agent's judgment is the point. | Snippet results that write still pass S3; approvals compose at the `chat()` level, outside the isolate, via ordinary approval-gated tools. Code Mode rejects `needsApproval` tools inside an isolate; the approval layer composes with Code Mode at the tool level, it is not inside it. |
+| Contract               | Behaviour                                                                                                                                                                                                                                                                                                                             | Seam obligations                                                                                                                                                                                                                                                                         |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read chat — `/ask`     | Read-only. Cited answers over the data; "not in the data" is a first-class answer. Costs tokens; its judgment is the point.                                                                                                                                                                                                           | Runs as a read-scoped actor (S4); can never stage or apply a write; citations resolve through the same API contract as any client (S5).                                                                                                                                                  |
+| Write agent — `/agent` | Proposes, never applies. Enrichment, drafting, snoop-and-stage work (the PRM pattern). Costs tokens; output is a staged change set.                                                                                                                                                                                                   | Every output enters Governance (S3) attributed to its per-agent actor; approval is a human act in `/review`, rendered with the headless review UI (S1).                                                                                                                                  |
+| Events & Snippets      | Deterministic. The dashboard injects events into the pod stream on timers, triggers, webhooks; stored Code Mode programs (Snippets) re-run saved logic with no LLM rewrite and no token cost per run. Preferred over a message wherever the outcome is mechanical — a message is reserved for when the agent's judgment is the point. | Snippet results that write still pass S3; approvals compose at the `chat()` level, outside the isolate, via ordinary approval-gated tools. Code Mode rejects `needsApproval` tools inside an isolate; the approval layer composes with Code Mode at the tool level, it is not inside it. |
 
 ---
 
@@ -447,22 +447,22 @@ The original v0 sheet ended with three open questions. With 14 rows of evidence,
 
 Read the status against the scope rule: for the twelve starter-only rows, "representative" means the example starter app. For the two banner classes it means two separately named builds each — Contact Cards + PRM for #10, Runtime Tables + Data for #12.
 
-| # | Status | Note |
-|---|---|---|
-| 1 Headless | Partial | `data-sqlite` example (flagged rename candidate); HTTP + MCP handlers exist |
-| 2 Admin-only | Yes | Current `/content`, `/review`, `/agent` |
-| 3 Existing app | Partial | tanstack.com port is the designated test — not yet run |
-| 4 Themed SMB | No | The canned-admin acceptance test; highest-value starter to build |
-| 5 Blog & portfolio | Yes | `examples/blog` |
-| 6 Editorial | No | Member-auth and email-delivery unrepresented; S4 member≠staff test unrun |
-| 7 Documentation / KB | No | Versioned-schema stress (S2) untested |
-| 8 E-commerce | No | Merch corner of tanstack.com does not settle the commerce fork |
-| 9 Multi-tenant | No | S8 entirely hypothetical until two tenants share one instance |
-| 10 Bespoke (PRM) | Spec · building | PRM spec v2 exists, building now; Contact Cards starter not built yet |
-| 11 Team ops | No | Reachable today only via #12; no field-level RBAC representative |
-| 12 Generated (Data) | Concept only | No representative for starter or banner |
-| 13 Directory | No | Weakest-evidenced class; build last |
-| 14 Membership / course | No | Progress state machine has no home in any current example |
+| #                      | Status          | Note                                                                        |
+| ---------------------- | --------------- | --------------------------------------------------------------------------- |
+| 1 Headless             | Partial         | `data-sqlite` example (flagged rename candidate); HTTP + MCP handlers exist |
+| 2 Admin-only           | Yes             | Current `/content`, `/review`, `/agent`                                     |
+| 3 Existing app         | Partial         | tanstack.com port is the designated test — not yet run                      |
+| 4 Themed SMB           | No              | The canned-admin acceptance test; highest-value starter to build            |
+| 5 Blog & portfolio     | Yes             | `examples/blog`                                                             |
+| 6 Editorial            | No              | Member-auth and email-delivery unrepresented; S4 member≠staff test unrun    |
+| 7 Documentation / KB   | No              | Versioned-schema stress (S2) untested                                       |
+| 8 E-commerce           | No              | Merch corner of tanstack.com does not settle the commerce fork              |
+| 9 Multi-tenant         | No              | S8 entirely hypothetical until two tenants share one instance               |
+| 10 Bespoke (PRM)       | Spec · building | PRM spec v2 exists, building now; Contact Cards starter not built yet       |
+| 11 Team ops            | No              | Reachable today only via #12; no field-level RBAC representative            |
+| 12 Generated (Data)    | Concept only    | No representative for starter or banner                                     |
+| 13 Directory           | No              | Weakest-evidenced class; build last                                         |
+| 14 Membership / course | No              | Progress state machine has no home in any current example                   |
 
 ## Lock order — which seams to settle first
 
@@ -495,26 +495,30 @@ Why this belongs in the repo, not in a doc: a wiki page describing the starters 
 
 ### Anatomy of an entry
 
-| Field | Type | What it is for |
-|---|---|---|
-| `id` | string · stable | The starter's directory name and permanent handle. Never renumbered when classes reorder — agents and docs link to ids, not row numbers. |
-| `class` | row ref + kind | Which of the 14 rows this starter serves, and whether it is a class starter or a mode entry. |
-| `audience` | enum: `developer` · `smb-non-dev` · `both` | Who the starter is for — a request's audience is a first-pass filter. |
-| `useWhen` | string[] · trigger intents | The positive selection signal. Plain-language descriptions of the requests this starter is right for, written the way requests actually arrive, not in CMS vocabulary. |
-| `doNotUseWhen` | string[] · exclusions | The negative signal, and the disambiguator. The nearest-neighbour traps. Most wrong picks are between adjacent classes, so every entry names its neighbours and the signal that separates them. |
-| `demonstrates` | capability + seam refs | Which matrix stress cells and which seams (S1–S8) this starter is the acceptance test for — what the starter proves, and therefore what an agent can safely rely on and must not assume. |
-| `requires` | string[] · prerequisites | What must be true to use it: database, auth/session source, a payment adapter, an email provider, an existing host app. The agent checks fit before committing to a pick. |
-| `scopeIn` / `scopeOut` | string[] | The starter's cut: what is included, and what is deliberately absent (the "no more"). Stops an agent from treating an absent feature as a bug to fix or a gap to fill unasked. |
-| `banner` / `bannerDepth` | boolean + string | Whether this starter's class also has a banner app, which app that is, and how far the full app goes beyond the starter cut. For both banner classes the banner is a separate build with its own name — an agent starting a new project copies the starter, and does not mistake the banner app's product surface for the starting point. |
-| `scopeProvenance` | tags per major area | For entries in a banner class: each major area tagged `architecture` (proves the CMS; names its seam) or `product` (this app only). Starter entries carry architecture scope only; the product tags live on the banner reference entries. |
-| `status` / `path` | enum + path | `exists` · `building` · `spec` · `planned`, plus the repo path. An agent may only start from an entry whose status is `exists`; anything else is a build task, not a starting point, and the agent must say so. |
+| Field                    | Type                                       | What it is for                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                     | string · stable                            | The starter's directory name and permanent handle. Never renumbered when classes reorder — agents and docs link to ids, not row numbers.                                                                                                                                                                                                  |
+| `class`                  | row ref + kind                             | Which of the 14 rows this starter serves, and whether it is a class starter or a mode entry.                                                                                                                                                                                                                                              |
+| `audience`               | enum: `developer` · `smb-non-dev` · `both` | Who the starter is for — a request's audience is a first-pass filter.                                                                                                                                                                                                                                                                     |
+| `useWhen`                | string[] · trigger intents                 | The positive selection signal. Plain-language descriptions of the requests this starter is right for, written the way requests actually arrive, not in CMS vocabulary.                                                                                                                                                                    |
+| `doNotUseWhen`           | string[] · exclusions                      | The negative signal, and the disambiguator. The nearest-neighbour traps. Most wrong picks are between adjacent classes, so every entry names its neighbours and the signal that separates them.                                                                                                                                           |
+| `demonstrates`           | capability + seam refs                     | Which matrix stress cells and which seams (S1–S8) this starter is the acceptance test for — what the starter proves, and therefore what an agent can safely rely on and must not assume.                                                                                                                                                  |
+| `requires`               | string[] · prerequisites                   | What must be true to use it: database, auth/session source, a payment adapter, an email provider, an existing host app. The agent checks fit before committing to a pick.                                                                                                                                                                 |
+| `scopeIn` / `scopeOut`   | string[]                                   | The starter's cut: what is included, and what is deliberately absent (the "no more"). Stops an agent from treating an absent feature as a bug to fix or a gap to fill unasked.                                                                                                                                                            |
+| `banner` / `bannerDepth` | boolean + string                           | Whether this starter's class also has a banner app, which app that is, and how far the full app goes beyond the starter cut. For both banner classes the banner is a separate build with its own name — an agent starting a new project copies the starter, and does not mistake the banner app's product surface for the starting point. |
+| `scopeProvenance`        | tags per major area                        | For entries in a banner class: each major area tagged `architecture` (proves the CMS; names its seam) or `product` (this app only). Starter entries carry architecture scope only; the product tags live on the banner reference entries.                                                                                                 |
+| `status` / `path`        | enum + path                                | `exists` · `building` · `spec` · `planned`, plus the repo path. An agent may only start from an entry whose status is `exists`; anything else is a build task, not a starting point, and the agent must say so.                                                                                                                           |
 
 ### Worked example entry — Contact Cards (#10)
 
 ```json
 {
   "id": "contact-cards",
-  "class": { "row": 10, "kind": "class", "name": "Bespoke domain app on the CMS database" },
+  "class": {
+    "row": 10,
+    "kind": "class",
+    "name": "Bespoke domain app on the CMS database"
+  },
   "audience": "developer",
   "useWhen": [
     "a personal/small-team app over relationship or contact data",
@@ -527,14 +531,34 @@ Why this belongs in the repo, not in a doc: a wiki page describing the starters 
     "the schema itself must be definable at runtime by the user — that is #12, generated app (starter: Runtime Tables)",
     "you want the full PRM product itself — PRM is this class's banner app: a reference entry to read for patterns, never a starter to clone"
   ],
-  "demonstrates": { "stressCells": ["API/MCP", "UI Tools", "Search", "Governance", "Agent"], "seams": ["S1", "S3", "S5"] },
+  "demonstrates": {
+    "stressCells": ["API/MCP", "UI Tools", "Search", "Governance", "Agent"],
+    "seams": ["S1", "S3", "S5"]
+  },
   "requires": ["database", "per-agent MCP actors", "a search provider"],
-  "scopeIn": ["people + relationships schema (seed data only)", "one person-card view + one timeline view, built only from the Headless UI Tools", "staged /agent writes", "/ask read chat", "Review as the only canned-admin surface", "faceted search by what-people-do"],
-  "scopeOut": ["public rendering", "member/customer accounts", "multi-tenant isolation", "enrichment / snoop pipeline, relationship-graph and event views, real contact data — all PRM banner product, not starter scope"],
+  "scopeIn": [
+    "people + relationships schema (seed data only)",
+    "one person-card view + one timeline view, built only from the Headless UI Tools",
+    "staged /agent writes",
+    "/ask read chat",
+    "Review as the only canned-admin surface",
+    "faceted search by what-people-do"
+  ],
+  "scopeOut": [
+    "public rendering",
+    "member/customer accounts",
+    "multi-tenant isolation",
+    "enrichment / snoop pipeline, relationship-graph and event views, real contact data — all PRM banner product, not starter scope"
+  ],
   "banner": true,
   "bannerApp": "prm",
   "bannerDepth": "Separate banner app — PRM: the full deployable product (enrichment pipeline, cards / timelines / graph views, real contact data). Reference only; do not clone it as a starting point — PRM is too big to be a good starter, which is why this entry exists.",
-  "scopeProvenance": { "review-surface": "architecture (S1)", "agent-staging": "architecture (S3)", "card-and-timeline-views": "architecture (S1/S6)", "enrichment-pipeline": "product — PRM banner only, absent from this starter" },
+  "scopeProvenance": {
+    "review-surface": "architecture (S1)",
+    "agent-staging": "architecture (S3)",
+    "card-and-timeline-views": "architecture (S1/S6)",
+    "enrichment-pipeline": "product — PRM banner only, absent from this starter"
+  },
   "status": "planned",
   "path": "starters/contact-cards/"
 }
@@ -549,7 +573,9 @@ Every new starter entry starts from this shape. No field is optional; an empty `
   "id": "<directory-name>",
   "class": { "row": 0, "kind": "class | mode", "name": "<class name>" },
   "audience": "developer | smb-non-dev | both",
-  "useWhen": ["<request, in the requester's own words, this starter is right for>"],
+  "useWhen": [
+    "<request, in the requester's own words, this starter is right for>"
+  ],
   "doNotUseWhen": ["<nearest neighbour, and the signal that separates it>"],
   "demonstrates": { "stressCells": ["<capability>"], "seams": ["S1"] },
   "requires": ["<prerequisite>"],
@@ -686,33 +712,33 @@ Read top to bottom. Each question either lands on a starter or passes down. This
 
 Every candidate from the vendor survey, run through the distinctness test. A candidate is a class only if removing it would leave an architecture untested; otherwise it is a skin, a feature, or a mode.
 
-| Candidate | Verdict | Reason |
-|---|---|---|
-| Marketing / landing / SMB brochure site | Class → #4 | Block page-builder, themes, live preview, SEO/redirects/sitemaps, lead forms — no transactions, no member state. Split out of old #5. |
-| Editorial / news / magazine + newsletter + paid membership | Class → #6 | Multi-author workflow, scheduling, paywall gating, member auth ≠ staff auth, email delivery, subscriptions. Split from old #3/#5. |
-| E-commerce / storefront | Class → #8 | Products/variants/prices, carts, orders, transactions, payment adapter, customer accounts, inventory signals. |
-| Multi-site / multi-tenant / agency fleet | Class → #9 | Tenant isolation enforced in queries, per-tenant domains/themes/users/globals, super- vs. tenant-admin, template provisioning. |
-| Existing app adds CMS later | Class → #3 | Non-colonization: extend the existing schema/DB, reuse existing auth/session, coexist with app migrations, embed admin in the app shell. |
-| Docs / knowledge base / help centre | Class → #7 | Versioned-to-product docs, hierarchy/nav, search-first reading, gated internal variant. Old #4, broadened. |
-| Directory / listings / job board / marketplace | Class → #13, borderline | Untrusted front-end submissions + moderation/claim, faceted + geo search as the primary UI, listing expiry/paid featuring, two-sided accounts. |
-| Membership / course (LMS) / community | Class → #14, borderline | Per-member state — enrolment, progress, drip unlock, quizzes/certificates; community adds UGC, profiles, moderation. Distinct from editorial membership, where access is a binary tier and progress is irrelevant. |
-| Intranet / internal ops / team CRUD | Class → #11 | Staff-only, multi-user concurrency, field-level RBAC, approvals/audit; no public rendering, SEO or anonymous traffic. Split from old #6. |
-| DAM / media-centric app | Not a row | A real DAM (rights, asset versions, millions of assets) is a separate system a CMS references. Here it is a threshold capability inside other classes, or an integration/out-of-scope decision — not a 15th app shape. |
-| Multilingual / global marketing | Feature | Localization is sold as a capability of marketing, commerce and docs — it changes field modelling everywhere and defines no app of its own. It must be designed into the field modelling of #4/#6/#7/#8, but it is not an app. |
-| Events / conference site | Skin | Schedule/speakers/sessions is a relational skin on the marketing site (+ commerce if ticketing). |
-| Portfolio / agency showcase | Skin | Same single-author, read-mostly, media-forward architecture as the personal blog — vendors bundle blog + portfolio in one template. |
-| Wiki | Skin | Internal wiki = gated docs/KB; public wiki = docs with looser edit roles. |
-| Form / submission collecting | Feature | Needed by marketing (leads), directory (submissions) and data apps (intake); shipped by vendors as a plugin/template block, not an app class. |
-| Nonprofit / local-org / school / government site | Skin | Audiences for the same marketing site; donations are a commerce feature, not a new architecture. |
-| Podcast / video site, review / affiliate site | Skin | Media or taxonomy skins on blog/editorial. |
-| Headless API, pure admin | Modes → #1, #2 | They stress real things (API contract/versioning/token auth; generated-UI completeness) but they are how an app is consumed or run, not what app it is. Kept as rows only because the list's purpose is architecture coverage — and labelled as modes so nobody mistakes them for market segments. |
-| Landing pages | Not a class | A page type inside the marketing site (#4). |
-| Search, media library, personalization | Features | Cross-cutting, like localization. |
-| Intranet (standalone) | Folded in | Folded into #7 (gated variant) and #11. Vendors' own gated-content examples treat intranet and paywall as access variants, not apps. |
-| Franchise locations | Folded in | A single location site is a skin of #4; franchise chains are #9. |
-| Mobile app backend / MVP SaaS backend | Folded in | It is the headless mode (#1), or an existing-app integration (#3), depending on whether the app already exists. |
-| "AI agent as user" | Not a row | Agent writes via API/MCP with review/staging are a capability already applied across #1, #8 and #12; no vendor segments an "agent app" class yet. Vendor-marketing risk: high. |
-| tanstack.com as its own class | Not a row | A dogfood instance of #3. It borrows content stresses from #4, #7 and #8, but introduces no architecture the list does not already test. |
+| Candidate                                                  | Verdict                 | Reason                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Marketing / landing / SMB brochure site                    | Class → #4              | Block page-builder, themes, live preview, SEO/redirects/sitemaps, lead forms — no transactions, no member state. Split out of old #5.                                                                                                                                                              |
+| Editorial / news / magazine + newsletter + paid membership | Class → #6              | Multi-author workflow, scheduling, paywall gating, member auth ≠ staff auth, email delivery, subscriptions. Split from old #3/#5.                                                                                                                                                                  |
+| E-commerce / storefront                                    | Class → #8              | Products/variants/prices, carts, orders, transactions, payment adapter, customer accounts, inventory signals.                                                                                                                                                                                      |
+| Multi-site / multi-tenant / agency fleet                   | Class → #9              | Tenant isolation enforced in queries, per-tenant domains/themes/users/globals, super- vs. tenant-admin, template provisioning.                                                                                                                                                                     |
+| Existing app adds CMS later                                | Class → #3              | Non-colonization: extend the existing schema/DB, reuse existing auth/session, coexist with app migrations, embed admin in the app shell.                                                                                                                                                           |
+| Docs / knowledge base / help centre                        | Class → #7              | Versioned-to-product docs, hierarchy/nav, search-first reading, gated internal variant. Old #4, broadened.                                                                                                                                                                                         |
+| Directory / listings / job board / marketplace             | Class → #13, borderline | Untrusted front-end submissions + moderation/claim, faceted + geo search as the primary UI, listing expiry/paid featuring, two-sided accounts.                                                                                                                                                     |
+| Membership / course (LMS) / community                      | Class → #14, borderline | Per-member state — enrolment, progress, drip unlock, quizzes/certificates; community adds UGC, profiles, moderation. Distinct from editorial membership, where access is a binary tier and progress is irrelevant.                                                                                 |
+| Intranet / internal ops / team CRUD                        | Class → #11             | Staff-only, multi-user concurrency, field-level RBAC, approvals/audit; no public rendering, SEO or anonymous traffic. Split from old #6.                                                                                                                                                           |
+| DAM / media-centric app                                    | Not a row               | A real DAM (rights, asset versions, millions of assets) is a separate system a CMS references. Here it is a threshold capability inside other classes, or an integration/out-of-scope decision — not a 15th app shape.                                                                             |
+| Multilingual / global marketing                            | Feature                 | Localization is sold as a capability of marketing, commerce and docs — it changes field modelling everywhere and defines no app of its own. It must be designed into the field modelling of #4/#6/#7/#8, but it is not an app.                                                                     |
+| Events / conference site                                   | Skin                    | Schedule/speakers/sessions is a relational skin on the marketing site (+ commerce if ticketing).                                                                                                                                                                                                   |
+| Portfolio / agency showcase                                | Skin                    | Same single-author, read-mostly, media-forward architecture as the personal blog — vendors bundle blog + portfolio in one template.                                                                                                                                                                |
+| Wiki                                                       | Skin                    | Internal wiki = gated docs/KB; public wiki = docs with looser edit roles.                                                                                                                                                                                                                          |
+| Form / submission collecting                               | Feature                 | Needed by marketing (leads), directory (submissions) and data apps (intake); shipped by vendors as a plugin/template block, not an app class.                                                                                                                                                      |
+| Nonprofit / local-org / school / government site           | Skin                    | Audiences for the same marketing site; donations are a commerce feature, not a new architecture.                                                                                                                                                                                                   |
+| Podcast / video site, review / affiliate site              | Skin                    | Media or taxonomy skins on blog/editorial.                                                                                                                                                                                                                                                         |
+| Headless API, pure admin                                   | Modes → #1, #2          | They stress real things (API contract/versioning/token auth; generated-UI completeness) but they are how an app is consumed or run, not what app it is. Kept as rows only because the list's purpose is architecture coverage — and labelled as modes so nobody mistakes them for market segments. |
+| Landing pages                                              | Not a class             | A page type inside the marketing site (#4).                                                                                                                                                                                                                                                        |
+| Search, media library, personalization                     | Features                | Cross-cutting, like localization.                                                                                                                                                                                                                                                                  |
+| Intranet (standalone)                                      | Folded in               | Folded into #7 (gated variant) and #11. Vendors' own gated-content examples treat intranet and paywall as access variants, not apps.                                                                                                                                                               |
+| Franchise locations                                        | Folded in               | A single location site is a skin of #4; franchise chains are #9.                                                                                                                                                                                                                                   |
+| Mobile app backend / MVP SaaS backend                      | Folded in               | It is the headless mode (#1), or an existing-app integration (#3), depending on whether the app already exists.                                                                                                                                                                                    |
+| "AI agent as user"                                         | Not a row               | Agent writes via API/MCP with review/staging are a capability already applied across #1, #8 and #12; no vendor segments an "agent app" class yet. Vendor-marketing risk: high.                                                                                                                     |
+| tanstack.com as its own class                              | Not a row               | A dogfood instance of #3. It borrows content stresses from #4, #7 and #8, but introduces no architecture the list does not already test.                                                                                                                                                           |
 
 ---
 
@@ -726,40 +752,40 @@ This section is the complete documentation work that ships with the starter set.
 
 - Human-facing starter lists (READMEs, docs pages) are views of the catalog. Where a view is generated, generate it from `catalog.json`; where it is hand-written, the docs check below applies.
 - No README or docs page may state a starter's scope, status, or banner relationship that contradicts its catalog entry. When they disagree, the catalog wins and the prose is the bug.
-- The class list, scope rule, naming rule and flowchart in this document are the source for the *concepts*; the catalog is the source for *per-starter facts*.
+- The class list, scope rule, naming rule and flowchart in this document are the source for the _concepts_; the catalog is the source for _per-starter facts_.
 
 ### Files to create or update
 
-| File | New / update | Must contain |
-|---|---|---|
-| `starters/catalog.json` | New | One entry per starter, per [Anatomy of an entry](#anatomy-of-an-entry). Ships with the first starter change; updated in the same change as any starter change. |
-| `starters/README.md` | New | The human view of the catalog: what a starter is, the scope rule ("enough to show the architecture, but no more"), the banner distinction, the naming rule, a table of all starters (id, class, one-line use-when, status) generated or checked against `catalog.json`, and a link to the selection flowchart. |
-| `starters/<id>/README.md` (× 14) | New, one per starter | Per the [per-starter README template](#per-starter-readme-template) below. No starter merges without one. |
-| Repo root `README.md` | Update | A starters section: one paragraph on the set and its purpose (architecture coverage + starting points), the two banner apps named with their starters, and links to `starters/README.md` and `starters/catalog.json`. It must not list starters by banner name. |
-| Examples index / docs landing page for examples | Update | Replace any flat example list with the class-organised view: modes labelled as modes, classes in flowchart order, banner apps in a separate "reference apps" group. Existing examples that predate the set (`examples/blog`, the `data-` examples) are listed with their class mapping and rename status. |
-| Docs page: "Choosing a starter" | New | The [selection flowchart](#selection-flowchart) in human form (diagram + text cascade), the six-step selection procedure, the neighbour traps, and the no-guessing fallback. This page and the selector skill must not diverge: both are generated from, or checked against, the flowchart in this document. |
-| Docs page: "Starter scope and banner apps" | New | The build-scope rule, the cut-list idea (each starter states its own cut in its README), the promotion rule, the provenance tags, and the naming rule — in user-facing language. |
-| Banner reference pages: PRM, Data | New | One page per banner app, marked **reference — read for patterns, do not clone as a starting point**. Each page lists the app's major areas with their `scopeProvenance` tags, and names its class's starter as the starting point. |
-| Per-banner in-app notes (PRM, Data) | New | The same `scopeProvenance` tagging inside each app (notes file or equivalent), so the tags live where an agent working in that app will read them, not only in the catalog. |
-| Existing example READMEs: `examples/blog` | Update | State its class (#5), its catalog mapping, and its held scope line (no growth toward #6). |
-| Existing example READMEs: `data-markdown`, `data-sqlite`, `data-ecommerce` | Update, then rename | Until renamed: a note that the `data-` prefix is a flagged naming collision with the Data banner app and a rename is scheduled. At rename: directory, README title, catalog/docs references all change in one commit. |
-| CONTRIBUTING / maintainer docs for examples | Update | The rules a contributor needs: a starter change ships with its catalog entry change; a starter is done at its cut, not at product polish; new primitives land in the Headless UI Tools before the canned admin adopts them (S1); counts quoted from the matrix are recounted from cells after any matrix change. |
+| File                                                                       | New / update         | Must contain                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `starters/catalog.json`                                                    | New                  | One entry per starter, per [Anatomy of an entry](#anatomy-of-an-entry). Ships with the first starter change; updated in the same change as any starter change.                                                                                                                                                   |
+| `starters/README.md`                                                       | New                  | The human view of the catalog: what a starter is, the scope rule ("enough to show the architecture, but no more"), the banner distinction, the naming rule, a table of all starters (id, class, one-line use-when, status) generated or checked against `catalog.json`, and a link to the selection flowchart.   |
+| `starters/<id>/README.md` (× 14)                                           | New, one per starter | Per the [per-starter README template](#per-starter-readme-template) below. No starter merges without one.                                                                                                                                                                                                        |
+| Repo root `README.md`                                                      | Update               | A starters section: one paragraph on the set and its purpose (architecture coverage + starting points), the two banner apps named with their starters, and links to `starters/README.md` and `starters/catalog.json`. It must not list starters by banner name.                                                  |
+| Examples index / docs landing page for examples                            | Update               | Replace any flat example list with the class-organised view: modes labelled as modes, classes in flowchart order, banner apps in a separate "reference apps" group. Existing examples that predate the set (`examples/blog`, the `data-` examples) are listed with their class mapping and rename status.        |
+| Docs page: "Choosing a starter"                                            | New                  | The [selection flowchart](#selection-flowchart) in human form (diagram + text cascade), the six-step selection procedure, the neighbour traps, and the no-guessing fallback. This page and the selector skill must not diverge: both are generated from, or checked against, the flowchart in this document.     |
+| Docs page: "Starter scope and banner apps"                                 | New                  | The build-scope rule, the cut-list idea (each starter states its own cut in its README), the promotion rule, the provenance tags, and the naming rule — in user-facing language.                                                                                                                                 |
+| Banner reference pages: PRM, Data                                          | New                  | One page per banner app, marked **reference — read for patterns, do not clone as a starting point**. Each page lists the app's major areas with their `scopeProvenance` tags, and names its class's starter as the starting point.                                                                               |
+| Per-banner in-app notes (PRM, Data)                                        | New                  | The same `scopeProvenance` tagging inside each app (notes file or equivalent), so the tags live where an agent working in that app will read them, not only in the catalog.                                                                                                                                      |
+| Existing example READMEs: `examples/blog`                                  | Update               | State its class (#5), its catalog mapping, and its held scope line (no growth toward #6).                                                                                                                                                                                                                        |
+| Existing example READMEs: `data-markdown`, `data-sqlite`, `data-ecommerce` | Update, then rename  | Until renamed: a note that the `data-` prefix is a flagged naming collision with the Data banner app and a rename is scheduled. At rename: directory, README title, catalog/docs references all change in one commit.                                                                                            |
+| CONTRIBUTING / maintainer docs for examples                                | Update               | The rules a contributor needs: a starter change ships with its catalog entry change; a starter is done at its cut, not at product polish; new primitives land in the Headless UI Tools before the canned admin adopts them (S1); counts quoted from the matrix are recounted from cells after any matrix change. |
 
 ### Per-starter README template
 
-Every starter README follows this template. Sections marked *(from catalog)* must match the starter's `catalog.json` entry word-for-word in substance; the README is the human rendering of that entry plus run instructions.
+Every starter README follows this template. Sections marked _(from catalog)_ must match the starter's `catalog.json` entry word-for-word in substance; the README is the human rendering of that entry plus run instructions.
 
-````markdown
+```markdown
 # <Starter name> — <class name> (class #<n>)
 
 **Catalog id:** `<id>` · **Status:** <exists | building | spec | planned> · **Audience:** <developer | smb-non-dev | both>
 **Banner app for this class:** <none | name — reference only, do not clone as a starting point>
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - <trigger intent, in the requester's own words>
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - <nearest neighbour> — that is <class #n / starter id> instead.
 
@@ -778,15 +804,15 @@ Every starter README follows this template. Sections marked *(from catalog)* mus
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - <included item>
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - <excluded item — absent on purpose, not a bug or a TODO>
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - <prerequisite: database, auth/session source, payment adapter, email provider, host app>
 
@@ -807,7 +833,7 @@ that runs them. A starter is done when these pass — see the scope rule.>
 larger build and a reference — and that this starter, not the banner, is the
 starting point. For all other starters: state the nearest banner or larger
 pattern, or omit this section.>
-````
+```
 
 ### Documentation checks (add to CI / repo checks)
 
@@ -839,7 +865,7 @@ Purpose: an agent asked to build something on the CMS should not pick a starter 
 
 The draft below is complete enough to copy into a `SKILL.md` and use. It assumes the catalog exists; where a starter's status is not `exists`, the skill's job is to say so, not to improvise.
 
-````markdown
+```markdown
 ---
 name: select-cms-starter
 description: Select the correct TanStack CMS example starter app for a build request, using the repo's starter catalog and decision flowchart. Use before starting any new CMS-based app, site, or feature build.
@@ -906,7 +932,7 @@ selection does not hit the same ambiguity.
 - Never treat a starter's `scopeOut` as work to do unasked.
 - The pick and its rationale go in the first summary of work. The rationale is
   part of the deliverable.
-````
+```
 
 ---
 
@@ -987,16 +1013,16 @@ Build order follows the lock order and the acceptance value, not row number:
 
 These are genuinely open. Everything else in this document is decided.
 
-| # | Decision | Phase | Notes |
-|---|---|---|---|
-| D1 | #8 commerce fork: native commerce, or catalog + external checkout? | Ratified (Phase 0) | **Native commerce** at starter cut: products, variants, persisted carts, orders, and a pluggable payment adapter; shipping/tax/subscriptions stay out of starter scope. |
-| D2 | Ratify provisional starter names: Contact Cards, Runtime Tables | Ratified (Phase 0) | **Ratified:** Contact Cards (`contact-cards`) for #10 and Runtime Tables (`runtime-tables`) for #12. |
-| D3 | Ratify the twelve proposed starter ids and the `starters/catalog.json` location | Ratified (Phase 0) | **Ratified:** `headless-api`, `admin-only`, `existing-app`, `themed-smb-site`, `personal-blog`, `editorial-publication`, `documentation-kb`, `ecommerce-storefront`, `multi-tenant-fleet`, `contact-cards`, `team-ops`, `runtime-tables`, `directory-listings`, `membership-course`, located at `starters/catalog.json`. |
-| D4 | Further banner apps: tanstack.com? The #4 SMB site? | — | Candidates only. Promotion is by explicit decision; tanstack.com's port belongs to #3 regardless, and #4's promotion is a go-to-market decision, not an architecture one. |
-| D5 | Keep #13 and #14 as built starters? | Ratified (Phase 0) | **Kept:** both #13 (`directory-listings`) and #14 (`membership-course`) remain in the starter set and are built last at minimal starter cut. |
-| D6 | DAM: build a light DAM, or integrate an external one? | — | A capability question, not a class. Reopens the Media seam demotion if a real DAM enters scope. |
-| D7 | Where does the `select-cms-starter` skill live in the repo? | Ratified (Phase 0) | **Ratified:** `.claude/skills/select-cms-starter/SKILL.md`, alongside the existing repo skills. |
-| D8 | Package split for the CMS itself | — | Pre-existing and unrelated to this set: the 4-package split vs. the single-package `@tanstack/cms-core` on main remains undecided. Recorded here only so implementers do not mistake this document for a decision on it. |
+| #   | Decision                                                                        | Phase              | Notes                                                                                                                                                                                                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | #8 commerce fork: native commerce, or catalog + external checkout?              | Ratified (Phase 0) | **Native commerce** at starter cut: products, variants, persisted carts, orders, and a pluggable payment adapter; shipping/tax/subscriptions stay out of starter scope.                                                                                                                                                  |
+| D2  | Ratify provisional starter names: Contact Cards, Runtime Tables                 | Ratified (Phase 0) | **Ratified:** Contact Cards (`contact-cards`) for #10 and Runtime Tables (`runtime-tables`) for #12.                                                                                                                                                                                                                     |
+| D3  | Ratify the twelve proposed starter ids and the `starters/catalog.json` location | Ratified (Phase 0) | **Ratified:** `headless-api`, `admin-only`, `existing-app`, `themed-smb-site`, `personal-blog`, `editorial-publication`, `documentation-kb`, `ecommerce-storefront`, `multi-tenant-fleet`, `contact-cards`, `team-ops`, `runtime-tables`, `directory-listings`, `membership-course`, located at `starters/catalog.json`. |
+| D4  | Further banner apps: tanstack.com? The #4 SMB site?                             | —                  | Candidates only. Promotion is by explicit decision; tanstack.com's port belongs to #3 regardless, and #4's promotion is a go-to-market decision, not an architecture one.                                                                                                                                                |
+| D5  | Keep #13 and #14 as built starters?                                             | Ratified (Phase 0) | **Kept:** both #13 (`directory-listings`) and #14 (`membership-course`) remain in the starter set and are built last at minimal starter cut.                                                                                                                                                                             |
+| D6  | DAM: build a light DAM, or integrate an external one?                           | —                  | A capability question, not a class. Reopens the Media seam demotion if a real DAM enters scope.                                                                                                                                                                                                                          |
+| D7  | Where does the `select-cms-starter` skill live in the repo?                     | Ratified (Phase 0) | **Ratified:** `.claude/skills/select-cms-starter/SKILL.md`, alongside the existing repo skills.                                                                                                                                                                                                                          |
+| D8  | Package split for the CMS itself                                                | —                  | Pre-existing and unrelated to this set: the 4-package split vs. the single-package `@tanstack/cms-core` on main remains undecided. Recorded here only so implementers do not mistake this document for a decision on it.                                                                                                 |
 
 ---
 
@@ -1004,18 +1030,18 @@ These are genuinely open. Everything else in this document is decided.
 
 How the incumbents segment, in one view: nobody segments the way the original seven did. Vendors segment by buyer job + transactional shape — store, publication, portal, fleet, ops app — and treat headless/API and admin UI as features of every bucket, not buckets.
 
-| Vendor | Segmentation found | Evidence level |
-|---|---|---|
-| WordPress.com | Personal blogs, corporate blogs, portfolios, business sites, ecommerce stores, newsletters, landing pages, online publications, community sites, course/education sites, review sites, photography, schools, government | Verified live |
-| Payload | Website template (blog/portfolio, publication workflow), Ecommerce template + plugin (products/variants/carts/orders/Stripe), SaaS template (announced), "CRM to LMS" as bespoke apps; "Adding to an existing app" as a first-class install path | Verified live |
-| Strapi | Static websites, mobile apps/PWA, ecommerce CMS, editorial sites & blogs, corporate websites; multilingual and SaaS content layers | Index only |
-| Directus | Headless CMS template, Simple CRM template, Agency OS (website + CRM/project tracker + client portal); wrap any existing SQL database with API + no-code studio | Verified live |
-| Sanity | E-commerce solution (catalog as data, Shopify/Salesforce Commerce sync); templates for blog, personal site, marketing site, documentation, e-commerce, directory, job board, learning platform (the latter group community-contributed) | Verified live (solution); index (templates) |
-| Contentful | Content hub, agile ecommerce, support portals & knowledge bases, global campaign management / localization; gated variants: intranets/extranets, paywalls | Index only |
-| Ghost | One focused archetype: website + themes, web & email newsletters, free/paid memberships, member analytics, offers. Segments: Publishers / Creators / Businesses | Verified live |
-| KeystoneJS | No solution segmentation found — only the primitive itself (schema-as-code → generated API + Admin UI) | Thin — see caveats |
-| PocketBase | Not a CMS segmentation: backend-in-1-file for web/mobile app backends, MVPs/small SaaS, internal tools/admin panels | Index only |
-| Airtable / FileMaker | The data-app universe: CRM, editorial/content calendar, project tracker, inventory, product catalog, issue tracking (Airtable); inventory, content, project, contact, job tracking, service orders (Claris FileMaker) | Claris verified live; Airtable via secondary |
+| Vendor               | Segmentation found                                                                                                                                                                                                                               | Evidence level                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| WordPress.com        | Personal blogs, corporate blogs, portfolios, business sites, ecommerce stores, newsletters, landing pages, online publications, community sites, course/education sites, review sites, photography, schools, government                          | Verified live                                |
+| Payload              | Website template (blog/portfolio, publication workflow), Ecommerce template + plugin (products/variants/carts/orders/Stripe), SaaS template (announced), "CRM to LMS" as bespoke apps; "Adding to an existing app" as a first-class install path | Verified live                                |
+| Strapi               | Static websites, mobile apps/PWA, ecommerce CMS, editorial sites & blogs, corporate websites; multilingual and SaaS content layers                                                                                                               | Index only                                   |
+| Directus             | Headless CMS template, Simple CRM template, Agency OS (website + CRM/project tracker + client portal); wrap any existing SQL database with API + no-code studio                                                                                  | Verified live                                |
+| Sanity               | E-commerce solution (catalog as data, Shopify/Salesforce Commerce sync); templates for blog, personal site, marketing site, documentation, e-commerce, directory, job board, learning platform (the latter group community-contributed)          | Verified live (solution); index (templates)  |
+| Contentful           | Content hub, agile ecommerce, support portals & knowledge bases, global campaign management / localization; gated variants: intranets/extranets, paywalls                                                                                        | Index only                                   |
+| Ghost                | One focused archetype: website + themes, web & email newsletters, free/paid memberships, member analytics, offers. Segments: Publishers / Creators / Businesses                                                                                  | Verified live                                |
+| KeystoneJS           | No solution segmentation found — only the primitive itself (schema-as-code → generated API + Admin UI)                                                                                                                                           | Thin — see caveats                           |
+| PocketBase           | Not a CMS segmentation: backend-in-1-file for web/mobile app backends, MVPs/small SaaS, internal tools/admin panels                                                                                                                              | Index only                                   |
+| Airtable / FileMaker | The data-app universe: CRM, editorial/content calendar, project tracker, inventory, product catalog, issue tracking (Airtable); inventory, content, project, contact, job tracking, service orders (Claris FileMaker)                            | Claris verified live; Airtable via secondary |
 
 ### Where the evidence is thin
 

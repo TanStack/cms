@@ -76,7 +76,11 @@ describe('Seam S2 on blog representative — add-one-field propagation across al
     const mcpCols = (await invokeAnyOp(
       'list_collections',
       {},
-      { request: new Request('http://localhost/api/cms/v1/ops/list_collections') },
+      {
+        request: new Request(
+          'http://localhost/api/cms/v1/ops/list_collections',
+        ),
+      },
     )) as Array<{ name: string; fields: Array<{ name: string }> }>
     expect(
       mcpCols

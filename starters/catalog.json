@@ -20,20 +20,10 @@
         "an ops team will do all their work inside the canned admin UI — that is #2, admin-only mode"
       ],
       "demonstrates": {
-        "stressCells": [
-          "Schema & Data",
-          "API/MCP",
-          "Auth & Actors"
-        ],
-        "seams": [
-          "S3",
-          "S5"
-        ]
+        "stressCells": ["Schema & Data", "API/MCP", "Auth & Actors"],
+        "seams": ["S3", "S5"]
       },
-      "requires": [
-        "database",
-        "API token auth"
-      ],
+      "requires": ["database", "API token auth"],
       "scopeIn": [
         "one schema served over three transports (REST, typed client, MCP)",
         "token auth and actor attribution",
@@ -78,16 +68,9 @@
           "Governance",
           "Agent"
         ],
-        "seams": [
-          "S1",
-          "S2",
-          "S3"
-        ]
+        "seams": ["S1", "S2", "S3"]
       },
-      "requires": [
-        "database",
-        "staff auth session"
-      ],
+      "requires": ["database", "staff auth session"],
       "scopeIn": [
         "canned admin (/content, /review, /agent) over a representative schema",
         "search, filter, bulk edit, and relations in the generated UI",
@@ -131,11 +114,7 @@
           "Governance",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S2",
-          "S5",
-          "S7"
-        ]
+        "seams": ["S2", "S5", "S7"]
       },
       "requires": [
         "existing TanStack Start host app",
@@ -187,15 +166,9 @@
           "Media",
           "Governance"
         ],
-        "seams": [
-          "S1",
-          "S6"
-        ]
+        "seams": ["S1", "S6"]
       },
-      "requires": [
-        "database",
-        "staff auth session"
-      ],
+      "requires": ["database", "staff auth session"],
       "scopeIn": [
         "one theme with brochure and service pages",
         "contact/lead form intake",
@@ -233,20 +206,10 @@
         "product-versioned documentation with hierarchical sidebar navigation — that is #7, documentation-kb"
       ],
       "demonstrates": {
-        "stressCells": [
-          "Canned Admin",
-          "Rendering",
-          "Media"
-        ],
-        "seams": [
-          "S1",
-          "S2",
-          "S6"
-        ]
+        "stressCells": ["Canned Admin", "Rendering", "Media"],
+        "seams": ["S1", "S2", "S6"]
       },
-      "requires": [
-        "database"
-      ],
+      "requires": ["database"],
       "scopeIn": [
         "single-author posts and pages",
         "static/SSG rendering, RSS feed, and taxonomy",
@@ -292,12 +255,7 @@
           "Auth & Actors",
           "Governance"
         ],
-        "seams": [
-          "S1",
-          "S3",
-          "S4",
-          "S6"
-        ]
+        "seams": ["S1", "S3", "S4", "S6"]
       },
       "requires": [
         "database",
@@ -348,15 +306,9 @@
           "Search",
           "Governance"
         ],
-        "seams": [
-          "S2",
-          "S6"
-        ]
+        "seams": ["S2", "S6"]
       },
-      "requires": [
-        "database",
-        "search provider"
-      ],
+      "requires": ["database", "search provider"],
       "scopeIn": [
         "two product versions of one small documentation set",
         "hierarchical sidebar navigation per version",
@@ -405,12 +357,7 @@
           "Auth & Actors",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S1",
-          "S4",
-          "S5",
-          "S6"
-        ]
+        "seams": ["S1", "S4", "S5", "S6"]
       },
       "requires": [
         "database",
@@ -466,10 +413,7 @@
           "Governance",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S4",
-          "S8"
-        ]
+        "seams": ["S4", "S8"]
       },
       "requires": [
         "database with query-layer tenant scoping",
@@ -514,24 +458,10 @@
         "you want the full PRM product itself — PRM is this class's banner app: a reference entry to read for patterns, never a starter to clone"
       ],
       "demonstrates": {
-        "stressCells": [
-          "API/MCP",
-          "UI Tools",
-          "Search",
-          "Governance",
-          "Agent"
-        ],
-        "seams": [
-          "S1",
-          "S3",
-          "S5"
-        ]
+        "stressCells": ["API/MCP", "UI Tools", "Search", "Governance", "Agent"],
+        "seams": ["S1", "S3", "S5"]
       },
-      "requires": [
-        "database",
-        "per-agent MCP actors",
-        "a search provider"
-      ],
+      "requires": ["database", "per-agent MCP actors", "a search provider"],
       "scopeIn": [
         "people + relationships schema (seed data only)",
         "one person-card view + one timeline view, built only from the Headless UI Tools",
@@ -587,12 +517,7 @@
           "Governance",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S1",
-          "S3",
-          "S4",
-          "S6"
-        ]
+        "seams": ["S1", "S3", "S4", "S6"]
       },
       "requires": [
         "database",
@@ -645,12 +570,7 @@
           "Agent",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S1",
-          "S2",
-          "S3",
-          "S6"
-        ]
+        "seams": ["S1", "S2", "S3", "S6"]
       },
       "requires": [
         "database supporting runtime schema storage",
@@ -709,11 +629,7 @@
           "Governance",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S3",
-          "S4",
-          "S6"
-        ]
+        "seams": ["S3", "S4", "S6"]
       },
       "requires": [
         "database",
@@ -764,10 +680,7 @@
           "Auth & Actors",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S4",
-          "S6"
-        ]
+        "seams": ["S4", "S6"]
       },
       "requires": [
         "database",
@@ -816,13 +729,7 @@
           "Agent",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S1",
-          "S3",
-          "S4",
-          "S5",
-          "S6"
-        ]
+        "seams": ["S1", "S3", "S4", "S5", "S6"]
       },
       "requires": [
         "database",
@@ -882,12 +789,7 @@
           "Agent",
           "Bespoke / Generated"
         ],
-        "seams": [
-          "S1",
-          "S2",
-          "S3",
-          "S6"
-        ]
+        "seams": ["S1", "S2", "S3", "S6"]
       },
       "requires": [
         "database supporting runtime schema definitions",

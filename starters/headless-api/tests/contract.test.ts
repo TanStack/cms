@@ -26,9 +26,7 @@ function boot() {
   return { handler }
 }
 
-async function issueKey(
-  role: 'editor' | 'viewer',
-): Promise<string> {
+async function issueKey(role: 'editor' | 'viewer'): Promise<string> {
   const res = (await invokeAnyOp(
     'createApiKey',
     { name: `key-${role}`, role },

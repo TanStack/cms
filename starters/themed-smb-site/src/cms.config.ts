@@ -25,8 +25,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
         name: 'page',
         label: 'Brochure Pages',
         titleField: 'title',
-        path: (doc, id) =>
-          id === 'home' ? '/' : `/${String(doc.slug ?? id)}`,
+        path: (doc, id) => (id === 'home' ? '/' : `/${String(doc.slug ?? id)}`),
         fields: [
           { name: 'title', label: 'Page Title', type: 'text', required: true },
           { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
@@ -40,7 +39,12 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
         titleField: 'title',
         path: (_doc, id) => `/services/${id}`,
         fields: [
-          { name: 'title', label: 'Service Name', type: 'text', required: true },
+          {
+            name: 'title',
+            label: 'Service Name',
+            type: 'text',
+            required: true,
+          },
           { name: 'summary', label: 'Summary', type: 'textarea' },
           { name: 'priceRange', label: 'Typical Price Range', type: 'text' },
         ],
@@ -51,8 +55,18 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
         titleField: 'name',
         fields: [
           { name: 'name', label: 'Sender Name', type: 'text', required: true },
-          { name: 'email', label: 'Sender Email', type: 'email', required: true },
-          { name: 'message', label: 'Message', type: 'textarea', required: true },
+          {
+            name: 'email',
+            label: 'Sender Email',
+            type: 'email',
+            required: true,
+          },
+          {
+            name: 'message',
+            label: 'Message',
+            type: 'textarea',
+            required: true,
+          },
         ],
       }),
       redirect: defineCollection({

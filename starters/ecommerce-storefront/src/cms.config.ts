@@ -5,10 +5,7 @@ import {
   defineCollection,
   defineOp,
 } from '@tanstack/cms-core'
-import {
-  commitDocument,
-  readDocument,
-} from '@tanstack/cms-core/server'
+import { commitDocument, readDocument } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 
 export interface PaymentAdapter {
@@ -60,7 +57,12 @@ export function registerEcommerceStorefrontCms(
         label: 'Products',
         titleField: 'title',
         fields: [
-          { name: 'title', label: 'Product Title', type: 'text', required: true },
+          {
+            name: 'title',
+            label: 'Product Title',
+            type: 'text',
+            required: true,
+          },
           { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
           { name: 'description', label: 'Description', type: 'textarea' },
         ],

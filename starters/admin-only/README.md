@@ -3,12 +3,12 @@
 **Catalog id:** `admin-only` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - an ops or content team manages all data solely inside the canned admin (/content, /review, /agent) with no public site and no custom screens
 - applied as a mode overlay to the parts of a project that are pure data management run from the canned admin
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - you need even one domain-specific screen the generated admin cannot produce (a timeline, graph, or ops board) — that is #10 (contact-cards) or #11 (team-ops)
 - there is no UI at all and callers only use REST or MCP — that is #1, headless-api mode
@@ -28,19 +28,19 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - canned admin (/content, /review, /agent) over a representative schema
 - search, filter, bulk edit, and relations in the generated UI
 - S1 dogfood baseline where the canned admin uses only public Headless UI Tools
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - public site routes
 - custom domain screens
 - ops-product polish beyond generated-UI completeness
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database
 - staff auth session

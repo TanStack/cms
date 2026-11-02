@@ -71,9 +71,12 @@ describe('starter-editorial-publication — Class #6 (Seam S1, S3, S4, S6) accep
         },
       },
       {
-        request: new Request('http://localhost/api/cms/v1/ops/create_document', {
-          headers: { 'x-actor': 'staff:author' },
-        }),
+        request: new Request(
+          'http://localhost/api/cms/v1/ops/create_document',
+          {
+            headers: { 'x-actor': 'staff:author' },
+          },
+        ),
         actor: 'staff:author',
       },
     )

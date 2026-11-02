@@ -29,7 +29,12 @@ export function registerHeadlessCms(options: { dataDir?: string } = {}) {
             options: ['web', 'ios', 'android', 'agent'],
             defaultValue: 'web',
           },
-          { name: 'priority', label: 'Priority', type: 'number', defaultValue: 1 },
+          {
+            name: 'priority',
+            label: 'Priority',
+            type: 'number',
+            defaultValue: 1,
+          },
           { name: 'body', label: 'Body', type: 'richtext' },
         ],
       }),

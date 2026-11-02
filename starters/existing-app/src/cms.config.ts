@@ -44,9 +44,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
       const accountId = request.headers.get('x-host-session')
       if (!accountId) return null
       const row = hostDb
-        .prepare(
-          'SELECT id, email, is_staff FROM host_accounts WHERE id = ?',
-        )
+        .prepare('SELECT id, email, is_staff FROM host_accounts WHERE id = ?')
         .get(accountId) as
         | { id: string; email: string; is_staff: number }
         | undefined
