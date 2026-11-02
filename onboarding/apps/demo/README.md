@@ -1,7 +1,7 @@
 # onboarding-demo
 
-Standalone dogfood app for incubating `@tanstack/onboarding`. Travels with a
-future repo extract — CMS banners are later consumers, not this app.
+TanStack Start dogfood app for incubating `@tanstack/onboarding`. Travels with a
+future repo extract — CMS banners (PRM / Data) are separate consumers.
 
 ## Run
 
@@ -11,11 +11,14 @@ pnpm --filter onboarding-demo dev
 
 Open http://localhost:5199
 
-## What it shows
+## Routes (variants)
 
-- **Account setup** — TanStack Form fields + submit adapter
-- **Product setup** — scripted LLM chat (no API key) + team picker control
-- **Merged sections** — canned namespaces + whole-flow / scoped `validate`
+| Path | What it shows |
+| --- | --- |
+| `/` | Overview of the three flows |
+| `/account` | Account setup — TanStack Form fields + submit adapter |
+| `/product` | Product setup — scripted LLM chat + team picker control |
+| `/merged` | Merged canned sections — namespaces + scoped `validate` |
 
 ```bash
 pnpm --filter onboarding-demo test:lib

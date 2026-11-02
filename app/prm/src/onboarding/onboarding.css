@@ -1,0 +1,90 @@
+/* Thin bridge so @tanstack/onboarding-react defaults fit PRM setup. */
+.onboarding-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.onboarding-wizard-progress {
+  display: none;
+}
+
+.onboarding-form-step {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.onboarding-form-step h2 {
+  margin: 0;
+  font-family: var(--font-display, inherit);
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+.onboarding-form-step > p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  color: var(--color-ink-2, #5c5346);
+}
+
+.onboarding-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-size: 0.875rem;
+}
+
+.onboarding-field span {
+  font-weight: 600;
+}
+
+.onboarding-field input,
+.onboarding-field select,
+.onboarding-field textarea {
+  border-radius: 10px;
+  border: 1px solid var(--color-line, #d9d0c0);
+  background: var(--color-paper, #fffdf8);
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+  color: inherit;
+}
+
+.onboarding-field-error {
+  color: var(--color-clay-ink, #8a3b12);
+  font-style: normal;
+  font-size: 0.75rem;
+}
+
+.onboarding-form-step > button[type='submit'] {
+  margin-top: 0.25rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-ink, #1c1914);
+  color: var(--color-paper, #fffdf8);
+  font: inherit;
+  font-weight: 600;
+  padding: 0.7rem 1rem;
+  cursor: pointer;
+}
+
+.onboarding-form-step > button[type='submit']:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.onboarding-issues {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--color-clay-ink, #8a3b12);
+  font-size: 0.8rem;
+}
+
+.onboarding-error {
+  margin: 0;
+  color: var(--color-clay-ink, #8a3b12);
+  font-size: 0.8rem;
+}

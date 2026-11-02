@@ -7,8 +7,8 @@ If this sticks, lift this tree into its own TanStack repo with minimal reshaping
 
 ```
 onboarding/
-  apps/demo/   # Vite dogfood UI (account + product + merged + scripted LLM)
-  docs/        # tool authoring + namespaces
+  apps/demo/   # TanStack Start dogfood (account / product / merged routes)
+  docs/        # tool authoring + namespaces + TanStack AI
   packages/
     core/      # @tanstack/onboarding-core — headless wizard machine
     ai/        # @tanstack/onboarding-ai — optional tools + turn runner

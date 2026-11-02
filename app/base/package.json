@@ -33,6 +33,8 @@
     "@tanstack/cms-migrate-wp": "workspace:*",
     "@tanstack/cms-skills": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
+    "@tanstack/onboarding-core": "workspace:*",
+    "@tanstack/onboarding-react": "workspace:*",
     "@tanstack/db": "0.12.3",
     "@tanstack/query-core": "^5.90.2",
     "@tanstack/query-db-collection": "1.4.2",

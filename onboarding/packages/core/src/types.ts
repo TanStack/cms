@@ -88,6 +88,8 @@ export type FormStepDef = StepBase & {
   fields: Array<OnboardingFieldDef>
   /** Adapter id resolved via machine submits map. */
   submit?: string
+  /** Submit button label (defaults to "Continue"). */
+  submitLabel?: string
 }
 
 export type ControlStepDef = StepBase & {

@@ -148,7 +148,7 @@ export function OnboardingFormStep({
         selector={(s) => s.isSubmitting}
         children={(isSubmitting) => (
           <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Working…' : 'Continue'}
+            {isSubmitting ? 'Working…' : (step.submitLabel ?? 'Continue')}
           </button>
         )}
       />
