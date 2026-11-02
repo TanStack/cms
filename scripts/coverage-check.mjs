@@ -39,7 +39,10 @@ function totals(summary) {
 
 function packageDirs() {
   const dirs = {}
-  for (const root of ['packages', 'app']) {
+  // Incubation trees (e.g. onboarding/packages) sit beside packages/ and app/
+  // until promote. Short directory names can collide across roots — keep the
+  // first short-name mapping and always index by package.json "name".
+  for (const root of ['packages', 'app', 'onboarding/packages']) {
     let entries
     try {
       entries = readdirSync(root, { withFileTypes: true })
@@ -52,7 +55,7 @@ function packageDirs() {
       const path = join(root, entry.name)
       try {
         const pkg = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8'))
-        dirs[entry.name] = path
+        if (!(entry.name in dirs)) dirs[entry.name] = path
         if (pkg.name) dirs[pkg.name] = path
       } catch {
         // Ignore generated directories and projects absent from a merge base.

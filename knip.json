@@ -5,22 +5,14 @@
   "ignore": ["kiira.config.ts", ".claude/skills/**"],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
-    "onboarding/packages/core": {
-      "entry": ["src/index.ts"]
-    },
-    "onboarding/packages/ai": {
-      "entry": ["src/index.ts"]
-    },
     "onboarding/packages/react": {
-      "entry": ["src/index.tsx", "src/**/*.{ts,tsx}"]
+      "entry": ["src/**/*.{ts,tsx}"]
     },
     "onboarding/apps/demo": {
       "entry": [
-        "src/main.tsx",
         "src/index.ts",
         "index.html",
-        "tests/**/*.test.ts",
-        "vite.config.ts"
+        "tests/**/*.test.ts"
       ]
     },
     "packages/core": {

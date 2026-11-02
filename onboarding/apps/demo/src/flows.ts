@@ -43,7 +43,7 @@ export const TEAMS = [
 export const accountSetup = defineOnboarding({
   id: 'demo-account-setup',
   kind: 'account',
-  persistence: 'session',
+  persistence: 'none',
   seed: ({ auth }) => ({
     email: typeof auth?.email === 'string' ? auth.email : '',
     firstName: typeof auth?.givenName === 'string' ? auth.givenName : '',
