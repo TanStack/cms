@@ -249,7 +249,7 @@ export function createOnboardingMachine(
   async function runSubmit(step: OnboardingStepDef) {
     if (step.type !== 'form' || !step.submit) return
     const handler = options.submits?.[step.submit]
-    if (!handler) {
+    if (!handler || typeof handler !== 'function') {
       throw new Error(`No submit handler registered for "${step.submit}"`)
     }
     publish({ status: 'submitting', error: null })

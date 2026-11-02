@@ -72,7 +72,7 @@ export const accountSetup = defineOnboarding({
 export const productSetup = defineOnboarding({
   id: 'demo-product-setup',
   kind: 'product',
-  persistence: 'session',
+  persistence: 'none',
   systemPrompt: {
     append:
       'You help users pick sports interests and favorite teams for the onboarding demo.',
@@ -106,5 +106,5 @@ export const productSetup = defineOnboarding({
 export const mergedDemo = mergeOnboardingFlows(
   'demo-merged',
   [accountSetup, productSetup],
-  { persistence: 'session' },
+  { persistence: 'none' },
 )
