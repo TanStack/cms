@@ -3,13 +3,13 @@
 **Catalog id:** `ecommerce-storefront` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when _(from catalog: useWhen)_
+## Use this when *(from catalog: useWhen)*
 
 - an online store selling products with variants, prices, a persisted cart, orders, and checkout
 - customers have store accounts to view orders that are separate from staff CMS accounts
 - money moves through a payment adapter for catalog items
 
-## Do not use this when _(from catalog: doNotUseWhen)_
+## Do not use this when *(from catalog: doNotUseWhen)*
 
 - selling a single recurring subscription tier for articles or newsletters — that is #6, editorial-publication
 - selling access to a gated course with lesson progress — that is #14, membership-course
@@ -30,20 +30,20 @@
 
 ## Scope
 
-**In** _(from catalog: scopeIn)_
+**In** *(from catalog: scopeIn)*
 
 - products, variants, and prices in the CMS catalog
 - persisted shopping cart in the database
 - customer actor accounts separate from staff accounts (S4)
 - one end-to-end checkout and order creation path (native commerce per D1)
 
-**Deliberately out** _(from catalog: scopeOut)_
+**Deliberately out** *(from catalog: scopeOut)*
 
 - shipping carrier rate calculation
 - multi-jurisdiction tax engines
 - recurring subscription billing or warehouse fulfilment
 
-## Requires _(from catalog: requires)_
+## Requires *(from catalog: requires)*
 
 - database
 - payment adapter

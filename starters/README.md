@@ -25,29 +25,29 @@ Two classes also have **banner apps** — complete, deployable products that pro
 
 <!-- STARTERS_TABLE_START -->
 
-| Row | ID                      | Kind  | Class / Mode                                          | Primary Use-When                                                                                                                             | Status   | Path                                                          |
-| --- | ----------------------- | ----- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------- |
-| #1  | `headless-api`          | mode  | Headless / API-only backend                           | the deliverable is only a backend serving structured content over REST, typed client, and MCP with no site of its own                        | `exists` | [`starters/headless-api/`](./headless-api/)                   |
-| #2  | `admin-only`            | mode  | Admin-only CMS — no frontend                          | an ops or content team manages all data solely inside the canned admin (/content, /review, /agent) with no public site and no custom screens | `exists` | [`starters/admin-only/`](./admin-only/)                       |
-| #3  | `existing-app`          | class | Existing app adds CMS later                           | an app or site already exists and the CMS must live inside it, reusing its database, login, and routing                                      | `exists` | [`starters/existing-app/`](./existing-app/)                   |
-| #4  | `themed-smb-site`       | class | Themed marketing / SMB site                           | a business, consultancy, nonprofit, or local service site built from a theme with brochure pages, services, a contact form, and local SEO    | `exists` | [`starters/themed-smb-site/`](./themed-smb-site/)             |
-| #5  | `personal-blog`         | class | Personal blog & portfolio                             | a solo writer or creator wants a static blog plus project portfolio                                                                          | `exists` | [`examples/blog/`](../examples/blog/)                         |
-| #6  | `editorial-publication` | class | Editorial publication                                 | a multi-author news site, magazine, or Ghost-style paid newsletter                                                                           | `exists` | [`starters/editorial-publication/`](./editorial-publication/) |
-| #7  | `documentation-kb`      | class | Documentation / knowledge base / help centre          | product documentation versioned alongside software releases with hierarchical navigation                                                     | `exists` | [`starters/documentation-kb/`](./documentation-kb/)           |
-| #8  | `ecommerce-storefront`  | class | E-commerce / storefront & catalog                     | an online store selling products with variants, prices, a persisted cart, orders, and checkout                                               | `exists` | [`starters/ecommerce-storefront/`](./ecommerce-storefront/)   |
-| #9  | `multi-tenant-fleet`    | class | Multi-site / multi-tenant / agency fleet              | an agency, franchise, or SaaS platform runs many separate client or location sites from a single deployment                                  | `exists` | [`starters/multi-tenant-fleet/`](./multi-tenant-fleet/)       |
-| #10 | `contact-cards`         | class | Bespoke domain app on the CMS database                | a personal/small-team app over relationship or contact data                                                                                  | `exists` | [`starters/contact-cards/`](./contact-cards/)                 |
-| #11 | `team-ops`              | class | Team internal / ops app                               | a staff-only inventory, job-tracking, or approvals app for a team with zero public website                                                   | `exists` | [`starters/team-ops/`](./team-ops/)                           |
-| #12 | `runtime-tables`        | class | Generated app — user/AI-defined schema, forms & views | non-developers or an AI define and mutate tables, fields, forms, and views at runtime in plain language with no code deploy                  | `exists` | [`starters/runtime-tables/`](./runtime-tables/)               |
-| #13 | `directory-listings`    | class | Directory / listings / marketplace                    | strangers submit listings (a local business directory, job board, or classifieds site) that require moderation or claiming                   | `exists` | [`starters/directory-listings/`](./directory-listings/)       |
-| #14 | `membership-course`     | class | Gated membership, course & community                  | a course or learning site where members enrol and carry per-person progress state across lessons                                             | `exists` | [`starters/membership-course/`](./membership-course/)         |
+| Row | ID | Kind | Class / Mode | Primary Use-When | Status | Path |
+| --- | --- | --- | --- | --- | --- | --- |
+| #1 | `headless-api` | mode | Headless / API-only backend | the deliverable is only a backend serving structured content over REST, typed client, and MCP with no site of its own | `exists` | [`starters/headless-api/`](./headless-api/) |
+| #2 | `admin-only` | mode | Admin-only CMS — no frontend | an ops or content team manages all data solely inside the canned admin (/content, /review, /agent) with no public site and no custom screens | `exists` | [`starters/admin-only/`](./admin-only/) |
+| #3 | `existing-app` | class | Existing app adds CMS later | an app or site already exists and the CMS must live inside it, reusing its database, login, and routing | `exists` | [`starters/existing-app/`](./existing-app/) |
+| #4 | `themed-smb-site` | class | Themed marketing / SMB site | a business, consultancy, nonprofit, or local service site built from a theme with brochure pages, services, a contact form, and local SEO | `exists` | [`starters/themed-smb-site/`](./themed-smb-site/) |
+| #5 | `personal-blog` | class | Personal blog & portfolio | a solo writer or creator wants a static blog plus project portfolio | `exists` | [`examples/blog/`](../examples/blog/) |
+| #6 | `editorial-publication` | class | Editorial publication | a multi-author news site, magazine, or Ghost-style paid newsletter | `exists` | [`starters/editorial-publication/`](./editorial-publication/) |
+| #7 | `documentation-kb` | class | Documentation / knowledge base / help centre | product documentation versioned alongside software releases with hierarchical navigation | `exists` | [`starters/documentation-kb/`](./documentation-kb/) |
+| #8 | `ecommerce-storefront` | class | E-commerce / storefront & catalog | an online store selling products with variants, prices, a persisted cart, orders, and checkout | `exists` | [`starters/ecommerce-storefront/`](./ecommerce-storefront/) |
+| #9 | `multi-tenant-fleet` | class | Multi-site / multi-tenant / agency fleet | an agency, franchise, or SaaS platform runs many separate client or location sites from a single deployment | `exists` | [`starters/multi-tenant-fleet/`](./multi-tenant-fleet/) |
+| #10 | `contact-cards` | class | Bespoke domain app on the CMS database | a personal/small-team app over relationship or contact data | `exists` | [`starters/contact-cards/`](./contact-cards/) |
+| #11 | `team-ops` | class | Team internal / ops app | a staff-only inventory, job-tracking, or approvals app for a team with zero public website | `exists` | [`starters/team-ops/`](./team-ops/) |
+| #12 | `runtime-tables` | class | Generated app — user/AI-defined schema, forms & views | non-developers or an AI define and mutate tables, fields, forms, and views at runtime in plain language with no code deploy | `exists` | [`starters/runtime-tables/`](./runtime-tables/) |
+| #13 | `directory-listings` | class | Directory / listings / marketplace | strangers submit listings (a local business directory, job board, or classifieds site) that require moderation or claiming | `exists` | [`starters/directory-listings/`](./directory-listings/) |
+| #14 | `membership-course` | class | Gated membership, course & community | a course or learning site where members enrol and carry per-person progress state across lessons | `exists` | [`starters/membership-course/`](./membership-course/) |
 
 ### Banner reference apps (read for patterns, never clone)
 
-| Class | Banner ID | Name                                                                    | Starter to use instead | Status     | Path                        |
-| ----- | --------- | ----------------------------------------------------------------------- | ---------------------- | ---------- | --------------------------- |
-| #10   | `prm`     | Bespoke domain app on the CMS database (PRM banner app)                 | `contact-cards`        | `building` | [`app/prm/`](../app/prm/)   |
-| #12   | `data`    | Generated app — user/AI-defined schema, forms & views (Data banner app) | `runtime-tables`       | `building` | [`app/base/`](../app/base/) |
+| Class | Banner ID | Name | Starter to use instead | Status | Path |
+| --- | --- | --- | --- | --- | --- |
+| #10 | `prm` | Bespoke domain app on the CMS database (PRM banner app) | `contact-cards` | `building` | [`app/prm/`](../app/prm/) |
+| #12 | `data` | Generated app — user/AI-defined schema, forms & views (Data banner app) | `runtime-tables` | `building` | [`app/base/`](../app/base/) |
 
 <!-- STARTERS_TABLE_END -->
 

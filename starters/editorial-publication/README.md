@@ -3,13 +3,13 @@
 **Catalog id:** `editorial-publication` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when _(from catalog: useWhen)_
+## Use this when *(from catalog: useWhen)*
 
 - a multi-author news site, magazine, or Ghost-style paid newsletter
 - editorial workflow (draft, review, schedule) with paywall gating and issues sent by email
 - subscribers log in as site members whose accounts are separate from staff CMS editors
 
-## Do not use this when _(from catalog: doNotUseWhen)_
+## Do not use this when *(from catalog: doNotUseWhen)*
 
 - one person's blog without paid member tiers or email issue delivery — that is #5, personal-blog
 - members enrol in courses and track lesson-by-lesson completion progress or quizzes — that is #14, membership-course
@@ -29,20 +29,20 @@
 
 ## Scope
 
-**In** _(from catalog: scopeIn)_
+**In** *(from catalog: scopeIn)*
 
 - multi-author draft -> review -> schedule editorial workflow
 - member actor separate from staff actor (S4)
 - one paid membership tier gating paywalled posts
 - one email newsletter issue sent to subscribed members
 
-**Deliberately out** _(from catalog: scopeOut)_
+**Deliberately out** *(from catalog: scopeOut)*
 
 - promotions, coupon offers, or subscriber analytics suite
 - per-member lesson progress or certificates (belongs to #14)
 - physical product catalog or shopping cart (belongs to #8)
 
-## Requires _(from catalog: requires)_
+## Requires *(from catalog: requires)*
 
 - database
 - member auth separate from staff auth
