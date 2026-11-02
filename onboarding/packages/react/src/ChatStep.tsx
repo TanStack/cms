@@ -13,10 +13,14 @@ export function OnboardingChatStep({
   step,
   machine,
   provider,
+  adapter,
 }: {
   step: ConversationStepDef
   machine: OnboardingMachine
-  provider: OnboardingAiProvider
+  /** Scripted / custom provider. Prefer `adapter` for live TanStack AI. */
+  provider?: OnboardingAiProvider
+  /** Live `@tanstack/ai` text adapter (optional peer). */
+  adapter?: unknown
 }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -26,6 +30,10 @@ export function OnboardingChatStep({
   async function send() {
     const text = input.trim()
     if (!text || busy) return
+    if (!provider && !adapter) {
+      setError('Chat step needs a provider or TanStack AI adapter')
+      return
+    }
     setInput('')
     setBusy(true)
     setError(null)
@@ -33,6 +41,7 @@ export function OnboardingChatStep({
       const turn = await runOnboardingTurn({
         machine,
         provider,
+        adapter,
         history: messages,
         userMessage: text,
         toolAllowlist: [

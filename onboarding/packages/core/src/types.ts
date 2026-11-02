@@ -43,11 +43,25 @@ export type StandardSchemaV1 = {
   }
 }
 
+export type OnboardingFieldOption = {
+  value: string
+  label?: string
+}
+
 export type OnboardingFieldDef = {
   name: string
   label?: string
   description?: string
-  inputType?: 'text' | 'email' | 'password' | 'textarea' | 'number' | 'checkbox'
+  inputType?:
+    | 'text'
+    | 'email'
+    | 'password'
+    | 'textarea'
+    | 'number'
+    | 'checkbox'
+    | 'select'
+  /** Options for `inputType: 'select'`. */
+  options?: Array<OnboardingFieldOption>
   schema?: StandardSchemaV1
   defaultValue?: unknown
   readOnly?: boolean

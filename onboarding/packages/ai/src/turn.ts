@@ -38,13 +38,37 @@ export type TurnResult = {
  */
 export async function runOnboardingTurn(options: {
   machine: OnboardingMachine
-  provider: OnboardingAiProvider
+  provider?: OnboardingAiProvider
+  /**
+   * Live `@tanstack/ai` text adapter. When set (and `provider` is omitted),
+   * delegates to `runOnboardingChat` so TanStack AI owns the tool loop.
+   */
+  adapter?: unknown
   history?: Array<ChatMessage>
   userMessage: string
   toolAllowlist?: Array<string>
   maxToolRounds?: number
   signal?: AbortSignal
 }): Promise<TurnResult> {
+  if (!options.provider) {
+    if (!options.adapter) {
+      throw new Error(
+        'runOnboardingTurn requires either a provider or a TanStack AI adapter',
+      )
+    }
+    const { runOnboardingChat } = await import('./tanstack-ai')
+    return runOnboardingChat({
+      machine: options.machine,
+      adapter: options.adapter,
+      history: options.history,
+      userMessage: options.userMessage,
+      toolAllowlist: options.toolAllowlist,
+      maxIterations: options.maxToolRounds,
+      signal: options.signal,
+    })
+  }
+
+  const provider = options.provider
   const tools = resolveAllowedTools(options.toolAllowlist)
   const step = options.machine.currentStep
   const system = buildOnboardingSystemPrompt({
@@ -66,7 +90,7 @@ export async function runOnboardingTurn(options: {
   const maxRounds = options.maxToolRounds ?? 6
 
   for (let round = 0; round < maxRounds; round++) {
-    const response = await options.provider.generate({
+    const response = await provider.generate({
       messages,
       tools,
       signal: options.signal,

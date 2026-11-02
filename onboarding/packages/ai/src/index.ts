@@ -13,3 +13,8 @@ export {
 } from './prompt'
 export { runOnboardingTurn, createScriptedOnboardingProvider } from './turn'
 export type { ChatMessage, OnboardingAiProvider, TurnResult } from './turn'
+export {
+  loadTanstackAi,
+  bindOnboardingServerTools,
+  runOnboardingChat,
+} from './tanstack-ai'

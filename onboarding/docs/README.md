@@ -8,3 +8,4 @@ standalone repo extract.
 
 - [Tool authoring](./tool-authoring.md) — align app tools with system tools
 - [Namespaces](./namespaces.md) — canned sections + scoped `validate`
+- [TanStack AI](./tanstack-ai.md) — live `chat()` adapter + optional peer

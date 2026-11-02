@@ -16,13 +16,16 @@ export function OnboardingWizard({
   flow,
   options,
   provider,
+  adapter,
   children,
   renderComplete,
 }: {
   flow: OnboardingFlowDef
   options?: OnboardingMachineOptions
-  /** Required for conversation steps when using the default renderer. */
+  /** Scripted / custom provider for conversation steps. */
   provider?: OnboardingAiProvider
+  /** Live `@tanstack/ai` text adapter for conversation steps. */
+  adapter?: unknown
   children?: (
     machine: OnboardingMachine & {
       state: ReturnType<OnboardingMachine['getSnapshot']>
@@ -109,15 +112,16 @@ export function OnboardingWizard({
       ) : null}
 
       {step?.type === 'conversation' ? (
-        provider ? (
+        provider || adapter ? (
           <OnboardingChatStep
             step={step}
             machine={machine}
             provider={provider}
+            adapter={adapter}
           />
         ) : (
           <p role="alert">
-            Conversation step requires an AI provider on{' '}
+            Conversation step requires an AI provider or TanStack AI adapter on{' '}
             <code>OnboardingWizard</code>.
           </p>
         )

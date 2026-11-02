@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import { z } from 'zod'
 import {
   accountFields,
+  clearCompletionFlag,
   createMemoryPersistence,
   createOnboardingMachine,
   controlStep,
@@ -10,8 +11,11 @@ import {
   formStep,
   listNamespaces,
   mergeOnboardingFlows,
+  readCompletionFlag,
   registerControl,
   resetOnboardingRegistries,
+  withCompletionFlag,
+  writeCompletionFlag,
 } from '../src/index'
 
 const emailSchema = z.email()
@@ -169,5 +173,44 @@ describe('createOnboardingMachine', () => {
     const second = createOnboardingMachine(flow, { persistence })
     expect(second.values.firstName).toBe('Jack')
     expect(second.values.lastName).toBe('Herrington')
+  })
+
+  it('records optional completion flags via withCompletionFlag', async () => {
+    const store = new Map<string, string>()
+    const flagStore = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value)
+      },
+      removeItem: (key: string) => {
+        store.delete(key)
+      },
+    }
+    const onComplete = withCompletionFlag('account-setup', {
+      store: flagStore,
+      onComplete: async () => {},
+    })
+    const machine = createOnboardingMachine(makeAccountFlow(), {
+      persistence: null,
+      onComplete,
+      submits: { 'app.createAccount': async () => {} },
+      initialValues: {
+        firstName: 'Jack',
+        lastName: 'Herrington',
+        email: 'jack@example.com',
+        password: 'hunter2ok',
+      },
+    })
+    expect(readCompletionFlag('account-setup', { store: flagStore })).toBe(
+      false,
+    )
+    await machine.completeFlow()
+    expect(readCompletionFlag('account-setup', { store: flagStore })).toBe(true)
+    clearCompletionFlag('account-setup', { store: flagStore })
+    expect(readCompletionFlag('account-setup', { store: flagStore })).toBe(
+      false,
+    )
+    writeCompletionFlag('account-setup', { store: flagStore })
+    expect(readCompletionFlag('account-setup', { store: flagStore })).toBe(true)
   })
 })

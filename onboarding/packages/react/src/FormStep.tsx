@@ -96,6 +96,24 @@ export function OnboardingFormStep({
                     onBlur={fieldApi.handleBlur}
                     onChange={(e) => fieldApi.handleChange(e.target.checked)}
                   />
+                ) : inputType === 'select' ? (
+                  <select
+                    id={id}
+                    name={fieldApi.name}
+                    value={String(fieldApi.state.value ?? '')}
+                    disabled={field.readOnly}
+                    onBlur={fieldApi.handleBlur}
+                    onChange={(e) => fieldApi.handleChange(e.target.value)}
+                  >
+                    <option value="" disabled={field.required !== false}>
+                      {field.description ?? 'Select…'}
+                    </option>
+                    {(field.options ?? []).map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label ?? option.value}
+                      </option>
+                    ))}
+                  </select>
                 ) : (
                   <input
                     id={id}

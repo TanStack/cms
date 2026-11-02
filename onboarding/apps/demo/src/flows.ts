@@ -55,14 +55,32 @@ export const accountSetup = defineOnboarding({
       namespace: 'account',
       title: 'Create your account',
       description: 'Name, email, and password for this demo workspace.',
-      fields: accountFields({
-        schemas: {
-          email: z.email(),
-          password: z.string().min(8, 'Use at least 8 characters'),
-          firstName: z.string().min(1),
-          lastName: z.string().min(1),
+      fields: [
+        ...accountFields({
+          schemas: {
+            email: z.email(),
+            password: z.string().min(8, 'Use at least 8 characters'),
+            firstName: z.string().min(1),
+            lastName: z.string().min(1),
+          },
+        }),
+        {
+          name: 'timezone',
+          label: 'Timezone',
+          inputType: 'select',
+          description: 'Pick a timezone',
+          required: true,
+          options: [
+            { value: 'America/Los_Angeles', label: 'Pacific (Los Angeles)' },
+            { value: 'America/Denver', label: 'Mountain (Denver)' },
+            { value: 'America/Chicago', label: 'Central (Chicago)' },
+            { value: 'America/New_York', label: 'Eastern (New York)' },
+            { value: 'UTC', label: 'UTC' },
+          ],
+          schema: z.string().min(1),
+          defaultValue: 'America/Los_Angeles',
         },
-      }),
+      ],
       submit: 'demo.createAccount',
     }),
   ],

@@ -26,6 +26,14 @@ export {
   createLocalPersistence,
   resolvePersistence,
 } from './persistence'
+export {
+  completionFlagKey,
+  readCompletionFlag,
+  writeCompletionFlag,
+  clearCompletionFlag,
+  withCompletionFlag,
+} from './completion'
+export type { CompletionFlagStore } from './completion'
 export { createOnboardingMachine } from './machine'
 export type { OnboardingMachine, OnboardingMachineOptions } from './machine'
 export {
