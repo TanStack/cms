@@ -65,7 +65,7 @@
     "@libsql/client": ">=0.14.0"
   },
   "devDependencies": {
-    "@libsql/client": "^0.15.0",
+    "@libsql/client": "^0.18.0",
     "@types/node": "^24.10.1",
     "typescript": "5.9.3"
   }

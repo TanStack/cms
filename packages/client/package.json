@@ -83,9 +83,9 @@
   "devDependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
-    "@tanstack/db": "0.12.3",
-    "@tanstack/query-core": "^5.90.2",
-    "@tanstack/query-db-collection": "1.4.2",
+    "@tanstack/db": "0.15.2",
+    "@tanstack/query-core": "^5.105.0",
+    "@tanstack/query-db-collection": "1.5.0",
     "typescript": "5.9.3"
   }
 }
