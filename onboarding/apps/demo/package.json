@@ -1,0 +1,21 @@
+{
+  "name": "onboarding-demo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Standalone dogfood app for incubating @tanstack/onboarding (UI shell TBD).",
+  "scripts": {
+    "test:lib": "vitest run",
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware",
+    "build": "tsc --noEmit",
+    "clean": "premove ./coverage"
+  },
+  "dependencies": {
+    "@tanstack/onboarding-ai": "workspace:*",
+    "@tanstack/onboarding-core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

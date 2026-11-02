@@ -1,0 +1,68 @@
+{
+  "version": "0.0.0",
+  "private": true,
+  "author": "Tanner Linsley",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanStack/cms.git",
+    "directory": "onboarding/packages/react"
+  },
+  "bugs": {
+    "url": "https://github.com/TanStack/cms/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/tannerlinsley"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
+    "test:lib": "vitest run",
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware",
+    "build": "tsdown",
+    "test:build": "publint --strict --pack pnpm",
+    "clean": "premove ./dist ./coverage"
+  },
+  "name": "@tanstack/onboarding-react",
+  "description": "React adapter for TanStack Onboarding (TanStack Form wiring TBD).",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.tsx",
+  "types": "./src/index.tsx",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "happy-dom": "^20.14.5",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@tanstack/onboarding-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "^19.2.3"
+  }
+}

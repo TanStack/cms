@@ -20,7 +20,10 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const PACKAGES_DIR = join(ROOT, 'packages')
+const PACKAGE_ROOTS = [
+  join(ROOT, 'packages'),
+  join(ROOT, 'onboarding', 'packages'),
+]
 
 /** @param {string} dir @param {string[]} out */
 function walkDts(dir, out = []) {
@@ -73,19 +76,22 @@ function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 }
 
-const packageNames = existsSync(PACKAGES_DIR)
-  ? readdirSync(PACKAGES_DIR).filter((name) => {
+/** @param {string} root */
+function packageDists(root) {
+  if (!existsSync(root)) return []
+  return readdirSync(root)
+    .filter((name) => {
       try {
-        return statSync(join(PACKAGES_DIR, name)).isDirectory()
+        return statSync(join(root, name)).isDirectory()
       } catch {
         return false
       }
     })
-  : []
+    .map((name) => join(root, name, 'dist'))
+    .filter((dir) => existsSync(dir))
+}
 
-const dists = packageNames
-  .map((name) => join(PACKAGES_DIR, name, 'dist'))
-  .filter((dir) => existsSync(dir))
+const dists = PACKAGE_ROOTS.flatMap(packageDists)
 
 if (dists.length === 0) {
   // No built declarations to scan. This is the normal state when `nx affected`
@@ -93,7 +99,7 @@ if (dists.length === 0) {
   // There are no `.d.ts` files, so nothing could have regressed; skip cleanly.
   // (Running standalone? Build first — `pnpm build:all` — then re-run.)
   console.log(
-    'scan-dangling-dts: no packages/*/dist directories found — nothing to scan (no packages built). Skipping.',
+    'scan-dangling-dts: no packages/*/dist or onboarding/packages/*/dist directories found — nothing to scan (no packages built). Skipping.',
   )
   process.exit(0)
 }
