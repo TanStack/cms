@@ -33,7 +33,6 @@ export function OnboardingFormStep({
     defaultValues,
     onSubmit: async ({ value }) => {
       machine.setValues(value as Record<string, unknown>)
-      // Re-validate through the headless machine so schema + required rules agree.
       const result = machine.validate({ currentStep: true })
       if (!result.ok) return
       if (onSubmit) await onSubmit()
@@ -74,34 +73,32 @@ export function OnboardingFormStep({
           }}
           children={(fieldApi) => {
             const inputType = field.inputType ?? 'text'
+            const id = `onboarding-field-${field.name}`
             return (
-              <label className="onboarding-field">
+              <label className="onboarding-field" htmlFor={id}>
                 <span>{field.label ?? field.name}</span>
                 {inputType === 'textarea' ? (
                   <textarea
+                    id={id}
                     name={fieldApi.name}
                     value={String(fieldApi.state.value ?? '')}
                     readOnly={field.readOnly}
                     onBlur={fieldApi.handleBlur}
-                    onChange={(e) => {
-                      fieldApi.handleChange(e.target.value)
-                      machine.setValue(field.name, e.target.value)
-                    }}
+                    onChange={(e) => fieldApi.handleChange(e.target.value)}
                   />
                 ) : inputType === 'checkbox' ? (
                   <input
+                    id={id}
                     type="checkbox"
                     name={fieldApi.name}
                     checked={Boolean(fieldApi.state.value)}
                     disabled={field.readOnly}
                     onBlur={fieldApi.handleBlur}
-                    onChange={(e) => {
-                      fieldApi.handleChange(e.target.checked)
-                      machine.setValue(field.name, e.target.checked)
-                    }}
+                    onChange={(e) => fieldApi.handleChange(e.target.checked)}
                   />
                 ) : (
                   <input
+                    id={id}
                     type={inputType}
                     name={fieldApi.name}
                     value={String(fieldApi.state.value ?? '')}
@@ -120,7 +117,6 @@ export function OnboardingFormStep({
                           ? e.target.valueAsNumber
                           : e.target.value
                       fieldApi.handleChange(next as never)
-                      machine.setValue(field.name, next)
                     }}
                   />
                 )}
