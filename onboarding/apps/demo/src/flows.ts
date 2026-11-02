@@ -1,28 +1,68 @@
+import { z } from 'zod'
 import {
+  accountFields,
   controlStep,
   conversationStep,
   defineOnboarding,
   formStep,
+  mergeOnboardingFlows,
+  registerControl,
+  registerTool,
 } from '@tanstack/onboarding-core'
+
+const interestSchema = z.array(z.string().min(1)).min(1)
+const teamSchema = z.array(z.string().min(1)).min(1)
+
+registerControl({
+  id: 'sports.teamPicker',
+  schema: teamSchema,
+  ui: 'sports.teamPicker',
+  tool: {
+    name: 'set_favorite_teams',
+    description: 'Set the user favorite team ids from the allowed list',
+    parameters: z.object({ teamIds: teamSchema }),
+    execute: (args) => args,
+  },
+})
+
+registerTool({
+  name: 'set_interests',
+  description: 'Set the user interests list',
+  parameters: z.object({ interests: interestSchema }),
+  execute: (args) => args,
+})
+
+export const TEAMS = [
+  { id: 'sea', label: 'Seattle' },
+  { id: 'pdx', label: 'Portland' },
+  { id: 'oak', label: 'Oakland' },
+  { id: 'lac', label: 'Los Angeles' },
+] as const
 
 /** Account setup — credentials / identity. */
 export const accountSetup = defineOnboarding({
   id: 'demo-account-setup',
   kind: 'account',
+  persistence: 'session',
   seed: ({ auth }) => ({
-    email: typeof auth?.email === 'string' ? auth.email : undefined,
-    firstName: typeof auth?.givenName === 'string' ? auth.givenName : undefined,
+    email: typeof auth?.email === 'string' ? auth.email : '',
+    firstName: typeof auth?.givenName === 'string' ? auth.givenName : '',
+    lastName: typeof auth?.familyName === 'string' ? auth.familyName : '',
   }),
   steps: [
     formStep({
       id: 'profile',
       namespace: 'account',
-      fields: [
-        { name: 'firstName', label: 'First name' },
-        { name: 'lastName', label: 'Last name' },
-        { name: 'email', label: 'Email' },
-        { name: 'password', label: 'Password' },
-      ],
+      title: 'Create your account',
+      description: 'Name, email, and password for this demo workspace.',
+      fields: accountFields({
+        schemas: {
+          email: z.email(),
+          password: z.string().min(8, 'Use at least 8 characters'),
+          firstName: z.string().min(1),
+          lastName: z.string().min(1),
+        },
+      }),
       submit: 'demo.createAccount',
     }),
   ],
@@ -32,27 +72,39 @@ export const accountSetup = defineOnboarding({
 export const productSetup = defineOnboarding({
   id: 'demo-product-setup',
   kind: 'product',
+  persistence: 'session',
   systemPrompt: {
-    append: 'You help users pick sports interests for the demo app.',
+    append:
+      'You help users pick sports interests and favorite teams for the onboarding demo.',
   },
   steps: [
     conversationStep({
       id: 'interests',
       namespace: 'interests',
-      tools: ['set_interests'],
+      title: 'What are you into?',
+      description:
+        'Chat to set interests, or type something like “I like basketball and hiking”.',
+      collect: z.object({
+        interests: interestSchema,
+      }),
+      tools: ['set_interests', 'set_field'],
     }),
     controlStep({
       id: 'favorite-teams',
       namespace: 'interests',
+      title: 'Favorite teams',
+      description: 'Pick at least one team — or skip for now.',
       control: 'sports.teamPicker',
+      path: 'teamIds',
+      schema: teamSchema,
       optional: true,
     }),
   ],
 })
 
 /** Example of merging canned sections into one flow. */
-export const mergedDemo = defineOnboarding({
-  id: 'demo-merged',
-  kind: 'custom',
-  steps: [...accountSetup.steps, ...productSetup.steps],
-})
+export const mergedDemo = mergeOnboardingFlows(
+  'demo-merged',
+  [accountSetup, productSetup],
+  { persistence: 'session' },
+)

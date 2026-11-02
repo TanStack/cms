@@ -1,13 +1,16 @@
-# Namespaces & canned sections (draft)
+# Namespaces & canned sections
 
-Flows may **merge canned onboarding sections** (e.g. account pack + interests
-pack). Each step can declare a `namespace` string id.
+Flows may **merge canned onboarding sections** (account pack + interests pack).
+Each step can declare a `namespace` string id.
 
-## `validate` behavior
+```ts
+import { mergeOnboardingFlows } from '@tanstack/onboarding-core'
 
-- **Default:** validate the **whole flow**.
-- **Scoped:** `validate({ namespace: 'interests' })` or
-  `validate({ namespace: ['account', 'interests'] })`.
+const merged = mergeOnboardingFlows('demo-merged', [accountSetup, productSetup])
+machine.validate() // whole flow
+machine.validate({ namespace: 'account' })
+machine.validate({ namespace: ['account', 'interests'] })
+```
 
-This lets an LLM (or UI) check one section after merging packs without failing
-unrelated sections still in progress.
+`validate` defaults to the **whole flow**. Namespaces let an LLM or UI check one
+section after merging packs without failing unrelated sections still in progress.

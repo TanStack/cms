@@ -1,15 +1,21 @@
 # onboarding-demo
 
-Standalone dogfood consumer for the incubating `@tanstack/onboarding` packages.
-This app is meant to **travel with a future repo extract** — CMS banners
-(`app/prm`, `app/base`) remain later optional consumers, not the primary demo.
+Standalone dogfood app for incubating `@tanstack/onboarding`. Travels with a
+future repo extract — CMS banners are later consumers, not this app.
 
-## Current spike
+## Run
 
-- Declares **account setup** and **product setup** flows
-- Shows **merged** canned sections + namespaced `validate`
-- Depends on `@tanstack/onboarding-core` + optional `@tanstack/onboarding-ai`
-- UI shell / TanStack Form wiring TBD
+```bash
+pnpm --filter onboarding-demo dev
+```
+
+Open http://localhost:5199
+
+## What it shows
+
+- **Account setup** — TanStack Form fields + submit adapter
+- **Product setup** — scripted LLM chat (no API key) + team picker control
+- **Merged sections** — canned namespaces + whole-flow / scoped `validate`
 
 ```bash
 pnpm --filter onboarding-demo test:lib

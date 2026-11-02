@@ -27,7 +27,7 @@
     "clean": "premove ./dist ./coverage"
   },
   "name": "@tanstack/onboarding-react",
-  "description": "React adapter for TanStack Onboarding (TanStack Form wiring TBD).",
+  "description": "React + TanStack Form adapter for TanStack Onboarding.",
   "exports": {
     ".": "./src/index.tsx",
     "./package.json": "./package.json"
@@ -57,10 +57,13 @@
     "happy-dom": "^20.14.5",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "zod": "^4.2.0"
   },
   "dependencies": {
-    "@tanstack/onboarding-core": "workspace:*"
+    "@tanstack/onboarding-ai": "workspace:*",
+    "@tanstack/onboarding-core": "workspace:*",
+    "@tanstack/react-form": "^1.33.5"
   },
   "peerDependencies": {
     "react": "^19.2.3"

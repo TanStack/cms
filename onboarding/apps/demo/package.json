@@ -3,19 +3,29 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Standalone dogfood app for incubating @tanstack/onboarding (UI shell TBD).",
+  "description": "Standalone dogfood app for incubating @tanstack/onboarding.",
   "scripts": {
+    "dev": "vite --port 5199",
+    "build": "vite build",
+    "preview": "vite preview --port 5199",
     "test:lib": "vitest run",
     "test:types": "tsc --noEmit",
     "test:oxlint": "oxlint src --type-aware",
-    "build": "tsc --noEmit",
-    "clean": "premove ./coverage"
+    "clean": "premove ./coverage ./dist"
   },
   "dependencies": {
     "@tanstack/onboarding-ai": "workspace:*",
-    "@tanstack/onboarding-core": "workspace:*"
+    "@tanstack/onboarding-core": "workspace:*",
+    "@tanstack/onboarding-react": "workspace:*",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "zod": "^4.2.0"
   },
   "devDependencies": {
-    "typescript": "5.9.3"
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "5.9.3",
+    "vite": "^8.2.1"
   }
 }

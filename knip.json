@@ -12,10 +12,16 @@
       "entry": ["src/index.ts"]
     },
     "onboarding/packages/react": {
-      "entry": ["src/index.tsx"]
+      "entry": ["src/index.tsx", "src/**/*.{ts,tsx}"]
     },
     "onboarding/apps/demo": {
-      "entry": ["src/index.ts", "tests/**/*.test.ts"]
+      "entry": [
+        "src/main.tsx",
+        "src/index.ts",
+        "index.html",
+        "tests/**/*.test.ts",
+        "vite.config.ts"
+      ]
     },
     "packages/core": {
       "entry": [

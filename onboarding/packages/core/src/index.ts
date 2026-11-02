@@ -4,8 +4,32 @@ export {
   formStep,
   controlStep,
   conversationStep,
+  mergeOnboardingFlows,
   listNamespaces,
   stepsInNamespace,
+  visibleSteps,
 } from './define'
+export { accountFields } from './presets'
+export type { AccountFieldName } from './presets'
+export {
+  registerControl,
+  getControl,
+  listControls,
+  registerTool,
+  getTool,
+  listTools,
+  resetOnboardingRegistries,
+} from './controls'
+export {
+  createMemoryPersistence,
+  createSessionPersistence,
+  createLocalPersistence,
+  resolvePersistence,
+} from './persistence'
 export { createOnboardingMachine } from './machine'
-export type { OnboardingMachine } from './machine'
+export type { OnboardingMachine, OnboardingMachineOptions } from './machine'
+export {
+  isStandardSchema,
+  validateStandardSchemaSync,
+  isEmptyValue,
+} from './schema'

@@ -1,7 +1,7 @@
-# Tool authoring guide (draft)
+# Tool authoring guide
 
-App tools should match the shape of **system tools** so the optional
-`@tanstack/onboarding-ai` turn runner can treat them uniformly.
+App tools should match the shape of **system tools** so
+`@tanstack/onboarding-ai` can treat them uniformly.
 
 ## System tools (v0)
 
@@ -18,27 +18,40 @@ App tools should match the shape of **system tools** so the optional
 ## App tool shape
 
 ```ts
-type OnboardingToolDef = {
-  name: string
-  description: string
-  parameters?: unknown // Standard Schema / Zod later
-}
-```
+import { registerControl, registerTool } from '@tanstack/onboarding-core'
+import { z } from 'zod'
 
-Register on a control with an **explicit** `tool:` block (no auto-derive):
-
-```ts
-registerControl('sports.teamPicker', {
-  schema: /* … */,
+registerControl({
+  id: 'sports.teamPicker',
+  schema: z.array(z.string()).min(1),
   tool: {
     name: 'set_favorite_teams',
     description: 'Set the user\'s favorite teams from the allowed list',
-    parameters: /* … */,
+    parameters: z.object({ teamIds: z.array(z.string()).min(1) }),
+    execute: (args) => args,
   },
+})
+
+registerTool({
+  name: 'set_interests',
+  description: 'Set interests',
+  parameters: z.object({ interests: z.array(z.string()).min(1) }),
+  execute: (args) => args,
 })
 ```
 
+Pair React UI with `registerControlUI('sports.teamPicker', TeamPicker)`.
+
 ## Prompt extension
 
-Apps extend the base system prompt with `prepend` / `append` on the flow
-(and optionally per step). Do not replace the base prompt in v0.
+```ts
+defineOnboarding({
+  systemPrompt: {
+    prepend: 'Persona…',
+    append: 'Domain glossary…',
+  },
+  // …
+})
+```
+
+Apps **extend** the base prompt; they do not replace it in v0.
