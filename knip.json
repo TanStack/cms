@@ -10,11 +10,9 @@
     },
     "onboarding/apps/demo": {
       "entry": [
-        "src/router.tsx",
         "src/index.ts",
         "src/routes/**/*.{ts,tsx}",
-        "tests/**/*.test.ts",
-        "vite.config.ts"
+        "tests/**/*.test.ts"
       ]
     },
     "packages/core": {
