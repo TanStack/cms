@@ -26,7 +26,13 @@ import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { MediaKind } from './media/sniff'
 import type { Permission } from './lib/access'
-import type { CmsOpDefinition, CmsOpContext } from './ops'
+import type {
+  CmsOpDefinition,
+  CmsOpContext,
+  OpInputOf,
+  OpOutputOf,
+} from './ops'
+import type { StandardSchemaV1 } from './schema'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 
 /** The seed store an app ships so a fresh install isn't empty. */
@@ -650,6 +656,58 @@ export type RegisteredDoc<C extends string> =
       ? InferDoc<RegisteredCollections[C]>
       : Doc
     : Doc
+
+/**
+ * Turn the app's `ops` tuple (`defineCms({ ops: [opA, opB] })`) into a map
+ * keyed by each op's `name` literal. Mirrors how the runtime addresses ops by
+ * name (`client.call('myOp', …)`), so the call surface can infer input/output
+ * from the matching definition. A non-tuple (unknown/loose) `ops` yields an
+ * empty map, keeping the untyped fallback in play.
+ */
+type OpsByName<Ops> = Ops extends ReadonlyArray<unknown>
+  ? {
+      [Op in Ops[number] as Op extends { name: infer N extends string }
+        ? N
+        : never]: Op
+    }
+  : Record<never, never>
+
+/**
+ * App-defined ops of the registered CMS (see `Register`), keyed by op name, or
+ * an empty map when none is registered. The app-ops analogue of
+ * `RegisteredCollections`.
+ */
+export type RegisteredOps = Register extends { cms: { ops: infer O } }
+  ? OpsByName<O>
+  : Record<never, never>
+
+/** The names of the registered app ops (`defineCms({ ops })`). */
+export type RegisteredOpName = Extract<keyof RegisteredOps, string>
+
+/**
+ * The inferred input type of a registered app op (`unknown` otherwise). Derived
+ * from the op definition's `input` Standard Schema, exactly like built-in ops'
+ * `OpInput`. Reuses `OpInputOf`, so a zod `input` infers its pre-parse type.
+ */
+export type RegisteredOpInput<N extends string> = N extends keyof RegisteredOps
+  ? RegisteredOps[N] extends { input: StandardSchemaV1 }
+    ? OpInputOf<RegisteredOps[N]>
+    : unknown
+  : unknown
+
+/**
+ * The inferred output (resolved) type of a registered app op (`unknown`
+ * otherwise). Taken from the op definition's `run` return (`CmsOpDefinition`'s
+ * second type parameter), falling back to the parsed input via `OpOutputOf`
+ * only when the definition exposes no distinct output type.
+ */
+export type RegisteredOpOutput<N extends string> = N extends keyof RegisteredOps
+  ? RegisteredOps[N] extends CmsOpDefinition<infer _I, infer TOutput>
+    ? Awaited<TOutput>
+    : RegisteredOps[N] extends { input: StandardSchemaV1 }
+      ? OpOutputOf<RegisteredOps[N]>
+      : unknown
+  : unknown
 
 const GLOBAL_CONFIG_KEY = '__tanstack_cms_config__' as const
 

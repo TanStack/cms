@@ -56,6 +56,10 @@ export type {
   RegisteredCollections,
   RegisteredCollectionName,
   RegisteredDoc,
+  RegisteredOps,
+  RegisteredOpName,
+  RegisteredOpInput,
+  RegisteredOpOutput,
   RegisteredAdminBasePath,
 } from './config'
 

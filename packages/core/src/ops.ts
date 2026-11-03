@@ -111,9 +111,10 @@ export interface CmsOpDefinition<TInput = any, TOutput = unknown> {
 export function defineOp<
   TSchema extends OpInputSchema,
   TOutput,
+  const TName extends string = string,
   TParsed = InferStandardOutput<TSchema>,
 >(op: {
-  name: string
+  name: TName
   method?: 'GET' | 'POST'
   access: OpAccess
   description: string
@@ -121,13 +122,13 @@ export function defineOp<
   output?: z.ZodType
   run: (input: TParsed, ctx: CmsOpContext) => Promise<TOutput>
   agent?: { kind: 'read' | 'write' }
-}): CmsOpDefinition<TParsed, TOutput> {
+}): CmsOpDefinition<TParsed, TOutput> & { name: TName } {
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(op.name)) {
     throw new Error(
       `defineOp: "${op.name}" must start with a letter and use only letters, digits, and _.`,
     )
   }
-  return op as unknown as CmsOpDefinition<TParsed, TOutput>
+  return op as unknown as CmsOpDefinition<TParsed, TOutput> & { name: TName }
 }
 
 /**
