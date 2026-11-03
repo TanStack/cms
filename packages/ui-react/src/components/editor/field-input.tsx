@@ -231,7 +231,7 @@ function LocalizedFieldInput(props: FieldInputComponentProps) {
                   : `rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                       filled
                         ? 'bg-neutral-200 text-neutral-700'
-                        : 'bg-neutral-100 text-neutral-400'
+                        : 'bg-neutral-100 text-neutral-600'
                     } hover:bg-neutral-200`
               }
             >
@@ -276,7 +276,7 @@ function FieldInputInner(props: FieldInputComponentProps) {
   return (
     <fieldset disabled className="m-0 min-w-0 border-0 p-0">
       <FieldControl {...props} />
-      <p className="mt-1 text-xs text-neutral-400">
+      <p className="mt-1 text-xs text-neutral-500">
         {adminT('editor.fieldReadOnly')}
       </p>
       {errorMessage}
@@ -768,7 +768,7 @@ function BlockEditor({
   return (
     <div className="space-y-3">
       {value.length === 0 && (
-        <p className="rounded-md border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-400">
+        <p className="rounded-md border border-dashed border-neutral-300 px-3 py-6 text-center text-xs text-neutral-500">
           {adminT('field.noBlocks')}
         </p>
       )}
@@ -845,7 +845,7 @@ function BlockCard({
         <span className="rounded bg-neutral-200 px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide text-neutral-600">
           {bt?.label ?? block._type}
         </span>
-        <div className="flex gap-1 text-neutral-400">
+        <div className="flex gap-1 text-neutral-500">
           <button
             type="button"
             onClick={() => onMove(-1)}

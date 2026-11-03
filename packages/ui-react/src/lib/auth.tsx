@@ -370,7 +370,7 @@ export function createMockAuth(
         >
           <span className={`h-2 w-2 rounded-full ${dotClass}`} />
           <span>{badgeText}</span>
-          <span className="text-neutral-400">▾</span>
+          <span className="text-neutral-500">▾</span>
         </button>
 
         <dialog
@@ -404,7 +404,7 @@ export function createMockAuth(
                 <button
                   type="submit"
                   aria-label="Close dialog"
-                  className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
+                  className="rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-700"
                 >
                   ✕
                 </button>
@@ -467,7 +467,7 @@ export function createMockAuth(
             </div>
 
             <div className="mt-4 rounded-lg bg-neutral-900 p-3 font-mono text-[11px] text-neutral-200">
-              <div className="mb-1 text-[10px] uppercase tracking-wider text-neutral-400">
+              <div className="mb-1 text-[10px] uppercase tracking-wider text-neutral-500">
                 Current useCmsAuth() state
               </div>
               <pre className="overflow-x-auto">

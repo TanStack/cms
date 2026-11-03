@@ -86,7 +86,7 @@ function ReviewPage() {
         </div>
 
         {pending.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-400">
+          <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-8 text-center text-sm text-neutral-500">
             {adminT(ai?.text ? 'review.emptyWithAgent' : 'review.empty')}
           </p>
         ) : (
@@ -122,7 +122,7 @@ function ReviewPage() {
                       <span className="font-semibold">{collectionLabel}</span> /{' '}
                       {p.docId}
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-neutral-400">
+                    <div className="flex items-center gap-2 text-xs text-neutral-500">
                       {typeof p.after._assignee === 'string' &&
                         p.after._assignee && (
                           <span className="rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
@@ -254,7 +254,7 @@ function ReviewPage() {
                         className={
                           a.decision === 'approved'
                             ? 'font-medium text-green-700'
-                            : 'font-medium text-neutral-400'
+                            : 'font-medium text-neutral-500'
                         }
                       >
                         {adminT(
@@ -278,7 +278,7 @@ function ReviewPage() {
                         {a.collection}/{a.docId}
                       </span>
                     </span>
-                    <span className="text-neutral-400">
+                    <span className="text-neutral-500">
                       {actorLabel(a.actor)} ·{' '}
                       {new Date(a.at).toLocaleTimeString()}
                     </span>

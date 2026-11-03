@@ -240,7 +240,7 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
         <fieldset className="text-sm">
           <legend className="mb-1 font-medium text-neutral-700">
             {adminT('settings.collections')}{' '}
-            <span className="font-normal text-neutral-400">
+            <span className="font-normal text-neutral-500">
               {adminT('settings.collectionsHint')}
             </span>
           </legend>
@@ -280,7 +280,7 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
           {adminT('settings.activeKeys')}
         </h3>
         {active.length === 0 ? (
-          <p className="text-sm text-neutral-400">
+          <p className="text-sm text-neutral-500">
             {adminT('settings.noKeys')}
           </p>
         ) : (
@@ -317,7 +317,7 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
           </ul>
         )}
         {revoked.length > 0 && (
-          <p className="mt-2 text-xs text-neutral-400">
+          <p className="mt-2 text-xs text-neutral-500">
             {adminT('settings.revokedCount', { count: revoked.length })}
           </p>
         )}
@@ -386,7 +386,7 @@ function AccessSection({ mappings }: { mappings: Array<Mapping> }) {
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-neutral-700">
             {adminT('settings.userIdentifier')}{' '}
-            <span className="font-normal text-neutral-400">
+            <span className="font-normal text-neutral-500">
               {adminT('settings.userIdentifierHint')}
             </span>
           </span>
@@ -425,7 +425,7 @@ function AccessSection({ mappings }: { mappings: Array<Mapping> }) {
       </form>
 
       {mappings.length === 0 ? (
-        <p className="text-sm text-neutral-400">
+        <p className="text-sm text-neutral-500">
           {adminT('settings.noMappings')}
         </p>
       ) : (
@@ -596,7 +596,7 @@ function UsersSection({ users }: { users: Array<DbUser> }) {
         <label className="block text-sm">
           <span className="mb-1 block font-medium text-neutral-700">
             {adminT('settings.password')}{' '}
-            <span className="font-normal text-neutral-400">
+            <span className="font-normal text-neutral-500">
               {adminT('settings.passwordHint')}
             </span>
           </span>
@@ -618,7 +618,7 @@ function UsersSection({ users }: { users: Array<DbUser> }) {
       </form>
 
       {users.length === 0 ? (
-        <p className="text-sm text-neutral-400">{adminT('settings.noUsers')}</p>
+        <p className="text-sm text-neutral-500">{adminT('settings.noUsers')}</p>
       ) : (
         <ul className="divide-y divide-neutral-100 rounded-lg border border-neutral-200 bg-white">
           {users.map((u) => (
@@ -670,7 +670,7 @@ function ActivitySection({
           {adminT('settings.activityLoadFailed')}
         </p>
       ) : activity.length === 0 ? (
-        <p className="text-sm text-neutral-400">
+        <p className="text-sm text-neutral-500">
           {adminT('settings.activityEmpty')}
         </p>
       ) : (
@@ -688,7 +688,7 @@ function ActivitySection({
               </div>
               <time
                 dateTime={entry.at}
-                className="shrink-0 text-xs text-neutral-400"
+                className="shrink-0 text-xs text-neutral-500"
               >
                 {new Date(entry.at).toLocaleString()}
               </time>

@@ -575,7 +575,7 @@ export function MarkdownEditor({
             style={{ minHeight: `${Math.max(rows * 1.5, 10)}rem` }}
           >
             {mode === 'split' && (
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-400">
+              <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">
                 {adminT('markdown.livePreview')}
               </div>
             )}
@@ -584,7 +584,7 @@ export function MarkdownEditor({
                 <Markdown>{displayValue}</Markdown>
               </div>
             ) : (
-              <p className="italic text-sm text-neutral-400">
+              <p className="italic text-sm text-neutral-500">
                 {adminT('markdown.nothingToPreview')}
               </p>
             )}
@@ -602,7 +602,7 @@ export function MarkdownEditor({
           <span>
             {adminT('markdown.chars', { count: displayValue.length })}
           </span>
-          <span className="hidden sm:inline text-neutral-400">
+          <span className="hidden sm:inline text-neutral-500">
             · {adminT('markdown.gfmHint')}
           </span>
         </div>

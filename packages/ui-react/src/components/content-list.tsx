@@ -269,7 +269,7 @@ function SortHeader({
           className="inline-flex items-center gap-1 uppercase hover:text-neutral-900"
         >
           {label}
-          <span aria-hidden="true" className="text-neutral-400">
+          <span aria-hidden="true" className="text-neutral-500">
             {active ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
           </span>
         </button>
@@ -693,7 +693,7 @@ export function CollectionSection({
                         </span>
                       )}
                     {typeof item.revision === 'number' && (
-                      <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-500">
+                      <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] text-neutral-600">
                         v{item.revision}
                       </span>
                     )}

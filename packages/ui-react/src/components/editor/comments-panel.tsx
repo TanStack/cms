@@ -115,7 +115,7 @@ export function CommentsPanel({
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium text-neutral-800">{c.author}</span>
-          <span className="text-[10px] text-neutral-400">
+          <span className="text-[10px] text-neutral-500">
             {new Date(c.createdAt).toLocaleString()}
           </span>
         </div>
@@ -125,7 +125,7 @@ export function CommentsPanel({
           </div>
         )}
         <p
-          className={`whitespace-pre-wrap ${c.resolved ? 'text-neutral-400 line-through' : 'text-neutral-700'}`}
+          className={`whitespace-pre-wrap ${c.resolved ? 'text-neutral-500 line-through' : 'text-neutral-700'}`}
         >
           {c.body}
         </p>
@@ -165,7 +165,7 @@ export function CommentsPanel({
             </button>
           )}
           {c.resolved && c.resolvedBy && (
-            <span className="text-neutral-400">
+            <span className="text-neutral-500">
               {adminT('comments.resolved')} · {c.resolvedBy}
             </span>
           )}
@@ -200,7 +200,7 @@ export function CommentsPanel({
           : adminT('comments.title')}
       </h3>
       {roots.length === 0 ? (
-        <p className="text-xs text-neutral-400">{adminT('comments.empty')}</p>
+        <p className="text-xs text-neutral-500">{adminT('comments.empty')}</p>
       ) : (
         <ul className="max-h-72 divide-y divide-neutral-100 overflow-y-auto text-xs">
           {roots.map((root) => (
