@@ -22,9 +22,9 @@ export function OnboardingWizard({
 }: {
   flow: OnboardingFlowDef
   options?: OnboardingMachineOptions
-  /** Scripted / custom provider for conversation steps. */
+  /** Provider for conversation steps — scripted, custom, or `createRemoteOnboardingProvider`. */
   provider?: OnboardingAiProvider
-  /** Live `@tanstack/ai` text adapter for conversation steps. */
+  /** Live `@tanstack/ai` text adapter. Server-only; in the browser use a remote provider. */
   adapter?: unknown
   children?: (
     machine: OnboardingMachine & {

@@ -20,46 +20,130 @@ export const ONBOARDING_SYSTEM_TOOLS = [
 
 export type OnboardingSystemToolName = (typeof ONBOARDING_SYSTEM_TOOLS)[number]
 
+const NO_ARGS = { type: 'object', properties: {} } as const
+
 export function systemToolCatalog(): Array<OnboardingToolDef> {
   return [
     {
       name: 'get_flow_state',
       description:
         'Return the current step, progress, collected values summary, and what is required next.',
+      parameters: NO_ARGS,
     },
     {
       name: 'set_field',
       description: 'Set a form or control value by field path.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: {
+            type: 'string',
+            description: 'Field path, e.g. "interests" or "email".',
+          },
+          value: {
+            description:
+              'Value to store. Use the type the field expects (string, array of strings, …).',
+          },
+        },
+        required: ['path', 'value'],
+      },
     },
     {
       name: 'validate',
       description:
         'Validate the whole onboarding flow by default. Pass namespace to limit to canned section id(s).',
+      parameters: {
+        type: 'object',
+        properties: {
+          namespace: {
+            anyOf: [
+              { type: 'string' },
+              { type: 'array', items: { type: 'string' } },
+            ],
+            description: 'Optional canned section id(s) to validate.',
+          },
+        },
+      },
     },
     {
       name: 'advance_step',
       description:
         'Advance to the next step only when the current requirements are valid.',
+      parameters: NO_ARGS,
     },
     {
       name: 'go_back',
       description: 'Go back one step in the wizard history.',
+      parameters: NO_ARGS,
     },
     {
       name: 'skip_optional_step',
       description: 'Skip the current step when it is marked optional.',
+      parameters: NO_ARGS,
     },
     {
       name: 'complete_flow',
       description:
         'Complete the flow when all required collections are satisfied.',
+      parameters: NO_ARGS,
     },
   ]
 }
 
 export type ToolCall = {
+  /** Provider tool-call id. Required to pair results on multi-round turns with live models. */
+  id?: string
   name: string
   arguments?: Record<string, unknown>
+}
+
+/** JSON-serializable tool description sent to a remote model. */
+export type OnboardingToolSpec = {
+  name: string
+  description: string
+  /** JSON Schema for the tool arguments. */
+  inputSchema: Record<string, unknown>
+}
+
+type StandardJsonSchemaCarrier = {
+  '~standard': {
+    jsonSchema?: {
+      input: (options: { target: string }) => Record<string, unknown>
+    }
+  }
+}
+
+/**
+ * JSON Schema for a tool's `parameters`. Standard Schemas that also implement
+ * Standard JSON Schema (Zod 4, Valibot, ArkType) are converted; plain objects
+ * are treated as JSON Schema already.
+ */
+export function toolParametersToJsonSchema(
+  parameters: OnboardingToolDef['parameters'],
+): Record<string, unknown> {
+  if (!parameters) return { ...NO_ARGS }
+  if ('~standard' in parameters) {
+    const jsonSchema = (parameters as StandardJsonSchemaCarrier)['~standard']
+      .jsonSchema
+    if (!jsonSchema) {
+      return { type: 'object', additionalProperties: true }
+    }
+    const { $schema: _ignored, ...schema } = jsonSchema.input({
+      target: 'draft-07',
+    })
+    return schema
+  }
+  return parameters
+}
+
+export function toOnboardingToolSpecs(
+  tools: Array<OnboardingToolDef>,
+): Array<OnboardingToolSpec> {
+  return tools.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    inputSchema: toolParametersToJsonSchema(tool.parameters),
+  }))
 }
 
 export type ToolResult = {
@@ -144,6 +228,8 @@ export async function executeAppTool(
   try {
     const result = await tool.execute(call.arguments ?? {}, {
       values: machine.values,
+      setValue: (path, value) => machine.setValue(path, value),
+      setValues: (patch) => machine.setValues(patch),
     })
     return { name: call.name, ok: true, result }
   } catch (error) {

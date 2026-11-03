@@ -1,21 +1,30 @@
 import type { OnboardingMachine } from '@tanstack/onboarding-core'
 import { buildOnboardingSystemPrompt } from './prompt'
 import { executeToolCall, resolveAllowedTools } from './tools'
-import type { ToolResult } from './tools'
+import type { ToolCall, ToolResult } from './tools'
 import type { ChatMessage, TurnResult } from './turn'
+import { parseOnboardingGenerateResponse } from './remote'
+import type {
+  OnboardingGenerateHandler,
+  OnboardingGenerateRequest,
+  OnboardingGenerateResponse,
+} from './remote'
 
 /** Subset of `@tanstack/ai` used by the live onboarding chat path. */
 export type TanStackAiModule = {
-  chat: (options: Record<string, unknown>) => Promise<unknown>
+  /** `Promise<string>` with `stream: false`, an async iterable of chunks with `stream: true`. */
+  chat: (options: Record<string, unknown>) => unknown
   maxIterations: (n: number) => unknown
   toolDefinition: (config: {
     name: string
     description: string
     inputSchema?: unknown
   }) => {
-    server: (
-      execute: (input: unknown) => Promise<unknown> | unknown,
-    ) => { name: string; description: string; execute: typeof execute }
+    server: (execute: (input: unknown) => Promise<unknown> | unknown) => {
+      name: string
+      description: string
+      execute: typeof execute
+    }
   }
 }
 
@@ -138,22 +147,11 @@ export async function runOnboardingChat(options: {
     .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
 
   const messages: Array<ChatMessage> = [
-    { role: 'system', content: system },
     ...(options.history ?? []).filter((m) => m.role !== 'system'),
     { role: 'user', content: options.userMessage },
   ]
 
-  const abortController = options.signal ? new AbortController() : undefined
-  if (options.signal && abortController) {
-    if (options.signal.aborted) abortController.abort(options.signal.reason)
-    else {
-      options.signal.addEventListener(
-        'abort',
-        () => abortController.abort(options.signal?.reason),
-        { once: true },
-      )
-    }
-  }
+  const abortController = linkAbortController(options.signal)
 
   const reply = (await ai.chat({
     adapter: options.adapter as never,
@@ -169,4 +167,198 @@ export async function runOnboardingChat(options: {
 
   messages.push({ role: 'assistant', content: reply })
   return { message: reply, toolResults, messages }
+}
+
+function linkAbortController(
+  signal: AbortSignal | undefined,
+): AbortController | undefined {
+  if (!signal) return undefined
+  const controller = new AbortController()
+  if (signal.aborted) controller.abort(signal.reason)
+  else {
+    signal.addEventListener('abort', () => controller.abort(signal.reason), {
+      once: true,
+    })
+  }
+  return controller
+}
+
+type ModelMessage = {
+  role: 'user' | 'assistant' | 'tool'
+  content: string | null
+  toolCalls?: Array<{
+    id: string
+    type: 'function'
+    function: { name: string; arguments: string }
+  }>
+  toolCallId?: string
+}
+
+/** Onboarding chat messages → `@tanstack/ai` ModelMessages. */
+function toModelMessages(messages: Array<ChatMessage>): Array<ModelMessage> {
+  const answered = new Set(
+    messages.flatMap((m) =>
+      m.role === 'tool' && m.toolCallId ? [m.toolCallId] : [],
+    ),
+  )
+  return messages.flatMap((m): Array<ModelMessage> => {
+    if (m.role === 'user') return [{ role: 'user', content: m.content }]
+    if (m.role === 'assistant') {
+      // A call without a result would leave the provider with a dangling tool_use.
+      const toolCalls = (m.toolCalls ?? [])
+        .filter((call) => call.id && answered.has(call.id))
+        .map((call) => ({
+          id: call.id!,
+          type: 'function' as const,
+          function: {
+            name: call.name,
+            arguments: JSON.stringify(call.arguments ?? {}),
+          },
+        }))
+      if (!m.content && !toolCalls.length) return []
+      return [
+        {
+          role: 'assistant' as const,
+          content: m.content || null,
+          ...(toolCalls.length ? { toolCalls } : {}),
+        },
+      ]
+    }
+    if (m.role === 'tool' && m.toolCallId) {
+      return [
+        {
+          role: 'tool' as const,
+          content: m.content,
+          toolCallId: m.toolCallId,
+        },
+      ]
+    }
+    return []
+  })
+}
+
+type StreamChunk = {
+  type: string
+  delta?: string
+  toolCallId?: string
+  toolCallName?: string
+  toolName?: string
+  input?: unknown
+  message?: string
+  error?: { message?: string }
+}
+
+function parseArguments(raw: string): Record<string, unknown> {
+  if (!raw.trim()) return {}
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+export type TanstackAiOnboardingOptions = {
+  /** Any `@tanstack/ai` text adapter, e.g. `anthropicText('claude-sonnet-4-6')`. */
+  adapter: unknown
+  /** Provider-specific options forwarded to `chat({ modelOptions })`. */
+  modelOptions?: Record<string, unknown>
+  /** Inject `@tanstack/ai` (tests). Defaults to a dynamic import of the peer. */
+  ai?: TanStackAiModule
+}
+
+/**
+ * Answer one onboarding model round with a `@tanstack/ai` text adapter.
+ * Server-side only: tools are advertised to the model but not executed here —
+ * their calls are returned so the browser runs them against the wizard.
+ */
+export async function generateWithTanstackAi(
+  request: OnboardingGenerateRequest,
+  options: TanstackAiOnboardingOptions & { signal?: AbortSignal },
+): Promise<OnboardingGenerateResponse> {
+  const ai = options.ai ?? (await loadTanstackAi())
+  // Definition-only tools are client tools: chat() stops and reports the calls.
+  const tools = request.tools.map((tool) =>
+    ai.toolDefinition({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+    }),
+  )
+  const abortController = linkAbortController(options.signal)
+
+  const stream = ai.chat({
+    adapter: options.adapter as never,
+    tools: tools as never,
+    systemPrompts: [request.system],
+    messages: toModelMessages(request.messages),
+    stream: true,
+    agentLoopStrategy: ai.maxIterations(1),
+    ...(options.modelOptions ? { modelOptions: options.modelOptions } : {}),
+    ...(abortController ? { abortController } : {}),
+  }) as AsyncIterable<StreamChunk>
+
+  let message = ''
+  const calls = new Map<
+    string,
+    { name: string; args: string; input?: unknown }
+  >()
+  for await (const chunk of stream) {
+    switch (chunk.type) {
+      case 'TEXT_MESSAGE_CONTENT':
+        message += chunk.delta ?? ''
+        break
+      case 'TOOL_CALL_START':
+        if (chunk.toolCallId) {
+          calls.set(chunk.toolCallId, {
+            name: chunk.toolCallName ?? chunk.toolName ?? '',
+            args: '',
+          })
+        }
+        break
+      case 'TOOL_CALL_ARGS': {
+        const call = chunk.toolCallId ? calls.get(chunk.toolCallId) : undefined
+        if (call) call.args += chunk.delta ?? ''
+        break
+      }
+      case 'TOOL_CALL_END': {
+        const call = chunk.toolCallId ? calls.get(chunk.toolCallId) : undefined
+        if (call && chunk.input !== undefined) call.input = chunk.input
+        break
+      }
+      case 'RUN_ERROR':
+        throw new Error(
+          chunk.error?.message ?? chunk.message ?? 'Model call failed',
+        )
+    }
+  }
+
+  const toolCalls: Array<ToolCall> = [...calls]
+    .filter(([, call]) => call.name)
+    .map(([id, call]) => ({
+      id,
+      name: call.name,
+      arguments:
+        call.input &&
+        typeof call.input === 'object' &&
+        !Array.isArray(call.input)
+          ? (call.input as Record<string, unknown>)
+          : parseArguments(call.args),
+    }))
+
+  return parseOnboardingGenerateResponse({ message, toolCalls })
+}
+
+/**
+ * Turn a `@tanstack/ai` text adapter into an `OnboardingGenerateHandler` —
+ * mount it behind any HTTP route, or pass it straight to
+ * `createRemoteOnboardingProvider({ call })` when already on the server.
+ */
+export function createTanstackAiOnboardingHandler(
+  options: TanstackAiOnboardingOptions,
+): OnboardingGenerateHandler {
+  return (request, context) =>
+    generateWithTanstackAi(request, { ...options, signal: context?.signal })
 }

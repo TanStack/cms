@@ -17,15 +17,19 @@ export function OnboardingChatStep({
 }: {
   step: ConversationStepDef
   machine: OnboardingMachine
-  /** Scripted / custom provider. Prefer `adapter` for live TanStack AI. */
+  /** Scripted, custom, or `createRemoteOnboardingProvider` (live model via a server function). */
   provider?: OnboardingAiProvider
-  /** Live `@tanstack/ai` text adapter (optional peer). */
+  /** Live `@tanstack/ai` text adapter. Server-only; in the browser use a remote provider. */
   adapter?: unknown
 }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [messages, setMessages] = useState<Array<ChatMessage>>([])
+  // Tool calls/results stay in history so live models can pair them next turn.
+  const visible = messages.filter(
+    (m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim(),
+  )
 
   async function send() {
     const text = input.trim()
@@ -55,11 +59,7 @@ export function OnboardingChatStep({
           ...(step.tools ?? []),
         ],
       })
-      setMessages(
-        turn.messages.filter(
-          (m) => m.role === 'user' || m.role === 'assistant',
-        ),
-      )
+      setMessages(turn.messages)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Chat turn failed')
     } finally {
@@ -75,12 +75,12 @@ export function OnboardingChatStep({
       {step.title ? <h2>{step.title}</h2> : null}
       {step.description ? <p>{step.description}</p> : null}
       <div className="onboarding-chat-log" role="log" aria-live="polite">
-        {messages.length === 0 ? (
+        {visible.length === 0 ? (
           <p className="onboarding-chat-empty">
             Say what you care about — I&apos;ll fill in this step.
           </p>
         ) : (
-          messages.map((message, index) => (
+          visible.map((message, index) => (
             <div
               key={`${message.role}-${index}`}
               data-role={message.role}

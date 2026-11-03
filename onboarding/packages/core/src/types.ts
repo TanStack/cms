@@ -148,11 +148,17 @@ export type OnboardingToolDef = {
   name: string
   description: string
   parameters?: StandardSchemaV1 | Record<string, unknown>
-  /** Execute app-side tool; should write through machine.setValue / setValues. */
+  /** Execute app-side tool; write collected values through `ctx.setValue` / `ctx.setValues`. */
   execute?: (
     args: Record<string, unknown>,
-    ctx: { values: Record<string, unknown> },
+    ctx: OnboardingToolContext,
   ) => Promise<unknown> | unknown
+}
+
+export type OnboardingToolContext = {
+  values: Record<string, unknown>
+  setValue: (path: string, value: unknown) => void
+  setValues: (patch: Record<string, unknown>) => void
 }
 
 export type OnboardingControlDef = {

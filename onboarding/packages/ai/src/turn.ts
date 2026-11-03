@@ -6,29 +6,55 @@ import type { ToolCall, ToolResult } from './tools'
 export type ChatMessage = {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  /** Tool calls requested by an assistant message. */
+  toolCalls?: Array<ToolCall>
+  /** On `tool` messages: the id of the call this result answers. */
   toolCallId?: string
   name?: string
 }
 
+export type OnboardingGenerateInput = {
+  /** Onboarding system prompt for this round (base + flow + step + live state). */
+  system: string
+  /** Conversation so far, without system messages. */
+  messages: Array<ChatMessage>
+  tools: ReturnType<typeof resolveAllowedTools>
+  signal?: AbortSignal
+}
+
+export type OnboardingGenerateResult = {
+  message: string
+  toolCalls?: Array<ToolCall>
+}
+
 export type OnboardingAiProvider = {
   /**
-   * Produce the next assistant message and optional tool calls.
-   * Apps plug TanStack AI / OpenAI / etc. here.
+   * Produce the next assistant message and optional tool calls. Tool calls
+   * run against the local machine; the provider only decides what to call.
+   * Use `createRemoteOnboardingProvider` to back this with a server function.
    */
-  generate: (input: {
-    messages: Array<ChatMessage>
-    tools: ReturnType<typeof resolveAllowedTools>
-    signal?: AbortSignal
-  }) => Promise<{
-    message: string
-    toolCalls?: Array<ToolCall>
-  }>
+  generate: (
+    input: OnboardingGenerateInput,
+  ) => Promise<OnboardingGenerateResult>
 }
 
 export type TurnResult = {
   message: string
   toolResults: Array<ToolResult>
+  /** Conversation after this turn (no system messages). Pass back as `history`. */
   messages: Array<ChatMessage>
+}
+
+function systemPromptFor(machine: OnboardingMachine): string {
+  const step = machine.currentStep
+  return buildOnboardingSystemPrompt({
+    flow: machine.flow,
+    runtimeContext: JSON.stringify(machine.getFlowState(), null, 2),
+    stepPrompt:
+      step && 'title' in step
+        ? `Current step: ${step.id}${step.title ? ` (${step.title})` : ''}`
+        : undefined,
+  })
 }
 
 /**
@@ -42,6 +68,8 @@ export async function runOnboardingTurn(options: {
   /**
    * Live `@tanstack/ai` text adapter. When set (and `provider` is omitted),
    * delegates to `runOnboardingChat` so TanStack AI owns the tool loop.
+   * Only for code that already runs on the server — in the browser, use
+   * `createRemoteOnboardingProvider` so keys stay server-side.
    */
   adapter?: unknown
   history?: Array<ChatMessage>
@@ -70,18 +98,7 @@ export async function runOnboardingTurn(options: {
 
   const provider = options.provider
   const tools = resolveAllowedTools(options.toolAllowlist)
-  const step = options.machine.currentStep
-  const system = buildOnboardingSystemPrompt({
-    flow: options.machine.flow,
-    runtimeContext: JSON.stringify(options.machine.getFlowState(), null, 2),
-    stepPrompt:
-      step && 'title' in step
-        ? `Current step: ${step.id}${step.title ? ` (${step.title})` : ''}`
-        : undefined,
-  })
-
   const messages: Array<ChatMessage> = [
-    { role: 'system', content: system },
     ...(options.history ?? []).filter((m) => m.role !== 'system'),
     { role: 'user', content: options.userMessage },
   ]
@@ -91,6 +108,7 @@ export async function runOnboardingTurn(options: {
 
   for (let round = 0; round < maxRounds; round++) {
     const response = await provider.generate({
+      system: systemPromptFor(options.machine),
       messages,
       tools,
       signal: options.signal,
@@ -101,17 +119,23 @@ export async function runOnboardingTurn(options: {
       return { message: response.message, toolResults, messages }
     }
 
+    const toolCalls = response.toolCalls.map((call, index) => ({
+      ...call,
+      id: call.id ?? `onboarding_${round}_${index}`,
+    }))
     messages.push({
       role: 'assistant',
-      content: response.message || '(tool call)',
+      content: response.message,
+      toolCalls,
     })
 
-    for (const call of response.toolCalls) {
+    for (const call of toolCalls) {
       const result = await executeToolCall(options.machine, call)
       toolResults.push(result)
       messages.push({
         role: 'tool',
         name: call.name,
+        toolCallId: call.id,
         content: JSON.stringify(result),
       })
     }
