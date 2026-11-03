@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { createDocument, open, signInAs } from './helpers'
+import { createDocument, open, reload, signInAs } from './helpers'
 import type { APIRequestContext } from '@playwright/test'
 
 test.describe.configure({ mode: 'serial' })
@@ -145,7 +145,7 @@ test('an editor restores an earlier revision', async ({ page, context }) => {
   await page.getByRole('button', { name: SAVE }).click()
   await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
 
-  await page.reload()
+  await reload(page)
   await page
     .locator('li', { hasText: /^v1\b/ })
     .getByRole('button', { name: 'Restore' })

@@ -21,6 +21,16 @@ export async function signInAs(context: BrowserContext, role: Role) {
 /** Navigate and wait for the app to hydrate. */
 export async function open(page: Page, path: string) {
   await page.goto(path)
+  await waitForHydration(page)
+}
+
+/** Reload and wait for the app to hydrate; clicks on server-rendered markup before then are lost. */
+export async function reload(page: Page) {
+  await page.reload()
+  await waitForHydration(page)
+}
+
+async function waitForHydration(page: Page) {
   await page.waitForLoadState('networkidle')
   await page.waitForFunction(() =>
     Object.keys(document).some((k) => k.startsWith('__reactContainer')),
