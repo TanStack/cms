@@ -1847,7 +1847,7 @@ async function executeAgentChat(
 
   let reply: string
   try {
-    reply = await chat({
+    const result = await chat({
       adapter,
       tools: [...builtInTools, ...extraTools],
       systemPrompts,
@@ -1855,6 +1855,7 @@ async function executeAgentChat(
       messages: input.messages,
       stream: false,
     })
+    reply = result.text
   } catch {
     // Provider errors may contain credentials. Preserve proposal receipts
     // without returning the SDK's raw error message to the browser.

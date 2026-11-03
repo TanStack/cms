@@ -233,7 +233,7 @@ export const interfaceOps = {
             fields: f.fields,
           })),
         }))
-      const reply = await chat({
+      const { text: reply } = await chat({
         adapter,
         tools: [codeMode.tool],
         agentLoopStrategy: maxIterations(8),

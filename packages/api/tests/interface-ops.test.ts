@@ -63,7 +63,7 @@ describe('interface operations over HTTP', () => {
           typescriptCode: `return await external_set_interface_definition(${JSON.stringify(definition)});`,
         }),
       )
-      return 'Created a post counter.'
+      return { text: 'Created a post counter.', chunks: [] }
     })
     const generated = await call('generateInterface', {
       prompt: 'Create a post counter',
@@ -95,7 +95,10 @@ describe('interface operations over HTTP', () => {
       (await call('generateInterface', { prompt: 'Create a page' })).status,
     ).toBe(501)
     getCmsConfig().ai = { textAdapter: () => ({ name: 'fake' }) }
-    vi.mocked(chat).mockResolvedValue('No interface created.')
+    vi.mocked(chat).mockResolvedValue({
+      text: 'No interface created.',
+      chunks: [],
+    })
     expect(
       (await call('generateInterface', { prompt: 'Create a page' })).status,
     ).toBe(422)
