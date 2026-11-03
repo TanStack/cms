@@ -665,6 +665,7 @@ export function createMarkdownStorage(
   }
 
   return {
+    version: 1,
     name: 'markdown',
     readOnly: true,
     ...ops,

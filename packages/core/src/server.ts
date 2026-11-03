@@ -61,6 +61,9 @@ export {
   runScheduledPublishing,
   scheduleDocument,
 } from './server/store'
+// Optional storage-capability narrowing (auth users / api keys / user roles).
+export { requireStorageCapability } from './storage/capabilities'
+export type { StorageCapability } from './storage/capabilities'
 export type {
   CmsErrorCode,
   CmsErrorJson,

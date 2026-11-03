@@ -375,6 +375,70 @@ export interface OutboxOps {
   listSchedules?: () => Promise<Array<ScheduleRecord>>
 }
 
+/**
+ * Media-metadata persistence. Grouped for clarity but REQUIRED (composed into
+ * `StorageOps` like `OutboxOps`/`CommentOps`): the media pipeline depends on
+ * it unconditionally, so every adapter must provide it.
+ */
+export interface MediaMetadataOps {
+  getMedia: (id: string) => Promise<MediaRecord | null>
+  listMedia: (
+    filter?: MediaListFilter,
+  ) => Promise<{ items: Array<MediaRecord>; total: number }>
+  putMedia: (record: MediaRecord) => Promise<void>
+  deleteMedia: (id: string) => Promise<void>
+}
+
+/**
+ * Agent / integration API-key persistence. OPTIONAL capability (like
+ * `OutboxOps`): only meaningful when API keys are issued. The engine
+ * feature-detects it via `requireStorageCapability(storage, 'apiKeys')` and
+ * throws a clear `STORAGE_CAPABILITY_MISSING`-ish error (`NOT_CONFIGURED`) when
+ * a configured feature needs a capability the adapter does not provide.
+ * Built-in SQL adapters provide it, so configured setups are unaffected.
+ */
+export interface ApiKeyOps {
+  getApiKeyByHash?: (hash: string) => Promise<ApiKeyRecord | null>
+  listApiKeys?: () => Promise<Array<ApiKeyRecord>>
+  putApiKey?: (record: ApiKeyRecord) => Promise<void>
+}
+
+/**
+ * Provider-agnostic user→role mapping persistence. OPTIONAL capability (like
+ * `OutboxOps`): only meaningful when `auth.roleMapping` is enabled. Feature-
+ * detected via `requireStorageCapability(storage, 'userRoles')`.
+ */
+export interface UserRoleOps {
+  /** All stored mappings; order is backend-defined (newest first where cheap). */
+  listUserRoleMappings?: () => Promise<Array<UserRoleMappingRecord>>
+  /** The mapping whose `userId` matches, or `null`. */
+  getUserRoleMappingByUserId?: (
+    userId: string,
+  ) => Promise<UserRoleMappingRecord | null>
+  /** The mapping whose `email` matches (pass a lower-cased email), or `null`. */
+  getUserRoleMappingByEmail?: (
+    email: string,
+  ) => Promise<UserRoleMappingRecord | null>
+  putUserRoleMapping?: (record: UserRoleMappingRecord) => Promise<void>
+  deleteUserRoleMapping?: (id: string) => Promise<void>
+}
+
+/**
+ * DB-driven auth-provider users (optional `createDbAuth`). OPTIONAL capability
+ * (like `OutboxOps`): only meaningful when `createDbAuth` is configured.
+ * Feature-detected via `requireStorageCapability(storage, 'authUsers')`.
+ */
+export interface AuthUserOps {
+  getAuthUserById?: (id: string) => Promise<AuthUserRecord | null>
+  getAuthUserByEmail?: (email: string) => Promise<AuthUserRecord | null>
+  /** Look a user up by invite/reset token hash (sha-256 hex). */
+  getAuthUserByInviteTokenHash?: (
+    hash: string,
+  ) => Promise<AuthUserRecord | null>
+  listAuthUsers?: () => Promise<Array<AuthUserRecord>>
+  putAuthUser?: (record: AuthUserRecord) => Promise<void>
+}
+
 /** A scalar equality filter. Array-valued fields match when they contain `value`. */
 export interface WhereEq {
   field: string
@@ -433,8 +497,23 @@ export interface Page {
   offset?: number
 }
 
-/** Every read/write available both on the adapter and inside a transaction. */
-export interface StorageOps extends OutboxOps, CommentOps {
+/**
+ * Every read/write available both on the adapter and inside a transaction.
+ *
+ * `MediaMetadataOps` is REQUIRED (the media pipeline depends on it). The
+ * db-auth-specific groups — `AuthUserOps`, `ApiKeyOps`, `UserRoleOps` — are
+ * OPTIONAL capabilities (their methods are optional); the engine feature-
+ * detects them via `requireStorageCapability` at the entry of the matching
+ * server code path and throws a clear error when a configured feature needs a
+ * capability the adapter does not provide.
+ */
+export interface StorageOps
+  extends OutboxOps,
+    CommentOps,
+    MediaMetadataOps,
+    ApiKeyOps,
+    UserRoleOps,
+    AuthUserOps {
   /**
    * Claim a collection-wide invariant until the transaction ends (singletons).
    * Multi-writer adapters implement this; serialized-writer adapters already
@@ -496,45 +575,15 @@ export interface StorageOps extends OutboxOps, CommentOps {
   listAudit: (page?: Page) => Promise<Array<AuditRecord>>
   insertAudit: (record: AuditRecord) => Promise<void>
 
-  // media metadata
-  getMedia: (id: string) => Promise<MediaRecord | null>
-  listMedia: (
-    filter?: MediaListFilter,
-  ) => Promise<{ items: Array<MediaRecord>; total: number }>
-  putMedia: (record: MediaRecord) => Promise<void>
-  deleteMedia: (id: string) => Promise<void>
+  // media metadata (MediaMetadataOps, required) is composed in above.
   /** Documents whose stored JSON contains `needle` (media usage, link checks). */
   findDocumentsContaining: (
     needle: string,
     limit?: number,
   ) => Promise<Array<{ collection: string; id: string }>>
 
-  // agent / integration API keys
-  getApiKeyByHash: (hash: string) => Promise<ApiKeyRecord | null>
-  listApiKeys: () => Promise<Array<ApiKeyRecord>>
-  putApiKey: (record: ApiKeyRecord) => Promise<void>
-
-  // user -> role mappings (provider-agnostic role assignment)
-  /** All stored mappings; order is backend-defined (newest first where cheap). */
-  listUserRoleMappings: () => Promise<Array<UserRoleMappingRecord>>
-  /** The mapping whose `userId` matches, or `null`. */
-  getUserRoleMappingByUserId: (
-    userId: string,
-  ) => Promise<UserRoleMappingRecord | null>
-  /** The mapping whose `email` matches (pass a lower-cased email), or `null`. */
-  getUserRoleMappingByEmail: (
-    email: string,
-  ) => Promise<UserRoleMappingRecord | null>
-  putUserRoleMapping: (record: UserRoleMappingRecord) => Promise<void>
-  deleteUserRoleMapping: (id: string) => Promise<void>
-
-  // DB-driven auth provider users (optional `createDbAuth`)
-  getAuthUserById: (id: string) => Promise<AuthUserRecord | null>
-  getAuthUserByEmail: (email: string) => Promise<AuthUserRecord | null>
-  /** Look a user up by invite/reset token hash (sha-256 hex). */
-  getAuthUserByInviteTokenHash: (hash: string) => Promise<AuthUserRecord | null>
-  listAuthUsers: () => Promise<Array<AuthUserRecord>>
-  putAuthUser: (record: AuthUserRecord) => Promise<void>
+  // API keys (ApiKeyOps), user->role mappings (UserRoleOps), and DB-auth users
+  // (AuthUserOps) are OPTIONAL capabilities composed in above.
 
   // key/value metadata (seeding flags etc.)
   getMeta: (key: string) => Promise<string | null>
@@ -542,6 +591,13 @@ export interface StorageOps extends OutboxOps, CommentOps {
 }
 
 export interface StorageAdapter extends StorageOps {
+  /**
+   * The storage-contract version this adapter implements. A distinct
+   * discriminant from any schema-migration `version`/`schemaStatus` member:
+   * it versions the adapter contract itself so the engine can detect and
+   * reject adapters built against an incompatible contract. Always `1` today.
+   */
+  readonly version: 1
   /** Human-readable backend name, e.g. `sqlite`, `libsql`, or `markdown`. */
   readonly name: string
   readonly transactionMode?: 'atomic' | 'batch' | 'composite'

@@ -168,6 +168,7 @@ export function createS3Media(options: S3MediaOptions): MediaAdapter {
 
   return {
     name: 's3',
+    version: 1,
     async put(key, bytes, { contentType }) {
       const res = await send(objectUrl(key), {
         method: 'PUT',

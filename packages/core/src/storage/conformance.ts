@@ -88,6 +88,11 @@ export function runStorageConformance(
   }
 
   describe(`StorageAdapter conformance: ${name}`, () => {
+    it('declares the storage-contract version', () =>
+      withStorage(async (s) => {
+        expect(s.version).toBe(1)
+      }))
+
     it('init is idempotent', () =>
       withStorage(async (s) => {
         await s.init()
@@ -869,7 +874,12 @@ export function runStorageConformance(
 
     it('stores API keys by hash', () =>
       withStorage(async (s) => {
-        await s.putApiKey({
+        // API-key ops are an optional capability; skip adapters without them.
+        const putApiKey = s.putApiKey
+        const getApiKeyByHash = s.getApiKeyByHash
+        const listApiKeys = s.listApiKeys
+        if (!putApiKey || !getApiKeyByHash || !listApiKeys) return
+        await putApiKey({
           id: 'k1',
           name: 'Claude Desktop',
           prefix: 'tscms_abc',
@@ -878,18 +888,33 @@ export function runStorageConformance(
           collections: ['post'],
           createdAt: now,
         })
-        const key = await s.getApiKeyByHash('deadbeef')
+        const key = await getApiKeyByHash('deadbeef')
         if (!key) throw new Error('api key missing')
         expect(key?.collections).toEqual(['post'])
-        await s.putApiKey({ ...key, revokedAt: now })
-        expect((await s.getApiKeyByHash('deadbeef'))?.revokedAt).toBe(now)
-        expect(await s.listApiKeys()).toHaveLength(1)
-        expect(await s.getApiKeyByHash('nope')).toBeNull()
+        await putApiKey({ ...key, revokedAt: now })
+        expect((await getApiKeyByHash('deadbeef'))?.revokedAt).toBe(now)
+        expect(await listApiKeys()).toHaveLength(1)
+        expect(await getApiKeyByHash('nope')).toBeNull()
       }))
 
     it('stores user->role mappings, by user id and email', () =>
       withStorage(async (s) => {
-        await s.putUserRoleMapping({
+        // User-role ops are an optional capability; skip adapters without them.
+        const putUserRoleMapping = s.putUserRoleMapping
+        const getUserRoleMappingByUserId = s.getUserRoleMappingByUserId
+        const getUserRoleMappingByEmail = s.getUserRoleMappingByEmail
+        const listUserRoleMappings = s.listUserRoleMappings
+        const deleteUserRoleMapping = s.deleteUserRoleMapping
+        if (
+          !putUserRoleMapping ||
+          !getUserRoleMappingByUserId ||
+          !getUserRoleMappingByEmail ||
+          !listUserRoleMappings ||
+          !deleteUserRoleMapping
+        ) {
+          return
+        }
+        await putUserRoleMapping({
           id: 'm1',
           userId: 'user-1',
           role: 'editor',
@@ -897,40 +922,53 @@ export function runStorageConformance(
           createdAt: now,
           updatedAt: now,
         })
-        await s.putUserRoleMapping({
+        await putUserRoleMapping({
           id: 'm2',
           email: 'jane@example.com',
           role: 'author',
           createdAt: now,
           updatedAt: now,
         })
-        const byId = await s.getUserRoleMappingByUserId('user-1')
+        const byId = await getUserRoleMappingByUserId('user-1')
         expect(byId?.role).toBe('editor')
         expect(byId?.collections).toEqual(['post'])
-        expect(
-          (await s.getUserRoleMappingByEmail('jane@example.com'))?.role,
-        ).toBe('author')
-        expect(await s.getUserRoleMappingByUserId('nope')).toBeNull()
-        expect(await s.listUserRoleMappings()).toHaveLength(2)
+        expect((await getUserRoleMappingByEmail('jane@example.com'))?.role).toBe(
+          'author',
+        )
+        expect(await getUserRoleMappingByUserId('nope')).toBeNull()
+        expect(await listUserRoleMappings()).toHaveLength(2)
         // Upsert changes the role without creating a new row.
-        await s.putUserRoleMapping({
+        await putUserRoleMapping({
           id: 'm1',
           userId: 'user-1',
           role: 'viewer',
           createdAt: now,
           updatedAt: now,
         })
-        expect((await s.getUserRoleMappingByUserId('user-1'))?.role).toBe(
-          'viewer',
-        )
-        await s.deleteUserRoleMapping('m1')
-        expect(await s.getUserRoleMappingByUserId('user-1')).toBeNull()
-        expect(await s.listUserRoleMappings()).toHaveLength(1)
+        expect((await getUserRoleMappingByUserId('user-1'))?.role).toBe('viewer')
+        await deleteUserRoleMapping('m1')
+        expect(await getUserRoleMappingByUserId('user-1')).toBeNull()
+        expect(await listUserRoleMappings()).toHaveLength(1)
       }))
 
     it('stores DB-auth users by id, email, and invite token', () =>
       withStorage(async (s) => {
-        await s.putAuthUser({
+        // DB-auth user ops are an optional capability; skip adapters without them.
+        const putAuthUser = s.putAuthUser
+        const getAuthUserById = s.getAuthUserById
+        const getAuthUserByEmail = s.getAuthUserByEmail
+        const getAuthUserByInviteTokenHash = s.getAuthUserByInviteTokenHash
+        const listAuthUsers = s.listAuthUsers
+        if (
+          !putAuthUser ||
+          !getAuthUserById ||
+          !getAuthUserByEmail ||
+          !getAuthUserByInviteTokenHash ||
+          !listAuthUsers
+        ) {
+          return
+        }
+        await putAuthUser({
           id: 'u1',
           email: 'owner@example.com',
           name: 'Owner',
@@ -940,15 +978,13 @@ export function runStorageConformance(
           createdAt: now,
           updatedAt: now,
         })
-        expect((await s.getAuthUserById('u1'))?.email).toBe('owner@example.com')
-        expect((await s.getAuthUserByEmail('owner@example.com'))?.role).toBe(
+        expect((await getAuthUserById('u1'))?.email).toBe('owner@example.com')
+        expect((await getAuthUserByEmail('owner@example.com'))?.role).toBe(
           'admin',
         )
-        expect((await s.getAuthUserByInviteTokenHash('tokenhash'))?.id).toBe(
-          'u1',
-        )
-        expect(await s.getAuthUserByEmail('nobody@example.com')).toBeNull()
-        await s.putAuthUser({
+        expect((await getAuthUserByInviteTokenHash('tokenhash'))?.id).toBe('u1')
+        expect(await getAuthUserByEmail('nobody@example.com')).toBeNull()
+        await putAuthUser({
           id: 'u1',
           email: 'owner@example.com',
           name: 'Owner',
@@ -958,11 +994,11 @@ export function runStorageConformance(
           createdAt: now,
           updatedAt: now,
         })
-        const disabled = await s.getAuthUserById('u1')
+        const disabled = await getAuthUserById('u1')
         expect(disabled?.disabledAt).toBe(now)
         expect(disabled?.inviteTokenHash).toBeUndefined()
-        expect(await s.getAuthUserByInviteTokenHash('tokenhash')).toBeNull()
-        expect(await s.listAuthUsers()).toHaveLength(1)
+        expect(await getAuthUserByInviteTokenHash('tokenhash')).toBeNull()
+        expect(await listAuthUsers()).toHaveLength(1)
       }))
 
     it('commits transactions atomically and rolls back on error', () =>

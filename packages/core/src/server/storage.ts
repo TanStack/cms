@@ -328,35 +328,45 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
     getApiKeyByHash: async (hash) =>
       !needsBaseAdapter && !baseAdapter
         ? null
-        : getBase().getApiKeyByHash(hash),
+        : (getBase().getApiKeyByHash?.(hash) ?? null),
     listApiKeys: async () =>
-      !needsBaseAdapter && !baseAdapter ? [] : getBase().listApiKeys(),
-    putApiKey: (record) => getBase().putApiKey(record),
+      !needsBaseAdapter && !baseAdapter
+        ? []
+        : (getBase().listApiKeys?.() ?? []),
+    putApiKey: (record) => getBase().putApiKey?.(record) ?? Promise.resolve(),
     listUserRoleMappings: async () =>
-      !needsBaseAdapter && !baseAdapter ? [] : getBase().listUserRoleMappings(),
+      !needsBaseAdapter && !baseAdapter
+        ? []
+        : (getBase().listUserRoleMappings?.() ?? []),
     getUserRoleMappingByUserId: async (userId) =>
       !needsBaseAdapter && !baseAdapter
         ? null
-        : getBase().getUserRoleMappingByUserId(userId),
+        : (getBase().getUserRoleMappingByUserId?.(userId) ?? null),
     getUserRoleMappingByEmail: async (email) =>
       !needsBaseAdapter && !baseAdapter
         ? null
-        : getBase().getUserRoleMappingByEmail(email),
-    putUserRoleMapping: (record) => getBase().putUserRoleMapping(record),
-    deleteUserRoleMapping: (id) => getBase().deleteUserRoleMapping(id),
+        : (getBase().getUserRoleMappingByEmail?.(email) ?? null),
+    putUserRoleMapping: (record) =>
+      getBase().putUserRoleMapping?.(record) ?? Promise.resolve(),
+    deleteUserRoleMapping: (id) =>
+      getBase().deleteUserRoleMapping?.(id) ?? Promise.resolve(),
     getAuthUserById: async (id) =>
-      !needsBaseAdapter && !baseAdapter ? null : getBase().getAuthUserById(id),
+      !needsBaseAdapter && !baseAdapter
+        ? null
+        : (getBase().getAuthUserById?.(id) ?? null),
     getAuthUserByEmail: async (email) =>
       !needsBaseAdapter && !baseAdapter
         ? null
-        : getBase().getAuthUserByEmail(email),
+        : (getBase().getAuthUserByEmail?.(email) ?? null),
     getAuthUserByInviteTokenHash: async (hash) =>
       !needsBaseAdapter && !baseAdapter
         ? null
-        : getBase().getAuthUserByInviteTokenHash(hash),
+        : (getBase().getAuthUserByInviteTokenHash?.(hash) ?? null),
     listAuthUsers: async () =>
-      !needsBaseAdapter && !baseAdapter ? [] : getBase().listAuthUsers(),
-    putAuthUser: (record) => getBase().putAuthUser(record),
+      !needsBaseAdapter && !baseAdapter
+        ? []
+        : (getBase().listAuthUsers?.() ?? []),
+    putAuthUser: (record) => getBase().putAuthUser?.(record) ?? Promise.resolve(),
     getMeta: async (key) => {
       if (!needsBaseAdapter && !baseAdapter) {
         return key === 'seeded' ? '1' : null
@@ -370,6 +380,7 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
   }
 
   return {
+    version: 1,
     name: 'composite',
     transactionMode: distinctAdapters(needsBaseAdapter).some(
       (adapter) => adapter.transactionMode === 'batch',
@@ -578,22 +589,25 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           listMedia: (page) => baseTx.listMedia(page),
           putMedia: (rec) => baseTx.putMedia(rec),
           deleteMedia: (id) => baseTx.deleteMedia(id),
-          getApiKeyByHash: (hash) => baseTx.getApiKeyByHash(hash),
-          listApiKeys: () => baseTx.listApiKeys(),
-          putApiKey: (rec) => baseTx.putApiKey(rec),
-          listUserRoleMappings: () => baseTx.listUserRoleMappings(),
-          getUserRoleMappingByUserId: (userId) =>
-            baseTx.getUserRoleMappingByUserId(userId),
-          getUserRoleMappingByEmail: (email) =>
-            baseTx.getUserRoleMappingByEmail(email),
-          putUserRoleMapping: (rec) => baseTx.putUserRoleMapping(rec),
-          deleteUserRoleMapping: (id) => baseTx.deleteUserRoleMapping(id),
-          getAuthUserById: (id) => baseTx.getAuthUserById(id),
-          getAuthUserByEmail: (email) => baseTx.getAuthUserByEmail(email),
-          getAuthUserByInviteTokenHash: (hash) =>
-            baseTx.getAuthUserByInviteTokenHash(hash),
-          listAuthUsers: () => baseTx.listAuthUsers(),
-          putAuthUser: (rec) => baseTx.putAuthUser(rec),
+          getApiKeyByHash: async (hash) => baseTx.getApiKeyByHash?.(hash) ?? null,
+          listApiKeys: async () => baseTx.listApiKeys?.() ?? [],
+          putApiKey: (rec) => baseTx.putApiKey?.(rec) ?? Promise.resolve(),
+          listUserRoleMappings: async () => baseTx.listUserRoleMappings?.() ?? [],
+          getUserRoleMappingByUserId: async (userId) =>
+            baseTx.getUserRoleMappingByUserId?.(userId) ?? null,
+          getUserRoleMappingByEmail: async (email) =>
+            baseTx.getUserRoleMappingByEmail?.(email) ?? null,
+          putUserRoleMapping: (rec) =>
+            baseTx.putUserRoleMapping?.(rec) ?? Promise.resolve(),
+          deleteUserRoleMapping: (id) =>
+            baseTx.deleteUserRoleMapping?.(id) ?? Promise.resolve(),
+          getAuthUserById: async (id) => baseTx.getAuthUserById?.(id) ?? null,
+          getAuthUserByEmail: async (email) =>
+            baseTx.getAuthUserByEmail?.(email) ?? null,
+          getAuthUserByInviteTokenHash: async (hash) =>
+            baseTx.getAuthUserByInviteTokenHash?.(hash) ?? null,
+          listAuthUsers: async () => baseTx.listAuthUsers?.() ?? [],
+          putAuthUser: (rec) => baseTx.putAuthUser?.(rec) ?? Promise.resolve(),
           getMeta: (k) => baseTx.getMeta(k),
           setMeta: (k, v) => baseTx.setMeta(k, v),
           // Event rows commit with the content change, inside the base tx.

@@ -1208,6 +1208,7 @@ export function createPostgresStorage(
 
   return {
     name: 'postgres',
+    version: 1,
     transactionMode: 'atomic',
     ...opsFor(),
     transaction: (fn) => transact(fn),

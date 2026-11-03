@@ -426,21 +426,21 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
       role: 'viewer',
       createdAt: now,
     }
-    await s.putApiKey(key)
-    await s.putApiKey({
+    await s.putApiKey?.(key)
+    await s.putApiKey?.({
       ...key,
       role: 'editor',
       prefix: 'new',
       hash: 'new',
       createdAt: '2027-01-01T00:00:00.000Z',
     })
-    expect(await s.getApiKeyByHash('old')).toMatchObject({
+    expect(await s.getApiKeyByHash?.('old')).toMatchObject({
       role: 'editor',
       prefix: 'cms_old',
       hash: 'old',
       createdAt: now,
     })
-    expect(await s.getApiKeyByHash('new')).toBeNull()
+    expect(await s.getApiKeyByHash?.('new')).toBeNull()
   })
 
   it('opens an owned pool lazily, closes it, and fails promptly on pool exhaustion', async () => {

@@ -37,6 +37,7 @@ export function createLocalMedia(options: LocalMediaOptions = {}): MediaAdapter 
   }
 
   return {
+    version: 1,
     name: 'local',
     async put(key, bytes) {
       const file = await resolve(key)
