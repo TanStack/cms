@@ -412,27 +412,75 @@ export const ${colName}Collection = ${JSON.stringify(
   }
 }
 
-export const defaultSkillEngine = new SkillEngine()
+/**
+ * Identity helper for authoring a {@link CmsSkillManifest}. Preserves literal
+ * type inference (via the `const` type parameter) the way other seams in the
+ * repo do with `defineCollection`/`defineBlock`/etc, while still statically
+ * checking the object against the manifest contract.
+ */
+export function defineSkill<const T extends CmsSkillManifest>(skill: T): T {
+  return skill
+}
+
+/**
+ * Creates a fresh, isolated {@link SkillEngine} instance pre-registered with
+ * the official {@link CORE_SKILLS}. Registering additional skills on the
+ * returned engine does not leak into any other engine (including the shared
+ * default). Prefer this over the module-level {@link defaultSkillEngine} when
+ * you need to mutate the skill registry.
+ */
+export function createSkillEngine(): SkillEngine {
+  // Matches the historic default behavior: `new SkillEngine()` pre-registers
+  // CORE_SKILLS via the constructor's default argument.
+  return new SkillEngine(CORE_SKILLS)
+}
+
+/**
+ * Shared default engine, lazily created on first use so the module has no
+ * eagerly-initialized mutable global.
+ *
+ * @deprecated Mutating this shared instance (e.g. via `registerSkill`) is
+ * global state. Prefer {@link createSkillEngine} for an isolated engine. The
+ * read-only convenience functions below (`listSkills`, `getSkill`,
+ * `detectSkillsForWpPlugins`, `applySkillToBase`, `applySkillToCode`) remain
+ * supported.
+ */
+let defaultSkillEngineInstance: SkillEngine | undefined
+
+function getDefaultSkillEngine(): SkillEngine {
+  if (!defaultSkillEngineInstance) {
+    defaultSkillEngineInstance = createSkillEngine()
+  }
+  return defaultSkillEngineInstance
+}
+
+/**
+ * The shared default {@link SkillEngine}. Backed by a lazily-created instance.
+ *
+ * @deprecated Mutating this shared instance is global state. Use
+ * {@link createSkillEngine} for an isolated engine instead.
+ */
+export const defaultSkillEngine: SkillEngine = getDefaultSkillEngine()
 
 export function listSkills(): Array<CmsSkillManifest> {
-  return defaultSkillEngine.listSkills()
+  return getDefaultSkillEngine().listSkills()
 }
 
 export function getSkill(idOrSlug: string): CmsSkillManifest | undefined {
-  return defaultSkillEngine.getSkill(idOrSlug)
+  return getDefaultSkillEngine().getSkill(idOrSlug)
 }
 
 export function detectSkillsForWpPlugins(
   pluginsOrShortcodes: ReadonlyArray<string>,
 ): Array<CmsSkillManifest> {
-  return defaultSkillEngine.detectSkillsForWpPlugins(pluginsOrShortcodes)
+  return getDefaultSkillEngine().detectSkillsForWpPlugins(pluginsOrShortcodes)
 }
 
 export function applySkillToBase(
   skillId: string,
   options?: ApplySkillToBaseOptions,
 ): Promise<ApplySkillToBaseResult> {
-  return defaultSkillEngine.applySkillToBase(skillId, options)
+  return getDefaultSkillEngine().applySkillToBase(skillId, options)
 }
 
 export function applySkillToCode(
@@ -440,5 +488,5 @@ export function applySkillToCode(
   projectRoot: string,
   options?: ApplySkillToCodeOptions,
 ): Promise<ApplySkillToCodeResult> {
-  return defaultSkillEngine.applySkillToCode(skillId, projectRoot, options)
+  return getDefaultSkillEngine().applySkillToCode(skillId, projectRoot, options)
 }

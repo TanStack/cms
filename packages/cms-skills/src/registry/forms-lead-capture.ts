@@ -1,6 +1,6 @@
-import type { CmsSkillManifest } from '../engine/types'
+import { defineSkill } from '../engine/engine'
 
-export const formsLeadCaptureSkill: CmsSkillManifest = {
+export const formsLeadCaptureSkill = defineSkill({
   id: '@tanstack/skill-forms-lead-capture',
   slug: 'forms-lead-capture',
   version: '0.1.0',
@@ -307,4 +307,4 @@ Replaces Contact Form 7, WPForms, Gravity Forms, and Ninja Forms.
 3. **Durable Event Outbox**: Subscribes to \`document.created\` on the submissions collection to deliver email/webhook notifications reliably.
 4. **Customer Data Chat**: Allows business owners to ask agent-chat to summarize leads and archive spam via the Human Review Queue.
 `,
-}
+})
