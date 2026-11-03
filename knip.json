@@ -5,6 +5,16 @@
   "ignore": ["kiira.config.ts", ".claude/skills/**"],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
+    "onboarding/packages/react": {
+      "entry": ["src/**/*.{ts,tsx}"]
+    },
+    "onboarding/apps/demo": {
+      "entry": [
+        "src/index.ts",
+        "src/routes/**/*.{ts,tsx}",
+        "tests/**/*.test.ts"
+      ]
+    },
     "packages/core": {
       "entry": [
         "src/{index,server,storage,media}.ts",

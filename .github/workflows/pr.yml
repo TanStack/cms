@@ -101,7 +101,7 @@ jobs:
         env:
           PROJECTS: ${{ steps.affected.outputs.list }}
         run: |
-          rm -rf packages/*/coverage app/*/coverage
+          rm -rf packages/*/coverage app/*/coverage onboarding/packages/*/coverage
           pnpm exec nx run-many --targets=test:coverage --projects="$PROJECTS" --outputStyle=static -- --coverage.reporter=json-summary --coverage.include='src/**'
           node "$RUNNER_TEMP/coverage-check.mjs" --collect "$RUNNER_TEMP/cov-head" --expect "$PROJECTS"
       # Re-measuring the merge-base is normally a set of Nx Cloud cache
@@ -117,7 +117,7 @@ jobs:
           # coverage/ is gitignored, so the checkout leaves this PR's results in
           # place — without this the base collection silently re-reads head's
           # numbers and every delta comes out as 0.00.
-          rm -rf packages/*/coverage app/*/coverage
+          rm -rf packages/*/coverage app/*/coverage onboarding/packages/*/coverage
           pnpm install --frozen-lockfile
           # Intersect with projects that have test:coverage on the base commit
           # (added packages, or packages that gained the script in this PR).

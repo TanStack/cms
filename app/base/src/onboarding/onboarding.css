@@ -1,0 +1,57 @@
+.onboarding-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.onboarding-wizard-progress {
+  display: none;
+}
+
+.onboarding-form-step {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.onboarding-form-step h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.5rem;
+}
+
+.onboarding-form-step > p {
+  margin: 0;
+  color: inherit;
+  opacity: 0.8;
+}
+
+.onboarding-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.onboarding-field input,
+.onboarding-field select,
+.onboarding-field textarea {
+  font: inherit;
+  padding: 0.55rem 0.65rem;
+}
+
+.onboarding-field-error,
+.onboarding-error {
+  color: #8a3b12;
+  font-style: normal;
+  font-size: 0.85rem;
+}
+
+.onboarding-form-step > button[type='submit'] {
+  font: inherit;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+}
+
+.onboarding-form-step > button[type='submit']:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

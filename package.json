@@ -11,7 +11,7 @@
     "pnpm": ">=11.9.0"
   },
   "scripts": {
-    "clean": "pnpm --filter \"./packages/**\" run clean",
+    "clean": "pnpm --filter \"./packages/**\" --filter \"./onboarding/packages/**\" run clean",
     "clean:all": "git clean -fdx --exclude=\"!.env\"",
     "test": "pnpm run test:ci",
     "test:pr": "VITEST_MAX_WORKERS=1 nx affected --targets=test:sherif,test:knip,test:docs,test:starters,test:kiira,test:oxlint,test:lib,test:starter,test:types,test:build,build --exclude=*-before && pnpm test:dts",

@@ -29,7 +29,8 @@
     "astro-starlight-*",
     "emdash-*",
     "payload-*",
-    "wordpress-*"
+    "wordpress-*",
+    "onboarding-demo"
   ],
   "___experimentalUnsafeOptions_WILL_CHANGE_IN_PATCH": {
     "onlyUpdatePeerDependentsWhenOutOfRange": true
