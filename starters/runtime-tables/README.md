@@ -3,13 +3,13 @@
 **Catalog id:** `runtime-tables` · **Status:** exists · **Audience:** both
 **Banner app for this class:** data — reference only, do not clone as a starting point
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - non-developers or an AI define and mutate tables, fields, forms, and views at runtime in plain language with no code deploy
 - an Airtable- or FileMaker-style custom data app where schema changes themselves go through staging and review
 - a clean starting point for a runtime-schema generated app — this starter, not the Data banner app
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - developers define the schema in code and build bespoke domain screens — that is #10 (contact-cards) or #11 (team-ops)
 - you want the full Data (TanStack Base) appliance product itself — Data is this class's banner app: a reference entry to read for patterns, never a starter to clone
@@ -29,20 +29,20 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - schema defined and mutated at runtime in plain language over a small seed dataset
 - metadata-generated forms and list/kanban views from the Headless UI Tools
 - schema changes staged and approved through Review (S3)
 - immediate runtime propagation of a new field to API, MCP, admin form, and search (S2)
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - coffee-shop appliance onboarding, Docker/Tailscale deployment packaging, and deterministic trend reports — all Data banner product, not starter scope
 - public marketing theme rendering
 - multi-tenant agency fleet isolation
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database supporting runtime schema storage
 - Headless UI Tools metadata form/view generator

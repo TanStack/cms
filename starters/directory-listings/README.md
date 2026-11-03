@@ -3,13 +3,13 @@
 **Catalog id:** `directory-listings` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - strangers submit listings (a local business directory, job board, or classifieds site) that require moderation or claiming
 - faceted and location/geo search is the primary homepage experience
 - listings have an external submitter account and a moderation lifecycle
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - all listings or items are authored by the site's own staff — use #4 (themed-smb-site) or #8 (ecommerce-storefront) if items are sold
 - visitors buy products through a shopping cart and checkout — that is #8, ecommerce-storefront
@@ -29,19 +29,19 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - untrusted front-end listing submissions entering the S3 moderation/review queue
 - listing claim flow by external submitter actor (S4)
 - faceted + location search as the primary homepage UI (S6)
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - two-sided marketplace escrow or split payouts
 - automated paid featuring auctions
 - messaging between buyers and listing owners
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database
 - search provider with facets

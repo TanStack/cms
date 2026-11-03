@@ -3,13 +3,13 @@
 **Catalog id:** `multi-tenant-fleet` · **Status:** exists · **Audience:** developer
 **Banner app for this class:** none
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - an agency, franchise, or SaaS platform runs many separate client or location sites from a single deployment
 - each tenant has its own domain, theme, users, and content with strict query-layer data isolation
 - new tenant sites are provisioned from a template with super-admin vs. tenant-admin actors
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - a single site with many authors or departments — that is #6 (editorial-publication) or #11 (team-ops), not a multi-tenant fleet
 - embedding a CMS into one existing host application — that is #3, existing-app
@@ -29,20 +29,20 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - two tenants sharing one instance with query-level tenant isolation
 - provisioning a third tenant from a template
 - super-admin vs. tenant-admin actor enforcement
 - S8 cross-tenant leak test suite across API, search, media, and MCP
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - fleet billing or domain registrar console
 - cross-tenant analytics warehouse
 - self-serve SaaS onboarding portal
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database with query-layer tenant scoping
 - tenant-partitioned search and media

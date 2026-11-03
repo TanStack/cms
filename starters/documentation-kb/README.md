@@ -3,13 +3,13 @@
 **Catalog id:** `documentation-kb` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - product documentation versioned alongside software releases with hierarchical navigation
 - a public support knowledge base or help centre where readers navigate search-first
 - technical docs with code blocks and release-scoped search
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - unversioned help or FAQ pages inside a marketing site or blog — those ride along with #4 (themed-smb-site) or #5 (personal-blog)
 - adding a help section into an already-running SaaS app — start from #3 (existing-app) and compose the docs pattern on top
@@ -29,20 +29,20 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - two product versions of one small documentation set
 - hierarchical sidebar navigation per version
 - search across and within product versions
 - versioned-schema propagation stress (S2)
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - API reference codegen pipelines
 - community forum or support ticketing system
 - authoring niceties beyond what release versioning forces
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database
 - search provider

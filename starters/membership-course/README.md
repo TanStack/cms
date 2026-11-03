@@ -3,13 +3,13 @@
 **Catalog id:** `membership-course` · **Status:** exists · **Audience:** both
 **Banner app for this class:** none
 
-## Use this when *(from catalog: useWhen)*
+## Use this when _(from catalog: useWhen)_
 
 - a course or learning site where members enrol and carry per-person progress state across lessons
 - content unlocks via drip schedules, lesson completion, quizzes, or certificates
 - access is a per-member progress state machine rather than a binary paywall
 
-## Do not use this when *(from catalog: doNotUseWhen)*
+## Do not use this when _(from catalog: doNotUseWhen)_
 
 - access is a binary paid/free tier over articles and email newsletters with no per-lesson progress state — that is #6, editorial-publication
 - versioned product documentation with no enrolment or progress tracking — that is #7, documentation-kb
@@ -29,20 +29,20 @@
 
 ## Scope
 
-**In** *(from catalog: scopeIn)*
+**In** _(from catalog: scopeIn)_
 
 - one course with ordered lessons and member enrolment
 - drip unlock rules and per-member lesson completion progress state machine
 - one quiz and completion certificate
 - member actor separate from staff actor (S4)
 
-**Deliberately out** *(from catalog: scopeOut)*
+**Deliberately out** _(from catalog: scopeOut)_
 
 - community discussion forums, member profiles, and UGC moderation
 - live cohort video classrooms
 - multi-instructor revenue sharing
 
-## Requires *(from catalog: requires)*
+## Requires _(from catalog: requires)_
 
 - database
 - member actor auth with per-member progress storage
