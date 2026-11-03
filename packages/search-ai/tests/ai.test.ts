@@ -64,9 +64,10 @@ it.each(cases)(
   },
 )
 it('rejects unknown fields and non-JSON model output', async () => {
-  const translate = vi.fn(
-    async (): Promise<unknown> => ({ field: 'secret', eq: 'x' }),
-  )
+  const translate = vi.fn(async (): Promise<unknown> => ({
+    field: 'secret',
+    eq: 'x',
+  }))
   const ai = createSearchAi({
     fields,
     provider: { translate },

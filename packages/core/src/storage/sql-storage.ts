@@ -853,18 +853,16 @@ function opsFor(db: SqlExecutor): StorageOps {
         `SELECT * FROM revisions WHERE collection = ? AND doc_id = ? ORDER BY revision DESC`,
         [collection, docId],
       )
-      return rows.map(
-        (r): RevisionRecord => ({
-          id: r.id,
-          collection: r.collection,
-          docId: r.doc_id,
-          revision: Number(r.revision),
-          doc: parseDoc(r.doc),
-          actor: r.actor,
-          ...(r.summary ? { summary: r.summary } : {}),
-          createdAt: r.created_at,
-        }),
-      )
+      return rows.map((r): RevisionRecord => ({
+        id: r.id,
+        collection: r.collection,
+        docId: r.doc_id,
+        revision: Number(r.revision),
+        doc: parseDoc(r.doc),
+        actor: r.actor,
+        ...(r.summary ? { summary: r.summary } : {}),
+        createdAt: r.created_at,
+      }))
     },
 
     async maxRevision(collection, docId) {
