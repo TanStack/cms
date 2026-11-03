@@ -358,6 +358,57 @@ describe('remote provider seam', () => {
     ).rejects.toThrow('rate limited')
   })
 
+  it('parses streamed tool arguments when the end chunk carries no input', async () => {
+    const chunks = [
+      { type: 'TEXT_MESSAGE_CONTENT', delta: 'Saving.' },
+      { type: 'TOOL_CALL_START', toolCallId: 'a', toolName: 'set_field' },
+      {
+        type: 'TOOL_CALL_ARGS',
+        toolCallId: 'a',
+        delta: '{"path":"interests",',
+      },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'a', delta: '"value":["hiking"]}' },
+      { type: 'TOOL_CALL_END', toolCallId: 'a' },
+      { type: 'TOOL_CALL_START', toolCallId: 'b', toolCallName: 'validate' },
+      { type: 'TOOL_CALL_END', toolCallId: 'b' },
+      { type: 'TOOL_CALL_START', toolCallId: 'c', toolCallName: 'validate' },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'c', delta: '{not json' },
+      { type: 'TOOL_CALL_START', toolCallId: 'd', toolCallName: 'validate' },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'd', delta: '[1, 2]' },
+      { type: 'TOOL_CALL_ARGS', toolCallId: 'unknown', delta: '{}' },
+    ]
+    const ai = {
+      maxIterations: (n: number) => ({ max: n }),
+      toolDefinition: (config: { name: string; description: string }) => ({
+        server: (execute: (input: unknown) => unknown) => ({
+          ...config,
+          execute,
+        }),
+      }),
+      chat: () =>
+        (async function* () {
+          yield* chunks
+        })(),
+    }
+    const response = await generateWithTanstackAi(
+      { system: 's', messages: [{ role: 'user', content: 'x' }], tools: [] },
+      { adapter: {}, ai },
+    )
+    expect(response).toEqual({
+      message: 'Saving.',
+      toolCalls: [
+        {
+          id: 'a',
+          name: 'set_field',
+          arguments: { path: 'interests', value: ['hiking'] },
+        },
+        { id: 'b', name: 'validate', arguments: {} },
+        { id: 'c', name: 'validate', arguments: {} },
+        { id: 'd', name: 'validate', arguments: {} },
+      ],
+    })
+  })
+
   it('parseOnboardingGenerateRequest rejects malformed input', () => {
     expect(() => parseOnboardingGenerateRequest(null)).toThrow(
       /expected an object/,
