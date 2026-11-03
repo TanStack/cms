@@ -7,6 +7,31 @@ const MODES = [
   { to: '/merged', label: 'Merged sections' },
 ] as const
 
+function ModeNav() {
+  return (
+    <nav className="modes" aria-label="Flow mode">
+      <Link
+        to="/"
+        className="mode"
+        activeOptions={{ exact: true }}
+        activeProps={{ className: 'mode on' }}
+      >
+        Overview
+      </Link>
+      {MODES.map((mode) => (
+        <Link
+          key={mode.to}
+          to={mode.to}
+          className="mode"
+          activeProps={{ className: 'mode on' }}
+        >
+          {mode.label}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
 export function DemoShell({
   children,
   status,
@@ -31,26 +56,7 @@ export function DemoShell({
         </p>
       </header>
 
-      <nav className="modes" aria-label="Flow mode">
-        <Link
-          to="/"
-          className="mode"
-          activeOptions={{ exact: true }}
-          activeProps={{ className: 'mode on' }}
-        >
-          Overview
-        </Link>
-        {MODES.map((mode) => (
-          <Link
-            key={mode.to}
-            to={mode.to}
-            className="mode"
-            activeProps={{ className: 'mode on' }}
-          >
-            {mode.label}
-          </Link>
-        ))}
-      </nav>
+      <ModeNav />
 
       {status ? (
         <p className="status" role="status">
@@ -59,6 +65,54 @@ export function DemoShell({
       ) : null}
 
       <main className="stage">{children}</main>
+    </div>
+  )
+}
+
+/** Full-width variant layout: the source that defines the panel on the left, the live panel on the right. */
+export function SplitShell({
+  children,
+  docsHtml,
+  status,
+}: {
+  children: ReactNode
+  docsHtml: string
+  status?: string
+}) {
+  return (
+    <div className="split-shell">
+      <header className="split-top">
+        <Link to="/" className="brand compact">
+          <span className="mark">TS</span>
+          <span>
+            <span className="eyebrow">TanStack Onboarding</span>
+            <span className="brand-title">Start dogfood</span>
+          </span>
+        </Link>
+        <ModeNav />
+      </header>
+
+      <main className="split">
+        <article
+          className="pane pane-docs"
+          aria-label="How this panel is built"
+        >
+          <p className="pane-label">Source</p>
+          <div
+            className="prose"
+            dangerouslySetInnerHTML={{ __html: docsHtml }}
+          />
+        </article>
+        <section className="pane pane-live" aria-label="Live panel">
+          <p className="pane-label">Live panel</p>
+          {status ? (
+            <p className="status" role="status">
+              {status}
+            </p>
+          ) : null}
+          <div className="stage">{children}</div>
+        </section>
+      </main>
     </div>
   )
 }

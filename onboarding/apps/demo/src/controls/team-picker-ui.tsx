@@ -1,7 +1,8 @@
-import { TEAMS } from './flows'
+import { registerControlUI } from '@tanstack/onboarding-react'
 import type { ControlRenderProps } from '@tanstack/onboarding-react'
+import { TEAMS } from './team-picker'
 
-export function TeamPicker({ value, onChange, disabled }: ControlRenderProps) {
+function TeamPicker({ value, onChange, disabled }: ControlRenderProps) {
   const selected = Array.isArray(value) ? (value as Array<string>) : []
 
   function toggle(id: string) {
@@ -29,3 +30,5 @@ export function TeamPicker({ value, onChange, disabled }: ControlRenderProps) {
     </div>
   )
 }
+
+registerControlUI('sports.teamPicker', TeamPicker)

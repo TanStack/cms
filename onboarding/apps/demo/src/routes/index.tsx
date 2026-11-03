@@ -13,6 +13,7 @@ function OverviewPage() {
         <p>
           This Start app keeps account setup, product setup, and merged canned
           sections as separate routes so each path is easy to share and test.
+          Each variant shows the source that defines it next to the live panel.
         </p>
         <ul className="overview-list">
           <li>
@@ -20,8 +21,8 @@ function OverviewPage() {
             submit adapter
           </li>
           <li>
-            <Link to="/product">Product setup</Link> — scripted LLM chat + team
-            picker control
+            <Link to="/product">Product setup</Link> — live or scripted LLM chat
+            + team picker control
           </li>
           <li>
             <Link to="/merged">Merged sections</Link> — namespaces + whole-flow
