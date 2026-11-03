@@ -1,17 +1,17 @@
 /**
- * `d1Storage()` — Cloudflare D1 storage adapter for TanStack CMS.
+ * `createD1Storage()` — Cloudflare D1 storage adapter for TanStack CMS.
  *
  * Wraps any Cloudflare Workers D1 binding (`env.DB`) in the standard
  * `SqlDriver` / `createSqlStorage` contract without requiring `@cloudflare/workers-types`
  * at compile time.
  *
  * ```ts
- * import { d1Storage } from '@tanstack/cms-core/storage'
+ * import { createD1Storage } from '@tanstack/cms-core/storage'
  *
  * defineCms({
  *   collections,
  *   blockTypes,
- *   storage: d1Storage({ binding: () => env.DB }),
+ *   storage: createD1Storage({ binding: () => env.DB }),
  * })
  * ```
  */
@@ -152,7 +152,7 @@ function createBatchingExecutor(db: D1DatabaseLike): {
 }
 
 /** Create a `SqlDriver` over a Cloudflare D1 binding. */
-export function d1Driver(
+export function createD1Driver(
   options: D1StorageOptions | D1DatabaseLike,
 ): SqlDriver {
   const source: D1BindingSource =
@@ -214,8 +214,14 @@ export function d1Driver(
 }
 
 /** CMS `StorageAdapter` backed by Cloudflare D1. */
-export function d1Storage(
+export function createD1Storage(
   options: D1StorageOptions | D1DatabaseLike,
 ): StorageAdapter {
-  return createSqlStorage(d1Driver(options))
+  return createSqlStorage(createD1Driver(options))
 }
+
+/** @deprecated Use `createD1Driver`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const d1Driver = createD1Driver
+
+/** @deprecated Use `createD1Storage`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const d1Storage = createD1Storage

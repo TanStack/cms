@@ -203,14 +203,14 @@ async function indexName(
   )
 }
 
-export function postgresStorage(
+export function createPostgresStorage(
   options: PostgresStorageOptions,
 ): PostgresStorage {
   const prefix = options.prefix ?? 'cms_'
   const t = tableNames(prefix)
   if (!options.pool && !options.connectionString)
     throw new Error(
-      'postgresStorage requires a connectionString or an existing pg Pool.',
+      'createPostgresStorage requires a connectionString or an existing pg Pool.',
     )
   if (
     options.acquisitionTimeoutMs !== undefined &&
@@ -1319,3 +1319,6 @@ export function postgresStorage(
     },
   }
 }
+
+/** @deprecated Use `createPostgresStorage`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const postgresStorage = createPostgresStorage

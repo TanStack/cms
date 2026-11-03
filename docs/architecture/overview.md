@@ -55,7 +55,7 @@ flowchart LR
 
 ## Data Loading
 
-The admin and your loaders call Start server functions from `@tanstack/cms-api/start` in-process, with no HTTP hop. Components use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` to get a live TanStack DB collection, which reads through `listPublishedDocuments` and can be joined with collections from other services in one `useLiveQuery`. Markdown files are read-only: mount them with `markdownStorage()`, or read them into plain objects with `loadMarkdownDir()`. See [Data Layer with TanStack DB](./data-layer).
+The admin and your loaders call Start server functions from `@tanstack/cms-api/start` in-process, with no HTTP hop. Components use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` to get a live TanStack DB collection, which reads through `listPublishedDocuments` and can be joined with collections from other services in one `useLiveQuery`. Markdown files are read-only: mount them with `createMarkdownStorage()`, or read them into plain objects with `loadMarkdownDir()`. See [Data Layer with TanStack DB](./data-layer).
 
 ```mermaid
 flowchart TB
@@ -69,7 +69,7 @@ flowchart TB
     fns --> ops
     httpApi --> ops
     ops --> core
-    core -- "markdownStorage() (read-only)" --> md
+    core -- "createMarkdownStorage() (read-only)" --> md
   end
 
   loader["Admin and route loaders"]
@@ -101,16 +101,16 @@ flowchart TB
   core["@tanstack/cms-core engine<br/>validation, hooks, access,<br/>review queue, scheduling"]
 
   subgraph storageBoundary["StorageAdapter: defineCms({ storage }) or collection.storage"]
-    sqlite["sqliteStorage()<br/>node:sqlite (default)"]
-    d1["d1Storage()<br/>Cloudflare D1 (experimental)"]
-    markdown["markdownStorage()<br/>.md files (read-only)"]
-    postgres["postgresStorage()<br/>@tanstack/cms-store-postgres"]
-    libsql["libsqlStorage()<br/>@tanstack/cms-store-libsql"]
+    sqlite["createSqliteStorage()<br/>node:sqlite (default)"]
+    d1["createD1Storage()<br/>Cloudflare D1 (experimental)"]
+    markdown["createMarkdownStorage()<br/>.md files (read-only)"]
+    postgres["createPostgresStorage()<br/>@tanstack/cms-store-postgres"]
+    libsql["createLibsqlStorage()<br/>@tanstack/cms-store-libsql"]
   end
 
   subgraph mediaBoundary["MediaAdapter: defineCms({ media })"]
-    local["localMedia()<br/>local disk (default)"]
-    s3["s3Media()<br/>@tanstack/cms-media-s3 (S3 / R2)"]
+    local["createLocalMedia()<br/>local disk (default)"]
+    s3["createS3Media()<br/>@tanstack/cms-media-s3 (S3 / R2)"]
   end
 
   sharp["sharp (optional)<br/>resizing, WebP / AVIF"]

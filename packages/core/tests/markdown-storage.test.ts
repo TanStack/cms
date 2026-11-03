@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
-import { markdownStorage } from '../src/storage'
+import { createMarkdownStorage } from '../src/storage'
 
 const dirs: Array<string> = []
 afterEach(() => {
@@ -34,10 +34,10 @@ function setup() {
     },
     blockTypes: [],
   })
-  return markdownStorage({ collections: { post: posts } })
+  return createMarkdownStorage({ collections: { post: posts } })
 }
 
-describe('markdownStorage read-only surface', () => {
+describe('createMarkdownStorage read-only surface', () => {
   it('counts filtered files and groups indexed fields and missing values', async () => {
     const s = setup()
     await s.init()

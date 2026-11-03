@@ -147,12 +147,12 @@ across concurrent writes.
 
 ```ts
 import { createSearchClient, createFetchTransport } from '@tanstack/search-client'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 
 const client = createSearchClient<{ id: string }>({
   transport: createFetchTransport({ endpoint: '/api/search' }),
 })
-const search = createSearch({
+const search = createSearchStore({
   facets: ['vendor', 'material'], query: client.search, initial: { limit: 20 },
 })
 const unsubscribe = search.subscribe(() => console.log(search.getSnapshot()))

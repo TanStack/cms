@@ -15,7 +15,7 @@ keywords:
   - conformance tests
 ---
 
-TanStack CMS keeps content in a `StorageAdapter` and image bytes in a `MediaAdapter`, both set in `defineCms()` (or per collection via `collection.storage`). The defaults are SQLite (`sqliteStorage()`) and the local filesystem (`localMedia()`), from [`@tanstack/cms-core/storage`](./cms-core#tanstackcms-corestorage) and [`@tanstack/cms-core/media`](./cms-core#tanstackcms-coremedia). `@tanstack/cms-core/storage` also includes `d1Storage()` for Cloudflare D1 and `markdownStorage()` for read-only `.md` files with YAML frontmatter. For external serverless and multi-instance deployments, swap in the adapters below.
+TanStack CMS keeps content in a `StorageAdapter` and image bytes in a `MediaAdapter`, both set in `defineCms()` (or per collection via `collection.storage`). The defaults are SQLite (`createSqliteStorage()`) and the local filesystem (`createLocalMedia()`), from [`@tanstack/cms-core/storage`](./cms-core#tanstackcms-corestorage) and [`@tanstack/cms-core/media`](./cms-core#tanstackcms-coremedia). `@tanstack/cms-core/storage` also includes `createD1Storage()` for Cloudflare D1 and `createMarkdownStorage()` for read-only `.md` files with YAML frontmatter. For external serverless and multi-instance deployments, swap in the adapters below.
 
 Adapters are safe to construct in an isomorphic `cms.config.ts`: clients and credentials are created lazily, on the server, on first use.
 
@@ -23,10 +23,10 @@ Adapters are safe to construct in an isomorphic `cms.config.ts`: clients and cre
 
 ## Built-in `@tanstack/cms-core/storage` Adapters
 
-In addition to `sqliteStorage()` (default `node:sqlite`), `@tanstack/cms-core/storage` ships two specialized adapters with zero extra packages:
+In addition to `createSqliteStorage()` (default `node:sqlite`), `@tanstack/cms-core/storage` ships two specialized adapters with zero extra packages:
 
-- **`d1Storage(bindingOrOptions)` / `d1Driver(bindingOrOptions)` (experimental)**: Storage on a [Cloudflare D1](https://developers.cloudflare.com/d1/) SQLite database binding (`env.DB` or `{ binding: () => env.DB }`). Uses `transactionMode: 'batch'`; callback-wide rollback and isolation across Workers are not guaranteed. Outside the 1.0 stability guarantee. See [`@tanstack/cms-core/storage`](./cms-core#cloudflare-d1-d1storage--d1driver).
-- **`markdownStorage(options?)`**: Read-only storage backed by `.md` files with YAML frontmatter on disk (`readOnly: true`). Ideal for git-backed collections or gradual migrations via per-collection `storage: markdownStorage({ dir })`. See [`@tanstack/cms-core/storage`](./cms-core#read-only-markdown-files-markdownstorage).
+- **`createD1Storage(bindingOrOptions)` / `createD1Driver(bindingOrOptions)` (experimental)**: Storage on a [Cloudflare D1](https://developers.cloudflare.com/d1/) SQLite database binding (`env.DB` or `{ binding: () => env.DB }`). Uses `transactionMode: 'batch'`; callback-wide rollback and isolation across Workers are not guaranteed. Outside the 1.0 stability guarantee. See [`@tanstack/cms-core/storage`](./cms-core#cloudflare-d1-d1storage--d1driver).
+- **`createMarkdownStorage(options?)`**: Read-only storage backed by `.md` files with YAML frontmatter on disk (`readOnly: true`). Ideal for git-backed collections or gradual migrations via per-collection `storage: createMarkdownStorage({ dir })`. See [`@tanstack/cms-core/storage`](./cms-core#read-only-markdown-files-markdownstorage).
 
 ---
 
@@ -42,12 +42,12 @@ pnpm add @tanstack/cms-store-postgres pg
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { postgresStorage } from '@tanstack/cms-store-postgres'
+import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: postgresStorage({
+  storage: createPostgresStorage({
     connectionString: () => process.env.DATABASE_URL,
     migrationConnectionString: () => process.env.DIRECT_DATABASE_URL,
     prefix: 'cms_',
@@ -55,7 +55,7 @@ export const cms = defineCms({
 })
 ```
 
-`postgresStorage({ pool })` accepts an existing `pg.Pool` and leaves it open on
+`createPostgresStorage({ pool })` accepts an existing `pg.Pool` and leaves it open on
 `close()`. All CMS objects use a configurable prefix. Adapter-owned pools default
 to 10 clients, a 5-second connection timeout, and a 30-second statement timeout.
 Pool acquisition is bounded to 5 seconds even with a host-owned pool; configure
@@ -93,7 +93,7 @@ use compatible additive migrations before deploying code that depends on them.
 
 ## `@tanstack/cms-store-libsql`
 
-Storage on [libSQL](https://github.com/tursodatabase/libsql): a local file, an embedded replica, or a remote [Turso](https://turso.tech) database. It shares core's SQL schema and migrations, so it behaves exactly like `sqliteStorage()` and passes the same conformance suite.
+Storage on [libSQL](https://github.com/tursodatabase/libsql): a local file, an embedded replica, or a remote [Turso](https://turso.tech) database. It shares core's SQL schema and migrations, so it behaves exactly like `createSqliteStorage()` and passes the same conformance suite.
 
 ```bash
 pnpm add @tanstack/cms-store-libsql @libsql/client
@@ -101,10 +101,10 @@ pnpm add @tanstack/cms-store-libsql @libsql/client
 
 `@libsql/client` is a peer dependency, loaded with a dynamic import when the adapter first opens.
 
-### `libsqlStorage(options)`
+### `createLibsqlStorage(options)`
 
 ```ts
-function libsqlStorage(options: LibsqlStorageOptions): StorageAdapter
+function createLibsqlStorage(options: LibsqlStorageOptions): StorageAdapter
 
 interface LibsqlStorageOptions {
   url?: string | (() => string | undefined) // 'libsql://…' or 'https://…' (Turso), 'file:path/to/cms.db' (local); ignored with `client`
@@ -120,12 +120,12 @@ Either `url` or `client` is required. Local `file:` databases are opened in WAL 
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: libsqlStorage({
+  storage: createLibsqlStorage({
     url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
     authToken: process.env.TURSO_AUTH_TOKEN,
   }),
@@ -135,9 +135,9 @@ export const cms = defineCms({
 An embedded replica keeps a local copy for fast reads:
 
 ```ts validate=type
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
-export const storage = libsqlStorage({
+export const storage = createLibsqlStorage({
   url: 'file:.data/replica.db',
   syncUrl: process.env.TURSO_DATABASE_URL,
   authToken: process.env.TURSO_AUTH_TOKEN,
@@ -145,13 +145,13 @@ export const storage = libsqlStorage({
 })
 ```
 
-### `libsqlDriver(options)`
+### `createLibsqlDriver(options)`
 
 ```ts
-function libsqlDriver(options: LibsqlStorageOptions): SqlDriver
+function createLibsqlDriver(options: LibsqlStorageOptions): SqlDriver
 ```
 
-The underlying [`SqlDriver`](./cms-core#sql-adapter-kit). `libsqlStorage(options)` is `createSqlStorage(libsqlDriver(options))`; use the driver directly to run your own SQL or migrations against the same database.
+The underlying [`SqlDriver`](./cms-core#sql-adapter-kit). `createLibsqlStorage(options)` is `createSqlStorage(createLibsqlDriver(options))`; use the driver directly to run your own SQL or migrations against the same database.
 
 ---
 
@@ -163,10 +163,10 @@ Media on any S3-compatible object store: AWS S3, Cloudflare R2, MinIO, Backblaze
 pnpm add @tanstack/cms-media-s3
 ```
 
-### `s3Media(options)`
+### `createS3Media(options)`
 
 ```ts
-function s3Media(options: S3MediaOptions): MediaAdapter
+function createS3Media(options: S3MediaOptions): MediaAdapter
 
 type Lazy<T> = T | (() => T)
 
@@ -202,17 +202,17 @@ Credentials are read once, when the first request is signed. Missing credentials
 **AWS S3** (credentials and region from the `AWS_*` environment):
 
 ```ts validate=type
-import { s3Media } from '@tanstack/cms-media-s3'
+import { createS3Media } from '@tanstack/cms-media-s3'
 
-export const media = s3Media({ bucket: 'acme-cms-media', prefix: 'uploads/' })
+export const media = createS3Media({ bucket: 'acme-cms-media', prefix: 'uploads/' })
 ```
 
 **Cloudflare R2**, served from a public custom domain:
 
 ```ts validate=type
-import { s3Media } from '@tanstack/cms-media-s3'
+import { createS3Media } from '@tanstack/cms-media-s3'
 
-export const media = s3Media({
+export const media = createS3Media({
   bucket: 'cms-media',
   endpoint: () => `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
   accessKeyId: () => process.env.R2_ACCESS_KEY_ID,
@@ -224,9 +224,9 @@ export const media = s3Media({
 **MinIO** (local development):
 
 ```ts validate=type
-import { s3Media } from '@tanstack/cms-media-s3'
+import { createS3Media } from '@tanstack/cms-media-s3'
 
-export const media = s3Media({
+export const media = createS3Media({
   bucket: 'cms',
   endpoint: 'http://localhost:9000',
   region: 'us-east-1',
@@ -246,7 +246,7 @@ class S3MediaError extends Error {
 }
 ```
 
-Thrown when the object store rejects a request. The message includes the operation, status, and S3 error code, for example `s3Media PUT 3f2a….png failed: 403 AccessDenied`. A missing object on `get` returns `null`, and deleting a missing object succeeds.
+Thrown when the object store rejects a request. The message includes the operation, status, and S3 error code, for example `createS3Media PUT 3f2a….png failed: 403 AccessDenied`. A missing object on `get` returns `null`, and deleting a missing object succeeds.
 
 ---
 
@@ -256,7 +256,7 @@ Thrown when the object store rejects a request. The message includes the operati
 
 A `StorageAdapter` persists records; validation, hooks, the review queue, and access control stay in the engine. The full interface is in the [`@tanstack/cms-core/storage` reference](./cms-core#storageadapter).
 
-- **SQLite-family databases** (other libSQL hosts, `bun:sqlite`): implement the small [`SqlDriver`](./cms-core#sql-adapter-kit) interface (`all`, `get`, `run`, `exec`, `transaction`, `close`) and wrap it with `createSqlStorage(driver)`. You get the schema, migrations, indexes, and search for free. `d1Storage()` and `@tanstack/cms-store-libsql` are ~150 lines each built this way.
+- **SQLite-family databases** (other libSQL hosts, `bun:sqlite`): implement the small [`SqlDriver`](./cms-core#sql-adapter-kit) interface (`all`, `get`, `run`, `exec`, `transaction`, `close`) and wrap it with `createSqlStorage(driver)`. You get the schema, migrations, indexes, and search for free. `createD1Storage()` and `@tanstack/cms-store-libsql` are ~150 lines each built this way.
 - **Other databases**: implement `StorageAdapter` directly. `transaction()` must be atomic and serialized; `init()` must be idempotent. `ensureIndexes`, `schemaStatus`, `migrate`, and `backup` are optional.
 
 ### Media
@@ -322,15 +322,15 @@ function runMediaConformance(
 import { describe, expect, it } from 'vitest'
 import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
 import { runMediaConformance } from '@tanstack/cms-core/media/conformance'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
-import { localMedia } from '@tanstack/cms-core/media'
+import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createLocalMedia } from '@tanstack/cms-core/media'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-runStorageConformance('sqlite (memory)', () => sqliteStorage({ path: ':memory:' }), { describe, it, expect })
+runStorageConformance('sqlite (memory)', () => createSqliteStorage({ path: ':memory:' }), { describe, it, expect })
 
-runMediaConformance('local', () => localMedia({ dir: mkdtempSync(join(tmpdir(), 'media-')) }), {
+runMediaConformance('local', () => createLocalMedia({ dir: mkdtempSync(join(tmpdir(), 'media-')) }), {
   describe,
   it,
   expect,

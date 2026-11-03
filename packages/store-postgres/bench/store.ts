@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
-import { postgresStorage } from '../src'
+import { createPostgresStorage } from '../src'
 
 const connectionString = process.env.POSTGRES_TEST_URL
 if (!connectionString)
   throw new Error(
     'Set POSTGRES_TEST_URL to a scratch Postgres database before running this benchmark.',
   )
-const storage = postgresStorage({
+const storage = createPostgresStorage({
   connectionString,
   prefix: `bench_${randomUUID().replaceAll('-', '').slice(0, 12)}_`,
 })

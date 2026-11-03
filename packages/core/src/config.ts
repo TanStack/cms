@@ -271,12 +271,12 @@ export interface CmsConfig {
   /** Optional review-queue behaviour (e.g. `autoApprove`). */
   review?: CmsReviewConfig
   /**
-   * Persistence backend. Defaults to `sqliteStorage()` at `<dataDir>/cms.db`.
+   * Persistence backend. Defaults to `createSqliteStorage()` at `<dataDir>/cms.db`.
    * See `@tanstack/cms-core/storage` and `@tanstack/cms-store-libsql`.
    */
   storage?: StorageAdapter
   /**
-   * Media byte store. Defaults to `localMedia()` at `<dataDir>/uploads`. See
+   * Media byte store. Defaults to `createLocalMedia()` at `<dataDir>/uploads`. See
    * `@tanstack/cms-core/media` and `@tanstack/cms-media-s3`.
    */
   media?: MediaAdapter

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach } from 'vitest'
 import { Pool } from 'pg'
 import type { DocumentIndex } from '@tanstack/cms-core/storage'
-import { postgresStorage } from '../src'
+import { createPostgresStorage } from '../src'
 import type { PostgresStorage } from '../src'
 
 export const url = process.env.POSTGRES_TEST_URL
@@ -22,7 +22,7 @@ export function newPrefix(): string {
 export function createStorage(prefix = newPrefix()): PostgresStorage {
   if (!pool)
     throw new Error('Set POSTGRES_TEST_URL to run Postgres integration tests.')
-  const storage = postgresStorage({ pool, prefix })
+  const storage = createPostgresStorage({ pool, prefix })
   storages.push(storage)
   return storage
 }

@@ -12,12 +12,12 @@ pnpm add @tanstack/cms-media-s3
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
-import { s3Media } from '@tanstack/cms-media-s3'
+import { createS3Media } from '@tanstack/cms-media-s3'
 
 defineCms({
   collections,
   blockTypes,
-  media: s3Media({
+  media: createS3Media({
     bucket: 'cms-media',
     endpoint: 'https://<account-id>.r2.cloudflarestorage.com', // omit for AWS S3
     prefix: 'uploads/',

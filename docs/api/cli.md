@@ -137,7 +137,7 @@ Imported: 12 created, 3 updated, 0 skipped, 0 deleted, 0 revision(s), 4 media re
 tanstack-cms backup [--out <dir>]
 ```
 
-Writes a restorable snapshot: `database.sqlite` when the storage adapter implements `backup()` (adapters built on `createSqlStorage`, such as `sqliteStorage()`, snapshot with `VACUUM INTO`), otherwise `content.json` (a full export with revisions); every media file under `media/`; and a manifest.
+Writes a restorable snapshot: `database.sqlite` when the storage adapter implements `backup()` (adapters built on `createSqlStorage`, such as `createSqliteStorage()`, snapshot with `VACUUM INTO`), otherwise `content.json` (a full export with revisions); every media file under `media/`; and a manifest.
 
 | Option | Description |
 | --- | --- |

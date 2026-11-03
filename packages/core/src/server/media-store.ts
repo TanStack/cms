@@ -6,7 +6,7 @@
  * Server-only.
  */
 import { cmsLogger, getCmsConfig } from '../config'
-import { localMedia } from '../media/local'
+import { createLocalMedia } from '../media/local'
 import { resolveDataDir } from '../storage/node-sqlite'
 import type { MediaAdapter } from '../media/types'
 
@@ -19,7 +19,7 @@ export function resolveMediaAdapter(): MediaAdapter {
   const dir = `${resolveDataDir()}/uploads`
   let adapter = defaultAdapters.get(dir)
   if (!adapter) {
-    adapter = localMedia({ dir })
+    adapter = createLocalMedia({ dir })
     defaultAdapters.set(dir, adapter)
   }
   return adapter

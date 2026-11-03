@@ -434,11 +434,11 @@ export interface Collection {
   /**
    * If true, documents in this collection are read-only (cannot be created,
    * updated, staged, or deleted). Automatically true when backed by a
-   * read-only storage adapter such as `markdownStorage()`.
+   * read-only storage adapter such as `createMarkdownStorage()`.
    */
   readOnly?: boolean
   /**
-   * Optional per-collection storage adapter (e.g. `markdownStorage({ dir })`).
+   * Optional per-collection storage adapter (e.g. `createMarkdownStorage({ dir })`).
    * Overrides the global `defineCms({ storage })` for this collection.
    */
   storage?: StorageAdapter

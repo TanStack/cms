@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '../src/index'
 import type { CmsConfig } from '../src/index'
-import { sqliteStorage } from '../src/storage'
+import { createSqliteStorage } from '../src/storage'
 import {
   approve,
   closeStore,
@@ -39,7 +39,7 @@ async function setup(extra: Partial<CmsConfig> = {}) {
   defineCms({
     collections: { post },
     blockTypes: [],
-    storage: sqliteStorage({ path: ':memory:' }),
+    storage: createSqliteStorage({ path: ':memory:' }),
     ...extra,
   })
   await getStorage()
@@ -68,7 +68,7 @@ describe('1.0 workflow invariants', () => {
   it('keeps per-collection writable adapters inside their own transaction', async () => {
     await setup({
       collections: {
-        post: { ...post, storage: sqliteStorage({ path: ':memory:' }) },
+        post: { ...post, storage: createSqliteStorage({ path: ':memory:' }) },
       },
     })
     const proposals = await Promise.all(
@@ -95,7 +95,7 @@ describe('1.0 workflow invariants', () => {
   })
 
   it('routes aggregation to collection transactions and falls back for custom adapters', async () => {
-    const secondary = sqliteStorage({ path: ':memory:' })
+    const secondary = createSqliteStorage({ path: ':memory:' })
     // Simulate an existing custom adapter that has not adopted aggregation.
     secondary.count = undefined
     secondary.groupBy = undefined

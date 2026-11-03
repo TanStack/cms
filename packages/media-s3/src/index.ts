@@ -1,14 +1,14 @@
 /**
- * `s3Media()` — TanStack CMS media on any S3-compatible object store
+ * `createS3Media()` — TanStack CMS media on any S3-compatible object store
  * (AWS S3, Cloudflare R2, MinIO, Backblaze B2, Tigris), signed with SigV4
  * via `aws4fetch` (no AWS SDK, runs on Node, Workers, Bun, Deno).
  *
  * ```ts
- * import { s3Media } from '@tanstack/cms-media-s3'
+ * import { createS3Media } from '@tanstack/cms-media-s3'
  * defineCms({
  *   collections,
  *   blockTypes,
- *   media: s3Media({
+ *   media: createS3Media({
  *     bucket: 'cms-media',
  *     endpoint: 'https://<account>.r2.cloudflarestorage.com',
  *     // optional: serve straight from a public bucket / CDN
@@ -105,7 +105,7 @@ function publicUrlFor(
   return (key) => `${base}/${encodeKey(prefix + key)}`
 }
 
-export function s3Media(options: S3MediaOptions): MediaAdapter {
+export function createS3Media(options: S3MediaOptions): MediaAdapter {
   const prefix = (options.prefix ?? '').replace(/^\/+/, '')
   let client: AwsClient | null = null
 
@@ -118,7 +118,7 @@ export function s3Media(options: S3MediaOptions): MediaAdapter {
       env('S3_SECRET_ACCESS_KEY', 'AWS_SECRET_ACCESS_KEY')
     if (!accessKeyId || !secretAccessKey) {
       throw new Error(
-        's3Media: missing credentials (accessKeyId / secretAccessKey or S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY).',
+        'createS3Media: missing credentials (accessKeyId / secretAccessKey or S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY).',
       )
     }
     client = new AwsClient({
@@ -161,7 +161,7 @@ export function s3Media(options: S3MediaOptions): MediaAdapter {
     const body = await res.text().catch(() => '')
     const code = xmlValues(body, 'Code')[0]
     throw new S3MediaError(
-      `s3Media ${what} failed: ${res.status}${code ? ` ${code}` : ''}`,
+      `createS3Media ${what} failed: ${res.status}${code ? ` ${code}` : ''}`,
       res.status,
     )
   }
@@ -224,3 +224,6 @@ export function s3Media(options: S3MediaOptions): MediaAdapter {
     publicUrl: publicUrlFor(options.publicUrl, prefix),
   }
 }
+
+/** @deprecated Use `createS3Media`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const s3Media = createS3Media

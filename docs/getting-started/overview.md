@@ -113,8 +113,8 @@ The framework-agnostic engine. No React, no TanStack Start.
 
 - `@tanstack/cms-core` (client-safe): `defineCms`, `defineCollection`, `defineBlock`, schema utilities, `seoField`, `redirectsCollection`, `cmsHead`, theme helpers, roles and permissions (`ROLE_PERMISSIONS`, `hasPermission`), structured errors (`CmsError`, `CMS_ERROR_CODES`), and the `opSchemas` agent tool registry.
 - `@tanstack/cms-core/server` (server-only): the content store and query engine, the review queue and workflow, auth guards (`resolveSession`, `requirePermission`, `assertCollectionAccess`), API keys, media, SEO, webhooks, and import/export.
-- `@tanstack/cms-core/storage`: `sqliteStorage()` (the `node:sqlite` default), `d1Storage()`, `markdownStorage()`, and the SQL adapter kit for custom stores.
-- `@tanstack/cms-core/media`: `localMedia()` (the default) and the `MediaAdapter` types.
+- `@tanstack/cms-core/storage`: `createSqliteStorage()` (the `node:sqlite` default), `createD1Storage()`, `createMarkdownStorage()`, and the SQL adapter kit for custom stores.
+- `@tanstack/cms-core/media`: `createLocalMedia()` (the default) and the `MediaAdapter` types.
 
 ### `@tanstack/cms-api`
 
@@ -127,8 +127,8 @@ The React admin and public UI: `AdminShell`, `MarkdownEditor`, `MediaImg`, auth 
 ### Optional packages
 
 - `@tanstack/cms-client` - `createCmsClient({ baseUrl })`, a typed client for the HTTP API, plus TanStack DB bindings (`@tanstack/cms-client/db`).
-- `@tanstack/cms-store-libsql` - `libsqlStorage({ url, authToken })` for Turso, libSQL servers, embedded replicas, or `file:` databases.
-- `@tanstack/cms-media-s3` - `s3Media({ bucket, ... })` for S3, Cloudflare R2, MinIO, or Backblaze B2.
+- `@tanstack/cms-store-libsql` - `createLibsqlStorage({ url, authToken })` for Turso, libSQL servers, embedded replicas, or `file:` databases.
+- `@tanstack/cms-media-s3` - `createS3Media({ bucket, ... })` for S3, Cloudflare R2, MinIO, or Backblaze B2.
 - `@tanstack/cms-cli` - the `tanstack-cms` command (`init`, `migrate`, `seed`, `export`, `import`, `backup`).
 - `@tanstack/cms-ui-svelte` (experimental) - Svelte 5 bindings, block renderers, and layout shells (0.x, outside the 1.0 semver guarantee).
 

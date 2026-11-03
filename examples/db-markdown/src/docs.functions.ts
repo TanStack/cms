@@ -1,6 +1,6 @@
 /**
  * Server side of the markdown example: files in `content/posts` become a
- * read-only CMS collection via `markdownStorage()`, served to the client
+ * read-only CMS collection via `createMarkdownStorage()`, served to the client
  * through a TanStack Start server function.
  */
 import { createServerFn } from '@tanstack/react-start'

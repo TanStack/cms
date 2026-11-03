@@ -45,7 +45,7 @@ Two product versions of one small docs set. Version, section, and order are fiel
 
 - **Drafts in search.** `searchVersionedDocs` passes no `status`, so unpublished pages and pending creates can show up in public search results. Pass `status: 'published'` to prevent it.
 - **Versioning is a field, not a CMS feature.** A new release means copying documents and adding the next value to the `version` select.
-- No route mount, `DocsLayout` rendering, MCP, `/ask`, blocks, media, AI, hooks, or import/export. Docs content isn't imported from Markdown (`loadMarkdownDir` / `markdownStorage`).
+- No route mount, `DocsLayout` rendering, MCP, `/ask`, blocks, media, AI, hooks, or import/export. Docs content isn't imported from Markdown (`loadMarkdownDir` / `createMarkdownStorage`).
 
 ## Where the README and code disagree
 

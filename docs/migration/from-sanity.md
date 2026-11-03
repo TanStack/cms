@@ -24,12 +24,12 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 
 | Layer | Sanity | TanStack CMS |
 |---|---|---|
-| **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: `sqliteStorage()` by default, `libsqlStorage()` for Turso |
+| **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: `createSqliteStorage()` by default, `createLibsqlStorage()` for Turso |
 | **Querying** | GROQ (or GraphQL) + `sanity typegen` | `queryDocuments`/`readDocument` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
 | **Studio** | A separate React app at `/studio` or hosted | Admin and public routes from `@tanstack/cms-ui-react`, mounted with `cmsVirtualRoutes()` |
 | **Rich text** | Portable Text | GitHub-Flavored Markdown plus typed blocks |
 | **Visual editing** | Presentation tool with stega-encoded strings | On-page editing of the rendered blocks and fields |
-| **Images** | Image CDN with `asset._ref` and URL transforms | A media library (local or `s3Media()`) with `?w=` / `format=` transforms on `/api/media/<id>` |
+| **Images** | Image CDN with `asset._ref` and URL transforms | A media library (local or `createS3Media()`) with `?w=` / `format=` transforms on `/api/media/<id>` |
 | **Drafts & releases** | `drafts.` documents, Content Releases | Drafts on published documents, revisions, `publishAt`/`unpublishAt`, and a review queue that covers agent writes |
 
 ## Pros & Cons of Migrating

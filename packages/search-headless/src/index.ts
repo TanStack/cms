@@ -47,7 +47,7 @@ export interface SearchStore<Doc> {
   cancel: () => void
   dispose: () => void
 }
-export function createSearch<Doc>(
+export function createSearchStore<Doc>(
   options: SearchOptions<Doc>,
 ): SearchStore<Doc> {
   const clone = <T>(value: T): T => structuredClone(value)
@@ -244,4 +244,11 @@ export function createSearch<Doc>(
       listeners.clear()
     },
   }
+}
+
+/** @deprecated Use `createSearchStore`. Renamed to match the SearchStore type and TanStack createNNN convention; removed before 1.0. */
+export function createSearch<Doc>(
+  options: SearchOptions<Doc>,
+): SearchStore<Doc> {
+  return createSearchStore(options)
 }

@@ -1,12 +1,12 @@
 /**
- * `markdownStorage()` — a read-only `StorageAdapter` backed by `.md` files
+ * `createMarkdownStorage()` — a read-only `StorageAdapter` backed by `.md` files
  * with YAML frontmatter on disk.
  *
- * Can be attached to a single collection (`defineCollection({ storage: markdownStorage(...) })`)
- * or to the whole CMS (`defineCms({ storage: markdownStorage(...) })`).
+ * Can be attached to a single collection (`defineCollection({ storage: createMarkdownStorage(...) })`)
+ * or to the whole CMS (`defineCms({ storage: createMarkdownStorage(...) })`).
  *
  * Isomorphic-safe: `node:fs` and `node:path` are loaded lazily on the server
- * via `nodeImport`, so `markdownStorage()` can be constructed in `cms.config.ts`.
+ * via `nodeImport`, so `createMarkdownStorage()` can be constructed in `cms.config.ts`.
  */
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
@@ -261,7 +261,7 @@ function extractSortValue(
 }
 
 /**
- * Shared in-memory `StorageQuery` evaluator used by `markdownStorage` and
+ * Shared in-memory `StorageQuery` evaluator used by `createMarkdownStorage` and
  * cross-adapter composite queries.
  */
 export function evaluateStorageQuery(
@@ -363,7 +363,7 @@ function readOnlyError(): never {
  * Create a read-only `StorageAdapter` backed by `.md` files with YAML
  * frontmatter.
  */
-export function markdownStorage(
+export function createMarkdownStorage(
   options: MarkdownStorageOptions = {},
 ): StorageAdapter {
   const bodyField = options.bodyField ?? 'body'
@@ -679,3 +679,6 @@ export function markdownStorage(
     },
   }
 }
+
+/** @deprecated Use `createMarkdownStorage`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const markdownStorage = createMarkdownStorage

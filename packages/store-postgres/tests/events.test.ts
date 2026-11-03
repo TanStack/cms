@@ -12,7 +12,7 @@ import {
   runEventDispatch,
   signWebhook,
 } from '@tanstack/cms-core/server'
-import { postgresStorage } from '../src'
+import { createPostgresStorage } from '../src'
 import { newPrefix, pool, url } from './helpers'
 
 // The engine's async event system, end to end, over the real Postgres adapter:
@@ -54,7 +54,7 @@ describe.skipIf(!url)('async events over Postgres', () => {
         } as never,
       },
       blockTypes: [],
-      storage: postgresStorage({ pool: pool!, prefix: options.prefix }),
+      storage: createPostgresStorage({ pool: pool!, prefix: options.prefix }),
       events: { dispatch: 'manual', ...options.events },
       ...(options.eventHandlers
         ? { eventHandlers: options.eventHandlers }

@@ -5,7 +5,7 @@
  * scheduled publishing.
  *
  * When individual collections declare their own `storage` (for example
- * `markdownStorage({ dir })`), a composite adapter routes operations for those
+ * `createMarkdownStorage({ dir })`), a composite adapter routes operations for those
  * collections to their dedicated adapter while delegating everything else to
  * the CMS-level adapter.
  *
@@ -20,7 +20,7 @@ import { evaluateStorageQuery } from '../storage/markdown'
 import {
   defaultSqlitePath,
   resolveDataDir,
-  sqliteStorage,
+  createSqliteStorage,
 } from '../storage/node-sqlite'
 import { denormalize } from './indexing'
 import { countFor, groupByFor } from '../storage/aggregations'
@@ -103,7 +103,7 @@ function getDefaultSqliteAdapter(): StorageAdapter {
   const path = defaultSqlitePath()
   let adapter = defaultAdapters.get(path)
   if (!adapter) {
-    adapter = sqliteStorage({ path })
+    adapter = createSqliteStorage({ path })
     defaultAdapters.set(path, adapter)
   }
   return adapter

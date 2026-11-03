@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 import {
   createMemoryQueryable,
   createSearchEngine,
@@ -35,7 +35,7 @@ it('binds accessible components to headless search through user interactions', a
     fields,
     queryable: createMemoryQueryable(documents, fields),
   })
-  const search = createSearch({
+  const search = createSearchStore({
     query: engine.search,
     facets: ['vendor', 'material', 'thickness'],
     initial: { limit: 1 },
@@ -104,7 +104,7 @@ it('binds accessible components to headless search through user interactions', a
   search.dispose()
 })
 it('displays loading, empty, and transport failure states', async () => {
-  const search = createSearch<string>({
+  const search = createSearchStore<string>({
     query: async () => {
       throw new Error('offline')
     },

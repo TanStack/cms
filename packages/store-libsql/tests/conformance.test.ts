@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
-import { libsqlStorage } from '../src'
+import { createLibsqlStorage } from '../src'
 
 const dirs: Array<string> = []
 afterAll(() => {
@@ -15,7 +15,7 @@ runStorageConformance(
   () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-libsql-'))
     dirs.push(dir)
-    return libsqlStorage({ url: `file:${join(dir, 'cms.db')}` })
+    return createLibsqlStorage({ url: `file:${join(dir, 'cms.db')}` })
   },
   { describe, it, expect },
 )
@@ -24,7 +24,7 @@ it('resolves lazy connection options only when storage opens', async () => {
   let reads = 0
   const dir = mkdtempSync(join(tmpdir(), 'cms-libsql-lazy-'))
   dirs.push(dir)
-  const storage = libsqlStorage({
+  const storage = createLibsqlStorage({
     url: () => {
       reads++
       return `file:${join(dir, 'cms.db')}`
@@ -43,7 +43,7 @@ if (remoteUrl) {
   runStorageConformance(
     'libsql (remote)',
     () =>
-      libsqlStorage({
+      createLibsqlStorage({
         url: remoteUrl,
         authToken: process.env.TURSO_TEST_TOKEN,
       }),

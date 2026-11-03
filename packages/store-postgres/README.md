@@ -10,12 +10,12 @@ pnpm add @tanstack/cms-store-postgres pg
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
-import { postgresStorage } from '@tanstack/cms-store-postgres'
+import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: postgresStorage({
+  storage: createPostgresStorage({
     connectionString: () => process.env.DATABASE_URL,
     migrationConnectionString: () => process.env.DIRECT_DATABASE_URL,
     prefix: 'cms_',
@@ -41,7 +41,7 @@ An existing host pool can be shared:
 
 ```ts
 import { Pool } from 'pg'
-import { postgresStorage } from '@tanstack/cms-store-postgres'
+import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -49,7 +49,7 @@ const pool = new Pool({
   connectionTimeoutMillis: 5000,
   statement_timeout: 30_000,
 })
-const storage = postgresStorage({ pool, prefix: 'cms_' })
+const storage = createPostgresStorage({ pool, prefix: 'cms_' })
 ```
 
 `close()` ends adapter-owned pools and leaves supplied pools open. Configure the
