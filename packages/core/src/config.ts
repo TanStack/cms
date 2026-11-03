@@ -807,8 +807,12 @@ export function runWithCmsConfig<T>(input: CmsConfig, fn: () => T): T {
   }
 }
 
-/** Register the CMS content model. Call once, at app startup. */
-export function defineCms<const TConfig extends CmsConfig>(
+/**
+ * Apply plugins and validate i18n — the shared construction step behind both
+ * the `createCms` instance factory and the ambient `defineCms`. Pure: it reads
+ * and normalizes `input` but never touches `current` or the global.
+ */
+function buildCmsConfig<const TConfig extends CmsConfig>(
   input: TConfig,
 ): WithPlugins<TConfig> {
   const config = applyPlugins(input)
@@ -821,9 +825,85 @@ export function defineCms<const TConfig extends CmsConfig>(
       `defineCms: i18n.defaultLocale "${i18n.defaultLocale}" is not one of i18n.locales.`,
     )
   }
+  return config
+}
+
+/** Set the given (already built) config as the ambient `defineCms` singleton. */
+function setCurrentCmsConfig<TConfig extends CmsConfig>(
+  config: TConfig,
+): TConfig {
   current = config
   ;(globalThis as GlobalWithCms)[GLOBAL_CONFIG_KEY] = config
   return config
+}
+
+/**
+ * A CMS instance: a plugin-applied, i18n-validated config plus the scoping
+ * primitives that make it usable without the ambient global. This is the
+ * TanStack-idiomatic instance-based API (cf. `createRouter`, `new QueryClient`,
+ * `createStore`); `defineCms` is a thin convenience layer that constructs one
+ * and registers it as the global.
+ */
+export interface Cms<TConfigResolved extends CmsConfig = CmsConfig> {
+  /** The resolved config (plugins applied, i18n validated). */
+  readonly config: TConfigResolved
+  /**
+   * Run `fn` with THIS instance's config scoped via `runWithCmsConfig`, so any
+   * ambient engine function (`getCmsConfig`, and everything in `/server` that
+   * reads it) called inside `fn` sees this instance's config. This is the
+   * integration point for multi-instance / multi-tenant / isolated-test use.
+   *
+   * NOTE: the `/server` engine operations still read config ambiently via
+   * `getCmsConfig()`; threading the instance through them directly is a
+   * separate follow-up. Until then, `run()` is the escape hatch that bridges
+   * an instance to those ambient functions.
+   */
+  run: <T>(fn: () => T) => T
+  /**
+   * Opt this instance in as the ambient global — the same side effect as
+   * `defineCms` (sets module-level `current` and `globalThis[GLOBAL_CONFIG_KEY]`).
+   * Returns the resolved config.
+   */
+  register: () => TConfigResolved
+}
+
+/**
+ * Create a CMS instance from a content-model config. Applies plugins and
+ * validates i18n (the same construction `defineCms` does) but does NOT touch
+ * global state. Use `instance.run(fn)` to scope ambient engine calls to this
+ * instance, or `instance.register()` to opt in as the ambient global.
+ */
+export function createCms<const TConfig extends CmsConfig>(
+  input: TConfig,
+): Cms<WithPlugins<TConfig>> {
+  const config = buildCmsConfig(input)
+  return {
+    config,
+    run: (fn) => runWithCmsConfig(config, fn),
+    register: () => setCurrentCmsConfig(config),
+  }
+}
+
+/**
+ * Pure identity helper for authoring a CMS config object with full literal
+ * inference, decoupled from registration. No side effects — pass the result to
+ * `createCms` or `defineCms` when you're ready to construct/register.
+ */
+export function defineCmsConfig<const TConfig extends CmsConfig>(
+  input: TConfig,
+): TConfig {
+  return input
+}
+
+/**
+ * Register the CMS content model. Call once, at app startup. A thin convenience
+ * layer over `createCms(...).register()`: builds the instance (apply plugins,
+ * validate i18n) and opts it in as the ambient global.
+ */
+export function defineCms<const TConfig extends CmsConfig>(
+  input: TConfig,
+): WithPlugins<TConfig> {
+  return createCms(input).register()
 }
 
 /** Normalized admin base path: `''` or `/segment(s)` without a trailing slash. */

@@ -15,13 +15,16 @@ export {
   applyPlugins,
   cmsLogger,
   contentLocales,
+  createCms,
   defineCms,
+  defineCmsConfig,
   definePlugin,
   getCmsConfig,
   pluginAdminNav,
   runWithCmsConfig,
 } from './config'
 export type {
+  Cms,
   CmsConfig,
   CmsAdminConfig,
   CmsI18nConfig,

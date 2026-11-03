@@ -1468,6 +1468,9 @@ importers:
       '@tanstack/search-core':
         specifier: workspace:*
         version: link:../search-core
+      '@tanstack/store':
+        specifier: ^0.11.2
+        version: 0.11.2
     devDependencies:
       typescript:
         specifier: 5.9.3
@@ -1475,6 +1478,9 @@ importers:
 
   packages/search-ui-react:
     dependencies:
+      '@tanstack/react-store':
+        specifier: ^0.11.2
+        version: 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/search-core':
         specifier: workspace:*
         version: link:../search-core

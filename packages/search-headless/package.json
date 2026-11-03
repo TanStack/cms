@@ -56,6 +56,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@tanstack/search-core": "workspace:*"
+    "@tanstack/search-core": "workspace:*",
+    "@tanstack/store": "^0.11.2"
   }
 }

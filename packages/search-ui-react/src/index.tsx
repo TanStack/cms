@@ -1,8 +1,9 @@
 'use client'
 
-import { useId, useSyncExternalStore } from 'react'
+import { useId } from 'react'
+import { useStore } from '@tanstack/react-store'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
-import type { SearchStore } from '@tanstack/search-headless'
+import type { SearchState, SearchStore } from '@tanstack/search-headless'
 import type {
   Filter,
   BucketCount,
@@ -14,12 +15,24 @@ import type {
 // @tanstack/search-ui-react is the single install a UI consumer needs.
 export * from '@tanstack/search-headless'
 
-export function useSearchState<Doc>(search: SearchStore<Doc>) {
-  return useSyncExternalStore(
-    search.subscribe,
-    search.getSnapshot,
-    search.getServerSnapshot,
-  )
+/**
+ * Subscribe to the whole search state. Re-renders on any state change. Prefer
+ * `useSearchSelector` when a component only cares about part of the state.
+ */
+export function useSearchState<Doc>(search: SearchStore<Doc>): SearchState<Doc> {
+  return useStore(search.store)
+}
+
+/**
+ * Subscribe to a selected slice of the search state via `@tanstack/react-store`.
+ * The component only re-renders when the selected value changes, so unrelated
+ * state changes (e.g. `isLoading`) won't trigger a render when not selected.
+ */
+export function useSearchSelector<Doc, T>(
+  search: SearchStore<Doc>,
+  selector: (state: SearchState<Doc>) => T,
+): T {
+  return useStore(search.store, selector)
 }
 interface Bound<Doc> {
   search: SearchStore<Doc>

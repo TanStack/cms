@@ -1,3 +1,4 @@
+import { Store } from '@tanstack/store'
 import type {
   Filter,
   FilterValue,
@@ -7,6 +8,7 @@ import type {
 } from '@tanstack/search-core'
 
 export type * from '@tanstack/search-core'
+export { Store } from '@tanstack/store'
 
 export interface SearchState<Doc> extends SearchRequest, SearchResult<Doc> {
   text: string
@@ -26,6 +28,13 @@ export interface SearchOptions<Doc> {
   debounceMs?: number
 }
 export interface SearchStore<Doc> {
+  /**
+   * The TanStack `@tanstack/store` instance backing this search. Subscribe with
+   * selectors (e.g. `@tanstack/react-store`'s `useStore(search.store, selector)`)
+   * for selector-level re-renders. Treat its state as read-only; drive changes
+   * through the command methods below.
+   */
+  readonly store: Store<SearchState<Doc>>
   getSnapshot: () => SearchState<Doc>
   getServerSnapshot: () => SearchState<Doc>
   subscribe: (listener: () => void) => () => void
@@ -51,7 +60,7 @@ export function createSearchStore<Doc>(
   options: SearchOptions<Doc>,
 ): SearchStore<Doc> {
   const clone = <T>(value: T): T => structuredClone(value)
-  let state: SearchState<Doc> = {
+  const initialState: SearchState<Doc> = {
     ...clone(options.initial ?? {}),
     text: options.initial?.text ?? '',
     facets: options.facets ?? options.initial?.facets ?? [],
@@ -63,10 +72,12 @@ export function createSearchStore<Doc>(
     isLoading: false,
     error: null,
   }
-  const serverState = state
-  const listeners = new Set<() => void>()
+  // TanStack-standard subscribable store with selector support. Reads go through
+  // `store.state`; every mutation flows through `publish` -> `store.setState`.
+  const store = new Store<SearchState<Doc>>(initialState)
+  const serverState = initialState
   // Base constraints stay separate from the independently removable facet selections.
-  let baseFilter = state.filter
+  let baseFilter = store.state.filter
   const selections = new Map<string, Filter>()
   let controller: AbortController | undefined
   let version = 0,
@@ -74,10 +85,10 @@ export function createSearchStore<Doc>(
     disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
   function publish(patch: Partial<SearchState<Doc>>) {
-    state = { ...state, ...patch }
-    for (const listener of listeners) listener()
+    store.setState((prev) => ({ ...prev, ...patch }))
   }
   function request(): SearchRequest {
+    const state = store.state
     return clone({
       text: state.text,
       filter: state.filter,
@@ -137,14 +148,15 @@ export function createSearchStore<Doc>(
     schedule()
   }
   return {
-    getSnapshot: () => state,
+    store,
+    getSnapshot: () => store.state,
     getServerSnapshot: () => serverState,
     subscribe(listener: () => void) {
       if (disposed) return () => {}
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
+      // Adapt `@tanstack/store`'s value-callback + Subscription shape to the
+      // no-arg listener / unsubscribe-function contract existing callers expect.
+      const subscription = store.subscribe(() => listener())
+      return () => subscription.unsubscribe()
     },
     getRequest: request,
     getQueryFilter: () => (baseFilter ? clone(baseFilter) : undefined),
@@ -187,7 +199,7 @@ export function createSearchStore<Doc>(
       if (!Number.isInteger(page) || page < 0)
         throw new Error('Page must be a non-negative integer')
       if (!disposed) {
-        publish({ offset: page * state.limit })
+        publish({ offset: page * store.state.limit })
         schedule()
       }
     },
@@ -241,7 +253,6 @@ export function createSearchStore<Doc>(
       scheduled++
       controller?.abort()
       if (timer !== undefined) clearTimeout(timer)
-      listeners.clear()
     },
   }
 }
