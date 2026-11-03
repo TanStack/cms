@@ -276,7 +276,7 @@ export function generateStartersTable(entries: Array<CatalogEntry>): string {
  * `pnpm format` (oxfmt) pads table cells and separator rows, so compare
  * tables with cell padding stripped.
  */
-export function normalizeMarkdownTable(table: string): string {
+function normalizeMarkdownTable(table: string): string {
   return table
     .trim()
     .split('\n')
