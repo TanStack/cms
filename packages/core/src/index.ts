@@ -153,6 +153,8 @@ export type {
   SystemMetadata,
   InferFieldValue,
   InferDoc,
+  InferDocFromFields,
+  DefineCollectionInput,
   InferBlock,
   Block,
   Doc,
