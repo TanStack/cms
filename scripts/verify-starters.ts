@@ -272,6 +272,25 @@ export function generateStartersTable(entries: Array<CatalogEntry>): string {
   return lines.join('\n')
 }
 
+/**
+ * `pnpm format` (oxfmt) pads table cells and separator rows, so compare
+ * tables with cell padding stripped.
+ */
+function normalizeMarkdownTable(table: string): string {
+  return table
+    .trim()
+    .split('\n')
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed.startsWith('|')) return trimmed
+      return trimmed
+        .split('|')
+        .map((cell) => cell.trim().replace(/^-{3,}$/, '---'))
+        .join('|')
+    })
+    .join('\n')
+}
+
 const STARTER_ARCH_SNAPSHOT: Record<
   string,
   {
@@ -699,7 +718,10 @@ async function main() {
       const currentBetween = readmeContent
         .slice(startIdx + TABLE_START_MARKER.length, endIdx)
         .trim()
-      if (currentBetween !== expectedTable.trim()) {
+      if (
+        normalizeMarkdownTable(currentBetween) !==
+        normalizeMarkdownTable(expectedTable)
+      ) {
         if (writeMode) {
           const updated =
             readmeContent.slice(0, startIdx + TABLE_START_MARKER.length) +
