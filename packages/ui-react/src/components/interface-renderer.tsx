@@ -376,6 +376,7 @@ export function InterfaceView({
     let flush: ReturnType<typeof setTimeout> | undefined
     const queue = () => {
       invalidation.current++
+      setBusy(true)
       if (flush) return
       flush = setTimeout(() => {
         flush = undefined
