@@ -4,7 +4,10 @@ import type { AsyncLocalStorage } from 'node:async_hooks'
 import type * as AsyncHooks from 'node:async_hooks'
 import type * as Crypto from 'node:crypto'
 import type * as Pg from 'pg'
-import type { Pool, PoolClient, QueryResultRow } from 'pg'
+import type { PgPoolLike, PgClientLike } from './types'
+
+/** Minimal row-shape constraint — matches `pg.QueryResultRow` structurally. */
+type QueryResultRow = Record<string, unknown>
 import type {
   ApiKeyRecord,
   AuditRecord,
@@ -57,7 +60,7 @@ export type {
 } from './types'
 
 interface TransactionContext {
-  client: PoolClient
+  client: PgClientLike
   active: boolean
   nesting: boolean
 }
@@ -217,17 +220,17 @@ export function postgresStorage(
     throw new Error(
       'Postgres acquisitionTimeoutMs must be a positive finite number.',
     )
-  let pool: Pool | undefined
-  let migrationPool: Pool | undefined
-  let opening: Promise<Pool> | undefined
-  let migrationOpening: Promise<Pool> | undefined
+  let pool: PgPoolLike | undefined
+  let migrationPool: PgPoolLike | undefined
+  let opening: Promise<PgPoolLike> | undefined
+  let migrationOpening: Promise<PgPoolLike> | undefined
   let initialized: Promise<void> | undefined
   let closed = false
   let context: AsyncLocalStorage<TransactionContext> | undefined
   let savepoint = 0
   const uniqueIndexes = new Map<string, { collection: string; field: string }>()
 
-  async function getPool(): Promise<Pool> {
+  async function getPool(): Promise<PgPoolLike> {
     if (closed) throw new Error('CMS Postgres storage is closed.')
     opening ??= (async () => {
       const { AsyncLocalStorage: Context } =
@@ -297,7 +300,7 @@ export function postgresStorage(
     return error
   }
 
-  async function acquire(source: Pool): Promise<PoolClient> {
+  async function acquire(source: PgPoolLike): Promise<PgClientLike> {
     let expired = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const connecting = source.connect()
@@ -1159,7 +1162,7 @@ export function postgresStorage(
     }
   }
 
-  async function getMigrationPool(): Promise<Pool> {
+  async function getMigrationPool(): Promise<PgPoolLike> {
     if (closed) throw new Error('CMS Postgres storage is closed.')
     if (options.migrationPool) return options.migrationPool
     if (!options.migrationConnectionString) return getPool()

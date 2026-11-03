@@ -64,8 +64,7 @@
     "clean": "premove ./dist ./coverage"
   },
   "dependencies": {
-    "@tanstack/cms-core": "workspace:*",
-    "zod": "^4.2.0"
+    "@tanstack/cms-core": "workspace:*"
   },
   "peerDependencies": {
     "@mcp-b/transports": "^5.1.0",
@@ -92,6 +91,7 @@
     "@modelcontextprotocol/sdk": "^1.32.0",
     "@types/node": "^24.10.1",
     "happy-dom": "^20.14.5",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "zod": "^4.2.0"
   }
 }

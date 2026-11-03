@@ -26,7 +26,7 @@ import {
 } from './store'
 import { schemaFor } from '../schema'
 import { getStorage } from './storage'
-import { nextCronRun } from './cron'
+import { nextCronRun } from '../lib/cron'
 
 const queryInput = z
   .object({

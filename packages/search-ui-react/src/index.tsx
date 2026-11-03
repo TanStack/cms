@@ -10,6 +10,10 @@ import type {
   ValueCount,
 } from '@tanstack/search-core'
 
+// Re-export headless (and, via headless, all of search-core) so that
+// @tanstack/search-ui-react is the single install a UI consumer needs.
+export * from '@tanstack/search-headless'
+
 export function useSearchState<Doc>(search: SearchStore<Doc>) {
   return useSyncExternalStore(
     search.subscribe,

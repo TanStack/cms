@@ -5,15 +5,17 @@ import { picks } from './collection'
 async function features() {
   const { getRequest } = await import('@tanstack/react-start/server')
   const { resolveSession } = await import('@tanstack/cms-core/server')
-  const { defineFlags } = await import('@tanstack/flags')
+  const { resolveFlags } = await import('@tanstack/cms-core')
   const session = await resolveSession(getRequest())
-  const flags = defineFlags({
-    'search.ai-translate': { allow: ['admin', 'signed-in'] },
-    'search.ai-summarize': 'admin-only',
-  })
   return {
     session,
-    flags: flags.resolve({ user: session.user, role: session.role }),
+    flags: resolveFlags(
+      {
+        'search.ai-translate': { allow: ['admin', 'signed-in'] },
+        'search.ai-summarize': 'admin-only',
+      },
+      { user: session.user, role: session.role },
+    ),
   }
 }
 export const getSearchFeatures = createServerFn({ method: 'GET' }).handler(

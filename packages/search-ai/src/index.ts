@@ -15,12 +15,20 @@ export interface SearchAiProvider {
     signal?: AbortSignal
   }) => Promise<string>
 }
-/** Construct and invoke only on the server, using resolved server-side flags. */
-export function createSearchAi(options: {
+export interface SearchAiOptions {
   fields: FieldRegistry
   provider: SearchAiProvider
   enabled: (feature: 'translate' | 'summarize') => boolean
-}) {
+}
+export interface SearchAi {
+  translate: (text: string, signal?: AbortSignal) => Promise<Filter>
+  summarize: (
+    results: ReadonlyArray<unknown>,
+    signal?: AbortSignal,
+  ) => Promise<string>
+}
+/** Construct and invoke only on the server, using resolved server-side flags. */
+export function createSearchAi(options: SearchAiOptions): SearchAi {
   return {
     async translate(text: string, signal?: AbortSignal): Promise<Filter> {
       if (!options.enabled('translate'))

@@ -23,6 +23,20 @@ export type {
   WhereScalar,
 } from './where'
 
+/**
+ * A value or a thunk that produces it. Storage/media adapters accept lazy
+ * options (`url`, `connectionString`, credentials) so secrets can be read at
+ * connect time rather than captured at construction. See also `MaybeLazy` for
+ * the common `() => T | undefined` env-lookup shape.
+ */
+export type MaybeGetter<T> = T | (() => T)
+
+/**
+ * A value or a thunk that may produce `undefined` — the shape the built-in SQL
+ * adapters use for env-sourced options (`() => process.env.X`).
+ */
+export type MaybeLazy<T> = T | (() => T | undefined)
+
 export type WriteType = 'create' | 'update' | 'delete'
 
 /**

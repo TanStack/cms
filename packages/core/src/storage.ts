@@ -32,6 +32,8 @@ export {
 } from './storage/migrations'
 export type { SqlMigration } from './storage/migrations'
 export type {
+  MaybeGetter,
+  MaybeLazy,
   ApiKeyRecord,
   AuthUserRecord,
   UserRoleMappingRecord,

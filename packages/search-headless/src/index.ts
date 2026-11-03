@@ -6,6 +6,8 @@ import type {
   SearchSort,
 } from '@tanstack/search-core'
 
+export type * from '@tanstack/search-core'
+
 export interface SearchState<Doc> extends SearchRequest, SearchResult<Doc> {
   text: string
   limit: number
@@ -23,8 +25,31 @@ export interface SearchOptions<Doc> {
   /** Delay text requests; structured changes query on the next microtask. */
   debounceMs?: number
 }
-export type SearchStore<Doc> = ReturnType<typeof createSearch<Doc>>
-export function createSearch<Doc>(options: SearchOptions<Doc>) {
+export interface SearchStore<Doc> {
+  getSnapshot: () => SearchState<Doc>
+  getServerSnapshot: () => SearchState<Doc>
+  subscribe: (listener: () => void) => () => void
+  getRequest: () => SearchRequest
+  getQueryFilter: () => Filter | undefined
+  clearQueryFilter: () => void
+  getSelections: () => Array<{ field: string; filter: Filter }>
+  refresh: () => Promise<void>
+  setFilter: (filter?: Filter) => void
+  setText: (text: string) => void
+  setSort: (sort: SearchSort) => void
+  setPage: (page: number) => void
+  setLimit: (limit: number) => void
+  toggleFacet: (field: string, value: FilterValue) => void
+  setPrefix: (field: string, prefix?: string) => void
+  setRange: (field: string, range: { min?: number; max?: number }) => void
+  removeFacet: (field: string) => void
+  clearFacets: () => void
+  cancel: () => void
+  dispose: () => void
+}
+export function createSearch<Doc>(
+  options: SearchOptions<Doc>,
+): SearchStore<Doc> {
   const clone = <T>(value: T): T => structuredClone(value)
   let state: SearchState<Doc> = {
     ...clone(options.initial ?? {}),

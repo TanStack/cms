@@ -284,6 +284,17 @@ export type {
   CmsAuthStore,
 } from './lib/ui'
 
+// Lightweight, framework-agnostic feature flags (client-safe). Resolve on the
+// server from the request session, ship the booleans, read them via the store.
+export { flagEnabled, resolveFlags, createFlagsStore } from './flags'
+export type {
+  FlagAudience,
+  FlagContext,
+  FlagRule,
+  ResolvedFlags,
+  FlagsStore,
+} from './flags'
+
 // Serializable runtime field definitions and safe additive evolution.
 export {
   dataFieldTypes,
