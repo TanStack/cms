@@ -316,6 +316,187 @@ button:disabled {
   background: var(--line);
 }
 
+.split-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.split-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 0.85rem 1.75rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper-2) 70%, transparent);
+}
+
+.split-top .modes {
+  margin: 0;
+}
+
+.brand.compact {
+  gap: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand.compact .mark {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.7rem;
+}
+
+.brand.compact .eyebrow {
+  display: block;
+  font-size: 0.66rem;
+}
+
+.brand-title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.pane {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.5rem 2rem 3rem;
+}
+
+.pane-docs {
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--paper-2) 55%, transparent);
+}
+
+.pane-label {
+  margin: 0 0 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pane-live .status {
+  margin: 0 0 1rem;
+}
+
+.pane-live .stage {
+  margin-top: 0;
+}
+
+.prose {
+  max-width: 46rem;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.prose h2,
+.prose h3 {
+  color: var(--ink);
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.prose h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.75rem;
+}
+
+.prose h3 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.prose p {
+  margin: 0 0 1rem;
+}
+
+.prose strong {
+  color: var(--ink);
+}
+
+.prose :not(pre) > code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.35rem;
+  background: #e8e0d0;
+  color: var(--ink);
+  font-size: 0.85em;
+}
+
+.prose code,
+.prose pre {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.code-file {
+  margin: 0 0 1.25rem;
+  overflow: hidden;
+  border-radius: 0.85rem;
+  border: 1px solid #2c2820;
+  box-shadow: var(--shadow);
+}
+
+.code-file figcaption {
+  padding: 0.5rem 1rem;
+  background: #2c2820;
+  color: #cfc6b4;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.75rem;
+}
+
+.prose pre.shiki {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  background-color: var(--ink) !important;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+@media (max-width: 960px) {
+  .split-shell {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pane {
+    overflow: visible;
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .pane-docs {
+    border-right: 0;
+  }
+
+  /* The source runs several screens long, so the panel it describes comes first. */
+  .pane-live {
+    order: -1;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .split-top {
+    padding: 0.75rem 1rem;
+  }
+}
+
 @media (max-width: 640px) {
   .onboarding-wizard-progress {
     flex-direction: column;

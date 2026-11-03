@@ -24,8 +24,15 @@ wiring.
 | ---------- | ------------------------------------------------------- |
 | `/`        | Overview of the three flows                             |
 | `/account` | Account setup — TanStack Form fields + submit adapter   |
-| `/product` | Product setup — scripted LLM chat + team picker control |
+| `/product` | Product setup — live or scripted LLM chat + team picker |
 | `/merged`  | Merged canned sections — namespaces + scoped `validate` |
+
+Each variant page is split in half: the live panel on the right, and on the
+left the code that defines it. The left side comes from `src/docs/<page>.md`,
+where each `<!-- @source path -->` line (relative to `src/`) is replaced with
+that file's current contents. `src/code-docs.server.ts` renders the markdown
+with Shiki on the server, so the source can't drift from the code and the
+highlighter never ships to the browser.
 
 ```bash
 pnpm --filter onboarding-demo test:lib
