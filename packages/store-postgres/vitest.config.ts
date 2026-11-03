@@ -8,6 +8,7 @@ export default defineConfig({
     watch: false,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    globalSetup: ['tests/global-setup.ts'],
     coverage: {
       provider: 'v8',
       thresholds: {
