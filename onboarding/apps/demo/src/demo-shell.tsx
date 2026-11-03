@@ -27,7 +27,7 @@ export function DemoShell({
         </div>
         <p className="lede">
           Account setup and product setup as separate flows — or merged with
-          namespaced validation. Optional scripted LLM drive for interests.
+          namespaced validation. Live or scripted LLM drive for interests.
         </p>
       </header>
 

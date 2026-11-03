@@ -21,15 +21,22 @@ registerControl({
     name: 'set_favorite_teams',
     description: 'Set the user favorite team ids from the allowed list',
     parameters: z.object({ teamIds: teamSchema }),
-    execute: (args) => args,
+    execute: (args, ctx) => {
+      ctx.setValue('teamIds', args.teamIds)
+      return args
+    },
   },
 })
 
 registerTool({
   name: 'set_interests',
-  description: 'Set the user interests list',
+  description:
+    'Set the user interests list (lowercase short phrases, e.g. ["basketball", "hiking"])',
   parameters: z.object({ interests: interestSchema }),
-  execute: (args) => args,
+  execute: (args, ctx) => {
+    ctx.setValue('interests', args.interests)
+    return args
+  },
 })
 
 export const TEAMS = [

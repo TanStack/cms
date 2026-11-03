@@ -1,10 +1,12 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { createRemoteOnboardingProvider } from '@tanstack/onboarding-ai'
 import { OnboardingWizard } from '@tanstack/onboarding-react'
 import type { OnboardingFlowDef } from '@tanstack/onboarding-core'
 import { DemoShell } from './demo-shell'
-import { createDemoProvider } from './provider'
+import { generateOnboardingTurn } from './onboarding.functions'
+import type { DemoProviderInfo } from './onboarding.functions'
 import './register-controls'
 
 const AUTH_SEED = {
@@ -15,9 +17,27 @@ const AUTH_SEED = {
   },
 }
 
-export function FlowPage({ flow }: { flow: OnboardingFlowDef }) {
+const PROVIDER_LABELS = {
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  scripted: 'Scripted (no API key)',
+} as const
+
+export function FlowPage({
+  flow,
+  providerInfo,
+}: {
+  flow: OnboardingFlowDef
+  providerInfo?: DemoProviderInfo
+}) {
   const [status, setStatus] = useState('Ready.')
-  const provider = useMemo(() => createDemoProvider(), [])
+  const provider = useMemo(
+    () =>
+      createRemoteOnboardingProvider({
+        call: (data, { signal }) => generateOnboardingTurn({ data, signal }),
+      }),
+    [],
+  )
 
   return (
     <DemoShell status={status}>
@@ -46,6 +66,12 @@ export function FlowPage({ flow }: { flow: OnboardingFlowDef }) {
           </div>
         )}
       />
+      {providerInfo ? (
+        <p className="provider-badge" data-provider={providerInfo.kind}>
+          Chat model: {PROVIDER_LABELS[providerInfo.kind]}
+          {'model' in providerInfo ? ` · ${providerInfo.model}` : ''}
+        </p>
+      ) : null}
     </DemoShell>
   )
 }

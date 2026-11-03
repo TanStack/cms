@@ -294,6 +294,28 @@ button:disabled {
   font-size: 0.85rem;
 }
 
+.provider-badge {
+  margin: 1rem 0 0;
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  text-align: right;
+}
+
+.provider-badge::before {
+  content: '';
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.provider-badge[data-provider='scripted']::before {
+  background: var(--line);
+}
+
 @media (max-width: 640px) {
   .onboarding-wizard-progress {
     flex-direction: column;
