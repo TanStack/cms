@@ -290,22 +290,52 @@ export interface Field {
 
 type MaybePromise<T> = T | Promise<T>
 
-/** The subset of the Standard Schema v1 interface the engine uses. */
-export interface StandardSchemaV1Like {
+/** One validation failure, matching the Standard Schema v1 issue shape. */
+export interface StandardSchemaV1Issue {
+  readonly message: string
+  readonly path?: ReadonlyArray<PropertyKey | { key: PropertyKey }>
+}
+
+/** The result of `~standard.validate`: either a parsed value or issues. */
+export type StandardSchemaV1Result<Output> =
+  | { readonly value: Output; readonly issues?: undefined }
+  | { readonly issues: ReadonlyArray<StandardSchemaV1Issue> }
+
+/**
+ * The Standard Schema v1 interface (https://standardschema.dev), generic over
+ * the schema's input and parsed output types. Any Standard Schema validator
+ * (zod v4, valibot, arktype, …) satisfies it, so the engine can validate
+ * without depending on a specific library. The non-generic `StandardSchemaV1Like`
+ * alias below is kept for existing call sites.
+ */
+export interface StandardSchemaV1<Input = unknown, Output = Input> {
   readonly '~standard': {
     readonly version: 1
     readonly vendor: string
-    readonly validate: (value: unknown) => MaybePromise<
-      | { readonly value: unknown; readonly issues?: undefined }
-      | {
-          readonly issues: ReadonlyArray<{
-            readonly message: string
-            readonly path?: ReadonlyArray<PropertyKey | { key: PropertyKey }>
-          }>
-        }
-    >
+    readonly validate: (
+      value: unknown,
+    ) => MaybePromise<StandardSchemaV1Result<Output>>
+    readonly types?: {
+      readonly input: Input
+      readonly output: Output
+    }
   }
 }
+
+/** The inferred input (pre-parse) type of a Standard Schema. */
+export type InferStandardInput<S extends StandardSchemaV1> =
+  NonNullable<S['~standard']['types']>['input']
+
+/** The inferred output (parsed) type of a Standard Schema. */
+export type InferStandardOutput<S extends StandardSchemaV1> =
+  NonNullable<S['~standard']['types']>['output']
+
+/**
+ * The subset of the Standard Schema v1 interface the engine uses. Alias of the
+ * generic {@link StandardSchemaV1} with its defaults, kept so existing call
+ * sites (field validators, …) keep their names.
+ */
+export type StandardSchemaV1Like = StandardSchemaV1</* Input */ unknown, unknown>
 
 export type FieldValidatorFn = (
   value: JsonValue | undefined,

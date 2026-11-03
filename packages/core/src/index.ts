@@ -155,7 +155,12 @@ export type {
   JsonValue,
   FieldValidator,
   FieldValidatorFn,
+  StandardSchemaV1,
   StandardSchemaV1Like,
+  StandardSchemaV1Issue,
+  StandardSchemaV1Result,
+  InferStandardInput,
+  InferStandardOutput,
 } from './schema'
 export type { AssetMediaKind } from './schema'
 
@@ -193,6 +198,7 @@ export {
   defineOp,
   opSchemas,
   sortInput,
+  validateWithStandardSchema,
   whereInput,
 } from './ops'
 export type {
@@ -200,6 +206,9 @@ export type {
   CmsOpDefinition,
   CmsToolResult,
   OpAccess,
+  OpInputSchema,
+  OpInputOf,
+  OpOutputOf,
   OpSchema,
 } from './ops'
 

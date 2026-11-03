@@ -33,6 +33,7 @@ import {
   scalarSchemaFor,
   schemaFor,
   sortInput,
+  validateWithStandardSchema,
   whereInput,
 } from '@tanstack/cms-core'
 import {
@@ -1674,13 +1675,8 @@ export async function invokeAnyOp(
 ): Promise<unknown> {
   const op = findOp(name)
   if (!op) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
-  const parsed = op.input.safeParse(input ?? {})
-  if (!parsed.success) {
-    throw new CmsError('Invalid input.', 'BAD_REQUEST', {
-      issues: parsed.error.issues,
-    })
-  }
-  return runResolved(op, parsed.data, ctx)
+  const parsed = await validateWithStandardSchema(op.input, input ?? {})
+  return runResolved(op, parsed, ctx)
 }
 
 export type OpInput<N extends CmsOpName> = z.input<(typeof ops)[N]['input']>

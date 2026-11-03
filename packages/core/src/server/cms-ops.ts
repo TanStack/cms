@@ -9,7 +9,11 @@
  * Server-only.
  */
 import { CmsError } from '../errors'
-import { configuredOps, opSchemas } from '../ops'
+import {
+  configuredOps,
+  opSchemas,
+  validateWithStandardSchema,
+} from '../ops'
 import { getCmsConfig } from '../config'
 import { canAccessCollection } from '../lib/access'
 import { accessibleCollections, protectWrite, redactDoc } from './access'
@@ -389,13 +393,8 @@ export async function runOp(
 ): Promise<unknown> {
   const op = agentOps().find((o) => o.name === name)
   if (!op) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
-  const parsed = op.input.safeParse(input ?? {})
-  if (!parsed.success) {
-    throw new CmsError('Invalid input.', 'BAD_REQUEST', {
-      issues: parsed.error.issues,
-    })
-  }
-  const data = parsed.data as { collection?: unknown } | undefined
+  const parsed = await validateWithStandardSchema(op.input, input ?? {})
+  const data = parsed as { collection?: unknown } | undefined
   const kind = op.agent?.kind ?? 'read'
   const session = currentSession()
   if (session) {

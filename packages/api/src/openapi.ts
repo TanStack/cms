@@ -5,6 +5,7 @@
 import { CMS_ERROR_CODES } from '@tanstack/cms-core'
 import { z } from 'zod'
 import { allOps } from './ops'
+import type { OpInputSchema } from '@tanstack/cms-core'
 
 /** Version segment of the HTTP API. Bumped only for breaking changes. */
 export const CMS_API_VERSION = 'v1'
@@ -20,6 +21,14 @@ export interface OpenApiOptions {
 
 type JsonSchema = Record<string, unknown>
 
+/** A zod schema carries the Standard Schema brand with `vendor: "zod"`. */
+function isZodSchema(schema: unknown): schema is z.ZodType {
+  const vendor = (
+    schema as { '~standard'?: { vendor?: string } } | null | undefined
+  )?.['~standard']?.vendor
+  return vendor === 'zod'
+}
+
 function jsonSchema(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
   const out = z.toJSONSchema(schema, {
     io,
@@ -27,6 +36,30 @@ function jsonSchema(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
   }) as JsonSchema
   delete out.$schema
   return out
+}
+
+/**
+ * JSON Schema for an op's input (any Standard Schema), for the OpenAPI/MCP
+ * surface. zod schemas use the existing `z.toJSONSchema` so their output is
+ * byte-for-byte unchanged. A non-zod Standard Schema may provide an optional
+ * `toJsonSchema()` to describe itself; when it does not, Standard Schema alone
+ * cannot produce JSON Schema, so we degrade to an open object schema (`{ type:
+ * 'object' }`) rather than throwing — the op still validates and runs, it just
+ * is not fully described in the document.
+ */
+function inputJsonSchema(schema: OpInputSchema): JsonSchema {
+  if (isZodSchema(schema)) return jsonSchema(schema, 'input')
+  if (typeof schema.toJsonSchema === 'function') {
+    try {
+      const out = { ...schema.toJsonSchema() }
+      delete out.$schema
+      return out
+    } catch {
+      // A broken `toJsonSchema()` must not break the whole document.
+      return { type: 'object' }
+    }
+  }
+  return { type: 'object' }
 }
 
 const resultEnvelope = (result: JsonSchema = {}) => ({
@@ -79,7 +112,7 @@ export function buildOpenApiDocument(
   const paths: Record<string, unknown> = {}
   for (const op of Object.values(allOps())) {
     const name = op.name
-    const schema = jsonSchema(op.input as z.ZodType, 'input')
+    const schema = inputJsonSchema(op.input)
     const isPublic = op.access === 'public'
     const common = {
       operationId: name,

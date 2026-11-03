@@ -15,9 +15,16 @@
  */
 import { z } from 'zod'
 import { getCmsConfig } from './config'
+import { CmsError } from './errors'
 import type { Permission } from './lib/access'
 import type { CmsSession } from './lib/auth'
-import type { JsonValue } from './schema'
+import type {
+  InferStandardInput,
+  InferStandardOutput,
+  JsonValue,
+  StandardSchemaV1,
+  StandardSchemaV1Issue,
+} from './schema'
 
 export interface OpSchema {
   name: string
@@ -55,6 +62,19 @@ export interface CmsToolResult {
 }
 
 /**
+ * A Standard Schema validator (https://standardschema.dev) usable as an op
+ * `input`. Any Standard Schema library satisfies it — zod v4, valibot,
+ * arktype, … — so ops are no longer tied to zod. An optional `toJsonSchema()`
+ * lets a non-zod schema contribute to the OpenAPI/MCP surface (zod schemas are
+ * detected and converted automatically); without it, that op's input schema is
+ * omitted from the OpenAPI document (it still validates at runtime).
+ */
+export type OpInputSchema<TParsed = unknown, TInput = TParsed> =
+  StandardSchemaV1<TInput, TParsed> & {
+    toJsonSchema?: () => Record<string, unknown>
+  }
+
+/**
  * One CMS operation. Every transport serves it: a TanStack Start server
  * function, `POST|GET /api/cms/v1/ops/:name`, and the OpenAPI document. Ops
  * with `agent` are also tools for the content agent, the MCP server, and
@@ -67,7 +87,12 @@ export interface CmsOpDefinition<TInput = any, TOutput = unknown> {
   method?: 'GET' | 'POST'
   access: OpAccess
   description: string
-  input: z.ZodType<TInput>
+  /**
+   * Any Standard Schema validator (zod stays the default). The parsed value is
+   * what `run` receives. zod schemas also feed OpenAPI/MCP JSON Schema
+   * generation; other validators may add a `toJsonSchema()` to do the same.
+   */
+  input: OpInputSchema<TInput>
   /** Describes the result in the OpenAPI document. Not checked at runtime. */
   output?: z.ZodType
   run: (input: TInput, ctx: CmsOpContext) => Promise<TOutput>
@@ -78,17 +103,60 @@ export interface CmsOpDefinition<TInput = any, TOutput = unknown> {
   agent?: { kind: 'read' | 'write' }
 }
 
-/** Type-safe identity helper for an app-defined operation (`defineCms({ ops })`). */
-export function defineOp<TInput, TOutput>(
-  op: CmsOpDefinition<TInput, TOutput>,
-): CmsOpDefinition<TInput, TOutput> {
+/**
+ * Type-safe identity helper for an app-defined operation (`defineCms({ ops })`).
+ * `input` accepts any Standard Schema; the parsed-output type drives `run`'s
+ * `input` parameter, so zod schemas infer exactly as before.
+ */
+export function defineOp<
+  TSchema extends OpInputSchema,
+  TOutput,
+  TParsed = InferStandardOutput<TSchema>,
+>(op: {
+  name: string
+  method?: 'GET' | 'POST'
+  access: OpAccess
+  description: string
+  input: TSchema
+  output?: z.ZodType
+  run: (input: TParsed, ctx: CmsOpContext) => Promise<TOutput>
+  agent?: { kind: 'read' | 'write' }
+}): CmsOpDefinition<TParsed, TOutput> {
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(op.name)) {
     throw new Error(
       `defineOp: "${op.name}" must start with a letter and use only letters, digits, and _.`,
     )
   }
-  return op
+  return op as unknown as CmsOpDefinition<TParsed, TOutput>
 }
+
+/**
+ * Validate `value` through any Standard Schema and return the parsed output,
+ * throwing a `BAD_REQUEST` `CmsError` (with the schema's issues) on failure.
+ * The single validation path for every op transport — behaviour for zod inputs
+ * is identical to `schema.safeParse(value)` (same accept/reject, same parsed
+ * output), and it works for any other Standard Schema validator too.
+ */
+export async function validateWithStandardSchema<TParsed>(
+  schema: StandardSchemaV1<unknown, TParsed>,
+  value: unknown,
+): Promise<TParsed> {
+  const result = await schema['~standard'].validate(value)
+  if (result.issues) {
+    throw new CmsError('Invalid input.', 'BAD_REQUEST', {
+      issues: result.issues as ReadonlyArray<StandardSchemaV1Issue>,
+    })
+  }
+  return result.value
+}
+
+/** Inferred pre-parse input type of an op's schema (replaces `z.input`). */
+export type OpInputOf<Op extends { input: StandardSchemaV1 }> =
+  InferStandardInput<Op['input']>
+
+/** Inferred parsed (post-validate) type of an op's schema (replaces `z.output`). */
+export type OpOutputOf<Op extends { input: StandardSchemaV1 }> =
+  InferStandardOutput<Op['input']>
 
 /** Operations registered by the app (`defineCms({ ops })`). */
 export function configuredOps(): ReadonlyArray<CmsOpDefinition> {
