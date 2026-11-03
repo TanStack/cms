@@ -9,7 +9,10 @@
  *
  * Client-safe: pure rule evaluation, no storage, no Node built-ins.
  */
+import { Store } from '@tanstack/store'
 import type { CmsUser } from './lib/auth'
+
+export type { Store } from '@tanstack/store'
 
 /** Audiences a flag's `allow` list can name. */
 export type FlagAudience = 'admin' | 'signed-in'
@@ -79,8 +82,9 @@ export type ResolvedFlags = Record<string, boolean>
 
 /**
  * A minimal reactive store over a resolved-flags record. Mirrors the
- * `{ subscribe }` contract of `createCmsAuthStore` (Svelte-compatible, no
- * dependency on `@tanstack/store`) so a client can read flags reactively.
+ * `{ subscribe }` contract of `createCmsAuthStore` (Svelte-compatible) so a
+ * client can read flags reactively. Backed by `@tanstack/store`; the raw
+ * `store` is exposed for selector-based consumers.
  */
 export interface FlagsStore<Flags extends ResolvedFlags = ResolvedFlags> {
   /** Svelte-compatible subscription. Calls `run` immediately and on change. */
@@ -91,31 +95,30 @@ export interface FlagsStore<Flags extends ResolvedFlags = ResolvedFlags> {
   enabled: (name: keyof Flags | string) => boolean
   /** Replace the resolved flags and notify subscribers. */
   set: (next: Flags) => void
+  /** Underlying `@tanstack/store` for selector-based consumers. */
+  readonly store: Store<Flags>
 }
 
 /** Create a lightweight subscribable store seeded with resolved flags. */
 export function createFlagsStore<Flags extends ResolvedFlags = ResolvedFlags>(
   initial: Flags,
 ): FlagsStore<Flags> {
-  let current = initial
-  const subscribers = new Set<(flags: Flags) => void>()
+  const store = new Store<Flags>(initial)
   return {
     subscribe(run) {
-      subscribers.add(run)
-      run(current)
-      return () => {
-        subscribers.delete(run)
-      }
+      run(store.state)
+      const sub = store.subscribe(() => run(store.state))
+      return () => sub.unsubscribe()
     },
     get() {
-      return current
+      return store.state
     },
     enabled(name) {
-      return current[name as keyof Flags] === true
+      return store.state[name as keyof Flags] === true
     },
     set(next) {
-      current = next
-      for (const sub of subscribers) sub(current)
+      store.setState(() => next)
     },
+    store,
   }
 }

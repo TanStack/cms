@@ -71,3 +71,18 @@ it('exposes a reactive flags store', () => {
   store.set({ a: true, b: true })
   expect(seen).toHaveLength(2)
 })
+
+it('exposes the underlying tanstack store for selector-based consumers', () => {
+  const flags = createFlagsStore<Record<string, boolean>>({ a: true, b: false })
+  // Raw store.subscribe fires on change only (not immediately), unlike the
+  // Svelte-compatible subscribe(run) wrapper.
+  const selected: Array<boolean> = []
+  const sub = flags.store.subscribe(() => selected.push(flags.store.state.b))
+  expect(selected).toHaveLength(0)
+  flags.set({ a: true, b: true })
+  expect(flags.store.state).toEqual({ a: true, b: true })
+  expect(selected).toEqual([true])
+  sub.unsubscribe()
+  flags.set({ a: false, b: false })
+  expect(selected).toEqual([true])
+})

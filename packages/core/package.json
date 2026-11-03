@@ -98,6 +98,7 @@
     "zod"
   ],
   "dependencies": {
+    "@tanstack/store": "^0.11.2",
     "zod": "^4.2.0"
   },
   "peerDependencies": {

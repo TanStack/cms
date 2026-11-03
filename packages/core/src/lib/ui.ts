@@ -6,10 +6,13 @@
  * - Safe Markdown-to-HTML and Block-to-HTML rendering for non-JSX frameworks
  * - Reactive `CmsAuthStore` implementing the standard `subscribe` store contract
  */
+import { Store } from '@tanstack/store'
 import { blockTypeMap } from '../schema'
 import { canAccessCollection, hasPermission } from './access'
 import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from './auth'
 import { getCmsConfig } from '../config'
+
+export type { Store } from '@tanstack/store'
 import type { Block, BlockType, Field } from '../schema'
 import type { CollectionAction, Permission } from './access'
 import type { CmsAiCapabilities, CmsSession, CmsSessionInput } from './auth'
@@ -543,6 +546,8 @@ export interface CmsAuthStore {
   can: (what: Permission | CollectionAction, collection?: string) => boolean
   /** Read the active AI capability flags. */
   getAi: () => CmsAiCapabilities
+  /** Underlying `@tanstack/store` for selector-based consumers. */
+  readonly store: Store<CmsSession>
 }
 
 export function canWithSession(
@@ -574,34 +579,29 @@ export function canWithSession(
 export function createCmsAuthStore(
   initialSession: CmsSession | CmsSessionInput = DEFAULT_UNCONFIGURED_SESSION,
 ): CmsAuthStore {
-  let current: CmsSession = normalizeSession(initialSession)
-  const subscribers = new Set<(session: CmsSession) => void>()
+  const store = new Store<CmsSession>(normalizeSession(initialSession))
 
   return {
     subscribe(run) {
-      subscribers.add(run)
-      run(current)
-      return () => {
-        subscribers.delete(run)
-      }
+      run(store.state)
+      const sub = store.subscribe(() => run(store.state))
+      return () => sub.unsubscribe()
     },
     getSession() {
-      return current
+      return store.state
     },
     setSession(next) {
-      current = {
+      store.setState(() => ({
         ...normalizeSession(next),
-        ai: next.ai ?? current.ai,
-      }
-      for (const sub of subscribers) {
-        sub(current)
-      }
+        ai: next.ai ?? store.state.ai,
+      }))
     },
     can(what, collection) {
-      return canWithSession(current, what, collection)
+      return canWithSession(store.state, what, collection)
     },
     getAi() {
-      return current.ai ?? { text: false, image: false }
+      return store.state.ai ?? { text: false, image: false }
     },
+    store,
   }
 }

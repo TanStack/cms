@@ -16,17 +16,20 @@ import {
 } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { useRouter } from '@tanstack/react-router'
+import { useStore } from '@tanstack/react-store'
 import {
   DEFAULT_UNCONFIGURED_SESSION,
   UNAUTHENTICATED_SESSION,
   canAccessCollection,
+  canWithSession,
+  createCmsAuthStore,
   getCmsConfig,
-  hasPermission,
   normalizeSession,
 } from '@tanstack/cms-core'
 import type {
   CmsAiCapabilities,
   CmsAuthConfig,
+  CmsAuthStore,
   CmsSession,
   CmsSessionInput,
   CollectionAction,
@@ -48,13 +51,14 @@ export type {
 } from '@tanstack/cms-core'
 
 interface CmsAuthContextValue {
-  session: CmsSession
-  setSession: (next: CmsSession | CmsSessionInput) => void
+  /** The authoritative framework-agnostic auth store (backed by `@tanstack/store`). */
+  authStore: CmsAuthStore
 }
 
+const DEFAULT_AUTH_STORE = createCmsAuthStore(DEFAULT_UNCONFIGURED_SESSION)
+
 const CmsAuthContext = createContext<CmsAuthContextValue>({
-  session: DEFAULT_UNCONFIGURED_SESSION,
-  setSession: () => {},
+  authStore: DEFAULT_AUTH_STORE,
 })
 
 export function CmsAuthProvider({
@@ -64,17 +68,19 @@ export function CmsAuthProvider({
   initialSession: CmsSession
   children: ReactNode
 }) {
-  const [session, setRawSession] = useState<CmsSession>(initialSession)
+  // The authoritative state is a core auth store created once. Hooks read from
+  // it reactively via `@tanstack/react-store`'s `useStore`.
+  const [authStore] = useState<CmsAuthStore>(() =>
+    createCmsAuthStore(initialSession),
+  )
 
+  // Keep the store in sync when the provider is handed a new initial session.
   useEffect(() => {
-    setRawSession(initialSession)
-  }, [initialSession])
-
-  const setSession = (next: CmsSession | CmsSessionInput) =>
-    setRawSession({ ...normalizeSession(next), ai: next.ai ?? session.ai })
+    authStore.setSession(initialSession)
+  }, [authStore, initialSession])
 
   return (
-    <CmsAuthContext.Provider value={{ session, setSession }}>
+    <CmsAuthContext.Provider value={{ authStore }}>
       {children}
     </CmsAuthContext.Provider>
   )
@@ -95,10 +101,12 @@ export function routeSession(context: { session?: CmsSession }): CmsSession {
 export function useCmsAuth(): CmsSession & {
   setSession: (next: CmsSession | CmsSessionInput) => void
 } {
-  const { session, setSession } = useContext(CmsAuthContext)
+  const { authStore } = useContext(CmsAuthContext)
+  // Source the session from the store so components re-render on change.
+  const session = useStore(authStore.store, (s) => s)
   return {
     ...session,
-    setSession,
+    setSession: authStore.setSession,
   }
 }
 
@@ -112,8 +120,11 @@ export function useCan(
   collection?: string,
   doc?: Record<string, unknown> | null,
 ): boolean {
-  const { session } = useContext(CmsAuthContext)
-  if (collection !== undefined || !what.includes('.')) {
+  const { authStore } = useContext(CmsAuthContext)
+  const session = useStore(authStore.store, (s) => s)
+  // Doc-scoped checks forward the document to the collection access rule; core's
+  // `canWithSession` does not take a doc, so only the no-doc path delegates.
+  if (doc !== undefined) {
     let config
     try {
       config = getCmsConfig()
@@ -127,15 +138,18 @@ export function useCan(
       doc,
     )
   }
-  return hasPermission(session, what as Permission)
+  return canWithSession(session, what, collection)
 }
 
 /**
  * Read the active AI capabilities (text LLM, image generation) configured on the server.
  */
+const NO_AI: CmsAiCapabilities = { text: false, image: false }
+
 export function useCmsAi(): CmsAiCapabilities {
-  const { session } = useContext(CmsAuthContext)
-  return session.ai ?? { text: false, image: false }
+  const { authStore } = useContext(CmsAuthContext)
+  const ai = useStore(authStore.store, (s) => s.ai)
+  return ai ?? NO_AI
 }
 
 /**
@@ -143,7 +157,8 @@ export function useCmsAi(): CmsAiCapabilities {
  * `AdminShell`.
  */
 export function AuthHeaderSlot() {
-  const { session } = useContext(CmsAuthContext)
+  const { authStore } = useContext(CmsAuthContext)
+  const session = useStore(authStore.store, (s) => s)
   const auth = getCmsConfig().auth
   if (!auth?.HeaderControl) return null
   // The core contract types HeaderControl structurally; narrow to React here.
