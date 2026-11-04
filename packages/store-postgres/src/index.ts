@@ -4,10 +4,6 @@ import type { AsyncLocalStorage } from 'node:async_hooks'
 import type * as AsyncHooks from 'node:async_hooks'
 import type * as Crypto from 'node:crypto'
 import type * as Pg from 'pg'
-import type { PgPoolLike, PgClientLike } from './types'
-
-/** Minimal row-shape constraint — matches `pg.QueryResultRow` structurally. */
-type QueryResultRow = Record<string, unknown>
 import type {
   ApiKeyRecord,
   AuditRecord,
@@ -40,11 +36,16 @@ import {
   tableNames,
 } from './migrations'
 import type {
+  PgClientLike,
+  PgPoolLike,
   PostgresOps,
   PostgresOutboxEvent,
   PostgresStorage,
   PostgresStorageOptions,
 } from './types'
+
+/** Minimal row-shape constraint — matches `pg.QueryResultRow` structurally. */
+type QueryResultRow = Record<string, unknown>
 
 export {
   POSTGRES_MIGRATIONS,

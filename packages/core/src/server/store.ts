@@ -81,11 +81,9 @@ export {
   openCommentCounts,
   assignDocument,
 } from './store/collaboration'
-export type {
-  CommentRecord,
-  AddCommentArgs,
-  AssignArgs,
-} from './store/collaboration'
+// `CommentRecord` is re-exported from the package entries (`./server`, `./storage`)
+// via `./storage/types`, so re-exporting it here too would be a dead path.
+export type { AddCommentArgs, AssignArgs } from './store/collaboration'
 export {
   commitDocument,
   deleteDocument,

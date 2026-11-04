@@ -70,12 +70,12 @@ export interface MigrationSource<
    * Collect the full source into site metadata + IR entities. This mirrors the
    * batch shape the pipeline currently consumes.
    */
-  collect(): Promise<MigrationSourceResult<TSite, TEntity>>
+  collect: () => Promise<MigrationSourceResult<TSite, TEntity>>
   /**
    * Optional streaming entry point for large sources, mirroring
    * `streamWxrEntities`. When present, callers may iterate entities lazily.
    */
-  stream?(): AsyncGenerator<TEntity, void, unknown>
+  stream?: () => AsyncGenerator<TEntity, void, unknown>
 }
 
 /**

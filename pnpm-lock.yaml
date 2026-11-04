@@ -1280,7 +1280,7 @@ importers:
         specifier: ^0.64.1
         version: 0.64.1(zod@4.6.5)
       '@tanstack/ai-code-mode':
-        specifier: ^0.4.20
+        specifier: 0.4.20
         version: 0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
@@ -1329,13 +1329,13 @@ importers:
         specifier: workspace:*
         version: link:../core
       '@tanstack/db':
-        specifier: ^0.12.3
+        specifier: 0.12.3
         version: 0.12.3(typescript@5.9.3)
       '@tanstack/query-core':
         specifier: ^5.90.2
         version: 5.104.1
       '@tanstack/query-db-collection':
-        specifier: ^1.4.2
+        specifier: 1.4.2
         version: 1.4.2(@tanstack/query-core@5.104.1)(typescript@5.9.3)
       typescript:
         specifier: 5.9.3
@@ -1405,10 +1405,10 @@ importers:
         specifier: ^0.64.1
         version: 0.64.1(zod@4.6.5)
       '@tanstack/ai-code-mode':
-        specifier: ^0.4.20
+        specifier: 0.4.20
         version: 0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-isolate-quickjs':
-        specifier: ^0.3.1
+        specifier: 0.3.1
         version: 0.3.1(@tanstack/ai-code-mode@0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5))
       sharp:
         specifier: ^0.34.2

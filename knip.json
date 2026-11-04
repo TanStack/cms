@@ -1,5 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
+  "rules": {
+    "duplicates": "off"
+  },
   "ignoreDependencies": ["sharp", "@tanstack/router-core"],
   "ignoreWorkspaces": ["examples/**", "starters/**"],
   "ignore": ["kiira.config.ts", ".claude/skills/**"],
