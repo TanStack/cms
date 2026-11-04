@@ -50,6 +50,8 @@ export default defineConfig({
       '@tanstack/query-core',
       '@tanstack/query-db-collection',
       'zod',
+      'react-markdown',
+      'remark-gfm',
     ],
   },
   resolve: {

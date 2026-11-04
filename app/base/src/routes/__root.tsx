@@ -5,7 +5,8 @@ import {
   createRootRoute,
   redirect,
 } from '@tanstack/react-router'
-import { CmsAuthProvider } from '@tanstack/cms-ui-react'
+import { CmsAuthProvider, CmsMarkdownProvider } from '@tanstack/cms-ui-react'
+import { reactMarkdownRender } from '@tanstack/cms-ui-react/markdown-react'
 import { getBaseState } from '../base.functions'
 import { BaseHeader } from '../ui'
 import { installPublishedSchemas } from '../schema-registry'
@@ -72,8 +73,10 @@ function Root() {
   installPublishedSchemas(schemas)
   return (
     <CmsAuthProvider initialSession={session}>
-      <BaseHeader />
-      <Outlet />
+      <CmsMarkdownProvider render={reactMarkdownRender}>
+        <BaseHeader />
+        <Outlet />
+      </CmsMarkdownProvider>
     </CmsAuthProvider>
   )
 }
