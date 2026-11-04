@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-ui-react",
   "version": "0.1.0",
-  "description": "React UI for TanStack CMS \u2014 admin and public routes plus shared components.",
+  "description": "React UI for TanStack CMS — admin and public routes plus shared components.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
@@ -88,6 +88,7 @@
   "dependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
+    "@tanstack/react-form": "^1.33.5",
     "@tanstack/react-store": "^0.11.2",
     "@tanstack/virtual-file-routes": "^1.162.0"
   },
