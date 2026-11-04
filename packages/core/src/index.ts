@@ -306,6 +306,7 @@ export {
   withMediaParams,
   mediaSrcSet,
   mediaImgAttrs,
+  isVideoUrl,
   buildDocsSidebarTree,
   escapeHtml,
   renderMarkdownToHtml,

@@ -85,6 +85,13 @@ export function mediaImgAttrs(options: MediaImgOptions): MediaImgAttributes {
   }
 }
 
+const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv)(?:[?#].*)?$/i
+
+/** True when a markdown image URL points at an embeddable video file. */
+export function isVideoUrl(src?: string | null): src is string {
+  return typeof src === 'string' && VIDEO_EXT.test(src)
+}
+
 // --- Docs navigation tree ---------------------------------------------------
 
 export interface NavItem {
@@ -182,8 +189,22 @@ function formatInlineMarkdown(text: string): string {
   return escaped
     .replace(
       /!\[([^\]]*)\]\(([^)]+)\)/g,
-      (_m, alt: string, src: string) =>
-        `<img src="${escapeHtml(sanitizeHref(src))}" alt="${alt}" loading="lazy" decoding="async" />`,
+      (_m, alt: string, src: string) => {
+        const safeSrc = escapeHtml(sanitizeHref(src))
+        const safeAlt = escapeHtml(alt)
+        if (isVideoUrl(src)) {
+          const ariaLabel = alt ? ` aria-label="${safeAlt}"` : ''
+          return `<video src="${safeSrc}" controls playsinline preload="metadata"${ariaLabel} class="cms-md-video max-w-full rounded-md"></video>`
+        }
+        if (isCmsMediaUrl(src)) {
+          const attrs = mediaImgAttrs({ src, alt })
+          const srcsetAttr = attrs.srcset
+            ? ` srcset="${escapeHtml(attrs.srcset)}" sizes="${escapeHtml(attrs.sizes ?? '100vw')}"`
+            : ''
+          return `<img src="${escapeHtml(attrs.src)}"${srcsetAttr} alt="${safeAlt}" loading="lazy" decoding="async" />`
+        }
+        return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`
+      },
     )
     .replace(
       /\[([^\]]+)\]\(([^)]+)\)/g,

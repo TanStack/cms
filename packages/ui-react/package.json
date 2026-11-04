@@ -26,6 +26,7 @@
     "./tools": "./src/tools.ts",
     "./site": "./src/site.ts",
     "./virtual-routes": "./src/virtual-routes.ts",
+    "./markdown-react": "./src/lib/markdown-react.tsx",
     "./routes/*": "./src/routes/*",
     "./styles.css": "./src/styles.css",
     "./vite": "./src/vite.ts",
@@ -61,6 +62,10 @@
         "types": "./dist/vite.d.ts",
         "import": "./dist/vite.js"
       },
+      "./markdown-react": {
+        "types": "./dist/lib/markdown-react.d.ts",
+        "import": "./dist/lib/markdown-react.js"
+      },
       "./routes/*": "./dist/routes/*",
       "./styles.css": "./dist/styles.css",
       "./package.json": "./package.json"
@@ -84,9 +89,7 @@
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/react-store": "^0.11.2",
-    "@tanstack/virtual-file-routes": "^1.162.0",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "@tanstack/virtual-file-routes": "^1.162.0"
   },
   "peerDependencies": {
     "@mcp-b/transports": "^5.1.0",
@@ -98,6 +101,8 @@
     "@tanstack/router-core": "^1.158.4",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "tailwindcss": "^4.0.0"
   },
   "devDependencies": {
@@ -115,6 +120,8 @@
     "happy-dom": "^20.14.5",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "typescript": "5.9.3",
     "zod": "^4.2.0"
   },
@@ -129,6 +136,12 @@
       "optional": true
     },
     "@tanstack/ai-mcp": {
+      "optional": true
+    },
+    "react-markdown": {
+      "optional": true
+    },
+    "remark-gfm": {
       "optional": true
     }
   }
