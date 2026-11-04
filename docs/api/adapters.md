@@ -270,6 +270,7 @@ import type { MediaAdapter, MediaObject } from '@tanstack/cms-core/media'
 export function memoryMedia(): MediaAdapter {
   const objects = new Map<string, MediaObject>()
   return {
+    version: 1,
     name: 'memory',
     async put(key, bytes, { contentType }) {
       if (!isSafeMediaKey(key)) throw new Error(`Invalid media key: ${key}`)

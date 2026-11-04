@@ -161,23 +161,6 @@ const UI_ROUTES_DIR = fileURLToPath(new URL('./routes', import.meta.url))
 
 const toPosix = (p: string) => p.split(path.sep).join('/')
 
-/**
- * Walk up from `start` to the nearest directory that holds a `package.json`
- * — the consuming app's root. Generated route files live there (under
- * `node_modules/.cache`) rather than inside the installed UI package, so a
- * read-only package install (pnpm's content-addressed store, CI caches)
- * never has to be written to.
- */
-function findAppRoot(start: string): string {
-  let dir = start
-  for (;;) {
-    if (existsSync(path.join(dir, 'package.json'))) return dir
-    const parent = path.dirname(dir)
-    if (parent === dir) return start
-    dir = parent
-  }
-}
-
 function normalizeBase(base: string | undefined): string {
   const trimmed = (base ?? '').trim().replace(/\/+$/, '')
   if (!trimmed) return ''
@@ -261,19 +244,20 @@ export function cmsVirtualRoutes(
     .digest('hex')
     .slice(0, 12)
   const defaultGeneratedDir = () => {
-    // Under the app root, not the installed package: `node_modules/.cache` is
-    // the conventional (gitignored, writable) build-cache location, so the
-    // generated copies sit beside the app that mounts them.
-    const cacheDir = path.join(
-      findAppRoot(routesDir),
-      'node_modules',
-      '.cache',
-      'tanstack-cms-ui-react',
+    // Generated inside this UI package (not the app root): the copies keep
+    // the same relative `node_modules` resolution as the originals, so their
+    // bare imports (e.g. `@tanstack/cms-api/start`, a transitive dep of this
+    // package but not necessarily of the app) still resolve. Falls back to the
+    // OS temp dir when the install is read-only (pnpm's content-addressed
+    // store, CI caches).
+    const pkgDir = path.join(
+      path.resolve(UI_ROUTES_DIR, '../..'),
+      '.generated',
       hash,
     )
     try {
-      mkdirSync(cacheDir, { recursive: true })
-      return cacheDir
+      mkdirSync(pkgDir, { recursive: true })
+      return pkgDir
     } catch {
       return path.join(os.tmpdir(), 'tanstack-cms-ui-react', '.generated', hash)
     }

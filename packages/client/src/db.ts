@@ -229,7 +229,7 @@ function acquireLive(
     retained.count -= 1
     if (retained.count === 0) {
       retained.stop()
-      byCol!.delete(key)
+      byCol.delete(key)
     }
   }
 }
@@ -377,7 +377,7 @@ function _createCmsCollectionOptions<
         if (typeof originalResult === 'function') {
           return () => {
             releaseLive()
-            ;(originalResult as () => void | Promise<void>)()
+            void (originalResult as () => void | Promise<void>)()
           }
         } else if (
           originalResult &&

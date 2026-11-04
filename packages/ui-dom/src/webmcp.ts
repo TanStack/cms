@@ -8,8 +8,7 @@
  * and re-exported here for backwards compatibility.
  */
 import { startWebMcpServer } from '@tanstack/cms-core'
-import type { WebMcpServerHandle } from '@tanstack/cms-core'
-import type { CmsAuthStore } from '@tanstack/cms-core'
+import type { CmsAuthStore, WebMcpServerHandle } from '@tanstack/cms-core'
 import { getCmsAuthContext } from './auth'
 
 // Re-export so `packages/ui-dom/src/index.ts` exports are unchanged.

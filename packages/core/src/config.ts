@@ -20,6 +20,7 @@ import type {
   Doc,
   FieldTypeDefinition,
   InferDoc,
+  StandardSchemaV1,
 } from './schema'
 import type { CmsAuthConfig, CmsSession } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
@@ -32,7 +33,6 @@ import type {
   OpInputOf,
   OpOutputOf,
 } from './ops'
-import type { StandardSchemaV1 } from './schema'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 
 /** The seed store an app ships so a fresh install isn't empty. */

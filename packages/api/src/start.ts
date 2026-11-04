@@ -19,8 +19,8 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
 import { invokeAnyOp, invokeOp, ops } from './ops'
-import type { JsonValue } from '@tanstack/cms-core'
 import type {
+  JsonValue,
   RegisteredOpInput,
   RegisteredOpName,
   RegisteredOpOutput,
@@ -295,7 +295,7 @@ export interface CallOp {
  * server. When `name` is a registered app op (via `Register`), its input and
  * result are typed; otherwise the result is untyped (`JsonValue`).
  */
-export const callOp = createServerFn({ method: 'POST' })
+export const callOp = createServerFn({ method: 'POST' }) // oxlint-disable-line eslint-js/no-restricted-syntax -- serverFn's inferred type can't structurally match the hand-written CallOp overload; input/output are validated at runtime.
   .validator(z.object({ name: z.string(), input: z.unknown().optional() }))
   .handler(
     ({ data }) =>

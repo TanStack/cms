@@ -11,11 +11,11 @@ import { blockTypeMap } from '../schema'
 import { canAccessCollection, hasPermission } from './access'
 import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from './auth'
 import { getCmsConfig } from '../config'
-
-export type { Store } from '@tanstack/store'
 import type { Block, BlockType, Field } from '../schema'
 import type { CollectionAction, Permission } from './access'
 import type { CmsAiCapabilities, CmsSession, CmsSessionInput } from './auth'
+
+export type { Store } from '@tanstack/store'
 
 // --- Media URL & responsive srcSet ------------------------------------------
 

@@ -37,10 +37,10 @@ export interface DocEditorSaveResult {
  * stays framework/transport agnostic.
  */
 export interface DocEditorTransport {
-  save(args: DocEditorSaveArgs): Promise<DocEditorSaveResult>
+  save: (args: DocEditorSaveArgs) => Promise<DocEditorSaveResult>
   /** Fetch the latest stored doc (already normalized by the caller if needed). */
-  reload(): Promise<Doc>
-  discardDraft?(): Promise<void>
+  reload: () => Promise<Doc>
+  discardDraft?: () => Promise<void>
 }
 
 export interface DocEditorError {
@@ -86,29 +86,29 @@ export interface DocEditorStore {
   /** Underlying `@tanstack/store` for selector-based consumers. */
   readonly store: Store<DocEditorState>
   /** Read the current state synchronously. */
-  getState(): DocEditorState
+  getState: () => DocEditorState
   /** Standard Svelte-compatible store subscription. Calls `run` immediately and on change. */
-  subscribe(run: (s: DocEditorState) => void): () => void
+  subscribe: (run: (s: DocEditorState) => void) => () => void
   /** True when the editor doc differs from the last clean snapshot. */
-  isDirty(): boolean
+  isDirty: () => boolean
   /** Merge a single field value into the doc and reset status to 'idle'. */
-  setField(name: string, value: JsonValue): void
+  setField: (name: string, value: JsonValue) => void
   /** Replace or functionally update the entire doc. Does NOT reset status. */
-  setDoc(next: Doc | ((d: Doc) => Doc)): void
+  setDoc: (next: Doc | ((d: Doc) => Doc)) => void
   /** Update the clean JSON snapshot (default: current state.doc). */
-  markClean(doc?: Doc): void
+  markClean: (doc?: Doc) => void
   /** Sync the latest pendingVersion from the loader (call from useEffect). */
-  setPendingVersion(v: number | undefined): void
+  setPendingVersion: (v: number | undefined) => void
   /** Update baseRevision (rarely needed directly). */
-  setBaseRevision(v: number | undefined): void
+  setBaseRevision: (v: number | undefined) => void
   /** Clear the current error. */
-  clearError(): void
+  clearError: () => void
   /** Save the current doc.  `overwrite` drops both OCC checks after a conflict. */
-  save(opts?: { publish?: boolean; overwrite?: boolean }): Promise<void>
+  save: (opts?: { publish?: boolean; overwrite?: boolean }) => Promise<void>
   /** Invalidate the router then refetch the doc; replaces the editor state with fresh data. */
-  reloadLatest(): Promise<void>
+  reloadLatest: () => Promise<void>
   /** Discard the pending draft, invalidate, then reload. */
-  discardDraft(): Promise<void>
+  discardDraft: () => Promise<void>
 }
 
 // ─── Implementation ────────────────────────────────────────────────────────────

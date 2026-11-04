@@ -130,6 +130,7 @@ export function defineOp<
       `defineOp: "${op.name}" must start with a letter and use only letters, digits, and _.`,
     )
   }
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- op is validated above; the double cast only re-narrows the generic `name` literal, which has no structural overlap TS can check.
   return op as unknown as CmsOpDefinition<TParsed, TOutput> & { name: TName }
 }
 
