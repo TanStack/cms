@@ -47,7 +47,10 @@ it('validates configuration without opening a connection', () => {
   expect(storage.name).toBe('postgres')
   expect(reads).toBe(0)
   expect(() =>
-    createPostgresStorage({ connectionString: 'unused', acquisitionTimeoutMs: 0 }),
+    createPostgresStorage({
+      connectionString: 'unused',
+      acquisitionTimeoutMs: 0,
+    }),
   ).toThrow('positive')
 })
 
@@ -760,7 +763,11 @@ describe.skipIf(!url)('Postgres migrations', () => {
       'SELECT pg_advisory_lock(hashtext(current_database()), hashtext($1))',
       [prefix + 'migrations'],
     )
-    const s = createPostgresStorage({ pool, prefix, migrationLockTimeoutMs: 50 })
+    const s = createPostgresStorage({
+      pool,
+      prefix,
+      migrationLockTimeoutMs: 50,
+    })
     try {
       await expect(s.init()).rejects.toThrow('migration lock')
     } finally {

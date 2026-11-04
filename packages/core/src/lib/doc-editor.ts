@@ -189,7 +189,9 @@ export function createDocEditorStore(
     patch({ error: null })
   }
 
-  async function save(opts: { publish?: boolean; overwrite?: boolean } = {}): Promise<void> {
+  async function save(
+    opts: { publish?: boolean; overwrite?: boolean } = {},
+  ): Promise<void> {
     const { publish, overwrite } = opts
     patch({ busy: true, error: null })
 

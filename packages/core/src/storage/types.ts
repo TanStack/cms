@@ -508,7 +508,8 @@ export interface Page {
  * capability the adapter does not provide.
  */
 export interface StorageOps
-  extends OutboxOps,
+  extends
+    OutboxOps,
     CommentOps,
     MediaMetadataOps,
     ApiKeyOps,

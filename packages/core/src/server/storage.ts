@@ -366,7 +366,8 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
       !needsBaseAdapter && !baseAdapter
         ? []
         : (getBase().listAuthUsers?.() ?? []),
-    putAuthUser: (record) => getBase().putAuthUser?.(record) ?? Promise.resolve(),
+    putAuthUser: (record) =>
+      getBase().putAuthUser?.(record) ?? Promise.resolve(),
     getMeta: async (key) => {
       if (!needsBaseAdapter && !baseAdapter) {
         return key === 'seeded' ? '1' : null
@@ -589,10 +590,12 @@ function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
           listMedia: (page) => baseTx.listMedia(page),
           putMedia: (rec) => baseTx.putMedia(rec),
           deleteMedia: (id) => baseTx.deleteMedia(id),
-          getApiKeyByHash: async (hash) => baseTx.getApiKeyByHash?.(hash) ?? null,
+          getApiKeyByHash: async (hash) =>
+            baseTx.getApiKeyByHash?.(hash) ?? null,
           listApiKeys: async () => baseTx.listApiKeys?.() ?? [],
           putApiKey: (rec) => baseTx.putApiKey?.(rec) ?? Promise.resolve(),
-          listUserRoleMappings: async () => baseTx.listUserRoleMappings?.() ?? [],
+          listUserRoleMappings: async () =>
+            baseTx.listUserRoleMappings?.() ?? [],
           getUserRoleMappingByUserId: async (userId) =>
             baseTx.getUserRoleMappingByUserId?.(userId) ?? null,
           getUserRoleMappingByEmail: async (email) =>

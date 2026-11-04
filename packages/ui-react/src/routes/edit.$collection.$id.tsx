@@ -340,7 +340,8 @@ function Editor() {
 
   // Ctrl/⌘+S never publishes a live document: it saves a draft.
   saveShortcut.current = () => {
-    if (canWrite && !busy) void ed.save({ publish: draftMode ? false : undefined })
+    if (canWrite && !busy)
+      void ed.save({ publish: draftMode ? false : undefined })
   }
 
   async function onDiscardDraft() {

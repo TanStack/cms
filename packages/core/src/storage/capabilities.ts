@@ -14,12 +14,7 @@
  * Client-safe (no server-only imports).
  */
 import { CmsError } from '../errors'
-import type {
-  ApiKeyOps,
-  AuthUserOps,
-  StorageOps,
-  UserRoleOps,
-} from './types'
+import type { ApiKeyOps, AuthUserOps, StorageOps, UserRoleOps } from './types'
 
 /** Required-everywhere variant of an optional capability interface. */
 type Required<T> = { [K in keyof T]-?: NonNullable<T[K]> }
@@ -87,8 +82,8 @@ export function requireStorageCapability<
 >(storage: S, capability: C): S & CapabilitySpec[C]['narrowed'] {
   const spec = CAPABILITIES[capability]
   const missing = spec.methods.filter(
-    (method) => typeof (storage as Record<string, unknown>)[method] !==
-      'function',
+    (method) =>
+      typeof (storage as Record<string, unknown>)[method] !== 'function',
   )
   if (missing.length > 0) {
     throw new CmsError(

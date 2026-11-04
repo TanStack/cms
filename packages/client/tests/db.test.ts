@@ -1,7 +1,15 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
 import { createCollection } from '@tanstack/db'
 import type { CollectionConfig } from '@tanstack/db'
@@ -293,7 +301,9 @@ describe('createCmsCollectionOptions', () => {
     await new Promise((r) => setTimeout(r, 15))
     expect(sseFetchCount).toBe(0)
     // The new design never staples unsubscribe; lifecycle is sync-owned
-    expect((ssrOpts as unknown as Record<string, unknown>).unsubscribe).toBeUndefined()
+    expect(
+      (ssrOpts as unknown as Record<string, unknown>).unsubscribe,
+    ).toBeUndefined()
 
     // Simulate browser environment
     const g = globalThis as Record<string, unknown>
@@ -306,8 +316,12 @@ describe('createCmsCollectionOptions', () => {
       expect(sseFetchCount).toBe(0)
 
       // No unsubscribe stapled onto the options
-      expect((opts1 as unknown as Record<string, unknown>).unsubscribe).toBeUndefined()
-      expect((opts2 as unknown as Record<string, unknown>).unsubscribe).toBeUndefined()
+      expect(
+        (opts1 as unknown as Record<string, unknown>).unsubscribe,
+      ).toBeUndefined()
+      expect(
+        (opts2 as unknown as Record<string, unknown>).unsubscribe,
+      ).toBeUndefined()
 
       // Once a collection is created and preloads it triggers sync → SSE opens
       const col1 = createCollection(opts1)
@@ -381,11 +395,15 @@ describe('createCmsCollectionOptions registry typing', () => {
     const qc = new QueryClient()
     const opts = createCmsCollectionOptions(cms, qc, 'post', { live: false })
     // No unsubscribe should be stapled
-    expect((opts as unknown as Record<string, unknown>).unsubscribe).toBeUndefined()
+    expect(
+      (opts as unknown as Record<string, unknown>).unsubscribe,
+    ).toBeUndefined()
 
     const liveOpts = createCmsCollectionOptions(cms, qc, 'post', { live: true })
     // Even with live: true (SSR, window undefined) — no unsubscribe
-    expect((liveOpts as unknown as Record<string, unknown>).unsubscribe).toBeUndefined()
+    expect(
+      (liveOpts as unknown as Record<string, unknown>).unsubscribe,
+    ).toBeUndefined()
   })
 
   it('type-level: infers RegisteredDoc row type for a registered collection', () => {

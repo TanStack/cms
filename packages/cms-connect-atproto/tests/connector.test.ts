@@ -51,12 +51,8 @@ describe('createAtprotoConnector', () => {
     })
     const post = handlerById(plugin.eventHandlers, 'atproto:publish:post')!
     expect(post.where).toBeTypeOf('function')
-    expect(
-      post.where!({ payload: { source: 'inbound' } } as never),
-    ).toBe(false)
-    expect(post.where!({ payload: { source: 'outbound' } } as never)).toBe(
-      true,
-    )
+    expect(post.where!({ payload: { source: 'inbound' } } as never)).toBe(false)
+    expect(post.where!({ payload: { source: 'outbound' } } as never)).toBe(true)
   })
 
   it('registers a single cron handler when sync sources are configured', () => {

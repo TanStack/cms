@@ -157,8 +157,7 @@ export interface EvacuationProgressStep {
   count?: number
 }
 
-export interface EvacuateWpOptions
-  extends MigrationOptions<EvacuationProgressStep> {
+export interface EvacuateWpOptions extends MigrationOptions<EvacuationProgressStep> {
   /** WXR XML string or file path. */
   wxr?: string
   /** Live WordPress site URL for REST API + Sitemap crawl. */
@@ -184,12 +183,11 @@ export interface EvacuateWpOptions
   onProgress?: (step: EvacuationProgressStep) => void
 }
 
-export interface EvacuateWpResult
-  extends MigrationResult<
-    MigratedDocument,
-    RedirectMapping,
-    EvacuationProgressStep
-  > {
+export interface EvacuateWpResult extends MigrationResult<
+  MigratedDocument,
+  RedirectMapping,
+  EvacuationProgressStep
+> {
   site: WpSiteMetadata
   entitiesCount: number
   inferredSchemas: SchemaInferenceResult

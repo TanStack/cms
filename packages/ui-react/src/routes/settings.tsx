@@ -144,7 +144,9 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
           data: {
             name: value.name.trim(),
             role: value.role,
-            collections: value.collections.length ? value.collections : undefined,
+            collections: value.collections.length
+              ? value.collections
+              : undefined,
           },
         })
         setCreated(res.key)

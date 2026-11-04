@@ -323,19 +323,24 @@ export interface StandardSchemaV1<Input = unknown, Output = Input> {
 }
 
 /** The inferred input (pre-parse) type of a Standard Schema. */
-export type InferStandardInput<S extends StandardSchemaV1> =
-  NonNullable<S['~standard']['types']>['input']
+export type InferStandardInput<S extends StandardSchemaV1> = NonNullable<
+  S['~standard']['types']
+>['input']
 
 /** The inferred output (parsed) type of a Standard Schema. */
-export type InferStandardOutput<S extends StandardSchemaV1> =
-  NonNullable<S['~standard']['types']>['output']
+export type InferStandardOutput<S extends StandardSchemaV1> = NonNullable<
+  S['~standard']['types']
+>['output']
 
 /**
  * The subset of the Standard Schema v1 interface the engine uses. Alias of the
  * generic {@link StandardSchemaV1} with its defaults, kept so existing call
  * sites (field validators, …) keep their names.
  */
-export type StandardSchemaV1Like = StandardSchemaV1</* Input */ unknown, unknown>
+export type StandardSchemaV1Like = StandardSchemaV1<
+  /* Input */ unknown,
+  unknown
+>
 
 export type FieldValidatorFn = (
   value: JsonValue | undefined,
@@ -601,8 +606,7 @@ export type InferBlock<TBlock extends BlockType> = {
  * from a {@link defineCollection} argument before the full collection type is
  * assembled.
  */
-export type InferDocFromFields<TFields> = InferFields<TFields> &
-  SystemMetadata
+export type InferDocFromFields<TFields> = InferFields<TFields> & SystemMetadata
 
 /**
  * The shape {@link defineCollection} accepts: a {@link Collection} whose `hooks`

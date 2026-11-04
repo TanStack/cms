@@ -149,11 +149,7 @@ export function cmsCollectionQueryOptions<
 export function cmsDocumentQueryOptions<
   C extends RegisteredCollectionName,
   TDoc = RegisteredDoc<C>,
->(
-  cms: CmsClient,
-  collection: C,
-  id: string,
-): CmsDocumentQueryResult<TDoc>
+>(cms: CmsClient, collection: C, id: string): CmsDocumentQueryResult<TDoc>
 
 // Overload 2: arbitrary string + explicit T
 export function cmsDocumentQueryOptions<TDoc = Record<string, unknown>>(

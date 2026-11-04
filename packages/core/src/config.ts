@@ -664,13 +664,14 @@ export type RegisteredDoc<C extends string> =
  * from the matching definition. A non-tuple (unknown/loose) `ops` yields an
  * empty map, keeping the untyped fallback in play.
  */
-type OpsByName<Ops> = Ops extends ReadonlyArray<unknown>
-  ? {
-      [Op in Ops[number] as Op extends { name: infer N extends string }
-        ? N
-        : never]: Op
-    }
-  : Record<never, never>
+type OpsByName<Ops> =
+  Ops extends ReadonlyArray<unknown>
+    ? {
+        [Op in Ops[number] as Op extends { name: infer N extends string }
+          ? N
+          : never]: Op
+      }
+    : Record<never, never>
 
 /**
  * App-defined ops of the registered CMS (see `Register`), keyed by op name, or

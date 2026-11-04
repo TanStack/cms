@@ -42,10 +42,7 @@
  */
 
 // One-call factory (recommended path).
-export {
-  createAtprotoConnector,
-  DEFAULT_SYNC_SCHEDULE,
-} from './connector'
+export { createAtprotoConnector, DEFAULT_SYNC_SCHEDULE } from './connector'
 export type { AtprotoConnectorConfig } from './connector'
 
 // Client boundary.

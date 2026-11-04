@@ -40,14 +40,14 @@ model is registered on both client and server.
 
 ## Entry points
 
-| Import                                   | Runs on         | Contents                                                                                                              |
-| ---------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `@tanstack/cms-core`                     | client + server | `defineCms`, schema helpers, `opSchemas`, auth types, theme                                                           |
-| `@tanstack/cms-core/server`              | server          | store (`readDocument`, `commitDocument`, `stageWrite`, `approve`, …), media library, `runOp`, auth guards, `CmsError` |
-| `@tanstack/cms-core/storage`             | config          | `StorageAdapter` contract, `createSqliteStorage()`, `createD1Storage()`, `createMarkdownStorage()`, `createSqlStorage()`, migrations    |
-| `@tanstack/cms-core/storage/conformance` | tests           | `runStorageConformance()` for custom storage adapters                                                                 |
-| `@tanstack/cms-core/media`               | config          | `MediaAdapter` contract, `createLocalMedia()`, image sniffing                                                         |
-| `@tanstack/cms-core/media/conformance`   | tests           | `runMediaConformance()` for custom media adapters                                                                     |
+| Import                                   | Runs on         | Contents                                                                                                                             |
+| ---------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@tanstack/cms-core`                     | client + server | `defineCms`, schema helpers, `opSchemas`, auth types, theme                                                                          |
+| `@tanstack/cms-core/server`              | server          | store (`readDocument`, `commitDocument`, `stageWrite`, `approve`, …), media library, `runOp`, auth guards, `CmsError`                |
+| `@tanstack/cms-core/storage`             | config          | `StorageAdapter` contract, `createSqliteStorage()`, `createD1Storage()`, `createMarkdownStorage()`, `createSqlStorage()`, migrations |
+| `@tanstack/cms-core/storage/conformance` | tests           | `runStorageConformance()` for custom storage adapters                                                                                |
+| `@tanstack/cms-core/media`               | config          | `MediaAdapter` contract, `createLocalMedia()`, image sniffing                                                                        |
+| `@tanstack/cms-core/media/conformance`   | tests           | `runMediaConformance()` for custom media adapters                                                                                    |
 
 ## Storage
 

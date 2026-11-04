@@ -11,10 +11,7 @@
  * factory (and building a config with it) never pulls the optional peer into
  * the type graph or the bundle.
  */
-import {
-  definePlugin,
-  defineEventHandler,
-} from '@tanstack/cms-core'
+import { definePlugin, defineEventHandler } from '@tanstack/cms-core'
 import { createAtpClient } from './client'
 import { isPublishEnabled, publishMappingFor } from './config'
 import { publishDocument } from './publish/publisher'

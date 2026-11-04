@@ -69,10 +69,12 @@ export interface CmsToolResult {
  * detected and converted automatically); without it, that op's input schema is
  * omitted from the OpenAPI document (it still validates at runtime).
  */
-export type OpInputSchema<TParsed = unknown, TInput = TParsed> =
-  StandardSchemaV1<TInput, TParsed> & {
-    toJsonSchema?: () => Record<string, unknown>
-  }
+export type OpInputSchema<
+  TParsed = unknown,
+  TInput = TParsed,
+> = StandardSchemaV1<TInput, TParsed> & {
+  toJsonSchema?: () => Record<string, unknown>
+}
 
 /**
  * One CMS operation. Every transport serves it: a TanStack Start server

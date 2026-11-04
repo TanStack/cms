@@ -63,8 +63,12 @@ export async function scheduleSession(userId: string) {
 }
 export async function needsSetup() {
   return (
-    (await requireStorageCapability(await getStorage(), 'authUsers')
-      .listAuthUsers()).length === 0
+    (
+      await requireStorageCapability(
+        await getStorage(),
+        'authUsers',
+      ).listAuthUsers()
+    ).length === 0
   )
 }
 

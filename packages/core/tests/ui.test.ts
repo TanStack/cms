@@ -374,9 +374,7 @@ describe('auth store', () => {
     const sub = store.store.subscribe(() => roles.push(store.store.state.role))
     expect(roles).toHaveLength(0)
 
-    store.setSession(
-      normalizeSession({ id: 'u2', name: 'Ad', role: 'admin' }),
-    )
+    store.setSession(normalizeSession({ id: 'u2', name: 'Ad', role: 'admin' }))
     expect(store.store.state.role).toBe('admin')
     expect(roles).toEqual(['admin'])
     expect(immediate).toHaveBeenCalledTimes(2)

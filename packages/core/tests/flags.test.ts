@@ -1,9 +1,5 @@
 import { expect, it } from 'vitest'
-import {
-  createFlagsStore,
-  flagEnabled,
-  resolveFlags,
-} from '../src/flags'
+import { createFlagsStore, flagEnabled, resolveFlags } from '../src/flags'
 import type { FlagContext } from '../src/flags'
 
 const contexts: Array<FlagContext> = [
@@ -17,14 +13,17 @@ it.each([
   ['admin-only', [false, false, true]],
   ['signed-in', [false, true, true]],
   ['everyone', [true, true, true]],
-] as const)('evaluates %s across anonymous, member, admin', (rule, expected) => {
-  expect(contexts.map((context) => flagEnabled(rule, context))).toEqual(
-    expected,
-  )
-  expect(
-    contexts.map((context) => resolveFlags({ search: rule }, context).search),
-  ).toEqual(expected)
-})
+] as const)(
+  'evaluates %s across anonymous, member, admin',
+  (rule, expected) => {
+    expect(contexts.map((context) => flagEnabled(rule, context))).toEqual(
+      expected,
+    )
+    expect(
+      contexts.map((context) => resolveFlags({ search: rule }, context).search),
+    ).toEqual(expected)
+  },
+)
 
 it('supports audience lists and does not grant admin access without a user', () => {
   const rules = {

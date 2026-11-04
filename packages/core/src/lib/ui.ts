@@ -187,25 +187,22 @@ function sanitizeHref(raw: string): string {
 function formatInlineMarkdown(text: string): string {
   const escaped = escapeHtml(text)
   return escaped
-    .replace(
-      /!\[([^\]]*)\]\(([^)]+)\)/g,
-      (_m, alt: string, src: string) => {
-        const safeSrc = escapeHtml(sanitizeHref(src))
-        const safeAlt = escapeHtml(alt)
-        if (isVideoUrl(src)) {
-          const ariaLabel = alt ? ` aria-label="${safeAlt}"` : ''
-          return `<video src="${safeSrc}" controls playsinline preload="metadata"${ariaLabel} class="cms-md-video max-w-full rounded-md"></video>`
-        }
-        if (isCmsMediaUrl(src)) {
-          const attrs = mediaImgAttrs({ src, alt })
-          const srcsetAttr = attrs.srcset
-            ? ` srcset="${escapeHtml(attrs.srcset)}" sizes="${escapeHtml(attrs.sizes ?? '100vw')}"`
-            : ''
-          return `<img src="${escapeHtml(attrs.src)}"${srcsetAttr} alt="${safeAlt}" loading="lazy" decoding="async" />`
-        }
-        return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`
-      },
-    )
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, src: string) => {
+      const safeSrc = escapeHtml(sanitizeHref(src))
+      const safeAlt = escapeHtml(alt)
+      if (isVideoUrl(src)) {
+        const ariaLabel = alt ? ` aria-label="${safeAlt}"` : ''
+        return `<video src="${safeSrc}" controls playsinline preload="metadata"${ariaLabel} class="cms-md-video max-w-full rounded-md"></video>`
+      }
+      if (isCmsMediaUrl(src)) {
+        const attrs = mediaImgAttrs({ src, alt })
+        const srcsetAttr = attrs.srcset
+          ? ` srcset="${escapeHtml(attrs.srcset)}" sizes="${escapeHtml(attrs.sizes ?? '100vw')}"`
+          : ''
+        return `<img src="${escapeHtml(attrs.src)}"${srcsetAttr} alt="${safeAlt}" loading="lazy" decoding="async" />`
+      }
+      return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`
+    })
     .replace(
       /\[([^\]]+)\]\(([^)]+)\)/g,
       (_m, label: string, href: string) =>

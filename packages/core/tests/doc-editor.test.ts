@@ -1,8 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDocEditorStore } from '../src/lib/doc-editor'
-import type {
-  DocEditorTransport,
-} from '../src/lib/doc-editor'
+import type { DocEditorTransport } from '../src/lib/doc-editor'
 import type { Doc } from '../src/index'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -13,7 +11,9 @@ interface FakeTransport {
   discardDraft: ReturnType<typeof vi.fn>
 }
 
-function makeTransport(overrides: Partial<FakeTransport> = {}): FakeTransport & DocEditorTransport {
+function makeTransport(
+  overrides: Partial<FakeTransport> = {},
+): FakeTransport & DocEditorTransport {
   const t = {
     save: vi.fn(),
     reload: vi.fn(),
@@ -456,7 +456,9 @@ describe('subscribe()', () => {
       transport: makeTransport(),
     })
     const received: Array<typeof ed.getState> = []
-    const unsub = ed.subscribe((s) => received.push(s as unknown as typeof ed.getState))
+    const unsub = ed.subscribe((s) =>
+      received.push(s as unknown as typeof ed.getState),
+    )
     expect(received).toHaveLength(1)
     unsub()
   })

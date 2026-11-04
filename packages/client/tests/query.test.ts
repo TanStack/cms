@@ -11,13 +11,17 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+} from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
 import { defineCms } from '@tanstack/cms-core'
-import {
-  closeStore,
-  commitDocument,
-} from '@tanstack/cms-core/server'
+import { closeStore, commitDocument } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { createCmsClient } from '../src/index'
 import { collectionKey } from '../src/db'

@@ -39,7 +39,9 @@ export interface SqliteStorageOptions {
   path?: string | (() => string)
 }
 
-export function createNodeSqliteDriver(path: string | (() => string)): SqlDriver {
+export function createNodeSqliteDriver(
+  path: string | (() => string),
+): SqlDriver {
   let db: DatabaseSyncLike | null = null
   let opening: Promise<DatabaseSyncLike> | null = null
   const lock = createMutex()
@@ -147,7 +149,9 @@ export function resolveDataDir(): string {
 export function createSqliteStorage(
   options: SqliteStorageOptions = {},
 ): StorageAdapter {
-  return createSqlStorage(createNodeSqliteDriver(options.path ?? defaultSqlitePath))
+  return createSqlStorage(
+    createNodeSqliteDriver(options.path ?? defaultSqlitePath),
+  )
 }
 
 /** @deprecated Use `createNodeSqliteDriver`. Renamed for TanStack createNNN convention; removed before 1.0. */

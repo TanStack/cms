@@ -145,9 +145,9 @@ describe('types', () => {
     expectTypeOf(instance).toMatchTypeOf<Cms>()
     // const-generic inference flows through to the resolved config: the
     // collection's field literal types (titleField, field names) are preserved.
-    expectTypeOf(instance.config.collections.article.titleField).toEqualTypeOf<
-      'title'
-    >()
+    expectTypeOf(
+      instance.config.collections.article.titleField,
+    ).toEqualTypeOf<'title'>()
   })
 })
 

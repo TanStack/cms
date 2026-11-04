@@ -9,11 +9,7 @@
  * Server-only.
  */
 import { CmsError } from '../errors'
-import {
-  configuredOps,
-  opSchemas,
-  validateWithStandardSchema,
-} from '../ops'
+import { configuredOps, opSchemas, validateWithStandardSchema } from '../ops'
 import { getCmsConfig } from '../config'
 import { canAccessCollection } from '../lib/access'
 import { accessibleCollections, protectWrite, redactDoc } from './access'

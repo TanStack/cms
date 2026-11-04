@@ -161,7 +161,9 @@ describe('@tanstack/cms-ui-dom', () => {
         expect(() => createMockAuth()).not.toThrow()
         // In production without allowInProduction, getUser returns UNAUTHENTICATED.
         const prodMock = createMockAuth()
-        const prodResult = await prodMock.getUser({ request: new Request('http://localhost') })
+        const prodResult = await prodMock.getUser({
+          request: new Request('http://localhost'),
+        })
         expect(prodResult).toMatchObject({ isAuthenticated: false })
         expect(() => createMockAuth({ allowInProduction: true })).not.toThrow()
       } finally {

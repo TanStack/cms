@@ -65,7 +65,9 @@ export interface SearchAi {
  * })
  * ```
  */
-export function fromTextAdapter(adapter: TanStackTextAdapter): SearchAiProvider {
+export function fromTextAdapter(
+  adapter: TanStackTextAdapter,
+): SearchAiProvider {
   return {
     async translate(input: TranslationInput): Promise<unknown> {
       const { chat } = await import('@tanstack/ai')
@@ -125,8 +127,7 @@ export function fromTextAdapter(adapter: TanStackTextAdapter): SearchAiProvider 
       signal?: AbortSignal
     }): Promise<string> {
       const { chat } = await import('@tanstack/ai')
-      const userContent =
-        `${input.instruction}\n\nResults:\n${JSON.stringify(input.results, null, 2)}`
+      const userContent = `${input.instruction}\n\nResults:\n${JSON.stringify(input.results, null, 2)}`
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const callChat = chat as (opts: any) => Promise<string>
       try {
@@ -150,9 +151,13 @@ export function fromTextAdapter(adapter: TanStackTextAdapter): SearchAiProvider 
 }
 
 /** Wire an AbortSignal into an AbortController that @tanstack/ai accepts. */
-function buildAbortOption(signal: AbortSignal): { abortController: AbortController } {
+function buildAbortOption(signal: AbortSignal): {
+  abortController: AbortController
+} {
   const ac = new AbortController()
-  signal.addEventListener('abort', () => ac.abort(signal.reason), { once: true })
+  signal.addEventListener('abort', () => ac.abort(signal.reason), {
+    once: true,
+  })
   return { abortController: ac }
 }
 

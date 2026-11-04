@@ -932,9 +932,9 @@ export function runStorageConformance(
         const byId = await getUserRoleMappingByUserId('user-1')
         expect(byId?.role).toBe('editor')
         expect(byId?.collections).toEqual(['post'])
-        expect((await getUserRoleMappingByEmail('jane@example.com'))?.role).toBe(
-          'author',
-        )
+        expect(
+          (await getUserRoleMappingByEmail('jane@example.com'))?.role,
+        ).toBe('author')
         expect(await getUserRoleMappingByUserId('nope')).toBeNull()
         expect(await listUserRoleMappings()).toHaveLength(2)
         // Upsert changes the role without creating a new row.
@@ -945,7 +945,9 @@ export function runStorageConformance(
           createdAt: now,
           updatedAt: now,
         })
-        expect((await getUserRoleMappingByUserId('user-1'))?.role).toBe('viewer')
+        expect((await getUserRoleMappingByUserId('user-1'))?.role).toBe(
+          'viewer',
+        )
         await deleteUserRoleMapping('m1')
         expect(await getUserRoleMappingByUserId('user-1')).toBeNull()
         expect(await listUserRoleMappings()).toHaveLength(1)

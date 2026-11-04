@@ -41,7 +41,12 @@ import type {
 } from '@tanstack/cms-core/storage'
 import type { z } from 'zod'
 
-export { createMarkdownStorage, markdownStorage, parseFrontmatter, parseMarkdownFile }
+export {
+  createMarkdownStorage,
+  markdownStorage,
+  parseFrontmatter,
+  parseMarkdownFile,
+}
 export type { MarkdownDoc, MarkdownStorageOptions }
 
 export interface LoadMarkdownOptions {

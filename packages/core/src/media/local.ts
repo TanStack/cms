@@ -22,7 +22,9 @@ export function isSafeMediaKey(key: string): boolean {
   )
 }
 
-export function createLocalMedia(options: LocalMediaOptions = {}): MediaAdapter {
+export function createLocalMedia(
+  options: LocalMediaOptions = {},
+): MediaAdapter {
   const dir = () => {
     const d = options.dir ?? `${resolveDataDir()}/uploads`
     return typeof d === 'function' ? d() : d

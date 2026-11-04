@@ -19,7 +19,9 @@ export * from '@tanstack/search-headless'
  * Subscribe to the whole search state. Re-renders on any state change. Prefer
  * `useSearchSelector` when a component only cares about part of the state.
  */
-export function useSearchState<Doc>(search: SearchStore<Doc>): SearchState<Doc> {
+export function useSearchState<Doc>(
+  search: SearchStore<Doc>,
+): SearchState<Doc> {
   return useStore(search.store)
 }
 
