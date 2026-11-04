@@ -324,6 +324,22 @@ export type {
   CmsAuthStore,
 } from './lib/ui'
 
+// Headless document-editor state machine (framework-agnostic). Tracks dirty
+// state, save (with optimistic-concurrency / conflict handling), staged/draft
+// status, and reload/discard-draft flows. All server calls and post-mutation
+// settle steps are injected via the transport interface and onSettled callback.
+export { createDocEditorStore } from './lib/doc-editor'
+export type {
+  DocEditorStatus,
+  DocEditorSaveArgs,
+  DocEditorSaveResult,
+  DocEditorTransport,
+  DocEditorError,
+  DocEditorState,
+  DocEditorStore,
+  CreateDocEditorOptions,
+} from './lib/doc-editor'
+
 // Lightweight, framework-agnostic feature flags (client-safe). Resolve on the
 // server from the request session, ship the booleans, read them via the store.
 export { flagEnabled, resolveFlags, createFlagsStore } from './flags'
