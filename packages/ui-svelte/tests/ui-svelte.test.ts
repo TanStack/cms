@@ -157,7 +157,12 @@ describe('@tanstack/cms-ui-svelte', () => {
       const prevEnv = process.env.NODE_ENV
       try {
         process.env.NODE_ENV = 'production'
-        expect(() => createMockAuth()).toThrow(/disabled in production/)
+        // Canonical behavior: warn-not-throw. Construction must not throw.
+        expect(() => createMockAuth()).not.toThrow()
+        // In production without allowInProduction, getUser returns UNAUTHENTICATED.
+        const prodMock = createMockAuth()
+        const prodResult = await prodMock.getUser({ request: new Request('http://localhost') })
+        expect(prodResult).toMatchObject({ isAuthenticated: false })
         expect(() => createMockAuth({ allowInProduction: true })).not.toThrow()
       } finally {
         process.env.NODE_ENV = prevEnv

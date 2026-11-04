@@ -234,7 +234,8 @@ export type {
 } from './events'
 
 // Framework-agnostic authorization contract. React bindings (context, hooks,
-// mock auth switcher) live in `@tanstack/cms-ui-react`.
+// full mock auth switcher with HeaderControl) live in `@tanstack/cms-ui-react`;
+// Svelte bindings live in `@tanstack/cms-ui-svelte`.
 export {
   normalizeSession,
   DEFAULT_UNCONFIGURED_SESSION,
@@ -249,6 +250,26 @@ export type {
   CmsAuthConfig,
   ComponentType,
 } from './lib/auth'
+
+// Headless mock / demo auth switcher (framework-agnostic).
+// React `HeaderControl` and Svelte `selectPersona`/`MockAuthController` wrappers
+// live in their respective UI packages.
+export {
+  DEFAULT_MOCK_PERSONAS,
+  parseCookie,
+  matchPersona,
+  resolveMockPersona,
+  createMockAuthConfig,
+} from './lib/mock-auth'
+export type {
+  MockRoleKey,
+  MockPersona,
+  CreateMockAuthOptions,
+} from './lib/mock-auth'
+
+// In-page WebMCP server (framework-agnostic, optional MCP peer deps).
+export { startWebMcpServer } from './lib/webmcp'
+export type { WebMcpServerHandle } from './lib/webmcp'
 
 // Roles & permissions (client-safe so UIs can hide what a user can't do).
 export {

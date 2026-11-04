@@ -25,6 +25,9 @@ import {
   createCmsAuthStore,
   getCmsConfig,
   normalizeSession,
+  DEFAULT_MOCK_PERSONAS,
+  matchPersona,
+  createMockAuthConfig,
 } from '@tanstack/cms-core'
 import type {
   CmsAiCapabilities,
@@ -34,6 +37,8 @@ import type {
   CmsSessionInput,
   CollectionAction,
   Permission,
+  MockPersona,
+  CreateMockAuthOptions,
 } from '@tanstack/cms-core'
 
 // Re-export the framework-agnostic auth contract.
@@ -48,6 +53,15 @@ export type {
   CmsSession,
   CmsUser,
   Permission,
+} from '@tanstack/cms-core'
+
+// Re-export mock-auth types/values from core so the public index surface
+// (`packages/ui-react/src/index.ts`) compiles unchanged.
+export { DEFAULT_MOCK_PERSONAS } from '@tanstack/cms-core'
+export type {
+  MockRoleKey,
+  MockPersona,
+  CreateMockAuthOptions,
 } from '@tanstack/cms-core'
 
 interface CmsAuthContextValue {
@@ -170,162 +184,17 @@ export function AuthHeaderSlot() {
 
 // --- Built-in Mock / Demo Auth Switcher ------------------------------------
 
-export type MockRoleKey =
-  | 'unauthenticated'
-  | 'customer'
-  | 'viewer'
-  | 'author'
-  | 'editor'
-  | 'admin'
-
-export interface MockPersona {
-  key: MockRoleKey
-  label: string
-  badge: string
-  description: string
-  session: CmsSessionInput
-}
-
-function definePersona(
-  key: MockRoleKey,
-  label: string,
-  name: string,
-  description: string,
-): MockPersona {
-  return {
-    key,
-    label,
-    badge: label,
-    description,
-    session: {
-      isAuthenticated: true,
-      isAdmin: key === 'admin',
-      user: {
-        id: `${key}-1`,
-        name,
-        email: `${name.split(' ')[0]?.toLowerCase()}@example.com`,
-        role: key,
-      },
-    },
-  }
-}
-
-export const DEFAULT_MOCK_PERSONAS: Array<MockPersona> = [
-  {
-    key: 'unauthenticated',
-    label: 'Unauthenticated',
-    badge: 'Guest',
-    description:
-      'Not signed in. Can browse published content, cannot access admin routes or AI editing tools.',
-    session: { isAuthenticated: false, isAdmin: false, user: null },
-  },
-  {
-    key: 'customer',
-    label: 'Customer',
-    badge: 'Customer',
-    description:
-      'Signed in as Alex Rivera with no CMS role. Authenticated on the site, but every admin route and mutation is blocked.',
-    session: {
-      isAuthenticated: true,
-      isAdmin: false,
-      user: {
-        id: 'customer-1',
-        name: 'Alex Rivera',
-        email: 'alex@example.com',
-        role: 'customer',
-      },
-    },
-  },
-  definePersona(
-    'viewer',
-    'Viewer',
-    'Sam Lee',
-    'Read-only CMS access: browse the admin, drafts, and review queue. No edits.',
-  ),
-  definePersona(
-    'author',
-    'Author',
-    'Priya Patel',
-    'Writes and edits content and uses AI tools. Saves go to the review queue; cannot publish or delete.',
-  ),
-  definePersona(
-    'editor',
-    'Editor',
-    'Marcus Chen',
-    'Publishes, deletes, and approves or rejects staged changes.',
-  ),
-  definePersona(
-    'admin',
-    'Administrator',
-    'Jane Doe',
-    'Full access, including API keys and settings.',
-  ),
-]
-
-function parseCookie(cookieHeader: string | null, name: string): string | null {
-  if (!cookieHeader) return null
-  for (const part of cookieHeader.split(';')) {
-    const [rawKey, ...rest] = part.trim().split('=')
-    if (rawKey === name) {
-      return decodeURIComponent(rest.join('='))
-    }
-  }
-  return null
-}
-
-function matchPersona(
-  session: CmsSession,
-  personas: Array<MockPersona>,
-): MockPersona {
-  const fallback: MockPersona = personas[0] ?? {
-    key: 'unauthenticated',
-    label: 'Unauthenticated',
-    badge: 'Visitor',
-    description: 'Not signed in.',
-    session: UNAUTHENTICATED_SESSION,
-  }
-  if (!session.isAuthenticated) {
-    return personas.find((p) => !p.session.isAuthenticated) ?? fallback
-  }
-  return (
-    personas.find((p) => p.session.user?.id === session.user?.id) ??
-    personas.find((p) => normalizeSession(p.session).role === session.role) ??
-    fallback
-  )
-}
-
-export interface CreateMockAuthOptions {
-  /** Default role when no cookie is set yet. Defaults to `'admin'`. */
-  defaultRole?: MockRoleKey
-  /** Cookie name used to persist the chosen persona. Defaults to `'cms_mock_role'`. */
-  cookieName?: string
-  /** Custom persona list (defaults to guest, customer, and the four CMS roles). */
-  personas?: Array<MockPersona>
-  /**
-   * Mock auth lets anyone pick any persona, so it signs no one in when
-   * `NODE_ENV === 'production'` unless this is set (e.g. a public demo).
-   */
-  allowInProduction?: boolean
-}
-
-let warnedMockAuth = false
-function warnMockAuthDisabled() {
-  if (warnedMockAuth) return
-  warnedMockAuth = true
-  console.warn(
-    '[tanstack-cms] createMockAuth() is disabled in production; every request is unauthenticated. Configure real auth, or pass { allowInProduction: true } for a demo.',
-  )
-}
-
 /**
  * Create a pluggable demo `CmsAuthConfig` backed by a browser cookie and an
  * interactive modal `<dialog>` switcher in the header.
+ *
+ * The headless `getUser` logic is provided by `createMockAuthConfig` from
+ * `@tanstack/cms-core`; this wrapper adds the React `MockAuthHeaderControl`.
  */
 export function createMockAuth(
   options: CreateMockAuthOptions = {},
 ): CmsAuthConfig {
   const cookieName = options.cookieName ?? 'cms_mock_role'
-  const defaultRole = options.defaultRole ?? 'admin'
   const personas = options.personas ?? DEFAULT_MOCK_PERSONAS
 
   function MockAuthHeaderControl({ session }: { session: CmsSession }) {
@@ -505,22 +374,7 @@ export function createMockAuth(
   }
 
   return {
-    getUser: ({ request }) => {
-      if (
-        !options.allowInProduction &&
-        typeof process !== 'undefined' &&
-        process.env.NODE_ENV === 'production'
-      ) {
-        warnMockAuthDisabled()
-        return UNAUTHENTICATED_SESSION
-      }
-      const raw = parseCookie(request.headers.get('cookie'), cookieName)
-      const found =
-        personas.find((p) => p.key === raw) ??
-        personas.find((p) => p.key === defaultRole) ??
-        personas[0]
-      return found ? found.session : UNAUTHENTICATED_SESSION
-    },
+    getUser: createMockAuthConfig(options).getUser,
     HeaderControl: MockAuthHeaderControl,
   }
 }
