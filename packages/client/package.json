@@ -22,6 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./db": "./src/db.ts",
+    "./query": "./src/query.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -41,6 +42,10 @@
       "./db": {
         "types": "./dist/db.d.ts",
         "import": "./dist/db.js"
+      },
+      "./query": {
+        "types": "./dist/query.d.ts",
+        "import": "./dist/query.js"
       },
       "./package.json": "./package.json"
     },
