@@ -1,5 +1,5 @@
 /**
- * Block and Markdown renderers + Svelte `use:blocksView` action (`@tanstack/cms-ui-svelte`).
+ * Block and Markdown renderers + Svelte `use:blocksView` action (`@tanstack/cms-ui-dom`).
  *
  * Works both for SSR/template rendering (`{@html BlocksView({ blocks })}`) and
  * interactive DOM mounting (`<div use:blocksView={{ blocks, onSelectField }} />`).

@@ -1,11 +1,11 @@
 /**
- * `tanstackCms()` — Vite plugin for Svelte apps consuming the published CMS
- * packages. Keeps CMS packages out of Vite's SSR externals and dependency
- * pre-bundling.
+ * `tanstackCms()` — Vite plugin for apps consuming the published CMS packages
+ * via `@tanstack/cms-ui-dom` (Svelte or any Vite-based framework). Keeps CMS
+ * packages out of Vite's SSR externals and dependency pre-bundling.
  *
  * ```ts
  * // vite.config.ts
- * import { tanstackCms } from '@tanstack/cms-ui-svelte/vite'
+ * import { tanstackCms } from '@tanstack/cms-ui-dom/vite'
  * export default defineConfig({ plugins: [tanstackCms()] })
  * ```
  */
@@ -13,7 +13,7 @@
 const CMS_PACKAGES = [
   '@tanstack/cms-core',
   '@tanstack/cms-api',
-  '@tanstack/cms-ui-svelte',
+  '@tanstack/cms-ui-dom',
   '@tanstack/cms-client',
 ]
 

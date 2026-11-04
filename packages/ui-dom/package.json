@@ -1,14 +1,14 @@
 {
-  "name": "@tanstack/cms-ui-svelte",
+  "name": "@tanstack/cms-ui-dom",
   "version": "0.1.0",
-  "description": "Svelte 5 UI for TanStack CMS — reactive auth stores, actions, block & markdown rendering, media helpers, and layout shells.",
+  "description": "Framework-agnostic DOM/HTML-string view layer for TanStack CMS — block & markdown renderers, media helpers, layout shells, plus Svelte-friendly auth stores and use: actions.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TanStack/cms.git",
-    "directory": "packages/ui-svelte"
+    "directory": "packages/ui-dom"
   },
   "bugs": {
     "url": "https://github.com/TanStack/cms/issues"

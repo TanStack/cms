@@ -130,7 +130,7 @@ The React admin and public UI: `AdminShell`, `MarkdownEditor`, `MediaImg`, auth 
 - `@tanstack/cms-store-libsql` - `createLibsqlStorage({ url, authToken })` for Turso, libSQL servers, embedded replicas, or `file:` databases.
 - `@tanstack/cms-media-s3` - `createS3Media({ bucket, ... })` for S3, Cloudflare R2, MinIO, or Backblaze B2.
 - `@tanstack/cms-cli` - the `tanstack-cms` command (`init`, `migrate`, `seed`, `export`, `import`, `backup`).
-- `@tanstack/cms-ui-svelte` (experimental) - Svelte 5 bindings, block renderers, and layout shells (0.x, outside the 1.0 semver guarantee).
+- `@tanstack/cms-ui-dom` (experimental) - Svelte 5 bindings, block renderers, and layout shells (0.x, outside the 1.0 semver guarantee).
 
 ## Built on TanStack AI
 

@@ -235,7 +235,7 @@ export type {
 
 // Framework-agnostic authorization contract. React bindings (context, hooks,
 // full mock auth switcher with HeaderControl) live in `@tanstack/cms-ui-react`;
-// Svelte bindings live in `@tanstack/cms-ui-svelte`.
+// Svelte bindings live in `@tanstack/cms-ui-dom`.
 export {
   normalizeSession,
   DEFAULT_UNCONFIGURED_SESSION,

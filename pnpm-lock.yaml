@@ -1560,6 +1560,37 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/ui-dom:
+    dependencies:
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../core
+      svelte:
+        specifier: ^5.0.0
+        version: 5.57.2(@typescript-eslint/types@8.71.1)
+      tailwindcss:
+        specifier: ^4.0.0
+        version: 4.3.3
+    devDependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(supports-color@7.2.0)(zod@4.6.5)
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.19.2
+      happy-dom:
+        specifier: ^20.14.5
+        version: 20.14.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      zod:
+        specifier: ^4.2.0
+        version: 4.6.5
+
   packages/ui-react:
     dependencies:
       '@tanstack/cms-api':
@@ -1629,37 +1660,6 @@ importers:
       remark-gfm:
         specifier: ^4.0.1
         version: 4.0.1
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-      zod:
-        specifier: ^4.2.0
-        version: 4.6.5
-
-  packages/ui-svelte:
-    dependencies:
-      '@tanstack/cms-core':
-        specifier: workspace:*
-        version: link:../core
-      svelte:
-        specifier: ^5.0.0
-        version: 5.57.2(@typescript-eslint/types@8.71.1)
-      tailwindcss:
-        specifier: ^4.0.0
-        version: 4.3.3
-    devDependencies:
-      '@mcp-b/transports':
-        specifier: ^5.1.0
-        version: 5.1.0
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.32.0
-        version: 1.32.0(supports-color@7.2.0)(zod@4.6.5)
-      '@types/node':
-        specifier: ^24.10.1
-        version: 24.19.1
-      happy-dom:
-        specifier: ^20.14.5
-        version: 20.14.5
       typescript:
         specifier: 5.9.3
         version: 5.9.3

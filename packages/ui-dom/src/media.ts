@@ -1,5 +1,5 @@
 /**
- * Responsive CMS media helpers & Svelte `use:mediaImg` action (`@tanstack/cms-ui-svelte`).
+ * Responsive CMS media helpers & Svelte `use:mediaImg` action (`@tanstack/cms-ui-dom`).
  */
 import {
   escapeHtml,

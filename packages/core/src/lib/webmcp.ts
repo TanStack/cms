@@ -6,7 +6,7 @@
  * accepts messages from this page's own origin. MCP libs are dynamically
  * imported so they never load during SSR.
  *
- * Re-exported by `@tanstack/cms-ui-react` and `@tanstack/cms-ui-svelte`.
+ * Re-exported by `@tanstack/cms-ui-react` and `@tanstack/cms-ui-dom`.
  */
 import { agentOpSchemas } from '../ops'
 import type { z } from 'zod'

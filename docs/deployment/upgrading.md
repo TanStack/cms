@@ -278,7 +278,7 @@ client).
 
 **Experimental** (can change or be removed in any release):
 
-- `@tanstack/cms-ui-svelte`. It stays on 0.x with its own version number
+- `@tanstack/cms-ui-dom`. It stays on 0.x with its own version number
   until it reaches parity with the React admin.
 - Exports prefixed `unstable_`.
 - Cloudflare D1 storage (`createD1Storage`, `createD1Driver`, and their D1 binding types). Its `transactionMode: 'batch'` cannot isolate read/check/write operations across Worker instances or roll back batches already flushed by a read. Node SQLite and libSQL are the stable writable backends for 1.0.

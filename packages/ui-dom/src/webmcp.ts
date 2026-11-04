@@ -1,5 +1,5 @@
 /**
- * WebMCP server & Svelte `use:webMcpBadge` action (`@tanstack/cms-ui-svelte`).
+ * WebMCP server & Svelte `use:webMcpBadge` action (`@tanstack/cms-ui-dom`).
  *
  * Exposes CMS tools to an in-browser AI agent over MCP-B `TabServerTransport`
  * and renders the live status pill when the active session has `agent.use`.
@@ -12,7 +12,7 @@ import type { WebMcpServerHandle } from '@tanstack/cms-core'
 import type { CmsAuthStore } from '@tanstack/cms-core'
 import { getCmsAuthContext } from './auth'
 
-// Re-export so `packages/ui-svelte/src/index.ts` exports are unchanged.
+// Re-export so `packages/ui-dom/src/index.ts` exports are unchanged.
 export { startWebMcpServer } from '@tanstack/cms-core'
 export type { WebMcpServerHandle } from '@tanstack/cms-core'
 

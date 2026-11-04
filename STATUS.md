@@ -37,7 +37,7 @@ The two `/private/tmp` worktrees are marked prunable and can be removed with
 | `@tanstack/cms-client`         | Client-side TanStack DB collection bindings                                     |
 | `@tanstack/cms-cli`            | `tanstack-cms init` scaffolding CLI                                             |
 | `@tanstack/cms-ui-react`       | React admin UI (editor, blocks, agent chat, i18n)                               |
-| `@tanstack/cms-ui-svelte`      | Svelte admin UI                                                                 |
+| `@tanstack/cms-ui-dom`      | Svelte admin UI                                                                 |
 | `@tanstack/cms-store-libsql`   | libSQL storage adapter                                                          |
 | `@tanstack/cms-store-postgres` | PostgreSQL storage adapter (+ event outbox)                                     |
 | `@tanstack/cms-media-s3`       | S3 media adapter                                                                |

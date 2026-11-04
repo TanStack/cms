@@ -27,7 +27,7 @@
         "src/routes/**/*.{ts,tsx}"
       ]
     },
-    "packages/ui-svelte": {
+    "packages/ui-dom": {
       "entry": ["src/{index,vite}.ts"],
       "ignoreDependencies": ["tailwindcss"]
     },

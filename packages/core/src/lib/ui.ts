@@ -1,6 +1,6 @@
 /**
  * Framework-agnostic UI helpers shared across `@tanstack/cms-ui-react`,
- * `@tanstack/cms-ui-svelte`, and custom view layers:
+ * `@tanstack/cms-ui-dom`, and custom view layers:
  * - Responsive media `srcSet` & `<img>` attribute generation
  * - Docs sidebar tree builder (`buildDocsSidebarTree`)
  * - Safe Markdown-to-HTML and Block-to-HTML rendering for non-JSX frameworks

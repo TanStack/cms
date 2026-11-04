@@ -1,7 +1,7 @@
 /**
  * Framework-agnostic mock / demo auth switcher for `@tanstack/cms-core`.
  *
- * Shared by `@tanstack/cms-ui-react` and `@tanstack/cms-ui-svelte`.
+ * Shared by `@tanstack/cms-ui-react` and `@tanstack/cms-ui-dom`.
  * Framework-specific wrappers (React `HeaderControl`, Svelte `selectPersona`)
  * live in their respective packages; this module contains only the headless,
  * transport-agnostic pieces.

@@ -26,7 +26,7 @@ import {
 } from '../src/index'
 import { tanstackCms } from '../src/vite'
 
-describe('@tanstack/cms-ui-svelte', () => {
+describe('@tanstack/cms-ui-dom', () => {
   beforeEach(() => {
     const customCard = defineBlock({
       type: 'statCard',
@@ -500,11 +500,11 @@ describe('@tanstack/cms-ui-svelte', () => {
       handle.destroy()
     })
 
-    it('returns Vite plugin config for @tanstack/cms-ui-svelte', () => {
+    it('returns Vite plugin config for @tanstack/cms-ui-dom', () => {
       const plugin = tanstackCms({ packages: ['custom-pkg'] })
       expect(plugin.name).toBe('tanstack-cms')
       const cfg = plugin.config()
-      expect(cfg.optimizeDeps.exclude).toContain('@tanstack/cms-ui-svelte')
+      expect(cfg.optimizeDeps.exclude).toContain('@tanstack/cms-ui-dom')
       expect(cfg.optimizeDeps.exclude).toContain('custom-pkg')
     })
   })

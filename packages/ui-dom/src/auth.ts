@@ -1,10 +1,11 @@
 /**
- * Svelte 5 bindings for CMS authorization (`@tanstack/cms-ui-svelte`).
+ * CMS authorization bindings for `@tanstack/cms-ui-dom`.
  *
  * Provides reactive `$store`-compatible auth stores (`createCmsAuthStore`),
- * Svelte context helpers (`setCmsAuthContext` / `getCmsAuthContext`),
+ * Svelte-style context helpers (`setCmsAuthContext` / `getCmsAuthContext`),
  * derived permission stores (`useCan`, `useCmsAi`), and the cookie-backed
- * mock auth switcher (`createMockAuth`) for Svelte apps.
+ * mock auth switcher (`createMockAuth`). The `{ subscribe }` contract works
+ * with Svelte's `$store` auto-subscription and with plain DOM consumers alike.
  */
 import {
   DEFAULT_UNCONFIGURED_SESSION,
@@ -49,7 +50,7 @@ export type {
 }
 
 // Re-export mock-auth types/values from core so the public index surface
-// (`packages/ui-svelte/src/index.ts`) compiles unchanged.
+// (`packages/ui-dom/src/index.ts`) compiles unchanged.
 export { DEFAULT_MOCK_PERSONAS } from '@tanstack/cms-core'
 export type {
   MockRoleKey,
