@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runSqlMigrations, SQL_MIGRATIONS } from '../src/storage/migrations'
-import { nodeSqliteDriver } from '../src/storage/node-sqlite'
+import { createNodeSqliteDriver } from '../src/storage/node-sqlite'
 
 const insertRevision = (id: string, revision: number) =>
   `INSERT INTO revisions (id, collection, doc_id, revision, doc, actor, created_at)
@@ -8,7 +8,7 @@ const insertRevision = (id: string, revision: number) =>
 
 describe('sql migrations', () => {
   it('enforces one pending slot and fails upgrades without discarding duplicate proposals', async () => {
-    const driver = nodeSqliteDriver(':memory:')
+    const driver = createNodeSqliteDriver(':memory:')
     try {
       await runSqlMigrations(
         driver,
@@ -35,7 +35,7 @@ describe('sql migrations', () => {
     }
   })
   it('enforces unique revision numbers per document', async () => {
-    const driver = nodeSqliteDriver(':memory:')
+    const driver = createNodeSqliteDriver(':memory:')
     try {
       await runSqlMigrations(driver)
       await driver.exec(insertRevision('r1', 1))

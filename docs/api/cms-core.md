@@ -12,8 +12,8 @@ keywords:
   - schemaFor
   - cmsHead
   - CmsError
-  - sqliteStorage
-  - localMedia
+  - createSqliteStorage
+  - createLocalMedia
 ---
 
 `@tanstack/cms-core` is the framework-agnostic engine. It has four entry points:
@@ -22,8 +22,8 @@ keywords:
 | --- | --- | --- |
 | `@tanstack/cms-core` | client and server | Config, schema and fields, theme, SEO head helpers, roles and permissions, errors (this page). |
 | `@tanstack/cms-core/server` | server only | Store, workflow, media, SEO files, webhooks, transfer, auth guards. See [`@tanstack/cms-core/server`](./cms-core-server). |
-| `@tanstack/cms-core/storage` | config-safe | `StorageAdapter` contract, `sqliteStorage()`, and the SQL adapter kit ([below](#tanstackcms-corestorage)). |
-| `@tanstack/cms-core/media` | config-safe | `MediaAdapter` contract and `localMedia()` ([below](#tanstackcms-coremedia)). |
+| `@tanstack/cms-core/storage` | config-safe | `StorageAdapter` contract, `createSqliteStorage()`, and the SQL adapter kit ([below](#tanstackcms-corestorage)). |
+| `@tanstack/cms-core/media` | config-safe | `MediaAdapter` contract and `createLocalMedia()` ([below](#tanstackcms-coremedia)). |
 
 `/storage/conformance` and `/media/conformance` export test suites for custom adapters (see [Adapters](./adapters#writing-a-custom-adapter)). React components live in [`@tanstack/cms-ui-react`](./cms-ui-react).
 
@@ -41,8 +41,8 @@ Registers the app's CMS config and returns it with literal types preserved. Call
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
-import { localMedia } from '@tanstack/cms-core/media'
+import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createLocalMedia } from '@tanstack/cms-core/media'
 
 export const cms = defineCms({
   collections: {
@@ -61,8 +61,8 @@ export const cms = defineCms({
   dataDir: '.data',
   theme: { name: 'Acme', variant: 'blog' },
   roles: { reviewer: ['content.read', 'review.decide'] },
-  storage: sqliteStorage({ path: '.data/cms.db' }),
-  media: localMedia({ dir: '.data/uploads' }),
+  storage: createSqliteStorage({ path: '.data/cms.db' }),
+  media: createLocalMedia({ dir: '.data/uploads' }),
   uploads: { maxBytes: 5 * 1024 * 1024, allowSvg: false },
   security: {
     allowedOrigins: ['https://admin.example.com'],
@@ -120,8 +120,8 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 | `dev?` | `boolean` | Treat every request as a local admin when no `auth` is configured. Default: true only when `NODE_ENV` is `development` or `test`. Anywhere else (including an unset `NODE_ENV`) without `auth`, admin access is disabled unless this is `true`. |
 | `ai?` | `CmsAiConfig` | AI adapters. Without them AI features are hidden. |
 | `mcp?` | `CmsMcpConfig` | `/api/mcp` access settings. |
-| `storage?` | `StorageAdapter` | Persistence backend. Default `sqliteStorage()` at `<dataDir>/cms.db`. |
-| `media?` | `MediaAdapter` | Media byte store. Default `localMedia()` at `<dataDir>/uploads`. |
+| `storage?` | `StorageAdapter` | Persistence backend. Default `createSqliteStorage()` at `<dataDir>/cms.db`. |
+| `media?` | `MediaAdapter` | Media byte store. Default `createLocalMedia()` at `<dataDir>/uploads`. |
 | `uploads?` | `CmsUploadsConfig` | Upload size limit and SVG policy. |
 | `security?` | `CmsSecurityConfig` | CSRF origins, rate limits, JSON body limit. |
 | `seo?` | `CmsSeoConfig` | Sitemap, robots.txt, redirects. |
@@ -913,10 +913,10 @@ try {
 
 The storage contract plus the built-in SQLite, Cloudflare D1, and read-only Markdown adapters. Safe to import in `cms.config.ts`: Node built-ins load lazily on first use, on the server only.
 
-### `sqliteStorage(options?)`
+### `createSqliteStorage(options?)`
 
 ```ts
-function sqliteStorage(options?: SqliteStorageOptions): StorageAdapter
+function createSqliteStorage(options?: SqliteStorageOptions): StorageAdapter
 
 interface SqliteStorageOptions {
   path?: string | (() => string) // default `<dataDir>/cms.db`; ':memory:' for tests
@@ -927,20 +927,20 @@ The default storage, on Node's built-in `node:sqlite` (Node 22.13 or later). Mig
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { createSqliteStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: sqliteStorage({ path: () => `${process.env.CMS_DATA_DIR ?? '.data'}/content.db` }),
+  storage: createSqliteStorage({ path: () => `${process.env.CMS_DATA_DIR ?? '.data'}/content.db` }),
 })
 ```
 
-### Cloudflare D1: `d1Storage` & `d1Driver`
+### Cloudflare D1: `createD1Storage` & `createD1Driver`
 
 ```ts
-function d1Storage(options: D1StorageOptions | D1DatabaseLike): StorageAdapter
-function d1Driver(options: D1StorageOptions | D1DatabaseLike): SqlDriver
+function createD1Storage(options: D1StorageOptions | D1DatabaseLike): StorageAdapter
+function createD1Driver(options: D1StorageOptions | D1DatabaseLike): SqlDriver
 
 type D1BindingSource =
   | D1DatabaseLike
@@ -963,7 +963,7 @@ D1 and its binding exports are experimental and outside the 1.0 stability guaran
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { d1Storage } from '@tanstack/cms-core/storage'
+import { createD1Storage } from '@tanstack/cms-core/storage'
 import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
 
 declare const getD1Binding: () => D1DatabaseLike
@@ -971,14 +971,14 @@ declare const getD1Binding: () => D1DatabaseLike
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: d1Storage({ binding: () => getD1Binding() }),
+  storage: createD1Storage({ binding: () => getD1Binding() }),
 })
 ```
 
-### Read-only Markdown files: `markdownStorage`
+### Read-only Markdown files: `createMarkdownStorage`
 
 ```ts
-function markdownStorage(options?: MarkdownStorageOptions): StorageAdapter
+function createMarkdownStorage(options?: MarkdownStorageOptions): StorageAdapter
 
 interface MarkdownStorageOptions {
   dir?: string | (() => string) // default `<cwd>/content`
@@ -989,11 +989,11 @@ interface MarkdownStorageOptions {
 }
 ```
 
-A read-only `StorageAdapter` (`readOnly: true`) backed by `.md` files with YAML frontmatter on disk. Attach it to a single collection (`defineCollection({ storage: markdownStorage({ dir }) })`) to mix git-backed Markdown with database-backed collections, or pass it to `defineCms({ storage })`. Collections backed by `markdownStorage()` automatically behave as `readOnly: true` (create, update, stage, and delete are rejected with `FORBIDDEN`, and the admin hides editing controls). Also exports `parseFrontmatter`, `parseMarkdownFile`, `evaluateStorageQuery`, and `MarkdownDoc`.
+A read-only `StorageAdapter` (`readOnly: true`) backed by `.md` files with YAML frontmatter on disk. Attach it to a single collection (`defineCollection({ storage: createMarkdownStorage({ dir }) })`) to mix git-backed Markdown with database-backed collections, or pass it to `defineCms({ storage })`. Collections backed by `createMarkdownStorage()` automatically behave as `readOnly: true` (create, update, stage, and delete are rejected with `FORBIDDEN`, and the admin hides editing controls). Also exports `parseFrontmatter`, `parseMarkdownFile`, `evaluateStorageQuery`, and `MarkdownDoc`.
 
 ```ts validate=type
 import { defineCms, defineCollection } from '@tanstack/cms-core'
-import { markdownStorage } from '@tanstack/cms-core/storage'
+import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
   collections: {
@@ -1001,7 +1001,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
-      storage: markdownStorage({ dir: 'content/posts' }),
+      storage: createMarkdownStorage({ dir: 'content/posts' }),
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'body', label: 'Body', type: 'markdown' },
@@ -1014,11 +1014,11 @@ export const cms = defineCms({
 
 ### SQL adapter kit
 
-For SQLite-family backends: implement a `SqlDriver` and wrap it with `createSqlStorage()` to get a complete `StorageAdapter` (this is how `d1Storage()` and `@tanstack/cms-store-libsql` work).
+For SQLite-family backends: implement a `SqlDriver` and wrap it with `createSqlStorage()` to get a complete `StorageAdapter` (this is how `createD1Storage()` and `@tanstack/cms-store-libsql` work).
 
 ```ts
 function createSqlStorage(driver: SqlDriver): StorageAdapter
-function nodeSqliteDriver(path: string | (() => string)): SqlDriver
+function createNodeSqliteDriver(path: string | (() => string)): SqlDriver
 function createMutex(): <T>(fn: () => Promise<T>) => Promise<T> // FIFO async lock
 
 type SqlValue = string | number | bigint | null | Uint8Array
@@ -1060,7 +1060,7 @@ Versioned schema migrations for the SQL adapters. `createSqlStorage` runs them o
 ```ts
 interface StorageAdapter extends StorageOps {
   readonly name: string
-  readonly readOnly?: boolean // true for read-only adapters such as markdownStorage()
+  readonly readOnly?: boolean // true for read-only adapters such as createMarkdownStorage()
   init: () => Promise<void> // create/upgrade the schema; idempotent
   transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic; concurrent writes to one record serialize
   close: () => Promise<void>
@@ -1109,10 +1109,10 @@ whole values.
 
 The media byte-store contract and the local-disk adapter. S3, R2, and MinIO are in [`@tanstack/cms-media-s3`](./adapters#tanstackcms-media-s3). Safe to import in `cms.config.ts`.
 
-### `localMedia(options?)`
+### `createLocalMedia(options?)`
 
 ```ts
-function localMedia(options?: LocalMediaOptions): MediaAdapter
+function createLocalMedia(options?: LocalMediaOptions): MediaAdapter
 
 interface LocalMediaOptions {
   dir?: string | (() => string) // default `<dataDir>/uploads`

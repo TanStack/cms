@@ -1,5 +1,5 @@
 /**
- * `localMedia()` — media bytes on the local filesystem, the default backend
+ * `createLocalMedia()` — media bytes on the local filesystem, the default backend
  * (`<dataDir>/uploads`). Safe to construct in isomorphic config: `node:fs`
  * loads lazily, server-side only.
  */
@@ -22,7 +22,7 @@ export function isSafeMediaKey(key: string): boolean {
   )
 }
 
-export function localMedia(options: LocalMediaOptions = {}): MediaAdapter {
+export function createLocalMedia(options: LocalMediaOptions = {}): MediaAdapter {
   const dir = () => {
     const d = options.dir ?? `${resolveDataDir()}/uploads`
     return typeof d === 'function' ? d() : d
@@ -37,6 +37,7 @@ export function localMedia(options: LocalMediaOptions = {}): MediaAdapter {
   }
 
   return {
+    version: 1,
     name: 'local',
     async put(key, bytes) {
       const file = await resolve(key)
@@ -82,3 +83,6 @@ export function localMedia(options: LocalMediaOptions = {}): MediaAdapter {
     },
   }
 }
+
+/** @deprecated Use `createLocalMedia`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const localMedia = createLocalMedia

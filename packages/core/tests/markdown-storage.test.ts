@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
-import { markdownStorage } from '../src/storage'
+import { createMarkdownStorage } from '../src/storage'
 
 const dirs: Array<string> = []
 afterEach(() => {
@@ -34,10 +34,10 @@ function setup() {
     },
     blockTypes: [],
   })
-  return markdownStorage({ collections: { post: posts } })
+  return createMarkdownStorage({ collections: { post: posts } })
 }
 
-describe('markdownStorage read-only surface', () => {
+describe('createMarkdownStorage read-only surface', () => {
   it('counts filtered files and groups indexed fields and missing values', async () => {
     const s = setup()
     await s.init()
@@ -71,8 +71,8 @@ describe('markdownStorage read-only surface', () => {
     expect(await s.listAudit()).toEqual([])
     expect(await s.getMedia('m')).toBeNull()
     expect(await s.listMedia({})).toEqual({ items: [], total: 0 })
-    expect(await s.getApiKeyByHash('h')).toBeNull()
-    expect(await s.listApiKeys()).toEqual([])
+    expect(await s.getApiKeyByHash?.('h')).toBeNull()
+    expect(await s.listApiKeys?.()).toEqual([])
     expect(await s.getMeta('seeded')).toBe('1')
     expect(await s.getMeta('other')).toBeNull()
     await s.setMeta('seeded', '1')
@@ -91,7 +91,7 @@ describe('markdownStorage read-only surface', () => {
       () => s.insertAudit({} as never),
       () => s.putMedia({} as never),
       () => s.deleteMedia('m'),
-      () => s.putApiKey({} as never),
+      () => s.putApiKey?.({} as never) ?? Promise.resolve(),
       () => s.setMeta('other', 'x'),
     ]
     for (const write of writes) {

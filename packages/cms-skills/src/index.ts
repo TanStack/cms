@@ -1,5 +1,7 @@
 export {
   SkillEngine,
+  defineSkill,
+  createSkillEngine,
   defaultSkillEngine,
   listSkills,
   getSkill,

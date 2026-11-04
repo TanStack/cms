@@ -26,7 +26,7 @@ leaves your laptop.
   Node prints `ExperimentalWarning: SQLite is an experimental feature` once at
   startup on the versions where `node:sqlite` is still flagged experimental. It
   is harmless; silence it with `NODE_OPTIONS=--disable-warning=ExperimentalWarning`,
-  or use `libsqlStorage` instead.
+  or use `createLibsqlStorage` instead.
 - An `auth` configuration. Without it, production builds have **no admin
   access at all** (see [Authentication](#authentication)).
 - A persistent home for content: a mounted volume for `node:sqlite`, or a
@@ -115,13 +115,13 @@ pnpm add @tanstack/cms-store-libsql @libsql/client
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 import { collections, blockTypes } from './schema'
 
 export const cms = defineCms({
   collections,
   blockTypes,
-  storage: libsqlStorage({
+  storage: createLibsqlStorage({
     url: () => process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
     authToken: () => process.env.TURSO_AUTH_TOKEN,
   }),
@@ -149,13 +149,13 @@ pnpm add @tanstack/cms-media-s3
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
-import { s3Media } from '@tanstack/cms-media-s3'
+import { createS3Media } from '@tanstack/cms-media-s3'
 import { collections, blockTypes } from './schema'
 
 export const cms = defineCms({
   collections,
   blockTypes,
-  media: s3Media({
+  media: createS3Media({
     bucket: 'my-cms-media',
     // Cloudflare R2: https://<account-id>.r2.cloudflarestorage.com
     endpoint: () => process.env.S3_ENDPOINT,
@@ -193,14 +193,14 @@ checked by their bytes rather than their extension, and SVGs are sanitized
 | `PORT` | The Nitro server port. |
 | `CMS_DATA_DIR` | Default `dataDir` for `cms.db` and `uploads/`. |
 | `CMS_MCP_API_KEY` | Shared key for `/api/mcp`, acting as `mcp.apiKeyRole` (default `author`). Prefer per-agent API keys. |
-| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Your `libsqlStorage` config (by convention). |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_SESSION_TOKEN`, `S3_REGION` | `s3Media` (or the `AWS_*` names). |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Your `createLibsqlStorage` config (by convention). |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_SESSION_TOKEN`, `S3_REGION` | `createS3Media` (or the `AWS_*` names). |
 | AI provider keys (for example `ANTHROPIC_API_KEY`) | Only if your `ai` adapter factories read them. |
 
 `cms.config.ts` is imported by both the browser and the server bundles. Never
 read a secret at module level; read it inside a function (an AI adapter
 factory, `webhooks[].secret: () => process.env.WEBHOOK_SECRET`, or an
-`s3Media` option function).
+`createS3Media` option function).
 
 ## Docker
 
@@ -299,8 +299,8 @@ is required.
 
 Required:
 
-- **Storage:** `libsqlStorage` (node:sqlite is single-host).
-- **Media:** `s3Media` (local media is single-host).
+- **Storage:** `createLibsqlStorage` (node:sqlite is single-host).
+- **Media:** `createS3Media` (local media is single-host).
 - **Rate limits:** a shared `security.rateLimitStore`. The default limiter
   counts per process and resets on restart, so behind a load balancer with N
   instances a client gets N times the limit, and on serverless platforms the

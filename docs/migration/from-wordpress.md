@@ -25,12 +25,12 @@ WordPress is a PHP monolith whose schema lives implicitly in `wp_posts`, `wp_pos
 | Layer | WordPress | TanStack CMS |
 |---|---|---|
 | **Runtime** | PHP + MySQL/MariaDB, themes, and runtime plugin hooks | Node + TanStack Start; routes from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()` |
-| **Storage** | `wp_posts` + key-value `wp_postmeta` | Typed JSON documents in a `StorageAdapter` (`sqliteStorage()` by default, `libsqlStorage()` for Turso), with revisions |
+| **Storage** | `wp_posts` + key-value `wp_postmeta` | Typed JSON documents in a `StorageAdapter` (`createSqliteStorage()` by default, `createLibsqlStorage()` for Turso), with revisions |
 | **Schema** | Post types, `register_post_type()`, ACF field groups | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools |
 | **Content** | HTML with Gutenberg block comments, or classic HTML | GitHub-Flavored Markdown plus typed blocks |
 | **Taxonomies** | Categories and tags | `multiselect` fields (or a collection + `relation`) |
 | **Permalinks** | `/%postname%/` and friends | `/post/<id>` and `/p/<id>`, with a `redirect` document per old permalink |
-| **Media** | `attachment` posts + `wp-content/uploads` | A media library (local or `s3Media()`) and URL-valued `image` fields |
+| **Media** | `attachment` posts + `wp-content/uploads` | A media library (local or `createS3Media()`) and URL-valued `image` fields |
 | **Extensions** | PHP plugins | App code: TanStack Start routes and server functions, collection hooks, and webhooks |
 
 ## Pros & Cons of Migrating

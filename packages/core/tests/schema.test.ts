@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   DEFAULT_TOKENS,
   aiBlocksSchema,
@@ -659,5 +659,44 @@ describe('configured locales', () => {
         i18n: { locales: [{ code: 'en' }], defaultLocale: 'de' },
       }),
     ).toThrow(/defaultLocale "de"/)
+  })
+})
+
+describe('defineCollection threads the inferred doc type into hooks and path', () => {
+  it('types hook args.doc and path(doc) as the inferred doc, not Record<string, unknown>', () => {
+    defineCollection({
+      name: 'article',
+      label: 'Articles',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'views', label: 'Views', type: 'number' },
+        { name: 'featured', label: 'Featured', type: 'boolean' },
+      ],
+      hooks: {
+        preValidate: (args) => {
+          // The hook's doc carries the declared fields with their value types,
+          // not the loose Record<string, unknown> / Doc default.
+          expectTypeOf(args.doc).toHaveProperty('title').toEqualTypeOf<string>()
+          expectTypeOf(args.doc).toHaveProperty('views').toEqualTypeOf<number>()
+          expectTypeOf(args.doc)
+            .toHaveProperty('featured')
+            .toEqualTypeOf<boolean>()
+          expectTypeOf(args.doc).not.toEqualTypeOf<Record<string, unknown>>()
+        },
+        postRead: (args) => {
+          expectTypeOf(args.doc).toHaveProperty('title').toEqualTypeOf<string>()
+        },
+      },
+      path: (doc, id) => {
+        expectTypeOf(doc).toHaveProperty('title').toEqualTypeOf<string>()
+        expectTypeOf(doc).toHaveProperty('views').toEqualTypeOf<number>()
+        expectTypeOf(doc).not.toEqualTypeOf<Record<string, unknown>>()
+        expectTypeOf(id).toEqualTypeOf<string>()
+        return `/article/${id}`
+      },
+    })
+    // The assertions above run at type-check time; nothing to execute.
+    expect(true).toBe(true)
   })
 })

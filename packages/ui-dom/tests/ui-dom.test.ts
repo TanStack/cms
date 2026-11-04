@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
-import { markdownStorage } from '@tanstack/cms-core/storage'
+import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 import type { Block } from '@tanstack/cms-core'
 import {
   BlockView,
@@ -26,7 +26,7 @@ import {
 } from '../src/index'
 import { tanstackCms } from '../src/vite'
 
-describe('@tanstack/cms-ui-svelte', () => {
+describe('@tanstack/cms-ui-dom', () => {
   beforeEach(() => {
     const customCard = defineBlock({
       type: 'statCard',
@@ -54,7 +54,7 @@ describe('@tanstack/cms-ui-svelte', () => {
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
-          storage: markdownStorage({ dir: 'content/docs' }),
+          storage: createMarkdownStorage({ dir: 'content/docs' }),
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
       },
@@ -157,7 +157,12 @@ describe('@tanstack/cms-ui-svelte', () => {
       const prevEnv = process.env.NODE_ENV
       try {
         process.env.NODE_ENV = 'production'
-        expect(() => createMockAuth()).toThrow(/disabled in production/)
+        // Canonical behavior: warn-not-throw. Construction must not throw.
+        expect(() => createMockAuth()).not.toThrow()
+        // In production without allowInProduction, getUser returns UNAUTHENTICATED.
+        const prodMock = createMockAuth()
+        const prodResult = await prodMock.getUser({ request: new Request('http://localhost') })
+        expect(prodResult).toMatchObject({ isAuthenticated: false })
         expect(() => createMockAuth({ allowInProduction: true })).not.toThrow()
       } finally {
         process.env.NODE_ENV = prevEnv
@@ -495,11 +500,11 @@ describe('@tanstack/cms-ui-svelte', () => {
       handle.destroy()
     })
 
-    it('returns Vite plugin config for @tanstack/cms-ui-svelte', () => {
+    it('returns Vite plugin config for @tanstack/cms-ui-dom', () => {
       const plugin = tanstackCms({ packages: ['custom-pkg'] })
       expect(plugin.name).toBe('tanstack-cms')
       const cfg = plugin.config()
-      expect(cfg.optimizeDeps.exclude).toContain('@tanstack/cms-ui-svelte')
+      expect(cfg.optimizeDeps.exclude).toContain('@tanstack/cms-ui-dom')
       expect(cfg.optimizeDeps.exclude).toContain('custom-pkg')
     })
   })

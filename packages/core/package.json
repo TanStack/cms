@@ -22,6 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
+    "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
     "./storage/conformance": "./src/storage/conformance.ts",
     "./media": "./src/media.ts",
@@ -45,6 +46,10 @@
       "./server": {
         "types": "./dist/server.d.ts",
         "import": "./dist/server.js"
+      },
+      "./flags": {
+        "types": "./dist/flags.d.ts",
+        "import": "./dist/flags.js"
       },
       "./storage": {
         "types": "./dist/storage.d.ts",
@@ -93,15 +98,24 @@
     "zod"
   ],
   "dependencies": {
+    "@tanstack/store": "^0.11.2",
     "zod": "^4.2.0"
   },
   "peerDependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/ai": "^0.64.1",
-    "@tanstack/ai-code-mode": "0.4.20",
-    "@tanstack/ai-isolate-quickjs": "0.3.1",
+    "@tanstack/ai-code-mode": "^0.4.20",
+    "@tanstack/ai-isolate-quickjs": "^0.3.1",
     "sharp": ">=0.33.0"
   },
   "peerDependenciesMeta": {
+    "@mcp-b/transports": {
+      "optional": true
+    },
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
     "@tanstack/ai": {
       "optional": true
     },
@@ -116,9 +130,11 @@
     }
   },
   "devDependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/ai": "^0.64.1",
-    "@tanstack/ai-code-mode": "0.4.20",
-    "@tanstack/ai-isolate-quickjs": "0.3.1",
+    "@tanstack/ai-code-mode": "^0.4.20",
+    "@tanstack/ai-isolate-quickjs": "^0.3.1",
     "sharp": "^0.34.2",
     "typescript": "5.9.3"
   }

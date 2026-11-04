@@ -10,10 +10,14 @@ import {
   SkillEngine,
   applySkillToBase,
   applySkillToCode,
+  createSkillEngine,
+  defineSkill,
   detectSkillsForWpPlugins,
+  formsLeadCaptureSkill,
   getSkill,
   listSkills,
 } from '../src/index'
+import type { CmsSkillManifest } from '../src/index'
 
 const tempDirs: Array<string> = []
 
@@ -174,5 +178,70 @@ describe('@tanstack/cms-skills engine & registry', () => {
     await expect(engine.applySkillToBase('non-existent')).rejects.toThrow(
       /Unknown TanStack CMS Integration Skill/,
     )
+  })
+
+  it('createSkillEngine() returns an isolated engine pre-registered with CORE_SKILLS', () => {
+    const engineA = createSkillEngine()
+    const engineB = createSkillEngine()
+
+    // Distinct instances.
+    expect(engineA).not.toBe(engineB)
+
+    // Each starts with the official Core Skills registered (matches default).
+    expect(engineA.listSkills().map((s) => s.id)).toEqual(
+      engineB.listSkills().map((s) => s.id),
+    )
+    expect(engineA.getSkill('forms-lead-capture')?.id).toBe(
+      '@tanstack/skill-forms-lead-capture',
+    )
+
+    const customSkill: CmsSkillManifest = {
+      id: '@tanstack/skill-isolation-probe',
+      slug: 'isolation-probe',
+      version: '0.0.0',
+      replacesWpPlugins: [],
+      description: 'Probe skill used to assert engine isolation.',
+      collections: [],
+      events: [],
+      agentTools: [],
+      skillMarkdown: '# probe',
+    }
+
+    engineA.registerSkill(customSkill)
+
+    // Registering into engineA must not leak into engineB...
+    expect(engineA.getSkill('isolation-probe')?.id).toBe(
+      '@tanstack/skill-isolation-probe',
+    )
+    expect(engineB.getSkill('isolation-probe')).toBeUndefined()
+
+    // ...nor into the shared module-level default used by free functions.
+    expect(getSkill('isolation-probe')).toBeUndefined()
+  })
+
+  it('defineSkill preserves the manifest (identity) and literal inference', () => {
+    const manifest = defineSkill({
+      id: '@tanstack/skill-define-probe',
+      slug: 'define-probe',
+      version: '1.2.3',
+      replacesWpPlugins: ['some-plugin'],
+      description: 'Probe for defineSkill identity.',
+      collections: [],
+      events: [],
+      agentTools: ['probe.tool'],
+      skillMarkdown: '# define probe',
+    })
+
+    // Identity: returns exactly what was passed.
+    expect(manifest.id).toBe('@tanstack/skill-define-probe')
+    expect(manifest.slug).toBe('define-probe')
+    expect(manifest.agentTools).toEqual(['probe.tool'])
+
+    // Literal inference preserved (compile-time assertion, no widening to string).
+    const slug: 'define-probe' = manifest.slug
+    expect(slug).toBe('define-probe')
+
+    // Registry manifests authored via defineSkill still satisfy the contract.
+    expect(formsLeadCaptureSkill.id).toBe('@tanstack/skill-forms-lead-capture')
   })
 })

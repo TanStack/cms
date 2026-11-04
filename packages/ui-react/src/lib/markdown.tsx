@@ -1,53 +1,46 @@
+import { createContext, useContext } from 'react'
+import type { ReactNode } from 'react'
+import { isVideoUrl, renderMarkdownToHtml } from '@tanstack/cms-core'
+
+/** A markdown renderer: turns a markdown string into React nodes. */
+export type CmsMarkdownRender = (markdown: string) => ReactNode
+
+/** Re-exported from core so existing `isVideoUrl` importers keep working. */
+export { isVideoUrl }
+
+const CmsMarkdownContext = createContext<CmsMarkdownRender | null>(null)
+
 /**
- * Shared Markdown renderer used by the admin editor preview, on-page editing,
- * and the public content rendering, so all three render embedded media the
- * same way.
- *
- * Content stays pure Markdown: media is always `![alt](url)`. An image whose
- * URL points at a video (`.mp4`, `.mov`, `.webm`, `.ogv`) is rendered as a
- * `<video controls>` element instead of an `<img>` — no raw HTML, so the
- * renderer keeps `react-markdown`'s default sanitization.
+ * Inject a custom markdown renderer (e.g. the react-markdown renderer from
+ * `@tanstack/cms-ui-react/markdown-react`). Without a provider, `<Markdown>`
+ * renders core's framework-agnostic grammar via `dangerouslySetInnerHTML`.
  */
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import { MediaImg, isCmsMediaUrl } from './media-img'
-import type { Components } from 'react-markdown'
-
-const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv)(?:[?#].*)?$/i
-
-/** True when a Markdown image URL points at an embeddable video file. */
-export function isVideoUrl(src?: string | null): src is string {
-  return typeof src === 'string' && VIDEO_EXT.test(src)
-}
-
-const components: Components = {
-  img({ src, alt, node: _node, ...rest }) {
-    const url = typeof src === 'string' ? src : ''
-    if (isVideoUrl(url)) {
-      return (
-        <video
-          src={url}
-          controls
-          playsInline
-          preload="metadata"
-          aria-label={alt || undefined}
-          className="cms-md-video max-w-full rounded-md"
-        />
-      )
-    }
-    if (isCmsMediaUrl(url)) return <MediaImg src={url} alt={alt ?? ''} />
-    return <img src={url} alt={alt ?? ''} {...rest} />
-  },
+export function CmsMarkdownProvider({
+  render,
+  children,
+}: {
+  render: CmsMarkdownRender
+  children: ReactNode
+}) {
+  return (
+    <CmsMarkdownContext.Provider value={render}>
+      {children}
+    </CmsMarkdownContext.Provider>
+  )
 }
 
 /**
- * Render a Markdown string with GFM support and media-aware images/videos.
- * Drop-in replacement for `<ReactMarkdown remarkPlugins={[remarkGfm]}>`.
+ * Render a markdown string. Default: core's safe GFM-subset grammar (media-aware
+ * images/videos) via `dangerouslySetInnerHTML`. Provide a richer renderer with
+ * `<CmsMarkdownProvider render={...}>` (see `@tanstack/cms-ui-react/markdown-react`).
  */
 export function Markdown({ children }: { children: string }) {
+  const injected = useContext(CmsMarkdownContext)
+  if (injected) return <>{injected(children)}</>
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-      {children}
-    </ReactMarkdown>
+    <div
+      className="cms-md"
+      dangerouslySetInnerHTML={{ __html: renderMarkdownToHtml(children) }}
+    />
   )
 }

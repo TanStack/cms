@@ -12,19 +12,8 @@
  * they never load during SSR.
  */
 import { useEffect, useState } from 'react'
-import { agentOpSchemas } from '@tanstack/cms-core'
+import { startWebMcpServer } from '@tanstack/cms-core'
 import { useCan } from './auth'
-import type { z } from 'zod'
-
-async function callCms(op: string, input: unknown) {
-  const res = await fetch('/api/cms', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op, input }),
-  })
-  const body = await res.json()
-  return { ok: res.ok, body }
-}
 
 export function WebMcpBadge() {
   const canUseAgent = useCan('agent.use')
@@ -36,63 +25,25 @@ export function WebMcpBadge() {
       return
     }
     let cancelled = false
-    let close = () => {}
+    let closeHandle: (() => void) | undefined
 
     void (async () => {
-      let mods
       try {
-        mods = await Promise.all([
-          import('@modelcontextprotocol/sdk/server/mcp.js'),
-          import('@mcp-b/transports'),
-        ])
+        const handle = await startWebMcpServer()
+        if (cancelled) {
+          void handle.close()
+          return
+        }
+        closeHandle = () => void handle.close()
+        setCount(handle.toolCount)
       } catch {
-        // Optional peers not installed: WebMCP stays off.
-        return
+        // Optional peers not installed or server failed: WebMCP stays off.
       }
-      const [{ McpServer }, { TabServerTransport }] = mods
-      if (cancelled) return
-
-      const server = new McpServer(
-        { name: 'tanstack-cms-web', version: '0.1.0' },
-        { instructions: 'Tools to manage CMS content on this page.' },
-      )
-
-      const tools = agentOpSchemas()
-      for (const op of tools) {
-        const shape = (op.inputSchema as z.ZodObject).shape ?? {}
-        server.registerTool(
-          op.name,
-          { description: op.description, inputSchema: shape },
-          async (args: unknown) => {
-            const { ok, body } = await callCms(op.name, args)
-            return {
-              content: [
-                {
-                  type: 'text' as const,
-                  text: JSON.stringify(ok ? body.result : body.error),
-                },
-              ],
-              isError: !ok,
-            }
-          },
-        )
-      }
-
-      const transport = new TabServerTransport({
-        allowedOrigins: [window.location.origin],
-      })
-      await server.connect(transport)
-      if (cancelled) {
-        void server.close()
-        return
-      }
-      close = () => void server.close()
-      setCount(tools.length)
     })()
 
     return () => {
       cancelled = true
-      close()
+      closeHandle?.()
     }
   }, [canUseAgent])
 

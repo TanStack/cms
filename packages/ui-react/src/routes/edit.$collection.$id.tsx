@@ -13,10 +13,12 @@ import {
   collectRelations,
   collections,
   contentLocales,
+  createDocEditorStore,
   emptyDoc,
   isCollectionReadOnly,
   isFieldVisible,
 } from '@tanstack/cms-core'
+import { useStore } from '@tanstack/react-store'
 import * as api from '@tanstack/cms-api/start'
 import {
   createPreviewToken,
@@ -41,7 +43,6 @@ import type { FieldAccessContext } from '../tools'
 import { adminT } from '../lib/i18n'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/datetime'
 import { editorError } from '../lib/editor-errors'
-import type { EditorError } from '../lib/editor-errors'
 import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
 
 /** Prefill for a new document, used by "Add translation". */
@@ -153,10 +154,6 @@ function Editor() {
   const { ai } = auth
   const hasTextAi = Boolean(ai?.text)
   const { collection: collectionName, id } = Route.useParams()
-  const [saved, setSavedState] = useState<false | 'saved' | 'staged' | 'draft'>(
-    false,
-  )
-  const setSaved = (v: boolean) => setSavedState(v ? 'saved' : false)
   const {
     doc: loaded,
     store,
@@ -178,38 +175,95 @@ function Editor() {
   const collection = collections()[collectionName]
 
   const prefill = Route.useSearch()
-  const [doc, setDoc] = useState<Doc>(() => {
-    if (!collection) return {}
-    if (loaded) return { ...emptyDoc(collection), ...loaded }
-    const seed: Doc = {}
-    if (prefill.locale) seed.locale = prefill.locale
-    if (prefill.translationOf) seed.translationOf = prefill.translationOf
-    return { ...emptyDoc(collection), ...seed }
+
+  // ── Headless editor store ──────────────────────────────────────────────────
+  // Created once per mount (via useState initializer) so moving between
+  // documents (which remounts via the EditorRoute key) always resets state.
+  const [ed] = useState(() => {
+    // Defensive initialDoc: if !collection the early-return below fires, but
+    // hooks must all run before that guard.
+    const initialDoc: Doc = (() => {
+      if (!collection) return {}
+      if (loaded) return { ...emptyDoc(collection), ...loaded }
+      const seed: Doc = {}
+      if (prefill.locale) seed.locale = prefill.locale
+      if (prefill.translationOf) seed.translationOf = prefill.translationOf
+      return { ...emptyDoc(collection), ...seed }
+    })()
+
+    return createDocEditorStore({
+      initialDoc,
+      baseRevision:
+        typeof loaded?._revision === 'number' ? loaded._revision : undefined,
+      pendingVersion,
+      normalize: collection
+        ? (d) => ({ ...emptyDoc(collection), ...d })
+        : undefined,
+      transport: {
+        save: (args) =>
+          saveDoc({
+            data: {
+              collection: collectionName,
+              id,
+              doc: args.doc,
+              expectedRevision: args.expectedRevision,
+              expectedPendingVersion: args.expectedPendingVersion,
+              publish: args.publish,
+            },
+          }),
+        reload: async () => {
+          const fresh = await getDocument({
+            data: { collection: collectionName, id },
+          })
+          return fresh.doc as Doc
+        },
+        discardDraft: () =>
+          discardDraft({ data: { collection: collectionName, id } }).then(
+            () => undefined,
+          ),
+      },
+      onSettled: () => router.invalidate(),
+    })
   })
-  const [instruction, setInstruction] = useState('')
-  const [proposed, setProposed] = useState<Doc | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setErrorState] = useState<
-    (EditorError & { publish?: boolean }) | null
-  >(null)
-  const setError = (e: unknown, fallback?: string, publish?: boolean) =>
-    setErrorState(
-      e === null
-        ? null
-        : {
-            ...editorError(e, fallback ?? adminT('editor.saveFailed')),
-            publish,
-          },
-    )
-  const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [previewShared, setPreviewShared] = useState(false)
-  const [baseRevision, setBaseRevision] = useState<number | undefined>(
-    typeof loaded?._revision === 'number' ? loaded._revision : undefined,
+
+  // Keep pendingVersion in sync when the loader refetches (router.invalidate
+  // causes a re-render with fresh loader data, but the store was created once).
+  useEffect(() => {
+    ed.setPendingVersion(pendingVersion)
+  }, [ed, pendingVersion])
+
+  // ── Reactive state reads ───────────────────────────────────────────────────
+  const doc = useStore(ed.store, (s) => s.doc)
+  const busy = useStore(ed.store, (s) => s.busy)
+  const status = useStore(ed.store, (s) => s.status)
+  // Map 'idle' → false to match the original `saved` variable semantics.
+  const saved: false | 'saved' | 'staged' | 'draft' =
+    status === 'idle' ? false : status
+  const errState = useStore(ed.store, (s) => s.error)
+
+  // Classify the error the same way the original code did, preserving per-action
+  // fallback messages.  The store stores a `fallbackKey` for actions that need a
+  // message other than 'editor.saveFailed' (agent.failed, editor.discardFailed,
+  // editor.previewLinkFailed, editor.deleteFailed, editor.restoreFailed).
+  const error = errState
+    ? {
+        ...editorError(
+          errState.cause,
+          errState.fallbackKey
+            ? adminT(errState.fallbackKey as Parameters<typeof adminT>[0])
+            : adminT('editor.saveFailed'),
+        ),
+        publish: errState.publish,
+      }
+    : null
+
+  // `useStore` must run unconditionally (Rules of Hooks); gate on canWrite after.
+  const docDirty = useStore(
+    ed.store,
+    (s) => JSON.stringify(s.doc) !== s.cleanJson,
   )
-  // The last loaded or saved state; edits that differ from it are unsaved.
-  const [cleanJson, setCleanJson] = useState(() => JSON.stringify(doc))
-  const markClean = (d: Doc) => setCleanJson(JSON.stringify(d))
-  const dirty = canWrite && JSON.stringify(doc) !== cleanJson
+  const dirty = canWrite && docDirty
+
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
   const leaving = useRef(false)
@@ -234,6 +288,11 @@ function Editor() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const [instruction, setInstruction] = useState('')
+  const [proposed, setProposed] = useState<Doc | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [previewShared, setPreviewShared] = useState(false)
+
   if (!hasCollection || !collection) {
     return (
       <AdminShell>
@@ -249,13 +308,11 @@ function Editor() {
   const fieldAccess: FieldAccessContext = { session: auth, doc: loaded ?? doc }
 
   const set = (name: string, value: JsonValue) => {
-    setDoc((d) => ({ ...d, [name]: value }))
-    setSaved(false)
+    ed.setField(name, value)
   }
 
   async function onPropose() {
-    setBusy(true)
-    setError(null)
+    ed.store.setState((s) => ({ ...s, busy: true, error: null }))
     setProposed(null)
     try {
       const next = await proposeEdit({
@@ -263,98 +320,47 @@ function Editor() {
       })
       setProposed(next)
     } catch (e) {
-      setError(e, adminT('agent.failed'))
+      ed.store.setState((s) => ({
+        ...s,
+        error: { cause: e, fallbackKey: 'agent.failed' },
+      }))
     } finally {
-      setBusy(false)
+      ed.store.setState((s) => ({ ...s, busy: false }))
     }
   }
 
   /** `overwrite` drops the optimistic-concurrency check after a CONFLICT. */
   async function onSave(publish?: boolean, overwrite?: boolean) {
-    setBusy(true)
-    setError(null)
-    try {
-      const result = await saveDoc({
-        data: {
-          collection: collectionName,
-          id,
-          doc,
-          expectedRevision: overwrite ? undefined : baseRevision,
-          expectedPendingVersion: overwrite ? undefined : pendingVersion,
-          publish,
-        },
-      })
-      if (result.staged) {
-        setSavedState('staged')
-      } else if ('draft' in result && result.draft) {
-        setSavedState('draft')
-      } else {
-        if (typeof result.doc._revision === 'number') {
-          setBaseRevision(result.doc._revision)
-        }
-        setSaved(true)
-      }
-      markClean(doc)
-      await router.invalidate()
-    } catch (e) {
-      setError(e, adminT('editor.saveFailed'), publish)
-    } finally {
-      setBusy(false)
-    }
+    await ed.save({ publish, overwrite })
   }
 
   async function onReloadLatest() {
-    setBusy(true)
-    setError(null)
-    try {
-      await router.invalidate()
-      const fresh = await getDocument({
-        data: { collection: collectionName, id },
-      })
-      const next = { ...emptyDoc(collection), ...fresh.doc }
-      setDoc(next)
-      markClean(next)
-      setBaseRevision(
-        typeof fresh.doc?._revision === 'number'
-          ? fresh.doc._revision
-          : undefined,
-      )
-      setSaved(false)
-    } catch (e) {
-      setError(e, adminT('editor.saveFailed'))
-    } finally {
-      setBusy(false)
-    }
+    await ed.reloadLatest()
   }
 
   // Ctrl/⌘+S never publishes a live document: it saves a draft.
   saveShortcut.current = () => {
-    if (canWrite && !busy) void onSave(draftMode ? false : undefined)
+    if (canWrite && !busy) void ed.save({ publish: draftMode ? false : undefined })
   }
 
   async function onDiscardDraft() {
-    setBusy(true)
-    setError(null)
-    try {
-      await discardDraft({ data: { collection: collectionName, id } })
-      await router.invalidate()
-      const fresh = await getDocument({
-        data: { collection: collectionName, id },
-      })
-      const next = { ...emptyDoc(collection), ...fresh.doc }
-      setDoc(next)
-      markClean(next)
-      setSaved(false)
-    } catch (e) {
-      setError(e, adminT('editor.discardFailed'))
-    } finally {
-      setBusy(false)
+    // ed.discardDraft() catches errors internally (never re-throws) and sets
+    // error.cause on the store.  We patch in the discard-specific fallback key
+    // afterward so the UI shows 'editor.discardFailed' instead of the default.
+    await ed.discardDraft()
+    const st = ed.getState()
+    if (st.error && !st.error.fallbackKey) {
+      ed.store.setState((s) => ({
+        ...s,
+        error: s.error
+          ? { ...s.error, fallbackKey: 'editor.discardFailed' }
+          : null,
+      }))
     }
   }
 
   async function onSharePreview() {
-    setBusy(true)
-    setError(null)
+    ed.store.setState((s) => ({ ...s, busy: true, error: null }))
     try {
       const { token } = await createPreviewToken({
         data: { collection: collectionName, id },
@@ -371,15 +377,17 @@ function Editor() {
       setPreviewShared(true)
       window.setTimeout(() => setPreviewShared(false), 3000)
     } catch (e) {
-      setError(e, adminT('editor.previewLinkFailed'))
+      ed.store.setState((s) => ({
+        ...s,
+        error: { cause: e, fallbackKey: 'editor.previewLinkFailed' },
+      }))
     } finally {
-      setBusy(false)
+      ed.store.setState((s) => ({ ...s, busy: false }))
     }
   }
 
   async function onDelete() {
-    setBusy(true)
-    setError(null)
+    ed.store.setState((s) => ({ ...s, busy: true, error: null }))
     try {
       const deleteDocFn = (
         api as {
@@ -397,32 +405,37 @@ function Editor() {
       await router.navigate({ to: adminPath('/content') })
     } catch (e) {
       leaving.current = false
-      setError(e, adminT('editor.deleteFailed'))
+      ed.store.setState((s) => ({
+        ...s,
+        error: { cause: e, fallbackKey: 'editor.deleteFailed' },
+      }))
       setConfirmingDelete(false)
     } finally {
-      setBusy(false)
+      ed.store.setState((s) => ({ ...s, busy: false }))
     }
   }
 
   async function onRestoreRevision(revisionId: string) {
-    setBusy(true)
-    setError(null)
+    ed.store.setState((s) => ({ ...s, busy: true, error: null }))
     try {
       const res = await restoreDocRevision({
         data: { collection: collectionName, id, revisionId },
       })
       const restored = res.doc as Doc
-      setDoc(restored)
-      markClean(restored)
-      setBaseRevision(
+      ed.setDoc(restored)
+      ed.markClean(restored)
+      ed.setBaseRevision(
         typeof restored._revision === 'number' ? restored._revision : undefined,
       )
-      setSaved(true)
+      ed.store.setState((s) => ({ ...s, status: 'saved' }))
       await router.invalidate()
     } catch (e) {
-      setError(e, adminT('editor.restoreFailed'))
+      ed.store.setState((s) => ({
+        ...s,
+        error: { cause: e, fallbackKey: 'editor.restoreFailed' },
+      }))
     } finally {
-      setBusy(false)
+      ed.store.setState((s) => ({ ...s, busy: false }))
     }
   }
 
@@ -652,7 +665,7 @@ function Editor() {
                 )}
                 <button
                   type="button"
-                  onClick={() => setError(null)}
+                  onClick={() => ed.clearError()}
                   className="rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-100"
                 >
                   {adminT('editor.dismiss')}
@@ -717,9 +730,9 @@ function Editor() {
               current={doc}
               proposed={proposed}
               onApprove={() => {
-                setDoc(proposed)
+                ed.setDoc(proposed)
+                ed.store.setState((s) => ({ ...s, status: 'idle' }))
                 setProposed(null)
-                setSaved(false)
               }}
               onReject={() => setProposed(null)}
             />

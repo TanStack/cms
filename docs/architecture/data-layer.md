@@ -9,7 +9,7 @@ keywords:
   - live queries
   - createCmsCollectionOptions
   - "@tanstack/cms-client/db"
-  - markdownStorage
+  - createMarkdownStorage
   - "@tanstack/cms-api/markdown"
   - loadMarkdownDir
   - query collection
@@ -33,7 +33,7 @@ The repo has an example for each kind of source. All three read data with `useLi
 
 | Example | Port | Source | Collections |
 | --- | --- | --- | --- |
-| [`db-markdown`](https://github.com/TanStack/cms/tree/main/examples/db-markdown) | 3020 | `.md` files with frontmatter (`markdownStorage()`) | One read-only CMS collection backed by `.md` files on disk, loaded into a TanStack DB query collection. No SQLite database. |
+| [`db-markdown`](https://github.com/TanStack/cms/tree/main/examples/db-markdown) | 3020 | `.md` files with frontmatter (`createMarkdownStorage()`) | One read-only CMS collection backed by `.md` files on disk, loaded into a TanStack DB query collection. No SQLite database. |
 | [`db-sqlite`](https://github.com/TanStack/cms/tree/main/examples/db-sqlite) | 3021 | The CMS store (SQLite) | One CMS collection, readable and writable from the page and from `/content`. |
 | [`db-federated`](https://github.com/TanStack/cms/tree/main/examples/db-federated) | 3022 | The CMS plus three services | Product attributes, prices, and stock from mocked services, joined with localized copy from the CMS. |
 
@@ -74,7 +74,7 @@ export const productsCollection = createCollection(
 )
 ```
 
-Passing `live: true` opens a browser `EventSource` against `/api/cms/v1/events?collection=product` (via `subscribeCmsCollectionEvents(cms, queryClient, collection)`) and invalidates the query whenever a document in that collection is published, unpublished, changed, or deleted. Collections backed by a read-only storage adapter such as `markdownStorage()` (or configured with `readOnly: true`) automatically omit `onInsert`, `onUpdate`, and `onDelete` handlers unless overridden.
+Passing `live: true` opens a browser `EventSource` against `/api/cms/v1/events?collection=product` (via `subscribeCmsCollectionEvents(cms, queryClient, collection)`) and invalidates the query whenever a document in that collection is published, unpublished, changed, or deleted. Collections backed by a read-only storage adapter such as `createMarkdownStorage()` (or configured with `readOnly: true`) automatically omit `onInsert`, `onUpdate`, and `onDelete` handlers unless overridden.
 
 Components query it live and mutate it directly:
 
@@ -132,13 +132,13 @@ tanstackStart({
 
 ## Markdown Files as a Collection
 
-`markdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocuments()` inside a Start server function (`examples/db-markdown`):
+`createMarkdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocuments()` inside a Start server function (`examples/db-markdown`):
 
 ```ts
 // src/cms.config.ts
 import { join } from 'node:path'
 import { defineCms, defineCollection } from '@tanstack/cms-core'
-import { markdownStorage } from '@tanstack/cms-core/storage'
+import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
   collections: {
@@ -146,7 +146,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
-      storage: markdownStorage({
+      storage: createMarkdownStorage({
         dir: () => join(process.cwd(), 'content', 'posts'),
       }),
       fields: [

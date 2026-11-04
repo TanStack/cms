@@ -1,10 +1,10 @@
 /**
- * `sqliteStorage()` — the default storage backend: Node's built-in
+ * `createSqliteStorage()` — the default storage backend: Node's built-in
  * `node:sqlite` (no native addon), WAL mode, one file on disk.
  *
  * ```ts
- * import { sqliteStorage } from '@tanstack/cms-core/storage'
- * defineCms({ collections, blockTypes, storage: sqliteStorage({ path: '.data/cms.db' }) })
+ * import { createSqliteStorage } from '@tanstack/cms-core/storage'
+ * defineCms({ collections, blockTypes, storage: createSqliteStorage({ path: '.data/cms.db' }) })
  * ```
  *
  * Safe to construct in isomorphic config: `node:sqlite` is loaded lazily on
@@ -39,7 +39,7 @@ export interface SqliteStorageOptions {
   path?: string | (() => string)
 }
 
-export function nodeSqliteDriver(path: string | (() => string)): SqlDriver {
+export function createNodeSqliteDriver(path: string | (() => string)): SqlDriver {
   let db: DatabaseSyncLike | null = null
   let opening: Promise<DatabaseSyncLike> | null = null
   const lock = createMutex()
@@ -144,8 +144,14 @@ export function resolveDataDir(): string {
 }
 
 /** Default SQLite storage on Node's built-in `node:sqlite`. */
-export function sqliteStorage(
+export function createSqliteStorage(
   options: SqliteStorageOptions = {},
 ): StorageAdapter {
-  return createSqlStorage(nodeSqliteDriver(options.path ?? defaultSqlitePath))
+  return createSqlStorage(createNodeSqliteDriver(options.path ?? defaultSqlitePath))
 }
+
+/** @deprecated Use `createNodeSqliteDriver`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const nodeSqliteDriver = createNodeSqliteDriver
+
+/** @deprecated Use `createSqliteStorage`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const sqliteStorage = createSqliteStorage

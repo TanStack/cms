@@ -10,12 +10,12 @@ pnpm add @tanstack/cms-store-libsql @libsql/client
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
 defineCms({
   collections,
   blockTypes,
-  storage: libsqlStorage({
+  storage: createLibsqlStorage({
     url: process.env.TURSO_DATABASE_URL!, // libsql://… | https://… | file:cms.db
     authToken: process.env.TURSO_AUTH_TOKEN,
   }),

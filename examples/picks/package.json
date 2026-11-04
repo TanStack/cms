@@ -17,7 +17,6 @@
     "@tanstack/cms-client": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
-    "@tanstack/flags": "workspace:*",
     "@tanstack/react-router": "^1.158.4",
     "@tanstack/react-start": "^1.159.0",
     "@tanstack/search-ai": "workspace:*",

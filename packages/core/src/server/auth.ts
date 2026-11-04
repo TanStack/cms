@@ -25,6 +25,7 @@ import {
 import { cmsLogger, getCmsConfig, registerAsyncConfigStorage } from '../config'
 import type { CmsConfig } from '../config'
 import { CmsError } from '../errors'
+import { requireStorageCapability } from '../storage/capabilities'
 import { API_KEY_PREFIX, rateLimit } from './security'
 import { canAccessCollection, hasPermission } from '../lib/access'
 import {
@@ -129,7 +130,7 @@ async function sessionFromApiKey(
   key: string,
   request: Request,
 ): Promise<CmsSession> {
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'apiKeys')
   const record = await storage.getApiKeyByHash(hashKey(key))
   if (!record || record.revokedAt) {
     await rateLimit('auth', request)
@@ -356,7 +357,8 @@ export async function createApiKey(
     ...(input.collections?.length ? { collections: input.collections } : {}),
     createdAt: new Date().toISOString(),
   }
-  await (await getStorage()).putApiKey(record)
+  const storage = requireStorageCapability(await getStorage(), 'apiKeys')
+  await storage.putApiKey(record)
   await recordAdminAudit({
     action: 'apikey.create',
     target: `${record.name} (${record.prefix}…)`,
@@ -365,11 +367,12 @@ export async function createApiKey(
 }
 
 export async function listApiKeys(): Promise<Array<ApiKeySummary>> {
-  return (await (await getStorage()).listApiKeys()).map(summarize)
+  const storage = requireStorageCapability(await getStorage(), 'apiKeys')
+  return (await storage.listApiKeys()).map(summarize)
 }
 
 export async function revokeApiKey(id: string): Promise<boolean> {
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'apiKeys')
   const record = (await storage.listApiKeys()).find((k) => k.id === id)
   if (!record) return false
   if (!record.revokedAt) {

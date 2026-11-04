@@ -278,10 +278,10 @@ client).
 
 **Experimental** (can change or be removed in any release):
 
-- `@tanstack/cms-ui-svelte`. It stays on 0.x with its own version number
+- `@tanstack/cms-ui-dom`. It stays on 0.x with its own version number
   until it reaches parity with the React admin.
 - Exports prefixed `unstable_`.
-- Cloudflare D1 storage (`d1Storage`, `d1Driver`, and their D1 binding types). Its `transactionMode: 'batch'` cannot isolate read/check/write operations across Worker instances or roll back batches already flushed by a read. Node SQLite and libSQL are the stable writable backends for 1.0.
+- Cloudflare D1 storage (`createD1Storage`, `createD1Driver`, and their D1 binding types). Its `transactionMode: 'batch'` cannot isolate read/check/write operations across Worker instances or roll back batches already flushed by a read. Node SQLite and libSQL are the stable writable backends for 1.0.
 - WebMCP: the in-page agent tools (`WebMcpBadge` in the React admin,
   `webMcpBadge` and `startWebMcpServer` in Svelte) and
   the `/api/cms` endpoint behind them. The HTTP MCP server at `/api/mcp` is
@@ -300,7 +300,7 @@ client).
 - Supported runtimes: active and maintenance LTS versions of Node.js, starting
   at 22.13 (required by `node:sqlite`). CI runs on Node 22.13 and the current
   `.nvmrc` version. Bun, Deno, and Cloudflare Workers (with `nodejs_compat`)
-  are expected to work with `libsqlStorage` or `d1Storage` and `s3Media`, but
+  are expected to work with `createLibsqlStorage` or `createD1Storage` and `createS3Media`, but
   are not tested in CI; bugs on them are fixed on a best-effort basis.
 - Pre-releases (`alpha`, `beta`, `rc`) are published under those npm tags and
   are not supported once the next stage ships.

@@ -131,7 +131,9 @@ describe('renderMarkdownToHtml', () => {
     expect(html).toContain('<del>gone</del>')
     expect(html).toContain('<code>code</code>')
     expect(html).toContain('<a href="/x">a link</a>')
-    expect(html).toContain('<img src="/api/media/p.png" alt="pic"')
+    expect(html).toContain('<img src="/api/media/p.png"')
+    expect(html).toContain('alt="pic"')
+    expect(html).toContain('srcset=')
     expect(html).toContain('<blockquote><p>quoted more</p></blockquote>')
     expect(html).toContain('<ul><li>one</li><li>two</li></ul>')
     expect(html).toContain('<ol><li>first</li><li>second</li></ol>')
@@ -355,5 +357,31 @@ describe('auth store', () => {
     store.setSession(editor)
     expect(seen).toHaveBeenCalledTimes(2)
     expect(createCmsAuthStore().getAi()).toEqual({ text: false, image: false })
+  })
+
+  it('subscribe(run) fires immediately (Svelte contract); store.subscribe is change-only', () => {
+    const store = createCmsAuthStore(editor)
+
+    // Svelte contract: subscribe(run) calls run synchronously on subscribe.
+    const immediate = vi.fn()
+    const off = store.subscribe(immediate)
+    expect(immediate).toHaveBeenCalledTimes(1)
+    expect(immediate).toHaveBeenCalledWith(store.getSession())
+
+    // Selector-based consumers read via the raw store, which fires on change
+    // only and reflects the latest state.
+    const roles: Array<string | null | undefined> = []
+    const sub = store.store.subscribe(() => roles.push(store.store.state.role))
+    expect(roles).toHaveLength(0)
+
+    store.setSession(
+      normalizeSession({ id: 'u2', name: 'Ad', role: 'admin' }),
+    )
+    expect(store.store.state.role).toBe('admin')
+    expect(roles).toEqual(['admin'])
+    expect(immediate).toHaveBeenCalledTimes(2)
+
+    sub.unsubscribe()
+    off()
   })
 })

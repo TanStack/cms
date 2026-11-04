@@ -26,7 +26,7 @@ import {
   listApiKeys,
   resolveSession,
 } from '../src/server'
-import { sqliteStorage } from '../src/storage'
+import { createSqliteStorage } from '../src/storage'
 import type { CmsConfig } from '../src/index'
 
 const dirs: Array<string> = []
@@ -154,7 +154,7 @@ describe('export / import', () => {
 
 describe('seed, migrate, backup', () => {
   it('restores JSON fallback backups with drafts, proposals, audit and API keys', async () => {
-    const storage = sqliteStorage({ path: ':memory:' })
+    const storage = createSqliteStorage({ path: ':memory:' })
     setup({ storage: { ...storage, backup: undefined } })
     await commitDocument('post', 'live', { title: 'Live', published: true })
     await saveDraft('post', 'live', {
@@ -260,7 +260,7 @@ describe('seed, migrate, backup', () => {
 
   it('skips read-only collections in seedContent, importContent, and migrateStorage', async () => {
     const docsDir = tmp()
-    const { markdownStorage } = await import('../src/storage')
+    const { createMarkdownStorage } = await import('../src/storage')
     setup({
       collections: {
         post: {
@@ -275,7 +275,7 @@ describe('seed, migrate, backup', () => {
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
-          storage: markdownStorage({ dir: docsDir }),
+          storage: createMarkdownStorage({ dir: docsDir }),
           fields: [
             { name: 'title', label: 'Title', type: 'text', index: true },
             { name: 'body', label: 'Body', type: 'markdown' },

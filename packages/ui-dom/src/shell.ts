@@ -1,5 +1,5 @@
 /**
- * Public site shell & docs layout helpers for `@tanstack/cms-ui-svelte`.
+ * Public site shell & docs layout helpers for `@tanstack/cms-ui-dom`.
  */
 import {
   adminPath,

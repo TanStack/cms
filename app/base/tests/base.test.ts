@@ -15,6 +15,7 @@ import {
   queryDocuments,
   readDocument,
   reject,
+  requireStorageCapability,
   resolveSession,
   runWithSession,
   setDbUserDisabled,
@@ -103,7 +104,10 @@ describe('owner and sessions', () => {
       setupOwner({ ...owner, email: 'second@example.com' }),
     ])
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-    const users = await (await getStorage()).listAuthUsers()
+    const users = await requireStorageCapability(
+      await getStorage(),
+      'authUsers',
+    ).listAuthUsers()
     expect(users).toHaveLength(1)
     expect(users[0].passwordHash).not.toContain(owner.password)
     await setDbUserDisabled(users[0].id, true)

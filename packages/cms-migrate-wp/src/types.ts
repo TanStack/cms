@@ -4,6 +4,12 @@ import type {
   CmsSkillManifest,
   CollectionBlueprint,
 } from '@tanstack/cms-skills'
+import type {
+  MigrationIrEntity,
+  MigrationOptions,
+  MigrationRedirect,
+  MigrationResult,
+} from './migration-contract'
 
 export interface WpTaxonomyTerm {
   domain: string
@@ -11,7 +17,7 @@ export interface WpTaxonomyTerm {
   name: string
 }
 
-export interface WpIrEntity {
+export interface WpIrEntity extends MigrationIrEntity {
   wpId: number
   postType: 'post' | 'page' | 'attachment' | 'nav_menu_item' | string
   slug: string
@@ -91,7 +97,7 @@ export interface SchemaInferenceResult {
   cmsConfigCode: string
 }
 
-export interface RedirectMapping {
+export interface RedirectMapping extends MigrationRedirect {
   from: string
   to: string
   statusCode: 301 | 302 | 307
@@ -151,7 +157,8 @@ export interface EvacuationProgressStep {
   count?: number
 }
 
-export interface EvacuateWpOptions {
+export interface EvacuateWpOptions
+  extends MigrationOptions<EvacuationProgressStep> {
   /** WXR XML string or file path. */
   wxr?: string
   /** Live WordPress site URL for REST API + Sitemap crawl. */
@@ -177,7 +184,12 @@ export interface EvacuateWpOptions {
   onProgress?: (step: EvacuationProgressStep) => void
 }
 
-export interface EvacuateWpResult {
+export interface EvacuateWpResult
+  extends MigrationResult<
+    MigratedDocument,
+    RedirectMapping,
+    EvacuationProgressStep
+  > {
   site: WpSiteMetadata
   entitiesCount: number
   inferredSchemas: SchemaInferenceResult

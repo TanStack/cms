@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 import {
   createMemoryQueryable,
   createSearchEngine,
@@ -13,6 +13,7 @@ import {
   ResultCount,
   Results,
   SearchInput,
+  useSearchSelector,
 } from '../src/index'
 
 afterEach(cleanup)
@@ -35,7 +36,7 @@ it('binds accessible components to headless search through user interactions', a
     fields,
     queryable: createMemoryQueryable(documents, fields),
   })
-  const search = createSearch({
+  const search = createSearchStore({
     query: engine.search,
     facets: ['vendor', 'material', 'thickness'],
     initial: { limit: 1 },
@@ -103,8 +104,35 @@ it('binds accessible components to headless search through user interactions', a
   expect(screen.getByRole('status').textContent).toBe('2 results')
   search.dispose()
 })
+it('re-renders a selector only when its selected slice changes', async () => {
+  const search = createSearchStore<string>({
+    query: async () => ({ hits: [], total: 0, facetCounts: {} }),
+    debounceMs: 0,
+  })
+  let renders = 0
+  function TextOnly() {
+    const text = useSearchSelector(search, (state) => state.text)
+    renders++
+    return <span data-testid="text">{text}</span>
+  }
+  render(<TextOnly />)
+  expect(renders).toBe(1)
+  // Changing an unrelated field (limit) must not re-render a text-only selector.
+  await act(async () => {
+    search.setLimit(50)
+  })
+  expect(renders).toBe(1)
+  expect(screen.getByTestId('text').textContent).toBe('')
+  // Changing the selected field re-renders.
+  await act(async () => {
+    search.setText('warm')
+  })
+  expect(renders).toBe(2)
+  expect(screen.getByTestId('text').textContent).toBe('warm')
+  search.dispose()
+})
 it('displays loading, empty, and transport failure states', async () => {
-  const search = createSearch<string>({
+  const search = createSearchStore<string>({
     query: async () => {
       throw new Error('offline')
     },

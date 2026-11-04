@@ -1,6 +1,6 @@
-import type { CmsSkillManifest } from '../engine/types'
+import { defineSkill } from '../engine/engine'
 
-export const redirectsAndBrokenLinksSkill: CmsSkillManifest = {
+export const redirectsAndBrokenLinksSkill = defineSkill({
   id: '@tanstack/skill-redirects-and-broken-links',
   slug: 'redirects-and-broken-links',
   version: '0.1.0',
@@ -108,4 +108,4 @@ Replaces Redirection, Pretty Links, and Broken Link Checker.
 1. **Redirects Collection**: Stores \`sourcePath\`, \`destinationUrl\`, \`statusCode\` (\`301 | 302 | 307\`), and \`hitCount\`.
 2. **Automatic Link-Rot Prevention**: Hooks into \`document.updated\` so any slug change on a published record automatically creates a 301 redirect from the old slug to the new slug.
 `,
-}
+})

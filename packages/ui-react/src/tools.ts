@@ -54,7 +54,8 @@ export type {
   MarkdownEditorProps,
 } from './components/markdown-editor'
 export { MediaImg } from './lib/media-img'
-export { Markdown, isVideoUrl } from './lib/markdown'
+export { Markdown, isVideoUrl, CmsMarkdownProvider } from './lib/markdown'
+export type { CmsMarkdownRender } from './lib/markdown'
 
 export {
   InterfaceRenderer,

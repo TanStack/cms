@@ -36,7 +36,7 @@ import {
   sweepAssetOrphans,
   deleteDocument,
 } from '../src/server'
-import { localMedia } from '../src/media'
+import { createLocalMedia } from '../src/media'
 import type { MediaAdapter } from '../src/media'
 
 // A 2x3 PNG (signature + IHDR) — enough for sniffing + dimensions.
@@ -220,7 +220,7 @@ describe('/api/media/<id> resolution', () => {
 
   it('redirects to the adapter publicUrl (CDN) when available', async () => {
     const cdn: MediaAdapter = {
-      ...localMedia({ dir: tmp() }),
+      ...createLocalMedia({ dir: tmp() }),
       name: 'cdn',
       publicUrl: (key) => `https://cdn.test/${key}`,
     }
@@ -408,8 +408,8 @@ describe('no dual-read: loose-blob adoption + data migration', () => {
       // (closed above)
     }
     // Run migrations through the SQLite storage adapter.
-    const { sqliteStorage } = await import('../src/storage')
-    const storage = sqliteStorage({ path: dbPath })
+    const { createSqliteStorage } = await import('../src/storage')
+    const storage = createSqliteStorage({ path: dbPath })
     await storage.init()
     const row = await storage.getDocument('asset', 'm1')
     expect(row).not.toBeNull()

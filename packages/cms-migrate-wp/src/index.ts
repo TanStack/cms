@@ -51,3 +51,14 @@ export type {
   EvacuateWpOptions,
   EvacuateWpResult,
 } from './types'
+export type {
+  MigrationIrEntity,
+  MigrationSource,
+  MigrationSourceResult,
+  MigrationRedirect,
+  MigrationProgressStep,
+  MigrationProgress,
+  MigrationIo,
+  MigrationOptions,
+  MigrationResult,
+} from './migration-contract'

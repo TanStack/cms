@@ -1,21 +1,21 @@
 import { afterEach, expect, it } from 'vitest'
 import { defineCms } from '@tanstack/cms-core'
 import { closeStore } from '@tanstack/cms-core/server'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { createSqliteStorage } from '@tanstack/cms-core/storage'
 import { createCmsSearch } from '@tanstack/search-cms'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 import { picks } from '../src/collection'
 import { pickDocuments } from '../src/seed'
 afterEach(closeStore)
 it('searches the public seed catalog through SQLite and a full headless refinement flow', async () => {
   defineCms({
-    storage: sqliteStorage({ path: ':memory:' }),
+    storage: createSqliteStorage({ path: ':memory:' }),
     collections: { picks },
     blockTypes: [],
     seed: { documents: { picks: pickDocuments } },
   })
   const engine = createCmsSearch({ collection: picks })
-  const search = createSearch({
+  const search = createSearchStore({
     query: engine.search,
     facets: ['vendor', 'material', 'thickness_mm'],
     initial: { limit: 2 },

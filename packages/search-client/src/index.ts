@@ -4,9 +4,18 @@ export type SearchTransport<Doc> = (
   request: SearchRequest,
   signal?: AbortSignal,
 ) => Promise<SearchResult<Doc>>
-export function createSearchClient<Doc>(options: {
+export interface SearchClientOptions<Doc> {
   transport: SearchTransport<Doc>
-}) {
+}
+export interface SearchClient<Doc> {
+  search: (
+    request?: SearchRequest,
+    signal?: AbortSignal,
+  ) => Promise<SearchResult<Doc>>
+}
+export function createSearchClient<Doc>(
+  options: SearchClientOptions<Doc>,
+): SearchClient<Doc> {
   return {
     search: (request: SearchRequest = {}, signal?: AbortSignal) =>
       options.transport(request, signal),
@@ -21,11 +30,14 @@ export class SearchHttpError extends Error {
     this.name = 'SearchHttpError'
   }
 }
-export function createFetchTransport<Doc>(options: {
+export interface FetchTransportOptions {
   endpoint: string
   fetch?: typeof fetch
   headers?: HeadersInit
-}): SearchTransport<Doc> {
+}
+export function createFetchTransport<Doc>(
+  options: FetchTransportOptions,
+): SearchTransport<Doc> {
   return async (request, signal) => {
     const headers = new Headers(options.headers)
     headers.set('content-type', 'application/json')

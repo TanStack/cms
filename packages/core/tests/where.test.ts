@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '../src/index'
 import { closeStore, commitDocument, queryDocuments } from '../src/server'
-import { evaluateStorageQuery, sqliteStorage } from '../src/storage'
+import { evaluateStorageQuery, createSqliteStorage } from '../src/storage'
 import type { Collection } from '../src/index'
 import type { IndexedDocumentRecord, WhereClause } from '../src/storage'
 
@@ -107,7 +107,7 @@ const cases: Array<Array<WhereClause>> = [
 
 describe('where clauses', () => {
   it('evaluate the same in SQL and in memory', async () => {
-    const sql = sqliteStorage({ path: ':memory:' })
+    const sql = createSqliteStorage({ path: ':memory:' })
     await sql.init()
     for (const r of records) {
       const { published, locale, slug, title, publishAt, unpublishAt } = r

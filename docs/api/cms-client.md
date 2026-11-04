@@ -198,7 +198,7 @@ interface CmsCollectionDbOptions {
   getKey?: (row: Record<string, unknown>) => string // default: row.id
   refetchInterval?: number // ms; poll so edits made elsewhere (the admin) show up
   live?: boolean // invalidate on /api/cms/v1/events; needs a session with content.read
-  readOnly?: boolean // omit the mutation handlers; defaults to collection's readOnly / markdownStorage status
+  readOnly?: boolean // omit the mutation handlers; defaults to collection's readOnly / createMarkdownStorage status
   onStaged?: (change: { id: string; pendingId?: string }) => void
 }
 ```

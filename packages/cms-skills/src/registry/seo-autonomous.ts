@@ -1,4 +1,4 @@
-import type { CmsSkillManifest } from '../engine/types'
+import { defineSkill } from '../engine/engine'
 import type { DataField } from '@tanstack/cms-core'
 
 export const seoMixinField: DataField = {
@@ -46,7 +46,7 @@ export const seoMixinField: DataField = {
   ],
 }
 
-export const seoAutonomousSkill: CmsSkillManifest = {
+export const seoAutonomousSkill = defineSkill({
   id: '@tanstack/skill-seo-autonomous',
   slug: 'seo-autonomous',
   version: '0.1.0',
@@ -174,4 +174,4 @@ Replaces Yoast SEO, RankMath, and All in One SEO.
 2. **Routes**: Wires \`/sitemap.xml\`, \`/robots.txt\`, and \`cmsHead\` / \`cmsJsonLd\` helpers.
 3. **Autonomous SEO Agent Schedule**: Audits content when drafted or updated and stages optimal meta descriptions and JSON-LD diffs into the Human Review Queue.
 `,
-}
+})

@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { AuthHeaderSlot } from '@tanstack/cms-ui-react'
 import { createSearchClient } from '@tanstack/search-client'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 import {
   ActiveFilters,
   FacetList,
@@ -29,7 +29,7 @@ function Catalog() {
     const client = createSearchClient({
       transport: (request) => searchPicks({ data: request }),
     })
-    return createSearch({
+    return createSearchStore({
       query: client.search,
       facets: ['vendor', 'material', 'thickness_mm', 'width_mm'],
       initial: { limit: 6 },

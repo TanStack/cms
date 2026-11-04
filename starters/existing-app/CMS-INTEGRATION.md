@@ -42,7 +42,7 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 ### Storage
 
-- `initHostDatabase()` opens `<dataDir>/cms.db`, which is the same file as the CMS default `sqliteStorage()`, and creates `host_accounts` there. The test checks that host rows survive CMS writes.
+- `initHostDatabase()` opens `<dataDir>/cms.db`, which is the same file as the CMS default `createSqliteStorage()`, and creates `host_accounts` there. The test checks that host rows survive CMS writes.
 
 ## Not used, or left to the app
 

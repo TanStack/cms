@@ -994,9 +994,6 @@ importers:
       '@tanstack/cms-ui-react':
         specifier: workspace:*
         version: link:../../packages/ui-react
-      '@tanstack/flags':
-        specifier: workspace:*
-        version: link:../../packages/flags
       '@tanstack/react-router':
         specifier: ^1.158.4
         version: 1.170.41(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1243,7 +1240,7 @@ importers:
         version: link:../core
       '@tanstack/react-form':
         specifier: ^1.33.5
-        version: 1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 1.33.5(@tanstack/react-start@1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.3
@@ -1283,11 +1280,8 @@ importers:
         specifier: ^0.64.1
         version: 0.64.1(zod@4.6.5)
       '@tanstack/ai-code-mode':
-        specifier: 0.4.20
+        specifier: ^0.4.20
         version: 0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
-      '@tanstack/ai-isolate-quickjs':
-        specifier: 0.3.1
-        version: 0.3.1(@tanstack/ai-code-mode@0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5))
       '@tanstack/ai-mcp':
         specifier: ^0.7.0
         version: 0.7.0(zod@4.6.5)
@@ -1335,13 +1329,13 @@ importers:
         specifier: workspace:*
         version: link:../core
       '@tanstack/db':
-        specifier: 0.12.3
+        specifier: ^0.12.3
         version: 0.12.3(typescript@5.9.3)
       '@tanstack/query-core':
         specifier: ^5.90.2
         version: 5.104.1
       '@tanstack/query-db-collection':
-        specifier: 1.4.2
+        specifier: ^1.4.2
         version: 1.4.2(@tanstack/query-core@5.104.1)(typescript@5.9.3)
       typescript:
         specifier: 5.9.3
@@ -1352,9 +1346,6 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../core
-      zod:
-        specifier: ^4.2.0
-        version: 4.6.5
     devDependencies:
       '@atproto/api':
         specifier: ^0.13.35
@@ -1374,9 +1365,6 @@ importers:
       '@tanstack/cms-skills':
         specifier: workspace:*
         version: link:../cms-skills
-      zod:
-        specifier: ^4.2.0
-        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -1390,9 +1378,6 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../core
-      zod:
-        specifier: ^4.2.0
-        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
@@ -1403,28 +1388,31 @@ importers:
 
   packages/core:
     dependencies:
+      '@tanstack/store':
+        specifier: ^0.11.2
+        version: 0.11.2
       zod:
         specifier: ^4.2.0
         version: 4.6.5
     devDependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(supports-color@7.2.0)(zod@4.6.5)
       '@tanstack/ai':
         specifier: ^0.64.1
         version: 0.64.1(zod@4.6.5)
       '@tanstack/ai-code-mode':
-        specifier: 0.4.20
+        specifier: ^0.4.20
         version: 0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5)
       '@tanstack/ai-isolate-quickjs':
-        specifier: 0.3.1
+        specifier: ^0.3.1
         version: 0.3.1(@tanstack/ai-code-mode@0.4.20(@tanstack/ai@0.64.1(zod@4.6.5))(zod@4.6.5))
       sharp:
         specifier: ^0.34.2
         version: 0.34.2
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-
-  packages/flags:
-    devDependencies:
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -1451,6 +1439,9 @@ importers:
         specifier: workspace:*
         version: link:../search-core
     devDependencies:
+      '@tanstack/ai':
+        specifier: ^0.64.1
+        version: 0.64.1(zod@4.6.5)
       typescript:
         specifier: 5.9.3
         version: 5.9.3
@@ -1489,6 +1480,9 @@ importers:
       '@tanstack/search-core':
         specifier: workspace:*
         version: link:../search-core
+      '@tanstack/store':
+        specifier: ^0.11.2
+        version: 0.11.2
     devDependencies:
       typescript:
         specifier: 5.9.3
@@ -1496,6 +1490,9 @@ importers:
 
   packages/search-ui-react:
     dependencies:
+      '@tanstack/react-store':
+        specifier: ^0.11.2
+        version: 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/search-core':
         specifier: workspace:*
         version: link:../search-core
@@ -1546,13 +1543,13 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../core
-      '@types/pg':
-        specifier: ^8.15.6
-        version: 8.23.1
     devDependencies:
       '@types/node':
         specifier: ^24.10.1
         version: 24.19.1
+      '@types/pg':
+        specifier: ^8.15.6
+        version: 8.23.1
       embedded-postgres:
         specifier: 16.14.0-beta.17
         version: 16.14.0-beta.17
@@ -1563,6 +1560,37 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  packages/ui-dom:
+    dependencies:
+      '@tanstack/cms-core':
+        specifier: workspace:*
+        version: link:../core
+      svelte:
+        specifier: ^5.0.0
+        version: 5.57.2(@typescript-eslint/types@8.71.1)
+      tailwindcss:
+        specifier: ^4.0.0
+        version: 4.3.3
+    devDependencies:
+      '@mcp-b/transports':
+        specifier: ^5.1.0
+        version: 5.1.0
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.0
+        version: 1.32.0(supports-color@7.2.0)(zod@4.6.5)
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.19.2
+      happy-dom:
+        specifier: ^20.14.5
+        version: 20.14.5
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      zod:
+        specifier: ^4.2.0
+        version: 4.6.5
+
   packages/ui-react:
     dependencies:
       '@tanstack/cms-api':
@@ -1571,21 +1599,18 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../core
+      '@tanstack/react-form':
+        specifier: ^1.33.5
+        version: 1.33.5(@tanstack/react-start@1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+      '@tanstack/react-store':
+        specifier: ^0.11.2
+        version: 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       '@tanstack/virtual-file-routes':
         specifier: ^1.162.0
         version: 1.162.0
-      react-markdown:
-        specifier: ^10.1.0
-        version: 10.1.0(@types/react@19.3.0)(react@19.3.0)
-      remark-gfm:
-        specifier: ^4.0.1
-        version: 4.0.1
       tailwindcss:
         specifier: ^4.0.0
         version: 4.3.3
-      zod:
-        specifier: ^4.2.0
-        version: 4.6.5
     devDependencies:
       '@mcp-b/transports':
         specifier: ^5.1.0
@@ -1629,40 +1654,18 @@ importers:
       react-dom:
         specifier: ^19.2.3
         version: 19.3.0(react@19.3.0)
+      react-markdown:
+        specifier: ^10.1.0
+        version: 10.1.0(@types/react@19.3.0)(react@19.3.0)
+      remark-gfm:
+        specifier: ^4.0.1
+        version: 4.0.1
       typescript:
         specifier: 5.9.3
         version: 5.9.3
-
-  packages/ui-svelte:
-    dependencies:
-      '@tanstack/cms-core':
-        specifier: workspace:*
-        version: link:../core
-      svelte:
-        specifier: ^5.0.0
-        version: 5.57.2(@typescript-eslint/types@8.71.1)
-      tailwindcss:
-        specifier: ^4.0.0
-        version: 4.3.3
       zod:
         specifier: ^4.2.0
         version: 4.6.5
-    devDependencies:
-      '@mcp-b/transports':
-        specifier: ^5.1.0
-        version: 5.1.0
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.32.0
-        version: 1.32.0(supports-color@7.2.0)(zod@4.6.5)
-      '@types/node':
-        specifier: ^24.10.1
-        version: 24.19.1
-      happy-dom:
-        specifier: ^20.14.5
-        version: 20.14.5
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
 
   starters/admin-only:
     dependencies:
@@ -12340,11 +12343,13 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@tanstack/react-form@1.33.5(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+  '@tanstack/react-form@1.33.5(@tanstack/react-start@1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1)))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:
       '@tanstack/form-core': 1.33.5
       '@tanstack/react-store': 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       react: 19.3.0
+    optionalDependencies:
+      '@tanstack/react-start': 1.168.60(crossws@0.4.12(srvx@0.11.22))(esbuild@0.28.2)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(rolldown@1.2.12)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
     transitivePeerDependencies:
       - react-dom
 
@@ -13007,7 +13012,7 @@ snapshots:
       obug: 2.2.1
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 4.1.11(@types/node@24.19.2)(@vitest/coverage-v8@4.1.11)(happy-dom@20.14.5)(vite@8.3.2(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.11(@types/node@24.19.1)(@vitest/coverage-v8@4.1.11)(happy-dom@20.14.5)(vite@8.3.2(@types/node@24.19.1)(esbuild@0.28.2)(jiti@2.7.0)(sass@1.77.4)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/expect@4.1.11':
     dependencies:

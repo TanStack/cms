@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { getCmsConfig } from '../config'
 import { assetCollectionName } from '../assets'
 import { isCollectionReadOnly } from '../schema'
+import { requireStorageCapability } from '../storage/capabilities'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
 import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
@@ -147,7 +148,7 @@ export async function exportContent(
           (entry) =>
             entry.collection === undefined || names.includes(entry.collection),
         ),
-        apiKeys: await tx.listApiKeys(),
+        apiKeys: await requireStorageCapability(tx, 'apiKeys').listApiKeys(),
       }
       if (options.revisions) {
         const existing = new Set(
@@ -367,7 +368,10 @@ export async function importContent(
     if (restoreWorkflow) {
       const existingPending = await tx.listPending({ limit: 1 })
       const existingAudit = await tx.listAudit({ limit: 1 })
-      const existingKeys = await tx.listApiKeys()
+      const existingKeys = await requireStorageCapability(
+        tx,
+        'apiKeys',
+      ).listApiKeys()
       const existingDocs = await tx.queryDocuments({
         collections: Object.keys(configured),
         limit: 1,
@@ -470,7 +474,10 @@ export async function importContent(
       }
       for (const pending of data.workflow.pending) await tx.putPending(pending)
       for (const entry of data.workflow.audit) await tx.insertAudit(entry)
-      for (const apiKey of data.workflow.apiKeys) await tx.putApiKey(apiKey)
+      if (data.workflow.apiKeys.length > 0) {
+        const keys = requireStorageCapability(tx, 'apiKeys')
+        for (const apiKey of data.workflow.apiKeys) await keys.putApiKey(apiKey)
+      }
     }
   })
   return result

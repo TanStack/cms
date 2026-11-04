@@ -1,9 +1,9 @@
 /**
  * data-markdown: the "static markdown" rung. `.md` files in `content/posts`
- * are mounted as a read-only `post` collection via `markdownStorage()`.
+ * are mounted as a read-only `post` collection via `createMarkdownStorage()`.
  */
 import { defineCms, defineCollection } from '@tanstack/cms-core'
-import { markdownStorage } from '@tanstack/cms-core/storage'
+import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
   collections: {
@@ -12,7 +12,7 @@ export const cms = defineCms({
       label: 'Posts',
       titleField: 'title',
       schemaType: 'BlogPosting',
-      storage: markdownStorage({ dir: 'content/posts' }),
+      storage: createMarkdownStorage({ dir: 'content/posts' }),
       fields: [
         { name: 'title', label: 'Title', type: 'text' },
         { name: 'date', label: 'Date', type: 'date' },

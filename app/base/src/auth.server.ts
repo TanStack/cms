@@ -15,6 +15,7 @@ import {
   resolveSession,
   recordAdminAudit,
   rateLimit,
+  requireStorageCapability,
   resolveUserRole,
 } from '@tanstack/cms-core/server'
 
@@ -45,7 +46,10 @@ export function authSecret(): string {
 export const dbUser = (request: Request) =>
   createDbAuth({ secret: authSecret() }).getUser({ request })
 export async function scheduleSession(userId: string) {
-  const user = await (await getStorage()).getAuthUserById(userId)
+  const user = await requireStorageCapability(
+    await getStorage(),
+    'authUsers',
+  ).getAuthUserById(userId)
   if (!user || user.disabledAt || !user.passwordHash) return null
   const mapping = await resolveUserRole(user)
   const session = normalizeSession({
@@ -58,7 +62,10 @@ export async function scheduleSession(userId: string) {
   return session
 }
 export async function needsSetup() {
-  return (await (await getStorage()).listAuthUsers()).length === 0
+  return (
+    (await requireStorageCapability(await getStorage(), 'authUsers')
+      .listAuthUsers()).length === 0
+  )
 }
 
 const password = z.string().min(8).max(200)
@@ -74,7 +81,8 @@ export async function setupOwner(input: unknown) {
   const data = ownerInput.parse(input)
   const hash = hashPassword(data.password)
   const storage = await getStorage()
-  return storage.transaction(async (tx) => {
+  return storage.transaction(async (baseTx) => {
+    const tx = requireStorageCapability(baseTx, 'authUsers')
     if ((await tx.listAuthUsers()).length)
       throw new CmsError('Owner setup is already complete.', 'CONFLICT')
     const now = new Date().toISOString()

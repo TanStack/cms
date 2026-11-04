@@ -16,6 +16,9 @@
   },
   "type": "module",
   "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
     "test:lib": "vitest run",
@@ -49,10 +52,19 @@
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts"
   },
-  "devDependencies": {
-    "typescript": "5.9.3"
-  },
   "dependencies": {
     "@tanstack/search-core": "workspace:*"
+  },
+  "peerDependencies": {
+    "@tanstack/ai": "^0.64.1"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/ai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@tanstack/ai": "^0.64.1",
+    "typescript": "5.9.3"
   }
 }

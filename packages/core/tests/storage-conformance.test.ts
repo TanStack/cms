@@ -29,11 +29,11 @@ import {
   stageWrite,
 } from '../src/server'
 import {
-  d1Driver,
-  d1Storage,
-  markdownStorage,
+  createD1Driver,
+  createD1Storage,
+  createMarkdownStorage,
   parseFrontmatter,
-  sqliteStorage,
+  createSqliteStorage,
 } from '../src/storage'
 import type {
   D1DatabaseLike,
@@ -97,24 +97,24 @@ runStorageConformance(
   () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-conformance-'))
     dirs.push(dir)
-    return sqliteStorage({ path: join(dir, 'cms.db') })
+    return createSqliteStorage({ path: join(dir, 'cms.db') })
   },
   { describe, it, expect },
 )
 
 runStorageConformance(
   'sqlite (node:sqlite, :memory:)',
-  () => sqliteStorage({ path: ':memory:' }),
+  () => createSqliteStorage({ path: ':memory:' }),
   { describe, it, expect },
 )
 
 runStorageConformance(
-  'Cloudflare D1 (d1Storage)',
-  () => d1Storage({ binding: () => createMockD1Binding() }),
+  'Cloudflare D1 (createD1Storage)',
+  () => createD1Storage({ binding: () => createMockD1Binding() }),
   { describe, it, expect },
 )
 
-describe('markdownStorage & read-only collections', () => {
+describe('createMarkdownStorage & read-only collections', () => {
   afterEach(async () => {
     await closeStore()
   })
@@ -153,7 +153,7 @@ describe('markdownStorage & read-only collections', () => {
     expect(parsed.body).toBe('Hello body.')
   })
 
-  it('mounts markdownStorage as whole-CMS storage and enforces read-only semantics', async () => {
+  it('mounts createMarkdownStorage as whole-CMS storage and enforces read-only semantics', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-md-whole-'))
     dirs.push(dir)
     const postsDir = join(dir, 'posts')
@@ -168,7 +168,7 @@ describe('markdownStorage & read-only collections', () => {
     )
 
     defineCms({
-      storage: markdownStorage({ dir }),
+      storage: createMarkdownStorage({ dir }),
       blockTypes: [],
       collections: {
         post: defineCollection({
@@ -247,7 +247,7 @@ describe('markdownStorage & read-only collections', () => {
     await expect(deleteDocument('post', 'alpha')).rejects.toThrow(/read-only/i)
   })
 
-  it('supports per-collection markdownStorage alongside writable SQLite collections', async () => {
+  it('supports per-collection createMarkdownStorage alongside writable SQLite collections', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-md-hybrid-'))
     dirs.push(dir)
     writeFileSync(
@@ -256,14 +256,14 @@ describe('markdownStorage & read-only collections', () => {
     )
 
     defineCms({
-      storage: sqliteStorage({ path: ':memory:' }),
+      storage: createSqliteStorage({ path: ':memory:' }),
       blockTypes: [],
       collections: {
         docs: defineCollection({
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
-          storage: markdownStorage({ dir }),
+          storage: createMarkdownStorage({ dir }),
           fields: [
             { name: 'title', label: 'Title', type: 'text' },
             { name: 'body', label: 'Body', type: 'markdown' },
@@ -307,7 +307,7 @@ describe('markdownStorage & read-only collections', () => {
 
   it('isolates concurrent async operations with runWithCmsConfig', async () => {
     const cfgA = {
-      storage: sqliteStorage({ path: ':memory:' }),
+      storage: createSqliteStorage({ path: ':memory:' }),
       theme: { name: 'Site Alpha' },
       blockTypes: [],
       collections: {
@@ -320,7 +320,7 @@ describe('markdownStorage & read-only collections', () => {
       },
     }
     const cfgB = {
-      storage: sqliteStorage({ path: ':memory:' }),
+      storage: createSqliteStorage({ path: ':memory:' }),
       theme: { name: 'Site Beta' },
       blockTypes: [],
       collections: {
@@ -369,7 +369,7 @@ describe('markdownStorage & read-only collections', () => {
     const customDb = join(dir, 'custom.db')
 
     defineCms({
-      storage: sqliteStorage({ path: baseDb }),
+      storage: createSqliteStorage({ path: baseDb }),
       blockTypes: [],
       collections: {
         post: defineCollection({
@@ -382,7 +382,7 @@ describe('markdownStorage & read-only collections', () => {
           name: 'auditCol',
           label: 'Custom Stored',
           titleField: 'title',
-          storage: sqliteStorage({ path: customDb }),
+          storage: createSqliteStorage({ path: customDb }),
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
       },
@@ -450,7 +450,7 @@ describe('markdownStorage & read-only collections', () => {
     )
   })
 
-  it('sorts markdownStorage documents by _updatedAt and updatedAt', async () => {
+  it('sorts createMarkdownStorage documents by _updatedAt and updatedAt', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cms-md-sort-'))
     dirs.push(dir)
     const postsDir = join(dir, 'posts')
@@ -465,7 +465,7 @@ describe('markdownStorage & read-only collections', () => {
     )
 
     defineCms({
-      storage: markdownStorage({ dir }),
+      storage: createMarkdownStorage({ dir }),
       blockTypes: [],
       collections: {
         post: defineCollection({
@@ -496,7 +496,7 @@ describe('markdownStorage & read-only collections', () => {
   it('serializes top-level D1 operations behind active transactions', async () => {
     const events: Array<string> = []
     const baseBinding = createMockD1Binding()
-    const adapter = d1Storage({ binding: () => baseBinding })
+    const adapter = createD1Storage({ binding: () => baseBinding })
     await adapter.init()
 
     let releaseTx!: () => void
@@ -528,7 +528,7 @@ describe('markdownStorage & read-only collections', () => {
   it('imports into D1 as one batch: a failing document leaves nothing behind', async () => {
     const binding = createMockD1Binding()
     defineCms({
-      storage: d1Storage({ binding }),
+      storage: createD1Storage({ binding }),
       blockTypes: [],
       collections: {
         post: defineCollection({
@@ -560,7 +560,7 @@ describe('markdownStorage & read-only collections', () => {
   })
 
   it('rolls back every statement in a D1 batch when a later one fails', async () => {
-    const driver = d1Driver({ binding: () => createMockD1Binding() })
+    const driver = createD1Driver({ binding: () => createMockD1Binding() })
     await driver.exec(
       `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
     )
@@ -589,17 +589,17 @@ describe('markdownStorage & read-only collections', () => {
 
   it('declares D1 batch semantics and requires batch support', async () => {
     const binding = createMockD1Binding()
-    const adapter = d1Storage(binding)
+    const adapter = createD1Storage(binding)
     expect(adapter.transactionMode).toBe('batch')
     const { batch: _batch, ...incomplete } = binding
-    const driver = d1Driver(incomplete)
+    const driver = createD1Driver(incomplete)
     await expect(driver.transaction(async () => {})).rejects.toMatchObject({
       code: 'NOT_CONFIGURED',
     })
   })
 
   it('makes D1 read-flush behavior explicit instead of promising callback rollback', async () => {
-    const driver = d1Driver(createMockD1Binding())
+    const driver = createD1Driver(createMockD1Binding())
     await driver.exec('CREATE TABLE example (value TEXT)')
     await expect(
       driver.transaction(async (tx) => {

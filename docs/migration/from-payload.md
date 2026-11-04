@@ -24,10 +24,10 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | Layer | Payload CMS (v3) | TanStack CMS |
 |---|---|---|
 | **Framework & routing** | Next.js App Router; admin route files live in your app (`src/app/(payload)/...`) | TanStack Start; the admin, public, and API routes come from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()`, and you can replace or drop any of them |
-| **Database** | Adapters for Postgres, MongoDB, or SQLite (Drizzle) plus migration files | A `StorageAdapter`: `sqliteStorage()` (`node:sqlite`) by default, `libsqlStorage()` for Turso/libSQL; versioned migrations run automatically |
+| **Database** | Adapters for Postgres, MongoDB, or SQLite (Drizzle) plus migration files | A `StorageAdapter`: `createSqliteStorage()` (`node:sqlite`) by default, `createLibsqlStorage()` for Turso/libSQL; versioned migrations run automatically |
 | **Schema** | Collection and global config objects + `payload generate:types` | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools; types flow through the `Register` interface |
 | **Rich text** | Lexical JSON editor state | GitHub-Flavored Markdown in `markdown`/`richtext` fields, plus typed `blocks` |
-| **Media** | An `upload` collection referenced by id | A media library (local or `s3Media()`) and URL-valued `image` fields (`/api/media/<id>`) with responsive transforms |
+| **Media** | An `upload` collection referenced by id | A media library (local or `createS3Media()`) and URL-valued `image` fields (`/api/media/<id>`) with responsive transforms |
 | **Access** | Access functions per collection and field, which may return `Where` queries | Role permissions (`viewer`, `author`, `editor`, `admin`, or custom) narrowed by per-collection and per-field rules that return booleans |
 | **Editorial workflow** | Versions and drafts per collection | Built-in drafts, revisions, scheduling, and a review queue (`/review`) for authors and every agent write |
 | **API** | REST, GraphQL, and the Local API | Versioned REST (`/api/cms/v1`, OpenAPI 3.1), a typed client (`@tanstack/cms-client`), MCP (`/api/mcp`), and server functions in `@tanstack/cms-core/server` |
@@ -68,7 +68,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | globals | `isSingleton: true` collection (`readSingleton()`) or `theme` | |
 | (public URL) | `path: (doc, id) => string` | Feeds the sitemap and "View" links |
 | `plugin-seo` / `plugin-redirects` / `plugin-search` | `seoField()` / `redirectsCollection()` / built-in full-text search | |
-| `storage-s3` / `db-sqlite` | `s3Media()` / `sqliteStorage()` or `libsqlStorage()` | |
+| `storage-s3` / `db-sqlite` | `createS3Media()` / `createSqliteStorage()` or `createLibsqlStorage()` | |
 
 ### Field Types
 

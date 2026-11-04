@@ -1,9 +1,12 @@
 /**
- * `@tanstack/cms-ui-svelte` — Svelte 5 UI for TanStack CMS.
+ * `@tanstack/cms-ui-dom` — framework-agnostic DOM / HTML-string view layer for
+ * TanStack CMS.
  *
- * Reactive `$store`-compatible auth bindings, Svelte `use:` actions and SSR
- * renderers for CMS blocks, markdown, responsive media, public/docs shells,
- * and WebMCP.
+ * SSR HTML-string renderers for CMS blocks, markdown, responsive media, and
+ * public/docs shells, plus Svelte-friendly `$store`-compatible auth bindings,
+ * `use:` actions, and WebMCP — usable from Svelte, vanilla DOM, or any
+ * framework that can mount an HTML string or run an action. (Prebuilt
+ * `.svelte` components are intentionally out of scope here.)
  */
 
 export {

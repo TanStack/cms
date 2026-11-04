@@ -1,8 +1,8 @@
-import type { PoolClient } from 'pg'
 import { identifier } from './query'
+import type { PgClientLike } from './types'
 
 export interface MigrationContext {
-  client: PoolClient
+  client: PgClientLike
   /** Quoted table/function name, including this adapter's prefix. */
   table: (name: string) => string
 }
@@ -364,7 +364,7 @@ export function tableNames(prefix: string): (name: string) => string {
 
 /** All version checks and DDL run while holding one session lock on one direct client. */
 export async function runPostgresMigrations(
-  client: PoolClient,
+  client: PgClientLike,
   prefix: string,
   target = LATEST_POSTGRES_SCHEMA_VERSION,
   lockTimeoutMs = 10_000,

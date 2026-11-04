@@ -15,7 +15,9 @@ import type {
   Filter,
   Queryable,
   QueryPlan,
+  SearchEngine,
   SearchField,
+  SearchRequest,
   ValueCount,
 } from '@tanstack/search-core'
 
@@ -161,13 +163,14 @@ function compileValidatedFilter(
     ],
   }
 }
-export function createCmsSearch(options: {
+export interface CmsSearchOptions {
   collection: Collection
   session?: CmsSession
   publishedOnly?: boolean
   publicRead?: boolean
   locale?: string
-}) {
+}
+export function createCmsSearch(options: CmsSearchOptions) {
   const fields = cmsSearchFields(options.collection)
   const base = {
     collection: options.collection.name,
@@ -213,4 +216,72 @@ export function createCmsSearch(options: {
     },
   }
   return createSearchEngine({ fields, queryable })
+}
+
+/**
+ * Returns a WinterTC-style `(request: Request) => Promise<Response>` that
+ * exposes a search engine over HTTP.
+ *
+ * - POST: body is a JSON `SearchRequest`; responds with `SearchResult<Doc>`.
+ * - GET:  `?input=<url-encoded JSON SearchRequest>`; same response shape.
+ *
+ * The request's `AbortSignal` is threaded to the engine so the caller can
+ * cancel in-flight queries (e.g. on client disconnect).
+ *
+ * Place this in search-cms (server-only adapter) rather than search-core
+ * because (a) search-cms is already the server-side boundary, (b) search-core
+ * is kept isomorphic so it can run in browsers and tests, and (c) the handler
+ * is always server-only — no browser will instantiate it.
+ */
+export function createSearchHandler<Doc>(
+  engine: SearchEngine<Doc>,
+): (request: Request) => Promise<Response> {
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+  return async (request: Request): Promise<Response> => {
+    const signal = request.signal
+    let searchRequest: SearchRequest
+    try {
+      if (request.method === 'POST') {
+        let body: unknown
+        try {
+          body = await request.json()
+        } catch {
+          return json({ error: 'Request body must be JSON' }, 400)
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body))
+          return json({ error: 'Request body must be a JSON object' }, 400)
+        searchRequest = body as SearchRequest
+      } else if (request.method === 'GET') {
+        const url = new URL(request.url)
+        const raw = url.searchParams.get('input')
+        if (!raw) return json({ error: 'Missing ?input= parameter' }, 400)
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(raw)
+        } catch {
+          return json({ error: '?input must be JSON' }, 400)
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+          return json({ error: '?input must be a JSON object' }, 400)
+        searchRequest = parsed as SearchRequest
+      } else {
+        return json({ error: 'Method not allowed' }, 405)
+      }
+      const result = await engine.search(searchRequest, signal)
+      return json(result)
+    } catch (error) {
+      if (error instanceof SearchValidationError)
+        return json({ error: error.message }, 400)
+      if (
+        error instanceof Error &&
+        (error.name === 'AbortError' || signal?.aborted)
+      )
+        return json({ error: 'Request aborted' }, 499)
+      return json({ error: 'Internal search error' }, 500)
+    }
+  }
 }

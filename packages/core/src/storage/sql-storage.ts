@@ -1381,6 +1381,7 @@ export function createSqlStorage(driver: SqlDriver): StorageAdapter {
   const uniqueIndexes = new Map<string, UniqueSpec>()
   const base = opsFor(driver)
   return {
+    version: 1,
     name: driver.name,
     transactionMode: driver.transactionMode ?? 'atomic',
     ...base,

@@ -17,6 +17,12 @@ export interface MediaListEntry {
 }
 
 export interface MediaAdapter {
+  /**
+   * The media-contract version this adapter implements. Versions the adapter
+   * contract itself so the engine can detect and reject adapters built against
+   * an incompatible contract. Always `1` today.
+   */
+  readonly version: 1
   /** Human-readable backend name, e.g. `local` or `s3`. */
   readonly name: string
   put: (

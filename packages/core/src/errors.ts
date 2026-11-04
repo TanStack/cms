@@ -18,6 +18,7 @@ export type CmsErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'UNSUPPORTED_MEDIA_TYPE'
   | 'NOT_CONFIGURED'
+  | 'STORAGE_CAPABILITY_MISSING'
   | 'INTERNAL'
 
 const STATUS_BY_CODE: Record<CmsErrorCode, number> = {
@@ -32,6 +33,7 @@ const STATUS_BY_CODE: Record<CmsErrorCode, number> = {
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   NOT_CONFIGURED: 501,
+  STORAGE_CAPABILITY_MISSING: 501,
   INTERNAL: 500,
 }
 

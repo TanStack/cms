@@ -26,6 +26,7 @@ import {
 } from 'node:crypto'
 import { CmsError } from '../errors'
 import { normalizeSession } from '../lib/auth'
+import { requireStorageCapability } from '../storage/capabilities'
 import { rateLimit } from './security'
 import { getStorage } from './storage'
 import type {
@@ -208,7 +209,7 @@ export async function createDbUser(
 ): Promise<{ user: DbAuthUserSummary; inviteToken?: string }> {
   const email = normalizeEmail(input.email)
   const role = assertKnownRole(input.role)
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'authUsers')
   if (await storage.getAuthUserByEmail(email)) {
     throw new CmsError(`A user with email ${email} already exists.`, 'CONFLICT')
   }
@@ -241,7 +242,8 @@ export async function acceptInvite(
   password: string,
 ): Promise<DbAuthUserSummary> {
   const storage = await getStorage()
-  return storage.transaction(async (tx) => {
+  return storage.transaction(async (baseTx) => {
+    const tx = requireStorageCapability(baseTx, 'authUsers')
     const record = await tx.getAuthUserByInviteTokenHash(hashToken(token))
     if (
       !record ||
@@ -265,14 +267,15 @@ export async function acceptInvite(
 }
 
 export async function listDbUsers(): Promise<Array<DbAuthUserSummary>> {
-  return (await (await getStorage()).listAuthUsers()).map(summarize)
+  const storage = requireStorageCapability(await getStorage(), 'authUsers')
+  return (await storage.listAuthUsers()).map(summarize)
 }
 
 export async function setDbUserDisabled(
   id: string,
   disabled: boolean,
 ): Promise<boolean> {
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'authUsers')
   const record = await storage.getAuthUserById(id)
   if (!record) return false
   await storage.putAuthUser({
@@ -292,7 +295,7 @@ export async function verifyCredentials(
   email: string,
   password: string,
 ): Promise<CmsUser | null> {
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'authUsers')
   const record = await storage.getAuthUserByEmail(email.trim().toLowerCase())
   if (!record || !record.passwordHash || record.disabledAt) return null
   if (!verifyPassword(password, record.passwordHash)) return null
@@ -377,7 +380,8 @@ export function createDbAuth(options: DbAuthOptions = {}): CmsAuthConfig {
         await rateLimit('auth', request)
         return null
       }
-      const record = await (await getStorage()).getAuthUserById(userId)
+      const storage = requireStorageCapability(await getStorage(), 'authUsers')
+      const record = await storage.getAuthUserById(userId)
       if (!record || record.disabledAt) return null
       return toUser(record)
     },
