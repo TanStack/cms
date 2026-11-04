@@ -118,6 +118,6 @@ describe('Seam S2 on blog representative — add-one-field propagation across al
       columns: ['title', 'readingTimeMinutes'],
     })
     expect(search.total).toBe(1)
-    expect(search.items[0]?.values.readingTimeMinutes).toBe(7)
+    expect(search.items[0]?.values?.readingTimeMinutes).toBe(7)
   })
 })
