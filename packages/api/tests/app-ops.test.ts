@@ -176,9 +176,10 @@ describe('app-defined operations', () => {
 // A hand-rolled, non-zod Standard Schema validator: proves the op seam accepts
 // any library implementing the `~standard` interface, not just zod. `requireN`
 // rejects anything that isn't an object with a numeric `n`.
-function requireN(
-  withJsonSchema: boolean,
-): StandardSchemaV1<{ n: number }, { n: number }> & {
+function requireN(withJsonSchema: boolean): StandardSchemaV1<
+  { n: number },
+  { n: number }
+> & {
   toJsonSchema?: () => Record<string, unknown>
 } {
   const schema: StandardSchemaV1<{ n: number }, { n: number }> & {
