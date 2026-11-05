@@ -26,10 +26,11 @@
     "test:build": "publint --strict --pack pnpm",
     "clean": "premove ./dist ./coverage"
   },
-  "name": "@tanstack/onboarding-react",
+  "name": "@tanstack/react-onboarding",
   "description": "React + TanStack Form adapter for TanStack Onboarding.",
   "exports": {
     ".": "./src/index.tsx",
+    "./chat": "./src/chat.tsx",
     "./package.json": "./package.json"
   },
   "main": "./src/index.tsx",
@@ -45,12 +46,17 @@
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
       },
+      "./chat": {
+        "types": "./dist/chat.d.ts",
+        "import": "./dist/chat.js"
+      },
       "./package.json": "./package.json"
     },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts"
   },
   "devDependencies": {
+    "@tanstack/onboarding-ai": "workspace:*",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
@@ -61,11 +67,17 @@
     "zod": "^4.2.0"
   },
   "dependencies": {
-    "@tanstack/onboarding-ai": "workspace:*",
     "@tanstack/onboarding-core": "workspace:*",
-    "@tanstack/react-form": "^1.33.5"
+    "@tanstack/react-form": "^1.33.5",
+    "@tanstack/react-store": "^0.11.2"
   },
   "peerDependencies": {
+    "@tanstack/onboarding-ai": "workspace:*",
     "react": "^19.2.3"
+  },
+  "peerDependenciesMeta": {
+    "@tanstack/onboarding-ai": {
+      "optional": true
+    }
   }
 }

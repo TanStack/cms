@@ -28,6 +28,10 @@ function OverviewPage() {
             <Link to="/merged">Merged sections</Link> — namespaces + whole-flow
             / scoped validate
           </li>
+          <li>
+            <Link to="/entertainment">Entertainment</Link> — TMDB-backed taste
+            setup: conditional steps, data-backed controls, shared UI/AI tools
+          </li>
         </ul>
       </div>
     </DemoShell>

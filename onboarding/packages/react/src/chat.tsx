@@ -1,31 +1,41 @@
 'use client'
 
 import { useState } from 'react'
+import { useStore } from '@tanstack/react-store'
 import { runOnboardingTurn } from '@tanstack/onboarding-ai'
 import type { ChatMessage, OnboardingAiProvider } from '@tanstack/onboarding-ai'
 import type {
   ConversationStepDef,
+  OnboardingChatMessage,
   OnboardingMachine,
 } from '@tanstack/onboarding-core'
 import { OnboardingControl } from './controls'
+
+const EMPTY_CHAT: Array<OnboardingChatMessage> = []
 
 export function OnboardingChatStep({
   step,
   machine,
   provider,
-  adapter,
 }: {
   step: ConversationStepDef
   machine: OnboardingMachine
-  /** Scripted, custom, or `createRemoteOnboardingProvider` (live model via a server function). */
-  provider?: OnboardingAiProvider
-  /** Live `@tanstack/ai` text adapter. Server-only; in the browser use a remote provider. */
-  adapter?: unknown
+  /**
+   * Scripted, custom, or `createRemoteOnboardingProvider` (live model via a
+   * server function). Browser components never take a `@tanstack/ai` adapter —
+   * that path stays server-side in `runOnboardingChat`.
+   */
+  provider: OnboardingAiProvider
 }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [messages, setMessages] = useState<Array<ChatMessage>>([])
+  // The transcript lives on the machine (keyed by step id) so it survives
+  // remounts/navigation and rides along in the persistence snapshot.
+  const messages: Array<ChatMessage> = useStore(
+    machine.store,
+    (s) => s.chat[step.id] ?? EMPTY_CHAT,
+  )
   // Tool calls/results stay in history so live models can pair them next turn.
   const visible = messages.filter(
     (m) => (m.role === 'user' || m.role === 'assistant') && m.content.trim(),
@@ -34,10 +44,6 @@ export function OnboardingChatStep({
   async function send() {
     const text = input.trim()
     if (!text || busy) return
-    if (!provider && !adapter) {
-      setError('Chat step needs a provider or TanStack AI adapter')
-      return
-    }
     setInput('')
     setBusy(true)
     setError(null)
@@ -45,7 +51,6 @@ export function OnboardingChatStep({
       const turn = await runOnboardingTurn({
         machine,
         provider,
-        adapter,
         history: messages,
         userMessage: text,
         toolAllowlist: [
@@ -59,7 +64,7 @@ export function OnboardingChatStep({
           ...(step.tools ?? []),
         ],
       })
-      setMessages(turn.messages)
+      machine.setChatHistory(step.id, turn.messages)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Chat turn failed')
     } finally {

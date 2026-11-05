@@ -1,11 +1,13 @@
 # Live LLM with TanStack AI
 
-`@tanstack/onboarding-ai` stays optional and framework-neutral. A conversation
-step talks to an `OnboardingAiProvider`. Each model round, the provider gets the
-system prompt, the conversation, and the allowed tools, and returns assistant
-text plus tool calls. `runOnboardingTurn` executes those tool calls against the
-wizard machine **in the browser**, then calls the provider again until the
-model stops calling tools.
+`@tanstack/onboarding-ai` stays optional and framework-neutral — it is an
+**optional peer** of `@tanstack/react-onboarding`, and the chat UI ships from
+the `@tanstack/react-onboarding/chat` subpath, so form-only apps never install
+it. A conversation step talks to an `OnboardingAiProvider`. Each model round,
+the provider gets the system prompt, the conversation, and the allowed tools,
+and returns assistant text plus tool calls. `runOnboardingTurn` executes those
+tool calls against the wizard machine **in the browser**, then calls the
+provider again until the model stops calling tools.
 
 For a live model, split that provider across the network:
 
@@ -43,6 +45,9 @@ export const onboardingGenerate = createServerFn({ method: 'POST' })
 
 ```tsx
 // in your component
+import { OnboardingWizard } from '@tanstack/react-onboarding'
+import { OnboardingChatStep } from '@tanstack/react-onboarding/chat'
+
 const provider = useMemo(
   () =>
     createRemoteOnboardingProvider({
@@ -51,8 +56,18 @@ const provider = useMemo(
   [],
 )
 
-return <OnboardingWizard flow={productSetup} provider={provider} />
+return (
+  <OnboardingWizard
+    flow={productSetup}
+    conversation={(step, machine) => (
+      <OnboardingChatStep step={step} machine={machine} provider={provider} />
+    )}
+  />
+)
 ```
+
+The wizard takes the chat renderer by **injection** (`conversation` prop), so
+the base `@tanstack/react-onboarding` import never pulls in the AI stack.
 
 `ANTHROPIC_API_KEY` is read by the adapter on the server. Start loads `.env`
 and `.env.local` from the app root in dev.
@@ -132,11 +147,50 @@ client supplies the system prompt and conversation. Before shipping:
 `parseOnboardingGenerateRequest` caps message count, tool count, and payload
 size, but it is not an authorization layer.
 
+## Known limitation: no streaming
+
+`generateWithTanstackAi` consumes the `@tanstack/ai` chunk stream on the
+server, but buffers it into a single JSON `OnboardingGenerateResponse` — the
+remote seam is plain request/response, so assistant text arrives all at once
+rather than token by token. A streaming variant of the seam may come later;
+until then, expect a short pause instead of incremental text in chat steps.
+
+## Known limitation: persisted chat is not field-redacted
+
+The persistence snapshot strips field values marked non-persistable (password
+fields, and anything with `persist: false`) from `values`, but the conversation
+transcript (`chat`, kept on the machine so it survives remount/restore) is
+stored verbatim — including raw user text, assistant tool calls, and tool
+results. If a flow both persists chat and could elicit sensitive input in a
+conversation step, treat the transcript as sensitive: avoid allowlisting
+`set_field` for non-persistable paths in persisted chat steps, and don't ask
+users for secrets in conversation. Field-level redaction of the transcript is
+not performed.
+
+## Known limitation: async schema validation runs eagerly
+
+Async Standard Schemas are supported (B7): `machine.validate()` is async and
+the Form adapter routes async schemas to `onChangeAsync` (debounced). But
+because a Standard Schema's asynchronicity can't be detected without running
+it, the synchronous fast-paths (`canAdvance()`, `getFlowState().requiredNext`,
+and the Form `onChange` gate) invoke the schema and discard any returned
+promise. For an async field schema this means the validation fires eagerly
+(undebounced, result ignored) in addition to the debounced `onChangeAsync`
+run, and a rejecting async schema surfaces as an unhandled rejection. No
+bundled flow ships an async field schema; if you add one, prefer a cheap
+synchronous `onChange` check plus an explicit `onChangeAsync` for the
+server-backed rule. Relatedly, overlapping async `validate()` calls are
+last-write-wins (no sequencing token), so a value changed mid-validation can
+publish issues computed against the superseded value.
+
 ## Server-only shortcut: `runOnboardingChat`
 
 When the machine itself lives on the server (scripts, tests, a server-driven
 flow), skip the seam. `runOnboardingChat({ machine, adapter, userMessage })`
 binds the onboarding tools as `@tanstack/ai` server tools, and TanStack AI owns
-the whole loop. `runOnboardingTurn({ adapter })` delegates to it. Never pass an
-`adapter` to `<OnboardingWizard>` in the browser, because that ships the
-provider SDK and needs the key client-side.
+the whole loop.
+
+The `@tanstack/ai` adapter exists **only** on this server path. Browser
+surfaces (`OnboardingWizard`, `OnboardingChatStep`, `runOnboardingTurn`) take a
+`provider` only — use `createRemoteOnboardingProvider` so the provider SDK and
+API key never reach the client bundle.

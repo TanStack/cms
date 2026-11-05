@@ -3,13 +3,14 @@ import {
   controlStep,
   conversationStep,
   defineOnboarding,
-  registerTool,
 } from '@tanstack/onboarding-core'
+import type { OnboardingToolDef } from '@tanstack/onboarding-core'
 import { teamSchema } from '../controls/team-picker'
 
 const interestSchema = z.array(z.string().min(1)).min(1)
 
-registerTool({
+/** Instance-scoped app tool — pass via `createOnboardingMachine(flow, { tools })`. */
+export const setInterestsTool: OnboardingToolDef = {
   name: 'set_interests',
   description:
     'Set the user interests list (lowercase short phrases, e.g. ["basketball", "hiking"])',
@@ -18,7 +19,7 @@ registerTool({
     ctx.setValue('interests', args.interests)
     return args
   },
-})
+}
 
 /** Product setup — can run later, independently of account setup. */
 export const productSetup = defineOnboarding({

@@ -20,12 +20,19 @@ wiring.
 
 ## Routes (variants)
 
-| Path       | What it shows                                           |
-| ---------- | ------------------------------------------------------- |
-| `/`        | Overview of the three flows                             |
-| `/account` | Account setup — TanStack Form fields + submit adapter   |
-| `/product` | Product setup — live or scripted LLM chat + team picker |
-| `/merged`  | Merged canned sections — namespaces + scoped `validate` |
+| Path            | What it shows                                                  |
+| --------------- | -------------------------------------------------------------- |
+| `/`             | Overview of the four flows                                     |
+| `/account`      | Account setup — TanStack Form fields + submit adapter          |
+| `/product`      | Product setup — live or scripted LLM chat + team picker        |
+| `/merged`       | Merged canned sections — namespaces + scoped `validate`        |
+| `/entertainment`| Entertainment-site taste profile — TMDB-backed controls + chat |
+
+`/entertainment` calls [TMDB](https://www.themoviedb.org/) when `.env.local`
+sets `TMDB_READ_TOKEN` (v4 Read Access Token, preferred) or `TMDB_API_KEY` (a v3
+key, or a v4 token pasted in the same slot — it's auto-detected and sent as a
+`Bearer` header). With neither set it falls back to a static genre list plus
+free-text favorites, so the flow still runs keyless.
 
 Each variant page is split in half: the live panel on the right, and on the
 left the code that defines it. The left side comes from `src/docs/<page>.md`,

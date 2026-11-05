@@ -2,11 +2,12 @@ import {
   HeadContent,
   Outlet,
   Scripts,
-  createRootRoute,
+  createRootRouteWithContext,
 } from '@tanstack/react-router'
 import appCss from '../styles.css?url'
+import type { DemoRouterContext } from '../router'
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<DemoRouterContext>()({
   head: () => ({
     meta: [
       { charSet: 'utf-8' },

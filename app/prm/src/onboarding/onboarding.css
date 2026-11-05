@@ -1,4 +1,4 @@
-/* Thin bridge so @tanstack/onboarding-react defaults fit PRM setup. */
+/* Thin bridge so @tanstack/react-onboarding defaults fit PRM setup. */
 .onboarding-wizard {
   display: flex;
   flex-direction: column;

@@ -4,11 +4,11 @@ Product setup runs on its own, after account setup or much later. Its first step
 
 <!-- @source flows/product.ts -->
 
-`registerTool` defines an app tool. The model sees its name, description and Zod parameters as JSON Schema, and `execute` writes the arguments into the wizard state with `ctx.setValue`. A step opts into tools by name. `set_field` is one of the built-in system tools, alongside `validate` and `advance_step`.
+`setInterestsTool` is an app tool, passed to the machine through `options.tools` — tools are instance-scoped, there is no global registry. The model sees its name, description and Zod parameters as JSON Schema, arguments are validated against that schema before `execute` runs, and `execute` writes them into the wizard state with `ctx.setValue`. A step opts into tools by name. `set_field` is one of the built-in system tools, alongside `validate` and `advance_step`.
 
 ### A custom control
 
-`registerControl` declares the control's value schema and an optional tool, so the model can pick favorite teams too. The React side registers a component under the same id.
+`teamPickerControl` declares the control's value schema and an optional tool, so the model can pick favorite teams too. It goes to the machine via `options.controls`, and the React component is keyed by the same id in the wizard's `controls` prop.
 
 <!-- @source controls/team-picker.ts -->
 

@@ -4,7 +4,7 @@ import { SplitShell } from './demo-shell'
 import { DemoWizard } from './demo-wizard'
 import type { DemoProviderInfo } from './onboarding.functions'
 
-const PROVIDER_LABELS = {
+export const PROVIDER_LABELS = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   scripted: 'Scripted (no API key)',

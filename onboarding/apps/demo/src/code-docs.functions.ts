@@ -1,6 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 
-const CODE_DOC_PAGES = ['account', 'product', 'merged'] as const
+const CODE_DOC_PAGES = [
+  'account',
+  'product',
+  'merged',
+  'entertainment',
+] as const
 
 export type CodeDocPage = (typeof CODE_DOC_PAGES)[number]
 
