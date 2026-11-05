@@ -5,6 +5,7 @@ const MODES = [
   { to: '/account', label: 'Account setup' },
   { to: '/product', label: 'Product setup' },
   { to: '/merged', label: 'Merged sections' },
+  { to: '/entertainment', label: 'Entertainment' },
 ] as const
 
 function ModeNav() {

@@ -48,7 +48,12 @@ export default defineConfig({
     viteReact(),
   ],
   // Keep QuickJS packages intact so Nitro traces their adjacent WASM assets.
-  ssr: { external: quickjsPackages },
+  // @tanstack/react-store is also externalized so its CJS
+  // use-sync-external-store shim resolves the single bundled React copy at
+  // runtime instead of being inlined into the app chunk (which pulls in a
+  // second React and crashes production SSR with "Invalid hook call").
+  // Nitro's lib bundler shares React with every other dep.
+  ssr: { external: [...quickjsPackages, '@tanstack/react-store'] },
   // Prebundle the complete browser dependency set once so linked workspace
   // routes do not trigger a second React optimizer generation mid-hydration.
   optimizeDeps: {

@@ -1,5 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useForm } from '@tanstack/react-form'
 import { ROLE_PERMISSIONS, collections, getCmsConfig } from '@tanstack/cms-core'
 import {
   createApiKey,
@@ -125,37 +126,41 @@ type ApiKey = NonNullable<Awaited<ReturnType<typeof listApiKeys>>>[number]
 
 function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
   const router = useRouter()
-  const [name, setName] = useState('')
-  const [role, setRole] = useState('author')
-  const [scope, setScope] = useState<Array<string>>([])
   const [created, setCreated] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await createApiKey({
-        data: {
-          name: name.trim(),
-          role,
-          collections: scope.length ? scope : undefined,
-        },
-      })
-      setCreated(res.key)
-      setName('')
-      setScope([])
-      await router.invalidate()
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : adminT('settings.createFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const form = useForm({
+    defaultValues: {
+      name: '',
+      role: 'author',
+      collections: [] as Array<string>,
+    },
+    onSubmit: async ({ value }) => {
+      setBusy(true)
+      setError(null)
+      try {
+        const res = await createApiKey({
+          data: {
+            name: value.name.trim(),
+            role: value.role,
+            collections: value.collections.length
+              ? value.collections
+              : undefined,
+          },
+        })
+        setCreated(res.key)
+        form.reset()
+        await router.invalidate()
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : adminT('settings.createFailed'),
+        )
+      } finally {
+        setBusy(false)
+      }
+    },
+  })
 
   async function onRevoke(id: string) {
     setBusy(true)
@@ -203,76 +208,103 @@ function ApiKeysSection({ keys }: { keys: Array<ApiKey> }) {
       )}
 
       <form
-        onSubmit={(e) => void onCreate(e)}
+        onSubmit={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          void form.handleSubmit()
+        }}
         className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4"
         aria-label={adminT('settings.createForm')}
       >
         <div className="grid grid-cols-2 gap-3">
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-neutral-700">
-              {adminT('settings.name')}
-            </span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={adminT('settings.namePlaceholder')}
-              required
-              className="w-full rounded-md border border-neutral-300 px-3 py-1.5"
-            />
-          </label>
-          <label className="block text-sm">
-            <span className="mb-1 block font-medium text-neutral-700">
-              {adminT('settings.role')}
-            </span>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="w-full rounded-md border border-neutral-300 px-3 py-1.5"
-            >
-              {roleNames().map((r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
+          <form.Field
+            name="name"
+            children={(field) => (
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-neutral-700">
+                  {adminT('settings.name')}
+                </span>
+                <input
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  placeholder={adminT('settings.namePlaceholder')}
+                  required
+                  className="w-full rounded-md border border-neutral-300 px-3 py-1.5"
+                />
+              </label>
+            )}
+          />
+          <form.Field
+            name="role"
+            children={(field) => (
+              <label className="block text-sm">
+                <span className="mb-1 block font-medium text-neutral-700">
+                  {adminT('settings.role')}
+                </span>
+                <select
+                  value={field.state.value}
+                  onChange={(e) => field.handleChange(e.target.value)}
+                  onBlur={field.handleBlur}
+                  className="w-full rounded-md border border-neutral-300 px-3 py-1.5"
+                >
+                  {roleNames().map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          />
         </div>
-        <fieldset className="text-sm">
-          <legend className="mb-1 font-medium text-neutral-700">
-            {adminT('settings.collections')}{' '}
-            <span className="font-normal text-neutral-500">
-              {adminT('settings.collectionsHint')}
-            </span>
-          </legend>
-          <div className="flex flex-wrap gap-3">
-            {Object.values(collections())
-              .filter((c) => !c.system)
-              .map((c) => (
-                <label key={c.name} className="flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    checked={scope.includes(c.name)}
-                    onChange={(e) =>
-                      setScope((s) =>
-                        e.target.checked
-                          ? [...s, c.name]
-                          : s.filter((n) => n !== c.name),
-                      )
-                    }
-                  />
-                  {c.label}
-                </label>
-              ))}
-          </div>
-        </fieldset>
+        <form.Field
+          name="collections"
+          children={(field) => (
+            <fieldset className="text-sm">
+              <legend className="mb-1 font-medium text-neutral-700">
+                {adminT('settings.collections')}{' '}
+                <span className="font-normal text-neutral-500">
+                  {adminT('settings.collectionsHint')}
+                </span>
+              </legend>
+              <div className="flex flex-wrap gap-3">
+                {Object.values(collections())
+                  .filter((c) => !c.system)
+                  .map((c) => (
+                    <label key={c.name} className="flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={field.state.value.includes(c.name)}
+                        onBlur={field.handleBlur}
+                        onChange={(e) =>
+                          field.handleChange(
+                            e.target.checked
+                              ? [...field.state.value, c.name]
+                              : field.state.value.filter((n) => n !== c.name),
+                          )
+                        }
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+              </div>
+            </fieldset>
+          )}
+        />
         {error && <p className="text-sm text-red-700">{error}</p>}
-        <button
-          type="submit"
-          disabled={busy || !name.trim()}
-          className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-        >
-          {adminT('settings.create')}
-        </button>
+        <form.Subscribe
+          selector={(s) => [s.values.name, s.isSubmitting] as const}
+          children={([nameVal, isSubmitting]) => (
+            <button
+              type="submit"
+              disabled={busy || isSubmitting || !nameVal.trim()}
+              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {adminT('settings.create')}
+            </button>
+          )}
+        />
       </form>
 
       <section aria-labelledby="active-keys">
@@ -332,32 +364,35 @@ type Mapping = NonNullable<
 
 function AccessSection({ mappings }: { mappings: Array<Mapping> }) {
   const router = useRouter()
-  const [identifier, setIdentifier] = useState('')
-  const [role, setRole] = useState('editor')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function onGrant(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    const value = identifier.trim()
-    // An "@" makes it an email; otherwise treat it as the provider user id.
-    const data = value.includes('@')
-      ? { email: value, role }
-      : { userId: value, role }
-    try {
-      await setUserRole({ data })
-      setIdentifier('')
-      await router.invalidate()
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : adminT('settings.createFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const form = useForm({
+    defaultValues: {
+      identifier: '',
+      role: 'editor',
+    },
+    onSubmit: async ({ value }) => {
+      setBusy(true)
+      setError(null)
+      const trimmed = value.identifier.trim()
+      // An "@" makes it an email; otherwise treat it as the provider user id.
+      const data = trimmed.includes('@')
+        ? { email: trimmed, role: value.role }
+        : { userId: trimmed, role: value.role }
+      try {
+        await setUserRole({ data })
+        form.reset()
+        await router.invalidate()
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : adminT('settings.createFailed'),
+        )
+      } finally {
+        setBusy(false)
+      }
+    },
+  })
 
   async function onRemove(id: string) {
     setBusy(true)
@@ -379,48 +414,69 @@ function AccessSection({ mappings }: { mappings: Array<Mapping> }) {
       </div>
 
       <form
-        onSubmit={(e) => void onGrant(e)}
+        onSubmit={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          void form.handleSubmit()
+        }}
         className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4"
         aria-label={adminT('settings.grantAccess')}
       >
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">
-            {adminT('settings.userIdentifier')}{' '}
-            <span className="font-normal text-neutral-500">
-              {adminT('settings.userIdentifierHint')}
-            </span>
-          </span>
-          <input
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            placeholder={adminT('settings.userIdentifierPlaceholder')}
-            required
-            className="w-72 rounded-md border border-neutral-300 px-3 py-1.5"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">
-            {adminT('settings.role')}
-          </span>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="rounded-md border border-neutral-300 px-3 py-1.5"
-          >
-            {roleNames().map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !identifier.trim()}
-          className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-        >
-          {adminT('settings.grantAccess')}
-        </button>
+        <form.Field
+          name="identifier"
+          children={(field) => (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-700">
+                {adminT('settings.userIdentifier')}{' '}
+                <span className="font-normal text-neutral-500">
+                  {adminT('settings.userIdentifierHint')}
+                </span>
+              </span>
+              <input
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                placeholder={adminT('settings.userIdentifierPlaceholder')}
+                required
+                className="w-72 rounded-md border border-neutral-300 px-3 py-1.5"
+              />
+            </label>
+          )}
+        />
+        <form.Field
+          name="role"
+          children={(field) => (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-700">
+                {adminT('settings.role')}
+              </span>
+              <select
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                className="rounded-md border border-neutral-300 px-3 py-1.5"
+              >
+                {roleNames().map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        />
+        <form.Subscribe
+          selector={(s) => [s.values.identifier, s.isSubmitting] as const}
+          children={([identifierVal, isSubmitting]) => (
+            <button
+              type="submit"
+              disabled={busy || isSubmitting || !identifierVal.trim()}
+              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {adminT('settings.grantAccess')}
+            </button>
+          )}
+        />
         {error && <p className="w-full text-sm text-red-700">{error}</p>}
       </form>
 
@@ -475,40 +531,41 @@ type DbUser = NonNullable<Awaited<ReturnType<typeof listDbUsers>>>[number]
 
 function UsersSection({ users }: { users: Array<DbUser> }) {
   const router = useRouter()
-  const [email, setEmail] = useState('')
-  const [name, setName] = useState('')
-  const [role, setRole] = useState('author')
-  const [password, setPassword] = useState('')
   const [invite, setInvite] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function onCreate(e: React.FormEvent) {
-    e.preventDefault()
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await createDbUser({
-        data: {
-          email: email.trim(),
-          name: name.trim() || undefined,
-          role,
-          password: password || undefined,
-        },
-      })
-      setInvite(res.inviteToken ?? null)
-      setEmail('')
-      setName('')
-      setPassword('')
-      await router.invalidate()
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : adminT('settings.createFailed'),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }
+  const form = useForm({
+    defaultValues: {
+      email: '',
+      name: '',
+      role: 'author',
+      password: '',
+    },
+    onSubmit: async ({ value }) => {
+      setBusy(true)
+      setError(null)
+      try {
+        const res = await createDbUser({
+          data: {
+            email: value.email.trim(),
+            name: value.name.trim() || undefined,
+            role: value.role,
+            password: value.password || undefined,
+          },
+        })
+        setInvite(res.inviteToken ?? null)
+        form.reset()
+        await router.invalidate()
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : adminT('settings.createFailed'),
+        )
+      } finally {
+        setBusy(false)
+      }
+    },
+  })
 
   async function onToggle(id: string, disabled: boolean) {
     setBusy(true)
@@ -551,69 +608,102 @@ function UsersSection({ users }: { users: Array<DbUser> }) {
       )}
 
       <form
-        onSubmit={(e) => void onCreate(e)}
+        onSubmit={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          void form.handleSubmit()
+        }}
         className="flex flex-wrap items-end gap-3 rounded-lg border border-neutral-200 bg-white p-4"
       >
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">
-            {adminT('settings.email')}
-          </span>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={adminT('settings.emailPlaceholder')}
-            required
-            className="w-64 rounded-md border border-neutral-300 px-3 py-1.5"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">
-            {adminT('settings.name')}
-          </span>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-40 rounded-md border border-neutral-300 px-3 py-1.5"
-          />
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">
-            {adminT('settings.role')}
-          </span>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
-            className="rounded-md border border-neutral-300 px-3 py-1.5"
-          >
-            {roleNames().map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-neutral-700">
-            {adminT('settings.password')}{' '}
-            <span className="font-normal text-neutral-500">
-              {adminT('settings.passwordHint')}
-            </span>
-          </span>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-48 rounded-md border border-neutral-300 px-3 py-1.5"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !email.trim()}
-          className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
-        >
-          {adminT('settings.createUser')}
-        </button>
+        <form.Field
+          name="email"
+          children={(field) => (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-700">
+                {adminT('settings.email')}
+              </span>
+              <input
+                type="email"
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                placeholder={adminT('settings.emailPlaceholder')}
+                required
+                className="w-64 rounded-md border border-neutral-300 px-3 py-1.5"
+              />
+            </label>
+          )}
+        />
+        <form.Field
+          name="name"
+          children={(field) => (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-700">
+                {adminT('settings.name')}
+              </span>
+              <input
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                className="w-40 rounded-md border border-neutral-300 px-3 py-1.5"
+              />
+            </label>
+          )}
+        />
+        <form.Field
+          name="role"
+          children={(field) => (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-700">
+                {adminT('settings.role')}
+              </span>
+              <select
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                className="rounded-md border border-neutral-300 px-3 py-1.5"
+              >
+                {roleNames().map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        />
+        <form.Field
+          name="password"
+          children={(field) => (
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-neutral-700">
+                {adminT('settings.password')}{' '}
+                <span className="font-normal text-neutral-500">
+                  {adminT('settings.passwordHint')}
+                </span>
+              </span>
+              <input
+                type="password"
+                value={field.state.value}
+                onChange={(e) => field.handleChange(e.target.value)}
+                onBlur={field.handleBlur}
+                className="w-48 rounded-md border border-neutral-300 px-3 py-1.5"
+              />
+            </label>
+          )}
+        />
+        <form.Subscribe
+          selector={(s) => [s.values.email, s.isSubmitting] as const}
+          children={([emailVal, isSubmitting]) => (
+            <button
+              type="submit"
+              disabled={busy || isSubmitting || !emailVal.trim()}
+              className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
+            >
+              {adminT('settings.createUser')}
+            </button>
+          )}
+        />
         {error && <p className="w-full text-sm text-red-700">{error}</p>}
       </form>
 

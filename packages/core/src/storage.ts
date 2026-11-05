@@ -5,9 +5,19 @@
  * Isomorphic-safe: adapters can be constructed in `cms.config.ts`; Node
  * built-ins load lazily on first use (server-side only).
  */
-export { sqliteStorage, nodeSqliteDriver } from './storage/node-sqlite'
+export {
+  createSqliteStorage,
+  createNodeSqliteDriver,
+  sqliteStorage,
+  nodeSqliteDriver,
+} from './storage/node-sqlite'
 export type { SqliteStorageOptions } from './storage/node-sqlite'
-export { d1Storage, d1Driver } from './storage/d1'
+export {
+  createD1Storage,
+  createD1Driver,
+  d1Storage,
+  d1Driver,
+} from './storage/d1'
 export type {
   D1BindingSource,
   D1DatabaseLike,
@@ -15,6 +25,7 @@ export type {
   D1StorageOptions,
 } from './storage/d1'
 export {
+  createMarkdownStorage,
   markdownStorage,
   parseFrontmatter,
   parseMarkdownFile,
@@ -32,6 +43,8 @@ export {
 } from './storage/migrations'
 export type { SqlMigration } from './storage/migrations'
 export type {
+  MaybeGetter,
+  MaybeLazy,
   ApiKeyRecord,
   AuthUserRecord,
   UserRoleMappingRecord,

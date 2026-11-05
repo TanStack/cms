@@ -162,13 +162,6 @@ function opError(e: unknown, request: Request): Response {
   })
 }
 
-function invalidInput(error: {
-  message: string
-  issues: ReadonlyArray<unknown>
-}): Response {
-  return errorJson('BAD_REQUEST', 'Invalid input.', { issues: error.issues })
-}
-
 /**
  * Run an operation by name: `POST /api/cms/v1/ops/:name` with a JSON body
  * (every op), or `GET` for read ops with the input as `?input=<json>` (or
@@ -215,10 +208,11 @@ async function runOpRequest(request: Request, name: string): Promise<Response> {
   } catch (e) {
     return opError(e, request)
   }
-  const parsed = op.input.safeParse(raw ?? {})
-  if (!parsed.success) return invalidInput(parsed.error)
   try {
-    const result = await invokeAnyOp(name, parsed.data, {
+    // `invokeAnyOp` validates `raw` through the op's Standard Schema exactly
+    // once (throwing a `BAD_REQUEST` CmsError with the schema's issues on a
+    // bad input), so there is no separate pre-validation here.
+    const result = await invokeAnyOp(name, raw ?? {}, {
       request,
       actor: 'api',
     })
@@ -258,15 +252,15 @@ async function dispatchCmsApi(request: Request): Promise<Response> {
   }
   const op = agentOpSchemas().find((o) => o.name === body.op)
   if (!op) return errorJson('BAD_REQUEST', `Unknown op: ${String(body.op)}`)
-  const parsed = op.inputSchema.safeParse(body.input ?? {})
-  if (!parsed.success) return invalidInput(parsed.error)
   try {
     assertTrustedOrigin(request)
     const session = await resolveSession(request)
     await requirePermission('agent.use', session)
     await rateLimit('mcp', request, session)
+    // `runOp` validates the input through the op's Standard Schema once; no
+    // separate pre-validation here.
     const result = await runWithSession(session, () =>
-      runOp(op.name, parsed.data, 'webmcp'),
+      runOp(op.name, body.input ?? {}, 'webmcp'),
     )
     return json({ result })
   } catch (e) {

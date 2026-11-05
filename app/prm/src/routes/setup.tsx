@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { OnboardingWizard } from '@tanstack/onboarding-react'
+import { OnboardingWizard } from '@tanstack/react-onboarding'
 import { usePrmInstance } from '../instance-context'
 import { Eyebrow } from '../components/ui'
 import { prmAccountSetup } from '../onboarding/account-setup'

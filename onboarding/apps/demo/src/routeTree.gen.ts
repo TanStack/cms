@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as DotIndexRouteImport } from './routes/index'
 import { Route as DotAccountRouteImport } from './routes/account'
+import { Route as DotEntertainmentRouteImport } from './routes/entertainment'
 import { Route as DotMergedRouteImport } from './routes/merged'
 import { Route as DotProductRouteImport } from './routes/product'
 
@@ -22,6 +23,11 @@ const DotIndexRoute = DotIndexRouteImport.update({
 const DotAccountRoute = DotAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DotEntertainmentRoute = DotEntertainmentRouteImport.update({
+  id: '/entertainment',
+  path: '/entertainment',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotMergedRoute = DotMergedRouteImport.update({
@@ -38,12 +44,14 @@ const DotProductRoute = DotProductRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof DotIndexRoute
   '/account': typeof DotAccountRoute
+  '/entertainment': typeof DotEntertainmentRoute
   '/merged': typeof DotMergedRoute
   '/product': typeof DotProductRoute
 }
 export interface FileRoutesByTo {
   '/': typeof DotIndexRoute
   '/account': typeof DotAccountRoute
+  '/entertainment': typeof DotEntertainmentRoute
   '/merged': typeof DotMergedRoute
   '/product': typeof DotProductRoute
 }
@@ -51,20 +59,22 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof DotIndexRoute
   '/account': typeof DotAccountRoute
+  '/entertainment': typeof DotEntertainmentRoute
   '/merged': typeof DotMergedRoute
   '/product': typeof DotProductRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/account' | '/merged' | '/product'
+  fullPaths: '/' | '/account' | '/entertainment' | '/merged' | '/product'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/account' | '/merged' | '/product'
-  id: '__root__' | '/' | '/account' | '/merged' | '/product'
+  to: '/' | '/account' | '/entertainment' | '/merged' | '/product'
+  id: '__root__' | '/' | '/account' | '/entertainment' | '/merged' | '/product'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   DotIndexRoute: typeof DotIndexRoute
   DotAccountRoute: typeof DotAccountRoute
+  DotEntertainmentRoute: typeof DotEntertainmentRoute
   DotMergedRoute: typeof DotMergedRoute
   DotProductRoute: typeof DotProductRoute
 }
@@ -83,6 +93,13 @@ declare module '@tanstack/react-router' {
       path: '/account'
       fullPath: '/account'
       preLoaderRoute: typeof DotAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/entertainment': {
+      id: '/entertainment'
+      path: '/entertainment'
+      fullPath: '/entertainment'
+      preLoaderRoute: typeof DotEntertainmentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/merged': {
@@ -105,6 +122,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   DotIndexRoute: DotIndexRoute,
   DotAccountRoute: DotAccountRoute,
+  DotEntertainmentRoute: DotEntertainmentRoute,
   DotMergedRoute: DotMergedRoute,
   DotProductRoute: DotProductRoute,
 }

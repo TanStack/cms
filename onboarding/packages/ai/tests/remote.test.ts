@@ -1,11 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
   conversationStep,
   createOnboardingMachine,
   defineOnboarding,
-  registerTool,
-  resetOnboardingRegistries,
 } from '@tanstack/onboarding-core'
 import {
   createRemoteOnboardingProvider,
@@ -146,19 +144,17 @@ function interestsFlow() {
 /** Simulates the wire: only JSON survives a server-function hop. */
 const overTheWire = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 
-beforeEach(() => {
-  resetOnboardingRegistries()
-})
-
 describe('remote provider seam', () => {
   it('sends a JSON-only request: system prompt, conversation, JSON Schema tools', async () => {
-    registerTool({
-      name: 'set_interests',
-      description: 'Set interests',
-      parameters: z.object({ interests: z.array(z.string()).min(1) }),
-    })
     const machine = createOnboardingMachine(interestsFlow(), {
       persistence: null,
+      tools: [
+        {
+          name: 'set_interests',
+          description: 'Set interests',
+          parameters: z.object({ interests: z.array(z.string()).min(1) }),
+        },
+      ],
     })
     const requests: Array<OnboardingGenerateRequest> = []
     const provider = createRemoteOnboardingProvider({
@@ -242,17 +238,19 @@ describe('remote provider seam', () => {
   })
 
   it('runs a full turn: server picks tools, browser executes, results pair by id', async () => {
-    registerTool({
-      name: 'set_interests',
-      description: 'Set interests',
-      parameters: z.object({ interests: z.array(z.string()).min(1) }),
-      execute: (args, ctx) => {
-        ctx.setValues({ interests: args.interests })
-        return { saved: args.interests }
-      },
-    })
     const machine = createOnboardingMachine(interestsFlow(), {
       persistence: null,
+      tools: [
+        {
+          name: 'set_interests',
+          description: 'Set interests',
+          parameters: z.object({ interests: z.array(z.string()).min(1) }),
+          execute: (args, ctx) => {
+            ctx.setValues({ interests: args.interests })
+            return { saved: args.interests }
+          },
+        },
+      ],
     })
     const { adapter, seen } = mockAdapter([
       {
@@ -286,7 +284,7 @@ describe('remote provider seam', () => {
     })
 
     expect(turn.message).toBe('Saved basketball and hiking.')
-    expect(machine.values.interests).toEqual(['basketball', 'hiking'])
+    expect(machine.state.values.interests).toEqual(['basketball', 'hiking'])
     expect(turn.toolResults.map((r) => [r.name, r.ok])).toEqual([
       ['set_interests', true],
       ['validate', true],

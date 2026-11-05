@@ -60,14 +60,14 @@
     "pg"
   ],
   "dependencies": {
-    "@tanstack/cms-core": "workspace:*",
-    "@types/pg": "^8.15.6"
+    "@tanstack/cms-core": "workspace:*"
   },
   "peerDependencies": {
     "pg": ">=8.13.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
+    "@types/pg": "^8.15.6",
     "embedded-postgres": "16.14.0-beta.17",
     "pg": "^8.23.1",
     "typescript": "5.9.3"

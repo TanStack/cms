@@ -1,12 +1,21 @@
-import { getControl } from './controls'
+import { Store } from '@tanstack/store'
 import { listNamespaces, visibleSteps } from './define'
 import { resolvePersistence } from './persistence'
-import { isEmptyValue, validateStandardSchemaSync } from './schema'
+import {
+  defaultFieldValue,
+  fieldValidationSchema,
+  isEmptyValue,
+  validateStandardSchema,
+} from './schema'
 import type {
+  OnboardingChatMessage,
+  OnboardingControlDef,
   OnboardingFlowDef,
   OnboardingMachineState,
   OnboardingSeedContext,
   OnboardingStepDef,
+  OnboardingToolDef,
+  OnboardingValues,
   PersistenceAdapter,
   SubmitHandler,
   ValidateOptions,
@@ -14,31 +23,77 @@ import type {
   ValidationResult,
 } from './types'
 
-export type OnboardingMachineOptions = {
+export type OnboardingMachineOptions<
+  TValues extends OnboardingValues = OnboardingValues,
+> = {
   seedContext?: OnboardingSeedContext
-  initialValues?: Record<string, unknown>
+  initialValues?: Partial<TValues>
   persistence?: PersistenceAdapter | null
-  submits?: Record<string, SubmitHandler>
-  onComplete?: (values: Record<string, unknown>) => void | Promise<void>
+  /**
+   * Custom controls available to this machine. Instance-scoped — there is no
+   * global registry. A control's `tool` is made available as an app tool too.
+   */
+  controls?: Array<OnboardingControlDef>
+  /** App tools available to this machine (in addition to control tools). */
+  tools?: Array<OnboardingToolDef>
+  submits?: Record<string, SubmitHandler<TValues>>
+  onComplete?: (values: TValues) => void | Promise<void>
 }
 
-export type OnboardingMachine = {
-  flow: OnboardingFlowDef
-  subscribe: (listener: () => void) => () => void
-  getSnapshot: () => OnboardingMachineState
-  getServerSnapshot: () => OnboardingMachineState
-  /** @deprecated use getSnapshot().values */
-  readonly values: Record<string, unknown>
+export type OnboardingMachine<
+  TValues extends OnboardingValues = OnboardingValues,
+> = {
+  flow: OnboardingFlowDef<TValues>
+  /**
+   * Reactive machine state — subscribe directly or via
+   * `useStore(machine.store)`. Untyped (`Record<string, unknown>` values);
+   * use `machine.state` for values typed by the flow-level schema.
+   */
+  store: Store<OnboardingMachineState>
+  /** Current machine state (shortcut for `store.state`), values typed by the flow schema. */
+  readonly state: Omit<OnboardingMachineState, 'values'> & { values: TValues }
   readonly stepIndex: number
   readonly namespaces: Array<string>
   readonly currentStep: OnboardingStepDef | undefined
   readonly complete: boolean
-  setValue: (path: string, value: unknown) => void
-  setValues: (patch: Record<string, unknown>) => void
-  validate: (options?: ValidateOptions) => ValidationResult
+  getControl: (id: string) => OnboardingControlDef | undefined
+  listControls: () => Array<OnboardingControlDef>
+  getTool: (name: string) => OnboardingToolDef | undefined
+  listTools: () => Array<OnboardingToolDef>
+  // Method syntax (not arrow-property syntax) is deliberate: method parameters
+  // are checked bivariantly, so machines typed by a flow schema stay assignable
+  // where an untyped OnboardingMachine is expected.
+  // oxlint-disable-next-line typescript/method-signature-style
+  setValue<TPath extends Extract<keyof TValues, string>>(
+    path: TPath,
+    value: TValues[TPath],
+  ): void
+  // oxlint-disable-next-line typescript/method-signature-style
+  setValues(patch: Partial<TValues>): void
+  /** Conversation transcript for a step (empty array when none). */
+  getChatHistory: (stepId: string) => Array<OnboardingChatMessage>
+  /** Replace the conversation transcript for a step (persisted with the snapshot). */
+  setChatHistory: (
+    stepId: string,
+    messages: Array<OnboardingChatMessage>,
+  ) => void
+  /**
+   * Validate the flow (or a namespace / the current step). Async: awaits any
+   * async Standard Schemas. Use `canAdvance()` for a sync fast-path.
+   */
+  validate: (options?: ValidateOptions) => Promise<ValidationResult>
+  /**
+   * Sync fast-path: true when the current step has no synchronous issues.
+   * Async schemas are not awaited here — `next()` runs the full async
+   * validation and is authoritative.
+   */
   canAdvance: () => boolean
   next: () => Promise<ValidationResult>
   back: () => void
+  /**
+   * Jump to a visible step. The current step is pushed onto the history stack
+   * (real history is preserved), so `back()` returns to where you jumped from.
+   */
   goTo: (stepId: string) => void
   skip: () => Promise<ValidationResult>
   completeFlow: () => Promise<ValidationResult>
@@ -46,7 +101,7 @@ export type OnboardingMachine = {
     stepId: string | undefined
     stepIndex: number
     totalSteps: number
-    values: Record<string, unknown>
+    values: TValues
     complete: boolean
     namespaces: Array<string>
     requiredNext: Array<string>
@@ -61,51 +116,64 @@ function defaultValuesForFlow(
   for (const step of flow.steps) {
     if (step.type === 'form') {
       for (const field of step.fields) {
-        if (field.defaultValue !== undefined)
+        if (field.defaultValue !== undefined) {
           values[field.name] = field.defaultValue
-        else if (field.required !== false) values[field.name] = ''
+        } else if (field.required !== false) {
+          const fallback = defaultFieldValue(field)
+          if (fallback !== undefined) values[field.name] = fallback
+        }
       }
     }
   }
   return values
 }
 
-function validateStep(
+type StepIssues = {
+  issues: Array<ValidationIssue>
+  pending: Array<Promise<Array<ValidationIssue>>>
+}
+
+/**
+ * Collect a step's validation issues. Sync schema results land in `issues`;
+ * async Standard Schemas land in `pending` so callers choose between the sync
+ * fast-path (ignore pending) and full async validation (await pending).
+ */
+function collectStepIssues(
   step: OnboardingStepDef,
   values: Record<string, unknown>,
-): Array<ValidationIssue> {
+  controls: ReadonlyMap<string, OnboardingControlDef>,
+): StepIssues {
   const issues: Array<ValidationIssue> = []
-  if (step.optional) return issues
+  const pending: Array<Promise<Array<ValidationIssue>>> = []
+  if (step.optional) return { issues, pending }
+
+  const tag = (list: Array<ValidationIssue>) =>
+    list.map((issue) => ({
+      ...issue,
+      namespace: step.namespace,
+      stepId: step.id,
+    }))
+  const add = (
+    result: Array<ValidationIssue> | Promise<Array<ValidationIssue>>,
+  ) => {
+    if (result instanceof Promise) pending.push(result.then(tag))
+    else issues.push(...tag(result))
+  }
 
   if (step.type === 'form') {
     for (const field of step.fields) {
-      if (field.readOnly) continue
-      const value = values[field.name]
-      const required = field.required !== false
-      if (required && isEmptyValue(value)) {
-        issues.push({
-          path: field.name,
-          message: `${field.label ?? field.name} is required`,
-          namespace: step.namespace,
-          stepId: step.id,
-        })
-        continue
-      }
-      if (!isEmptyValue(value) && field.schema) {
-        for (const issue of validateStandardSchemaSync(
-          field.schema,
-          value,
-          field.name,
-        )) {
-          issues.push({ ...issue, namespace: step.namespace, stepId: step.id })
-        }
-      }
+      const schema = fieldValidationSchema(field)
+      if (!schema) continue
+      add(validateStandardSchema(schema, values[field.name], field.name))
+    }
+    if (step.schema) {
+      add(validateStandardSchema(step.schema, values, ''))
     }
   }
 
   if (step.type === 'control') {
     const path = step.path ?? step.control
-    const control = getControl(step.control)
+    const control = controls.get(step.control)
     const schema = step.schema ?? control?.schema
     const value = values[path]
     if (isEmptyValue(value)) {
@@ -116,32 +184,52 @@ function validateStep(
         stepId: step.id,
       })
     } else if (schema) {
-      for (const issue of validateStandardSchemaSync(schema, value, path)) {
-        issues.push({ ...issue, namespace: step.namespace, stepId: step.id })
-      }
+      add(validateStandardSchema(schema, value, path))
     }
   }
 
   if (step.type === 'conversation' && step.collect) {
-    for (const issue of validateStandardSchemaSync(
-      step.collect,
-      values,
-      step.id,
-    )) {
-      issues.push({ ...issue, namespace: step.namespace, stepId: step.id })
-    }
+    add(validateStandardSchema(step.collect, values, step.id))
   }
 
+  return { issues, pending }
+}
+
+/** Sync fast-path — synchronous issues only (async schemas are skipped). */
+function validateStepSync(
+  step: OnboardingStepDef,
+  values: Record<string, unknown>,
+  controls: ReadonlyMap<string, OnboardingControlDef>,
+): Array<ValidationIssue> {
+  return collectStepIssues(step, values, controls).issues
+}
+
+/** Full validation — awaits async Standard Schemas too. */
+async function validateStepAll(
+  step: OnboardingStepDef,
+  values: Record<string, unknown>,
+  controls: ReadonlyMap<string, OnboardingControlDef>,
+): Promise<Array<ValidationIssue>> {
+  const { issues, pending } = collectStepIssues(step, values, controls)
+  if (pending.length) {
+    for (const chunk of await Promise.all(pending)) {
+      issues.push(...chunk)
+    }
+  }
   return issues
 }
 
 /**
- * Headless onboarding wizard machine with subscribe/getSnapshot for UI adapters.
+ * Headless onboarding wizard machine backed by a `@tanstack/store` Store.
+ * `TValues` is inferred from the flow-level `schema` (defaults to
+ * `Record<string, unknown>` for untyped flows).
  */
-export function createOnboardingMachine(
-  flow: OnboardingFlowDef,
-  options: OnboardingMachineOptions = {},
-): OnboardingMachine {
+export function createOnboardingMachine<
+  TValues extends OnboardingValues = OnboardingValues,
+>(
+  flow: OnboardingFlowDef<TValues>,
+  options: OnboardingMachineOptions<NoInfer<TValues>> = {},
+): OnboardingMachine<TValues> {
   const seedContext = options.seedContext ?? {}
   const seeded = flow.seed?.(seedContext) ?? {}
   const persistence =
@@ -149,78 +237,161 @@ export function createOnboardingMachine(
       ? resolvePersistence(flow.persistence)
       : options.persistence
 
-  const listeners = new Set<() => void>()
-  let state: OnboardingMachineState = {
+  const controls = new Map<string, OnboardingControlDef>()
+  const tools = new Map<string, OnboardingToolDef>()
+  for (const control of options.controls ?? []) {
+    if (!control.id) throw new Error('controls: control id is required')
+    controls.set(control.id, control)
+    if (control.tool) {
+      if (!control.tool.name)
+        throw new Error('controls: control tool.name is required')
+      tools.set(control.tool.name, control.tool)
+    }
+  }
+  for (const tool of options.tools ?? []) {
+    if (!tool.name) throw new Error('tools: tool name is required')
+    tools.set(tool.name, tool)
+  }
+
+  // Field paths excluded from persistence snapshots (C3): password fields
+  // default to non-persisted; `persist` on the field def overrides either way.
+  const nonPersistedPaths = new Set<string>()
+  for (const step of flow.steps) {
+    if (step.type !== 'form') continue
+    for (const field of step.fields) {
+      const shouldPersist = field.persist ?? field.inputType !== 'password'
+      if (!shouldPersist) nonPersistedPaths.add(field.name)
+    }
+  }
+
+  const flowOrder = new Map(flow.steps.map((step, index) => [step.id, index]))
+
+  function stepsFor(values: Record<string, unknown>) {
+    return visibleSteps(flow, values, seedContext)
+  }
+
+  /**
+   * Index of `stepId` within the visible steps. When the step is hidden (its
+   * own `when` turned false) the index clamps to the nearest visible position
+   * so progress display stays sensible. `stepId` remains the source of truth.
+   */
+  function indexOfStep(
+    stepId: string,
+    steps: Array<OnboardingStepDef>,
+  ): number {
+    const index = steps.findIndex((s) => s.id === stepId)
+    if (index >= 0) return index
+    const order = flowOrder.get(stepId)
+    if (order === undefined) return 0
+    let before = 0
+    for (const step of steps) {
+      if ((flowOrder.get(step.id) ?? Number.POSITIVE_INFINITY) < order) {
+        before += 1
+      }
+    }
+    return Math.min(before, Math.max(steps.length - 1, 0))
+  }
+
+  /** First visible step after `stepId` in flow order (undefined when last). */
+  function nextVisibleStep(
+    stepId: string,
+    steps: Array<OnboardingStepDef>,
+  ): OnboardingStepDef | undefined {
+    const index = steps.findIndex((s) => s.id === stepId)
+    if (index >= 0) return steps[index + 1]
+    const order = flowOrder.get(stepId)
+    if (order === undefined) return steps[0]
+    return steps.find(
+      (step) => (flowOrder.get(step.id) ?? Number.NEGATIVE_INFINITY) > order,
+    )
+  }
+
+  const initialValues = {
+    ...defaultValuesForFlow(flow),
+    ...seeded,
+    ...options.initialValues,
+  }
+  let initialState: OnboardingMachineState = {
     stepIndex: 0,
-    stepId: flow.steps[0]?.id ?? '',
-    values: {
-      ...defaultValuesForFlow(flow),
-      ...seeded,
-      ...options.initialValues,
-    },
+    stepId: (stepsFor(initialValues)[0] ?? flow.steps[0])?.id ?? '',
+    values: initialValues,
     history: [],
     complete: false,
     status: 'ready',
     error: null,
     issues: [],
+    chat: {},
   }
 
   const restored = persistence?.load(flow.id)
   if (restored && restored.flowId === flow.id) {
-    const idx = flow.steps.findIndex((s) => s.id === restored.stepId)
-    state = {
-      ...state,
-      stepIndex: idx >= 0 ? idx : 0,
-      stepId: restored.stepId,
-      values: { ...state.values, ...restored.values },
+    // Restore by stepId — the index is derived against the visible steps for
+    // the restored values, never against raw flow.steps (C2).
+    const values = { ...initialState.values, ...restored.values }
+    initialState = {
+      ...initialState,
+      stepId: restored.stepId || initialState.stepId,
+      values,
       history: restored.history ?? [],
       complete: restored.complete ?? false,
+      chat: restored.chat ?? {},
     }
   }
+  initialState.stepIndex = indexOfStep(
+    initialState.stepId,
+    stepsFor(initialState.values),
+  )
 
-  const serverSnapshot = { ...state, values: { ...state.values } }
+  const store = new Store<OnboardingMachineState>(initialState)
 
   function publish(patch: Partial<OnboardingMachineState>) {
-    state = { ...state, ...patch }
-    if (patch.values) state = { ...state, values: { ...patch.values } }
+    store.setState((prev) => {
+      const next = { ...prev, ...patch }
+      if (patch.values) next.values = { ...patch.values }
+      // stepId is the single source of truth — the index is always re-derived
+      // so `when`-gated visibility changes can never retarget the step (C1).
+      next.stepIndex = indexOfStep(next.stepId, stepsFor(next.values))
+      return next
+    })
     persist()
-    for (const listener of listeners) listener()
+  }
+
+  function persistableValues(
+    values: Record<string, unknown>,
+  ): Record<string, unknown> {
+    if (!nonPersistedPaths.size) return values
+    const out = { ...values }
+    for (const path of nonPersistedPaths) delete out[path]
+    return out
   }
 
   function persist() {
     persistence?.save({
       flowId: flow.id,
-      stepId: state.stepId,
-      values: state.values,
-      history: state.history,
-      complete: state.complete,
+      stepId: store.state.stepId,
+      values: persistableValues(store.state.values),
+      history: store.state.history,
+      complete: store.state.complete,
+      chat: store.state.chat,
     })
   }
 
   function activeSteps() {
-    return visibleSteps(flow, state.values, seedContext)
-  }
-
-  function syncStepId(index: number) {
-    const steps = activeSteps()
-    const step = steps[index] ?? flow.steps[index]
-    return {
-      stepIndex: index,
-      stepId: step?.id ?? '',
-    }
+    return stepsFor(store.state.values)
   }
 
   function current(): OnboardingStepDef | undefined {
+    const steps = activeSteps()
     return (
-      activeSteps()[state.stepIndex] ??
-      flow.steps.find((s) => s.id === state.stepId) ??
-      flow.steps[state.stepIndex]
+      steps.find((s) => s.id === store.state.stepId) ??
+      flow.steps.find((s) => s.id === store.state.stepId) ??
+      steps[0]
     )
   }
 
-  function runValidate(
+  async function runValidate(
     validateOptions: ValidateOptions = {},
-  ): ValidationResult {
+  ): Promise<ValidationResult> {
     let steps: Array<OnboardingStepDef>
     if (validateOptions.currentStep) {
       const step = current()
@@ -240,7 +411,9 @@ export function createOnboardingMachine(
 
     const issues: Array<ValidationIssue> = []
     for (const step of steps) {
-      issues.push(...validateStep(step, state.values))
+      issues.push(
+        ...(await validateStepAll(step, store.state.values, controls)),
+      )
     }
     publish({ issues })
     return { ok: issues.length === 0, issues }
@@ -254,7 +427,7 @@ export function createOnboardingMachine(
     }
     publish({ status: 'submitting', error: null })
     try {
-      await handler(state.values, { step, flow })
+      await handler(store.state.values as TValues, { step, flow })
       publish({ status: 'ready' })
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Submit failed'
@@ -263,19 +436,14 @@ export function createOnboardingMachine(
     }
   }
 
-  const api: OnboardingMachine = {
+  const api: OnboardingMachine<TValues> = {
     flow,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    getSnapshot: () => state,
-    getServerSnapshot: () => serverSnapshot,
-    get values() {
-      return state.values
+    store,
+    get state() {
+      return store.state as OnboardingMachine<TValues>['state']
     },
     get stepIndex() {
-      return state.stepIndex
+      return store.state.stepIndex
     },
     get namespaces() {
       return listNamespaces(flow)
@@ -284,47 +452,64 @@ export function createOnboardingMachine(
       return current()
     },
     get complete() {
-      return state.complete
+      return store.state.complete
     },
+    getControl: (id) => controls.get(id),
+    listControls: () => [...controls.values()],
+    getTool: (name) => tools.get(name),
+    listTools: () => [...tools.values()],
     setValue(path, value) {
-      publish({ values: { ...state.values, [path]: value } })
+      publish({ values: { ...store.state.values, [path]: value } })
     },
     setValues(patch) {
-      publish({ values: { ...state.values, ...patch } })
+      publish({ values: { ...store.state.values, ...patch } })
+    },
+    getChatHistory(stepId) {
+      return store.state.chat[stepId] ?? []
+    },
+    setChatHistory(stepId, messages) {
+      publish({ chat: { ...store.state.chat, [stepId]: [...messages] } })
     },
     validate: runValidate,
     canAdvance() {
       const step = current()
       if (!step) return false
-      return validateStep(step, state.values).length === 0
+      return validateStepSync(step, store.state.values, controls).length === 0
     },
     async next() {
       const step = current()
       if (!step) return { ok: false, issues: [] }
-      const result = runValidate({ currentStep: true })
+      const result = await runValidate({ currentStep: true })
       if (!result.ok) return result
       await runSubmit(step)
-      const steps = activeSteps()
-      if (state.stepIndex >= steps.length - 1) {
+      const target = nextVisibleStep(step.id, activeSteps())
+      if (!target) {
         return api.completeFlow()
       }
       publish({
-        history: [...state.history, step.id],
-        ...syncStepId(state.stepIndex + 1),
+        history: [...store.state.history, step.id],
+        stepId: target.id,
         issues: [],
         error: null,
       })
       return { ok: true, issues: [] }
     },
     back() {
-      if (!state.history.length) return
-      const history = [...state.history]
-      const prevId = history.pop()!
-      const steps = activeSteps()
-      const index = steps.findIndex((s) => s.id === prevId)
+      // Pop history ids until one that is currently visible — steps hidden by
+      // later answers are skipped rather than landed on.
+      const visibleIds = new Set(activeSteps().map((s) => s.id))
+      const history = [...store.state.history]
+      let prevId: string | undefined
+      while (history.length) {
+        const candidate = history.pop()!
+        if (visibleIds.has(candidate)) {
+          prevId = candidate
+          break
+        }
+      }
+      if (!prevId) return
       publish({
         history,
-        stepIndex: index >= 0 ? index : Math.max(0, state.stepIndex - 1),
         stepId: prevId,
         complete: false,
         issues: [],
@@ -333,12 +518,16 @@ export function createOnboardingMachine(
     },
     goTo(stepId) {
       const steps = activeSteps()
-      const index = steps.findIndex((s) => s.id === stepId)
-      if (index === -1) throw new Error(`Unknown or hidden step: ${stepId}`)
-      const history = steps.slice(0, index).map((s) => s.id)
+      const target = steps.find((s) => s.id === stepId)
+      if (!target) throw new Error(`Unknown or hidden step: ${stepId}`)
+      if (stepId === store.state.stepId) return
+      // Preserve real history: push the step we are leaving so back() returns
+      // to it (no fabricated "every step before the target" trail — C7).
+      const currentId = store.state.stepId
       publish({
-        history,
-        stepIndex: index,
+        history: currentId
+          ? [...store.state.history, currentId]
+          : [...store.state.history],
         stepId,
         complete: false,
         issues: [],
@@ -358,23 +547,23 @@ export function createOnboardingMachine(
           ],
         }
       }
-      const steps = activeSteps()
-      if (state.stepIndex >= steps.length - 1) {
+      const target = nextVisibleStep(step.id, activeSteps())
+      if (!target) {
         return api.completeFlow()
       }
       publish({
-        history: [...state.history, step.id],
-        ...syncStepId(state.stepIndex + 1),
+        history: [...store.state.history, step.id],
+        stepId: target.id,
         issues: [],
       })
       return { ok: true, issues: [] }
     },
     async completeFlow() {
-      const result = runValidate()
+      const result = await runValidate()
       if (!result.ok) return result
       publish({ status: 'submitting', error: null })
       try {
-        await options.onComplete?.(state.values)
+        await options.onComplete?.(store.state.values as TValues)
         publish({ complete: true, status: 'ready', issues: [] })
         return { ok: true, issues: [] }
       } catch (error) {
@@ -393,34 +582,40 @@ export function createOnboardingMachine(
       const step = current()
       const requiredNext: Array<string> = []
       if (step) {
-        for (const issue of validateStep(step, state.values)) {
+        for (const issue of validateStepSync(
+          step,
+          store.state.values,
+          controls,
+        )) {
           requiredNext.push(issue.path)
         }
       }
       return {
         stepId: step?.id,
-        stepIndex: state.stepIndex,
+        stepIndex: store.state.stepIndex,
         totalSteps: activeSteps().length,
-        values: { ...state.values },
-        complete: state.complete,
+        values: { ...store.state.values } as TValues,
+        complete: store.state.complete,
         namespaces: listNamespaces(flow),
         requiredNext,
       }
     },
     reset() {
       persistence?.clear(flow.id)
+      const values = {
+        ...defaultValuesForFlow(flow),
+        ...seeded,
+        ...options.initialValues,
+      }
       publish({
-        ...syncStepId(0),
-        values: {
-          ...defaultValuesForFlow(flow),
-          ...seeded,
-          ...options.initialValues,
-        },
+        stepId: (stepsFor(values)[0] ?? flow.steps[0])?.id ?? '',
+        values,
         history: [],
         complete: false,
         status: 'ready',
         error: null,
         issues: [],
+        chat: {},
       })
     },
   }

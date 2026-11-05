@@ -1,13 +1,13 @@
 /**
- * `libsqlStorage()` — TanStack CMS storage on libSQL: a local file, an
+ * `createLibsqlStorage()` — TanStack CMS storage on libSQL: a local file, an
  * embedded replica, or a remote Turso database.
  *
  * ```ts
- * import { libsqlStorage } from '@tanstack/cms-store-libsql'
+ * import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
  * defineCms({
  *   collections,
  *   blockTypes,
- *   storage: libsqlStorage({
+ *   storage: createLibsqlStorage({
  *     url: process.env.TURSO_DATABASE_URL!,
  *     authToken: process.env.TURSO_AUTH_TOKEN,
  *   }),
@@ -76,7 +76,7 @@ function executor(target: () => TxLike): SqlExecutor {
   }
 }
 
-export function libsqlDriver(options: LibsqlStorageOptions): SqlDriver {
+export function createLibsqlDriver(options: LibsqlStorageOptions): SqlDriver {
   let client: Client | null = options.client ?? null
   let opening: Promise<Client> | null = null
   const ownsClient = !options.client
@@ -90,7 +90,7 @@ export function libsqlDriver(options: LibsqlStorageOptions): SqlDriver {
       const url =
         typeof options.url === 'function' ? options.url() : options.url
       if (!url) {
-        throw new Error('libsqlStorage: `url` (or `client`) is required.')
+        throw new Error('createLibsqlStorage: `url` (or `client`) is required.')
       }
       const { createClient } = await import('@libsql/client')
       const c = createClient({
@@ -156,6 +156,14 @@ export function libsqlDriver(options: LibsqlStorageOptions): SqlDriver {
 }
 
 /** CMS storage on libSQL / Turso. */
-export function libsqlStorage(options: LibsqlStorageOptions): StorageAdapter {
-  return createSqlStorage(libsqlDriver(options))
+export function createLibsqlStorage(
+  options: LibsqlStorageOptions,
+): StorageAdapter {
+  return createSqlStorage(createLibsqlDriver(options))
 }
+
+/** @deprecated Use `createLibsqlDriver`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const libsqlDriver = createLibsqlDriver
+
+/** @deprecated Use `createLibsqlStorage`. Renamed for TanStack createNNN convention; removed before 1.0. */
+export const libsqlStorage = createLibsqlStorage

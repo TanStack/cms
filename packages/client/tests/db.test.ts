@@ -1,9 +1,18 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  vi,
+} from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
 import { createCollection } from '@tanstack/db'
+import type { CollectionConfig } from '@tanstack/db'
 import { defineCms } from '@tanstack/cms-core'
 import {
   closeStore,
@@ -272,7 +281,7 @@ describe('createCmsCollectionOptions', () => {
     })
   })
 
-  it('guards live SSE subscription during SSR, deduplicates per (queryClient, collection) in browser, and cleans up via unsubscribe()', async () => {
+  it('no longer staples unsubscribe on the options object; SSR guard prevents SSE eagerly', async () => {
     let sseFetchCount = 0
     const cms = createCmsClient({
       baseUrl: 'http://cms.test/',
@@ -286,36 +295,45 @@ describe('createCmsCollectionOptions', () => {
     })
 
     const qc = new QueryClient()
-    // In Node test environment (typeof window === 'undefined'), live: true does not open SSE
+
+    // SSR: window is undefined — no SSE should be opened, no unsubscribe property
     const ssrOpts = createCmsCollectionOptions(cms, qc, 'post', { live: true })
     await new Promise((r) => setTimeout(r, 15))
     expect(sseFetchCount).toBe(0)
-    expect(ssrOpts.unsubscribe).toBeUndefined()
+    // The new design never staples unsubscribe; lifecycle is sync-owned
+    expect(
+      (ssrOpts as unknown as Record<string, unknown>).unsubscribe,
+    ).toBeUndefined()
 
-    // Simulate browser environment (window defined)
+    // Simulate browser environment
     const g = globalThis as Record<string, unknown>
     g.window = {}
     try {
       const opts1 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
       const opts2 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+      // SSE is NOT opened eagerly — only when sync starts (createCollection triggers it)
+      await new Promise((r) => setTimeout(r, 15))
+      expect(sseFetchCount).toBe(0)
+
+      // No unsubscribe stapled onto the options
+      expect(
+        (opts1 as unknown as Record<string, unknown>).unsubscribe,
+      ).toBeUndefined()
+      expect(
+        (opts2 as unknown as Record<string, unknown>).unsubscribe,
+      ).toBeUndefined()
+
+      // Once a collection is created and preloads it triggers sync → SSE opens
+      const col1 = createCollection(opts1)
+      await col1.toArrayWhenReady()
       await new Promise((r) => setTimeout(r, 15))
       expect(sseFetchCount).toBe(1)
-      expect(opts1.unsubscribe).toBeTypeOf('function')
-      expect(opts2.unsubscribe).toBeTypeOf('function')
-      expect(opts2.unsubscribe).not.toBe(opts1.unsubscribe)
 
-      opts1.unsubscribe?.()
-      opts1.unsubscribe?.()
-      const opts3 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+      // A second collection for the same (cms, qc, collection) reuses the connection
+      const col2 = createCollection(opts2)
+      await col2.toArrayWhenReady()
       await new Promise((r) => setTimeout(r, 15))
-      expect(sseFetchCount).toBe(1)
-
-      opts2.unsubscribe?.()
-      opts3.unsubscribe?.()
-      const opts4 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
-      await new Promise((r) => setTimeout(r, 15))
-      expect(sseFetchCount).toBe(2)
-      opts4.unsubscribe?.()
+      expect(sseFetchCount).toBe(1) // still only 1 — ref-counted
     } finally {
       delete g.window
     }
@@ -350,5 +368,81 @@ describe('createCmsCollectionOptions', () => {
     } finally {
       stop()
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Registry typing for createCmsCollectionOptions
+// ---------------------------------------------------------------------------
+
+describe('createCmsCollectionOptions registry typing', () => {
+  it('never staples unsubscribe onto the options (lifecycle is sync-owned)', () => {
+    const { cms } = (() => {
+      const fakeCmsInst = {
+        op: (name: string) => {
+          if (name !== 'listPublishedDocuments')
+            return Promise.resolve({ ok: true })
+          return Promise.resolve({ items: [], total: 0 })
+        },
+        fetch: () => Promise.resolve(new Response()),
+        call: () => Promise.resolve(),
+        collection: () => ({}),
+        cacheScope: undefined,
+      } as unknown as CmsClient
+      return { cms: fakeCmsInst }
+    })()
+
+    const qc = new QueryClient()
+    const opts = createCmsCollectionOptions(cms, qc, 'post', { live: false })
+    // No unsubscribe should be stapled
+    expect(
+      (opts as unknown as Record<string, unknown>).unsubscribe,
+    ).toBeUndefined()
+
+    const liveOpts = createCmsCollectionOptions(cms, qc, 'post', { live: true })
+    // Even with live: true (SSR, window undefined) — no unsubscribe
+    expect(
+      (liveOpts as unknown as Record<string, unknown>).unsubscribe,
+    ).toBeUndefined()
+  })
+
+  it('type-level: infers RegisteredDoc row type for a registered collection', () => {
+    // This test is type-level only. The arrow function is never executed.
+    const cms = createCmsClient({ baseUrl: 'http://x' })
+    const qc = new QueryClient()
+    expectTypeOf(() => {
+      // The collection row should be typed as RegisteredDoc<'post'> & { id: string }
+      // which from the Register augmentation in register.test.ts has { title, views }
+      const opts = createCmsCollectionOptions(cms, qc, 'post')
+      type Row =
+        typeof opts extends CollectionConfig<infer R, any, any, any> ? R : never
+      expectTypeOf<Row>().toHaveProperty('id')
+      expectTypeOf<Row>().toHaveProperty('title')
+    }).toBeFunction()
+  })
+
+  it('explicit T overload compiles and infers correctly', () => {
+    const { cms } = (() => {
+      const fakeCmsInst = {
+        op: () => Promise.resolve({ items: [], total: 0 }),
+        fetch: () => Promise.resolve(new Response()),
+        call: () => Promise.resolve(),
+        collection: () => ({}),
+        cacheScope: undefined,
+      } as unknown as CmsClient
+      return { cms: fakeCmsInst }
+    })()
+
+    const qc = new QueryClient()
+    // Explicit T on an arbitrary string — should not error
+    const opts = createCmsCollectionOptions<{ slug: string }>(
+      cms,
+      qc,
+      'any-collection',
+    )
+    type Row =
+      typeof opts extends CollectionConfig<infer R, any, any, any> ? R : never
+    expectTypeOf<Row>().toHaveProperty('slug')
+    expect(opts).toBeDefined()
   })
 })

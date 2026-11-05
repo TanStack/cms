@@ -1,13 +1,33 @@
 'use client'
 
-import { useForm } from '@tanstack/react-form'
+import {
+  fieldComponentName,
+  fieldErrorText,
+  onboardingFieldValidators,
+  onboardingStepFormOptions,
+  onboardingStepValidators,
+  resolveFieldComponent,
+  useOnboardingForm,
+} from './form'
+import type { OnboardingFieldComponents } from './form'
 import type { FormStepDef, OnboardingMachine } from '@tanstack/onboarding-core'
 
-function FieldError({ errors }: { errors: Array<unknown> }) {
-  if (!errors.length) return null
+/**
+ * Form-level (step `schema`) errors. Field-mapped issues render on their
+ * fields; only root-level (unmapped) issues surface here.
+ */
+function FormLevelErrors({ error }: { error: unknown }) {
+  if (!error) return null
+  const messages: Array<string> = []
+  if (typeof error === 'string') {
+    messages.push(error)
+  } else if (Array.isArray(error)) {
+    for (const issue of error) messages.push(fieldErrorText(issue))
+  }
+  if (!messages.length) return null
   return (
-    <em className="onboarding-field-error" role="alert">
-      {errors.map(String).join(', ')}
+    <em className="onboarding-form-error" role="alert">
+      {messages.join(', ')}
     </em>
   )
 }
@@ -16,24 +36,20 @@ export function OnboardingFormStep({
   step,
   machine,
   onSubmit,
+  fieldComponents,
 }: {
   step: FormStepDef
   machine: OnboardingMachine
   onSubmit?: () => void | Promise<void>
+  /** App field components (extend/override the defaults), keyed by name. */
+  fieldComponents?: OnboardingFieldComponents
 }) {
-  const snapshot = machine.getSnapshot()
-  const defaultValues = Object.fromEntries(
-    step.fields.map((field) => [
-      field.name,
-      snapshot.values[field.name] ?? field.defaultValue ?? '',
-    ]),
-  )
-
-  const form = useForm({
-    defaultValues,
+  const form = useOnboardingForm({
+    ...onboardingStepFormOptions(step, machine.state.values),
+    validators: onboardingStepValidators(step),
     onSubmit: async ({ value }) => {
-      machine.setValues(value as Record<string, unknown>)
-      const result = machine.validate({ currentStep: true })
+      machine.setValues(value)
+      const result = await machine.validate({ currentStep: true })
       if (!result.ok) return
       if (onSubmit) await onSubmit()
       else await machine.next()
@@ -51,99 +67,36 @@ export function OnboardingFormStep({
     >
       {step.title ? <h2>{step.title}</h2> : null}
       {step.description ? <p>{step.description}</p> : null}
-      {step.fields.map((field) => (
-        <form.Field
-          key={field.name}
-          name={field.name}
-          validators={{
-            onChange: ({ value }) => {
-              if (field.readOnly) return undefined
-              if (field.required !== false && (value === '' || value == null)) {
-                return `${field.label ?? field.name} is required`
-              }
-              if (field.schema) {
-                const result = field.schema['~standard'].validate(value)
-                if (result instanceof Promise) return undefined
-                if (result.issues?.length) {
-                  return result.issues.map((i) => i.message).join(', ')
-                }
-              }
-              return undefined
-            },
-          }}
-          children={(fieldApi) => {
-            const inputType = field.inputType ?? 'text'
-            const id = `onboarding-field-${field.name}`
-            return (
-              <label className="onboarding-field" htmlFor={id}>
-                <span>{field.label ?? field.name}</span>
-                {inputType === 'textarea' ? (
-                  <textarea
-                    id={id}
-                    name={fieldApi.name}
-                    value={String(fieldApi.state.value ?? '')}
-                    readOnly={field.readOnly}
-                    onBlur={fieldApi.handleBlur}
-                    onChange={(e) => fieldApi.handleChange(e.target.value)}
-                  />
-                ) : inputType === 'checkbox' ? (
-                  <input
-                    id={id}
-                    type="checkbox"
-                    name={fieldApi.name}
-                    checked={Boolean(fieldApi.state.value)}
-                    disabled={field.readOnly}
-                    onBlur={fieldApi.handleBlur}
-                    onChange={(e) => fieldApi.handleChange(e.target.checked)}
-                  />
-                ) : inputType === 'select' ? (
-                  <select
-                    id={id}
-                    name={fieldApi.name}
-                    value={String(fieldApi.state.value ?? '')}
-                    disabled={field.readOnly}
-                    onBlur={fieldApi.handleBlur}
-                    onChange={(e) => fieldApi.handleChange(e.target.value)}
-                  >
-                    <option value="" disabled={field.required !== false}>
-                      {field.description ?? 'Select…'}
-                    </option>
-                    {(field.options ?? []).map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label ?? option.value}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id={id}
-                    type={inputType}
-                    name={fieldApi.name}
-                    value={String(fieldApi.state.value ?? '')}
-                    readOnly={field.readOnly}
-                    autoComplete={
-                      inputType === 'password'
-                        ? 'new-password'
-                        : inputType === 'email'
-                          ? 'email'
-                          : undefined
-                    }
-                    onBlur={fieldApi.handleBlur}
-                    onChange={(e) => {
-                      const next =
-                        inputType === 'number'
-                          ? e.target.valueAsNumber
-                          : e.target.value
-                      fieldApi.handleChange(next as never)
-                    }}
-                  />
-                )}
-                <FieldError errors={fieldApi.state.meta.errors} />
-              </label>
-            )
-          }}
-        />
-      ))}
+      {step.fields.map((field) => {
+        const Component = resolveFieldComponent(field, fieldComponents)
+        return (
+          <form.AppField
+            key={field.name}
+            name={field.name}
+            validators={onboardingFieldValidators(field)}
+            listeners={{
+              // Live sync — the machine stays the source of truth while Form
+              // owns per-keystroke state and validation display.
+              onChange: ({ value }) => machine.setValue(field.name, value),
+            }}
+            children={() =>
+              Component ? (
+                <Component field={field} />
+              ) : (
+                <p role="alert">
+                  No field component named{' '}
+                  <code>{fieldComponentName(field)}</code> for field{' '}
+                  <code>{field.name}</code>.
+                </p>
+              )
+            }
+          />
+        )
+      })}
+      <form.Subscribe
+        selector={(s) => s.errorMap.onSubmit}
+        children={(error) => <FormLevelErrors error={error} />}
+      />
       <form.Subscribe
         selector={(s) => s.isSubmitting}
         children={(isSubmitting) => (

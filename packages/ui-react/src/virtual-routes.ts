@@ -152,8 +152,8 @@ export interface CmsVirtualRoutesOptions {
    */
   plugins?: ReadonlyArray<{
     name: string
-    routes?: ReadonlyArray<object>
-    adminRoutes?: ReadonlyArray<object>
+    routes?: ReadonlyArray<VirtualRouteNode>
+    adminRoutes?: ReadonlyArray<VirtualRouteNode>
   }>
 }
 
@@ -244,6 +244,12 @@ export function cmsVirtualRoutes(
     .digest('hex')
     .slice(0, 12)
   const defaultGeneratedDir = () => {
+    // Generated inside this UI package (not the app root): the copies keep
+    // the same relative `node_modules` resolution as the originals, so their
+    // bare imports (e.g. `@tanstack/cms-api/start`, a transitive dep of this
+    // package but not necessarily of the app) still resolve. Falls back to the
+    // OS temp dir when the install is read-only (pnpm's content-addressed
+    // store, CI caches).
     const pkgDir = path.join(
       path.resolve(UI_ROUTES_DIR, '../..'),
       '.generated',
@@ -317,8 +323,8 @@ export function cmsVirtualRoutes(
   }
 
   const pluginChildren = (options.plugins ?? []).flatMap((p) => [
-    ...((p.routes ?? []) as ReadonlyArray<VirtualRouteNode>),
-    ...((p.adminRoutes ?? []) as ReadonlyArray<VirtualRouteNode>).map((n) =>
+    ...(p.routes ?? []),
+    ...(p.adminRoutes ?? []).map((n) =>
       underAdmin(
         n,
         path.join(generatedDir, 'plugins', p.name.replace(/[^\w.-]/g, '_')),

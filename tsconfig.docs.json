@@ -19,8 +19,8 @@
         "./packages/ui-react/src/virtual-routes.ts"
       ],
       "@tanstack/cms-ui-react/vite": ["./packages/ui-react/src/vite.ts"],
-      "@tanstack/cms-ui-svelte": ["./packages/ui-svelte/src/index.ts"],
-      "@tanstack/cms-ui-svelte/vite": ["./packages/ui-svelte/src/vite.ts"],
+      "@tanstack/cms-ui-dom": ["./packages/ui-dom/src/index.ts"],
+      "@tanstack/cms-ui-dom/vite": ["./packages/ui-dom/src/vite.ts"],
       "@tanstack/cms-store-postgres": [
         "./packages/store-postgres/src/index.ts"
       ],

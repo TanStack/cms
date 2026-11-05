@@ -113,17 +113,17 @@ for your app's own routes and components. See
 
 ## Packages
 
-| Package                                                     | Description                                                                                                      |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| [`@tanstack/cms-core`](./packages/core)                     | The engine: `defineCms`, schema, roles, storage and media adapters, workflow, SEO, webhooks. No React.           |
-| [`@tanstack/cms-api`](./packages/api)                       | Operations registry, TanStack Start server functions, the HTTP handler, the MCP server, and the markdown loader. |
-| [`@tanstack/cms-ui-react`](./packages/ui-react)             | The React admin and public UI, the TanStack Start route set, and the Vite plugin.                                |
-| [`@tanstack/cms-client`](./packages/client)                 | Typed fetch client for the HTTP API, and TanStack DB collections (`/db`).                                        |
-| [`@tanstack/cms-store-postgres`](./packages/store-postgres) | PostgreSQL storage with pooled connections, JSONB, trigram search, and cascading foreign keys.                   |
-| [`@tanstack/cms-store-libsql`](./packages/store-libsql)     | libSQL / Turso storage adapter.                                                                                  |
-| [`@tanstack/cms-media-s3`](./packages/media-s3)             | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                                  |
-| [`@tanstack/cms-cli`](./packages/cli)                       | The `tanstack-cms` command line.                                                                                 |
-| [`@tanstack/cms-ui-svelte`](./packages/ui-svelte)           | **Experimental (0.x, outside the 1.0 semver guarantee).** Svelte 5 bindings, block renderers, and layout shells. |
+| Package                                                     | Description                                                                                                                                                                  |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@tanstack/cms-core`](./packages/core)                     | The engine: `defineCms`, schema, roles, storage and media adapters, workflow, SEO, webhooks. No React.                                                                       |
+| [`@tanstack/cms-api`](./packages/api)                       | Operations registry, TanStack Start server functions, the HTTP handler, the MCP server, and the markdown loader.                                                             |
+| [`@tanstack/cms-ui-react`](./packages/ui-react)             | The React admin and public UI, the TanStack Start route set, and the Vite plugin.                                                                                            |
+| [`@tanstack/cms-client`](./packages/client)                 | Typed fetch client for the HTTP API, and TanStack DB collections (`/db`).                                                                                                    |
+| [`@tanstack/cms-store-postgres`](./packages/store-postgres) | PostgreSQL storage with pooled connections, JSONB, trigram search, and cascading foreign keys.                                                                               |
+| [`@tanstack/cms-store-libsql`](./packages/store-libsql)     | libSQL / Turso storage adapter.                                                                                                                                              |
+| [`@tanstack/cms-media-s3`](./packages/media-s3)             | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                                                                                              |
+| [`@tanstack/cms-cli`](./packages/cli)                       | The `tanstack-cms` command line.                                                                                                                                             |
+| [`@tanstack/cms-ui-dom`](./packages/ui-dom)                 | **Experimental (0.x, outside the 1.0 semver guarantee).** Framework-agnostic DOM/HTML-string renderers (blocks, Markdown, shells) + Svelte-friendly stores & `use:` actions. |
 
 ## A minimal app
 

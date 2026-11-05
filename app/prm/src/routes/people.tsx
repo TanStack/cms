@@ -15,7 +15,7 @@ import { slugify } from '@tanstack/cms-core'
 import { agentChat } from '@tanstack/cms-api/start'
 import { useCmsAi } from '@tanstack/cms-ui-react'
 import { createSearchClient } from '@tanstack/search-client'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 import { useSearchState } from '@tanstack/search-ui-react'
 import type { SearchStore } from '@tanstack/search-headless'
 import type { FilterValue, ValueCount } from '@tanstack/search-core'
@@ -84,7 +84,7 @@ function PeoplePage() {
     const client = createSearchClient({
       transport: (request) => searchPeople({ data: request }),
     })
-    return createSearch({
+    return createSearchStore({
       query: client.search,
       facets: [
         'groups',

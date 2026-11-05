@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  UNAUTHENTICATED_SESSION,
   canReadField,
   collections,
   defineCms,
@@ -93,7 +94,7 @@ describe('Seam S2 — One schema definition propagates to all five downstream su
     // Surface 2: Canned Admin form defaults & field readability (`emptyDoc` + `canReadField`)
     const defaultDoc = emptyDoc(updatedPostCollection)
     expect(defaultDoc.locationTag).toBe('Global')
-    expect(canReadField(addedField, undefined, null)).toBe(true)
+    expect(canReadField(addedField, UNAUTHENTICATED_SESSION, null)).toBe(true)
 
     // Surface 3: MCP / Agent schema (`list_collections` operation)
     const mcpCollections = (await invokeAnyOp(
@@ -140,6 +141,6 @@ describe('Seam S2 — One schema definition propagates to all five downstream su
     })
     expect(searchResult.total).toBe(1)
     expect(searchResult.items[0]?.id).toBe('post-1')
-    expect(searchResult.items[0]?.values.locationTag).toBe('ReykjavikAurora')
+    expect(searchResult.items[0]?.values?.locationTag).toBe('ReykjavikAurora')
   })
 })

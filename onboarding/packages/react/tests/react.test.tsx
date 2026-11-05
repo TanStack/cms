@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest'
+import { describe, expect, it, afterEach } from 'vitest'
 import {
   render,
   screen,
@@ -8,16 +8,17 @@ import {
 } from '@testing-library/react'
 import { z } from 'zod'
 import {
+  controlStep,
+  conversationStep,
+  createOnboardingMachine,
   defineOnboarding,
   formStep,
   accountFields,
-  resetOnboardingRegistries,
 } from '@tanstack/onboarding-core'
+import type { OnboardingAiProvider } from '@tanstack/onboarding-ai'
 import { OnboardingWizard } from '../src/index'
-
-beforeEach(() => {
-  resetOnboardingRegistries()
-})
+import type { ControlRenderProps } from '../src/index'
+import { OnboardingChatStep } from '../src/chat'
 
 afterEach(() => {
   cleanup()
@@ -94,5 +95,185 @@ describe('OnboardingWizard', () => {
       expect(screen.getByText(/You.re all set/)).toBeTruthy()
     })
     expect(created.current?.email).toBe('jack@example.com')
+  })
+
+  it('renders control steps from the instance-scoped controls prop', async () => {
+    function ColorPicker({ value, onChange }: ControlRenderProps) {
+      return (
+        <button type="button" onClick={() => onChange('teal')}>
+          {typeof value === 'string' && value ? value : 'Pick teal'}
+        </button>
+      )
+    }
+    const controlFlow = defineOnboarding({
+      id: 'control-setup',
+      kind: 'custom',
+      steps: [
+        controlStep({
+          id: 'color',
+          title: 'Favorite color',
+          control: 'demo.colorPicker',
+          path: 'color',
+        }),
+      ],
+    })
+    render(
+      <OnboardingWizard
+        flow={controlFlow}
+        controls={{ 'demo.colorPicker': ColorPicker }}
+        options={{
+          persistence: null,
+          controls: [{ id: 'demo.colorPicker', schema: z.string().min(1) }],
+          onComplete: async () => {},
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Pick teal' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'teal' })).toBeTruthy()
+    })
+  })
+
+  it('shows a fallback when no control UI is provided', () => {
+    const controlFlow = defineOnboarding({
+      id: 'control-missing',
+      kind: 'custom',
+      steps: [controlStep({ id: 'color', control: 'demo.colorPicker' })],
+    })
+    render(
+      <OnboardingWizard flow={controlFlow} options={{ persistence: null }} />,
+    )
+    expect(screen.getByText(/No UI provided for control/)).toBeTruthy()
+  })
+
+  it('renders conversation steps through the injected conversation renderer', async () => {
+    const chatFlow = defineOnboarding({
+      id: 'chat-setup',
+      kind: 'custom',
+      steps: [
+        conversationStep({
+          id: 'interests',
+          title: 'Interests',
+          optional: true,
+        }),
+      ],
+    })
+    const provider: OnboardingAiProvider = {
+      generate: async () => ({ message: 'Hello from AI' }),
+    }
+    render(
+      <OnboardingWizard
+        flow={chatFlow}
+        options={{ persistence: null }}
+        conversation={(step, machine) => (
+          <OnboardingChatStep
+            step={step}
+            machine={machine}
+            provider={provider}
+          />
+        )}
+      />,
+    )
+    fireEvent.change(screen.getByPlaceholderText('Type a reply…'), {
+      target: { value: 'hi there' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => {
+      expect(screen.getByText('Hello from AI')).toBeTruthy()
+    })
+  })
+
+  it('renders an externally created machine via the machine prop (controlled mode)', async () => {
+    const machine = createOnboardingMachine(flow, {
+      persistence: null,
+      submits: { 'app.createAccount': async () => {} },
+      onComplete: async () => {},
+    })
+    render(<OnboardingWizard machine={machine} />)
+    expect(screen.getByText(/Step 1 of 1: Your account/)).toBeTruthy()
+
+    // External mutations re-render the wizard (the wizard subscribes itself).
+    machine.setValues({
+      firstName: 'Jack',
+      email: 'jack@example.com',
+      password: 'hunter2ok',
+    })
+    await machine.next()
+    await waitFor(() => {
+      expect(screen.getByText(/You.re all set/)).toBeTruthy()
+    })
+  })
+
+  it('remounts the form between adjacent form steps so step 2 shows its defaults', async () => {
+    // Regression: two adjacent form steps previously reused one
+    // OnboardingFormStep instance (and its useOnboardingForm), so form-core
+    // kept step 1's touched values and ignored step 2's defaults — step 2's
+    // fields rendered empty/stale. `key={step.id}` on the form branch of the
+    // wizard remounts the form per step so step 2 initializes from its own
+    // defaults. Mirrors the demo account `profile` → `viewing-habits` flow.
+    const twoStepFlow = defineOnboarding({
+      id: 'two-form-steps',
+      kind: 'custom',
+      steps: [
+        formStep({
+          id: 'profile',
+          title: 'Profile',
+          fields: [{ name: 'firstName', label: 'First name', required: false }],
+        }),
+        formStep({
+          id: 'viewing-habits',
+          title: 'Viewing habits',
+          fields: [
+            {
+              name: 'plan',
+              label: 'Plan',
+              inputType: 'select',
+              required: false,
+              defaultValue: 'pro',
+              options: [{ value: 'free' }, { value: 'pro' }],
+            },
+            {
+              name: 'nickname',
+              label: 'Nickname',
+              required: false,
+              defaultValue: 'binge-watcher',
+            },
+          ],
+        }),
+      ],
+    })
+
+    render(
+      <OnboardingWizard flow={twoStepFlow} options={{ persistence: null }} />,
+    )
+
+    // Step 1: fill and advance.
+    expect(screen.getByText(/Step 1 of 2: Profile/)).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('First name'), {
+      target: { value: 'Jack' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    // Step 2: its fields must render their own non-empty defaults, not the
+    // stale/empty state carried over from step 1's form instance.
+    await waitFor(() => {
+      expect(screen.getByText(/Step 2 of 2: Viewing habits/)).toBeTruthy()
+    })
+    const plan = screen.getByLabelText('Plan') as HTMLSelectElement
+    expect(plan.value).toBe('pro')
+    const nickname = screen.getByLabelText('Nickname') as HTMLInputElement
+    expect(nickname.value).toBe('binge-watcher')
+  })
+
+  it('asks for a conversation renderer when none is injected', () => {
+    const chatFlow = defineOnboarding({
+      id: 'chat-missing',
+      kind: 'custom',
+      steps: [conversationStep({ id: 'interests' })],
+    })
+    render(<OnboardingWizard flow={chatFlow} options={{ persistence: null }} />)
+    expect(screen.getByRole('alert').textContent).toContain(
+      '@tanstack/react-onboarding/chat',
+    )
   })
 })

@@ -7,10 +7,43 @@
  * - **Source:** ingest an actor's repo/feed via one-time backfill or ongoing
  *   live sync, rehosting blobs into the CMS media store.
  *
- * Wire the publish path into `defineEventHandler({ on: 'document.published' })`
- * and the sync path into a `{ on: 'cron' }` handler — see
+ * ## Recommended: one-call setup
+ *
+ * Pass `createAtprotoConnector(config)` as a plugin and the publish/sync event
+ * handlers are wired for you — no `defineEventHandler` by hand:
+ *
+ * ```ts
+ * import { defineCms } from '@tanstack/cms-core'
+ * import { createAtprotoConnector } from '@tanstack/cms-connect-atproto'
+ *
+ * export default defineCms({
+ *   plugins: [
+ *     createAtprotoConnector({
+ *       publish: { post: { enabled: true, linkBase: 'https://site.com/blog' } },
+ *       sync: [{ actor: 'alice.bsky.social', collection: 'atproto_posts' }],
+ *     }),
+ *   ],
+ * })
+ * ```
+ *
+ * The connector registers a `document.published` handler per enabled collection
+ * (delegating to `publishDocument`) and a `cron` handler that runs incremental
+ * `syncToDocuments` for each `sync` source. The live `@atproto/api` client is
+ * only constructed lazily inside a handler, so the optional peer never enters
+ * the type graph or bundle at config time.
+ *
+ * ## Advanced: hand-wiring (escape hatch)
+ *
+ * The ~30 lower-level functions below (`publishDocument`, `docToPostPlan`,
+ * `syncToDocuments`, `backfillToDocuments`, …) remain exported. Compose them
+ * yourself behind `defineEventHandler({ on: 'document.published' })` and a
+ * `{ on: 'cron' }` handler when you need custom control — see
  * `@tanstack/cms-skills`'s `connect-atproto` skill for the generated wiring.
  */
+
+// One-call factory (recommended path).
+export { createAtprotoConnector, DEFAULT_SYNC_SCHEDULE } from './connector'
+export type { AtprotoConnectorConfig } from './connector'
 
 // Client boundary.
 export {

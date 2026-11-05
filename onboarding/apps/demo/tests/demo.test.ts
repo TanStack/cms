@@ -5,6 +5,8 @@ import {
   buildOnboardingSystemPrompt,
 } from '@tanstack/onboarding-ai'
 import { accountSetup, mergedDemo, productSetup } from '../src/flows'
+import { setInterestsTool } from '../src/flows/product'
+import { teamPickerControl } from '../src/controls/team-picker'
 import { createDemoProvider } from '../src/provider'
 import { runOnboardingTurn } from '@tanstack/onboarding-ai'
 
@@ -14,7 +16,7 @@ describe('onboarding-demo flows', () => {
     expect(productSetup.kind).toBe('product')
   })
 
-  it('supports namespaced validate on a merged flow', () => {
+  it('supports namespaced validate on a merged flow', async () => {
     const machine = createOnboardingMachine(mergedDemo, {
       persistence: null,
       seedContext: {
@@ -32,8 +34,8 @@ describe('onboarding-demo flows', () => {
         interests: ['nba'],
       },
     })
-    expect(machine.validate({ namespace: 'account' }).ok).toBe(true)
-    expect(machine.validate({ namespace: 'interests' }).ok).toBe(true)
+    expect((await machine.validate({ namespace: 'account' })).ok).toBe(true)
+    expect((await machine.validate({ namespace: 'interests' })).ok).toBe(true)
   })
 
   it('scripted provider sets interests through system tools', async () => {
@@ -44,6 +46,8 @@ describe('onboarding-demo flows', () => {
     const machine = createOnboardingMachine(productSetup, {
       persistence: null,
       onComplete: async () => {},
+      controls: [teamPickerControl],
+      tools: [setInterestsTool],
     })
     const turn = await runOnboardingTurn({
       machine,
@@ -51,6 +55,6 @@ describe('onboarding-demo flows', () => {
       userMessage: 'I like basketball and hiking',
     })
     expect(turn.message.toLowerCase()).toMatch(/interest|nice|saved/)
-    expect(machine.values.interests).toEqual(['basketball', 'hiking'])
+    expect(machine.state.values.interests).toEqual(['basketball', 'hiking'])
   })
 })

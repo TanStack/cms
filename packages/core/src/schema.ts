@@ -290,22 +290,57 @@ export interface Field {
 
 type MaybePromise<T> = T | Promise<T>
 
-/** The subset of the Standard Schema v1 interface the engine uses. */
-export interface StandardSchemaV1Like {
+/** One validation failure, matching the Standard Schema v1 issue shape. */
+export interface StandardSchemaV1Issue {
+  readonly message: string
+  readonly path?: ReadonlyArray<PropertyKey | { key: PropertyKey }>
+}
+
+/** The result of `~standard.validate`: either a parsed value or issues. */
+export type StandardSchemaV1Result<Output> =
+  | { readonly value: Output; readonly issues?: undefined }
+  | { readonly issues: ReadonlyArray<StandardSchemaV1Issue> }
+
+/**
+ * The Standard Schema v1 interface (https://standardschema.dev), generic over
+ * the schema's input and parsed output types. Any Standard Schema validator
+ * (zod v4, valibot, arktype, …) satisfies it, so the engine can validate
+ * without depending on a specific library. The non-generic `StandardSchemaV1Like`
+ * alias below is kept for existing call sites.
+ */
+export interface StandardSchemaV1<Input = unknown, Output = Input> {
   readonly '~standard': {
     readonly version: 1
     readonly vendor: string
-    readonly validate: (value: unknown) => MaybePromise<
-      | { readonly value: unknown; readonly issues?: undefined }
-      | {
-          readonly issues: ReadonlyArray<{
-            readonly message: string
-            readonly path?: ReadonlyArray<PropertyKey | { key: PropertyKey }>
-          }>
-        }
-    >
+    readonly validate: (
+      value: unknown,
+    ) => MaybePromise<StandardSchemaV1Result<Output>>
+    readonly types?: {
+      readonly input: Input
+      readonly output: Output
+    }
   }
 }
+
+/** The inferred input (pre-parse) type of a Standard Schema. */
+export type InferStandardInput<S extends StandardSchemaV1> = NonNullable<
+  S['~standard']['types']
+>['input']
+
+/** The inferred output (parsed) type of a Standard Schema. */
+export type InferStandardOutput<S extends StandardSchemaV1> = NonNullable<
+  S['~standard']['types']
+>['output']
+
+/**
+ * The subset of the Standard Schema v1 interface the engine uses. Alias of the
+ * generic {@link StandardSchemaV1} with its defaults, kept so existing call
+ * sites (field validators, …) keep their names.
+ */
+export type StandardSchemaV1Like = StandardSchemaV1<
+  /* Input */ unknown,
+  unknown
+>
 
 export type FieldValidatorFn = (
   value: JsonValue | undefined,
@@ -329,9 +364,13 @@ export interface BlockType {
   }) => unknown
 }
 
-/** What a pre-commit mutating hook receives. */
-export interface ChangeHookArgs {
-  doc: Doc
+/**
+ * What a pre-commit mutating hook receives. Generic over the collection's
+ * inferred document type (`TDoc`); defaults to the loose `Doc` so bare
+ * `ChangeHookArgs` keeps its original meaning.
+ */
+export interface ChangeHookArgs<TDoc = Doc> {
+  doc: TDoc
   id: string
   operation: 'create' | 'update'
   actor: string
@@ -350,26 +389,26 @@ export interface ChangeHookArgs {
  * kept as stable aliases. When both are set the spec name runs first, then the
  * alias, each seeing the previous hook's output (a pipeline).
  */
-export interface CollectionHooks {
+export interface CollectionHooks<TDoc = Doc> {
   /**
    * Before Zod validation; may normalize raw input, fill defaults, slugify.
    * Return a (partial) doc to merge, or mutate in place.
    */
-  preValidate?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  preValidate?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
   /** Alias of `preValidate` (legacy name). */
-  beforeValidate?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  beforeValidate?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
   /**
    * After Zod validation, before the write transaction; derive fields. The
    * returned doc is re-validated with Zod before it is written.
    */
-  postValidate?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
+  postValidate?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
   /** Alias of `postValidate` (legacy name). */
-  beforeChange?: (args: ChangeHookArgs) => MaybePromise<Doc | void>
-  afterChange?: (args: ChangeHookArgs) => MaybePromise<void>
+  beforeChange?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
+  afterChange?: (args: ChangeHookArgs<TDoc>) => MaybePromise<void>
   /** After a read, before the response; transforms the response only, never stored. */
-  postRead?: (args: { doc: Doc; id: string }) => MaybePromise<Doc | void>
+  postRead?: (args: { doc: TDoc; id: string }) => MaybePromise<Doc | void>
   /** Alias of `postRead` (legacy name). */
-  afterRead?: (args: { doc: Doc; id: string }) => MaybePromise<Doc | void>
+  afterRead?: (args: { doc: TDoc; id: string }) => MaybePromise<Doc | void>
   /** Before a delete transaction; throw to veto. */
   preDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
   /** Alias of `preDelete` (legacy name). */
@@ -390,7 +429,15 @@ export interface ContentMigration {
   up: (doc: Doc, ctx: { collection: string; id: string }) => MaybePromise<Doc>
 }
 
-export interface Collection {
+/**
+ * A content collection. Generic over its inferred document type (`TDoc`) so a
+ * collection built with {@link defineCollection} threads the shape derived from
+ * its `fields` into the `hooks` and `path` callbacks. `TDoc` defaults to the
+ * loose `Doc` (`Record<string, JsonValue>`), so a bare `Collection` keeps
+ * working everywhere it is referenced today (the `collections` registry,
+ * `schemaFor`, the server store, other packages, …) with no change.
+ */
+export interface Collection<TDoc = Doc> {
   /** Fields used by the optional search adapter, independent of the admin UI. */
   search?: { fields: ReadonlyArray<string> }
   name: string
@@ -434,16 +481,16 @@ export interface Collection {
   /**
    * If true, documents in this collection are read-only (cannot be created,
    * updated, staged, or deleted). Automatically true when backed by a
-   * read-only storage adapter such as `markdownStorage()`.
+   * read-only storage adapter such as `createMarkdownStorage()`.
    */
   readOnly?: boolean
   /**
-   * Optional per-collection storage adapter (e.g. `markdownStorage({ dir })`).
+   * Optional per-collection storage adapter (e.g. `createMarkdownStorage({ dir })`).
    * Overrides the global `defineCms({ storage })` for this collection.
    */
   storage?: StorageAdapter
   /** Optional lifecycle hooks triggered on document operations. */
-  hooks?: CollectionHooks
+  hooks?: CollectionHooks<TDoc>
   /** Narrow read / write / publish / delete for this collection by role. */
   access?: CollectionAccess
   /**
@@ -451,7 +498,7 @@ export interface Collection {
    * null when it has no page. Used by the sitemap; collections without it
    * are left out.
    */
-  path?: (doc: Doc, id: string) => string | null
+  path?: (doc: TDoc, id: string) => string | null
   /** Admin list-view defaults. */
   admin?: CollectionAdmin
   fields: Array<Field>
@@ -553,13 +600,56 @@ export type InferBlock<TBlock extends BlockType> = {
 }
 
 /**
+ * The document type inferred from a collection's `fields` plus the system
+ * metadata, used to type a collection's `hooks` and `path` callbacks. Mirrors
+ * {@link InferDoc} but takes the `fields` array directly so it can be computed
+ * from a {@link defineCollection} argument before the full collection type is
+ * assembled.
+ */
+export type InferDocFromFields<TFields> = InferFields<TFields> & SystemMetadata
+
+/**
+ * The shape {@link defineCollection} accepts: a {@link Collection} whose `hooks`
+ * and `path` callbacks are typed against the document inferred from `TFields`.
+ * This is how a caller's hook/path `doc` parameter becomes the inferred doc
+ * type (with the declared fields) instead of the loose `Doc`.
+ */
+export type DefineCollectionInput<TFields> = Omit<
+  Collection<InferDocFromFields<TFields>>,
+  'fields'
+> & { fields: TFields }
+
+/**
  * Type-safe identity helper for defining a collection with literal field names,
  * types, and options preserved for `InferDoc<typeof myCollection>`.
+ *
+ * Inside the argument, the `hooks` and `path` callbacks see the document type
+ * inferred from the collection's `fields` (so e.g. a `preValidate` hook's
+ * `args.doc` and a `path(doc, id)` callback's `doc` carry the declared fields),
+ * rather than the loose `Doc`. The returned value preserves the collection's
+ * literal types, so `InferDoc<typeof myCollection>` (and the literal
+ * `titleField`, field names, …) continue to work unchanged. The returned type's
+ * `hooks`/`path` are widened back to the loose `Collection` default so the
+ * value stays assignable to a bare `Collection` everywhere (the `collections`
+ * registry, `schemaFor`, the server store, …).
+ *
+ * Two type parameters are used so inference flows in the right order: `TFields`
+ * is inferred first from the `fields` member and used to contextually type the
+ * `hooks`/`path` callbacks; `TCollection` then captures the full collection
+ * literal for the return type. Both are `const` so field literals survive.
  */
-export function defineCollection<const TCollection extends Collection>(
-  collection: TCollection,
-): TCollection {
-  return collection
+export function defineCollection<
+  const TFields extends Array<Field>,
+  const TCollection extends DefineCollectionInput<TFields>,
+>(
+  collection: TCollection & DefineCollectionInput<TFields>,
+): Omit<TCollection, 'hooks' | 'path'> & Pick<Collection, 'hooks' | 'path'> {
+  // Identity at runtime; the cast only widens the `hooks`/`path` callbacks back
+  // to the loose `Collection` default (the inferred-doc types in the argument
+  // don't structurally overlap the widened result).
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- intentional widening of the declared doc-typed callbacks back to the loose Collection default
+  return collection as unknown as Omit<TCollection, 'hooks' | 'path'> &
+    Pick<Collection, 'hooks' | 'path'>
 }
 
 /**

@@ -80,7 +80,7 @@ export async function bindOnboardingServerTools(
 ) {
   const ai = options?.ai ?? (await loadTanstackAi())
   const toolResults = options?.toolResults
-  const defs = resolveAllowedTools(options?.toolAllowlist)
+  const defs = resolveAllowedTools(machine, options?.toolAllowlist)
 
   return defs.map((tool) => {
     const inputSchema =

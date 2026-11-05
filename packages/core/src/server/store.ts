@@ -28,11 +28,70 @@ export type {
 } from '../storage/types'
 export { isScalarField } from './store/internal'
 export type { Pending, AuditEntry, Revision } from './store/internal'
-export * from './store/connection'
-export * from './store/read'
-export * from './store/query'
-export * from './store/review'
-export * from './store/collaboration'
-export * from './store/write'
-export * from './store/revisions'
-export * from './store/scheduling'
+export { dbFile, closeStore } from './store/connection'
+export {
+  listCollectionsMeta,
+  queryDocumentSummaries,
+  listDocuments,
+  readDocument,
+  readTrashedDocument,
+  readDocumentWithPending,
+  populateRelations,
+  readSingleton,
+  readDocumentBySlug,
+  findDocumentBySlug,
+  listPublicDocuments,
+  findReferences,
+  listTranslations,
+} from './store/read'
+export type {
+  TranslationSummary,
+  DocSummary,
+  DocStatus,
+  DocumentSummaryQuery,
+  DocumentReference,
+} from './store/read'
+export {
+  normalizeWhere,
+  queryDocuments,
+  reindexDocuments,
+  groupDocuments,
+} from './store/query'
+export type {
+  QueryDocumentsOptions,
+  WhereInput,
+  QueryDocumentsResult,
+} from './store/query'
+export {
+  stageWrite,
+  listPending,
+  getPending,
+  approve,
+  saveDraft,
+  discardDraft,
+  reject,
+  listAudit,
+} from './store/review'
+export type { StageWriteArgs, ApproveOptions } from './store/review'
+export {
+  addComment,
+  listComments,
+  resolveComment,
+  deleteComment,
+  openCommentCounts,
+  assignDocument,
+} from './store/collaboration'
+// `CommentRecord` is re-exported from the package entries (`./server`, `./storage`)
+// via `./storage/types`, so re-exporting it here too would be a dead path.
+export type { AddCommentArgs, AssignArgs } from './store/collaboration'
+export {
+  commitDocument,
+  deleteDocument,
+  restoreDocument,
+  commitDeletion,
+  unpublishDocument,
+} from './store/write'
+export type { CommitOptions, DeleteOptions } from './store/write'
+export { listRevisions, restoreRevision } from './store/revisions'
+export { runScheduledPublishing, scheduleDocument } from './store/scheduling'
+export type { ScheduledPublishResult } from './store/scheduling'

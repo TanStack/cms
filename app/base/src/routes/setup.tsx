@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { OnboardingWizard } from '@tanstack/onboarding-react'
+import { OnboardingWizard } from '@tanstack/react-onboarding'
 import { BaseLayout } from '../ui'
 import { baseAccountSetup } from '../onboarding/account-setup'
 import onboardingCss from '../onboarding/onboarding.css?url'

@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-core",
   "version": "0.1.0",
-  "description": "Framework-agnostic CMS engine for TanStack \u2014 schema-as-code, pluggable storage and media, drafts and review workflow, roles and access control, agent operations.",
+  "description": "Framework-agnostic CMS engine for TanStack — schema-as-code, pluggable storage and media, drafts and review workflow, roles and access control, agent operations.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
@@ -22,6 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
+    "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
     "./storage/conformance": "./src/storage/conformance.ts",
     "./media": "./src/media.ts",
@@ -45,6 +46,10 @@
       "./server": {
         "types": "./dist/server.d.ts",
         "import": "./dist/server.js"
+      },
+      "./flags": {
+        "types": "./dist/flags.d.ts",
+        "import": "./dist/flags.js"
       },
       "./storage": {
         "types": "./dist/storage.d.ts",
@@ -93,15 +98,24 @@
     "zod"
   ],
   "dependencies": {
+    "@tanstack/store": "^0.11.2",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "@tanstack/ai": "^0.71.0",
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",
     "sharp": ">=0.33.0"
   },
   "peerDependenciesMeta": {
+    "@mcp-b/transports": {
+      "optional": true
+    },
+    "@modelcontextprotocol/sdk": {
+      "optional": true
+    },
     "@tanstack/ai": {
       "optional": true
     },
@@ -116,6 +130,8 @@
     }
   },
   "devDependencies": {
+    "@mcp-b/transports": "^5.1.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tanstack/ai": "^0.71.0",
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",

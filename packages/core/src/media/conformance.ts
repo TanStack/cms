@@ -16,6 +16,11 @@ export function runMediaConformance(
   { describe, it, expect }: ConformanceRunner,
 ): void {
   describe(`MediaAdapter conformance: ${name}`, () => {
+    it('declares the media-contract version', async () => {
+      const m = await create()
+      expect(m.version).toBe(1)
+    })
+
     it('round-trips bytes', async () => {
       const m = await create()
       const bytes = new Uint8Array([1, 2, 3, 250])

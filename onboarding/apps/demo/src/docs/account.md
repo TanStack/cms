@@ -6,6 +6,12 @@ A **form step** collects identity fields. `accountFields()` supplies the standar
 
 ### Mounting the wizard
 
-`OnboardingWizard` takes the flow, a chat provider and options. `seedContext` feeds the flow's `seed`, `submits` maps adapter names to functions, and `onComplete` receives the final values. The same component renders all three variants.
+The machine is created with `useOnboarding` and handed to `OnboardingWizard` via the `machine` prop (controlled mode), so the same instance can drive URL sync below. `seedContext` feeds the flow's `seed`, `submits` maps adapter names to functions, `onComplete` receives the final values, and the injected `conversation` renderer wraps `OnboardingChatStep` from `@tanstack/react-onboarding/chat` around a remote provider. The same component renders all three variants.
 
 <!-- @source demo-wizard.tsx -->
+
+### Syncing the step to the URL
+
+Each wizard route validates a `?step=` search param with a zod schema, and `useWizardRouterSync` keeps it and the machine in lock-step: machine navigation pushes `navigate({ search })` entries (so the browser back button steps backward through the wizard), while URL changes — deep links, back/forward — call `machine.goTo`. Invalid step ids in the URL are rewritten in place.
+
+<!-- @source router-sync.ts -->

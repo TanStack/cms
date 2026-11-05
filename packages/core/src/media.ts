@@ -5,7 +5,7 @@
  *
  * Isomorphic-safe: adapters can be constructed in `cms.config.ts`.
  */
-export { localMedia, isSafeMediaKey } from './media/local'
+export { createLocalMedia, localMedia, isSafeMediaKey } from './media/local'
 export type { LocalMediaOptions } from './media/local'
 export {
   sniffImage,

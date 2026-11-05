@@ -8,18 +8,10 @@ export {
   listNamespaces,
   stepsInNamespace,
   visibleSteps,
+  writableFieldPaths,
 } from './define'
 export { accountFields } from './presets'
 export type { AccountFieldName } from './presets'
-export {
-  registerControl,
-  getControl,
-  listControls,
-  registerTool,
-  getTool,
-  listTools,
-  resetOnboardingRegistries,
-} from './controls'
 export {
   createMemoryPersistence,
   createSessionPersistence,
@@ -38,6 +30,9 @@ export { createOnboardingMachine } from './machine'
 export type { OnboardingMachine, OnboardingMachineOptions } from './machine'
 export {
   isStandardSchema,
+  validateStandardSchema,
   validateStandardSchemaSync,
   isEmptyValue,
+  defaultFieldValue,
+  fieldValidationSchema,
 } from './schema'

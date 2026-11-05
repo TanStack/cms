@@ -30,6 +30,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  createMarkdownStorage,
   markdownStorage,
   parseFrontmatter,
   parseMarkdownFile,
@@ -40,7 +41,12 @@ import type {
 } from '@tanstack/cms-core/storage'
 import type { z } from 'zod'
 
-export { markdownStorage, parseFrontmatter, parseMarkdownFile }
+export {
+  createMarkdownStorage,
+  markdownStorage,
+  parseFrontmatter,
+  parseMarkdownFile,
+}
 export type { MarkdownDoc, MarkdownStorageOptions }
 
 export interface LoadMarkdownOptions {

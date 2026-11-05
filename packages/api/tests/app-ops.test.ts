@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { agentOpSchemas, defineOp } from '@tanstack/cms-core'
+import type { StandardSchemaV1 } from '@tanstack/cms-core'
 import { cmsTools, stageWrite } from '@tanstack/cms-core/server'
 import {
   allOps,
@@ -169,5 +170,133 @@ describe('app-defined operations', () => {
       include: (op) => op.name === 'list_documents',
     })
     expect(custom.map((t) => t.name)).toEqual(['list_documents'])
+  })
+})
+
+// A hand-rolled, non-zod Standard Schema validator: proves the op seam accepts
+// any library implementing the `~standard` interface, not just zod. `requireN`
+// rejects anything that isn't an object with a numeric `n`.
+function requireN(withJsonSchema: boolean): StandardSchemaV1<
+  { n: number },
+  { n: number }
+> & {
+  toJsonSchema?: () => Record<string, unknown>
+} {
+  const schema: StandardSchemaV1<{ n: number }, { n: number }> & {
+    toJsonSchema?: () => Record<string, unknown>
+  } = {
+    '~standard': {
+      version: 1,
+      vendor: 'test-standard-schema',
+      validate: (value: unknown) => {
+        if (
+          value &&
+          typeof value === 'object' &&
+          typeof (value as { n?: unknown }).n === 'number'
+        ) {
+          return { value: { n: (value as { n: number }).n } }
+        }
+        return { issues: [{ message: 'Expected { n: number }.' }] }
+      },
+    },
+  }
+  if (withJsonSchema) {
+    schema.toJsonSchema = () => ({
+      type: 'object',
+      properties: { n: { type: 'number' } },
+      required: ['n'],
+    })
+  }
+  return schema
+}
+
+describe('ops defined with a non-zod Standard Schema', () => {
+  const doubleN = defineOp({
+    name: 'doubleN',
+    method: 'POST',
+    access: 'content.read',
+    description: 'Double a number validated by a non-zod Standard Schema.',
+    input: requireN(true),
+    run: async ({ n }) => ({ doubled: n * 2 }),
+  })
+
+  const doubleNoSchema = defineOp({
+    name: 'doubleNoSchema',
+    method: 'POST',
+    access: 'content.read',
+    description: 'Non-zod op without toJsonSchema (degrades gracefully).',
+    input: requireN(false),
+    run: async ({ n }) => ({ doubled: n * 2 }),
+  })
+
+  it('validates and rejects through invoke', async () => {
+    setupCms({ ops: [doubleN] })
+    const ok = (await invokeAnyOp(
+      'doubleN',
+      { n: 21 },
+      { request: req('/', { role: 'viewer' }), actor: 'api' },
+    )) as { doubled: number }
+    expect(ok.doubled).toBe(42)
+
+    await expect(
+      invokeAnyOp(
+        'doubleN',
+        { n: 'nope' },
+        { request: req('/', { role: 'viewer' }), actor: 'api' },
+      ),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+  })
+
+  it('rejects over HTTP with a 400', async () => {
+    setupCms({ ops: [doubleN] })
+    const handler = createCmsApiHandler()
+    const res = await handler(
+      req('/api/cms/v1/ops/doubleN', {
+        role: 'viewer',
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ n: 'nope' }),
+      }),
+    )
+    expect(res.status).toBe(400)
+    const ok = await handler(
+      req('/api/cms/v1/ops/doubleN', {
+        role: 'viewer',
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ n: 5 }),
+      }),
+    )
+    expect(ok.status).toBe(200)
+    expect(await ok.json()).toEqual({ result: { doubled: 10 } })
+  })
+
+  it('uses toJsonSchema() for the OpenAPI input schema when provided', () => {
+    setupCms({ ops: [doubleN] })
+    const doc = buildOpenApiDocument() as {
+      paths: Record<string, Record<string, any>>
+    }
+    const schema =
+      doc.paths['/api/cms/v1/ops/doubleN']?.post?.requestBody.content[
+        'application/json'
+      ].schema
+    expect(schema).toEqual({
+      type: 'object',
+      properties: { n: { type: 'number' } },
+      required: ['n'],
+    })
+  })
+
+  it('degrades to an open object schema without toJsonSchema (no throw)', () => {
+    setupCms({ ops: [doubleNoSchema] })
+    let doc: { paths: Record<string, Record<string, any>> } | undefined
+    expect(() => {
+      doc = buildOpenApiDocument() as typeof doc
+    }).not.toThrow()
+    const schema =
+      doc!.paths['/api/cms/v1/ops/doubleNoSchema']?.post?.requestBody.content[
+        'application/json'
+      ].schema
+    expect(schema).toEqual({ type: 'object' })
   })
 })

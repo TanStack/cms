@@ -47,7 +47,7 @@ These focused examples predate the 14-row starter catalog and demonstrate specif
 | -------------------------------- | ---- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [`blog-voting`](./blog-voting)   | 3004 | Capability demo on #5 (`personal-blog`)         | Adding a custom collection (`votes`), server functions, and an extra route alongside the CMS routes. |
 | [`picks`](./picks)               | 3023 | Capability demo (faceted search)                | Standalone faceted search controls over a CMS guitar-pick catalog, with optional flag-gated AI.      |
-| [`db-markdown`](./db-markdown)   | 3020 | Data-layer demo (renamed from `data-markdown`)  | Markdown files mounted via `markdownStorage()` and queried as a TanStack DB collection.              |
+| [`db-markdown`](./db-markdown)   | 3020 | Data-layer demo (renamed from `data-markdown`)  | Markdown files mounted via `createMarkdownStorage()` and queried as a TanStack DB collection.        |
 | [`db-sqlite`](./db-sqlite)       | 3021 | Data-layer demo (renamed from `data-sqlite`)    | A CMS collection as a live, writable TanStack DB collection, next to the admin.                      |
 | [`db-federated`](./db-federated) | 3022 | Data-layer demo (renamed from `data-ecommerce`) | One live query joining CMS copy with mocked PIM, pricing, and inventory services.                    |
 

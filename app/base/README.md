@@ -327,7 +327,7 @@ above; library integration and AI schema proposals remain next.
    A failed migration preserves the previous schema and data.
 4. Scheduled snapshots and live interface subscriptions now use CMS eventing
    and cron. Extend these into standing analyses, then integrate Postgres,
-   faceted search, and `@tanstack/flags` through the CMS libraries.
+   faceted search, and feature flags (`resolveFlags`) through the CMS libraries.
 5. Add natural-language schema proposals and query generation over the same
    authorized, validated operations.
 

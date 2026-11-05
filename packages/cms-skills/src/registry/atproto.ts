@@ -1,6 +1,6 @@
-import type { CmsSkillManifest } from '../engine/types'
+import { defineSkill } from '../engine/engine'
 
-export const atprotoConnectorSkill: CmsSkillManifest = {
+export const atprotoConnectorSkill = defineSkill({
   id: '@tanstack/skill-connect-atproto',
   slug: 'connect-atproto',
   version: '0.1.0',
@@ -245,4 +245,4 @@ tanstack-cms atproto pull --handle someone.bsky.social --collection atproto_post
 tanstack-cms atproto publish posts hello-world
 \`\`\`
 `,
-}
+})

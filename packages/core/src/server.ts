@@ -7,7 +7,97 @@
  * framework-agnostic auth guards. The HTTP/MCP/media handlers and UI
  * operations live in `@tanstack/cms-api`. Do not import this from client code.
  */
-export * from './server/store'
+// The content engine surface, re-exported explicitly from `./server/store`.
+// `CommentRecord` is intentionally omitted here — it is re-exported below from
+// `./storage/types` (the same symbol) to avoid a duplicate export declaration.
+export {
+  CmsError,
+  isCmsError,
+  toCmsError,
+  statusForCode,
+  getStorage,
+  resolveStorageAdapter,
+  isScalarField,
+  dbFile,
+  closeStore,
+  listCollectionsMeta,
+  queryDocumentSummaries,
+  listDocuments,
+  readDocument,
+  readTrashedDocument,
+  readDocumentWithPending,
+  populateRelations,
+  readSingleton,
+  readDocumentBySlug,
+  findDocumentBySlug,
+  listPublicDocuments,
+  findReferences,
+  listTranslations,
+  normalizeWhere,
+  queryDocuments,
+  reindexDocuments,
+  groupDocuments,
+  stageWrite,
+  listPending,
+  getPending,
+  approve,
+  saveDraft,
+  discardDraft,
+  reject,
+  listAudit,
+  addComment,
+  listComments,
+  resolveComment,
+  deleteComment,
+  openCommentCounts,
+  assignDocument,
+  commitDocument,
+  deleteDocument,
+  restoreDocument,
+  commitDeletion,
+  unpublishDocument,
+  listRevisions,
+  restoreRevision,
+  runScheduledPublishing,
+  scheduleDocument,
+} from './server/store'
+// Optional storage-capability narrowing (auth users / api keys / user roles).
+export { requireStorageCapability } from './storage/capabilities'
+export type { StorageCapability } from './storage/capabilities'
+export type {
+  CmsErrorCode,
+  CmsErrorJson,
+  WriteType,
+  PendingRecord,
+  PendingSource,
+  AuditRecord,
+  RevisionRecord,
+  MediaRecord,
+  MediaKind,
+  MediaListFilter,
+  ApiKeyRecord,
+  DocumentRecord,
+  DocumentIndex,
+  StorageAdapter,
+  Pending,
+  AuditEntry,
+  Revision,
+  TranslationSummary,
+  DocSummary,
+  DocStatus,
+  DocumentSummaryQuery,
+  DocumentReference,
+  QueryDocumentsOptions,
+  WhereInput,
+  QueryDocumentsResult,
+  StageWriteArgs,
+  ApproveOptions,
+  AddCommentArgs,
+  AssignArgs,
+  CommitOptions,
+  DeleteOptions,
+  ScheduledPublishResult,
+} from './server/store'
 export {
   interfaceCollectionName,
   createInterfaceQuery,
@@ -111,8 +201,8 @@ export {
   currentCausation,
   changedFields,
 } from './server/outbox'
-export { parseCron, cronMatches, nextCronRun } from './server/cron'
-export type { CronExpr } from './server/cron'
+export { parseCron, cronMatches, nextCronRun } from './lib/cron'
+export type { CronExpr } from './lib/cron'
 export type {
   EventRecord,
   EventStatus,

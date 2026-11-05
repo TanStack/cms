@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
 import {
   imageDimensions,
-  localMedia,
+  createLocalMedia,
   sniffImage,
   sniffMedia,
   sniffVideo,
@@ -40,7 +40,7 @@ afterEach(async () => {
   }
 })
 
-runMediaConformance('local', () => localMedia({ dir: makeTempDir() }), {
+runMediaConformance('local', () => createLocalMedia({ dir: makeTempDir() }), {
   describe,
   it,
   expect,

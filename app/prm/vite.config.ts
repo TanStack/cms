@@ -37,6 +37,12 @@ export default defineConfig({
     nitro(),
     viteReact(),
   ],
+  // Externalize @tanstack/react-store so its CJS use-sync-external-store shim
+  // resolves the single bundled React copy at runtime instead of being inlined
+  // into the app chunk (which pulls in a second React and crashes production
+  // SSR with "Invalid hook call"). Nitro's lib bundler shares the single
+  // bundled React like every other dep.
+  ssr: { external: ['@tanstack/react-store'] },
   optimizeDeps: {
     include: [
       'react',
@@ -50,6 +56,8 @@ export default defineConfig({
       '@tanstack/query-core',
       '@tanstack/query-db-collection',
       'zod',
+      'react-markdown',
+      'remark-gfm',
     ],
   },
   resolve: {

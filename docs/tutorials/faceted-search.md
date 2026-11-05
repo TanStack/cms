@@ -13,7 +13,7 @@ Its packages are optional and usable outside a CMS or React application.
 | `@tanstack/search-headless` | Subscribable query state, debounce, cancellation, pagination |
 | `@tanstack/search-ui-react` | Unstyled accessible components and `useSearchState` |
 | `@tanstack/search-cms` | Server-only CMS schema/storage adapter |
-| `@tanstack/flags` | Server-side policies and resolved booleans |
+| `@tanstack/cms-core` (`resolveFlags`) | Server-side policies and resolved booleans |
 | `@tanstack/search-ai` | Optional provider-injected translation and summarization |
 
 ## Standalone search
@@ -147,12 +147,12 @@ across concurrent writes.
 
 ```ts
 import { createSearchClient, createFetchTransport } from '@tanstack/search-client'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 
 const client = createSearchClient<{ id: string }>({
   transport: createFetchTransport({ endpoint: '/api/search' }),
 })
-const search = createSearch({
+const search = createSearchStore({
   facets: ['vendor', 'material'], query: client.search, initial: { limit: 20 },
 })
 const unsubscribe = search.subscribe(() => console.log(search.getSnapshot()))
@@ -188,14 +188,16 @@ signal the same way. Both should unsubscribe and cancel work on unmount.
 ## Optional AI and flags
 
 ```ts
-import { defineFlags } from '@tanstack/flags'
+import { resolveFlags } from '@tanstack/cms-core'
 import { createSearchAi } from '@tanstack/search-ai'
 
-const flags = defineFlags({
-  'search.ai-translate': { allow: ['admin', 'signed-in'] },
-  'search.ai-summarize': 'admin-only',
-})
-const resolved = flags.resolve({ user: null, role: null }) // trusted server session
+const resolved = resolveFlags(
+  {
+    'search.ai-translate': { allow: ['admin', 'signed-in'] },
+    'search.ai-summarize': 'admin-only',
+  },
+  { user: null, role: null }, // trusted server session
+)
 const ai = createSearchAi({
   fields: { notes: { type: 'string' } },
   enabled: (feature) => resolved[feature === 'translate' ? 'search.ai-translate' : 'search.ai-summarize'],

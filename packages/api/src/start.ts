@@ -19,7 +19,12 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
 import { invokeAnyOp, invokeOp, ops } from './ops'
-import type { JsonValue } from '@tanstack/cms-core'
+import type {
+  JsonValue,
+  RegisteredOpInput,
+  RegisteredOpName,
+  RegisteredOpOutput,
+} from '@tanstack/cms-core'
 
 const req = () => ({ request: getRequest() })
 export const refreshInterfaceComponents = createServerFn({ method: 'POST' })
@@ -261,17 +266,41 @@ export const aiImage = createServerFn({ method: 'POST' })
   .validator(ops.aiImage.input)
   .handler(({ data }) => invokeOp('aiImage', data, req()))
 
+/** Extra per-call options the Start fetcher accepts alongside `data`. */
+type CallOpFetchOptions = {
+  headers?: HeadersInit
+  signal?: AbortSignal
+}
+
+/**
+ * The call surface of `callOp`: a typed overload for app ops registered via the
+ * `Register` augmentation (`data.name` narrows `data.input` and the result),
+ * plus an untyped fallback so agent tools, built-ins, and dynamic names still
+ * compile. Mirrors the client's `call` overloads over the Start transport.
+ */
+export interface CallOp {
+  <N extends RegisteredOpName>(
+    opts: CallOpFetchOptions & {
+      data: { name: N; input: RegisteredOpInput<N> }
+    },
+  ): Promise<RegisteredOpOutput<N>>
+  <T = JsonValue>(
+    opts: CallOpFetchOptions & { data: { name: string; input?: unknown } },
+  ): Promise<T>
+}
+
 /**
  * Run any operation by name, including agent tools and the app's own ops
- * (`defineCms({ ops })`). The input is validated against the op's schema on
- * the server; the result is untyped.
+ * (`defineCms({ ops })`). The input is validated against the op's schema on the
+ * server. When `name` is a registered app op (via `Register`), its input and
+ * result are typed; otherwise the result is untyped (`JsonValue`).
  */
-export const callOp = createServerFn({ method: 'POST' })
+export const callOp = createServerFn({ method: 'POST' }) // oxlint-disable-line eslint-js/no-restricted-syntax -- serverFn's inferred type can't structurally match the hand-written CallOp overload; input/output are validated at runtime.
   .validator(z.object({ name: z.string(), input: z.unknown().optional() }))
   .handler(
     ({ data }) =>
       invokeAnyOp(data.name, data.input, req()) as Promise<JsonValue>,
-  )
+  ) as unknown as CallOp
 
 // Runtime helpers (`ops`, `invokeOp`, …) come from `@tanstack/cms-api`. This
 // module is imported by client code, so it must not re-export the server graph.

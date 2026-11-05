@@ -12,6 +12,7 @@ import {
   listDbUsers,
   rateLimit,
   recordAdminAudit,
+  requireStorageCapability,
   resolveSession,
   setDbUserDisabled,
   verifyCredentials,
@@ -28,7 +29,7 @@ export async function dbUser(
 
 export async function hasAnyUsers(): Promise<boolean> {
   ensurePrmInstanceInitialized()
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'authUsers')
   const users = await storage.listAuthUsers()
   return users.length > 0
 }
@@ -49,7 +50,8 @@ export async function setupOwner(input: unknown) {
   const data = setupOwnerSchema.parse(input)
   const hash = hashPassword(data.password)
   const storage = await getStorage()
-  return storage.transaction(async (tx) => {
+  return storage.transaction(async (baseTx) => {
+    const tx = requireStorageCapability(baseTx, 'authUsers')
     if ((await tx.listAuthUsers()).length > 0) {
       throw new CmsError('Owner setup is already complete.', 'CONFLICT')
     }

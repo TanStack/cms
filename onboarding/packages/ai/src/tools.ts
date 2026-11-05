@@ -1,4 +1,4 @@
-import { getTool, listTools } from '@tanstack/onboarding-core'
+import { isStandardSchema, writableFieldPaths } from '@tanstack/onboarding-core'
 import type {
   OnboardingMachine,
   OnboardingToolDef,
@@ -164,6 +164,14 @@ export async function executeSystemTool(
       case 'set_field': {
         const path = String(args.path ?? '')
         if (!path) throw new Error('set_field requires path')
+        // Only paths the flow definition declares are writable: non-readOnly
+        // form fields, control paths, and conversation `collect` keys.
+        const writable = writableFieldPaths(machine.flow)
+        if (!writable.has(path)) {
+          throw new Error(
+            `set_field: "${path}" is not a writable field in this flow (unknown path or read-only field)`,
+          )
+        }
         machine.setValue(path, args.value)
         return {
           name: call.name,
@@ -173,7 +181,9 @@ export async function executeSystemTool(
       }
       case 'validate': {
         const namespace = args.namespace as string | Array<string> | undefined
-        const result = machine.validate(namespace ? { namespace } : undefined)
+        const result = await machine.validate(
+          namespace ? { namespace } : undefined,
+        )
         return { name: call.name, ok: result.ok, result }
       }
       case 'advance_step': {
@@ -213,11 +223,23 @@ export async function executeSystemTool(
   }
 }
 
+type StandardPathSegment = unknown
+
+function standardIssuePath(path: ReadonlyArray<StandardPathSegment>): string {
+  return path
+    .map((segment) =>
+      segment !== null && typeof segment === 'object' && 'key' in segment
+        ? String((segment as { key: unknown }).key)
+        : String(segment),
+    )
+    .join('.')
+}
+
 export async function executeAppTool(
   machine: OnboardingMachine,
   call: ToolCall,
 ): Promise<ToolResult> {
-  const tool = getTool(call.name)
+  const tool = machine.getTool(call.name)
   if (!tool?.execute) {
     return {
       name: call.name,
@@ -225,9 +247,29 @@ export async function executeAppTool(
       result: { error: `Unknown or non-executable app tool: ${call.name}` },
     }
   }
+  let args = call.arguments ?? {}
+  // Model-supplied arguments are untrusted — validate them against the tool's
+  // Standard Schema before execution so the model can self-correct (C4).
+  if (isStandardSchema(tool.parameters)) {
+    const validated = await tool.parameters['~standard'].validate(args)
+    if (validated.issues) {
+      return {
+        name: call.name,
+        ok: false,
+        result: {
+          error: `Invalid arguments for tool "${call.name}"`,
+          issues: validated.issues.map((issue) => ({
+            path: issue.path ? standardIssuePath(issue.path) : '',
+            message: issue.message,
+          })),
+        },
+      }
+    }
+    args = validated.value as Record<string, unknown>
+  }
   try {
-    const result = await tool.execute(call.arguments ?? {}, {
-      values: machine.values,
+    const result = await tool.execute(args, {
+      values: machine.state.values,
       setValue: (path, value) => machine.setValue(path, value),
       setValues: (patch) => machine.setValues(patch),
     })
@@ -243,11 +285,16 @@ export async function executeAppTool(
   }
 }
 
+/**
+ * System tools + the machine's instance-scoped app tools, optionally filtered
+ * by an allowlist of tool names.
+ */
 export function resolveAllowedTools(
+  machine: OnboardingMachine,
   allowlist?: Array<string>,
 ): Array<OnboardingToolDef> {
   const system = systemToolCatalog()
-  const app = listTools()
+  const app = machine.listTools()
   if (!allowlist) return [...system, ...app]
   const wanted = new Set(allowlist)
   return [...system, ...app].filter((tool) => wanted.has(tool.name))

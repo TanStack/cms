@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineCms, runWithCmsConfig } from '../src/config'
-import { sqliteStorage } from '../src/storage'
+import { createSqliteStorage } from '../src/storage'
 import {
   closeStore,
   commitDocument,
@@ -24,7 +24,7 @@ function setup(
   return defineCms({
     collections: { post },
     blockTypes: [],
-    storage: sqliteStorage({ path: ':memory:' }),
+    storage: createSqliteStorage({ path: ':memory:' }),
     eventHandlers: handlers,
     events,
   })

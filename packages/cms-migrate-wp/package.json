@@ -56,8 +56,7 @@
   },
   "dependencies": {
     "@tanstack/cms-core": "workspace:*",
-    "@tanstack/cms-skills": "workspace:*",
-    "zod": "^4.6.7"
+    "@tanstack/cms-skills": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

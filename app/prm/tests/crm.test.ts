@@ -40,10 +40,10 @@ import {
   runWithSession,
   seedContent,
 } from '@tanstack/cms-core/server'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { createSqliteStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler, invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsSearch } from '@tanstack/search-cms'
-import { createSearch } from '@tanstack/search-headless'
+import { createSearchStore } from '@tanstack/search-headless'
 import { crmCollections, person } from '../src/collections'
 import { publicSeed } from '../src/seed'
 import {
@@ -68,7 +68,7 @@ afterEach(closeStore)
 
 function setupCrmTest(extra?: { textAdapter?: () => unknown }) {
   defineCms({
-    storage: sqliteStorage({ path: ':memory:' }),
+    storage: createSqliteStorage({ path: ':memory:' }),
     collections: crmCollections,
     blockTypes: [],
     ops: [importPeopleOp],
@@ -396,7 +396,7 @@ describe('CRM acceptance criteria (§11)', () => {
     await seedContent()
 
     const engine = createCmsSearch({ collection: person })
-    const search = createSearch({
+    const search = createSearchStore({
       query: engine.search,
       facets: [
         'groups',

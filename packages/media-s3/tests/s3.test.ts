@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runMediaConformance } from '@tanstack/cms-core/media/conformance'
-import { s3Media } from '../src'
+import { createS3Media } from '../src'
 
 /** A tiny in-memory S3: path-style PUT/GET/DELETE + ListObjectsV2. */
 function fakeS3() {
@@ -73,7 +73,7 @@ const creds = { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' }
 runMediaConformance(
   's3 (fake, path-style, prefixed)',
   () =>
-    s3Media({
+    createS3Media({
       bucket: 'media',
       endpoint: 'https://s3.test',
       prefix: 'cms/',
@@ -83,10 +83,10 @@ runMediaConformance(
   { describe, it, expect },
 )
 
-describe('s3Media', () => {
+describe('createS3Media', () => {
   it('signs requests, prefixes keys, and sets content type + caching', async () => {
     const s3 = fakeS3()
-    const m = s3Media({
+    const m = createS3Media({
       bucket: 'media',
       endpoint: 'https://s3.test/',
       prefix: 'cms/',
@@ -103,7 +103,7 @@ describe('s3Media', () => {
 
   it('builds virtual-hosted AWS URLs without an endpoint', async () => {
     const seen: Array<string> = []
-    const m = s3Media({
+    const m = createS3Media({
       bucket: 'b',
       region: 'eu-west-1',
       fetch: (async (req: Request) => {
@@ -117,7 +117,7 @@ describe('s3Media', () => {
   })
 
   it('exposes public URLs when configured', () => {
-    const m = s3Media({
+    const m = createS3Media({
       bucket: 'media',
       endpoint: 'https://s3.test',
       prefix: 'cms/',
@@ -127,12 +127,12 @@ describe('s3Media', () => {
     expect(m.publicUrl?.('a b.png')).toBe(
       'https://cdn.example.com/cms/a%20b.png',
     )
-    const plain = s3Media({ bucket: 'media', ...creds })
+    const plain = createS3Media({ bucket: 'media', ...creds })
     expect(plain.publicUrl).toBeUndefined()
   })
 
   it('rejects unsafe keys and surfaces S3 errors', async () => {
-    const m = s3Media({
+    const m = createS3Media({
       bucket: 'other',
       endpoint: 'https://s3.test',
       fetch: (async () =>
@@ -151,7 +151,7 @@ describe('s3Media', () => {
 
   it('reads credentials lazily from the environment', async () => {
     const s3 = fakeS3()
-    const m = s3Media({
+    const m = createS3Media({
       bucket: 'media',
       endpoint: 'https://s3.test',
       fetch: s3.fetch,

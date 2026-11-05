@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { normalizeSession } from '../lib/auth'
+import { requireStorageCapability } from '../storage/capabilities'
 import { getStorage } from './storage'
 import type { CmsSessionScope, CmsUser } from '../lib/auth'
 import type { UserRoleMappingRecord } from '../storage/types'
@@ -73,7 +74,7 @@ export async function resolveUserRole(
   user: Pick<CmsUser, 'id' | 'email'> | null | undefined,
 ): Promise<ResolvedUserRole | null> {
   if (!user) return null
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'userRoles')
   let record: UserRoleMappingRecord | null = null
   if (user.id) record = await storage.getUserRoleMappingByUserId(user.id)
   const email = normalizeEmail(user.email)
@@ -95,7 +96,8 @@ export type UserRoleMappingSummary = UserRoleMappingRecord
 export async function listUserRoleMappings(): Promise<
   Array<UserRoleMappingSummary>
 > {
-  return (await getStorage()).listUserRoleMappings()
+  const storage = requireStorageCapability(await getStorage(), 'userRoles')
+  return storage.listUserRoleMappings()
 }
 
 /**
@@ -116,7 +118,7 @@ export async function setUserRole(
   }
   const role = assertKnownRole(input.role)
   assertKnownCollections(input.collections)
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'userRoles')
   const existing =
     (userId && (await storage.getUserRoleMappingByUserId(userId))) ||
     (email && (await storage.getUserRoleMappingByEmail(email))) ||
@@ -136,7 +138,7 @@ export async function setUserRole(
 }
 
 export async function removeUserRole(id: string): Promise<boolean> {
-  const storage = await getStorage()
+  const storage = requireStorageCapability(await getStorage(), 'userRoles')
   const existing = (await storage.listUserRoleMappings()).some(
     (m) => m.id === id,
   )

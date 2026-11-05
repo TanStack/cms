@@ -3,8 +3,10 @@ import { getCodeDoc } from '../code-docs.functions'
 import { FlowPage } from '../flow-page'
 import { mergedDemo } from '../flows'
 import { getDemoProviderInfo } from '../onboarding.functions'
+import { wizardStepSearch } from '../router-sync'
 
 export const Route = createFileRoute('/merged')({
+  validateSearch: wizardStepSearch,
   loader: async () => {
     const [providerInfo, docsHtml] = await Promise.all([
       getDemoProviderInfo(),

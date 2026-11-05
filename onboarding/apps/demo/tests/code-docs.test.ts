@@ -33,7 +33,12 @@ describe('variant source panels', () => {
   beforeAll(() => renderCodeDoc(pages[0]!), 30_000)
 
   it('has a page for every variant', () => {
-    expect(pages.sort()).toEqual(['account', 'merged', 'product'])
+    expect(pages.sort()).toEqual([
+      'account',
+      'entertainment',
+      'merged',
+      'product',
+    ])
   })
 
   it.each(pages)(

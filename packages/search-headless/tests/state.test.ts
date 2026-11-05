@@ -4,7 +4,7 @@ import {
   createSearchEngine,
 } from '@tanstack/search-core'
 import type { SearchResult } from '@tanstack/search-core'
-import { createSearch } from '../src/index'
+import { createSearchStore } from '../src/index'
 
 const fields = {
   name: { type: 'string' as const, searchable: true },
@@ -22,7 +22,7 @@ const engine = createSearchEngine({
   queryable: createMemoryQueryable(docs, fields),
 })
 it('drives search, facet toggles, ranges, pagination and serialization without a DOM', async () => {
-  const search = createSearch({
+  const search = createSearchStore({
     facets: ['vendor', 'thickness'],
     initial: { limit: 1 },
     query: engine.search,
@@ -53,7 +53,7 @@ it('drives search, facet toggles, ranges, pagination and serialization without a
 })
 it('ignores late results from transports that do not honor abort', async () => {
   const resolvers: Array<(result: SearchResult<string>) => void> = []
-  const search = createSearch<string>({
+  const search = createSearchStore<string>({
     query: () =>
       new Promise<SearchResult<string>>((resolve) => resolvers.push(resolve)),
     debounceMs: 100,
@@ -78,7 +78,7 @@ it('invalidates in-flight responses immediately during debounce and catches fail
         resolve = done
       }),
   )
-  const search = createSearch({ query, debounceMs: 100 })
+  const search = createSearchStore({ query, debounceMs: 100 })
   const pending = search.refresh()
   search.setText('new')
   resolve({ hits: ['old'], total: 1, facetCounts: {} })
@@ -92,7 +92,7 @@ it('invalidates in-flight responses immediately during debounce and catches fail
 })
 it('keeps base constraints on clear, coalesces mutations and releases listeners on dispose', async () => {
   const query = vi.fn(engine.search)
-  const search = createSearch({
+  const search = createSearchStore({
     initial: { filter: { field: 'name', text: 'warm' } },
     query,
   })

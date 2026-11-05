@@ -1,26 +1,23 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
+  controlStep,
   conversationStep,
   createOnboardingMachine,
   defineOnboarding,
   formStep,
-  registerTool,
-  resetOnboardingRegistries,
 } from '@tanstack/onboarding-core'
 import {
   ONBOARDING_SYSTEM_TOOLS,
   bindOnboardingServerTools,
   buildOnboardingSystemPrompt,
   createScriptedOnboardingProvider,
+  executeAppTool,
+  executeSystemTool,
   runOnboardingChat,
   runOnboardingTurn,
   systemToolCatalog,
 } from '../src/index'
-
-beforeEach(() => {
-  resetOnboardingRegistries()
-})
 
 describe('onboarding-ai', () => {
   it('exposes validate in the system tool set', () => {
@@ -50,15 +47,6 @@ describe('onboarding-ai', () => {
   })
 
   it('runs a scripted turn that sets fields via system tools', async () => {
-    registerTool({
-      name: 'set_interests',
-      description: 'Set interests',
-      execute: (args, ctx) => {
-        // machine set happens in provider toolCalls via set_field in this test
-        return { ...ctx.values, ...args }
-      },
-    })
-
     const flow = defineOnboarding({
       id: 'product',
       kind: 'product',
@@ -74,6 +62,16 @@ describe('onboarding-ai', () => {
     const machine = createOnboardingMachine(flow, {
       persistence: null,
       onComplete: async () => {},
+      tools: [
+        {
+          name: 'set_interests',
+          description: 'Set interests',
+          execute: (args, ctx) => {
+            // machine set happens in provider toolCalls via set_field in this test
+            return { ...ctx.values, ...args }
+          },
+        },
+      ],
     })
 
     const provider = createScriptedOnboardingProvider([
@@ -105,10 +103,119 @@ describe('onboarding-ai', () => {
     })
 
     expect(turn.message).toContain('basketball')
-    expect(machine.values.interests).toEqual(['basketball'])
+    expect(machine.state.values.interests).toEqual(['basketball'])
     expect(turn.toolResults.some((r) => r.name === 'set_field' && r.ok)).toBe(
       true,
     )
+  })
+
+  it('rejects malformed app-tool arguments against the Standard Schema (C4)', async () => {
+    const flow = defineOnboarding({
+      id: 'product',
+      kind: 'product',
+      steps: [
+        conversationStep({
+          id: 'interests',
+          collect: z.object({ interests: z.array(z.string()).min(1) }),
+          tools: ['set_interests'],
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, {
+      persistence: null,
+      tools: [
+        {
+          name: 'set_interests',
+          description: 'Set interests',
+          parameters: z.object({
+            interests: z.array(z.string().min(1)).min(1),
+          }),
+          execute: (args, ctx) => {
+            ctx.setValue('interests', args.interests)
+            return args
+          },
+        },
+      ],
+    })
+
+    // Model sent a string where an array of strings is required.
+    const bad = await executeAppTool(machine, {
+      name: 'set_interests',
+      arguments: { interests: 'basketball' },
+    })
+    expect(bad.ok).toBe(false)
+    const badResult = bad.result as {
+      error: string
+      issues: Array<{ path: string; message: string }>
+    }
+    expect(badResult.error).toContain('Invalid arguments')
+    expect(badResult.issues.length).toBeGreaterThan(0)
+    expect(badResult.issues[0]?.path).toBe('interests')
+    expect(machine.state.values.interests).toBeUndefined()
+
+    const good = await executeAppTool(machine, {
+      name: 'set_interests',
+      arguments: { interests: ['basketball'] },
+    })
+    expect(good.ok).toBe(true)
+    expect(machine.state.values.interests).toEqual(['basketball'])
+  })
+
+  it('constrains set_field to writable paths from the flow definition (C5)', async () => {
+    const flow = defineOnboarding({
+      id: 'writable',
+      kind: 'custom',
+      steps: [
+        formStep({
+          id: 'profile',
+          fields: [{ name: 'displayName' }, { name: 'plan', readOnly: true }],
+        }),
+        controlStep({
+          id: 'teams',
+          control: 'sports.teamPicker',
+          path: 'teamIds',
+          optional: true,
+        }),
+        conversationStep({
+          id: 'interests',
+          collect: z.object({ interests: z.array(z.string()).min(1) }),
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, { persistence: null })
+
+    const formField = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'displayName', value: 'Jack' },
+    })
+    expect(formField.ok).toBe(true)
+    const controlPath = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'teamIds', value: ['sea'] },
+    })
+    expect(controlPath.ok).toBe(true)
+    const collectKey = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'interests', value: ['nba'] },
+    })
+    expect(collectKey.ok).toBe(true)
+
+    const readOnly = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'plan', value: 'pro' },
+    })
+    expect(readOnly.ok).toBe(false)
+    expect((readOnly.result as { error: string }).error).toContain(
+      'not a writable field',
+    )
+    expect(machine.state.values.plan).toBe('')
+
+    const unknown = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'isAdmin', value: true },
+    })
+    expect(unknown.ok).toBe(false)
+    expect(machine.state.values.isAdmin).toBeUndefined()
   })
 
   it('binds TanStack AI server tools and runs chat via injected ai module', async () => {
@@ -172,13 +279,13 @@ describe('onboarding-ai', () => {
     })
 
     expect(turn.message).toContain('hiking')
-    expect(machine.values.interests).toEqual(['hiking'])
+    expect(machine.state.values.interests).toEqual(['hiking'])
     expect(turn.toolResults.some((r) => r.name === 'set_field' && r.ok)).toBe(
       true,
     )
   })
 
-  it('runOnboardingTurn delegates to chat when only an adapter is passed', async () => {
+  it('runOnboardingTurn requires a provider; adapters stay server-side in runOnboardingChat', async () => {
     const flow = defineOnboarding({
       id: 'product',
       kind: 'product',
@@ -202,17 +309,15 @@ describe('onboarding-ai', () => {
       chat: async () => ({ text: 'ok from adapter path', chunks: [] }),
     }
 
-    // Monkey-patch dynamic import path by calling runOnboardingChat-shaped
-    // delegation through adapter + provider omission is covered above; here we
-    // assert the error when neither is provided.
+    // runOnboardingTurn no longer takes an adapter (B6) — it is provider-only.
     await expect(
       runOnboardingTurn({
         machine,
         userMessage: 'hi',
-      }),
-    ).rejects.toThrow(/provider or a TanStack AI adapter/)
+      } as never),
+    ).rejects.toThrow(/requires a provider/)
 
-    // Direct chat still works with injected ai (adapter path unit-tested above).
+    // Server-side adapter path: call runOnboardingChat directly (injected ai).
     const turn = await runOnboardingChat({
       machine,
       adapter: { id: 'fake' },

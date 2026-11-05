@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { registerControl } from '@tanstack/onboarding-core'
+import type { OnboardingControlDef } from '@tanstack/onboarding-core'
 
 export const TEAMS = [
   { id: 'sea', label: 'Seattle' },
@@ -10,10 +10,10 @@ export const TEAMS = [
 
 export const teamSchema = z.array(z.string().min(1)).min(1)
 
-registerControl({
+/** Instance-scoped control def — pass via `createOnboardingMachine(flow, { controls })`. */
+export const teamPickerControl: OnboardingControlDef = {
   id: 'sports.teamPicker',
   schema: teamSchema,
-  ui: 'sports.teamPicker',
   tool: {
     name: 'set_favorite_teams',
     description: 'Set the user favorite team ids from the allowed list',
@@ -23,4 +23,4 @@ registerControl({
       return args
     },
   },
-})
+}

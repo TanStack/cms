@@ -61,17 +61,15 @@ function systemPromptFor(machine: OnboardingMachine): string {
  * Run one conversational turn against the onboarding machine.
  * Loops tool calls until the provider returns a plain assistant message
  * or `maxToolRounds` is hit.
+ *
+ * Always provider-driven: in the browser, use
+ * `createRemoteOnboardingProvider` so model keys stay server-side. Code that
+ * already runs on the server with a live `@tanstack/ai` adapter should call
+ * `runOnboardingChat` directly instead.
  */
 export async function runOnboardingTurn(options: {
   machine: OnboardingMachine
-  provider?: OnboardingAiProvider
-  /**
-   * Live `@tanstack/ai` text adapter. When set (and `provider` is omitted),
-   * delegates to `runOnboardingChat` so TanStack AI owns the tool loop.
-   * Only for code that already runs on the server — in the browser, use
-   * `createRemoteOnboardingProvider` so keys stay server-side.
-   */
-  adapter?: unknown
+  provider: OnboardingAiProvider
   history?: Array<ChatMessage>
   userMessage: string
   toolAllowlist?: Array<string>
@@ -79,25 +77,11 @@ export async function runOnboardingTurn(options: {
   signal?: AbortSignal
 }): Promise<TurnResult> {
   if (!options.provider) {
-    if (!options.adapter) {
-      throw new Error(
-        'runOnboardingTurn requires either a provider or a TanStack AI adapter',
-      )
-    }
-    const { runOnboardingChat } = await import('./tanstack-ai')
-    return runOnboardingChat({
-      machine: options.machine,
-      adapter: options.adapter,
-      history: options.history,
-      userMessage: options.userMessage,
-      toolAllowlist: options.toolAllowlist,
-      maxIterations: options.maxToolRounds,
-      signal: options.signal,
-    })
+    throw new Error('runOnboardingTurn requires a provider')
   }
 
   const provider = options.provider
-  const tools = resolveAllowedTools(options.toolAllowlist)
+  const tools = resolveAllowedTools(options.machine, options.toolAllowlist)
   const messages: Array<ChatMessage> = [
     ...(options.history ?? []).filter((m) => m.role !== 'system'),
     { role: 'user', content: options.userMessage },

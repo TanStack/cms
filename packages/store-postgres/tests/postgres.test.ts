@@ -11,7 +11,7 @@ import { sqliteStorage } from '@tanstack/cms-core/storage'
 import {
   LATEST_POSTGRES_SCHEMA_VERSION as LATEST,
   POSTGRES_MIGRATIONS,
-  postgresStorage,
+  createPostgresStorage,
 } from '../src'
 import type { PostgresOps } from '../src'
 import {
@@ -25,7 +25,7 @@ import {
 } from './helpers'
 
 it('validates configuration without opening a connection', () => {
-  expect(() => postgresStorage({})).toThrow('connectionString')
+  expect(() => createPostgresStorage({})).toThrow('connectionString')
   for (const prefix of [
     'bad-name',
     'x;DROP TABLE documents',
@@ -34,11 +34,11 @@ it('validates configuration without opening a connection', () => {
     'x'.repeat(33),
   ]) {
     expect(() =>
-      postgresStorage({ connectionString: 'unused', prefix }),
+      createPostgresStorage({ connectionString: 'unused', prefix }),
     ).toThrow('prefix')
   }
   let reads = 0
-  const storage = postgresStorage({
+  const storage = createPostgresStorage({
     connectionString: () => {
       reads++
       return 'unused'
@@ -47,13 +47,16 @@ it('validates configuration without opening a connection', () => {
   expect(storage.name).toBe('postgres')
   expect(reads).toBe(0)
   expect(() =>
-    postgresStorage({ connectionString: 'unused', acquisitionTimeoutMs: 0 }),
+    createPostgresStorage({
+      connectionString: 'unused',
+      acquisitionTimeoutMs: 0,
+    }),
   ).toThrow('positive')
 })
 
 describe.skipIf(!url)('Postgres integrity and transactions', () => {
   it('escapes DDL constants and literal searches with nondefault host string settings', async () => {
-    const s = postgresStorage({
+    const s = createPostgresStorage({
       connectionString: url,
       prefix: newPrefix(),
       poolOptions: { options: '-c standard_conforming_strings=off' },
@@ -426,27 +429,27 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
       role: 'viewer',
       createdAt: now,
     }
-    await s.putApiKey(key)
-    await s.putApiKey({
+    await s.putApiKey?.(key)
+    await s.putApiKey?.({
       ...key,
       role: 'editor',
       prefix: 'new',
       hash: 'new',
       createdAt: '2027-01-01T00:00:00.000Z',
     })
-    expect(await s.getApiKeyByHash('old')).toMatchObject({
+    expect(await s.getApiKeyByHash?.('old')).toMatchObject({
       role: 'editor',
       prefix: 'cms_old',
       hash: 'old',
       createdAt: now,
     })
-    expect(await s.getApiKeyByHash('new')).toBeNull()
+    expect(await s.getApiKeyByHash?.('new')).toBeNull()
   })
 
   it('opens an owned pool lazily, closes it, and fails promptly on pool exhaustion', async () => {
     let reads = 0
     const prefix = newPrefix()
-    const s = postgresStorage({
+    const s = createPostgresStorage({
       connectionString: () => {
         reads++
         return url
@@ -486,7 +489,7 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
       max: 1,
       connectionTimeoutMillis: 0,
     })
-    const s = postgresStorage({
+    const s = createPostgresStorage({
       pool: host,
       prefix: newPrefix(),
       acquisitionTimeoutMs: 25,
@@ -763,7 +766,11 @@ describe.skipIf(!url)('Postgres migrations', () => {
       'SELECT pg_advisory_lock(hashtext(current_database()), hashtext($1))',
       [prefix + 'migrations'],
     )
-    const s = postgresStorage({ pool, prefix, migrationLockTimeoutMs: 50 })
+    const s = createPostgresStorage({
+      pool,
+      prefix,
+      migrationLockTimeoutMs: 50,
+    })
     try {
       await expect(s.init()).rejects.toThrow('migration lock')
     } finally {
@@ -786,7 +793,7 @@ describe.skipIf(!url)('Postgres migrations', () => {
 
   it('uses a separate migration connection and leaves a supplied migration pool open', async () => {
     const direct = new Pool({ connectionString: url, max: 1 })
-    const s = postgresStorage({
+    const s = createPostgresStorage({
       pool,
       migrationPool: direct,
       prefix: newPrefix(),
@@ -799,7 +806,7 @@ describe.skipIf(!url)('Postgres migrations', () => {
       await direct.end()
     }
     let reads = 0
-    const owned = postgresStorage({
+    const owned = createPostgresStorage({
       pool,
       migrationConnectionString: () => {
         reads++

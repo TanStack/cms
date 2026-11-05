@@ -636,7 +636,7 @@ interface MediaRead {
 ```ts
 function mediaUrl(id: string): string // '/api/media/<id>'
 function mediaIdFromUrl(urlOrId: string): string | null // accepts URLs with origin, query, or extension
-function resolveMediaAdapter(): MediaAdapter // configured adapter, or localMedia() at <dataDir>/uploads
+function resolveMediaAdapter(): MediaAdapter // configured adapter, or createLocalMedia() at <dataDir>/uploads
 function sanitizeSvg(input: string): string // strips scripts, handlers, external references, DTDs
 
 const MEDIA_URL_PREFIX: '/api/media/'

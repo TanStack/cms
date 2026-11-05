@@ -27,7 +27,14 @@
  */
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
 import type { QueryClient } from '@tanstack/query-core'
+import type {
+  RegisteredCollectionName,
+  RegisteredDoc,
+} from '@tanstack/cms-core'
 import type { CmsClient } from './client'
+import { collectionKey, collectionKeyString } from './keys'
+
+export { collectionKey } from './keys'
 
 export interface CmsCollectionDbOptions {
   /** Row key extractor. Defaults to the document id. */
@@ -44,6 +51,11 @@ export interface CmsCollectionDbOptions {
   /**
    * Subscribe to the server's `/api/cms/v1/events` SSE stream and invalidate
    * the collection query in real time when documents change.
+   *
+   * The subscription is now owned by the collection's sync lifecycle:
+   * it starts when the collection first syncs and tears down on cleanup,
+   * so there is no leaked connection and no manual `unsubscribe` to call.
+   * `subscribeCmsCollectionEvents` is still exported for manual use.
    */
   live?: boolean
   onStaged?: (change: { id: string; pendingId?: string }) => void
@@ -56,23 +68,11 @@ export interface CmsLiveEvent {
   at: string
 }
 
-const clientScopes = new WeakMap<CmsClient, string>()
-let nextClientScope = 0
-
-function collectionKey(cms: CmsClient, collection: string): Array<string> {
-  let scope = cms.cacheScope || clientScopes.get(cms)
-  if (!scope) {
-    scope = `client:${++nextClientScope}`
-    clientScopes.set(cms, scope)
-  }
-  return ['cms', scope, collection]
-}
-
 /**
  * Subscribe to the CMS Server-Sent Events stream (`/api/cms/v1/events`) for a
- * collection and automatically invalidate `['cms', collection]` on `queryClient`
- * whenever a document changes. Uses `cms.fetch` so custom `fetch` and
- * `getAuthHeader` work seamlessly in browsers, SSR, and tests.
+ * collection and automatically invalidate `['cms', scope, collection]` on
+ * `queryClient` whenever a document changes. Uses `cms.fetch` so custom
+ * `fetch` and `getAuthHeader` work seamlessly in browsers, SSR, and tests.
  */
 export function subscribeCmsCollectionEvents(
   cms: CmsClient,
@@ -197,21 +197,97 @@ function detectReadOnly(collection: string): boolean {
   return Boolean(cfg.storage?.readOnly)
 }
 
-type LiveSubscription = { stop: () => void; count: number }
+/** Ref-counted SSE subscriptions, keyed by (queryClient, collectionKeyString). */
+type LiveEntry = { stop: () => void; count: number }
+const liveSubscriptions = new WeakMap<QueryClient, Map<string, LiveEntry>>()
 
-const liveSubscriptions = new WeakMap<
-  QueryClient,
-  Map<string, LiveSubscription>
->()
+function acquireLive(
+  cms: CmsClient,
+  queryClient: QueryClient,
+  collection: string,
+): () => void {
+  let byCol = liveSubscriptions.get(queryClient)
+  if (!byCol) {
+    byCol = new Map()
+    liveSubscriptions.set(queryClient, byCol)
+  }
+  const key = collectionKeyString(cms, collection)
+  let entry = byCol.get(key)
+  if (!entry) {
+    entry = {
+      stop: subscribeCmsCollectionEvents(cms, queryClient, collection),
+      count: 0,
+    }
+    byCol.set(key, entry)
+  }
+  entry.count += 1
+  const retained = entry
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    retained.count -= 1
+    if (retained.count === 0) {
+      retained.stop()
+      byCol.delete(key)
+    }
+  }
+}
 
 /**
  * TanStack DB collection options backed by a CMS collection over HTTP.
  * Pass the result to `createCollection()` from `@tanstack/db`.
  *
- * `T` describes the document fields (without `id`); rows are
- * `T & { id: string }`.
+ * ### Registry typing
+ * When the app registers its CMS via the `Register` module-augmentation in
+ * `@tanstack/cms-core`, `collection` is narrowed to a known collection name
+ * and `T` defaults to the matching document type (`RegisteredDoc<C> & { id: string }`).
+ *
+ * ### Live sync lifecycle
+ * When `opts.live` is `true` the SSE subscription is **owned by the
+ * collection's sync lifecycle**: it starts on the first sync run and tears down
+ * when the collection is cleaned up. There is no `unsubscribe` property stapled
+ * onto the returned options object.
+ *
+ * ### Overloads
+ * 1. Registry-typed: `collection` is a `RegisteredCollectionName`; `T` defaults
+ *    to `RegisteredDoc<C> & { id: string }`.
+ * 2. Unregistered / explicit: pass any string for `collection` and an explicit
+ *    `T` for the row type.
  */
+// Overload 1: registered collection name → default T from registry
 export function createCmsCollectionOptions<
+  C extends RegisteredCollectionName,
+  T extends object = RegisteredDoc<C> & { id: string },
+>(
+  cms: CmsClient,
+  queryClient: QueryClient,
+  collection: C,
+  opts?: CmsCollectionDbOptions,
+): ReturnType<typeof _createCmsCollectionOptions<T>>
+
+// Overload 2: arbitrary string + explicit T (non-breaking for unregistered apps)
+export function createCmsCollectionOptions<
+  T extends object = Record<string, unknown>,
+>(
+  cms: CmsClient,
+  queryClient: QueryClient,
+  collection: string,
+  opts?: CmsCollectionDbOptions,
+): ReturnType<typeof _createCmsCollectionOptions<T>>
+
+export function createCmsCollectionOptions<
+  T extends object = Record<string, unknown>,
+>(
+  cms: CmsClient,
+  queryClient: QueryClient,
+  collection: string,
+  opts: CmsCollectionDbOptions = {},
+): ReturnType<typeof _createCmsCollectionOptions<T>> {
+  return _createCmsCollectionOptions<T>(cms, queryClient, collection, opts)
+}
+
+function _createCmsCollectionOptions<
   T extends object = Record<string, unknown>,
 >(
   cms: CmsClient,
@@ -223,36 +299,7 @@ export function createCmsCollectionOptions<
     opts.getKey ?? ((row: Record<string, unknown>) => String(row.id))
   const readOnly = opts.readOnly ?? detectReadOnly(collection)
   const queryKey = collectionKey(cms, collection)
-  const subscriptionKey = JSON.stringify(queryKey)
-
-  let unsubscribe: (() => void) | undefined
-  if (opts.live && typeof window !== 'undefined') {
-    let byCol = liveSubscriptions.get(queryClient)
-    if (!byCol) {
-      byCol = new Map()
-      liveSubscriptions.set(queryClient, byCol)
-    }
-    let entry = byCol.get(subscriptionKey)
-    if (!entry) {
-      entry = {
-        stop: subscribeCmsCollectionEvents(cms, queryClient, collection),
-        count: 0,
-      }
-      byCol.set(subscriptionKey, entry)
-    }
-    entry.count += 1
-    const retained = entry
-    let released = false
-    unsubscribe = () => {
-      if (released) return
-      released = true
-      retained.count -= 1
-      if (retained.count === 0) {
-        retained.stop()
-        byCol.delete(subscriptionKey)
-      }
-    }
-  }
+  const wantLive = opts.live && typeof window !== 'undefined'
 
   const options = queryCollectionOptions({
     queryKey,
@@ -312,9 +359,52 @@ export function createCmsCollectionOptions<
     delete options.onDelete
   }
 
-  const out = options as typeof options & { unsubscribe?: () => void }
-  if (unsubscribe) {
-    out.unsubscribe = unsubscribe
+  // Attach the live SSE subscription to the collection's sync lifecycle so
+  // it starts on first sync/subscriber and tears down on collection cleanup.
+  // This replaces the previous "eager start + stapled unsubscribe" approach
+  // which leaked a reconnecting loop whenever createCollection() was not
+  // paired with a manual unsubscribe() call.
+  if (wantLive) {
+    const originalSync = options.sync
+    options.sync = {
+      ...originalSync,
+      sync: (params) => {
+        // Start the ref-counted SSE subscription when sync begins.
+        const releaseLive = acquireLive(cms, queryClient, collection)
+        const originalResult = originalSync.sync(params)
+
+        // Merge cleanup: stop SSE when the collection is cleaned up.
+        if (typeof originalResult === 'function') {
+          return () => {
+            releaseLive()
+            void (originalResult as () => void | Promise<void>)()
+          }
+        } else if (
+          originalResult &&
+          typeof originalResult === 'object' &&
+          'cleanup' in originalResult
+        ) {
+          const { cleanup: origCleanup, ...rest } = originalResult as {
+            cleanup?: () => void | Promise<void>
+          } & Record<string, unknown>
+          return {
+            ...rest,
+            cleanup: () => {
+              releaseLive()
+              return origCleanup?.()
+            },
+          }
+        } else {
+          // originalResult is void or undefined — still need cleanup
+          return {
+            cleanup: () => {
+              releaseLive()
+            },
+          }
+        }
+      },
+    }
   }
-  return out
+
+  return options
 }

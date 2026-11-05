@@ -351,7 +351,7 @@ describe.skipIf(!url)(
         actor: 'agent',
       })
       await reject(rejected.id)
-      await first.putApiKey({
+      await first.putApiKey?.({
         id: 'key',
         name: 'Key',
         prefix: 'test',
@@ -370,7 +370,7 @@ describe.skipIf(!url)(
       expect(await listRevisions('post', 'en')).toHaveLength(1)
       expect(await second.listPending()).toHaveLength(1)
       expect(await second.listAudit()).toHaveLength(1)
-      expect(await second.listApiKeys()).toHaveLength(1)
+      expect(await second.listApiKeys?.()).toHaveLength(1)
       expect(
         (await exportContent({ revisions: true, workflow: true })).documents,
       ).toEqual(archive.documents)

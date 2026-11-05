@@ -85,10 +85,19 @@ export function planSearch(
     offset,
   }
 }
-export function createSearchEngine<Doc>(options: {
+export interface SearchEngineOptions<Doc> {
   fields: FieldRegistry
   queryable: Queryable<Doc>
-}) {
+}
+export interface SearchEngine<Doc> {
+  search: (
+    request?: SearchRequest,
+    signal?: AbortSignal,
+  ) => Promise<SearchResult<Doc>>
+}
+export function createSearchEngine<Doc>(
+  options: SearchEngineOptions<Doc>,
+): SearchEngine<Doc> {
   const { queryable } = options
   const fields = structuredClone(options.fields)
   for (const [name, field] of Object.entries(fields)) {

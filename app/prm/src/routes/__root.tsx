@@ -7,9 +7,11 @@ import {
 } from '@tanstack/react-router'
 import {
   CmsAuthProvider,
+  CmsMarkdownProvider,
   WebMcpBadge,
   adminThemeScript,
 } from '@tanstack/cms-ui-react'
+import { reactMarkdownRender } from '@tanstack/cms-ui-react/markdown-react'
 import { getTheme, themeCss } from '@tanstack/cms-core'
 import { getPrmRootState } from '../instance.functions'
 import { PrmInstanceContext } from '../instance-context'
@@ -64,10 +66,12 @@ function RootComponent() {
   const { session, instance } = Route.useLoaderData()
   return (
     <CmsAuthProvider initialSession={session}>
-      <PrmInstanceContext.Provider value={instance}>
-        <Outlet />
-        <WebMcpBadge />
-      </PrmInstanceContext.Provider>
+      <CmsMarkdownProvider render={reactMarkdownRender}>
+        <PrmInstanceContext.Provider value={instance}>
+          <Outlet />
+          <WebMcpBadge />
+        </PrmInstanceContext.Provider>
+      </CmsMarkdownProvider>
     </CmsAuthProvider>
   )
 }

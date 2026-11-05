@@ -1,6 +1,6 @@
 # db-markdown
 
-Markdown files as a read-only CMS collection (`markdownStorage()`) and a
+Markdown files as a read-only CMS collection (`createMarkdownStorage()`) and a
 [TanStack DB](https://tanstack.com/db) collection in a
 [TanStack Start](https://tanstack.com/start) app. No database required:
 the `.md` files on disk are the CMS store.
@@ -8,7 +8,7 @@ the `.md` files on disk are the CMS store.
 ## What it demonstrates
 
 - **Files in, typed CMS documents out.** `src/cms.config.ts` mounts
-  `content/posts/*.md` as a read-only `post` collection via `markdownStorage({ dir })`
+  `content/posts/*.md` as a read-only `post` collection via `createMarkdownStorage({ dir })`
   from `@tanstack/cms-core/storage`. The file name is the id, the YAML frontmatter
   becomes fields, and the Markdown body becomes `body`. (For standalone file reading
   outside a CMS collection, `@tanstack/cms-api/markdown` also exports `loadMarkdownDir()`.)

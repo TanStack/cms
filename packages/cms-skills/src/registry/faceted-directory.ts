@@ -1,6 +1,6 @@
-import type { CmsSkillManifest } from '../engine/types'
+import { defineSkill } from '../engine/engine'
 
-export const facetedDirectorySkill: CmsSkillManifest = {
+export const facetedDirectorySkill = defineSkill({
   id: '@tanstack/skill-faceted-directory',
   slug: 'faceted-directory',
   version: '0.1.0',
@@ -114,4 +114,4 @@ Replaces ACF + Custom Post Type UI + FacetWP + WP Grid Builder.
 2. **Automatic Faceting**: Indexes \`select\`, \`multiselect\`, \`number\`, and \`boolean\` fields as filterable facets.
 3. **UI Block**: Registers \`<FacetedCatalog />\` with optional \`@tanstack/search-ai\` conversational query bar.
 `,
-}
+})

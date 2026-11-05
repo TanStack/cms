@@ -16,6 +16,9 @@
   },
   "type": "module",
   "sideEffects": false,
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
     "test:lib": "vitest run",
@@ -53,6 +56,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@tanstack/search-core": "workspace:*"
+    "@tanstack/search-core": "workspace:*",
+    "@tanstack/store": "^0.11.2"
   }
 }

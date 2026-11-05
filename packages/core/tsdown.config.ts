@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     'src/index.ts',
     'src/server.ts',
+    'src/flags.ts',
     'src/storage.ts',
     'src/storage/conformance.ts',
     'src/media.ts',

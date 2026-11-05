@@ -24,7 +24,7 @@ Where the [Payload migration](./from-payload) converts Lexical JSON, Starlight c
 | Layer | Astro Starlight | TanStack CMS |
 |---|---|---|
 | **Runtime** | Build-time static site; every edit is a commit and a rebuild | A TanStack Start server; edits publish immediately, or through the review queue |
-| **Storage** | `.md`/`.mdx` files in git | A `StorageAdapter` (`sqliteStorage()` by default, `libsqlStorage()` for Turso), with a revision per commit |
+| **Storage** | `.md`/`.mdx` files in git | A `StorageAdapter` (`createSqliteStorage()` by default, `createLibsqlStorage()` for Turso), with a revision per commit |
 | **Schema** | Content collections with `docsSchema()` frontmatter | `defineCms({ collections, blockTypes })` with `theme: { variant: 'docs' }` |
 | **Components** | MDX with compile-time JSX (`<Card>`, `<Aside>`, `<Tabs>`) | Markdown plus typed blocks; custom blocks take a React `component` |
 | **Navigation** | `sidebar` config or `autogenerate` | The docs layout builds the sidebar from the `page` collection: grouped by the first slug segment, ordered by `sidebarOrder`, labelled by `sidebarLabel` |

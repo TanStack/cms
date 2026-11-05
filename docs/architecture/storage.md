@@ -7,12 +7,12 @@ keywords:
   - tanstack cms
   - storage
   - StorageAdapter
-  - sqliteStorage
-  - libsqlStorage
+  - createSqliteStorage
+  - createLibsqlStorage
   - turso
   - MediaAdapter
-  - localMedia
-  - s3Media
+  - createLocalMedia
+  - createS3Media
   - cloudflare r2
   - migrations
   - backups
@@ -61,38 +61,38 @@ Pass an adapter as `defineCms({ storage })`. Adapters are safe to construct in `
 
 ### SQLite (default)
 
-`sqliteStorage({ path? })` from `@tanstack/cms-core/storage`. `path` defaults to `<dataDir>/cms.db`; use `':memory:'` for throwaway test databases.
+`createSqliteStorage({ path? })` from `@tanstack/cms-core/storage`. `path` defaults to `<dataDir>/cms.db`; use `':memory:'` for throwaway test databases.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { createSqliteStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: sqliteStorage({ path: '/var/lib/my-cms/content.db' }),
+  storage: createSqliteStorage({ path: '/var/lib/my-cms/content.db' }),
 })
 ```
 
-A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use Postgres (`postgresStorage`), Cloudflare D1 (`d1Storage`), or libSQL/Turso (`libsqlStorage`).
+A SQLite file needs a persistent disk and a single server process writing to it. For serverless or multi-instance deployments, use Postgres (`createPostgresStorage`), Cloudflare D1 (`createD1Storage`), or libSQL/Turso (`createLibsqlStorage`).
 
 On SQLite builds without FTS5 (including Node 22.13), search uses SQL substring scans instead of the trigram index. Content, revisions and workflows continue to work; large collection searches can be slower. Opening the database on a runtime with FTS5 restores and rebuilds the index. Disable concurrent writers using different SQLite feature sets while switching runtimes.
 
 ### PostgreSQL
 
-`postgresStorage()` from `@tanstack/cms-store-postgres` accepts a connection string
+`createPostgresStorage()` from `@tanstack/cms-store-postgres` accepts a connection string
 or an existing `pg.Pool`. It uses JSONB documents, generated hot columns from the
 engine's normalized index values, GIN trigram search, and native transactions
 with savepoints. All database objects use a configurable prefix (default `cms_`).
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { postgresStorage } from '@tanstack/cms-store-postgres'
+import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: postgresStorage({
+  storage: createPostgresStorage({
     connectionString: () => process.env.DATABASE_URL,
     migrationConnectionString: () => process.env.DIRECT_DATABASE_URL,
   }),
@@ -115,11 +115,11 @@ for transactions, aggregation, migration, and import guidance.
 
 **Experimental, outside the 1.0 stability guarantee.** Use Node SQLite or libSQL for stable transactional workflows. D1 declares `transactionMode: 'batch'`; the binding must implement `batch()`. A process-local mutex cannot isolate checks from writes made by other Workers.
 
-`d1Storage(bindingOrOptions)` and `d1Driver(bindingOrOptions)` from `@tanstack/cms-core/storage` wrap a Cloudflare Workers D1 binding (`env.DB`) in the standard SQL storage contract, with no extra package or `@cloudflare/workers-types` dependency required:
+`createD1Storage(bindingOrOptions)` and `createD1Driver(bindingOrOptions)` from `@tanstack/cms-core/storage` wrap a Cloudflare Workers D1 binding (`env.DB`) in the standard SQL storage contract, with no extra package or `@cloudflare/workers-types` dependency required:
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { d1Storage } from '@tanstack/cms-core/storage'
+import { createD1Storage } from '@tanstack/cms-core/storage'
 import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
 
 declare const getD1Binding: () => D1DatabaseLike
@@ -127,31 +127,31 @@ declare const getD1Binding: () => D1DatabaseLike
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: d1Storage({ binding: () => getD1Binding() }),
+  storage: createD1Storage({ binding: () => getD1Binding() }),
 })
 ```
 
-D1 has no interactive transactions. Inside `transaction()`, `d1Storage` queues writes and sends them as one atomic `batch()` when the callback returns. A read inside the callback first flushes the queue, so it sees earlier writes, but those writes are then committed even if a later step throws. The built-in transactions (publish, review approval, import, content migrations) read everything first and write last, so they stay atomic; custom code that calls `transaction()` on D1 should do the same.
+D1 has no interactive transactions. Inside `transaction()`, `createD1Storage` queues writes and sends them as one atomic `batch()` when the callback returns. A read inside the callback first flushes the queue, so it sees earlier writes, but those writes are then committed even if a later step throws. The built-in transactions (publish, review approval, import, content migrations) read everything first and write last, so they stay atomic; custom code that calls `transaction()` on D1 should do the same.
 
 The server code imports Node built-ins (`node:crypto`, `node:fs`, `node:async_hooks`, `node:buffer`), so a Worker needs the [`nodejs_compat`](https://developers.cloudflare.com/workers/runtime-apis/nodejs/) compatibility flag.
 
-### Read-Only Markdown Files (`markdownStorage`) and Per-Collection Storage
+### Read-Only Markdown Files (`createMarkdownStorage`) and Per-Collection Storage
 
-`markdownStorage(options?)` from `@tanstack/cms-core/storage` reads `.md` files with YAML frontmatter from disk and exposes them as a read-only `StorageAdapter` (`readOnly: true`). You can pass it as the global `storage` or attach it to individual collections via `collection.storage`:
+`createMarkdownStorage(options?)` from `@tanstack/cms-core/storage` reads `.md` files with YAML frontmatter from disk and exposes them as a read-only `StorageAdapter` (`readOnly: true`). You can pass it as the global `storage` or attach it to individual collections via `collection.storage`:
 
 ```ts validate=type
 import { defineCms, defineCollection } from '@tanstack/cms-core'
-import { markdownStorage, sqliteStorage } from '@tanstack/cms-core/storage'
+import { createMarkdownStorage, createSqliteStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
-  storage: sqliteStorage(),
+  storage: createSqliteStorage(),
   collections: {
     // Backed by content/posts/*.md on disk (read-only)
     post: defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
-      storage: markdownStorage({ dir: 'content/posts' }),
+      storage: createMarkdownStorage({ dir: 'content/posts' }),
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'body', label: 'Body', type: 'markdown' },
@@ -169,7 +169,7 @@ export const cms = defineCms({
 })
 ```
 
-When any collection sets `collection.storage`, the engine automatically routes document reads, queries, and writes for that collection to its adapter while keeping shared tables (media metadata, API keys, audit log) on the primary `defineCms({ storage })`. Collections backed by `markdownStorage()` (or marked `readOnly: true`) reject writes with `FORBIDDEN` and are marked read-only in the admin UI.
+When any collection sets `collection.storage`, the engine automatically routes document reads, queries, and writes for that collection to its adapter while keeping shared tables (media metadata, API keys, audit log) on the primary `defineCms({ storage })`. Collections backed by `createMarkdownStorage()` (or marked `readOnly: true`) reject writes with `FORBIDDEN` and are marked read-only in the admin UI.
 
 Transactions (publishing, approving a review item, `tanstack-cms import`) open transactions on each writable adapter in a consistent order. Each collection uses its own adapter's transaction, so failures inside the callback roll back its writes. Commits across separate databases are not coordinated: a failure while committing one database can leave another committed. Keep collections that must change together on the same adapter.
 
@@ -183,19 +183,19 @@ pnpm add @tanstack/cms-store-libsql @libsql/client
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  storage: libsqlStorage({
+  storage: createLibsqlStorage({
     url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
     authToken: process.env.TURSO_AUTH_TOKEN,
   }),
 })
 ```
 
-`libsqlStorage(options)` accepts:
+`createLibsqlStorage(options)` accepts:
 
 | Option | Description |
 | --- | --- |
@@ -208,9 +208,9 @@ export const cms = defineCms({
 An embedded replica reads from a local file and syncs with Turso:
 
 ```ts validate=type
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
-export const storage = libsqlStorage({
+export const storage = createLibsqlStorage({
   url: 'file:.data/replica.db',
   syncUrl: process.env.TURSO_DATABASE_URL,
   authToken: process.env.TURSO_AUTH_TOKEN,
@@ -307,7 +307,7 @@ runStorageConformance('my-storage', () => myStorage({ url: 'file::memory:' }), {
 
 ## Migrations
 
-SQL adapters (`sqliteStorage`, `libsqlStorage`, and anything built with `createSqlStorage`) track a schema version in a `meta` table and apply versioned migrations (`SQL_MIGRATIONS`, currently up to version 7) automatically when the store opens. On stable SQL adapters each migration runs in its own transaction, so an interrupted upgrade resumes where it stopped. Version 6 enforces one pending proposal per document; version 7 versions proposals so stale decisions conflict. If existing duplicate proposals block the unique index, migration fails without deleting them: back up the database and resolve the duplicates before upgrading.
+SQL adapters (`createSqliteStorage`, `createLibsqlStorage`, and anything built with `createSqlStorage`) track a schema version in a `meta` table and apply versioned migrations (`SQL_MIGRATIONS`, currently up to version 7) automatically when the store opens. On stable SQL adapters each migration runs in its own transaction, so an interrupted upgrade resumes where it stopped. Version 6 enforces one pending proposal per document; version 7 versions proposals so stale decisions conflict. If existing duplicate proposals block the unique index, migration fails without deleting them: back up the database and resolve the duplicates before upgrading.
 
 To migrate explicitly, for example in a deploy step before new instances start, use the CLI:
 
@@ -407,16 +407,16 @@ interface MediaAdapter {
 
 ### Local Disk (default)
 
-`localMedia({ dir? })` from `@tanstack/cms-core/media` writes to `<dataDir>/uploads` unless you pass `dir`:
+`createLocalMedia({ dir? })` from `@tanstack/cms-core/media` writes to `<dataDir>/uploads` unless you pass `dir`:
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { localMedia } from '@tanstack/cms-core/media'
+import { createLocalMedia } from '@tanstack/cms-core/media'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  media: localMedia({ dir: '/var/lib/my-cms/uploads' }),
+  media: createLocalMedia({ dir: '/var/lib/my-cms/uploads' }),
 })
 ```
 
@@ -430,12 +430,12 @@ pnpm add @tanstack/cms-media-s3
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { s3Media } from '@tanstack/cms-media-s3'
+import { createS3Media } from '@tanstack/cms-media-s3'
 
 export const cms = defineCms({
   collections: {},
   blockTypes: [],
-  media: s3Media({
+  media: createS3Media({
     bucket: 'cms-media',
     endpoint: () => process.env.R2_ENDPOINT, // https://<account>.r2.cloudflarestorage.com
     prefix: 'uploads/',

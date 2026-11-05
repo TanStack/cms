@@ -15,13 +15,16 @@ export {
   applyPlugins,
   cmsLogger,
   contentLocales,
+  createCms,
   defineCms,
+  defineCmsConfig,
   definePlugin,
   getCmsConfig,
   pluginAdminNav,
   runWithCmsConfig,
 } from './config'
 export type {
+  Cms,
   CmsConfig,
   CmsAdminConfig,
   CmsI18nConfig,
@@ -53,6 +56,10 @@ export type {
   RegisteredCollections,
   RegisteredCollectionName,
   RegisteredDoc,
+  RegisteredOps,
+  RegisteredOpName,
+  RegisteredOpInput,
+  RegisteredOpOutput,
   RegisteredAdminBasePath,
 } from './config'
 
@@ -146,13 +153,20 @@ export type {
   SystemMetadata,
   InferFieldValue,
   InferDoc,
+  InferDocFromFields,
+  DefineCollectionInput,
   InferBlock,
   Block,
   Doc,
   JsonValue,
   FieldValidator,
   FieldValidatorFn,
+  StandardSchemaV1,
   StandardSchemaV1Like,
+  StandardSchemaV1Issue,
+  StandardSchemaV1Result,
+  InferStandardInput,
+  InferStandardOutput,
 } from './schema'
 export type { AssetMediaKind } from './schema'
 
@@ -190,6 +204,7 @@ export {
   defineOp,
   opSchemas,
   sortInput,
+  validateWithStandardSchema,
   whereInput,
 } from './ops'
 export type {
@@ -197,6 +212,9 @@ export type {
   CmsOpDefinition,
   CmsToolResult,
   OpAccess,
+  OpInputSchema,
+  OpInputOf,
+  OpOutputOf,
   OpSchema,
 } from './ops'
 
@@ -216,7 +234,8 @@ export type {
 } from './events'
 
 // Framework-agnostic authorization contract. React bindings (context, hooks,
-// mock auth switcher) live in `@tanstack/cms-ui-react`.
+// full mock auth switcher with HeaderControl) live in `@tanstack/cms-ui-react`;
+// Svelte bindings live in `@tanstack/cms-ui-dom`.
 export {
   normalizeSession,
   DEFAULT_UNCONFIGURED_SESSION,
@@ -231,6 +250,26 @@ export type {
   CmsAuthConfig,
   ComponentType,
 } from './lib/auth'
+
+// Headless mock / demo auth switcher (framework-agnostic).
+// React `HeaderControl` and Svelte `selectPersona`/`MockAuthController` wrappers
+// live in their respective UI packages.
+export {
+  DEFAULT_MOCK_PERSONAS,
+  parseCookie,
+  matchPersona,
+  resolveMockPersona,
+  createMockAuthConfig,
+} from './lib/mock-auth'
+export type {
+  MockRoleKey,
+  MockPersona,
+  CreateMockAuthOptions,
+} from './lib/mock-auth'
+
+// In-page WebMCP server (framework-agnostic, optional MCP peer deps).
+export { startWebMcpServer } from './lib/webmcp'
+export type { WebMcpServerHandle } from './lib/webmcp'
 
 // Roles & permissions (client-safe so UIs can hide what a user can't do).
 export {
@@ -267,6 +306,7 @@ export {
   withMediaParams,
   mediaSrcSet,
   mediaImgAttrs,
+  isVideoUrl,
   buildDocsSidebarTree,
   escapeHtml,
   renderMarkdownToHtml,
@@ -283,6 +323,33 @@ export type {
   DocsSidebarGroup,
   CmsAuthStore,
 } from './lib/ui'
+
+// Headless document-editor state machine (framework-agnostic). Tracks dirty
+// state, save (with optimistic-concurrency / conflict handling), staged/draft
+// status, and reload/discard-draft flows. All server calls and post-mutation
+// settle steps are injected via the transport interface and onSettled callback.
+export { createDocEditorStore } from './lib/doc-editor'
+export type {
+  DocEditorStatus,
+  DocEditorSaveArgs,
+  DocEditorSaveResult,
+  DocEditorTransport,
+  DocEditorError,
+  DocEditorState,
+  DocEditorStore,
+  CreateDocEditorOptions,
+} from './lib/doc-editor'
+
+// Lightweight, framework-agnostic feature flags (client-safe). Resolve on the
+// server from the request session, ship the booleans, read them via the store.
+export { flagEnabled, resolveFlags, createFlagsStore } from './flags'
+export type {
+  FlagAudience,
+  FlagContext,
+  FlagRule,
+  ResolvedFlags,
+  FlagsStore,
+} from './flags'
 
 // Serializable runtime field definitions and safe additive evolution.
 export {

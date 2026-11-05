@@ -22,6 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./db": "./src/db.ts",
+    "./query": "./src/query.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -42,10 +43,17 @@
         "types": "./dist/db.d.ts",
         "import": "./dist/db.js"
       },
+      "./query": {
+        "types": "./dist/query.d.ts",
+        "import": "./dist/query.js"
+      },
       "./package.json": "./package.json"
     },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts"
+  },
+  "engines": {
+    "node": ">=22.13"
   },
   "scripts": {
     "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
@@ -64,12 +72,6 @@
     "@tanstack/query-db-collection": "1.4.8"
   },
   "peerDependenciesMeta": {
-    "@tanstack/cms-api": {
-      "optional": true
-    },
-    "@tanstack/cms-core": {
-      "optional": true
-    },
     "@tanstack/db": {
       "optional": true
     },

@@ -1,11 +1,12 @@
 /**
  * Framework-agnostic UI helpers shared across `@tanstack/cms-ui-react`,
- * `@tanstack/cms-ui-svelte`, and custom view layers:
+ * `@tanstack/cms-ui-dom`, and custom view layers:
  * - Responsive media `srcSet` & `<img>` attribute generation
  * - Docs sidebar tree builder (`buildDocsSidebarTree`)
  * - Safe Markdown-to-HTML and Block-to-HTML rendering for non-JSX frameworks
  * - Reactive `CmsAuthStore` implementing the standard `subscribe` store contract
  */
+import { Store } from '@tanstack/store'
 import { blockTypeMap } from '../schema'
 import { canAccessCollection, hasPermission } from './access'
 import { DEFAULT_UNCONFIGURED_SESSION, normalizeSession } from './auth'
@@ -13,6 +14,8 @@ import { getCmsConfig } from '../config'
 import type { Block, BlockType, Field } from '../schema'
 import type { CollectionAction, Permission } from './access'
 import type { CmsAiCapabilities, CmsSession, CmsSessionInput } from './auth'
+
+export type { Store } from '@tanstack/store'
 
 // --- Media URL & responsive srcSet ------------------------------------------
 
@@ -80,6 +83,13 @@ export function mediaImgAttrs(options: MediaImgOptions): MediaImgAttributes {
     decoding: 'async',
     ...(options.priority ? { fetchpriority: 'high' } : {}),
   }
+}
+
+const VIDEO_EXT = /\.(mp4|m4v|mov|webm|ogv)(?:[?#].*)?$/i
+
+/** True when a markdown image URL points at an embeddable video file. */
+export function isVideoUrl(src?: string | null): src is string {
+  return typeof src === 'string' && VIDEO_EXT.test(src)
 }
 
 // --- Docs navigation tree ---------------------------------------------------
@@ -177,11 +187,22 @@ function sanitizeHref(raw: string): string {
 function formatInlineMarkdown(text: string): string {
   const escaped = escapeHtml(text)
   return escaped
-    .replace(
-      /!\[([^\]]*)\]\(([^)]+)\)/g,
-      (_m, alt: string, src: string) =>
-        `<img src="${escapeHtml(sanitizeHref(src))}" alt="${alt}" loading="lazy" decoding="async" />`,
-    )
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt: string, src: string) => {
+      const safeSrc = escapeHtml(sanitizeHref(src))
+      const safeAlt = escapeHtml(alt)
+      if (isVideoUrl(src)) {
+        const ariaLabel = alt ? ` aria-label="${safeAlt}"` : ''
+        return `<video src="${safeSrc}" controls playsinline preload="metadata"${ariaLabel} class="cms-md-video max-w-full rounded-md"></video>`
+      }
+      if (isCmsMediaUrl(src)) {
+        const attrs = mediaImgAttrs({ src, alt })
+        const srcsetAttr = attrs.srcset
+          ? ` srcset="${escapeHtml(attrs.srcset)}" sizes="${escapeHtml(attrs.sizes ?? '100vw')}"`
+          : ''
+        return `<img src="${escapeHtml(attrs.src)}"${srcsetAttr} alt="${safeAlt}" loading="lazy" decoding="async" />`
+      }
+      return `<img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />`
+    })
     .replace(
       /\[([^\]]+)\]\(([^)]+)\)/g,
       (_m, label: string, href: string) =>
@@ -543,6 +564,8 @@ export interface CmsAuthStore {
   can: (what: Permission | CollectionAction, collection?: string) => boolean
   /** Read the active AI capability flags. */
   getAi: () => CmsAiCapabilities
+  /** Underlying `@tanstack/store` for selector-based consumers. */
+  readonly store: Store<CmsSession>
 }
 
 export function canWithSession(
@@ -574,34 +597,29 @@ export function canWithSession(
 export function createCmsAuthStore(
   initialSession: CmsSession | CmsSessionInput = DEFAULT_UNCONFIGURED_SESSION,
 ): CmsAuthStore {
-  let current: CmsSession = normalizeSession(initialSession)
-  const subscribers = new Set<(session: CmsSession) => void>()
+  const store = new Store<CmsSession>(normalizeSession(initialSession))
 
   return {
     subscribe(run) {
-      subscribers.add(run)
-      run(current)
-      return () => {
-        subscribers.delete(run)
-      }
+      run(store.state)
+      const sub = store.subscribe(() => run(store.state))
+      return () => sub.unsubscribe()
     },
     getSession() {
-      return current
+      return store.state
     },
     setSession(next) {
-      current = {
+      store.setState(() => ({
         ...normalizeSession(next),
-        ai: next.ai ?? current.ai,
-      }
-      for (const sub of subscribers) {
-        sub(current)
-      }
+        ai: next.ai ?? store.state.ai,
+      }))
     },
     can(what, collection) {
-      return canWithSession(current, what, collection)
+      return canWithSession(store.state, what, collection)
     },
     getAi() {
-      return current.ai ?? { text: false, image: false }
+      return store.state.ai ?? { text: false, image: false }
     },
+    store,
   }
 }

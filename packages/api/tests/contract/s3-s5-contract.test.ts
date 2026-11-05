@@ -208,7 +208,7 @@ describe('Seam S3 — Every write passes Governance (four-way staging & attribut
 
     // Approve one change and verify it becomes visible and audited
     const approvedId = byDocId.get('via-mcp-tool')!.id
-    await approve(approvedId, 'reviewer-1')
+    await approve(approvedId, { approver: 'reviewer-1' })
     const committed = await readDocument('article', 'via-mcp-tool')
     expect(committed?.title).toBe('Proposed Title')
     const audit = await listAudit()

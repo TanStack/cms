@@ -22,6 +22,9 @@ import type {
   CmsErrorCode,
   RegisteredCollectionName,
   RegisteredDoc,
+  RegisteredOpInput,
+  RegisteredOpName,
+  RegisteredOpOutput,
 } from '@tanstack/cms-core'
 
 /** Path of the versioned HTTP API this client speaks. */
@@ -112,9 +115,25 @@ export interface CmsClient {
   op: <N extends CmsOpName>(name: N, input: OpInput<N>) => Promise<OpOutput<N>>
   /**
    * Call any operation by name, including agent tools and the app's own ops
-   * (`defineCms({ ops })`). Untyped; prefer `op` for built-ins.
+   * (`defineCms({ ops })`). When `name` is a registered app op (via the
+   * `Register` augmentation), its input and result are typed from the op
+   * definition's `input` schema and `run` return. Any other name falls through
+   * to the untyped `call<T>(name, input?)` overload, so agent tools, built-ins
+   * (prefer `op`), and dynamic names still compile.
    */
-  call: <T = unknown>(name: string, input?: unknown) => Promise<T>
+  call: {
+    <N extends RegisteredOpName>(
+      name: N,
+      input: RegisteredOpInput<N>,
+    ): Promise<RegisteredOpOutput<N>>
+    <T = unknown, N extends string = string>(
+      // A registered op name resolves to `never` here so it can't slip through
+      // to the untyped overload with the wrong input — it must use the typed
+      // overload above. Any other name keeps the untyped escape hatch.
+      name: N extends RegisteredOpName ? never : N,
+      input?: unknown,
+    ): Promise<T>
+  }
   collection: <C extends RegisteredCollectionName>(
     name: C,
   ) => CmsCollectionClient<RegisteredDoc<C>>
