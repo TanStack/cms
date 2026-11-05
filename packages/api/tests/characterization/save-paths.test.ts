@@ -16,7 +16,7 @@
  * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
  * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
  * phase 4 fixes the bug and updates the row in the same diff. N matches the
- * decision list in workflow-suite.ts; this table covers #4 (one pending change
+ * decision list (#1–#10) in workflow-suite.ts; this table covers #4 (one pending change
  * mixes sources), #5 (a direct commit leaves a stale proposal behind) and #6
  * (autoApprove saves report `staged: true`).
  */

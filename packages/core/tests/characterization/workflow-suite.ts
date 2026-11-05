@@ -25,6 +25,8 @@
  *   #6 autoApprove saves report `staged: true` (API table)
  *   #7 scheduling a future publishAt takes a live doc offline
  *   #8 import emits no import.* events or audit
+ *   #9 events after approve carry the proposer, not the approver
+ *   #10 a coalesced stage without an instruction drops the earlier one
  *
  * Shared by the storage adapters: core runs it on the built-in SQLite
  * storage, `@tanstack/cms-store-libsql` on libsql and
@@ -260,7 +262,7 @@ export function runWorkflowCharacterization(
           expect(fresh.type).toBe('create')
         })
 
-        it('coalesces: a second stage reuses the pending id, bumps version, keeps the first before/baseRevision, takes the latest after/actor; review.submitted fires once', async () => {
+        it('coalesces: a second stage reuses the pending id, bumps version, keeps the first before/baseRevision, takes the latest after/actor; review.submitted fires once [known bug, fixed in phase 4 (#10)]', async () => {
           setup()
           await seedLive()
           const first = await stageWrite({
@@ -285,8 +287,8 @@ export function runWorkflowCharacterization(
           expect(second.baseRevision).toBe(1)
           expect(second.after.title).toBe('Two')
           expect(second.actor).toBe('agent-b')
-          // characterization: current behaviour, see PR notes — a coalesced
-          // stage without an instruction drops the earlier one.
+          // known bug, fixed in phase 4 (#10: coalesce keeps instruction) — a
+          // coalesced stage without an instruction drops the earlier one.
           expect(second.instruction).toBeUndefined()
           const all = await listPending()
           expect(all).toHaveLength(1)
@@ -361,7 +363,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('approve (commits; there is no "approved" state)', () => {
-        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id [known bug, fixed in phase 4 (#1, #2)]', async () => {
+        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id [known bug, fixed in phase 4 (#1, #2, #9)]', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -405,7 +407,7 @@ export function runWorkflowCharacterization(
               decision: 'approved',
             }),
           ])
-          // characterization: current behaviour, see PR notes — the
+          // known bug, fixed in phase 4 (#9: approver as event actor) — the
           // document.* events carry the proposer; review.approved the
           // combined audit actor.
           expect(await drainDurable()).toEqual([
@@ -509,7 +511,7 @@ export function runWorkflowCharacterization(
           expect(await getPending(pending.id)).not.toBeNull()
         })
 
-        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved, bus delete [known bug, fixed in phase 4 (#1)]', async () => {
+        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved, bus delete [known bug, fixed in phase 4 (#1, #9)]', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -536,6 +538,8 @@ export function runWorkflowCharacterization(
               actor: 'agent (approved by reviewer)',
             }),
           ])
+          // known bug, fixed in phase 4 (#9: approver as event actor) — the
+          // document.* event carries the proposer, not the approver.
           expect(await drainDurable()).toEqual([
             'document.deleted by agent',
             'review.approved by agent (approved by reviewer)',
@@ -990,7 +994,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('review.autoApprove', () => {
-        it('autoApprove true: the stage commits immediately as auto-approve; review.approved without review.submitted', async () => {
+        it('autoApprove true: the stage commits immediately as auto-approve; review.approved without review.submitted [known bug, fixed in phase 4 (#9)]', async () => {
           setup({ review: { autoApprove: true } })
           const result = await stageWrite({
             collection: 'post',
@@ -1009,6 +1013,8 @@ export function runWorkflowCharacterization(
               actor: 'agent (approved by auto-approve)',
             }),
           ])
+          // known bug, fixed in phase 4 (#9: approver as event actor) — the
+          // document.* events carry the proposer, not auto-approve.
           expect(await drainDurable()).toEqual([
             'document.created by agent',
             'document.published by agent',
