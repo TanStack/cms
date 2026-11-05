@@ -51,7 +51,7 @@ import {
   unpublishDocument,
 } from '../../src/server'
 import type { CmsReviewConfig } from '../../src/index'
-import type { StorageAdapter } from '../../src/server'
+import type { CmsExport, StorageAdapter } from '../../src/server'
 
 const DURABLE_EVENTS = [
   'review.submitted',
@@ -1037,7 +1037,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('importContent (CLI import)', () => {
-        const exportOf = (title: string) => ({
+        const exportOf = (title: string): CmsExport => ({
           format: CMS_EXPORT_FORMAT,
           version: CMS_EXPORT_VERSION,
           exportedAt: '2026-01-01T00:00:00.000Z',
