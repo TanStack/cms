@@ -78,7 +78,8 @@
       "title": "title",
       "summary": "excerpt",
       "byline": "author",
-      "body": "body"
+      "body": "body",
+      "date": "publishedDate"
     },
     "docs": {
       "(generated)": {

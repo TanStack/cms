@@ -77,6 +77,7 @@ export const cms = defineCms({
       name: 'page',
       label: 'Docs',
       titleField: 'title',
+      summaryField: 'description',
       path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
       admin: {
         columns: ['slug', 'sidebarOrder', 'published'],

@@ -151,6 +151,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      bodyField: 'body',
       storage: createMarkdownStorage({ dir: 'content/posts' }),
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },

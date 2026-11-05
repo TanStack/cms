@@ -56,6 +56,7 @@ export function registerEcommerceStorefrontCms(
         name: 'product',
         label: 'Products',
         titleField: 'title',
+        summaryField: 'description',
         fields: [
           {
             name: 'title',

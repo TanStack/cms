@@ -2,7 +2,8 @@
   "post": {
     "roles": {
       "title": "title",
-      "body": "body"
+      "body": "body",
+      "date": "date"
     },
     "docs": {
       "(generated)": {

@@ -3,6 +3,7 @@ export const picks = defineCollection({
   name: 'picks',
   label: 'Guitar picks',
   titleField: 'name',
+  imageField: 'crop_file',
   search: { fields: ['name', 'vendor', 'notes', 'material'] },
   fields: [
     { name: 'vendor', label: 'Vendor', type: 'text', facet: true, index: true },

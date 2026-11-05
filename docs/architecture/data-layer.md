@@ -146,6 +146,10 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      summaryField: 'summary',
+      bylineField: 'author',
+      bodyField: 'body',
+      dateField: 'date',
       storage: createMarkdownStorage({
         dir: () => join(process.cwd(), 'content', 'posts'),
       }),

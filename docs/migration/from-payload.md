@@ -155,6 +155,7 @@ export const cms = defineCms({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
+      imageField: 'hero',
       path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
       admin: { columns: ['slug', 'published'] },
       fields: [
@@ -176,6 +177,9 @@ export const cms = defineCms({
       name: 'post',
       label: 'Blog posts',
       titleField: 'title',
+      summaryField: 'excerpt',
+      bylineField: 'author',
+      bodyField: 'body',
       path: (_doc, id) => `/post/${id}`,
       admin: { columns: ['author', 'published'] },
       fields: [

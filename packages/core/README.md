@@ -23,6 +23,8 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      imageField: 'cover',
+      bodyField: 'body',
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'slug', label: 'Slug', type: 'text' },

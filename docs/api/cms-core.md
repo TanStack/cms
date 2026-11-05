@@ -52,6 +52,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      bodyField: 'body',
       path: (_doc, id) => `/post/${id}`,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
@@ -439,7 +440,7 @@ function cmsHead<TDoc extends object = Doc>(
 ): CmsHeadResult
 
 interface CmsHeadOptions {
-  collection?: string | Collection // resolves titleField and imageField
+  collection?: string | Collection // its roles: titleField, summaryField, imageField, bylineField, dateField
   siteName?: string // default getTheme().name
   title?: string
   description?: string
@@ -484,7 +485,7 @@ interface CmsJsonLdOptions {
 }
 ```
 
-schema.org data for a document: `headline` (article types) or `name`, `description` (the `summaryField`), `image`, `url`, `datePublished` (from `publishedDate`, `publishAt`, or `date`), `dateModified` (`_updatedAt`), and `author` (the `bylineField`).
+schema.org data for a document: `headline` (article types) or `name`, `description` (the `summaryField`), `image`, `url`, `datePublished` (the `dateField`; without one, `publishedDate`, `publishAt`, or `date`), `dateModified` (`_updatedAt`), and `author` (the `bylineField`).
 
 ### `seoField()`
 
@@ -597,6 +598,11 @@ function slugify(input: string): string
 function getBlocksField(collection: Collection): string | undefined // blocksField, else first `blocks` field
 function getImageField(collection: Collection): string | undefined // imageField, else first `image` field
 function getSlugField(collection: Collection): string | undefined // slugField, else a field named `slug`
+function getSummaryField(collection: Collection): string | undefined // summaryField, else `excerpt`/`description`/`summary`/`subheading`
+function getBylineField(collection: Collection): string | undefined // bylineField, else a text field named `author`
+function getBodyField(collection: Collection): string | undefined // bodyField, else first `markdown`, then `richtext`, field
+function getDateField(collection: Collection): string | undefined // dateField
+function getCollectionRoles(collection: Collection): CollectionRoles // { title, slug, blocks, image, summary, byline, body, date }
 function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<NormalizedFieldOption>
 function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undefined> | undefined): boolean // field.showWhen vs siblings
 ```
@@ -1003,6 +1009,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      bodyField: 'body',
       storage: createMarkdownStorage({ dir: 'content/posts' }),
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },

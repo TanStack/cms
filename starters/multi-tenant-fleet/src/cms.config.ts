@@ -120,6 +120,7 @@ export function registerMultiTenantFleetCms(
         name: 'tenantPage',
         label: 'Tenant Pages',
         titleField: 'title',
+        bodyField: 'body',
         fields: [
           {
             name: 'tenantId',

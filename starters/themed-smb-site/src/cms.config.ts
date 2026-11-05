@@ -37,6 +37,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
         name: 'service',
         label: 'Services',
         titleField: 'title',
+        summaryField: 'summary',
         path: (_doc, id) => `/services/${id}`,
         fields: [
           {

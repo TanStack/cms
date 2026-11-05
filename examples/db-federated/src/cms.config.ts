@@ -15,6 +15,7 @@ const collections = [
     name: 'productCopy',
     label: 'Product copy',
     titleField: 'title',
+    summaryField: 'description',
     fields: [
       { name: 'productId', label: 'Product ID', type: 'text' },
       {

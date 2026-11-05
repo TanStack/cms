@@ -104,6 +104,7 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
         name: 'relationship',
         label: 'Relationships & Interactions',
         titleField: 'summary',
+        summaryField: 'summary',
         fields: [
           { name: 'summary', label: 'Summary', type: 'text', required: true },
           {

@@ -102,10 +102,10 @@ collections. Add `redirectsCollection()` to `collections` for the old permalinks
 | ---------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- |
 | `post_title`                       | `title` (`text`, `required: true`)                                | `titleField: 'title'`                                       |
 | `post_name`                        | `slug` (`text`, `unique: true`)                                   | stored as `/<post_name>`; use `type: 'slug'` for bare names |
-| featured image (`_thumbnail_id`)   | `hero` (`image`)                                                  | resolved to the attachment URL                              |
-| `dc:creator`                       | `author` (`text`)                                                 | login resolved to display name; rendered by the post page   |
-| `excerpt:encoded`                  | `excerpt` (`textarea`)                                            |                                                             |
-| `content:encoded` (HTML/Gutenberg) | `body` (`richtext`) for posts; a `richText` block for pages       | both store Markdown; see §5                                 |
+| featured image (`_thumbnail_id`)   | `hero` (`image`)                                                  | resolved to the attachment URL; `imageField: 'hero'`        |
+| `dc:creator`                       | `author` (`text`)                                                 | display name; `bylineField: 'author'`                       |
+| `excerpt:encoded`                  | `excerpt` (`textarea`)                                            | `summaryField: 'excerpt'` (cards, meta description)         |
+| `content:encoded` (HTML/Gutenberg) | `body` (`richtext`) for posts; a `richText` block for pages       | both store Markdown, see §5; `bodyField: 'body'`            |
 | `wp:status`                        | `published` (`boolean`)                                           | `published = status === 'publish'` (draft/private → false)  |
 | `post_date` + `future` status      | `publishAt` system field                                          | scheduled posts; not in the shipped script — add to `row()` |
 | categories                         | `categories` (`multiselect`, terms as `options`)                  | hierarchy flattened                                         |
@@ -113,6 +113,10 @@ collections. Add `redirectsCollection()` to `collections` for the old permalinks
 | `<link>` permalink                 | a `redirect` doc `{ from, to, permanent: true }`                  | the catch-all route 301s the old URL                        |
 | Yoast/RankMath meta                | `seoField()`                                                      | fill from `postmeta` if you need it                         |
 | ACF fields                         | by type: `text`, `number`, `select`, `group`, `array`, `relation` | per field group                                             |
+
+Declare the collection's **roles** explicitly: `imageField`, `summaryField`,
+`bylineField`, `bodyField`, and `dateField` name the fields the public routes'
+SEO tags (`cmsHead`), the home page's post cards, and the on-page editor read.
 
 Post body block palette: `richText` (`markdown` field type) covers converted
 bodies. The renderer also has built-in `hero`, `image`, `cta`, `callout`,

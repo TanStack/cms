@@ -155,6 +155,7 @@ const collections = [
     name: 'page',
     label: 'Pages',
     titleField: 'title',
+    imageField: 'hero',
     path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
@@ -169,6 +170,10 @@ const collections = [
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    summaryField: 'excerpt',
+    bylineField: 'author',
+    bodyField: 'body',
+    dateField: 'publishedDate',
     path: (_doc, id) => `/post/${id}`,
     admin: { columns: ['author', 'category'] },
     fields: [

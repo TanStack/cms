@@ -52,6 +52,7 @@ const page = defineCollection({
   name: 'page',
   label: 'Pages',
   titleField: 'title',
+  imageField: 'hero',
   path: (doc, id) => `/p/${typeof doc.slug === 'string' && doc.slug ? doc.slug : id}`,
   fields: [
     { name: 'title', label: 'Title', type: 'text', required: true, max: 120 },
@@ -66,6 +67,9 @@ const post = defineCollection({
   name: 'post',
   label: 'Blog posts',
   titleField: 'title',
+  summaryField: 'excerpt',
+  bodyField: 'body',
+  dateField: 'publishedDate',
   path: (_doc, id) => `/post/${id}`,
   admin: {
     columns: ['author', 'category'],
@@ -128,15 +132,18 @@ export const cms = defineCms({
 | `storage?` | `StorageAdapter` | Per-collection storage adapter (for example `createMarkdownStorage({ dir: 'content/posts' })`), overriding the global `defineCms({ storage })` for this collection's documents. |
 | `slugField?` | `string` | Field used for slug lookups. Defaults to a field named `slug` (`getSlugField()`). |
 | `blocksField?` | `string` | Field holding the page body. Defaults to the first `blocks` field (`getBlocksField()`). |
-| `imageField?` | `string` | Featured image for thumbnails, `cmsHead`, and JSON-LD. Defaults to the first `image` field (`getImageField()`). |
+| `imageField?` | `string` | Featured image for thumbnails, the on-page editor, `cmsHead`, and JSON-LD. Defaults to the first `image` field (`getImageField()`). |
 | `summaryField?` | `string` | Short summary for cards, meta descriptions, and the on-page editor. Defaults to a field named `excerpt`, `description`, `summary`, or `subheading` (`getSummaryField()`). |
 | `bylineField?` | `string` | Author name for bylines and JSON-LD `author`. Defaults to a text field named `author` (`getBylineField()`). |
 | `bodyField?` | `string` | Long-form body of a flat (non-block) document. Defaults to the first `markdown` field, then the first `richtext` field (`getBodyField()`). |
+| `dateField?` | `string` | Publication date for JSON-LD `datePublished` (`getDateField()`). Without it, `cmsJsonLd` tries `publishedDate`, the scheduled `publishAt`, then `date`. |
 | `schemaType?` | `string` | schema.org type for JSON-LD, e.g. `'BlogPosting'`. Article types also set `og:type` to `article`. Defaults to `'WebPage'`. |
 | `migrations?` | `Array<ContentMigration>` | Data migrations for stored documents (see [Content migrations](#content-migrations)). |
 | `access?` | `CollectionAccess` | Narrow who can `read`, `write`, `create`, `update`, `publish`, or `delete` (see [Access control](#access-control)). |
 | `hooks?` | `CollectionHooks` | Lifecycle hooks (see [Hooks](#hooks)). |
 | `admin?` | `{ columns?, defaultSort? }` | Admin list defaults. `columns` is the default set of extra columns after the title (editors can toggle them with the column picker); `defaultSort` is `{ field, dir? }` (default: most recently updated first). |
+
+`imageField`, `summaryField`, `bylineField`, `bodyField`, and `dateField` are the collection's content **roles**: what post cards, the on-page editor, and `cmsHead` read. Declare them. A declared role is the only field `cmsHead` reads for it, even when that field is empty for a document. `getCollectionRoles(collection)` returns every role at once. The name-based defaults are going away: run `pnpm codemod explicit-roles <path-to-your-app>` from a TanStack CMS checkout to declare what they pick today.
 
 ## Field types
 
@@ -192,7 +199,7 @@ const fields = dataFieldsSchema.parse([
     ],
   },
 ])
-const recipes = defineCollection({ name: 'recipes', label: 'Recipes', titleField: 'title', fields })
+const recipes = defineCollection({ name: 'recipes', label: 'Recipes', titleField: 'title', bodyField: 'instructions', fields })
 void recipes
 ```
 
@@ -607,6 +614,7 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      bodyField: 'body',
       fields: [
         { name: 'title', label: 'Title', type: 'text' },
         { name: 'body', label: 'Body', type: 'markdown' },

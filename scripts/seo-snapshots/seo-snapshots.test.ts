@@ -27,7 +27,9 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }))
 
 const TARGETS: Record<string, () => Promise<unknown>> = {
   'starters/admin-only': async () =>
-    (await import('../../starters/admin-only/src/cms.config')).registerAdminOnlyCms(),
+    (
+      await import('../../starters/admin-only/src/cms.config')
+    ).registerAdminOnlyCms(),
   'starters/contact-cards': async () =>
     (
       await import('../../starters/contact-cards/src/cms.config')
@@ -53,7 +55,9 @@ const TARGETS: Record<string, () => Promise<unknown>> = {
       await import('../../starters/existing-app/src/cms.config')
     ).registerExistingAppCms({ dataDir: tmp }),
   'starters/headless-api': async () =>
-    (await import('../../starters/headless-api/src/cms.config')).registerHeadlessCms(),
+    (
+      await import('../../starters/headless-api/src/cms.config')
+    ).registerHeadlessCms(),
   'starters/membership-course': async () =>
     (
       await import('../../starters/membership-course/src/cms.config')
@@ -67,7 +71,9 @@ const TARGETS: Record<string, () => Promise<unknown>> = {
       await import('../../starters/runtime-tables/src/cms.config')
     ).registerRuntimeTablesCms(),
   'starters/team-ops': async () =>
-    (await import('../../starters/team-ops/src/cms.config')).registerTeamOpsCms(),
+    (
+      await import('../../starters/team-ops/src/cms.config')
+    ).registerTeamOpsCms(),
   'starters/themed-smb-site': async () =>
     (
       await import('../../starters/themed-smb-site/src/cms.config')

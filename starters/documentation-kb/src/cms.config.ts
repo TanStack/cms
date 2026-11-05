@@ -22,6 +22,7 @@ export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
         name: 'docPage',
         label: 'Documentation Pages',
         titleField: 'title',
+        bodyField: 'body',
         path: (doc, id) =>
           `/docs/${String(doc.version ?? 'v2')}/${String(doc.slug ?? id)}`,
         fields: [
