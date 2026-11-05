@@ -798,7 +798,7 @@ export type WithPlugins<TConfig extends CmsConfig> = Omit<
 }
 
 const withPlugins = new WeakMap<CmsConfig, ResolvedCmsConfig>()
-const merged = new WeakSet<ResolvedCmsConfig>()
+const merged = new WeakSet<object>()
 /** The name-keyed `collections` maps `applyPlugins` built. */
 const resolvedCollections = new WeakSet<object>()
 
@@ -855,18 +855,16 @@ function collectionsByName(
 export function applyPlugins<TConfig extends CmsConfig>(
   config: TConfig | ResolvedCmsConfig,
 ): WithPlugins<TConfig> {
-  if (merged.has(config as ResolvedCmsConfig)) {
-    return config as unknown as WithPlugins<TConfig>
-  }
+  if (merged.has(config)) return config as WithPlugins<TConfig>
   // A copy of a resolved config (`{ ...getCmsConfig(), storage }`) shares its
   // collections map, so its plugins are already merged.
   if (resolvedCollections.has(config.collections)) {
-    merged.add(config as ResolvedCmsConfig)
-    return config as unknown as WithPlugins<TConfig>
+    merged.add(config)
+    return config as WithPlugins<TConfig>
   }
   const input = config as CmsConfig
   const cached = withPlugins.get(input)
-  if (cached) return cached as unknown as WithPlugins<TConfig>
+  if (cached) return cached as WithPlugins<TConfig>
   const collections = collectionsByName(input.collections, 'defineCms')
   const blockTypes = [...(config.blockTypes ?? [])]
   const fieldTypes = [...(config.fieldTypes ?? [])]
@@ -925,7 +923,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
   merged.add(out)
   resolvedCollections.add(collections)
   withPlugins.set(input, out)
-  return out as unknown as WithPlugins<TConfig>
+  return out as WithPlugins<TConfig>
 }
 
 /** Admin nav links contributed by the registered plugins. */
