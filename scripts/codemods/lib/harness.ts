@@ -83,26 +83,26 @@ function createProject(inMemory: boolean): Project {
   })
 }
 
-function locate(node: Node | undefined): string {
-  if (!node) return ''
-  const file = node.getSourceFile()
-  const { line, column } = file.getLineAndColumnAtPos(node.getStart())
-  return `:${line}:${column}`
-}
-
 function contextFor(
+  file: SourceFile,
   label: string,
   warnings: Array<string>,
-  lineOffset = 0,
+  options: { cwd?: string; lineOffset?: number } = {},
 ): CodemodContext {
   return {
     warn: (message, node) => {
-      let where = locate(node)
-      if (where && lineOffset) {
-        const [, line, col] = where.split(':')
-        where = `:${Number(line) + lineOffset}:${col}`
+      if (!node) {
+        warnings.push(`${label}: ${message}`)
+        return
       }
-      warnings.push(`${label}${where}: ${message}`)
+      const at = node.getSourceFile()
+      const where =
+        at === file || !options.cwd
+          ? label
+          : relative(options.cwd, at.getFilePath())
+      const { line, column } = at.getLineAndColumnAtPos(node.getStart())
+      const offset = at === file ? (options.lineOffset ?? 0) : 0
+      warnings.push(`${where}:${line + offset}:${column}: ${message}`)
     },
   }
 }
@@ -120,7 +120,7 @@ export function transformSource(
   }
   const project = createProject(true)
   const file = project.createSourceFile(fileName, text, { overwrite: true })
-  codemod.transform(file, contextFor(fileName, warnings, lineOffset))
+  codemod.transform(file, contextFor(file, fileName, warnings, { lineOffset }))
   return { text: file.getFullText(), warnings }
 }
 
@@ -240,10 +240,8 @@ export async function runCodemod(
   }
 
   for (const file of targets) {
-    codemod.transform(
-      file,
-      contextFor(relative(cwd, file.getFilePath()), warnings),
-    )
+    const rel = relative(cwd, file.getFilePath())
+    codemod.transform(file, contextFor(file, rel, warnings, { cwd }))
   }
 
   // A transform that follows an import edits a file ts-morph loaded on demand,

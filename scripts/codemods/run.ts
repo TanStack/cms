@@ -8,7 +8,8 @@
  *   pnpm codemod <name> [--dry] [--no-format] [--no-verify] [paths...]
  *
  * Paths narrow the run to files or directories (repo-relative or absolute,
- * so the codemod can also be pointed at an app outside this repo). Code that
+ * so the codemod can also be pointed at an app outside this repo; files there
+ * are rewritten but not formatted or checked). Code that
  * lives in strings (the CLI `init` template, skill scaffold text) is not
  * parsed; migrate it by hand.
  */
@@ -76,12 +77,14 @@ async function main(): Promise<void> {
   )
   if (values.dry || !changed.length) return
 
+  // Formatting and the checks are this repo's; an app outside it has its own.
+  const inRepo = changed.filter((f) => !f.startsWith('..'))
   let ok = true
-  const formattable = changed.filter((f) => extname(f) !== '.mdx')
+  const formattable = inRepo.filter((f) => extname(f) !== '.mdx')
   if (values.format && formattable.length) {
     ok = run('pnpm', ['exec', 'oxfmt', ...formattable]) && ok
   }
-  if (values.verify) {
+  if (values.verify && inRepo.length) {
     ok = run('pnpm', ['exec', 'tsx', 'scripts/verify-starters.ts']) && ok
     ok = run('pnpm', ['exec', 'tsx', 'scripts/verify-links.ts']) && ok
   }

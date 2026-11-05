@@ -25,6 +25,7 @@
     "examples/wordpress-before",
     "pnpm-lock.yaml",
     ".angular",
-    ".github"
+    ".github",
+    "scripts/codemods/__fixtures__"
   ]
 }
