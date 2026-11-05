@@ -11,6 +11,14 @@
  * state strategies. Rows marked `characterization: current behaviour` look
  * surprising and are pinned as-is on purpose. The engine-level table lives in
  * `packages/core/tests/characterization/workflow-suite.ts`.
+ *
+ * Rows labelled `known bug, fixed in phase 4 (#N: …)`, with the test name
+ * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
+ * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
+ * phase 4 fixes the bug and updates the row in the same diff. N matches the
+ * decision list in workflow-suite.ts; this table covers #4 (one pending change
+ * mixes sources), #5 (a direct commit leaves a stale proposal behind) and #6
+ * (autoApprove saves report `staged: true`).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -304,7 +312,7 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     expect((await readDocument('post', 'wip'))?.title).toBe('WIP')
   })
 
-  it('a second author save coalesces into the same pendingId, rebuilt from the live doc', async () => {
+  it('a second author save coalesces into the same pendingId, rebuilt from the live doc [known bug, fixed in phase 4 (#4)]', async () => {
     await seed()
     const first = await write(
       'saveDoc',
@@ -321,8 +329,8 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
       'author',
     )
     expect(second.pendingId).toBe(first.pendingId)
-    // characterization: current behaviour, see PR notes — only drafts are
-    // used as the merge base, so a re-save drops the earlier staged edits.
+    // known bug, fixed in phase 4 (#4: pending mixes sources) — only drafts
+    // are used as the merge base, so a re-save drops the earlier staged edits.
     expect(second.doc.cover).toBe((await readDocument('post', 'wip'))?.cover)
     expect(second.doc.cover).not.toBe('/a.png')
     expect((await listPending())[0]?.version).toBe(2)
@@ -348,14 +356,15 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     expect(res.status).toBe(409)
   })
 
-  it('review.autoApprove: the save is live at once, yet the result still says staged with a pendingId', async () => {
+  it('review.autoApprove: the save is live at once, yet the result still says staged with a pendingId [known bug, fixed in phase 4 (#6)]', async () => {
     await seed({ review: { autoApprove: true } })
     const out = await write(
       'saveDoc',
       { collection: 'post', id: 'wip', doc: { title: 'Auto' } },
       'author',
     )
-    // characterization: current behaviour, see PR notes.
+    // known bug, fixed in phase 4 (#6: autoApprove reports staged) — the
+    // change is live, so the result should report it as live.
     expect(out).toMatchObject({
       staged: true,
       pendingId: expect.any(String),
@@ -372,7 +381,7 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
 })
 
 describe('mixed actors on one document', () => {
-  it('an editor save on a published doc absorbs a pending author proposal into the editor draft', async () => {
+  it('an editor save on a published doc absorbs a pending author proposal into the editor draft [known bug, fixed in phase 4 (#4)]', async () => {
     await seed()
     const proposal = await write(
       'saveDoc',
@@ -388,7 +397,7 @@ describe('mixed actors on one document', () => {
       { collection: 'post', id: 'live', doc: { title: 'Editor edit' } },
       'editor',
     )
-    // characterization: current behaviour, see PR notes — the author's
+    // known bug, fixed in phase 4 (#4: pending mixes sources) — the author's
     // proposal leaves the review queue and its other edits are dropped.
     expect(draft).toMatchObject({ draft: true, pendingId: proposal.pendingId })
     expect(draft.doc.cover).toBe((await readDocument('post', 'live'))?.cover)
@@ -400,7 +409,7 @@ describe('mixed actors on one document', () => {
     expect(review.result.pending).toEqual([])
   })
 
-  it('an editor commit on an unpublished doc leaves the author proposal pending, and approving it is then a 409', async () => {
+  it('an editor commit on an unpublished doc leaves the author proposal pending, and approving it is then a 409 [known bug, fixed in phase 4 (#5)]', async () => {
     await seed()
     const proposal = await write(
       'saveDoc',
@@ -412,6 +421,8 @@ describe('mixed actors on one document', () => {
       { collection: 'post', id: 'wip', doc: { title: 'Editor edit' } },
       'editor',
     )
+    // known bug, fixed in phase 4 (#5: stale proposal after direct commit) —
+    // the editor's commit leaves the author's proposal stale.
     expect(await listPending()).toEqual([
       expect.objectContaining({ id: proposal.pendingId, source: 'review' }),
     ])

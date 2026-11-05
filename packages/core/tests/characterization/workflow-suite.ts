@@ -12,6 +12,20 @@
  * green. Rows marked `characterization: current behaviour` look surprising
  * and are pinned as-is on purpose.
  *
+ * Rows labelled `known bug, fixed in phase 4 (#N: …)`, with the test name
+ * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
+ * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
+ * phase 4 fixes the bug and updates the row in the same diff. N is the
+ * decision number:
+ *   #1 direct commits write no audit row
+ *   #2 bus/webhook `publish` fires on every save of a published doc
+ *   #3 discarding a draft is logged and emitted as a rejection
+ *   #4 one pending change mixes sources
+ *   #5 a direct commit leaves a stale proposal behind
+ *   #6 autoApprove saves report `staged: true` (API table)
+ *   #7 scheduling a future publishAt takes a live doc offline
+ *   #8 import emits no import.* events or audit
+ *
  * Shared by the storage adapters: core runs it on the built-in SQLite
  * storage, `@tanstack/cms-store-libsql` on libsql and
  * `@tanstack/cms-store-postgres` on Postgres.
@@ -347,7 +361,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('approve (commits; there is no "approved" state)', () => {
-        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id', async () => {
+        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id [known bug, fixed in phase 4 (#1, #2)]', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -379,6 +393,8 @@ export function runWorkflowCharacterization(
             actor: 'agent',
             summary: 'Retitle',
           })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the decision is here.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: pending.id,
@@ -389,15 +405,16 @@ export function runWorkflowCharacterization(
               decision: 'approved',
             }),
           ])
-          // The document.* events carry the proposer; review.approved the
+          // characterization: current behaviour, see PR notes — the
+          // document.* events carry the proposer; review.approved the
           // combined audit actor.
           expect(await drainDurable()).toEqual([
             'document.updated by agent',
             'review.approved by agent (approved by reviewer)',
           ])
-          // characterization: current behaviour, see PR notes — the bus fires
-          // `publish` on every commit of a published doc, not only on the
-          // unpublished → published transition the outbox uses.
+          // known bug, fixed in phase 4 (#2: publish event on every save) —
+          // the bus fires `publish` on every commit of a published doc, not
+          // only on the unpublished → published transition the outbox uses.
           expect(takeBus()).toEqual(['change by agent', 'publish by agent'])
         })
 
@@ -446,7 +463,7 @@ export function runWorkflowCharacterization(
           expect(await publicTitle()).toBe('New')
         })
 
-        it('stale approve: CONFLICT while the live revision moved past baseRevision; force overwrites', async () => {
+        it('stale approve: CONFLICT while the live revision moved past baseRevision; force overwrites [known bug, fixed in phase 4 (#5)]', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -461,6 +478,8 @@ export function runWorkflowCharacterization(
             slug: 'p1',
             published: true,
           })
+          // known bug, fixed in phase 4 (#5: stale proposal after direct
+          // commit) — the direct commit above leaves the proposal stale.
           await expect(approve(pending.id)).rejects.toMatchObject({
             code: 'CONFLICT',
             details: { baseRevision: 1, actualRevision: 2 },
@@ -490,7 +509,7 @@ export function runWorkflowCharacterization(
           expect(await getPending(pending.id)).not.toBeNull()
         })
 
-        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved, bus delete', async () => {
+        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved, bus delete [known bug, fixed in phase 4 (#1)]', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -507,6 +526,8 @@ export function runWorkflowCharacterization(
           expect(
             await readDocument('post', 'p1', { includeDeleted: true }),
           ).toMatchObject({ _revision: 2, deletedAt: expect.any(String) })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the decision is here.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: pending.id,
@@ -524,7 +545,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('reject', () => {
-        it('reject: pending row deleted, live untouched, no revision, audit rejected, review.rejected; nothing on the bus', async () => {
+        it('reject: pending row deleted, live untouched, no revision, audit rejected, review.rejected; nothing on the bus [known bug, fixed in phase 4 (#1)]', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -543,6 +564,8 @@ export function runWorkflowCharacterization(
             _revision: 1,
           })
           expect(await listRevisions('post', 'p1')).toHaveLength(1)
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the decision is here.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: pending.id,
@@ -562,7 +585,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('drafts (pending source "draft")', () => {
-        it('saveDraft of a live doc: pending source draft, live unchanged, no review.submitted, no audit', async () => {
+        it('saveDraft of a live doc: pending source draft, live unchanged, no review.submitted, no audit [known bug, fixed in phase 4 (#1)]', async () => {
           setup()
           await seedLive()
           const draft = await saveDraft(
@@ -578,12 +601,14 @@ export function runWorkflowCharacterization(
             baseRevision: 1,
           })
           expect(await publicTitle()).toBe('Hello')
+          // known bug, fixed in phase 4 (#1: direct commit audit) — empty
+          // only because the seedLive commit wrote no audit row.
           expect(await auditFor('p1')).toEqual([])
           expect(await drainDurable()).toEqual([])
           expect(takeBus()).toEqual([])
         })
 
-        it('commitDocument publishes a draft: folds it in (pending deleted), revision +1, no audit row', async () => {
+        it('commitDocument publishes a draft: folds it in (pending deleted), revision +1, no audit row [known bug, fixed in phase 4 (#1, #2)]', async () => {
           setup()
           await seedLive()
           await saveDraft('post', 'p1', {
@@ -599,14 +624,16 @@ export function runWorkflowCharacterization(
           expect(committed._revision).toBe(2)
           expect(await listPending()).toEqual([])
           expect(await publicTitle()).toBe('Draft edit')
-          // characterization: current behaviour, see PR notes — direct
+          // known bug, fixed in phase 4 (#1: direct commit audit) — direct
           // commits (human publish) write a revision but no audit row.
           expect(await auditFor('p1')).toEqual([])
           expect(await drainDurable()).toEqual(['document.updated by human'])
+          // known bug, fixed in phase 4 (#2: publish event on every save) —
+          // the doc was already live, yet the bus fires `publish` again.
           expect(takeBus()).toEqual(['change by human', 'publish by human'])
         })
 
-        it('discardDraft: deletes the draft through reject — audit rejected and review.rejected, though it never entered review', async () => {
+        it('discardDraft: deletes the draft through reject — audit rejected and review.rejected, though it never entered review [known bug, fixed in phase 4 (#1, #3)]', async () => {
           setup()
           await seedLive()
           const draft = await saveDraft('post', 'p1', {
@@ -622,7 +649,10 @@ export function runWorkflowCharacterization(
             title: 'Hello',
             _revision: 1,
           })
-          // characterization: current behaviour, see PR notes.
+          // known bug, fixed in phase 4 (#3: discard is not reject) — the
+          // discard is logged and emitted as a rejection.
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the discard is here.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: draft.id,
@@ -650,7 +680,7 @@ export function runWorkflowCharacterization(
           expect(await listPending()).toHaveLength(1)
         })
 
-        it('one pending entry per doc across sources: a draft save absorbs an agent proposal (source becomes draft)', async () => {
+        it('one pending entry per doc across sources: a draft save absorbs an agent proposal (source becomes draft) [known bug, fixed in phase 4 (#4)]', async () => {
           setup()
           await seedLive()
           const proposal = await stageWrite({
@@ -665,8 +695,9 @@ export function runWorkflowCharacterization(
             slug: 'p1',
             published: true,
           })
-          // characterization: current behaviour, see PR notes — the agent's
-          // proposal silently becomes the human's draft and leaves review.
+          // known bug, fixed in phase 4 (#4: pending mixes sources) — the
+          // agent's proposal silently becomes the human's draft and leaves
+          // review.
           expect(draft).toMatchObject({
             id: proposal.id,
             version: 2,
@@ -677,7 +708,7 @@ export function runWorkflowCharacterization(
           expect(await listPending()).toHaveLength(1)
         })
 
-        it('one pending entry per doc across sources: an agent stage over a draft turns it into a proposal without review.submitted', async () => {
+        it('one pending entry per doc across sources: an agent stage over a draft turns it into a proposal without review.submitted [known bug, fixed in phase 4 (#4)]', async () => {
           setup()
           await seedLive()
           const draft = await saveDraft('post', 'p1', {
@@ -697,12 +728,13 @@ export function runWorkflowCharacterization(
             version: 2,
             source: 'agent',
           })
-          // characterization: current behaviour, see PR notes — the entry
-          // enters review but review.submitted only fires for a new entry.
+          // known bug, fixed in phase 4 (#4: pending mixes sources) — the
+          // entry enters review but review.submitted only fires for a new
+          // entry.
           expect(await drainDurable()).toEqual([])
         })
 
-        it('commitDocument leaves a non-draft proposal in place, which then goes stale', async () => {
+        it('commitDocument leaves a non-draft proposal in place, which then goes stale [known bug, fixed in phase 4 (#5)]', async () => {
           setup()
           await seedLive()
           const proposal = await stageWrite({
@@ -717,6 +749,8 @@ export function runWorkflowCharacterization(
             slug: 'p1',
             published: true,
           })
+          // known bug, fixed in phase 4 (#5: stale proposal after direct
+          // commit) — the proposal survives the commit and can't be approved.
           expect(await getPending(proposal.id)).toMatchObject({
             source: 'agent',
             baseRevision: 1,
@@ -754,7 +788,7 @@ export function runWorkflowCharacterization(
           expect(await publicTitle()).toBeUndefined()
         })
 
-        it('publish transition: document.updated + document.published; editing while published: document.updated only on the outbox, publish again on the bus', async () => {
+        it('publish transition: document.updated + document.published; editing while published: document.updated only on the outbox, publish again on the bus [known bug, fixed in phase 4 (#2)]', async () => {
           setup()
           await commitDocument('post', 'p1', { title: 'v1', slug: 'p1' })
           await drainDurable()
@@ -775,7 +809,8 @@ export function runWorkflowCharacterization(
             published: true,
           })
           expect(await drainDurable()).toEqual(['document.updated by human'])
-          // characterization: current behaviour, see PR notes.
+          // known bug, fixed in phase 4 (#2: publish event on every save) —
+          // an edit of a live doc fires `publish` again on the bus.
           expect(takeBus()).toEqual(['change by human', 'publish by human'])
         })
 
@@ -812,7 +847,7 @@ export function runWorkflowCharacterization(
           expect(await listRevisions('post', 'p1')).toHaveLength(1)
         })
 
-        it('deleteDocument (direct): soft delete, revision +1, audit approved type delete under the human actor', async () => {
+        it('deleteDocument (direct): soft delete, revision +1, audit approved type delete under the human actor [known bug, fixed in phase 4 (#1)]', async () => {
           setup()
           await seedLive()
           await deleteDocument('post', 'p1')
@@ -821,6 +856,8 @@ export function runWorkflowCharacterization(
             revision: 2,
             summary: 'Deleted document',
           })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the delete is here.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               type: 'delete',
@@ -834,7 +871,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('scheduling (actor scheduler)', () => {
-        it('scheduleDocument (future) commits publishAt with published false; the sweep publishes as scheduler with a revision, an audit row and events', async () => {
+        it('scheduleDocument (future) commits publishAt with published false; the sweep publishes as scheduler with a revision, an audit row and events [known bug, fixed in phase 4 (#1)]', async () => {
           setup()
           await commitDocument('post', 'p1', { title: 'Soon', slug: 'p1' })
           await drainDurable()
@@ -865,6 +902,9 @@ export function runWorkflowCharacterization(
             actor: 'scheduler',
             summary: `Auto-published on schedule (${LATER})`,
           })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the create
+          // and scheduleDocument commits wrote no audit rows, so only the
+          // scheduler's is here.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               type: 'update',
@@ -916,11 +956,12 @@ export function runWorkflowCharacterization(
           ])
         })
 
-        it('scheduling a future publish on a live doc takes it offline now', async () => {
+        it('scheduling a future publish on a live doc takes it offline now [known bug, fixed in phase 4 (#7)]', async () => {
           setup()
           await seedLive()
           await scheduleDocument('post', 'p1', LATER)
-          // characterization: current behaviour, see PR notes.
+          // known bug, fixed in phase 4 (#7: schedule unpublishes live doc) —
+          // the live version should stay up until publishAt.
           expect(await readDocument('post', 'p1')).toMatchObject({
             published: false,
             publishAt: LATER,
@@ -1050,7 +1091,7 @@ export function runWorkflowCharacterization(
           ],
         })
 
-        it('default: bypasses governance — writes live as-is with an Imported revision; no pending, no audit, no outbox or bus events', async () => {
+        it('default: bypasses governance — writes live as-is with an Imported revision; no pending, no audit, no outbox or bus events [known bug, fixed in phase 4 (#8)]', async () => {
           setup()
           const result = await importContent(exportOf('Imported'))
           expect(result).toMatchObject({ created: 1, updated: 0 })
@@ -1063,9 +1104,10 @@ export function runWorkflowCharacterization(
               summary: 'Imported',
             }),
           ])
+          // known bug, fixed in phase 4 (#8: import events) — no audit row,
+          // and the catalog declares import.document/import.completed but
+          // nothing emits them.
           expect(await auditFor('p1')).toEqual([])
-          // characterization: current behaviour, see PR notes — the catalog
-          // declares import.document/import.completed but nothing emits them.
           expect(await drainDurable()).toEqual([])
           expect(takeBus()).toEqual([])
         })
