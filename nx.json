@@ -72,6 +72,18 @@
         "{workspaceRoot}/app/*/SCOPE.md"
       ]
     },
+    "test:scripts": {
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/scripts/codemods/**/*",
+        "{workspaceRoot}/scripts/lib/**/*",
+        "{workspaceRoot}/scripts/dialect-inventory*"
+      ]
+    },
+    "test:dialects": {
+      "cache": true,
+      "inputs": ["{workspaceRoot}/**/*"]
+    },
     "test:kiira": {
       "cache": true,
       "inputs": [

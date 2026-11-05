@@ -1,0 +1,311 @@
+/**
+ * Counts the API-dialect markers the core API refactor is removing (see the
+ * refactor plan's phase 0), so the counts are visible in CI and only shrink.
+ *
+ *   tsx scripts/dialect-inventory.ts           print the inventory
+ *   tsx scripts/dialect-inventory.ts --json    print it as JSON
+ *   tsx scripts/dialect-inventory.ts --check   fail if any count grew past the baseline
+ *   tsx scripts/dialect-inventory.ts --write   rewrite the baseline from the current counts
+ *
+ * Counts are matches, not files, split into non-test and test code. The
+ * baseline is `scripts/dialect-inventory.baseline.json`; a count that drops
+ * passes the check, with a hint to lock the drop in with `--write`.
+ */
+import { readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import {
+  SURFACES,
+  isTestPath,
+  listWorkspaceFiles,
+  surfaceOf,
+} from './lib/workspace-files'
+import type { Surface } from './lib/workspace-files'
+
+interface Marker {
+  id: string
+  /** What the marker stands for, shown in the report. */
+  label: string
+  /** Counted in every scanned file unless `files` narrows it. */
+  pattern: RegExp
+  /** Repo-relative files to count in, instead of every scanned file. */
+  files?: ReadonlyArray<string>
+  /** Counts per file; defaults to the number of `pattern` matches. */
+  count?: (text: string) => number
+}
+
+const SEO_CASCADE_LIST = /for \(const \w+ of \[([^\]]*)\]/g
+
+export const MARKERS: ReadonlyArray<Marker> = [
+  {
+    id: 'publishedOnly',
+    label: '`publishedOnly` read flag',
+    pattern: /\bpublishedOnly\b/g,
+  },
+  {
+    id: 'publicRead',
+    label: '`publicRead` access shorthand',
+    pattern: /\bpublicRead\b/g,
+  },
+  {
+    id: 'queryDocuments',
+    label: '`queryDocuments` read verb',
+    pattern: /\bqueryDocuments\b/g,
+  },
+  {
+    id: 'readDocument',
+    label: '`readDocument` read verb',
+    pattern: /\breadDocument\b/g,
+  },
+  {
+    id: 'readDocumentBySlug',
+    label: '`readDocumentBySlug` read verb',
+    pattern: /\breadDocumentBySlug\b/g,
+  },
+  {
+    id: 'findDocumentBySlug',
+    label: '`findDocumentBySlug` read verb',
+    pattern: /\bfindDocumentBySlug\b/g,
+  },
+  {
+    id: 'getPublicDocument',
+    label: '`getPublicDocument` read verb',
+    pattern: /\bgetPublicDocument\b/g,
+  },
+  {
+    id: 'listPublishedDocuments',
+    label: '`listPublishedDocuments` read verb',
+    pattern: /\blistPublishedDocuments\b/g,
+  },
+  {
+    id: 'collectionsRecord',
+    label: 'Record-form `collections: {`',
+    pattern: /\bcollections:\s*\{/g,
+  },
+  {
+    id: 'uiReactToolsImport',
+    label: '`@tanstack/cms-ui-react/tools` imports',
+    pattern: /['"`]@tanstack\/cms-ui-react\/tools['"`]/g,
+  },
+  {
+    id: 'cmsVirtualRoutes',
+    label: '`cmsVirtualRoutes` route builder',
+    pattern: /\bcmsVirtualRoutes\b/g,
+  },
+  {
+    id: 'staged',
+    label: '`staged` result/option property',
+    pattern: /\.staged\b|\bstaged\??\s*:|[{,]\s*staged\s*(?=[,}])/g,
+  },
+  {
+    id: 'pendingId',
+    label: '`pendingId`',
+    pattern: /\bpendingId\b/g,
+  },
+  {
+    id: 'hookBeforeValidate',
+    label: 'legacy hook alias `beforeValidate`',
+    pattern: /\bbeforeValidate\b/g,
+  },
+  {
+    id: 'hookBeforeChange',
+    label: 'legacy hook alias `beforeChange`',
+    pattern: /\bbeforeChange\b/g,
+  },
+  {
+    id: 'hookBeforeDelete',
+    label: 'legacy hook alias `beforeDelete`',
+    pattern: /\bbeforeDelete\b/g,
+  },
+  {
+    id: 'hookAfterRead',
+    label: 'legacy hook alias `afterRead`',
+    pattern: /\bafterRead\b/g,
+  },
+  {
+    id: 'currentSession',
+    label: 'ambient `currentSession(`',
+    pattern: /\bcurrentSession\(/g,
+  },
+  {
+    id: 'runWithSession',
+    label: 'ambient `runWithSession(`',
+    pattern: /\brunWithSession\(/g,
+  },
+  {
+    id: 'searchContexts',
+    label: '`RelationSearchContext` / `PaletteSearchContext`',
+    pattern: /\b(?:RelationSearchContext|PaletteSearchContext)\b/g,
+  },
+  {
+    id: 'seoCascadeFields',
+    label: 'field names in `lib/seo.ts` cascade lists',
+    pattern: SEO_CASCADE_LIST,
+    files: ['packages/core/src/lib/seo.ts'],
+    count: (text) =>
+      [...text.matchAll(SEO_CASCADE_LIST)].reduce(
+        (sum, m) => sum + ((m[1] ?? '').match(/['"][^'"]+['"]/g)?.length ?? 0),
+        0,
+      ),
+  },
+]
+
+export interface Counts {
+  nonTest: number
+  test: number
+}
+
+export interface Inventory {
+  markers: Record<string, Counts & { bySurface: Record<string, Counts> }>
+}
+
+interface Baseline {
+  $comment?: string
+  markers: Record<string, Counts>
+}
+
+const BASELINE_PATH = resolve(
+  import.meta.dirname,
+  'dialect-inventory.baseline.json',
+)
+
+function countIn(marker: Marker, text: string): number {
+  if (marker.count) return marker.count(text)
+  return text.match(marker.pattern)?.length ?? 0
+}
+
+export async function takeInventory(cwd: string): Promise<Inventory> {
+  const files = await listWorkspaceFiles(cwd)
+  const markers: Inventory['markers'] = {}
+  for (const m of MARKERS) {
+    markers[m.id] = { nonTest: 0, test: 0, bySurface: {} }
+  }
+  for (const file of files) {
+    const text = readFileSync(resolve(cwd, file), 'utf8')
+    const kind = isTestPath(file) ? 'test' : 'nonTest'
+    const surface = surfaceOf(file) as Surface
+    for (const m of MARKERS) {
+      if (m.files && !m.files.includes(file)) continue
+      const n = countIn(m, text)
+      if (!n) continue
+      const entry = markers[m.id]!
+      entry[kind] += n
+      const bySurface = (entry.bySurface[surface] ??= { nonTest: 0, test: 0 })
+      bySurface[kind] += n
+    }
+  }
+  return { markers }
+}
+
+function printTable(inv: Inventory, baseline?: Baseline): void {
+  const rows = MARKERS.map((m) => {
+    const c = inv.markers[m.id]!
+    const b = baseline?.markers[m.id]
+    const surfaces = SURFACES.filter((s) => c.bySurface[s])
+      .map((s) => {
+        const sc = c.bySurface[s]!
+        return `${s} ${sc.nonTest}${sc.test ? `+${sc.test}t` : ''}`
+      })
+      .join(', ')
+    const delta = (now: number, was: number | undefined) =>
+      was === undefined || was === now
+        ? ''
+        : ` (${now > was ? '+' : ''}${now - was})`
+    return [
+      m.id,
+      `${c.nonTest}${delta(c.nonTest, b?.nonTest)}`,
+      `${c.test}${delta(c.test, b?.test)}`,
+      surfaces || '-',
+    ]
+  })
+  const head = ['marker', 'non-test', 'test', 'by surface (non-test+test)']
+  const widths = head.map((h, i) =>
+    Math.max(h.length, ...rows.map((r) => r[i]!.length)),
+  )
+  const line = (cells: Array<string>) =>
+    cells.map((c, i) => c.padEnd(widths[i]!)).join('  ')
+  console.log(line(head))
+  console.log(line(widths.map((w) => '-'.repeat(w))))
+  for (const r of rows) console.log(line(r))
+}
+
+function toBaseline(inv: Inventory): Baseline {
+  return {
+    $comment:
+      'Dialect-inventory ratchet. Counts may only shrink; regenerate with `pnpm dialects:update`.',
+    markers: Object.fromEntries(
+      MARKERS.map((m) => {
+        const { nonTest, test } = inv.markers[m.id]!
+        return [m.id, { nonTest, test }]
+      }),
+    ),
+  }
+}
+
+function readBaseline(): Baseline {
+  return JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline
+}
+
+/** Markers whose counts grew, and whether any shrank. */
+export function compareToBaseline(
+  inv: Inventory,
+  baseline: Baseline,
+): { grew: Array<string>; shrank: boolean } {
+  const grew: Array<string> = []
+  let shrank = false
+  for (const m of MARKERS) {
+    const now = inv.markers[m.id]!
+    const was = baseline.markers[m.id] ?? { nonTest: 0, test: 0 }
+    for (const kind of ['nonTest', 'test'] as const) {
+      if (now[kind] > was[kind]) {
+        grew.push(`${m.id} (${kind}): ${was[kind]} -> ${now[kind]}`)
+      } else if (now[kind] < was[kind]) {
+        shrank = true
+      }
+    }
+  }
+  return { grew, shrank }
+}
+
+async function main(): Promise<void> {
+  const args = new Set(process.argv.slice(2))
+  const cwd = resolve(import.meta.dirname, '..')
+  const inv = await takeInventory(cwd)
+
+  if (args.has('--json')) {
+    console.log(JSON.stringify(inv, null, 2))
+    return
+  }
+  if (args.has('--write')) {
+    writeFileSync(
+      BASELINE_PATH,
+      `${JSON.stringify(toBaseline(inv), null, 2)}\n`,
+    )
+    printTable(inv)
+    console.log(`\nWrote ${BASELINE_PATH}`)
+    return
+  }
+  if (args.has('--check')) {
+    const baseline = readBaseline()
+    printTable(inv, baseline)
+    const { grew, shrank } = compareToBaseline(inv, baseline)
+    if (grew.length) {
+      console.error(
+        `\nDialect inventory grew past the baseline:\n${grew.map((g) => `  - ${g}`).join('\n')}\n` +
+          'These markers are being removed by the core API refactor; use the new API instead.\n' +
+          'If the growth is intentional, run `pnpm dialects:update` and commit the baseline.',
+      )
+      process.exit(1)
+    }
+    if (shrank) {
+      console.log(
+        '\nSome counts dropped below the baseline. Lock the drop in with `pnpm dialects:update`.',
+      )
+    }
+    return
+  }
+  printTable(inv)
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  await main()
+}

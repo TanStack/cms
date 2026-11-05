@@ -1,0 +1,89 @@
+{
+  "$comment": "Dialect-inventory ratchet. Counts may only shrink; regenerate with `pnpm dialects:update`.",
+  "markers": {
+    "publishedOnly": {
+      "nonTest": 79,
+      "test": 30
+    },
+    "publicRead": {
+      "nonTest": 16,
+      "test": 1
+    },
+    "queryDocuments": {
+      "nonTest": 170,
+      "test": 106
+    },
+    "readDocument": {
+      "nonTest": 137,
+      "test": 212
+    },
+    "readDocumentBySlug": {
+      "nonTest": 14,
+      "test": 25
+    },
+    "findDocumentBySlug": {
+      "nonTest": 10,
+      "test": 0
+    },
+    "getPublicDocument": {
+      "nonTest": 28,
+      "test": 13
+    },
+    "listPublishedDocuments": {
+      "nonTest": 45,
+      "test": 16
+    },
+    "collectionsRecord": {
+      "nonTest": 67,
+      "test": 153
+    },
+    "uiReactToolsImport": {
+      "nonTest": 9,
+      "test": 9
+    },
+    "cmsVirtualRoutes": {
+      "nonTest": 149,
+      "test": 9
+    },
+    "staged": {
+      "nonTest": 31,
+      "test": 32
+    },
+    "pendingId": {
+      "nonTest": 69,
+      "test": 45
+    },
+    "hookBeforeValidate": {
+      "nonTest": 11,
+      "test": 1
+    },
+    "hookBeforeChange": {
+      "nonTest": 9,
+      "test": 17
+    },
+    "hookBeforeDelete": {
+      "nonTest": 10,
+      "test": 4
+    },
+    "hookAfterRead": {
+      "nonTest": 12,
+      "test": 10
+    },
+    "currentSession": {
+      "nonTest": 17,
+      "test": 0
+    },
+    "runWithSession": {
+      "nonTest": 7,
+      "test": 57
+    },
+    "searchContexts": {
+      "nonTest": 10,
+      "test": 14
+    },
+    "seoCascadeFields": {
+      "nonTest": 9,
+      "test": 0
+    }
+  }
+}
