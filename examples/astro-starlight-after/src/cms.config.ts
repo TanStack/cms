@@ -40,9 +40,9 @@ const blockTypes = [
   }),
 ]
 
-const collections = {
+const collections = [
   // from astro-starlight-before: the `docs` content collection
-  page: defineCollection({
+  defineCollection({
     name: 'page',
     label: 'Docs',
     titleField: 'title',
@@ -70,8 +70,8 @@ const collections = {
   }),
   // Starlight URLs (/start/installation/) → /p/<id>, so existing links,
   // bookmarks, and the cross-page links inside the Markdown keep working.
-  redirect: redirectsCollection(),
-}
+  redirectsCollection(),
+]
 
 /**
  * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled

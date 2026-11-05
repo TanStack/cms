@@ -297,7 +297,7 @@ pnpm add @tanstack/ai@^0.64.1 @tanstack/ai-code-mode@0.4.20 @tanstack/ai-isolate
 import { defineCms, defineInterfaceCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: { interfaces: defineInterfaceCollection() },
+  collections: [defineInterfaceCollection()],
   interfaces: { collection: 'interfaces' },
   blockTypes: [],
 })
@@ -418,7 +418,7 @@ import { handleInterfaceScheduleEvent } from '@tanstack/cms-core/server'
 
 export function scheduledCms(resolveCurrentAdmin: (userId: string) => Promise<CmsSession | null>) {
   return defineCms({
-    collections: { interfaces: defineInterfaceCollection() },
+    collections: [defineInterfaceCollection()],
     blockTypes: [],
     interfaces: { collection: 'interfaces', scheduleSession: resolveCurrentAdmin },
     eventHandlers: interfaceScheduleHandlers('interfaces', handleInterfaceScheduleEvent),

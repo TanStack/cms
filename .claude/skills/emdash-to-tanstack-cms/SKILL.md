@@ -105,7 +105,7 @@ the list view.
 
 | EmDash                       | core                                                    | Notes                                                     |
 | ---------------------------- | ------------------------------------------------------- | --------------------------------------------------------- |
-| collection `slug` / `label`  | collection key + `name` / `label`                       | singular keys (`page`, `post`)                            |
+| collection `slug` / `label`  | collection `name` / `label`                             | singular names (`page`, `post`)                           |
 | entry `status`               | `published` boolean                                     | `published = status === 'published'`                      |
 | entry `slug`                 | `slug` field, `type: 'slug'`, `unique: true`            | EmDash slugs are kebab-case, so the `slug` type validates |
 | `supports: drafts`           | built in                                                | saving a published doc stores a draft                     |

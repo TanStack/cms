@@ -75,8 +75,8 @@ The worked example's schema, without its theme and seed:
 import { defineCms, defineCollection, redirectsCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    page: defineCollection({
+  collections: [
+    defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
@@ -88,7 +88,7 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
     }),
-    post: defineCollection({
+    defineCollection({
       name: 'post',
       label: 'Blog posts',
       titleField: 'title',
@@ -122,8 +122,8 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
     }),
-    redirect: redirectsCollection(),
-  },
+    redirectsCollection(),
+  ],
   blockTypes: [
     {
       type: 'richText',

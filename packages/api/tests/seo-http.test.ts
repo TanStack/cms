@@ -10,16 +10,16 @@ const handler = createCmsApiHandler()
 
 function setup(extra = {}) {
   setupCms({
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
         path: (_doc, id) => `/post/${id}`,
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-      redirect: redirectsCollection(),
-    },
+      redirectsCollection(),
+    ],
     ...extra,
   })
 }

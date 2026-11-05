@@ -69,8 +69,8 @@ const blockTypes = [
   }),
 ]
 
-const collections = {
-  page: defineCollection({
+const collections = [
+  defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -82,7 +82,7 @@ const collections = {
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
   }),
-  post: defineCollection({
+  defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -124,7 +124,7 @@ const collections = {
   // `vote:<postId>:<voterId>` is the uniqueness constraint — the store's
   // primary key (collection, id) makes double-votes overwrite instead of
   // double-counting.
-  vote: defineCollection({
+  defineCollection({
     name: 'vote',
     label: 'Votes',
     titleField: 'id',
@@ -134,7 +134,7 @@ const collections = {
       { name: 'value', label: 'Value', type: 'number' },
     ],
   }),
-}
+]
 
 /** Content written on first run when `.data/cms.db` does not yet exist. */
 const seed: SeedStore = {

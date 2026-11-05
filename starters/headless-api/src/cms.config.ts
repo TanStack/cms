@@ -14,8 +14,8 @@ export function registerHeadlessCms(options: { dataDir?: string } = {}) {
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      contentItem: defineCollection({
+    collections: [
+      defineCollection({
         name: 'contentItem',
         label: 'Content Items',
         titleField: 'title',
@@ -38,7 +38,7 @@ export function registerHeadlessCms(options: { dataDir?: string } = {}) {
           { name: 'body', label: 'Body', type: 'richtext' },
         ],
       }),
-    },
+    ],
     blockTypes: [],
     auth,
   })

@@ -72,8 +72,8 @@ function setup(extra: Record<string, unknown> = {}) {
   const dataDir = makeTempDir()
   defineCms({
     dataDir,
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -82,7 +82,7 @@ function setup(extra: Record<string, unknown> = {}) {
           { name: 'cover', label: 'Cover', type: 'image' },
         ],
       },
-    },
+    ],
     blockTypes: [],
     ...extra,
   })

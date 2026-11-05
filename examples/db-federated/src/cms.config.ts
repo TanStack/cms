@@ -10,8 +10,8 @@ import { defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 
-const collections = {
-  productCopy: defineCollection({
+const collections = [
+  defineCollection({
     name: 'productCopy',
     label: 'Product copy',
     titleField: 'title',
@@ -27,7 +27,7 @@ const collections = {
       { name: 'description', label: 'Description', type: 'textarea' },
     ],
   }),
-}
+]
 
 const copy = (
   productId: string,

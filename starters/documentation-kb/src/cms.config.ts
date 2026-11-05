@@ -17,8 +17,8 @@ export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
       name: 'Acme SDK Docs',
       variant: 'docs',
     },
-    collections: {
-      docPage: defineCollection({
+    collections: [
+      defineCollection({
         name: 'docPage',
         label: 'Documentation Pages',
         titleField: 'title',
@@ -61,7 +61,7 @@ export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-    },
+    ],
     ops: [
       defineOp({
         name: 'getDocsNavTree',

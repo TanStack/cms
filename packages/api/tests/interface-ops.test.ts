@@ -37,15 +37,15 @@ async function call(name: string, input: unknown, role = 'admin') {
 beforeEach(async () => {
   setupCms({
     interfaces: { collection: 'interfaces' },
-    collections: {
-      interfaces: defineInterfaceCollection(),
-      post: {
+    collections: [
+      defineInterfaceCollection(),
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-    },
+    ],
     ai: { textAdapter: () => ({ name: 'fake' }) },
   })
   await commitDocument('post', 'hello', { title: 'Hello' })

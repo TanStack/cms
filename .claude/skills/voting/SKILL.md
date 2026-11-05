@@ -46,10 +46,10 @@ All store functions from `@tanstack/cms-core/server` are **async** —
 
 ## 2. Model the schema → `src/cms.config.ts`
 
-Add a `vote` collection and count fields on the votable collection:
+Add a `vote` collection to the `collections` array and count fields on the votable collection:
 
 ```ts
-vote: defineCollection({
+defineCollection({
   name: 'vote',
   label: 'Votes',
   titleField: 'id', // votes have no human title; the id is descriptive
@@ -276,7 +276,7 @@ session's user id.
 ## 8. Verify
 
 Write tests (see `src/voting/voting.test.ts` in the worked example — it uses
-a temp `dataDir` per test via `defineCms({ ...config, dataDir })` and
+a temp `dataDir` per test via `defineCms({ dataDir, collections: [...] })` and
 `closeStore()` in `afterEach`):
 
 - cast +1 → counts `{upvotes: 1, downvotes: 0, score: 1}`, vote doc exists

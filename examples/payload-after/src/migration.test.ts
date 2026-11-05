@@ -37,8 +37,11 @@ function useTempStore(options: { seed: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), 'payload-after-parity-'))
   tempDirs.push(dir)
   const { seed: _seed, ...withoutSeed } = cms
+  const collections = Object.values(cms.collections)
   defineCms(
-    options.seed ? { ...cms, dataDir: dir } : { ...withoutSeed, dataDir: dir },
+    options.seed
+      ? { ...cms, collections, dataDir: dir }
+      : { ...withoutSeed, collections, dataDir: dir },
   )
 }
 

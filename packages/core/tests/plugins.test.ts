@@ -41,14 +41,14 @@ const events: Array<CmsEvent> = []
 
 const analytics = definePlugin({
   name: 'analytics',
-  collections: {
-    pageview: {
+  collections: [
+    {
       name: 'pageview',
       label: 'Page views',
       titleField: 'path',
       fields: [{ name: 'path', label: 'Path', type: 'text' }],
     },
-  },
+  ],
   blockTypes: [
     {
       type: 'chart',
@@ -79,7 +79,7 @@ describe('defineCms({ plugins })', () => {
   it('merges collections, block types, field types, ops, and nav', () => {
     const cms = defineCms({
       dataDir: dataDir(),
-      collections: { post },
+      collections: [post],
       blockTypes: [],
       plugins: [analytics],
     })
@@ -97,21 +97,21 @@ describe('defineCms({ plugins })', () => {
   it('throws on a name a plugin or the app already uses', () => {
     expect(() =>
       defineCms({
-        collections: { pageview: post },
+        collections: [{ ...post, name: 'pageview' }],
         blockTypes: [],
         plugins: [analytics],
       }),
     ).toThrow(/Plugin "analytics": collection "pageview" is already defined/)
     expect(() =>
       defineCms({
-        collections: {},
+        collections: [],
         blockTypes: [],
         plugins: [analytics, { ...analytics, collections: undefined }],
       }),
     ).toThrow(/registered twice/)
     expect(() =>
       defineCms({
-        collections: {},
+        collections: [],
         blockTypes: [],
         plugins: [
           analytics,
@@ -125,7 +125,7 @@ describe('defineCms({ plugins })', () => {
     events.length = 0
     defineCms({
       dataDir: dataDir(),
-      collections: { post },
+      collections: [post],
       blockTypes: [],
       plugins: [analytics],
     })
@@ -138,7 +138,7 @@ describe('defineCms({ plugins })', () => {
   })
 
   it('applies plugins for scoped configs, with a stable identity', () => {
-    const raw = { collections: {}, blockTypes: [], plugins: [analytics] }
+    const raw = { collections: [], blockTypes: [], plugins: [analytics] }
     const seen = runWithCmsConfig(raw, () => getCmsConfig())
     // The built-in `asset` collection is injected ahead of plugin collections.
     expect(Object.keys(seen.collections)).toEqual(['asset', 'pageview'])

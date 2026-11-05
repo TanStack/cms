@@ -14,7 +14,7 @@ import { CmsAuthProvider } from '../src/lib/auth'
 const api = vi.hoisted(() => ({ agentChat: vi.fn(), approveChange: vi.fn() }))
 vi.mock('@tanstack/cms-api/start', () => api)
 beforeEach(() => {
-  defineCms({ collections: {}, blockTypes: [] })
+  defineCms({ collections: [], blockTypes: [] })
   vi.clearAllMocks()
 })
 afterEach(cleanup)

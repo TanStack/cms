@@ -18,8 +18,8 @@ const handler = createCmsApiHandler()
 
 function setupContractCms() {
   return setupCms({
-    collections: {
-      article: {
+    collections: [
+      {
         name: 'article',
         label: 'Articles',
         titleField: 'title',
@@ -28,7 +28,7 @@ function setupContractCms() {
           { name: 'views', label: 'Views', type: 'number' },
         ],
       },
-    },
+    ],
     auth: cookieAuth,
   })
 }

@@ -45,7 +45,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createPostgresStorage({
     connectionString: () => process.env.DATABASE_URL,
@@ -123,7 +123,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createLibsqlStorage({
     url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',

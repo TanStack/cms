@@ -22,7 +22,7 @@ function setup(
   events: CmsConfig['events'] = {},
 ) {
   return defineCms({
-    collections: { post },
+    collections: [post],
     blockTypes: [],
     storage: createSqliteStorage({ path: ':memory:' }),
     eventHandlers: handlers,
@@ -206,6 +206,7 @@ it('honors each handler retry limit and persists completed deliveries across res
   // Use the same persisted rows with a new CMS config/runner, not in-memory delivery state.
   defineCms({
     ...cfg,
+    collections: Object.values(cfg.collections),
     eventHandlers: [
       ...handlers,
       {

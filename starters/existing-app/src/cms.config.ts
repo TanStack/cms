@@ -58,8 +58,8 @@ export function registerExistingAppCms(options: { dataDir: string }) {
     admin: {
       basePath: HOST_EMBEDDED_CMS_ROUTES.adminBasePath,
     },
-    collections: {
-      blogPost: defineCollection({
+    collections: [
+      defineCollection({
         name: 'blogPost',
         label: 'SaaS Blog Posts',
         titleField: 'title',
@@ -69,7 +69,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
           { name: 'body', label: 'Body', type: 'richtext' },
         ],
       }),
-      helpArticle: defineCollection({
+      defineCollection({
         name: 'helpArticle',
         label: 'Help Articles',
         titleField: 'title',
@@ -79,7 +79,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
           { name: 'body', label: 'Body', type: 'richtext' },
         ],
       }),
-      redirect: defineCollection({
+      defineCollection({
         name: 'redirect',
         label: 'Cutover Redirects',
         titleField: 'from',
@@ -94,7 +94,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
           },
         ],
       }),
-    },
+    ],
     blockTypes: [],
     auth,
   })

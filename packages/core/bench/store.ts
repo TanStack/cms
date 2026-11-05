@@ -99,8 +99,8 @@ async function run(size: number): Promise<Array<Row>> {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-bench-'))
   defineCms({
     dataDir,
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -119,7 +119,7 @@ async function run(size: number): Promise<Array<Row>> {
           { name: 'published', label: 'Published', type: 'boolean' },
         ],
       },
-    },
+    ],
     blockTypes: [],
   })
 

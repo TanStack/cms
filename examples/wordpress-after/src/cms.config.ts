@@ -37,9 +37,9 @@ const blockTypes = [
   }),
 ]
 
-const collections = {
+const collections = [
   // from wordpress-before: `page` post type (Gutenberg → blocks)
-  page: defineCollection({
+  defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -52,7 +52,7 @@ const collections = {
     ],
   }),
   // from wordpress-before: `post` post type (Gutenberg/classic HTML → markdown)
-  post: defineCollection({
+  defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -89,8 +89,8 @@ const collections = {
   }),
   // Old WordPress permalinks (/<post_name>) → the new public URLs. The
   // catch-all route follows these with a 301.
-  redirect: redirectsCollection(),
-}
+  redirectsCollection(),
+]
 
 /**
  * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled

@@ -32,8 +32,8 @@ export function registerDirectoryListingsCms(
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      listing: defineCollection({
+    collections: [
+      defineCollection({
         name: 'listing',
         label: 'Directory Listings',
         titleField: 'businessName',
@@ -65,7 +65,7 @@ export function registerDirectoryListingsCms(
           { name: 'description', label: 'Description', type: 'textarea' },
         ],
       }),
-    },
+    ],
     ops: [
       defineOp({
         name: 'submitPublicListing',

@@ -49,7 +49,7 @@ const auth: CmsAuthConfig = {
   defaultRole: 'viewer',
 }
 
-export const cms = defineCms({ collections: {}, blockTypes: [], auth })
+export const cms = defineCms({ collections: [], blockTypes: [], auth })
 ```
 
 `CmsAuthConfig` (exported from `@tanstack/cms-core`) has three members:
@@ -83,7 +83,7 @@ When `defineCms()` has no `auth`:
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   // A public demo deployment where everyone is an admin. Never use this for real content.
   dev: true,
@@ -132,7 +132,7 @@ Add roles, or replace the permission set of a built-in role, with `defineCms({ r
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   roles: {
     // A new role: reads everything and decides the review queue, but never edits.
@@ -170,7 +170,7 @@ const post = defineCollection({
   },
 })
 
-export const cms = defineCms({ collections: { post }, blockTypes: [] })
+export const cms = defineCms({ collections: [post], blockTypes: [] })
 ```
 
 The actions are `read`, `write`, `create`, `update`, `publish`, and `delete`. `create` and `update` fall back to the `write` rule when they are not set.
@@ -269,7 +269,7 @@ Rejected requests fail with `FORBIDDEN`. Allow additional origins, such as a sep
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   security: {
     allowedOrigins: ['https://admin.example.com'],
@@ -297,7 +297,7 @@ Over the limit, requests fail with `RATE_LIMITED` (HTTP 429) and a `Retry-After`
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   security: {
     rateLimits: {
@@ -330,7 +330,7 @@ const rateLimitStore: RateLimitStore = {
 }
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   security: { rateLimitStore },
 })
@@ -413,7 +413,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   auth: createMockAuth({ defaultRole: 'author' }),
 })
@@ -458,7 +458,7 @@ function readCookie(request: Request, name: string): string | null {
 }
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   auth: {
     getUser: async ({ request }) => {

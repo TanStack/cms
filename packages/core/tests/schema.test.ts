@@ -33,8 +33,8 @@ import type { InferBlock, InferDoc } from '../src/schema'
 
 describe('schema and config', () => {
   const testConfig = {
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -44,7 +44,7 @@ describe('schema and config', () => {
           { name: 'body', label: 'Body', type: 'blocks' as const },
         ],
       },
-    },
+    ],
     blockTypes: [
       {
         type: 'hero',
@@ -63,7 +63,7 @@ describe('schema and config', () => {
     // config is a superset of the input: the app collections survive verbatim
     // and the system `asset` collection is added.
     expect(registered).toBe(getCmsConfig())
-    expect(registered.collections.post).toEqual(testConfig.collections.post)
+    expect(registered.collections.post).toEqual(testConfig.collections[0])
     expect(getCmsConfig().collections.asset?.system).toBe(true)
     expect(registered.blockTypes).toEqual(testConfig.blockTypes)
     expect(collections().post?.label).toBe('Posts')
@@ -109,14 +109,14 @@ describe('schema and config', () => {
 
   it('supports select, multiselect, relation, date, datetime, and system metadata', () => {
     const richConfig = {
-      collections: {
-        author: {
+      collections: [
+        {
           name: 'author',
           label: 'Authors',
           titleField: 'name',
           fields: [{ name: 'name', label: 'Name', type: 'text' as const }],
         },
-        article: {
+        {
           name: 'article',
           label: 'Articles',
           titleField: 'title',
@@ -162,7 +162,7 @@ describe('schema and config', () => {
             },
           ],
         },
-      },
+      ],
       blockTypes: [
         {
           type: 'callout',
@@ -231,8 +231,8 @@ describe('schema and config', () => {
 
   it('supports markdown and json field types, defaultValue, required: false, and description', () => {
     const cfg = defineCms({
-      collections: {
-        guide: {
+      collections: [
+        {
           name: 'guide',
           label: 'Guides',
           titleField: 'title',
@@ -277,7 +277,7 @@ describe('schema and config', () => {
             },
           ],
         },
-      },
+      ],
       blockTypes: [],
     })
 
@@ -348,7 +348,7 @@ describe('schema and config', () => {
 
   it('handles field collisions across block types in aiBlocksSchema and normalizeBlocks', () => {
     const cfg = defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [
         {
           type: 'alertBlock',
@@ -510,7 +510,7 @@ describe('schema and config', () => {
 
     // Empty blockTypes should not throw in blocksSchema() or aiBlocksSchema()
     defineCms({
-      collections: { post: postCol },
+      collections: [postCol],
       blockTypes: [],
       theme: {
         name: 'Acme Docs',
@@ -615,7 +615,7 @@ describe('configured locales', () => {
   })
 
   it('leaves locale free-form without i18n', () => {
-    defineCms({ collections: { note }, blockTypes: [] })
+    defineCms({ collections: [note], blockTypes: [] })
     expect(contentLocales()).toBeUndefined()
     expect(schemaFor(note).parse({ title: 'x', locale: 'xx' }).locale).toBe(
       'xx',
@@ -625,7 +625,7 @@ describe('configured locales', () => {
 
   it('limits locale to configured codes and fills the default', () => {
     defineCms({
-      collections: { note },
+      collections: [note],
       blockTypes: [],
       i18n: {
         locales: [{ code: 'en', label: 'English' }, { code: 'de' }],
@@ -647,14 +647,14 @@ describe('configured locales', () => {
 
   it('defaults to the first locale and rejects an unknown default', () => {
     defineCms({
-      collections: { note },
+      collections: [note],
       blockTypes: [],
       i18n: { locales: [{ code: 'fr' }, { code: 'en' }] },
     })
     expect(contentLocales()?.defaultLocale).toBe('fr')
     expect(() =>
       defineCms({
-        collections: { note },
+        collections: [note],
         blockTypes: [],
         i18n: { locales: [{ code: 'en' }], defaultLocale: 'de' },
       }),

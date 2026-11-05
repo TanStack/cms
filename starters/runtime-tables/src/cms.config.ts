@@ -61,16 +61,16 @@ function parseRuntimeFields(fieldsJson: string): Array<Field> {
 export function registerRuntimeTablesCms(
   options: {
     dataDir?: string
-    dynamicCollections?: Record<string, Collection>
+    dynamicCollections?: ReadonlyArray<Collection>
   } = {},
 ) {
   if (options.dataDir) activeDataDir = options.dataDir
   return defineCms({
     ...(activeDataDir ? { dataDir: activeDataDir } : {}),
-    collections: {
-      schemaDefinition: schemaDefinitionCollection,
-      ...(options.dynamicCollections ?? {}),
-    },
+    collections: [
+      schemaDefinitionCollection,
+      ...(options.dynamicCollections ?? []),
+    ],
     blockTypes: [],
     auth: defaultAuth,
   })
@@ -123,18 +123,24 @@ export async function syncRuntimeTablesFromStore() {
     publishedOnly: true,
     limit: 100,
   })
-  const dynamicCollections: Record<string, Collection> = {}
+  // Keyed by table name so a later schema document replaces an earlier one.
+  const dynamicCollections = new Map<string, Collection>()
   for (const item of items) {
     const tableName = String(item.doc.tableName ?? item.id)
     const label = String(item.doc.label ?? tableName)
     const fields = parseRuntimeFields(String(item.doc.fieldsJson ?? '[]'))
     const titleField = fields[0]?.name ?? 'title'
-    dynamicCollections[tableName] = defineCollection({
-      name: tableName,
-      label,
-      titleField,
-      fields,
-    })
+    dynamicCollections.set(
+      tableName,
+      defineCollection({
+        name: tableName,
+        label,
+        titleField,
+        fields,
+      }),
+    )
   }
-  return registerRuntimeTablesCms({ dynamicCollections })
+  return registerRuntimeTablesCms({
+    dynamicCollections: [...dynamicCollections.values()],
+  })
 }

@@ -40,8 +40,8 @@ describe('async events: outbox, dispatcher, hooks', () => {
   }) {
     defineCms({
       dataDir: options.dataDir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -53,13 +53,13 @@ describe('async events: outbox, dispatcher, hooks', () => {
           ],
           ...(options.hooks ? { hooks: options.hooks } : {}),
         } as any,
-        log: {
+        {
           name: 'log',
           label: 'Log',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         } as any,
-      },
+      ],
       blockTypes: [],
       // Manual dispatch keeps delivery deterministic in tests.
       events: { dispatch: 'manual', ...options.events },

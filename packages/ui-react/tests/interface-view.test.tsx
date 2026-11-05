@@ -45,7 +45,7 @@ const result = (a: number, b: number): InterfaceResult => ({
 })
 it('keeps invalidations from an interrupted partial refresh when another collection changes', async () => {
   defineCms({
-    collections: {},
+    collections: [],
     blockTypes: [],
     interfaces: { collection: 'interfaces' },
   })

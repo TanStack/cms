@@ -94,7 +94,7 @@ const post = defineCollection({
 })
 
 function setup(extra: Record<string, unknown> = {}) {
-  defineCms({ dataDir: tmp(), collections: { post }, blockTypes: [], ...extra })
+  defineCms({ dataDir: tmp(), collections: [post], blockTypes: [], ...extra })
 }
 
 describe('asset collection (built-in)', () => {

@@ -53,8 +53,8 @@ import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 
 export const cms = defineCms({
-  collections: {
-    page: defineCollection({
+  collections: [
+    defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
@@ -65,7 +65,7 @@ export const cms = defineCms({
         { name: 'blocks', label: 'Content', type: 'blocks' },
       ],
     }),
-  },
+  ],
   blockTypes: [
     defineBlock({
       type: 'hero',

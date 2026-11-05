@@ -45,8 +45,8 @@ describe('indexed read path', () => {
   function setup(dir: string, extra?: Record<string, any>) {
     defineCms({
       dataDir: dir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -64,7 +64,7 @@ describe('indexed read path', () => {
           ],
           ...extra,
         } as any,
-      },
+      ],
     } as any)
   }
 

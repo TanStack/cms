@@ -47,7 +47,7 @@ const article = defineCollection({
 })
 
 function register() {
-  defineCms({ collections: { article }, blockTypes: [], i18n })
+  defineCms({ collections: [article], blockTypes: [], i18n })
 }
 
 describe('field-level localization', () => {
@@ -98,7 +98,7 @@ describe('field-level localization', () => {
     })
 
     it('works without an i18n config (returns the locale plus parents)', () => {
-      defineCms({ collections: { article }, blockTypes: [] })
+      defineCms({ collections: [article], blockTypes: [] })
       expect(
         localeFallbackChain('en-GB', {
           locales: [],
@@ -185,7 +185,7 @@ describe('field-level localization', () => {
         ],
       })
       defineCms({
-        collections: { article: requiredBody },
+        collections: [requiredBody],
         blockTypes: [],
         i18n,
       })
@@ -214,7 +214,7 @@ describe('field-level localization', () => {
           requiredBody,
         ],
       })
-      defineCms({ collections: { article: col }, blockTypes: [], i18n })
+      defineCms({ collections: [col], blockTypes: [], i18n })
       const schema = schemaFor(col)
       const bad = schema.safeParse({
         title: 'T',
@@ -250,7 +250,7 @@ describe('field-level localization', () => {
         ],
       })
       defineCms({
-        collections: { article: requiredBody },
+        collections: [requiredBody],
         blockTypes: [],
         i18n,
       })
@@ -308,7 +308,7 @@ describe('field-level localization', () => {
         ],
       })
       defineCms({
-        collections: { article: localizedTitle },
+        collections: [localizedTitle],
         blockTypes: [],
         i18n,
       })

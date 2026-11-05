@@ -29,9 +29,9 @@ function makeTempDir() {
 function setup() {
   defineCms({
     dataDir: makeTempDir(),
-    collections: {
-      post: { name: 'post', label: 'Posts', titleField: 'title', fields: [] },
-    },
+    collections: [
+      { name: 'post', label: 'Posts', titleField: 'title', fields: [] },
+    ],
     blockTypes: [],
     auth: createDbAuth({ secret: SECRET }),
   })

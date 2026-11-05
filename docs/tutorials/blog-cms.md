@@ -150,8 +150,8 @@ const blockTypes = [
   }),
 ]
 
-const collections = {
-  page: defineCollection({
+const collections = [
+  defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -165,7 +165,7 @@ const collections = {
       seoField(),
     ],
   }),
-  post: defineCollection({
+  defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -200,8 +200,8 @@ const collections = {
       seoField(),
     ],
   }),
-  redirect: redirectsCollection(),
-}
+  redirectsCollection(),
+]
 
 const seed: SeedStore = {
   documents: {

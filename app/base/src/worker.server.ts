@@ -1,10 +1,10 @@
 import { cmsEventScope, runEventDispatch } from '@tanstack/cms-core/server'
 import { getCmsConfig, cmsLogger, runWithCmsConfig } from '@tanstack/cms-core'
-import type { CmsConfig } from '@tanstack/cms-core'
+import type { CmsConfig, ResolvedCmsConfig } from '@tanstack/cms-core'
 import { withSchemaRegistry } from './schema-registry.server'
 
 interface Worker {
-  config: CmsConfig
+  config: CmsConfig | ResolvedCmsConfig
   timer: ReturnType<typeof setInterval>
   running?: Promise<void>
   stopped: boolean

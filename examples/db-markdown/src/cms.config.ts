@@ -6,8 +6,8 @@ import { defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
-  collections: {
-    post: defineCollection({
+  collections: [
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -21,7 +21,7 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
     }),
-  },
+  ],
   blockTypes: [],
 })
 

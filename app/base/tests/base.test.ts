@@ -413,9 +413,9 @@ describe('coffee shop and reports', () => {
     const ctx = context()
     const staged = await submitReport({ endDate: DEMO_END_DATE }, ctx)
     await approve(staged.pendingId, { approver: 'Owner', publish: true })
-    const nameField = collections.products.fields.find(
-      (f) => f.name === 'name',
-    )! as Field
+    const nameField = collections
+      .find((c) => c.name === 'products')!
+      .fields.find((f) => f.name === 'name')! as Field
     nameField.access = { read: ['admin'] }
     try {
       await expect(

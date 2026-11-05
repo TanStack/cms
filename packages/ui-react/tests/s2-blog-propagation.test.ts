@@ -40,14 +40,14 @@ describe('Seam S2 on blog representative — add-one-field propagation across al
 
     defineCms({
       dataDir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [...blogBaseFields, addedField],
         },
-      },
+      ],
       blockTypes: [],
       auth: {
         getUser: () => ({ id: 'u-admin', name: 'Admin', role: 'admin' }),

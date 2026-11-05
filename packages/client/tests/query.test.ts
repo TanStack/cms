@@ -38,8 +38,8 @@ beforeEach(() => {
   defineCms({
     dataDir,
     blockTypes: [],
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -48,7 +48,7 @@ beforeEach(() => {
           { name: 'views', label: 'Views', type: 'number' },
         ],
       },
-    },
+    ],
     auth: {
       getUser: ({ request }) =>
         request.headers.get('authorization') === 'Bearer editor'

@@ -44,7 +44,7 @@ const review = defineCollection({
 })
 
 const config: CmsConfig = {
-  collections: { review },
+  collections: [review],
   blockTypes: [
     defineBlock({
       type: 'score',

@@ -45,20 +45,20 @@ function tmp() {
 function setup(extra: Partial<CmsConfig> = {}) {
   defineCms({
     dataDir: tmp(),
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-      page: {
+      {
         name: 'page',
         label: 'Pages',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-    },
+    ],
     blockTypes: [],
     ...extra,
   })
@@ -262,8 +262,8 @@ describe('seed, migrate, backup', () => {
     const docsDir = tmp()
     const { createMarkdownStorage } = await import('../src/storage')
     setup({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -271,7 +271,7 @@ describe('seed, migrate, backup', () => {
             { name: 'title', label: 'Title', type: 'text', index: true },
           ],
         },
-        docs: {
+        {
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
@@ -281,7 +281,7 @@ describe('seed, migrate, backup', () => {
             { name: 'body', label: 'Body', type: 'markdown' },
           ],
         },
-      },
+      ],
       seed: {
         documents: {
           post: { p1: { title: 'Seeded Post', published: true } },

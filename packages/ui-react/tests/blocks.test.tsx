@@ -13,7 +13,7 @@ beforeEach(() => {
     vi.fn(() => new Promise<Response>(() => {})),
   )
   defineCms({
-    collections: {},
+    collections: [],
     blockTypes: [
       {
         type: 'stat',

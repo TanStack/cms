@@ -34,8 +34,8 @@ describe.skipIf(!url)('async events over Postgres', () => {
     webhooks?: Array<CmsWebhook>
   }) {
     defineCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -46,13 +46,13 @@ describe.skipIf(!url)('async events over Postgres', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         } as never,
-        log: {
+        {
           name: 'log',
           label: 'Log',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         } as never,
-      },
+      ],
       blockTypes: [],
       storage: createPostgresStorage({ pool: pool!, prefix: options.prefix }),
       events: { dispatch: 'manual', ...options.events },

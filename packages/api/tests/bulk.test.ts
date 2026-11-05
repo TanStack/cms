@@ -106,8 +106,8 @@ describe('bulkDocuments', () => {
 describe('listDocumentSummaries columns', () => {
   it('returns requested scalar column values and drops unknown fields', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -123,7 +123,7 @@ describe('listDocumentSummaries columns', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'x', {
       title: 'X',

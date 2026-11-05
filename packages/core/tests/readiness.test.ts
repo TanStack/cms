@@ -20,7 +20,7 @@ import {
   runOp,
 } from '../src/server'
 
-const post: CmsConfig['collections'][string] = {
+const post: CmsConfig['collections'][number] = {
   name: 'post',
   label: 'Posts',
   titleField: 'title',
@@ -37,7 +37,7 @@ function gate() {
 
 async function setup(extra: Partial<CmsConfig> = {}) {
   defineCms({
-    collections: { post },
+    collections: [post],
     blockTypes: [],
     storage: createSqliteStorage({ path: ':memory:' }),
     ...extra,
@@ -67,9 +67,9 @@ describe('1.0 workflow invariants', () => {
 
   it('keeps per-collection writable adapters inside their own transaction', async () => {
     await setup({
-      collections: {
-        post: { ...post, storage: createSqliteStorage({ path: ':memory:' }) },
-      },
+      collections: [
+        { ...post, storage: createSqliteStorage({ path: ':memory:' }) },
+      ],
     })
     const proposals = await Promise.all(
       ['First', 'Second'].map((title) =>
@@ -99,7 +99,7 @@ describe('1.0 workflow invariants', () => {
     // Simulate an existing custom adapter that has not adopted aggregation.
     secondary.count = undefined
     secondary.groupBy = undefined
-    await setup({ collections: { post: { ...post, storage: secondary } } })
+    await setup({ collections: [{ ...post, storage: secondary }] })
     const storage = await getStorage()
     await storage.transaction(async (tx) => {
       await tx.putDocument(
@@ -134,8 +134,8 @@ describe('1.0 workflow invariants', () => {
     const entered = gate()
     const release = gate()
     await setup({
-      collections: {
-        post: {
+      collections: [
+        {
           ...post,
           hooks: {
             beforeChange: async () => {
@@ -144,7 +144,7 @@ describe('1.0 workflow invariants', () => {
             },
           },
         },
-      },
+      ],
     })
     const pending = await stageWrite({
       collection: 'post',
@@ -167,8 +167,8 @@ describe('1.0 workflow invariants', () => {
     const entered = gate()
     const release = gate()
     await setup({
-      collections: {
-        post: {
+      collections: [
+        {
           ...post,
           hooks: {
             beforeChange: async () => {
@@ -177,7 +177,7 @@ describe('1.0 workflow invariants', () => {
             },
           },
         },
-      },
+      ],
     })
     const pending = await stageWrite({
       collection: 'post',
@@ -255,15 +255,15 @@ describe('1.0 workflow invariants', () => {
 
   it('lets agents edit the latest draft while keeping their changes in review', async () => {
     await setup({
-      collections: {
-        post: {
+      collections: [
+        {
           ...post,
           fields: [
             ...post.fields,
             { name: 'body', label: 'Body', type: 'text' },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', {
       title: 'Live',
@@ -296,8 +296,8 @@ describe('1.0 workflow invariants', () => {
     const entered = gate()
     const release = gate()
     await setup({
-      collections: {
-        post: {
+      collections: [
+        {
           ...post,
           fields: [
             ...post.fields,
@@ -315,7 +315,7 @@ describe('1.0 workflow invariants', () => {
             },
           },
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', { title: 'Original', owner: 'alice' })
     const pending = await stageWrite({
@@ -342,9 +342,9 @@ describe('1.0 workflow invariants', () => {
 
   it('refuses referenced deletes on approval unless explicitly forced', async () => {
     await setup({
-      collections: {
-        author: { ...post, name: 'author' },
-        post: {
+      collections: [
+        { ...post, name: 'author' },
+        {
           ...post,
           fields: [
             ...post.fields,
@@ -356,7 +356,7 @@ describe('1.0 workflow invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('author', 'ann', { title: 'Ann' })
     const pending = await deleteDocument('author', 'ann', { stage: true })
@@ -394,9 +394,9 @@ describe('1.0 workflow invariants', () => {
 
   it('protects relations from pending creates during reviewed deletion', async () => {
     await setup({
-      collections: {
-        author: { ...post, name: 'author' },
-        post: {
+      collections: [
+        { ...post, name: 'author' },
+        {
           ...post,
           fields: [
             ...post.fields,
@@ -408,7 +408,7 @@ describe('1.0 workflow invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('author', 'ann', { title: 'Ann' })
     const deletion = await deleteDocument('author', 'ann', { stage: true })
@@ -427,7 +427,7 @@ describe('1.0 workflow invariants', () => {
   })
 
   it('allows only one concurrent singleton create', async () => {
-    await setup({ collections: { post: { ...post, isSingleton: true } } })
+    await setup({ collections: [{ ...post, isSingleton: true }] })
     const results = await Promise.allSettled(
       ['one', 'two'].map((id) => commitDocument('post', id, { title: id })),
     )
@@ -441,8 +441,8 @@ describe('1.0 workflow invariants', () => {
     const release = gate()
     let calls = 0
     await setup({
-      collections: {
-        post: {
+      collections: [
+        {
           ...post,
           hooks: {
             beforeChange: async ({ actor }) => {
@@ -452,7 +452,7 @@ describe('1.0 workflow invariants', () => {
             },
           },
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', {
       title: 'Scheduled',
@@ -480,8 +480,8 @@ describe('1.0 workflow invariants', () => {
     const entered = gate()
     const release = gate()
     await setup({
-      collections: {
-        post: {
+      collections: [
+        {
           ...post,
           hooks: {
             beforeChange: async ({ actor }) => {
@@ -491,7 +491,7 @@ describe('1.0 workflow invariants', () => {
             },
           },
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', {
       title: 'Scheduled',
@@ -511,9 +511,9 @@ describe('1.0 workflow invariants', () => {
 
   it('validates the final document returned by beforeChange', async () => {
     await setup({
-      collections: {
-        post: { ...post, hooks: { beforeChange: () => ({ title: 42 }) } },
-      },
+      collections: [
+        { ...post, hooks: { beforeChange: () => ({ title: 42 }) } },
+      ],
     })
     await expect(
       commitDocument('post', 'one', { title: 'Valid' }),

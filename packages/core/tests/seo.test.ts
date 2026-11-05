@@ -50,7 +50,7 @@ function setup(extra: Partial<CmsConfig> = {}) {
   dirs.push(dataDir)
   defineCms({
     dataDir,
-    collections: { post, redirect: redirectsCollection() },
+    collections: [post, redirectsCollection()],
     blockTypes: [],
     ...extra,
   })

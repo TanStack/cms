@@ -18,8 +18,8 @@ routes) and [`@tanstack/cms-api`](../api) (server functions, HTTP, MCP).
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -30,7 +30,7 @@ export const cms = defineCms({
         { name: 'body', label: 'Body', type: 'markdown' },
       ],
     },
-  },
+  ],
   blockTypes: [],
 })
 ```

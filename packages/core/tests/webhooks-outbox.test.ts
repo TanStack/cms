@@ -51,8 +51,8 @@ describe('webhooks via the durable outbox', () => {
   }) {
     defineCms({
       dataDir: options.dataDir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -61,13 +61,13 @@ describe('webhooks via the durable outbox', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         } as any,
-        note: {
+        {
           name: 'note',
           label: 'Notes',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         } as any,
-      },
+      ],
       blockTypes: [],
       // Manual dispatch keeps delivery deterministic in tests.
       events: { dispatch: 'manual', ...options.events },

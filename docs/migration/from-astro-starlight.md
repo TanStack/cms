@@ -72,8 +72,8 @@ Document ids derive from the file path: root `index.{md,mdx}` becomes `home` (sl
 import { defineCms, defineCollection, redirectsCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    page: defineCollection({
+  collections: [
+    defineCollection({
       name: 'page',
       label: 'Docs',
       titleField: 'title',
@@ -92,8 +92,8 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
     }),
-    redirect: redirectsCollection(),
-  },
+    redirectsCollection(),
+  ],
   blockTypes: [
     {
       type: 'richText',

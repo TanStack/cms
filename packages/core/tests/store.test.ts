@@ -68,8 +68,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
   ) {
     defineCms({
       dataDir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -86,7 +86,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
           ],
           ...extraPostCollectionConfig,
         } as any,
-      },
+      ],
       blockTypes: [
         {
           type: 'richText',
@@ -697,8 +697,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     const dir = makeTempDir()
     defineCms({
       dataDir: dir,
-      collections: {
-        settings: {
+      collections: [
+        {
           name: 'settings',
           label: 'Site Settings',
           titleField: 'siteTitle',
@@ -708,7 +708,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         },
-        author: {
+        {
           name: 'author',
           label: 'Authors',
           titleField: 'name',
@@ -717,7 +717,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         },
-        post: {
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -741,7 +741,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         },
-      },
+      ],
       blockTypes: [],
       seed: {
         documents: {
@@ -879,7 +879,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     }
     defineCms({
       dataDir: dir,
-      collections: {},
+      collections: [],
       blockTypes: [],
       auth: mockAuth,
       mcp: {
@@ -942,7 +942,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
 
     defineCms({
       dataDir: dir,
-      collections: {},
+      collections: [],
       blockTypes: [],
       auth: mockAuth,
       mcp: { apiKey: 'secret-mcp-token', apiKeyRole: 'editor' },
@@ -955,7 +955,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(editorKey.session?.permissions).toContain('content.publish')
     defineCms({
       dataDir: dir,
-      collections: {},
+      collections: [],
       blockTypes: [],
       auth: mockAuth,
       mcp: { apiKey: 'secret-mcp-token', apiKeyRole: 'viewer' },
@@ -1115,8 +1115,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       review: {
         autoApprove: ({ actor }) => actor !== 'manual-review-agent',
       },
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -1125,7 +1125,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         },
-      },
+      ],
       blockTypes: [],
     })
 

@@ -48,8 +48,8 @@ function setupActorMatrixCms() {
     roles: {
       'agent-actor': ['content.read', 'content.write', 'agent.use'],
     },
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -57,7 +57,7 @@ function setupActorMatrixCms() {
           { name: 'title', label: 'Title', type: 'text', required: true },
         ],
       },
-    },
+    ],
     auth: actorAuth,
   })
 }

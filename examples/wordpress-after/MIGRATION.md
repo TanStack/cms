@@ -74,7 +74,7 @@ such as attachment URLs.
 - `cms.config.ts`: `required` titles, `unique` slugs, `richtext` post body,
   `markdown` richText block field, `path` on both collections,
   `admin.columns`, the `categories` and `tags` multiselects, and
-  `redirect: redirectsCollection()`.
+  `redirectsCollection()` in `collections`.
 - `scripts/parse-wxr.mjs`: items now carry `categorySlugs` and `tagSlugs`.
 - `scripts/migrate-wordpress.mjs`: maps terms, writes a `redirect` per
   published permalink, takes `--export <file>`, and prints the term lists.

@@ -24,8 +24,8 @@ export function registerAdminOnlyCms(options: { dataDir?: string } = {}) {
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      vendor: defineCollection({
+    collections: [
+      defineCollection({
         name: 'vendor',
         label: 'Vendors',
         titleField: 'name',
@@ -40,7 +40,7 @@ export function registerAdminOnlyCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-      assetRecord: defineCollection({
+      defineCollection({
         name: 'assetRecord',
         label: 'Equipment Records',
         titleField: 'serialNumber',
@@ -65,7 +65,7 @@ export function registerAdminOnlyCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-    },
+    ],
     blockTypes: [],
     auth,
   })

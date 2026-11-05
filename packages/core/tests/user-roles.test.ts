@@ -24,10 +24,10 @@ function makeTempDir() {
 function setup(auth?: CmsAuthConfig) {
   defineCms({
     dataDir: makeTempDir(),
-    collections: {
-      post: { name: 'post', label: 'Posts', titleField: 'title', fields: [] },
-      page: { name: 'page', label: 'Pages', titleField: 'title', fields: [] },
-    },
+    collections: [
+      { name: 'post', label: 'Posts', titleField: 'title', fields: [] },
+      { name: 'page', label: 'Pages', titleField: 'title', fields: [] },
+    ],
     blockTypes: [],
     ...(auth ? { auth } : {}),
   })
@@ -128,9 +128,9 @@ describe('role mapping resolution through the session', () => {
   it('override mode replaces the provider role with the mapping', async () => {
     defineCms({
       dataDir: makeTempDir(),
-      collections: {
-        post: { name: 'post', label: 'Posts', titleField: 'title', fields: [] },
-      },
+      collections: [
+        { name: 'post', label: 'Posts', titleField: 'title', fields: [] },
+      ],
       blockTypes: [],
       auth: {
         roleMapping: 'override',

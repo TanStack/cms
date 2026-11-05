@@ -44,7 +44,7 @@ With no `storage` or `media` configured, everything lives under one data directo
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   dataDir: '/var/lib/my-cms',
 })
@@ -68,7 +68,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createSqliteStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createSqliteStorage({ path: '/var/lib/my-cms/content.db' }),
 })
@@ -90,7 +90,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createPostgresStorage({
     connectionString: () => process.env.DATABASE_URL,
@@ -125,7 +125,7 @@ import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
 declare const getD1Binding: () => D1DatabaseLike
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createD1Storage({ binding: () => getD1Binding() }),
 })
@@ -145,9 +145,9 @@ import { createMarkdownStorage, createSqliteStorage } from '@tanstack/cms-core/s
 
 export const cms = defineCms({
   storage: createSqliteStorage(),
-  collections: {
+  collections: [
     // Backed by content/posts/*.md on disk (read-only)
-    post: defineCollection({
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -158,13 +158,13 @@ export const cms = defineCms({
       ],
     }),
     // Backed by the global SQLite store (read/write)
-    page: defineCollection({
+    defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
       fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
     }),
-  },
+  ],
   blockTypes: [],
 })
 ```
@@ -186,7 +186,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createLibsqlStorage({
     url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
@@ -285,7 +285,7 @@ function syncSqliteDriver(path: string): SqlDriver {
 }
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createSqlStorage(syncSqliteDriver('.data/cms.db')),
 })
@@ -414,7 +414,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createLocalMedia } from '@tanstack/cms-core/media'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   media: createLocalMedia({ dir: '/var/lib/my-cms/uploads' }),
 })
@@ -433,7 +433,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createS3Media } from '@tanstack/cms-media-s3'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   media: createS3Media({
     bucket: 'cms-media',

@@ -137,9 +137,9 @@ export function runtimeCollection(
   entry: PublishedSchemas['entries'][number],
 ): Collection {
   const definition = entry.definition!
-  const template = (templateCollections as Record<string, Collection>)[
-    entry.name
-  ]
+  const template: Collection | undefined = templateCollections.find(
+    (c) => c.name === entry.name,
+  )
   return {
     ...(template ??
       baseCollection(
@@ -151,7 +151,7 @@ export function runtimeCollection(
     ...definition,
     // Executable access/validation rules come from the protected CMS template,
     // never its serializable metadata copy.
-    ...(entry.name === 'interfaces' ? { fields: template.fields } : {}),
+    ...(entry.name === 'interfaces' ? { fields: template!.fields } : {}),
     migrations: entry.history.map((revision, i) => {
       const previous = entry.history[i - 1]?.definition.fields ?? []
       return {

@@ -25,8 +25,8 @@ describe('voting', () => {
     tempDirs.push(dir)
     defineCms({
       dataDir: dir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -39,7 +39,7 @@ describe('voting', () => {
             { name: 'published', label: 'Published', type: 'boolean' },
           ],
         } as any,
-        vote: {
+        {
           name: 'vote',
           label: 'Votes',
           titleField: 'id',
@@ -54,7 +54,7 @@ describe('voting', () => {
             { name: 'value', label: 'Value', type: 'number' },
           ],
         } as any,
-      },
+      ],
       seed: {
         documents: {
           post: {

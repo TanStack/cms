@@ -32,8 +32,8 @@ export function registerMembershipCourseCms(
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      lesson: defineCollection({
+    collections: [
+      defineCollection({
         name: 'lesson',
         label: 'Course Lessons',
         titleField: 'title',
@@ -64,7 +64,7 @@ export function registerMembershipCourseCms(
           { name: 'body', label: 'Lesson Content', type: 'richtext' },
         ],
       }),
-      enrolment: defineCollection({
+      defineCollection({
         name: 'enrolment',
         label: 'Member Course Enrolments',
         titleField: 'memberEmail',
@@ -95,7 +95,7 @@ export function registerMembershipCourseCms(
           },
         ],
       }),
-    },
+    ],
     ops: [
       defineOp({
         name: 'completeLessonAndQuiz',

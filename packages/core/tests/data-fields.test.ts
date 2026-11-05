@@ -34,7 +34,7 @@ const ingredients = (): DataField => ({
     },
   ],
 })
-beforeEach(() => defineCms({ collections: {}, blockTypes: [] }))
+beforeEach(() => defineCms({ collections: [], blockTypes: [] }))
 describe('CMS data field definitions', () => {
   it('validates recipe array/object metadata and enforces typed nested record values', () => {
     const fields = dataFieldsSchema.parse([
