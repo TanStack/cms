@@ -1,0 +1,4 @@
+[
+  "variable.ts:14:12: collection keyed \"renamed\" is named \"old\"; it is now addressed as \"old\"",
+  "variable.ts:17:26: `collections` is now an array; index it by name another way"
+]
