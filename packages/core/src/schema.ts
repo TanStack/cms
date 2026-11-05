@@ -453,14 +453,27 @@ export interface Collection<TDoc = Doc> {
   slugField?: string
   /** Optional field name used for the block array body (falls back to the first `blocks` field). */
   blocksField?: string
-  /** Optional field name used for the featured image (falls back to the first `image` field). */
+  /**
+   * Featured image for cards, on-page editing, and the social/OpenGraph image
+   * (falls back to the first `image` field). When set, `cmsHead` reads only
+   * this field.
+   */
   imageField?: string
-  /** Short summary for cards and meta descriptions (falls back to `excerpt`, `description`, `summary`, or `subheading`). */
+  /**
+   * Short summary for cards and meta descriptions (falls back to `excerpt`,
+   * `description`, `summary`, or `subheading`). When set, `cmsHead` reads only
+   * this field.
+   */
   summaryField?: string
   /** Author name shown as a byline (falls back to a text field named `author`). */
   bylineField?: string
   /** Long-form body of flat documents (falls back to the first `markdown`, then `richtext`, field). */
   bodyField?: string
+  /**
+   * Publication date for JSON-LD `datePublished`. When unset, `cmsJsonLd`
+   * tries `publishedDate`, the scheduled `publishAt`, then `date`.
+   */
+  dateField?: string
   /**
    * Data migrations for this collection's documents, in ascending `version`
    * order. Each document records the version it was written at
@@ -757,6 +770,40 @@ export function getBodyField(collection: Collection): string | undefined {
     candidates.find((f) => f.type === 'markdown')?.name ??
     candidates.find((f) => f.type === 'richtext')?.name
   )
+}
+
+/** Return the declared publication-date field, if any. */
+export function getDateField(collection: Collection): string | undefined {
+  return collection.dateField
+}
+
+/** The field each content role of a collection resolves to. */
+export interface CollectionRoles {
+  title: string
+  slug?: string
+  blocks?: string
+  image?: string
+  summary?: string
+  byline?: string
+  body?: string
+  date?: string
+}
+
+/**
+ * Resolve every content role of a collection: what cards, on-page editing,
+ * and `cmsHead` read for its title, image, summary, byline, body, and date.
+ */
+export function getCollectionRoles(collection: Collection): CollectionRoles {
+  return {
+    title: collection.titleField,
+    slug: getSlugField(collection),
+    blocks: getBlocksField(collection),
+    image: getImageField(collection),
+    summary: getSummaryField(collection),
+    byline: getBylineField(collection),
+    body: getBodyField(collection),
+    date: getDateField(collection),
+  }
 }
 
 /** Whether a schema.org type is an article (`Article`, `BlogPosting`, `NewsArticle`, …). */

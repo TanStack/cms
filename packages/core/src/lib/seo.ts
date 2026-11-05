@@ -143,7 +143,10 @@ export function seoOverrides(doc: object | null | undefined): SeoOverrides {
 }
 
 export interface CmsHeadOptions {
-  /** Collection name or definition used to resolve `titleField` and `imageField`. */
+  /**
+   * Collection name or definition. Its roles (`titleField`, `summaryField`,
+   * `imageField`, `bylineField`, `dateField`) decide what the tags read.
+   */
   collection?: string | Collection
   /** Override the site name appended to `<title>` (defaults to `getTheme().name`). */
   siteName?: string
@@ -219,8 +222,7 @@ export function cmsJsonLd<TDoc extends object = Doc>(
     out.url = options.url
     if (isArticle) out.mainEntityOfPage = options.url
   }
-  const published =
-    str(rec.publishedDate) || str(rec.publishAt) || str(rec.date)
+  const published = resolveDate(rec, collection)
   if (published) out.datePublished = published
   const modified = str(rec._updatedAt)
   if (modified) out.dateModified = modified
@@ -270,6 +272,7 @@ function resolveDescription(
   doc: Record<string, unknown>,
   collection?: Collection,
 ): string {
+  if (collection?.summaryField) return str(doc[collection.summaryField])
   const summaryField = collection ? getSummaryField(collection) : undefined
   if (summaryField) {
     const val = str(doc[summaryField])
@@ -294,6 +297,7 @@ function resolveImage(
   doc: Record<string, unknown>,
   collection?: Collection,
 ): string {
+  if (collection?.imageField) return str(doc[collection.imageField])
   if (collection) {
     const imgField = getImageField(collection)
     if (imgField) {
@@ -314,6 +318,14 @@ function resolveImage(
     }
   }
   return ''
+}
+
+function resolveDate(
+  doc: Record<string, unknown>,
+  collection?: Collection,
+): string {
+  if (collection?.dateField) return str(doc[collection.dateField])
+  return str(doc.publishedDate) || str(doc.publishAt) || str(doc.date)
 }
 
 /**
