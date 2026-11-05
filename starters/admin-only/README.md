@@ -16,7 +16,7 @@
 ## What this starter proves
 
 - Seams: `S1`, `S2`, `S3`
-- Matrix stress cells: `Schema & Data`, `Canned Admin`, `UI Tools`, `Media`, `Search`, `Auth & Actors`, `Governance`, `Agent`
+- Matrix stress cells: `Schema & Data`, `Canned Admin`, `UI Primitives`, `Media`, `Search`, `Auth & Actors`, `Governance`, `Agent`
 
 ## Architecture snapshot
 
@@ -32,7 +32,7 @@
 
 - canned admin (/content, /review, /agent) over a representative schema
 - search, filter, bulk edit, and relations in the generated UI
-- S1 dogfood baseline where the canned admin uses only public Headless UI Tools
+- S1 dogfood baseline where the canned admin uses only public Headless UI Primitives
 
 **Deliberately out** _(from catalog: scopeOut)_
 

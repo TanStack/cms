@@ -23,7 +23,7 @@ keywords:
 The **Runtime Tables** starter (`runtime-tables`) carries the core Class #12 architecture in miniature without the coffee-shop appliance surface:
 
 1. Runtime schema defined and mutated in plain language with no code deploy (`S2`).
-2. Metadata-generated forms and views built from the public Headless UI Tools (`S1`, `S6`).
+2. Metadata-generated forms and views built from the public Headless UI Primitives (`S1`, `S6`).
 3. Schema mutations themselves staged and approved through Governance (`S3`).
 4. Immediate runtime propagation of new fields to the HTTP API, MCP tool parameters, admin form, and search index (`S2`).
 
@@ -35,7 +35,7 @@ Every major area of `app/base` is tagged `ARCHITECTURE` (shared with `runtime-ta
 | --- | --- | --- |
 | `runtime-schema-storage` | `ARCHITECTURE` | **S2** — Database-stored collection and field definitions propagating at runtime to API, MCP, admin, and search. |
 | `reviewed-schema-changes` | `ARCHITECTURE` | **S3** — Schema mutations staged through Governance review before publishing. |
-| `generated-collection-views` | `ARCHITECTURE` | **S1 / S6** — Metadata-driven forms and TanStack DB live-query table views from Headless UI Tools. |
+| `generated-collection-views` | `ARCHITECTURE` | **S1 / S6** — Metadata-driven forms and TanStack DB live-query table views from Headless UI Primitives. |
 | `events-and-snippets` | `ARCHITECTURE` | **S3** — Deterministic Code Mode snippet execution composing with Governance outside the isolate. |
 | `coffee-shop-template-onboarding` | `PRODUCT` | Pre-seeded coffee-shop schema, low-stock comparisons, and guided shop preferences wizard — Data banner product only, absent from `runtime-tables`. |
 | `appliance-docker-tailnet-packaging` | `PRODUCT` | Self-hosted Docker Compose, Tailscale sidecar, and `CMS_DATA_DIR` appliance runtime — Data banner product only. |

@@ -10,7 +10,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
 import { invokeAnyOp } from '@tanstack/cms-api'
-import { columnFields } from '../src/tools'
+import { columnFields } from '../src/primitives'
 import type { Field } from '@tanstack/cms-core'
 
 const dirs: Array<string> = []
@@ -56,8 +56,8 @@ describe('Seam S2 on blog representative — add-one-field propagation across al
 
     const postCol = collections().post!
 
-    // 1. Admin form / list column tools surface
-    expect(columnFields(postCol).map((f) => f.name)).toContain(
+    // 1. Admin form / list column primitives surface
+    expect(columnFields('post').map((f) => f.name)).toContain(
       'readingTimeMinutes',
     )
 

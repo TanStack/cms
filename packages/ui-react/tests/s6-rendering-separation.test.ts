@@ -26,13 +26,13 @@ describe('Seam S6 — Rendering is three things (themed public, bespoke app shel
     expect(themedSource).not.toContain('contact-cards')
     expect(themedSource).not.toContain('runtime-tables')
 
-    // #10 bespoke app shell uses `@tanstack/cms-ui-react/tools`, never public site theme components
-    expect(bespokeSource).toContain('@tanstack/cms-ui-react/tools')
+    // #10 bespoke app shell uses `@tanstack/cms-ui-react/primitives`, never public site theme components
+    expect(bespokeSource).toContain('@tanstack/cms-ui-react/primitives')
     expect(bespokeSource).not.toContain('@tanstack/cms-ui-react/site')
     expect(bespokeSource).not.toContain('runtime-tables')
 
-    // #12 generated views use `@tanstack/cms-ui-react/tools`, never public site theme or bespoke components
-    expect(generatedSource).toContain('@tanstack/cms-ui-react/tools')
+    // #12 generated views use `@tanstack/cms-ui-react/primitives`, never public site theme or bespoke components
+    expect(generatedSource).toContain('@tanstack/cms-ui-react/primitives')
     expect(generatedSource).not.toContain('@tanstack/cms-ui-react/site')
     expect(generatedSource).not.toContain('contact-cards')
   })

@@ -1,12 +1,12 @@
 /**
  * Metadata-generated forms and views for Class #12 (`runtime-tables`).
  *
- * Seam S1 + S6: Uses `@tanstack/cms-ui-react/tools` (`FieldInput`,
+ * Seam S1 + S6: Uses `@tanstack/cms-ui-react/primitives` (`FieldInput`,
  * `columnFields`) to generate forms and table/kanban views dynamically from
  * runtime collection metadata, with zero imports from themed public rendering
  * or bespoke domain views.
  */
-import { FieldInput, columnFields } from '@tanstack/cms-ui-react/tools'
+import { FieldInput, columnFields } from '@tanstack/cms-ui-react/primitives'
 import type { Collection, Doc } from '@tanstack/cms-core'
 
 export function GeneratedRuntimeForm({
@@ -42,7 +42,7 @@ export function GeneratedRuntimeTableView({
 }) {
   const cols = [
     ...collection.fields.filter((f) => f.name === collection.titleField),
-    ...columnFields(collection),
+    ...columnFields(collection.name),
   ]
   return (
     <table aria-label={`Generated table for ${collection.label}`}>

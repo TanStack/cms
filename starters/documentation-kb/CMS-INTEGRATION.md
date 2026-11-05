@@ -33,9 +33,9 @@ Two product versions of one small docs set. Version, section, and order are fiel
 
 - `getDocsNavTree` and `searchVersionedDocs` (GET, public).
 
-### Admin UI and UI tools
+### Admin UI and UI primitives
 
-- `columnFields(collections().docPage)` includes the new `deprecatedInV2` field. That's how S2 shows a schema change reaching the admin.
+- `columnFields('docPage')` includes the new `deprecatedInV2` field. That's how S2 shows a schema change reaching the admin.
 
 ### Public rendering and SEO
 

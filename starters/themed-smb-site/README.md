@@ -18,7 +18,7 @@
 ## What this starter proves
 
 - Seams: `S1`, `S6`
-- Matrix stress cells: `Schema & Data`, `Canned Admin`, `UI Tools`, `Rendering`, `Media`, `Governance`
+- Matrix stress cells: `Schema & Data`, `Canned Admin`, `UI Primitives`, `Rendering`, `Media`, `Governance`
 
 ## Architecture snapshot
 
@@ -35,7 +35,7 @@
 - one theme with brochure and service pages
 - contact/lead form intake
 - live preview and SEO basics (meta, redirects, sitemap)
-- canned admin as the entire authoring product with Headless UI Tools invisible underneath
+- canned admin as the entire authoring product with Headless UI Primitives invisible underneath
 
 **Deliberately out** _(from catalog: scopeOut)_
 

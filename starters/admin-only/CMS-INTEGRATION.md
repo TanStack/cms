@@ -4,9 +4,9 @@ Catalog row #2 (mode) · [README](./README.md) · [`starters/catalog.json`](../c
 
 ## Summary
 
-A schema meant to be run entirely from the canned admin. It defines two related collections and a route `include` map with the public site switched off. The test drives the same built-in ops and UI tools that the admin uses: column selection, bulk publish, and list search.
+A schema meant to be run entirely from the canned admin. It defines two related collections and a route `include` map with the public site switched off. The test drives the same built-in ops and UI primitives that the admin uses: column selection, bulk publish, and list search.
 
-**CMS features it relies on:** collections with a relation, draft/published state, the built-in `bulkDocuments` op, `queryDocumentSummaries` search and filtering, and `columnFields` from `@tanstack/cms-ui-react/tools`.
+**CMS features it relies on:** collections with a relation, draft/published state, the built-in `bulkDocuments` op, `queryDocumentSummaries` search and filtering, and `columnFields` from `@tanstack/cms-ui-react/primitives`.
 
 ## Files
 
@@ -37,10 +37,10 @@ A schema meant to be run entirely from the canned admin. It defines two related 
 
 - `auth.getUser` always returns `{ id: 'ops-1', role: 'admin' }`. It's a fixed staff stub, with no login, `createDbAuth`, or `createMockAuth`.
 
-### Admin UI and UI tools
+### Admin UI and UI primitives
 
 - `ADMIN_ONLY_ROUTES_CONFIG.include` is `{ public: false, content, review, agent, settings: true }`. That's the shape `cmsVirtualRoutes({ include })` takes.
-- The test calls `columnFields(collections().assetRecord)` to show that the admin's list columns (`vendor`, `active`) come from the public Headless UI Tools. That's the S1 baseline.
+- The test calls `columnFields('assetRecord')` to show that the admin's list columns (`vendor`, `active`) come from the public Headless UI Primitives. That's the S1 baseline.
 
 ## Not used, or left to the app
 
@@ -57,5 +57,5 @@ A schema meant to be run entirely from the canned admin. It defines two related 
 - [`docs/schema/collections-and-fields.md`](../../docs/schema/collections-and-fields.md): fields, relations.
 - [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocumentSummaries`, `commitDocument`.
 - [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `cmsVirtualRoutes({ include })`, `bulkDocuments`.
-- [`docs/api/cms-ui-react.md`](../../docs/api/cms-ui-react.md): Headless UI Tools.
+- [`docs/api/cms-ui-react.md`](../../docs/api/cms-ui-react.md): Headless UI Primitives.
 - [`docs/architecture/routes-in-a-package.md`](../../docs/architecture/routes-in-a-package.md).

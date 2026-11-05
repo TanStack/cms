@@ -17,7 +17,7 @@
 ## What this starter proves
 
 - Seams: `S4`, `S8`
-- Matrix stress cells: `Schema & Data`, `API/MCP`, `Canned Admin`, `UI Tools`, `Rendering`, `Media`, `Search`, `Auth & Actors`, `Governance`, `Bespoke / Generated`
+- Matrix stress cells: `Schema & Data`, `API/MCP`, `Canned Admin`, `UI Primitives`, `Rendering`, `Media`, `Search`, `Auth & Actors`, `Governance`, `Bespoke / Generated`
 
 ## Architecture snapshot
 

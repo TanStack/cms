@@ -5,23 +5,14 @@
  *
  * It also searches documents across every collection the session can read,
  * reusing the same `listDocumentSummaries` op the content list uses — the
- * search backend is injected through `PaletteSearchContext` so tests (and
- * custom admin shells) can swap it without a network.
+ * search backend is the `search` prop, so tests (and custom admin shells) can
+ * swap it without a network.
  *
  * Keyboard-first and accessible: an ARIA combobox over a listbox, arrow/enter
  * selection, a focus trap while open, and escape (or a backdrop click) to
  * close.
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import {
   adminPath,
@@ -65,22 +56,21 @@ const GROUP_ORDER: Array<PaletteAction['group']> = [
 /** Documents to show per collection in a palette search. */
 const PER_COLLECTION = 5
 
-/**
- * Document search backend. Default: query every readable collection for a few
- * matches and merge them. Swap via `PaletteSearchContext.Provider` in tests.
- */
-export const PaletteSearchContext = createContext<PaletteDocSearch | null>(null)
-
 export function CommandPalette({
   open,
   onClose,
+  search,
 }: {
   open: boolean
   onClose: () => void
+  /**
+   * Document search backend. Default: query every readable collection for a
+   * few matches and merge them.
+   */
+  search?: PaletteDocSearch
 }) {
   const navigate = useNavigate()
   const session = useCmsAuth()
-  const injectedSearch = useContext(PaletteSearchContext)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const [docActions, setDocActions] = useState<Array<PaletteAction>>([])
@@ -204,11 +194,11 @@ export function CommandPalette({
     [navigate, session],
   )
 
-  const runSearch = injectedSearch ?? defaultSearch
+  const runSearch = useRef(search ?? defaultSearch)
+  runSearch.current = search ?? defaultSearch
 
   // Debounce the document search; abort stale requests. Guard the no-query
-  // branch so it never sets a fresh `[]` on every render (which would loop
-  // when `runSearch`'s identity changes each render).
+  // branch so it never sets a fresh `[]` on every render.
   useEffect(() => {
     if (!open) return
     const q = query.trim()
@@ -220,7 +210,8 @@ export function CommandPalette({
     const controller = new AbortController()
     setSearching(true)
     const timer = setTimeout(() => {
-      runSearch(q, controller.signal)
+      runSearch
+        .current(q, controller.signal)
         .then((actions) => {
           if (!controller.signal.aborted) setDocActions(actions)
         })
@@ -235,7 +226,7 @@ export function CommandPalette({
       controller.abort()
       clearTimeout(timer)
     }
-  }, [open, query, runSearch])
+  }, [open, query])
 
   // Filter static actions client-side by label; documents are server-filtered.
   const filtered = useMemo<Array<PaletteAction>>(() => {

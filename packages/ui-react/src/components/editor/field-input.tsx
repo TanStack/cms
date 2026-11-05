@@ -26,6 +26,7 @@ import {
   toDatetimeLocalValue,
 } from '../../lib/datetime'
 import { RelationPicker } from './relation-picker'
+import type { RelationSearch } from './relation-picker'
 import type { ComponentType } from 'react'
 import type {
   Block,
@@ -145,7 +146,8 @@ export interface FieldAccessContext {
   doc: Doc | null
 }
 
-interface FieldInputComponentProps {
+/** Props of `FieldInput`. */
+export interface FieldInputComponentProps {
   field: Field
   value: JsonValue
   store?: Record<string, Record<string, Doc>>
@@ -156,6 +158,11 @@ interface FieldInputComponentProps {
   access?: FieldAccessContext
   /** A server validation message for this field, shown under the control. */
   error?: string
+  /**
+   * Search backend for `relation` fields, here and in nested group, array and
+   * block fields. Default: `listDocumentSummaries`.
+   */
+  relationSearch?: RelationSearch
 }
 
 /**
@@ -292,6 +299,7 @@ function FieldControl({
   onChange,
   disabled,
   access,
+  relationSearch,
 }: FieldInputComponentProps) {
   const labelId = useId()
   const ring = changed
@@ -336,6 +344,7 @@ function FieldControl({
           store={store}
           disabled={disabled}
           access={access}
+          relationSearch={relationSearch}
           onChange={onChange}
         />
       </div>
@@ -373,6 +382,7 @@ function FieldControl({
               changed={false}
               disabled={!disabled && !writable}
               access={access}
+              relationSearch={relationSearch}
               onChange={(v) => onChange({ ...obj, [sub.name]: v })}
             />
           ),
@@ -390,6 +400,7 @@ function FieldControl({
         ring={ring}
         disabled={disabled}
         access={access}
+        relationSearch={relationSearch}
         onChange={onChange}
       />
     )
@@ -524,6 +535,7 @@ function FieldControl({
           onChange={onChange}
           labelId={labelId}
           ring={ring}
+          search={relationSearch}
         />
       </div>
     )
@@ -641,6 +653,7 @@ function ArrayFieldInput({
   ring,
   disabled,
   access,
+  relationSearch,
   onChange,
 }: {
   field: Field
@@ -649,6 +662,7 @@ function ArrayFieldInput({
   ring: string
   disabled?: boolean
   access?: FieldAccessContext
+  relationSearch?: RelationSearch
   onChange: (v: JsonValue) => void
 }) {
   const labelId = useId()
@@ -716,6 +730,7 @@ function ArrayFieldInput({
                   changed={false}
                   disabled={!disabled && !writable}
                   access={access}
+                  relationSearch={relationSearch}
                   onChange={(v) => update(i, { ...item, [sub.name]: v })}
                 />
               ),
@@ -742,12 +757,14 @@ function BlockEditor({
   store,
   disabled,
   access,
+  relationSearch,
   onChange,
 }: {
   value: Array<Block>
   store?: Record<string, Record<string, Doc>>
   disabled?: boolean
   access?: FieldAccessContext
+  relationSearch?: RelationSearch
   onChange: (v: Array<Block>) => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -781,6 +798,7 @@ function BlockEditor({
           store={store}
           disabled={disabled}
           access={access}
+          relationSearch={relationSearch}
           onChange={(b) => update(i, b)}
           onRemove={() => remove(i)}
           onMove={(d) => move(i, d)}
@@ -823,6 +841,7 @@ function BlockCard({
   store,
   disabled,
   access,
+  relationSearch,
   onChange,
   onRemove,
   onMove,
@@ -833,6 +852,7 @@ function BlockCard({
   store?: Record<string, Record<string, Doc>>
   disabled?: boolean
   access?: FieldAccessContext
+  relationSearch?: RelationSearch
   onChange: (b: Block) => void
   onRemove: () => void
   onMove: (dir: -1 | 1) => void
@@ -891,6 +911,7 @@ function BlockCard({
             changed={false}
             disabled={!disabled && !writable}
             access={access}
+            relationSearch={relationSearch}
             onChange={(v) => onChange({ ...block, [f.name]: v })}
           />
         ))}

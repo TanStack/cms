@@ -15,10 +15,7 @@ import {
   resolveTheme,
   useAdminTheme,
 } from '../src/lib/admin-theme'
-import {
-  CommandPalette,
-  PaletteSearchContext,
-} from '../src/components/command-palette'
+import { CommandPalette } from '../src/components/command-palette'
 import { AdminShell } from '../src/components/admin-shell'
 import { renderWithCms } from './render'
 import type {
@@ -129,11 +126,7 @@ describe('AdminShell theme toggle', () => {
 
 describe('CommandPalette', () => {
   function palette(search?: PaletteDocSearch, onClose = vi.fn()) {
-    const node = (
-      <PaletteSearchContext.Provider value={search ?? null}>
-        <CommandPalette open onClose={onClose} />
-      </PaletteSearchContext.Provider>
-    )
+    const node = <CommandPalette open onClose={onClose} search={search} />
     return { node, onClose }
   }
 
@@ -167,9 +160,7 @@ describe('CommandPalette', () => {
     )
     const onClose = vi.fn()
     const { router } = await renderWithCms(() => (
-      <PaletteSearchContext.Provider value={search}>
-        <CommandPalette open onClose={onClose} />
-      </PaletteSearchContext.Provider>
+      <CommandPalette open onClose={onClose} search={search} />
     ))
     const box = screen.getByRole('combobox')
     // First registry option runs a navigate and closes the palette.
@@ -214,21 +205,13 @@ describe('CommandPalette', () => {
 
   it('closes on escape', async () => {
     const onClose = vi.fn()
-    await renderWithCms(() => (
-      <PaletteSearchContext.Provider value={null}>
-        <CommandPalette open onClose={onClose} />
-      </PaletteSearchContext.Provider>
-    ))
+    await renderWithCms(() => <CommandPalette open onClose={onClose} />)
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(onClose).toHaveBeenCalled()
   })
 
   it('traps focus on the input with Tab', async () => {
-    await renderWithCms(() => (
-      <PaletteSearchContext.Provider value={null}>
-        <CommandPalette open onClose={vi.fn()} />
-      </PaletteSearchContext.Provider>
-    ))
+    await renderWithCms(() => <CommandPalette open onClose={vi.fn()} />)
     const box = screen.getByRole('combobox') as HTMLInputElement
     box.focus()
     fireEvent.keyDown(box, { key: 'Tab' })
@@ -237,9 +220,7 @@ describe('CommandPalette', () => {
 
   it('renders nothing when closed', async () => {
     const { container } = await renderWithCms(() => (
-      <PaletteSearchContext.Provider value={null}>
-        <CommandPalette open={false} onClose={vi.fn()} />
-      </PaletteSearchContext.Provider>
+      <CommandPalette open={false} onClose={vi.fn()} />
     ))
     expect(container.querySelector('[role="dialog"]')).toBeNull()
   })
@@ -254,5 +235,32 @@ describe('AdminShell command palette shortcut', () => {
       fireEvent.keyDown(window, { key: 'k', metaKey: true })
     })
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+  })
+
+  it('searches documents through the paletteSearch prop', async () => {
+    mockColorScheme(false)
+    const search: PaletteDocSearch = vi.fn(
+      async (): Promise<Array<PaletteAction>> => [
+        {
+          id: 'doc:post:hello',
+          group: 'documents',
+          label: 'Hello world',
+          run: vi.fn(),
+        },
+      ],
+    )
+    await renderWithCms(
+      () => <AdminShell paletteSearch={search}>body</AdminShell>,
+      { role: 'editor' },
+    )
+    act(() => {
+      fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    })
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'hello' },
+    })
+    await waitFor(() => expect(screen.getByText('Hello world')).toBeTruthy())
+    expect(search).toHaveBeenCalled()
   })
 })

@@ -17,7 +17,7 @@
 ## What this starter proves
 
 - Seams: `S1`, `S2`, `S3`, `S6`
-- Matrix stress cells: `Schema & Data`, `API/MCP`, `UI Tools`, `Search`, `Auth & Actors`, `Governance`, `Agent`, `Bespoke / Generated`
+- Matrix stress cells: `Schema & Data`, `API/MCP`, `UI Primitives`, `Search`, `Auth & Actors`, `Governance`, `Agent`, `Bespoke / Generated`
 
 ## Architecture snapshot
 
@@ -32,7 +32,7 @@
 **In** _(from catalog: scopeIn)_
 
 - schema defined and mutated at runtime in plain language over a small seed dataset
-- metadata-generated forms and list/kanban views from the Headless UI Tools
+- metadata-generated forms and list/kanban views from the Headless UI Primitives
 - schema changes staged and approved through Review (S3)
 - immediate runtime propagation of a new field to API, MCP, admin form, and search (S2)
 
@@ -45,7 +45,7 @@
 ## Requires _(from catalog: requires)_
 
 - database supporting runtime schema storage
-- Headless UI Tools metadata form/view generator
+- Headless UI Primitives metadata form/view generator
 - governance review queue for schema mutations
 
 ## Run it

@@ -8,7 +8,7 @@ import { adminPath, contentLocales } from '@tanstack/cms-core'
 import { adminT } from '../../lib/i18n'
 
 export function LocaleControls({
-  collectionName,
+  collection,
   id,
   locale,
   translationOf,
@@ -16,7 +16,8 @@ export function LocaleControls({
   canCreate,
   onLocaleChange,
 }: {
-  collectionName: string
+  /** The collection's name. */
+  collection: string
   id: string
   locale: string
   /** Canonical document id, when this document is a translation. */
@@ -43,7 +44,7 @@ export function LocaleControls({
     if (!target) return
     void navigate({
       to: adminPath('/edit/$collection/$id'),
-      params: { collection: collectionName, id: `${canonicalId}-${target}` },
+      params: { collection, id: `${canonicalId}-${target}` },
       search: { locale: target, translationOf: canonicalId },
     } as never)
   }
@@ -75,7 +76,7 @@ export function LocaleControls({
           </span>{' '}
           <Link
             to={adminPath('/edit/$collection/$id')}
-            params={{ collection: collectionName, id: translationOf }}
+            params={{ collection, id: translationOf }}
             className="text-indigo-600 hover:underline"
           >
             {translationOf}

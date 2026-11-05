@@ -61,6 +61,6 @@ Maintainers and agents working on starters must follow these rules (enforced in 
 
 1. **Every starter change ships with its `catalog.json` change.** If a starter's status, scope, prerequisites, or path changes, update [`starters/catalog.json`](./catalog.json), the starter's `README.md`, and regenerate the table above with `pnpm tsx scripts/verify-starters.ts --write` in the same commit.
 2. **Stop at the cut line.** A starter is complete when its seam acceptance tests pass, not at product polish. Do not borrow features from a neighbouring class.
-3. **Canned Admin is built on the Headless UI Tools (seam S1).** Any new UI primitive needed by a starter or by the canned admin lands in the public Headless UI Tools surface first; the canned admin adopts it second.
+3. **Canned Admin is built on the Headless UI Primitives (seam S1).** Any new UI primitive needed by a starter or by the canned admin lands in the public Headless UI Primitives surface first; the canned admin adopts it second.
 4. **Banner features require `scopeProvenance` tags.** Every major area of `app/prm` and `app/base` must be tagged `architecture` (naming its seam) or `product` in both [`catalog.json`](./catalog.json) and the app's `SCOPE.md`.
 5. **Recount capability matrix totals from cells.** Whenever a cell in [`ARCHITECTURE.md`](./ARCHITECTURE.md) changes, recount any quoted totals directly from the matrix cells in the same change.

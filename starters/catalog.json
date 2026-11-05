@@ -61,7 +61,7 @@
         "stressCells": [
           "Schema & Data",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Media",
           "Search",
           "Auth & Actors",
@@ -74,7 +74,7 @@
       "scopeIn": [
         "canned admin (/content, /review, /agent) over a representative schema",
         "search, filter, bulk edit, and relations in the generated UI",
-        "S1 dogfood baseline where the canned admin uses only public Headless UI Tools"
+        "S1 dogfood baseline where the canned admin uses only public Headless UI Primitives"
       ],
       "scopeOut": [
         "public site routes",
@@ -109,7 +109,7 @@
         "stressCells": [
           "Schema & Data",
           "API/MCP",
-          "UI Tools",
+          "UI Primitives",
           "Auth & Actors",
           "Governance",
           "Bespoke / Generated"
@@ -161,7 +161,7 @@
         "stressCells": [
           "Schema & Data",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Rendering",
           "Media",
           "Governance"
@@ -173,7 +173,7 @@
         "one theme with brochure and service pages",
         "contact/lead form intake",
         "live preview and SEO basics (meta, redirects, sitemap)",
-        "canned admin as the entire authoring product with Headless UI Tools invisible underneath"
+        "canned admin as the entire authoring product with Headless UI Primitives invisible underneath"
       ],
       "scopeOut": [
         "deep visual page-builder or plugin marketplace",
@@ -248,7 +248,7 @@
         "stressCells": [
           "Schema & Data",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Rendering",
           "Media",
           "Search",
@@ -350,7 +350,7 @@
           "Schema & Data",
           "API/MCP",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Rendering",
           "Media",
           "Search",
@@ -405,7 +405,7 @@
           "Schema & Data",
           "API/MCP",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Rendering",
           "Media",
           "Search",
@@ -458,13 +458,19 @@
         "you want the full PRM product itself — PRM is this class's banner app: a reference entry to read for patterns, never a starter to clone"
       ],
       "demonstrates": {
-        "stressCells": ["API/MCP", "UI Tools", "Search", "Governance", "Agent"],
+        "stressCells": [
+          "API/MCP",
+          "UI Primitives",
+          "Search",
+          "Governance",
+          "Agent"
+        ],
         "seams": ["S1", "S3", "S5"]
       },
       "requires": ["database", "per-agent MCP actors", "a search provider"],
       "scopeIn": [
         "people + relationships schema (seed data only)",
-        "one person-card view + one timeline view, built only from the Headless UI Tools",
+        "one person-card view + one timeline view, built only from the Headless UI Primitives",
         "staged /agent writes",
         "/ask read chat",
         "Review as the only canned-admin surface",
@@ -511,7 +517,7 @@
           "Schema & Data",
           "API/MCP",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Search",
           "Auth & Actors",
           "Governance",
@@ -563,7 +569,7 @@
         "stressCells": [
           "Schema & Data",
           "API/MCP",
-          "UI Tools",
+          "UI Primitives",
           "Search",
           "Auth & Actors",
           "Governance",
@@ -574,12 +580,12 @@
       },
       "requires": [
         "database supporting runtime schema storage",
-        "Headless UI Tools metadata form/view generator",
+        "Headless UI Primitives metadata form/view generator",
         "governance review queue for schema mutations"
       ],
       "scopeIn": [
         "schema defined and mutated at runtime in plain language over a small seed dataset",
-        "metadata-generated forms and list/kanban views from the Headless UI Tools",
+        "metadata-generated forms and list/kanban views from the Headless UI Primitives",
         "schema changes staged and approved through Review (S3)",
         "immediate runtime propagation of a new field to API, MCP, admin form, and search (S2)"
       ],
@@ -621,7 +627,7 @@
         "stressCells": [
           "Schema & Data",
           "API/MCP",
-          "UI Tools",
+          "UI Primitives",
           "Rendering",
           "Media",
           "Search",
@@ -674,7 +680,7 @@
         "stressCells": [
           "Schema & Data",
           "Canned Admin",
-          "UI Tools",
+          "UI Primitives",
           "Rendering",
           "Media",
           "Auth & Actors",
@@ -722,7 +728,7 @@
         "stressCells": [
           "Schema & Data",
           "API/MCP",
-          "UI Tools",
+          "UI Primitives",
           "Search",
           "Auth & Actors",
           "Governance",
@@ -751,7 +757,7 @@
       "bannerApp": "prm",
       "bannerDepth": "This is the #10 banner app itself. Read for patterns; never select or clone as a starter.",
       "scopeProvenance": {
-        "review-surface": "architecture (S1) — Review screen built from public Headless UI Tools",
+        "review-surface": "architecture (S1) — Review screen built from public Headless UI Primitives",
         "agent-staging": "architecture (S3) — staged agent and import writes with actor attribution",
         "mcp-and-client-parity": "architecture (S5) — hosted /api/mcp and typed client share one operation contract",
         "card-and-timeline-views": "architecture (S1/S6) — bespoke app shell over shared data hooks and UI primitives",
@@ -782,7 +788,7 @@
         "stressCells": [
           "Schema & Data",
           "API/MCP",
-          "UI Tools",
+          "UI Primitives",
           "Search",
           "Auth & Actors",
           "Governance",
@@ -793,7 +799,7 @@
       },
       "requires": [
         "database supporting runtime schema definitions",
-        "Headless UI Tools metadata form/view generator",
+        "Headless UI Primitives metadata form/view generator",
         "governance review queue"
       ],
       "scopeIn": [
@@ -812,7 +818,7 @@
       "scopeProvenance": {
         "runtime-schema-storage": "architecture (S2) — database-stored collection and field definitions propagating to API, MCP, admin, and search",
         "reviewed-schema-changes": "architecture (S3) — schema mutations staged through Governance before publishing",
-        "generated-collection-views": "architecture (S1/S6) — metadata-driven forms and live-query table views from Headless UI Tools",
+        "generated-collection-views": "architecture (S1/S6) — metadata-driven forms and live-query table views from Headless UI Primitives",
         "events-and-snippets": "architecture (S3) — deterministic Code Mode report execution",
         "coffee-shop-template-onboarding": "product — pre-seeded coffee shop schema and guided shop preferences wizard",
         "appliance-docker-tailnet-packaging": "product — Docker Compose, Tailscale sidecar, and CMS_DATA_DIR appliance runtime"

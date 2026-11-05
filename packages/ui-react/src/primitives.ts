@@ -1,17 +1,18 @@
 /**
- * `@tanstack/cms-ui-react/tools` — Public Headless UI Tools (Seam S1).
+ * `@tanstack/cms-ui-react/primitives` — Public Headless UI Primitives (Seam S1).
  *
  * Every UI primitive used by the canned admin (/content, /edit, /review,
  * /agent, /settings) is exported from this module so bespoke domain apps (#10)
  * and runtime-schema generated apps (#12) can compose the exact same field
  * editors, relation pickers, list views, diff viewers, and review panels.
+ *
+ * A `collection` parameter is always the collection's name. Pickers take their
+ * search backend as a prop (`FieldInput` `relationSearch`, `RelationPicker`
+ * `search`, `CommandPalette` `search`, `AdminShell` `paletteSearch`).
  */
 
 export { AdminShell } from './components/admin-shell'
-export {
-  CommandPalette,
-  PaletteSearchContext,
-} from './components/command-palette'
+export { CommandPalette } from './components/command-palette'
 export type {
   PaletteAction,
   PaletteDocSearch,
@@ -29,12 +30,14 @@ export type {
 } from './components/content-list'
 
 export { FieldInput } from './components/editor/field-input'
-export type { FieldAccessContext } from './components/editor/field-input'
+export type {
+  FieldAccessContext,
+  FieldInputComponentProps,
+} from './components/editor/field-input'
 
 export {
   RELATION_PAGE_SIZE,
   RelationPicker,
-  RelationSearchContext,
 } from './components/editor/relation-picker'
 export type {
   RelationOption,

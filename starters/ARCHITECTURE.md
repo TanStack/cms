@@ -25,7 +25,7 @@ Do not re-litigate these while implementing. Changing one requires an explicit d
 5. **Neither banner app is its class's starter.** PRM and Data will both end up too big to be good starters. Each class has a separate, smaller starter with the same architecture combination: **Contact Cards** for #10 and **Runtime Tables** for #12 (both names provisional until the starters are built).
 6. **Naming rule: a name refers to exactly one app.** "PRM" names the #10 banner app only. "Data" names the #12 banner app only. Class names describe a type; starter names name an instance; banner names are reserved.
 7. **tanstack.com is not a class.** Porting tanstack.com to the CMS is the flagship dogfood instance of #3, Existing app adds CMS later. See [Class #3](#3-existing-app-adds-cms-later--the-wedge).
-8. **The canned admin is built on the Headless UI Tools, not beside them** (seam S1). This is the headline architectural rule of the whole set.
+8. **The canned admin is built on the Headless UI Primitives, not beside them** (seam S1). This is the headline architectural rule of the whole set.
 9. **Starters are catalogued in a machine-readable catalog in the repo, written for agents first** (`starters/catalog.json`). See [The starter catalog](#the-starter-catalog).
 10. **Starter selection follows the decision flowchart** — questions ordered by how hard the answer is to retrofit — not a spreadsheet scan. See [Selection flowchart](#selection-flowchart).
 11. **Inside a banner app, scope is tagged by provenance:** `ARCHITECTURE` (proves the CMS, names its seam) or `PRODUCT` (this app only, not a CMS requirement). See [Banner-scope caution](#banner-scope-caution-tag-what-is-architecture-and-what-is-product).
@@ -146,7 +146,7 @@ Each row gives: a one-line example, why it is architecturally distinct, the star
 ### 4. Themed marketing / SMB site
 
 - **Example:** A plumber, nonprofit or consultancy site from a theme: pages, services, contact form, local SEO.
-- **Why distinct:** No-code page building, themes, live preview, SEO/redirects/sitemaps and form intake — with no member state and no transactions. This is the WordPress-style customer: the canned admin is the product, and the customer should never need to know the Headless UI Tools underneath exist.
+- **Why distinct:** No-code page building, themes, live preview, SEO/redirects/sitemaps and form intake — with no member state and no transactions. This is the WordPress-style customer: the canned admin is the product, and the customer should never need to know the Headless UI Primitives underneath exist.
 - **Starter cut:** One theme, brochure pages, a contact form, preview and SEO basics — the canned-admin acceptance test. Stops before page-builder depth, plugins, or a theme ecosystem.
 - **Status:** No representative — and it is the canned-admin acceptance test (S1, S6). Highest-value starter build on this list: one theme is enough to prove the seam.
 - **Evidence:** WordPress.com business sites (verified live); Payload Website template (index); Sanity marketing templates (index).
@@ -199,7 +199,7 @@ Each row gives: a one-line example, why it is architecturally distinct, the star
 - **Names — starter vs. banner:** The starter is **Contact Cards** (provisional; catalog id `contact-cards`) — a simple app with PRM's same combination of architecture. The banner app is **PRM** — a separate, larger build on the same class. "PRM" names the banner only; using it for the starter would make one name refer to two apps, and PRM will end up too big to be a good starter in any case — cloning it means inheriting its product surface before you start.
 - **Starter cut:** See [Contact Cards in full](#contact-cards-in-full-prms-architecture-starter-size).
 - **Banner:** PRM — the full personal relationship manager: enrichment, cards / timelines / graph views, real contacts, deployable standalone. PRM is a reference to read for patterns, not a starting point to clone. Its product behaviour (deep-snoop enrichment as the default for a manual add, the read-only ask-the-CRM chat, hosted MCP, review staging with no auto-apply) is specified in the CRM example spec v2.
-- **Status:** Spec · building. Banner: PRM spec v2 exists, building now. Starter: Contact Cards is not built yet, and it is the starter-scale acceptance instance. The class is the headless-tools acceptance test (S1, S3, S5) at both scales, and its Review-only use of the canned admin is the sharpest S1 probe available.
+- **Status:** Spec · building. Banner: PRM spec v2 exists, building now. Starter: Contact Cards is not built yet, and it is the starter-scale acceptance instance. The class is the headless-primitives acceptance test (S1, S3, S5) at both scales, and its Review-only use of the canned admin is the sharpest S1 probe available.
 - **Evidence:** Directus Simple CRM and Agency OS client portal — built (not generated) apps on a CMS backend (verified live).
 
 ### 11. Team internal / ops app
@@ -301,13 +301,13 @@ The decision, plainly: PRM is the banner app for #10, and it is not the starter.
 **The combination Contact Cards must keep — all of it, or it proves nothing:**
 
 1. A domain schema (people + relationships) defined in code on the CMS database.
-2. A bespoke domain UI — one card view, one timeline — built only from the Headless UI Tools, because the tools are the product for this class.
+2. A bespoke domain UI — one card view, one timeline — built only from the Headless UI Primitives, because the primitives are the product for this class.
 3. The canned admin present for Review only and nothing else.
 4. The agent surface split the #10 way — staged `/agent` writes that a human approves in Review, plus a read-only `/ask` chat.
 5. Per-agent MCP actors reaching the same data through the same operations and governance as every other transport.
 6. Faceted search by what-people-do as a first-class view, not an admin filter.
 
-**Scope in:** people + relationships schema (seed data only — a handful of fictional people is enough to run the S1/S3/S5 acceptance tests); one person-card view and one timeline view, both built only from the Headless UI Tools; staged `/agent` writes; `/ask` read chat; Review as the only canned-admin surface; faceted search by what-people-do.
+**Scope in:** people + relationships schema (seed data only — a handful of fictional people is enough to run the S1/S3/S5 acceptance tests); one person-card view and one timeline view, both built only from the Headless UI Primitives; staged `/agent` writes; `/ask` read chat; Review as the only canned-admin surface; faceted search by what-people-do.
 
 **Deliberately left to PRM:** the enrichment / snoop pipeline, the relationship-graph view, event views, importing or holding real contact data, and any workflow beyond add-a-person, record-a-relationship, ask, and review-a-staged-change. If a piece of PRM product depth creeps into Contact Cards, the starter has failed at its one job — being the small, clean starting point PRM no longer is.
 
@@ -321,22 +321,22 @@ A different-domain miniature (a garden tracker was discussed: plants ↔ beds �
 
 Legend: **●** Core — has to work well · **◐** Light / optional · **—** Absent — must not be forced.
 
-| #   | Class                           | Schema & Data | API / MCP / Client | Canned Admin | Headless UI Tools | Rendering | Media | Search | Auth & Actors | Governance | Agent / AI | Bespoke / Generated |
-| --- | ------------------------------- | ------------- | ------------------ | ------------ | ----------------- | --------- | ----- | ------ | ------------- | ---------- | ---------- | ------------------- |
-| 1   | Headless / API-only (mode)      | ●             | ●                  | —            | —                 | —         | ◐     | ◐      | ●             | ◐          | ◐          | ◐                   |
-| 2   | Admin-only CMS (mode)           | ●             | ◐                  | ●            | ●                 | —         | ●     | ●      | ●             | ●          | ●          | —                   |
-| 3   | Existing app adds CMS           | ●             | ●                  | ◐            | ●                 | ◐         | ◐     | ◐      | ●             | ●          | ◐          | ●                   |
-| 4   | Themed marketing / SMB          | ●             | ◐                  | ●            | ●                 | ●         | ●     | ◐      | ◐             | ●          | ◐          | —                   |
-| 5   | Personal blog & portfolio       | ◐             | ◐                  | ●            | ◐                 | ●         | ●     | ◐      | ◐             | ◐          | ◐          | —                   |
-| 6   | Editorial publication           | ●             | ◐                  | ●            | ●                 | ●         | ●     | ●      | ●             | ●          | ◐          | ◐                   |
-| 7   | Documentation / KB              | ●             | ◐                  | ●            | ◐                 | ●         | ◐     | ●      | ◐             | ●          | ◐          | ◐                   |
-| 8   | E-commerce / storefront         | ●             | ●                  | ●            | ●                 | ●         | ●     | ●      | ●             | ◐          | ◐          | ●                   |
-| 9   | Multi-tenant fleet              | ●             | ●                  | ●            | ●                 | ●         | ●     | ●      | ●             | ●          | ◐          | ●                   |
-| 10  | Bespoke domain app              | ●             | ●                  | ◐            | ●                 | ◐         | ◐     | ●      | ●             | ●          | ●          | ●                   |
-| 11  | Team internal / ops app         | ●             | ●                  | ●            | ●                 | —         | ◐     | ●      | ●             | ●          | ◐          | ●                   |
-| 12  | Generated app (runtime schema)  | ●             | ●                  | ◐            | ●                 | ◐         | ◐     | ●      | ●             | ●          | ●          | ●                   |
-| 13  | Directory / listings            | ●             | ●                  | ◐            | ●                 | ●         | ●     | ●      | ●             | ●          | ◐          | ●                   |
-| 14  | Membership / course / community | ●             | ◐                  | ●            | ●                 | ●         | ●     | ◐      | ●             | ◐          | ◐          | ●                   |
+| #   | Class                           | Schema & Data | API / MCP / Client | Canned Admin | Headless UI Primitives | Rendering | Media | Search | Auth & Actors | Governance | Agent / AI | Bespoke / Generated |
+| --- | ------------------------------- | ------------- | ------------------ | ------------ | ---------------------- | --------- | ----- | ------ | ------------- | ---------- | ---------- | ------------------- |
+| 1   | Headless / API-only (mode)      | ●             | ●                  | —            | —                      | —         | ◐     | ◐      | ●             | ◐          | ◐          | ◐                   |
+| 2   | Admin-only CMS (mode)           | ●             | ◐                  | ●            | ●                      | —         | ●     | ●      | ●             | ●          | ●          | —                   |
+| 3   | Existing app adds CMS           | ●             | ●                  | ◐            | ●                      | ◐         | ◐     | ◐      | ●             | ●          | ◐          | ●                   |
+| 4   | Themed marketing / SMB          | ●             | ◐                  | ●            | ●                      | ●         | ●     | ◐      | ◐             | ●          | ◐          | —                   |
+| 5   | Personal blog & portfolio       | ◐             | ◐                  | ●            | ◐                      | ●         | ●     | ◐      | ◐             | ◐          | ◐          | —                   |
+| 6   | Editorial publication           | ●             | ◐                  | ●            | ●                      | ●         | ●     | ●      | ●             | ●          | ◐          | ◐                   |
+| 7   | Documentation / KB              | ●             | ◐                  | ●            | ◐                      | ●         | ◐     | ●      | ◐             | ●          | ◐          | ◐                   |
+| 8   | E-commerce / storefront         | ●             | ●                  | ●            | ●                      | ●         | ●     | ●      | ●             | ◐          | ◐          | ●                   |
+| 9   | Multi-tenant fleet              | ●             | ●                  | ●            | ●                      | ●         | ●     | ●      | ●             | ●          | ◐          | ●                   |
+| 10  | Bespoke domain app              | ●             | ●                  | ◐            | ●                      | ◐         | ◐     | ●      | ●             | ●          | ●          | ●                   |
+| 11  | Team internal / ops app         | ●             | ●                  | ●            | ●                      | —         | ◐     | ●      | ●             | ●          | ◐          | ●                   |
+| 12  | Generated app (runtime schema)  | ●             | ●                  | ◐            | ●                      | ◐         | ◐     | ●      | ●             | ●          | ●          | ●                   |
+| 13  | Directory / listings            | ●             | ●                  | ◐            | ●                      | ●         | ●     | ●      | ●             | ●          | ◐          | ●                   |
+| 14  | Membership / course / community | ●             | ◐                  | ●            | ●                      | ●         | ●     | ◐      | ●             | ◐          | ◐          | ●                   |
 
 **Count check — corrected against the cells.** Auth & Actors is ● in **11 of 14** rows (an earlier draft said 12; the cells count to 11) and is the stress cell in 7 of them. No row is ● everywhere: **#9 comes closest, core in 10 of 11 capabilities**, with #8 and #13 next at 9 — which makes #9 the best single early integration test. If a future edit changes a cell, these counts must be recounted from the cells, not trusted from the prose.
 
@@ -350,27 +350,27 @@ A **seam** is a boundary where two parts of the system meet — and where a shor
 
 ### The headline seam
 
-> **The Canned Admin must be built on the Headless UI Tools, not beside them.** If a bespoke app needs a form primitive the canned admin doesn't use — or the canned admin uses a primitive a bespoke app can't get — the seam is wrong.
+> **The Canned Admin must be built on the Headless UI Primitives, not beside them.** If a bespoke app needs a form primitive the canned admin doesn't use — or the canned admin uses a primitive a bespoke app can't get — the seam is wrong.
 
 The four layers, and who each one is the product for:
 
-- **Canned Admin** — the product for #2 and #4 (`/content`, `/review`, `/agent`). A consumer of the tools, never a privileged client. WordPress-style customers (#4) live entirely here and should never need to know the layers below exist.
-- **Headless UI Tools** — the product for #10 and #12: field editors, relation pickers, list/filter views, review diff UI, generated forms. Everything the admin renders must be composable from these — by the admin, by PRM-class apps (#10), and by the AI generator (#12) alike.
+- **Canned Admin** — the product for #2 and #4 (`/content`, `/review`, `/agent`). A consumer of the primitives, never a privileged client. WordPress-style customers (#4) live entirely here and should never need to know the layers below exist.
+- **Headless UI Primitives** — the product for #10 and #12: field editors, relation pickers, list/filter views, review diff UI, generated forms. Everything the admin renders must be composable from these — by the admin, by PRM-class apps (#10), and by the AI generator (#12) alike.
 - **Headless API / MCP / Client** — one contract, three transports. REST/client calls and MCP tools are the same operations with the same validation, auth and governance. No transport gets a private write path.
 - **Schema & Data** — the source of truth. One collection definition generates the table, the API shape, the MCP tools, the admin form, and the search index entry. Nothing downstream redefines it by hand.
 
-The two acceptance instances bracket the stack: the WordPress SMB site (#4) proves the top layer works with the tools invisible; #10 proves the tools work with the admin (almost) absent — it uses the canned admin for Review only, and builds everything else bespoke from the same primitives. That proof exists at two scales: Contact Cards proves the combination in miniature, and the PRM banner app proves it at full product scale.
+The two acceptance instances bracket the stack: the WordPress SMB site (#4) proves the top layer works with the primitives invisible; #10 proves the primitives work with the admin (almost) absent — it uses the canned admin for Review only, and builds everything else bespoke from the same primitives. That proof exists at two scales: Contact Cards proves the combination in miniature, and the PRM banner app proves it at full product scale.
 
 ### The seam register
 
 Eight boundaries, ranked by blast radius: how many of the 14 classes break, and how late you find out, if the seam is wrong. Each seam names the classes that stress it hardest — those classes are its acceptance tests, not illustrations.
 
-#### S1. Canned Admin ↔ Headless UI Tools — the dogfood seam · CRITICAL
+#### S1. Canned Admin ↔ Headless UI Primitives — the dogfood seam · CRITICAL
 
 - **The seam:** The canned admin may only use public UI-tool primitives. No private components, no admin-only field editors, no escape hatch that a bespoke app cannot also import.
 - **Stressed hardest by:** #2 Admin-only · #4 SMB site · #10 PRM class · #12 Generated app
-- **How it fails:** The admin team ships a relation picker or review-diff view as an internal component "just for now." #10 then cannot build its Review screen from the tools, #12 cannot generate the same form, and the tools quietly become a second-class API that rots — discovered only when the first bespoke app is already committed.
-- **Acceptance test:** The Contact Cards starter's Review surface and its bespoke card view — and, at banner scale, the PRM Review screen — are built importing only the public tools package; the canned admin's dependency list contains no UI primitive that package doesn't export. If either needs a new primitive, it lands in the tools first and the admin adopts it second.
+- **How it fails:** The admin team ships a relation picker or review-diff view as an internal component "just for now." #10 then cannot build its Review screen from the primitives, #12 cannot generate the same form, and the primitives quietly become a second-class API that rots — discovered only when the first bespoke app is already committed.
+- **Acceptance test:** The Contact Cards starter's Review surface and its bespoke card view — and, at banner scale, the PRM Review screen — are built importing only the public primitives entry point (`@tanstack/cms-ui-react/primitives`); the canned admin's dependency list contains no UI primitive that package doesn't export. If either needs a new primitive, it lands in the primitives first and the admin adopts it second.
 
 #### S2. Schema ↔ everything downstream — one definition, five surfaces · CRITICAL
 
@@ -468,7 +468,7 @@ Read the status against the scope rule: for the twelve starter-only rows, "repre
 
 For the sessions ahead (Austin, Jeff, Alem): seams are cheap to fix on a sheet and expensive to fix under three people's code. This is the order that keeps the representatives honest.
 
-1. **S1 + S2 before any more admin surface is built.** Every new admin screen built on a private primitive, and every hand-synced schema copy, is rework with interest. The PRM (building now) is the forcing function — let it pull primitives into the tools rather than working around their absence.
+1. **S1 + S2 before any more admin surface is built.** Every new admin screen built on a private primitive, and every hand-synced schema copy, is rework with interest. The PRM (building now) is the forcing function — let it pull primitives into the public entry point rather than working around their absence.
 2. **S3 + S5 as one contract-test suite, run against #1 first.** The headless mode is the cheapest place to prove "same write, same governance, every transport" — no UI to hide behind. Once green there, #10 inherits it instead of re-litigating it.
 3. **S7 via the tanstack.com port, before promising the wedge.** #3 is the stated differentiation and currently only partial. The port checklist is the proof; until it passes, "adds to your existing app" is a claim, not a feature.
 4. **S4 actor model before #6, #8 or #9 get representatives.** Member, customer and tenant actors are all greenfield today — the one moment when splitting them costs nothing. Retrofitting actor types under a live publication or store is the expensive version of this same decision.
@@ -532,13 +532,19 @@ Why this belongs in the repo, not in a doc: a wiki page describing the starters 
     "you want the full PRM product itself — PRM is this class's banner app: a reference entry to read for patterns, never a starter to clone"
   ],
   "demonstrates": {
-    "stressCells": ["API/MCP", "UI Tools", "Search", "Governance", "Agent"],
+    "stressCells": [
+      "API/MCP",
+      "UI Primitives",
+      "Search",
+      "Governance",
+      "Agent"
+    ],
     "seams": ["S1", "S3", "S5"]
   },
   "requires": ["database", "per-agent MCP actors", "a search provider"],
   "scopeIn": [
     "people + relationships schema (seed data only)",
-    "one person-card view + one timeline view, built only from the Headless UI Tools",
+    "one person-card view + one timeline view, built only from the Headless UI Primitives",
     "staged /agent writes",
     "/ask read chat",
     "Review as the only canned-admin surface",
@@ -680,7 +686,7 @@ Read top to bottom. Each question either lands on a starter or passes down. This
   - No → skip to Stage C (Q9).
 - **Q8 · Whole team?** (Only if Q7 was Yes.) Is it for a whole team from day one — field-level permissions, approval chains, an audit trail, and no public surface? The PRM/ops neighbour trap: one person, even with agents helping, is the personal pattern; a team whose who-can-change-what is a requirement is the ops pattern.
   - **Yes → #11 · Team internal / ops app.** One team workflow: field-level RBAC, one approval chain, audit — and zero public surface.
-  - **No → #10 · Bespoke domain app — starter: Contact Cards** (provisional name). PRM's architecture combination at starter scale — bespoke card + timeline views from the Headless UI Tools, staged `/agent` writes, `/ask`, Review as the only canned-admin surface. The banner app is the separate full product named PRM, and PRM's product parts (tagged PRODUCT in its catalog reference entry) are not CMS requirements.
+  - **No → #10 · Bespoke domain app — starter: Contact Cards** (provisional name). PRM's architecture combination at starter scale — bespoke card + timeline views from the Headless UI Primitives, staged `/agent` writes, `/ask`, Review as the only canned-admin surface. The banner app is the separate full product named PRM, and PRM's product parts (tagged PRODUCT in its catalog reference entry) are not CMS requirements.
 
 #### Stage C — Publishing shapes (Q7 was No)
 
@@ -698,7 +704,7 @@ Read top to bottom. Each question either lands on a starter or passes down. This
   - No — not versioned documentation. Continue.
 - **Q13 · One person's writing?** Is it mainly one person's writing and work — a read-mostly blog or portfolio, published statically? The last split, and the oldest one: solo and static is #5; a business site edited through a theme is #4, even if it has a news page.
   - **Yes → #5 · Personal blog & portfolio.** Single author, SSG, RSS. Held at this size — membership and email belong to #6, not here.
-  - **No → #4 · Themed marketing / SMB site — the default leaf.** A themed site a non-developer runs: brochure pages, services, a contact form, preview and SEO — no member state, no transactions. One theme, the canned admin as the product, the tools invisible underneath. The canned-admin acceptance test.
+  - **No → #4 · Themed marketing / SMB site — the default leaf.** A themed site a non-developer runs: brochure pages, services, a contact form, preview and SEO — no member state, no transactions. One theme, the canned admin as the product, the primitives invisible underneath. The canned-admin acceptance test.
 
 #### Stage D — After any class pick: the mode overlay, and the unresolved case
 
@@ -756,20 +762,20 @@ This section is the complete documentation work that ships with the starter set.
 
 ### Files to create or update
 
-| File                                                                       | New / update         | Must contain                                                                                                                                                                                                                                                                                                     |
-| -------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `starters/catalog.json`                                                    | New                  | One entry per starter, per [Anatomy of an entry](#anatomy-of-an-entry). Ships with the first starter change; updated in the same change as any starter change.                                                                                                                                                   |
-| `starters/README.md`                                                       | New                  | The human view of the catalog: what a starter is, the scope rule ("enough to show the architecture, but no more"), the banner distinction, the naming rule, a table of all starters (id, class, one-line use-when, status) generated or checked against `catalog.json`, and a link to the selection flowchart.   |
-| `starters/<id>/README.md` (× 14)                                           | New, one per starter | Per the [per-starter README template](#per-starter-readme-template) below. No starter merges without one.                                                                                                                                                                                                        |
-| Repo root `README.md`                                                      | Update               | A starters section: one paragraph on the set and its purpose (architecture coverage + starting points), the two banner apps named with their starters, and links to `starters/README.md` and `starters/catalog.json`. It must not list starters by banner name.                                                  |
-| Examples index / docs landing page for examples                            | Update               | Replace any flat example list with the class-organised view: modes labelled as modes, classes in flowchart order, banner apps in a separate "reference apps" group. Existing examples that predate the set (`examples/blog`, the `data-` examples) are listed with their class mapping and rename status.        |
-| Docs page: "Choosing a starter"                                            | New                  | The [selection flowchart](#selection-flowchart) in human form (diagram + text cascade), the six-step selection procedure, the neighbour traps, and the no-guessing fallback. This page and the selector skill must not diverge: both are generated from, or checked against, the flowchart in this document.     |
-| Docs page: "Starter scope and banner apps"                                 | New                  | The build-scope rule, the cut-list idea (each starter states its own cut in its README), the promotion rule, the provenance tags, and the naming rule — in user-facing language.                                                                                                                                 |
-| Banner reference pages: PRM, Data                                          | New                  | One page per banner app, marked **reference — read for patterns, do not clone as a starting point**. Each page lists the app's major areas with their `scopeProvenance` tags, and names its class's starter as the starting point.                                                                               |
-| Per-banner in-app notes (PRM, Data)                                        | New                  | The same `scopeProvenance` tagging inside each app (notes file or equivalent), so the tags live where an agent working in that app will read them, not only in the catalog.                                                                                                                                      |
-| Existing example READMEs: `examples/blog`                                  | Update               | State its class (#5), its catalog mapping, and its held scope line (no growth toward #6).                                                                                                                                                                                                                        |
-| Existing example READMEs: `data-markdown`, `data-sqlite`, `data-ecommerce` | Update, then rename  | Until renamed: a note that the `data-` prefix is a flagged naming collision with the Data banner app and a rename is scheduled. At rename: directory, README title, catalog/docs references all change in one commit.                                                                                            |
-| CONTRIBUTING / maintainer docs for examples                                | Update               | The rules a contributor needs: a starter change ships with its catalog entry change; a starter is done at its cut, not at product polish; new primitives land in the Headless UI Tools before the canned admin adopts them (S1); counts quoted from the matrix are recounted from cells after any matrix change. |
+| File                                                                       | New / update         | Must contain                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `starters/catalog.json`                                                    | New                  | One entry per starter, per [Anatomy of an entry](#anatomy-of-an-entry). Ships with the first starter change; updated in the same change as any starter change.                                                                                                                                                        |
+| `starters/README.md`                                                       | New                  | The human view of the catalog: what a starter is, the scope rule ("enough to show the architecture, but no more"), the banner distinction, the naming rule, a table of all starters (id, class, one-line use-when, status) generated or checked against `catalog.json`, and a link to the selection flowchart.        |
+| `starters/<id>/README.md` (× 14)                                           | New, one per starter | Per the [per-starter README template](#per-starter-readme-template) below. No starter merges without one.                                                                                                                                                                                                             |
+| Repo root `README.md`                                                      | Update               | A starters section: one paragraph on the set and its purpose (architecture coverage + starting points), the two banner apps named with their starters, and links to `starters/README.md` and `starters/catalog.json`. It must not list starters by banner name.                                                       |
+| Examples index / docs landing page for examples                            | Update               | Replace any flat example list with the class-organised view: modes labelled as modes, classes in flowchart order, banner apps in a separate "reference apps" group. Existing examples that predate the set (`examples/blog`, the `data-` examples) are listed with their class mapping and rename status.             |
+| Docs page: "Choosing a starter"                                            | New                  | The [selection flowchart](#selection-flowchart) in human form (diagram + text cascade), the six-step selection procedure, the neighbour traps, and the no-guessing fallback. This page and the selector skill must not diverge: both are generated from, or checked against, the flowchart in this document.          |
+| Docs page: "Starter scope and banner apps"                                 | New                  | The build-scope rule, the cut-list idea (each starter states its own cut in its README), the promotion rule, the provenance tags, and the naming rule — in user-facing language.                                                                                                                                      |
+| Banner reference pages: PRM, Data                                          | New                  | One page per banner app, marked **reference — read for patterns, do not clone as a starting point**. Each page lists the app's major areas with their `scopeProvenance` tags, and names its class's starter as the starting point.                                                                                    |
+| Per-banner in-app notes (PRM, Data)                                        | New                  | The same `scopeProvenance` tagging inside each app (notes file or equivalent), so the tags live where an agent working in that app will read them, not only in the catalog.                                                                                                                                           |
+| Existing example READMEs: `examples/blog`                                  | Update               | State its class (#5), its catalog mapping, and its held scope line (no growth toward #6).                                                                                                                                                                                                                             |
+| Existing example READMEs: `data-markdown`, `data-sqlite`, `data-ecommerce` | Update, then rename  | Until renamed: a note that the `data-` prefix is a flagged naming collision with the Data banner app and a rename is scheduled. At rename: directory, README title, catalog/docs references all change in one commit.                                                                                                 |
+| CONTRIBUTING / maintainer docs for examples                                | Update               | The rules a contributor needs: a starter change ships with its catalog entry change; a starter is done at its cut, not at product polish; new primitives land in the Headless UI Primitives before the canned admin adopts them (S1); counts quoted from the matrix are recounted from cells after any matrix change. |
 
 ### Per-starter README template
 
@@ -963,7 +969,7 @@ Phases follow the [lock order](#lock-order--which-seams-to-settle-first). A phas
 ### Phase 2 — Contract seams on the cheapest representatives (S1, S2, S3, S5)
 
 - [x] S3 + S5: build the one contract test suite (same write, same governance, every transport, including negative cases) and run it against #1 first.
-- [x] S1: audit the canned admin's dependencies against the public Headless UI Tools package; move any private primitive into the tools, admin adopts it second.
+- [x] S1: audit the canned admin's dependencies against the public Headless UI Primitives package; move any private primitive into the public primitives, admin adopts it second.
 - [x] S2: run the add-one-field propagation test (API, MCP parameter, admin form, search) on an existing representative.
 
 **Done when:** the contract suite is green on #1, and the S1 dependency audit finds no admin-only UI primitive.

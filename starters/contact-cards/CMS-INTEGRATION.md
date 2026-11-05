@@ -4,15 +4,15 @@ Catalog row #10 (class) · [README](./README.md) · [`starters/catalog.json`](..
 
 ## Summary
 
-A bespoke people-and-relationships app on the CMS database. It has custom card, timeline, and review views built only from Headless UI Tools, and an `/ask`-style read-only op with citations. An `agent-actor` role makes agents' writes land in Review. The only canned-admin surface is Review.
+A bespoke people-and-relationships app on the CMS database. It has custom card, timeline, and review views built only from Headless UI Primitives, and an `/ask`-style read-only op with citations. An `agent-actor` role makes agents' writes land in Review. The only canned-admin surface is Review.
 
-**CMS features it relies on:** a relation, a custom role via `defineCms({ roles })`, staged `create_document` writes with `approve`, `queryDocumentSummaries` search, a `content.read` op, and `@tanstack/cms-ui-react/tools` (`AdminShell`, `FieldInput`, `Diff`, `CommentsPanel`).
+**CMS features it relies on:** a relation, a custom role via `defineCms({ roles })`, staged `create_document` writes with `approve`, `queryDocumentSummaries` search, a `content.read` op, and `@tanstack/cms-ui-react/primitives` (`AdminShell`, `FieldInput`, `Diff`, `CommentsPanel`).
 
 ## Files
 
 - [`starters/contact-cards/src/cms.config.ts`](./src/cms.config.ts): `registerContactCardsCms()`, the `askContacts` op, `REVIEW_ONLY_ROUTES_CONFIG`, and `SEED_PEOPLE`.
 - [`starters/contact-cards/src/views.tsx`](./src/views.tsx): `PersonCardView`, `RelationshipTimelineView`, and `ContactCardsReviewScreen`.
-- [`starters/contact-cards/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S3/S5/S6 suite, which also checks that `views.tsx` imports only `/tools`.
+- [`starters/contact-cards/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S3/S5/S6 suite, which also checks that `views.tsx` imports only `/primitives`.
 
 ## Features used
 
@@ -43,7 +43,7 @@ A bespoke people-and-relationships app on the CMS database. It has custom card, 
 
 - `askContacts` (GET, `content.read`) is the read-only `/ask` contract.
 
-### Admin UI and UI tools
+### Admin UI and UI primitives
 
 - `views.tsx` uses `FieldInput` for the person form, plus `AdminShell`, `Diff` (approve/reject), and `CommentsPanel` for the review screen.
 - `REVIEW_ONLY_ROUTES_CONFIG.include` turns on only `review`.
@@ -64,7 +64,7 @@ A bespoke people-and-relationships app on the CMS database. It has custom card, 
 ## Docs
 
 - [`docs/starters/prm.md`](../../docs/starters/prm.md): the banner app for this class.
-- [`docs/api/cms-ui-react.md`](../../docs/api/cms-ui-react.md): `AdminShell` and the Headless UI Tools.
+- [`docs/api/cms-ui-react.md`](../../docs/api/cms-ui-react.md): `AdminShell` and the Headless UI Primitives.
 - [`docs/agents/review-queue.md`](../../docs/agents/review-queue.md) and [`docs/agents/content-agent.md`](../../docs/agents/content-agent.md).
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): custom roles.
 - [`docs/mcp/http-mcp-server.md`](../../docs/mcp/http-mcp-server.md).

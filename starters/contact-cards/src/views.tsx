@@ -1,7 +1,7 @@
 /**
  * Bespoke domain views for Class #10 (`contact-cards`).
  *
- * Seam S1 + S6: Built importing ONLY `@tanstack/cms-ui-react/tools` primitives
+ * Seam S1 + S6: Built importing ONLY `@tanstack/cms-ui-react/primitives` primitives
  * (`AdminShell`, `FieldInput`, `Diff`, `CommentsPanel`). Never imports public
  * theme components (`SiteShell`, `BlocksView`) or private internal modules.
  */
@@ -10,7 +10,7 @@ import {
   CommentsPanel,
   Diff,
   FieldInput,
-} from '@tanstack/cms-ui-react/tools'
+} from '@tanstack/cms-ui-react/primitives'
 import type { Collection, Doc } from '@tanstack/cms-core'
 
 export interface PersonCardItem {
@@ -105,7 +105,7 @@ export function ContactCardsReviewScreen({
   return (
     <AdminShell>
       <Diff
-        collection={personCollection}
+        collection={personCollection.name}
         current={current}
         proposed={proposed}
         onApprove={onApprove}

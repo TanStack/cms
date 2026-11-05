@@ -19,7 +19,7 @@
 ## What this starter proves
 
 - Seams: `S1`, `S3`, `S5`
-- Matrix stress cells: `API/MCP`, `UI Tools`, `Search`, `Governance`, `Agent`
+- Matrix stress cells: `API/MCP`, `UI Primitives`, `Search`, `Governance`, `Agent`
 
 ## Architecture snapshot
 
@@ -34,7 +34,7 @@
 **In** _(from catalog: scopeIn)_
 
 - people + relationships schema (seed data only)
-- one person-card view + one timeline view, built only from the Headless UI Tools
+- one person-card view + one timeline view, built only from the Headless UI Primitives
 - staged /agent writes
 - /ask read chat
 - Review as the only canned-admin surface

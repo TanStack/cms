@@ -21,7 +21,7 @@ keywords:
 The **Contact Cards** starter (`contact-cards`) keeps all six architectural parts of Class #10 at seed scale and stops there:
 
 1. A domain schema (`people` + `relationships`) defined in code on the CMS database.
-2. A bespoke domain UI — one card view and one timeline view — built only from the public Headless UI Tools (`S1`, `S6`).
+2. A bespoke domain UI — one card view and one timeline view — built only from the public Headless UI Primitives (`S1`, `S6`).
 3. The canned admin mounted for **Review only** (`/review`) and nothing else (`S1`).
 4. The agent surface split the #10 way: staged `/agent` writes approved in Review (`S3`) plus a read-only `/ask` chat.
 5. Per-agent MCP actors reaching the same data through the same operations and governance (`S3`, `S4`, `S5`).
@@ -33,7 +33,7 @@ Every major area of `app/prm` is tagged `ARCHITECTURE` (shared with `contact-car
 
 | Area Key | Provenance | Seam / Notes |
 | --- | --- | --- |
-| `review-surface` | `ARCHITECTURE` | **S1** — Review screen built from the public Headless UI Tools; the only canned-admin surface used. |
+| `review-surface` | `ARCHITECTURE` | **S1** — Review screen built from the public Headless UI Primitives; the only canned-admin surface used. |
 | `agent-staging` | `ARCHITECTURE` | **S3** — Agent and import writes enter Governance as staged changes with per-actor attribution. |
 | `mcp-and-client-parity` | `ARCHITECTURE` | **S5** — Hosted `/api/mcp`, HTTP REST, and typed client share one operation contract. |
 | `card-and-timeline-views` | `ARCHITECTURE` | **S1 / S6** — Bespoke person cards and interaction timelines over shared data hooks and UI primitives. |

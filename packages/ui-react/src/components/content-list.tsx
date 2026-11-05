@@ -15,6 +15,7 @@ import {
 } from '@tanstack/cms-core'
 import { bulkDocuments, createDoc } from '@tanstack/cms-api/start'
 import { useCan, useCmsAuth } from '../lib/auth'
+import { requireCollection } from '../lib/collection'
 import { adminLocale, adminT } from '../lib/i18n'
 import type { ComponentType } from 'react'
 import type {
@@ -43,10 +44,18 @@ const COLUMN_TYPES = new Set<Field['type']>([
 ])
 
 /**
- * Fields that can be shown as list columns (short scalar values), minus those
- * `session` may not read. Per-document read rules are checked with no document.
+ * Fields of the named collection that can be shown as list columns (short
+ * scalar values), minus those `session` may not read. Per-document read rules
+ * are checked with no document.
  */
 export function columnFields(
+  collection: string,
+  session?: CmsSession,
+): Array<Field> {
+  return columnFieldsOf(requireCollection(collection), session)
+}
+
+function columnFieldsOf(
   collection: Collection,
   session?: CmsSession,
 ): Array<Field> {
@@ -97,8 +106,9 @@ export interface ListSort {
   dir: 'asc' | 'desc'
 }
 
-export function defaultSort(collection: Collection): ListSort {
-  const s = collection.admin?.defaultSort
+/** The named collection's `admin.defaultSort`, else most recently updated first. */
+export function defaultSort(collection: string): ListSort {
+  const s = requireCollection(collection).admin?.defaultSort
   return s
     ? { field: s.field, dir: s.dir ?? 'asc' }
     : { field: 'updatedAt', dir: 'desc' }
@@ -110,7 +120,7 @@ const storageKey = (collection: string) => `tanstack-cms:columns:${collection}`
 function useVisibleColumns(
   collection: Collection,
 ): [Array<string>, (next: Array<string>) => void] {
-  const names = columnFields(collection, useCmsAuth())
+  const names = columnFieldsOf(collection, useCmsAuth())
     .map((f) => f.name)
     .join('\n')
   const available = useMemo(() => (names ? names.split('\n') : []), [names])
@@ -186,7 +196,7 @@ function ColumnPicker({
   columns: Array<string>
   onChange: (next: Array<string>) => void
 }) {
-  const fields = columnFields(collection, useCmsAuth())
+  const fields = columnFieldsOf(collection, useCmsAuth())
   const ref = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -472,7 +482,7 @@ function BulkBar({
 }
 
 export function CollectionSection({
-  collection,
+  collection: collectionName,
   items,
   total,
   focused,
@@ -481,7 +491,8 @@ export function CollectionSection({
   sort,
   status = 'all',
 }: {
-  collection: Collection
+  /** The collection's name. */
+  collection: string
   items: Array<DocSummary>
   total: number
   focused: boolean
@@ -490,6 +501,7 @@ export function CollectionSection({
   sort: ListSort
   status?: StatusFilter
 }) {
+  const collection = requireCollection(collectionName)
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState<Array<string>>([])
