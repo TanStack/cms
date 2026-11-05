@@ -24,7 +24,7 @@ import {
 } from '../storage/node-sqlite'
 import { denormalize } from './indexing'
 import { countFor, groupByFor } from '../storage/aggregations'
-import type { CmsConfig } from '../config'
+import type { ResolvedCmsConfig } from '../config'
 import type { Doc } from '../schema'
 import type {
   AuditRecord,
@@ -36,7 +36,7 @@ import type {
 } from '../storage/types'
 
 const defaultAdapters = new Map<string, StorageAdapter>()
-const compositeAdapters = new WeakMap<CmsConfig, StorageAdapter>()
+const compositeAdapters = new WeakMap<ResolvedCmsConfig, StorageAdapter>()
 const ready = new WeakMap<StorageAdapter, Promise<void>>()
 const lastScheduledRun = new WeakMap<StorageAdapter, number>()
 
@@ -56,7 +56,7 @@ export function registerScheduledSweep(
 
 let dispatchKick: (() => void) | null = null
 let dispatchStop: (() => Promise<void>) | null = null
-const dispatchLoading = new Map<CmsConfig, Promise<void>>()
+const dispatchLoading = new Map<ResolvedCmsConfig, Promise<void>>()
 
 /**
  * Registered by the event dispatcher to avoid an eager import cycle.
@@ -109,7 +109,7 @@ function getDefaultSqliteAdapter(): StorageAdapter {
   return adapter
 }
 
-function createCompositeStorage(cfg: CmsConfig): StorageAdapter {
+function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
   const colAdapters = new Map<string, StorageAdapter>()
   for (const col of Object.values(cfg.collections)) {
     if (col.storage) colAdapters.set(col.name, col.storage)
@@ -683,14 +683,14 @@ async function ensureUniqueIndexes(adapter: StorageAdapter): Promise<void> {
   }
 }
 
-const warnedPerProcess = new WeakSet<CmsConfig>()
+const warnedPerProcess = new WeakSet<ResolvedCmsConfig>()
 
 /**
  * In production, warn once per config when rate limits or webhooks are set
  * up without a shared `security.rateLimitStore`: both then live in one
  * process, which multi-instance deployments need to know.
  */
-function warnPerProcessState(config: CmsConfig): void {
+function warnPerProcessState(config: ResolvedCmsConfig): void {
   if (process.env.NODE_ENV !== 'production') return
   if (warnedPerProcess.has(config) || config.security?.rateLimitStore) return
   const limits = config.security?.rateLimits !== undefined

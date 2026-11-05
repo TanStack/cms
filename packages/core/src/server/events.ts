@@ -12,7 +12,13 @@
  * Server-only.
  */
 import { applyPlugins, getCmsConfig, runWithCmsConfig } from '../config'
-import type { CmsConfig, CmsEvent, CmsPlugin, CmsWebhookEvent } from '../config'
+import type {
+  CmsConfig,
+  CmsEvent,
+  CmsPlugin,
+  CmsWebhookEvent,
+  ResolvedCmsConfig,
+} from '../config'
 import type { Doc } from '../schema'
 
 export type { CmsEvent } from '../config'
@@ -20,13 +26,15 @@ export type CmsEventName = CmsWebhookEvent
 
 export type CmsEventListener = (event: CmsEvent) => void
 
-const listeners = new WeakMap<CmsConfig, Set<CmsEventListener>>()
-const eventScopes = new WeakMap<CmsConfig, CmsConfig>()
+type AnyCmsConfig = CmsConfig | ResolvedCmsConfig
+
+const listeners = new WeakMap<AnyCmsConfig, Set<CmsEventListener>>()
+const eventScopes = new WeakMap<AnyCmsConfig, AnyCmsConfig>()
 /** Explicitly share an app's event bus between its request-specific schema configs. */
-export function shareCmsEventScope(
-  config: CmsConfig,
-  owner: CmsConfig,
-): CmsConfig {
+export function shareCmsEventScope<TConfig extends AnyCmsConfig>(
+  config: TConfig,
+  owner: AnyCmsConfig,
+): TConfig {
   const scope = cmsEventScope(owner)
   eventScopes.set(config, scope)
   // `runWithCmsConfig` scopes to the (cached) normalized config, not `config`.
@@ -34,7 +42,9 @@ export function shareCmsEventScope(
   return config
 }
 /** The stable app identity, also used for SSE connection limits. */
-export function cmsEventScope(config = getCmsConfig()): CmsConfig {
+export function cmsEventScope(
+  config: AnyCmsConfig = getCmsConfig(),
+): AnyCmsConfig {
   return eventScopes.get(config) ?? config
 }
 const eventDocuments = new WeakMap<CmsEvent, Doc>()

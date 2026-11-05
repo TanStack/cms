@@ -32,7 +32,7 @@ import {
   deleteDocument,
   unpublishDocument,
 } from './store/write'
-import type { CmsConfig, CmsWebhook } from '../config'
+import type { ResolvedCmsConfig, CmsWebhook } from '../config'
 import type {
   CmsEventEnvelope,
   EventHandlerDefinition,
@@ -606,9 +606,12 @@ interface DispatchRunner {
   timer: ReturnType<typeof setInterval>
 }
 
-const runners = new Map<CmsConfig, DispatchRunner>()
+const runners = new Map<ResolvedCmsConfig, DispatchRunner>()
 
-async function drain(config: CmsConfig, runner: DispatchRunner): Promise<void> {
+async function drain(
+  config: ResolvedCmsConfig,
+  runner: DispatchRunner,
+): Promise<void> {
   if (runner.draining) {
     // A kick arrived mid-drain; make sure we sweep again once this pass ends.
     runner.rerun = true

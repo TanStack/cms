@@ -225,8 +225,12 @@ export interface CmsMcpConfig {
 }
 
 export interface CmsConfig {
-  /** Content collections, keyed by name (e.g. `page`, `post`). */
-  collections: Record<string, Collection>
+  /**
+   * Content collections (`[post, author]`). Each is addressed by its
+   * `name`, which must be unique; the resolved config (`defineCms`'s return,
+   * `getCmsConfig()`) exposes them as a map keyed by name.
+   */
+  collections: ReadonlyArray<Collection>
   /** The block palette available to `blocks` fields. */
   blockTypes: Array<BlockType>
   /**
@@ -329,6 +333,14 @@ export interface CmsConfig {
   plugins?: ReadonlyArray<CmsPlugin>
 }
 
+/**
+ * A config after `defineCms` / `createCms` resolved it: plugins merged, the
+ * built-in asset collection added, and `collections` keyed by name.
+ */
+export type ResolvedCmsConfig = Omit<CmsConfig, 'collections'> & {
+  collections: Record<string, Collection>
+}
+
 /** A link a plugin adds to the admin navigation. */
 export interface CmsAdminNavItem {
   label: string
@@ -343,7 +355,7 @@ export interface CmsAdminNavItem {
  * only what the plugin needs.
  */
 export interface CmsPlugin<
-  TCollections extends Record<string, Collection> = Record<string, Collection>,
+  TCollections extends ReadonlyArray<Collection> = ReadonlyArray<Collection>,
 > {
   /** Unique within the app; shown in error messages. */
   name: string
@@ -373,7 +385,7 @@ export interface CmsPlugin<
 
 /** Type-safe identity helper for a plugin (`defineCms({ plugins })`). */
 export function definePlugin<
-  const TCollections extends Record<string, Collection> = Record<string, never>,
+  const TCollections extends ReadonlyArray<Collection> = readonly [],
 >(plugin: CmsPlugin<TCollections>): CmsPlugin<TCollections> {
   return plugin
 }
@@ -637,11 +649,30 @@ export interface Register {
   // cms: typeof cms
 }
 
-/** Collections of the registered CMS, or a loose record when none is registered. */
+/**
+ * Turn a config's `collections` array (`defineCms({ collections: [post] })`)
+ * into a map keyed by each collection's `name` literal, the way the runtime
+ * addresses them. A map (a resolved config's `collections`) passes through,
+ * and a non-tuple array yields a loose string-keyed map.
+ */
+export type CollectionsByName<C> =
+  C extends ReadonlyArray<unknown>
+    ? {
+        [K in C[number] as K extends { name: infer N extends string }
+          ? N
+          : never]: K
+      }
+    : C
+
+/**
+ * Collections of the registered CMS keyed by name, or a loose record when
+ * none is registered. `Register['cms']` may be the `defineCms` result or the
+ * config passed to it.
+ */
 export type RegisteredCollections = Register extends {
   cms: { collections: infer C }
 }
-  ? C
+  ? CollectionsByName<C>
   : Record<string, Collection>
 
 export type RegisteredCollectionName = Extract<
@@ -715,17 +746,17 @@ export type RegisteredOpOutput<N extends string> = N extends keyof RegisteredOps
 const GLOBAL_CONFIG_KEY = '__tanstack_cms_config__' as const
 
 type GlobalWithCms = typeof globalThis & {
-  [GLOBAL_CONFIG_KEY]?: CmsConfig
+  [GLOBAL_CONFIG_KEY]?: ResolvedCmsConfig
 }
 
 export interface AsyncConfigStorageHook {
-  getStore: () => CmsConfig | undefined
-  run: <T>(config: CmsConfig, fn: () => T) => T
+  getStore: () => ResolvedCmsConfig | undefined
+  run: <T>(config: ResolvedCmsConfig, fn: () => T) => T
 }
 
-let current: CmsConfig | null = null
+let current: ResolvedCmsConfig | null = null
 let asyncConfigHook: AsyncConfigStorageHook | null = null
-const syncConfigStack: Array<CmsConfig> = []
+const syncConfigStack: Array<ResolvedCmsConfig> = []
 
 /**
  * Register an `AsyncLocalStorage`-backed hook (called automatically when
@@ -742,24 +773,34 @@ type UnionToIntersection<U> = (
   ? I
   : never
 
-/** `TConfig` with its plugins' collections merged into `collections`. */
-export type WithPlugins<TConfig extends CmsConfig> = TConfig extends {
+type PluginCollections<TConfig> = TConfig extends {
   plugins: ReadonlyArray<infer P>
 }
-  ? Omit<TConfig, 'collections'> & {
-      collections: TConfig['collections'] &
-        UnionToIntersection<
-          P extends { collections?: infer C }
-            ? C extends Record<string, Collection>
-              ? C
-              : never
-            : never
-        >
-    }
-  : TConfig
+  ? UnionToIntersection<
+      P extends { collections?: infer C }
+        ? C extends ReadonlyArray<Collection>
+          ? CollectionsByName<C>
+          : never
+        : never
+    >
+  : unknown
 
-const withPlugins = new WeakMap<CmsConfig, CmsConfig>()
-const merged = new WeakSet<CmsConfig>()
+/**
+ * The resolved form of `TConfig`: its `collections` array, plus its plugins'
+ * collections, as a map keyed by name.
+ */
+export type WithPlugins<TConfig extends CmsConfig> = Omit<
+  TConfig,
+  'collections'
+> & {
+  collections: CollectionsByName<TConfig['collections']> &
+    PluginCollections<TConfig>
+}
+
+const withPlugins = new WeakMap<CmsConfig, ResolvedCmsConfig>()
+const merged = new WeakSet<ResolvedCmsConfig>()
+/** The name-keyed `collections` maps `applyPlugins` built. */
+const resolvedCollections = new WeakSet<object>()
 
 function claim(
   taken: Set<string>,
@@ -774,16 +815,59 @@ function claim(
 }
 
 /**
- * Merge `config.plugins` into the config's collections, block types, field
- * types, and ops. Idempotent and cached, so the result is stable per config.
+ * Key `list` by collection name, throwing on a repeated name. The `collections`
+ * array is the only place a collection's name is written, so this is where a
+ * clash surfaces.
+ */
+function collectionsByName(
+  list: unknown,
+  owner: string,
+): Record<string, Collection> {
+  if (!Array.isArray(list)) {
+    throw new TypeError(
+      `${owner}: \`collections\` must be an array of collections, e.g. ` +
+        '`collections: [post, author]`. The object form keyed by name was ' +
+        'removed; the name comes from each `defineCollection({ name })`. ' +
+        'To build a new config from a resolved one (`defineCms({ ...cms })`), ' +
+        'pass `collections: Object.values(cms.collections)`.',
+    )
+  }
+  const out: Record<string, Collection> = {}
+  for (const collection of list as ReadonlyArray<Collection>) {
+    const name = collection?.name
+    if (typeof name !== 'string' || !name) {
+      throw new TypeError(`${owner}: every collection needs a \`name\`.`)
+    }
+    if (Object.hasOwn(out, name)) {
+      throw new Error(`${owner}: collection "${name}" is defined twice.`)
+    }
+    out[name] = collection
+  }
+  return out
+}
+
+/**
+ * Resolve a config: key its collections by name, add the built-in asset
+ * collection, and merge `config.plugins` into the collections, block types,
+ * field types, and ops. Idempotent and cached, so the result is stable per
+ * config; an already-resolved config is returned as is.
  */
 export function applyPlugins<TConfig extends CmsConfig>(
-  config: TConfig,
+  config: TConfig | ResolvedCmsConfig,
 ): WithPlugins<TConfig> {
-  if (merged.has(config)) return config as WithPlugins<TConfig>
-  const cached = withPlugins.get(config)
-  if (cached) return cached as WithPlugins<TConfig>
-  const collections = { ...config.collections }
+  if (merged.has(config as ResolvedCmsConfig)) {
+    return config as unknown as WithPlugins<TConfig>
+  }
+  // A copy of a resolved config (`{ ...getCmsConfig(), storage }`) shares its
+  // collections map, so its plugins are already merged.
+  if (resolvedCollections.has(config.collections)) {
+    merged.add(config as ResolvedCmsConfig)
+    return config as unknown as WithPlugins<TConfig>
+  }
+  const input = config as CmsConfig
+  const cached = withPlugins.get(input)
+  if (cached) return cached as unknown as WithPlugins<TConfig>
+  const collections = collectionsByName(input.collections, 'defineCms')
   const blockTypes = [...(config.blockTypes ?? [])]
   const fieldTypes = [...(config.fieldTypes ?? [])]
   const ops = [...(config.ops ?? [])]
@@ -806,7 +890,11 @@ export function applyPlugins<TConfig extends CmsConfig>(
       throw new Error(`Plugin "${plugin.name}" is registered twice.`)
     }
     plugins.add(plugin.name)
-    for (const [name, collection] of Object.entries(plugin.collections ?? {})) {
+    const own = collectionsByName(
+      plugin.collections ?? [],
+      `Plugin "${plugin.name}"`,
+    )
+    for (const [name, collection] of Object.entries(own)) {
       claim(taken.collection, 'collection', name, plugin.name)
       collections[name] = collection
     }
@@ -826,7 +914,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
       eventHandlers.push(h)
     }
   }
-  const out: CmsConfig = {
+  const out: ResolvedCmsConfig = {
     ...config,
     collections,
     blockTypes,
@@ -835,8 +923,9 @@ export function applyPlugins<TConfig extends CmsConfig>(
     eventHandlers,
   }
   merged.add(out)
-  withPlugins.set(config, out)
-  return out as WithPlugins<TConfig>
+  resolvedCollections.add(collections)
+  withPlugins.set(input, out)
+  return out as unknown as WithPlugins<TConfig>
 }
 
 /** Admin nav links contributed by the registered plugins. */
@@ -855,8 +944,11 @@ export function pluginAdminNav(): Array<CmsAdminNavItem> {
  * Useful when mounting multiple CMS instances in the same process or running
  * isolated tests in parallel.
  */
-export function runWithCmsConfig<T>(input: CmsConfig, fn: () => T): T {
-  const config = applyPlugins(input)
+export function runWithCmsConfig<T>(
+  input: CmsConfig | ResolvedCmsConfig,
+  fn: () => T,
+): T {
+  const config: ResolvedCmsConfig = applyPlugins(input)
   if (asyncConfigHook) {
     return asyncConfigHook.run(config, fn)
   }
@@ -890,7 +982,7 @@ function buildCmsConfig<const TConfig extends CmsConfig>(
 }
 
 /** Set the given (already built) config as the ambient `defineCms` singleton. */
-function setCurrentCmsConfig<TConfig extends CmsConfig>(
+function setCurrentCmsConfig<TConfig extends ResolvedCmsConfig>(
   config: TConfig,
 ): TConfig {
   current = config
@@ -905,7 +997,9 @@ function setCurrentCmsConfig<TConfig extends CmsConfig>(
  * `createStore`); `defineCms` is a thin convenience layer that constructs one
  * and registers it as the global.
  */
-export interface Cms<TConfigResolved extends CmsConfig = CmsConfig> {
+export interface Cms<
+  TConfigResolved extends ResolvedCmsConfig = ResolvedCmsConfig,
+> {
   /** The resolved config (plugins applied, i18n validated). */
   readonly config: TConfigResolved
   /**
@@ -993,7 +1087,7 @@ export function adminPath<TPath extends string>(
 }
 
 /** Read the registered config. Throws if `defineCms` has not run yet. */
-export function getCmsConfig(): CmsConfig {
+export function getCmsConfig(): ResolvedCmsConfig {
   const scoped =
     asyncConfigHook?.getStore() ?? syncConfigStack[syncConfigStack.length - 1]
   if (scoped) return scoped

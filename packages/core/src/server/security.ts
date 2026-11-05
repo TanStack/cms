@@ -7,7 +7,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
-import type { CmsConfig, CmsRateLimit, RateLimitStore } from '../config'
+import type { ResolvedCmsConfig, CmsRateLimit, RateLimitStore } from '../config'
 import type { CmsSession } from '../lib/auth'
 
 /** Prefix of every CMS API key. */
@@ -121,9 +121,9 @@ function memoryStore(): RateLimitStore {
   }
 }
 
-const stores = new WeakMap<CmsConfig, RateLimitStore>()
+const stores = new WeakMap<ResolvedCmsConfig, RateLimitStore>()
 
-function storeFor(config: CmsConfig): RateLimitStore {
+function storeFor(config: ResolvedCmsConfig): RateLimitStore {
   if (config.security?.rateLimitStore) return config.security.rateLimitStore
   let store = stores.get(config)
   if (!store) {

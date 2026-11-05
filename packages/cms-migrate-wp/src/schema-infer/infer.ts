@@ -765,7 +765,7 @@ export function inferSchemasFromWpEntities(
 
   const collectionCodeBlocks = collections.map((col) => {
     const fieldsCode = col.fields.map((f) => generateFieldCode(f, 6)).join('\n')
-    return `  ${col.collectionName}: defineCollection({
+    return `  defineCollection({
     name: ${JSON.stringify(col.collectionName)},
     label: ${JSON.stringify(col.label)},
     titleField: 'title',
@@ -778,9 +778,9 @@ ${fieldsCode}
   const cmsConfigCode = `import { defineCms, defineCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
+  collections: [
 ${collectionCodeBlocks.join('\n')}
-  },
+  ],
 })
 `
 

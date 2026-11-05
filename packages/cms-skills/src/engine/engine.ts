@@ -323,7 +323,7 @@ export const ${colName}Collection = ${JSON.stringify(
       mkdirSync(path.dirname(configPath), { recursive: true })
       const existingConfig = existsSync(configPath)
         ? readFileSync(configPath, 'utf8')
-        : `import { defineCms } from '@tanstack/cms-core'\n\nexport const cms = defineCms({\n  collections: {},\n})\n`
+        : `import { defineCms } from '@tanstack/cms-core'\n\nexport const cms = defineCms({\n  collections: [],\n})\n`
       if (!existingConfig.includes(skill.id)) {
         const appended = [
           existingConfig.trimEnd(),
