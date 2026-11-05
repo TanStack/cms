@@ -19,6 +19,7 @@ import { AuthHeaderSlot, useCan, useCmsAuth } from '../lib/auth'
 import { adminT } from '../lib/i18n'
 import { useAdminTheme } from '../lib/admin-theme'
 import { CommandPalette } from './command-palette'
+import type { PaletteDocSearch } from './command-palette'
 import type { AdminMessageId } from '../lib/i18n'
 import type { AdminThemePreference } from '../lib/admin-theme'
 
@@ -82,7 +83,14 @@ function PaletteButton({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({
+  children,
+  paletteSearch,
+}: {
+  children: React.ReactNode
+  /** Document search for the ⌘K palette (see `CommandPalette`'s `search`). */
+  paletteSearch?: PaletteDocSearch
+}) {
   const { name } = getTheme()
   const auth = useCmsAuth()
   const { isAuthenticated, user, ai } = auth
@@ -207,6 +215,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <CommandPalette
           open={paletteOpen}
           onClose={() => setPaletteOpen(false)}
+          search={paletteSearch}
         />
       )}
     </div>

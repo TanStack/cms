@@ -2,14 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collections } from '@tanstack/cms-core'
 import {
   closeStore,
   commitDocument,
   queryDocumentSummaries,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
-import { columnFields } from '@tanstack/cms-ui-react/tools'
+import { columnFields } from '@tanstack/cms-ui-react/primitives'
 import {
   ADMIN_ONLY_ROUTES_CONFIG,
   registerAdminOnlyCms,
@@ -31,7 +30,7 @@ describe('starter-admin-only — Mode #2 (Seam S1, S2, S3) acceptance suite', ()
     expect(ADMIN_ONLY_ROUTES_CONFIG.include.public).toBe(false)
     expect(ADMIN_ONLY_ROUTES_CONFIG.include.content).toBe(true)
 
-    const cols = columnFields(collections().assetRecord!)
+    const cols = columnFields('assetRecord')
     expect(cols.map((f) => f.name)).toEqual(['vendor', 'active'])
 
     await commitDocument('vendor', 'v-acme', {

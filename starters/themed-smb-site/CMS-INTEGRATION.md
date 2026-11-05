@@ -35,9 +35,9 @@ A brochure site for a local business. It has block-based pages, a services colle
 
 - `auth.getUser` maps the `x-cms-role` header to a role, defaults to `admin` when the header is missing, and returns `null` only for `anonymous`.
 
-### Admin UI and UI tools
+### Admin UI and UI primitives
 
-- `columnFields(collections().service)` checks that the admin list columns come from the schema (S1).
+- `columnFields('service')` checks that the admin list columns come from the schema (S1).
 
 ### Public rendering and SEO
 

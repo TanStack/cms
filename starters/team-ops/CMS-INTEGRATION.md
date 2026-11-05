@@ -33,7 +33,7 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 
 - `auth.getUser` maps the `x-team-role` header: `technician` becomes the built-in `author` role and `ops-manager` becomes `admin`. A missing header or `anonymous` gets `null`, which means `401`.
 
-### Admin UI and UI tools
+### Admin UI and UI primitives
 
 - `TEAM_OPS_ROUTES_CONFIG.include` turns on `content` and `review` only, with `public`, `agent`, and `settings` off.
 

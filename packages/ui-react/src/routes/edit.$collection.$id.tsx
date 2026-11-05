@@ -38,8 +38,8 @@ import {
   Diff,
   FieldInput,
   LocaleControls,
-} from '../tools'
-import type { FieldAccessContext } from '../tools'
+} from '../primitives'
+import type { FieldAccessContext } from '../primitives'
 import { adminT } from '../lib/i18n'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/datetime'
 import { editorError } from '../lib/editor-errors'
@@ -727,7 +727,7 @@ function Editor() {
 
           {hasTextAi && proposed && (
             <Diff
-              collection={collection}
+              collection={collectionName}
               current={doc}
               proposed={proposed}
               onApprove={() => {
@@ -827,7 +827,7 @@ function Editor() {
 
             {i18n && (
               <LocaleControls
-                collectionName={collectionName}
+                collection={collectionName}
                 id={id}
                 locale={locale}
                 translationOf={translationOf}

@@ -10,10 +10,7 @@
  */
 
 export { AdminShell } from './components/admin-shell'
-export {
-  CommandPalette,
-  PaletteSearchContext,
-} from './components/command-palette'
+export { CommandPalette } from './components/command-palette'
 export type {
   PaletteAction,
   PaletteDocSearch,
@@ -76,7 +73,7 @@ export { InterfaceBuilder } from './components/interface-builder'
 export { AgentChat } from './components/agent-chat'
 export type { AgentChatProps, AgentChatControls } from './components/agent-chat'
 
-// Public Headless UI Tools (Seam S1) — also available at `@tanstack/cms-ui-react/tools`.
+// Public Headless UI Primitives (Seam S1) — also available at `@tanstack/cms-ui-react/primitives`.
 export {
   AssigneePanel,
   CollectionSection,
@@ -88,15 +85,15 @@ export {
   MediaInsert,
   RELATION_PAGE_SIZE,
   RelationPicker,
-  RelationSearchContext,
   columnFields,
   defaultSort,
-} from './tools'
+} from './primitives'
 export type {
   ContentSearch,
   FieldAccessContext,
+  FieldInputComponentProps,
   ListSort,
   RelationOption,
   RelationSearch,
   StatusFilter,
-} from './tools'
+} from './primitives'

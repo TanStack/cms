@@ -2,14 +2,7 @@
  * Search-as-you-type picker for `relation` fields. Options come from the
  * server one page at a time, so target collections of any size work.
  */
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { collections } from '@tanstack/cms-core'
 import { listDocumentSummaries } from '@tanstack/cms-api/start'
 import { adminT } from '../../lib/i18n'
@@ -36,9 +29,6 @@ const serverSearch: RelationSearch = async (collection, query, limit) => {
   return { items: items.map((i) => ({ id: i.id, title: i.title })), total }
 }
 
-/** Swap the search backend (tests, custom admin shells). */
-export const RelationSearchContext = createContext<RelationSearch>(serverSearch)
-
 export function RelationPicker({
   field,
   value,
@@ -46,6 +36,7 @@ export function RelationPicker({
   onChange,
   labelId,
   ring,
+  search = serverSearch,
 }: {
   field: Field
   value: unknown
@@ -54,8 +45,9 @@ export function RelationPicker({
   onChange: (next: string | Array<string>) => void
   labelId: string
   ring: string
+  /** Search backend for the target collection. Default: `listDocumentSummaries`. */
+  search?: RelationSearch
 }) {
-  const search = useContext(RelationSearchContext)
   const target = field.collection ?? ''
   const targetLabel = collections()[target]?.label ?? target
   const many = Boolean(field.many)
@@ -76,13 +68,16 @@ export function RelationPicker({
   const [active, setActive] = useState(0)
   const [picked, setPicked] = useState<Record<string, string>>({})
   const seq = useRef(0)
+  const searchRef = useRef(search)
+  searchRef.current = search
 
   useEffect(() => {
     if (!open) return
     const run = ++seq.current
     setLoading(true)
     const timer = setTimeout(() => {
-      search(target, query.trim(), RELATION_PAGE_SIZE)
+      searchRef
+        .current(target, query.trim(), RELATION_PAGE_SIZE)
         .then((res) => {
           if (run !== seq.current) return
           setResults(res.items)
@@ -97,7 +92,7 @@ export function RelationPicker({
         })
     }, 200)
     return () => clearTimeout(timer)
-  }, [open, query, target, search])
+  }, [open, query, target])
 
   const titleOf = (id: string) => picked[id] ?? titles[id] ?? id
 

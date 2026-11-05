@@ -12,7 +12,6 @@ import { defineCms } from '@tanstack/cms-core'
 import { AdminShell } from '../src/components/admin-shell'
 import { CollectionSection, columnFields } from '../src/components/content-list'
 import { FieldInput } from '../src/components/editor/field-input'
-import { RelationSearchContext } from '../src/components/editor/relation-picker'
 import { LocaleControls } from '../src/components/editor/locale-controls'
 import { BlocksView } from '../src/components/blocks-view'
 import { editorError } from '../src/lib/editor-errors'
@@ -78,7 +77,7 @@ function list(role = 'admin') {
   return renderWithCms(
     () => (
       <CollectionSection
-        collection={post}
+        collection="post"
         items={items}
         total={2}
         focused
@@ -415,21 +414,20 @@ describe('relation picker', () => {
     const onChange = vi.fn()
     await act(async () => {
       render(
-        <RelationSearchContext.Provider value={search}>
-          <FieldInput
-            field={{
-              name: 'author',
-              label: 'Author',
-              type: 'relation',
-              collection: 'author',
-              many,
-            }}
-            value={value as never}
-            store={{ author: { 'author-3': { name: 'Author 3' } } }}
-            changed={false}
-            onChange={onChange}
-          />
-        </RelationSearchContext.Provider>,
+        <FieldInput
+          field={{
+            name: 'author',
+            label: 'Author',
+            type: 'relation',
+            collection: 'author',
+            many,
+          }}
+          value={value as never}
+          store={{ author: { 'author-3': { name: 'Author 3' } } }}
+          changed={false}
+          onChange={onChange}
+          relationSearch={search}
+        />,
       )
     })
     return onChange
@@ -486,6 +484,41 @@ describe('relation picker', () => {
     expect(screen.getByRole('status').textContent).toBe(
       'No matching Authors documents',
     )
+  })
+
+  it('passes relationSearch down to relation fields nested in groups and arrays', async () => {
+    await act(async () => {
+      render(
+        <FieldInput
+          field={{
+            name: 'credits',
+            label: 'Credits',
+            type: 'array',
+            fields: [
+              {
+                name: 'byline',
+                label: 'Byline',
+                type: 'group',
+                fields: [
+                  {
+                    name: 'author',
+                    label: 'Author',
+                    type: 'relation',
+                    collection: 'author',
+                  },
+                ],
+              },
+            ],
+          }}
+          value={[{ byline: { author: '' } }]}
+          changed={false}
+          onChange={vi.fn()}
+          relationSearch={search}
+        />,
+      )
+    })
+    await typeQuery('Author 7')
+    expect(search).toHaveBeenLastCalledWith('author', 'Author 7', 20)
   })
 })
 
@@ -595,11 +628,12 @@ describe('field access', () => {
         },
       ],
     }
+    defineCms({ collections: { post: secret }, blockTypes: [] })
     expect(
-      columnFields(secret, sessionFor('admin')).map((f) => f.name),
+      columnFields('post', sessionFor('admin')).map((f) => f.name),
     ).toEqual(['author', 'tags', 'cost'])
     expect(
-      columnFields(secret, sessionFor('author')).map((f) => f.name),
+      columnFields('post', sessionFor('author')).map((f) => f.name),
     ).toEqual(['author', 'tags'])
   })
 
@@ -667,7 +701,7 @@ describe('LocaleControls', () => {
     const onLocaleChange = vi.fn()
     const rendered = renderWithCms(() => (
       <LocaleControls
-        collectionName="post"
+        collection="post"
         id="hello"
         locale="en"
         translationOf=""

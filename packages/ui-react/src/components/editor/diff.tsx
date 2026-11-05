@@ -1,5 +1,6 @@
 /** Side-by-side field diff for an agent's proposed edit. */
-import type { Collection, Doc } from '@tanstack/cms-core'
+import type { Doc } from '@tanstack/cms-core'
+import { requireCollection } from '../../lib/collection'
 import { adminT } from '../../lib/i18n'
 
 export function Diff({
@@ -9,13 +10,14 @@ export function Diff({
   onApprove,
   onReject,
 }: {
-  collection: Collection
+  /** The collection's name. */
+  collection: string
   current: Doc
   proposed: Doc
   onApprove: () => void
   onReject: () => void
 }) {
-  const changes = collection.fields.filter(
+  const changes = requireCollection(collection).fields.filter(
     (f) => JSON.stringify(proposed[f.name]) !== JSON.stringify(current[f.name]),
   )
   const scalar = (v: unknown) =>

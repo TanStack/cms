@@ -36,7 +36,7 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 - `resolveRedirect('/docs/v0/getting-started')` returns `{ to, status: 301 }` from the `redirect` collection, which is the default `seo.redirectsCollection` name.
 
-### Admin UI and UI tools
+### Admin UI and UI primitives
 
 - `admin: { basePath: '/cms-admin' }`, checked through `adminBasePath()`. `HOST_EMBEDDED_CMS_ROUTES` (`adminBasePath`, `include: { public: false }`) holds the matching `cmsVirtualRoutes` options.
 

@@ -108,13 +108,16 @@ describe('Diff', () => {
       { name: 'tags', label: 'Tags', type: 'multiselect' },
     ],
   }
+  beforeEach(() => {
+    defineCms({ collections: { post: collection }, blockTypes: [] })
+  })
 
   it('lists changed fields and wires the decision buttons', () => {
     const onApprove = vi.fn()
     const onReject = vi.fn()
     render(
       <Diff
-        collection={collection}
+        collection="post"
         current={{ title: 'Old', tags: [] }}
         proposed={{ title: 'New', tags: ['x', 'y'] }}
         onApprove={onApprove}
@@ -132,7 +135,7 @@ describe('Diff', () => {
   it('says when nothing changed', () => {
     render(
       <Diff
-        collection={collection}
+        collection="post"
         current={{ title: 'Same' }}
         proposed={{ title: 'Same' }}
         onApprove={() => {}}

@@ -34,12 +34,12 @@ afterEach(async () => {
 })
 
 describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance suite', () => {
-  it('uses only public @tanstack/cms-ui-react/tools in its bespoke card, timeline, and review views (Seam S1 & S6)', () => {
+  it('uses only public @tanstack/cms-ui-react/primitives in its bespoke card, timeline, and review views (Seam S1 & S6)', () => {
     const viewSource = readFileSync(
       resolve(__dirname, '../src/views.tsx'),
       'utf8',
     )
-    expect(viewSource).toContain("from '@tanstack/cms-ui-react/tools'")
+    expect(viewSource).toContain("from '@tanstack/cms-ui-react/primitives'")
     expect(viewSource).not.toContain('@tanstack/cms-ui-react/site')
     expect(viewSource).not.toContain('components/editor/')
     expect(PersonCardView).toBeTypeOf('function')

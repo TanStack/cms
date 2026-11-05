@@ -23,7 +23,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./tools": "./src/tools.ts",
+    "./primitives": "./src/primitives.ts",
     "./site": "./src/site.ts",
     "./virtual-routes": "./src/virtual-routes.ts",
     "./markdown-react": "./src/lib/markdown-react.tsx",
@@ -46,9 +46,9 @@
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
       },
-      "./tools": {
-        "types": "./dist/tools.d.ts",
-        "import": "./dist/tools.js"
+      "./primitives": {
+        "types": "./dist/primitives.d.ts",
+        "import": "./dist/primitives.js"
       },
       "./site": {
         "types": "./dist/site.d.ts",

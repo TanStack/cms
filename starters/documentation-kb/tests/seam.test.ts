@@ -2,11 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collections } from '@tanstack/cms-core'
 import { closeStore, commitDocument } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { DocsLayout } from '@tanstack/cms-ui-react/site'
-import { columnFields } from '@tanstack/cms-ui-react/tools'
+import { columnFields } from '@tanstack/cms-ui-react/primitives'
 import { registerDocumentationKbCms } from '../src/cms.config'
 
 const dirs: Array<string> = []
@@ -87,7 +86,7 @@ describe('starter-documentation-kb — Class #7 (Seam S2 & S6) acceptance suite'
     expect(v2Only.items[0]?.id).toBe('v2-install')
 
     // S2 + S6: `deprecatedInV2` field propagates to admin `columnFields` and `DocsLayout` is available
-    expect(columnFields(collections().docPage!).map((f) => f.name)).toContain(
+    expect(columnFields('docPage').map((f) => f.name)).toContain(
       'deprecatedInV2',
     )
     expect(DocsLayout).toBeTypeOf('function')

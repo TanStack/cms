@@ -11,7 +11,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
-import { columnFields } from '@tanstack/cms-ui-react/tools'
+import { columnFields } from '@tanstack/cms-ui-react/primitives'
 import {
   approveRuntimeTableChange,
   proposeRuntimeTableChange,
@@ -64,7 +64,7 @@ describe('starter-runtime-tables — Class #12 (Seam S1, S2, S3, S6) acceptance 
     expect(dealCollection).toBeDefined()
 
     // S1 + S2: Admin columnFields and Zod validation reflect the runtime fields immediately
-    expect(columnFields(dealCollection!).map((f) => f.name)).toEqual([
+    expect(columnFields('dealTrack').map((f) => f.name)).toEqual([
       'stage',
       'dealSize',
     ])
@@ -121,7 +121,7 @@ describe('starter-runtime-tables — Class #12 (Seam S1, S2, S3, S6) acceptance 
     expect(search.total).toBe(1)
     expect(search.items[0]?.values?.dealSize).toBe(120000)
 
-    // S6: Generated views use only Headless UI Tools
+    // S6: Generated views use only Headless UI Primitives
     expect(GeneratedRuntimeForm).toBeTypeOf('function')
     expect(GeneratedRuntimeTableView).toBeTypeOf('function')
   })

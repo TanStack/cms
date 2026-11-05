@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { collections } from '@tanstack/cms-core'
 import {
   buildSitemap,
   closeStore,
@@ -11,7 +10,7 @@ import {
   verifyPreviewToken,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
-import { columnFields } from '@tanstack/cms-ui-react/tools'
+import { columnFields } from '@tanstack/cms-ui-react/primitives'
 import { registerThemedSmbCms } from '../src/cms.config'
 import { SmbBrochurePage } from '../src/theme'
 
@@ -30,7 +29,7 @@ describe('starter-themed-smb-site — Seam S1 & S6 acceptance tests', () => {
     const handler = createCmsApiHandler()
 
     // S1: Canned admin column primitives work directly over the SMB collections
-    const serviceCols = columnFields(collections().service!)
+    const serviceCols = columnFields('service')
     expect(serviceCols.map((f) => f.name)).toContain('priceRange')
 
     // Brochure page with blocks & SEO

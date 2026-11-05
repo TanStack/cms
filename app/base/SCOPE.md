@@ -13,7 +13,7 @@ Every major area in `app/base` is tagged either `ARCHITECTURE` (proves a CMS sea
 | ------------------------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `runtime-schema-storage`             | `ARCHITECTURE` | **S2** — Database-stored collection and field definitions propagating at runtime to API, MCP, admin forms, and search.                                |
 | `reviewed-schema-changes`            | `ARCHITECTURE` | **S3** — Runtime schema additions and edits enter Governance review before publishing.                                                                |
-| `generated-collection-views`         | `ARCHITECTURE` | **S1 / S6** — Metadata-driven forms and TanStack DB live-query collection views built from the Headless UI Tools.                                     |
+| `generated-collection-views`         | `ARCHITECTURE` | **S1 / S6** — Metadata-driven forms and TanStack DB live-query collection views built from the Headless UI Primitives.                                |
 | `events-and-snippets`                | `ARCHITECTURE` | **S3** — Deterministic Code Mode snippet execution composing with Governance outside the isolate.                                                     |
 | `coffee-shop-template-onboarding`    | `PRODUCT`      | Pre-seeded coffee-shop schema, low-stock comparisons, and guided shop preferences wizard — Data banner product feature, absent from `runtime-tables`. |
 | `appliance-docker-tailnet-packaging` | `PRODUCT`      | Self-hosted Docker Compose, Tailscale sidecar (`compose.tailnet.yaml`), and `CMS_DATA_DIR` appliance runtime — Data banner product feature.           |

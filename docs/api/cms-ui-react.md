@@ -2,7 +2,7 @@
 title: "@tanstack/cms-ui-react"
 id: api-cms-ui-react
 order: 6
-description: "API reference for @tanstack/cms-ui-react: block rendering, layout shells, MarkdownEditor, MediaImg, auth bindings and mock auth, admin i18n, experimental on-page editing, the virtual route set, the Vite plugin, and styles."
+description: "API reference for @tanstack/cms-ui-react: block rendering, layout shells, MarkdownEditor, MediaImg, auth bindings and mock auth, admin i18n, the UI primitives, experimental on-page editing, the virtual route set, the Vite plugin, and styles."
 keywords:
   - tanstack cms
   - api reference
@@ -14,6 +14,7 @@ keywords:
   - cmsVirtualRoutes
   - tanstackCms vite plugin
   - admin i18n
+  - ui primitives
 ---
 
 `@tanstack/cms-ui-react` is the React UI for TanStack CMS on TanStack Start: the public pages, the admin, the API route files, and the components and hooks they are built from. Data comes from [`@tanstack/cms-api/start`](./cms-api#tanstackcms-apistart) server functions, in-process.
@@ -29,6 +30,7 @@ Peer dependencies: `react` and `react-dom` 19, `@tanstack/react-router`, `@tanst
 | Import | Contents |
 | --- | --- |
 | `@tanstack/cms-ui-react` | Auth bindings, `AdminShell`, `MarkdownEditor`, `MediaImg`, admin i18n, `WebMcpBadge`. |
+| [`@tanstack/cms-ui-react/primitives`](#tanstackcms-ui-reactprimitives) | The admin's UI primitives (field editors, pickers, list, diff and review panels) for bespoke and generated admin screens. |
 | `@tanstack/cms-ui-react/site` | Public-site building blocks: `SiteShell`, `DocsLayout`, `BlocksView`/`BlockView`, and the stable on-page editor. |
 | [`@tanstack/cms-ui-react/virtual-routes`](#tanstackcms-ui-reactvirtual-routes) | `cmsVirtualRoutes()`. |
 | [`@tanstack/cms-ui-react/vite`](#tanstackcms-ui-reactvite) | `tanstackCms()` Vite plugin. |
@@ -95,10 +97,13 @@ The public site frame: header with the theme name and navigation, the auth heade
 ### `AdminShell`
 
 ```ts
-function AdminShell(props: { children: ReactNode }): JSX.Element
+function AdminShell(props: {
+  children: ReactNode
+  paletteSearch?: PaletteDocSearch
+}): JSX.Element
 ```
 
-The admin frame: navigation (Content, Content agent, Review queue, Settings, shown by permission), the auth header control, and an access screen for sessions without a CMS role. Use it for custom admin pages so they match the built-in ones.
+The admin frame: navigation (Content, Content agent, Review queue, Settings, shown by permission), the auth header control, the ⌘K command palette, and an access screen for sessions without a CMS role. Use it for custom admin pages so they match the built-in ones. `paletteSearch` replaces the palette's document search, which by default queries every readable collection.
 
 ### `DocsLayout`
 
@@ -315,6 +320,40 @@ The on-page editor components are exported from `@tanstack/cms-ui-react/site` (w
 | `unstable_WebMcpBadge` | Exposes the agent tools to in-browser agents through WebMCP (MCP-B), for sessions with `agent.use`. Tool calls go to `POST /api/cms` and their writes are staged for review. The package root route renders it. |
 
 Visitors without edit rights see the plain rendered content.
+
+---
+
+## `@tanstack/cms-ui-react/primitives`
+
+Every UI primitive the built-in admin routes use, exported so bespoke domain apps and generated admin screens compose the same pieces. The admin routes import only from this entry point.
+
+| Export | Use |
+| --- | --- |
+| `AdminShell`, `CommandPalette` | The admin frame and the ⌘K palette. |
+| `FieldInput`, `RelationPicker`, `ImageField`, `MediaInsert`, `MarkdownEditor`, `LocaleControls` | Field editors. `FieldInputComponentProps` is the `FieldInput` props type. |
+| `CollectionSection`, `columnFields`, `defaultSort` | The content list for one collection and its column and sort defaults. |
+| `Diff`, `CommentsPanel`, `AssigneePanel` | Review: a proposed edit's diff, the comment thread, the assignee. |
+| `AgentChat`, `InterfaceRenderer`, `InterfaceView`, `InterfaceBuilder` | The content agent and persistent interfaces. |
+
+Two rules hold across the set:
+
+- **`collection` is always the collection's name**, as in the read and op APIs (`{ collection: 'post', … }`). Primitives look the definition up in the registered config, so pass `collection="post"`, not the `Collection` object: `columnFields('post', session)`, `<Diff collection="post" … />`, `<CommentsPanel collection="post" id={id} />`.
+- **Pickers take their search backend as a prop**, not from a React context. Each defaults to the built-in `listDocumentSummaries` search.
+
+```tsx
+type RelationSearch = (
+  collection: string,
+  query: string,
+  limit: number,
+) => Promise<{ items: Array<RelationOption>; total: number }>
+
+<FieldInput field={field} value={value} changed={false} onChange={set} relationSearch={search} />
+<RelationPicker field={field} value={value} titles={titles} onChange={set} labelId={id} ring="" search={search} />
+<CommandPalette open={open} onClose={close} search={paletteSearch} />
+<AdminShell paletteSearch={paletteSearch}>{children}</AdminShell>
+```
+
+`FieldInput` passes `relationSearch` on to relation fields nested in `group`, `array`, and `blocks` fields.
 
 ---
 

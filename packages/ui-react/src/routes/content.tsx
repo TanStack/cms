@@ -13,8 +13,8 @@ import {
   CollectionSection,
   columnFields,
   defaultSort,
-} from '../tools'
-import type { ContentSearch, StatusFilter } from '../tools'
+} from '../primitives'
+import type { ContentSearch, StatusFilter } from '../primitives'
 import { adminT } from '../lib/i18n'
 import { routeSession, useCmsAuth } from '../lib/auth'
 
@@ -70,7 +70,7 @@ export const Route = createFileRoute('/content')({
         const sort =
           deps.collection && deps.sort
             ? { field: deps.sort, dir: deps.dir ?? 'asc' }
-            : defaultSort(c)
+            : defaultSort(c.name)
         const result = await listDocumentSummaries({
           data: {
             collection: c.name,
@@ -79,7 +79,7 @@ export const Route = createFileRoute('/content')({
             locale: deps.locale,
             ...(deps.assignedToMe ? { assignedTo: 'me' } : {}),
             sort,
-            columns: columnFields(c, session).map((f) => f.name),
+            columns: columnFields(c.name, session).map((f) => f.name),
             limit: pageSize,
             offset: (page - 1) * pageSize,
           },
@@ -248,12 +248,11 @@ function Content() {
         </div>
 
         {sections.map((section) => {
-          const collection = collections()[section.collection]
-          if (!collection) return null
+          if (!collections()[section.collection]) return null
           return (
             <CollectionSection
               key={section.collection}
-              collection={collection}
+              collection={section.collection}
               items={section.items}
               total={section.total}
               focused={Boolean(search.collection)}

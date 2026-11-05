@@ -14,7 +14,7 @@ import {
   setDbUserDisabled,
   setUserRole,
 } from '@tanstack/cms-api/start'
-import { AdminShell } from '../tools'
+import { AdminShell } from '../primitives'
 import { useCan } from '../lib/auth'
 import { adminRich, adminT } from '../lib/i18n'
 import type {

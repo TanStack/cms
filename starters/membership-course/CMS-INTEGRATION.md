@@ -45,7 +45,7 @@ One course with ordered lessons and a per-member progress state machine. A singl
 
 ## Where the README and code disagree
 
-- The README describes "themed public + member course shell", but there are no UI files. The catalog's `Canned Admin`, `UI Tools`, `Rendering`, and `Media` cells aren't exercised.
+- The README describes "themed public + member course shell", but there are no UI files. The catalog's `Canned Admin`, `UI Primitives`, `Rendering`, and `Media` cells aren't exercised.
 - The README's "Run it" (`dev`) runs `tsx src/cms.config.ts`, which exits without serving anything.
 
 ## Docs

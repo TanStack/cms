@@ -6,7 +6,7 @@ import {
   rejectChange,
   reviewSnapshot,
 } from '@tanstack/cms-api/start'
-import { AdminShell, CommentsPanel } from '../tools'
+import { AdminShell, CommentsPanel } from '../primitives'
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { adminRich, adminT } from '../lib/i18n'
 import type { AdminMessageId } from '../lib/i18n'

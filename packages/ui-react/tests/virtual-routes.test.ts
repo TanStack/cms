@@ -102,7 +102,7 @@ describe('cmsVirtualRoutes', () => {
     const source = readFileSync(generated, 'utf8')
     expect(source).toContain("createFileRoute('/admin/content')")
     expect(source).not.toMatch(/from '\.\.?\//)
-    expect(source).toMatch(/from '\/.*\/tools'/)
+    expect(source).toMatch(/from '\/.*\/primitives'/)
   })
 
   it('mounts plugin adminRoutes under the admin base path', () => {
