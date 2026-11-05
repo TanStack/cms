@@ -658,9 +658,11 @@ export interface Register {
 export type CollectionsByName<C> =
   C extends ReadonlyArray<unknown>
     ? {
-        [K in C[number] as K extends { name: infer N extends string }
-          ? N
-          : never]: K
+        [
+          K in C[number] as K extends { name: infer N extends string }
+            ? N
+            : never
+        ]: K
       }
     : C
 
