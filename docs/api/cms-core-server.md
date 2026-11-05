@@ -163,7 +163,7 @@ Paginated summaries for one collection: the admin list view. Pending creates (st
 function readDocument(collectionName: string, id: string): Promise<Doc | null>
 ```
 
-The committed document, after `afterRead` hooks.
+The committed document, after `postRead` hooks.
 
 ### `readDocumentWithPending(collection, id)`
 

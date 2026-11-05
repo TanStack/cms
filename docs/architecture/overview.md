@@ -152,7 +152,7 @@ sequenceDiagram
     Op->>Core: commitDocument()
     Core->>Core: preValidate hooks, schema validation, field rules, postValidate hooks
     Core->>Core: transaction: re-check access and expectedRevision, write document, record revision, enqueue events and webhooks
-    Core->>Core: afterChange hook, emit change / publish
+    Core->>Core: emit change / publish
     Core-->>Op: committed document
     Op-->>DB: staged: false
     DB->>Op: refetch listPublishedDocuments

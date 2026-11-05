@@ -38,7 +38,7 @@ Readers see published documents only. Sessions with `content.read` (viewers and 
 
 ## Loading content
 
-There are three ways to read content from a route loader. All of them respect drafts, field access rules, and `afterRead` hooks.
+There are three ways to read content from a route loader. All of them respect drafts, field access rules, and `postRead` hooks.
 
 ### 1. The CMS server functions
 
