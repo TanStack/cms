@@ -1,0 +1,1220 @@
+/**
+ * Characterization of today's save, stage and publish paths in the engine
+ * (`stageWrite`, `approve`, `reject`, drafts, `commitDocument`, scheduling,
+ * `review.autoApprove`, `importContent`, agent ops). Each test is one row of
+ * a behaviour table: an action, then what lands in `documents`, `pending`,
+ * `revisions` and `audit`, which durable outbox events are recorded and which
+ * in-process bus events fire.
+ *
+ * The suite pins what the code does today, not what it should do. Phase 4a of
+ * the core API refactor replaces the implicit workflow with a document state
+ * strategy whose built-in `review` and `direct` strategies must keep every row
+ * green. Rows marked `characterization: current behaviour` look surprising
+ * and are pinned as-is on purpose.
+ *
+ * Rows labelled `known bug, fixed in phase 4 (#N: …)`, with the test name
+ * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
+ * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
+ * phase 4 fixes the bug and updates the row in the same diff. N is the
+ * decision number:
+ *   #1 direct commits write no audit row
+ *   #2 bus/webhook `publish` fires on every save of a published doc
+ *   #3 discarding a draft is logged and emitted as a rejection
+ *   #4 one pending change mixes sources
+ *   #5 a direct commit leaves a stale proposal behind
+ *   #6 autoApprove saves report `staged: true` (API table)
+ *   #7 scheduling a future publishAt takes a live doc offline
+ *   #8 import emits no import.* events or audit
+ *   #9 events after approve carry the proposer, not the approver
+ *   #10 a coalesced stage without an instruction drops the earlier one
+ *
+ * Shared by the storage adapters: core runs it on the built-in SQLite
+ * storage, `@tanstack/cms-store-libsql` on libsql and
+ * `@tanstack/cms-store-postgres` on Postgres.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  defineCms,
+  defineEventHandler,
+  normalizeSession,
+} from '../../src/index'
+import {
+  CMS_EXPORT_FORMAT,
+  CMS_EXPORT_VERSION,
+  approve,
+  closeStore,
+  commitDocument,
+  deleteDocument,
+  discardDraft,
+  getPending,
+  importContent,
+  listAudit,
+  listPending,
+  listPublicDocuments,
+  listRevisions,
+  onCmsEvent,
+  readDocument,
+  readDocumentBySlug,
+  readDocumentWithPending,
+  reject,
+  runEventDispatch,
+  runOp,
+  runScheduledPublishing,
+  runWithSession,
+  saveDraft,
+  scheduleDocument,
+  stageWrite,
+  unpublishDocument,
+} from '../../src/server'
+import type { CmsReviewConfig } from '../../src/index'
+import type { CmsExport, StorageAdapter } from '../../src/server'
+
+const DURABLE_EVENTS = [
+  'review.submitted',
+  'review.approved',
+  'review.rejected',
+  'document.created',
+  'document.updated',
+  'document.published',
+  'document.unpublished',
+  'document.deleted',
+] as const
+
+/** Far enough ahead that the store's own throttled sweep never finds it due. */
+const LATER = '2999-01-01T00:00:00.000Z'
+const AFTER_LATER = '2999-01-02T00:00:00.000Z'
+
+export interface WorkflowCharacterizationOptions {
+  /** Skip the suite (e.g. Postgres without `POSTGRES_TEST_URL`). */
+  skip?: boolean
+}
+
+export function runWorkflowCharacterization(
+  name: string,
+  createStorage: () => StorageAdapter,
+  options: WorkflowCharacterizationOptions = {},
+): void {
+  describe.skipIf(Boolean(options.skip))(
+    `workflow characterization: ${name}`,
+    () => {
+      const durable: Array<string> = []
+      const bus: Array<string> = []
+      let unsubscribe: (() => void) | undefined
+
+      afterEach(async () => {
+        unsubscribe?.()
+        unsubscribe = undefined
+        durable.length = 0
+        bus.length = 0
+        await closeStore()
+      })
+
+      function setup(extra: { review?: CmsReviewConfig } = {}): void {
+        defineCms({
+          storage: createStorage(),
+          collections: {
+            post: {
+              name: 'post',
+              label: 'Posts',
+              titleField: 'title',
+              slugField: 'slug',
+              fields: [
+                { name: 'title', label: 'Title', type: 'text' },
+                { name: 'slug', label: 'Slug', type: 'text' },
+                { name: 'published', label: 'Published', type: 'boolean' },
+              ],
+            },
+          },
+          blockTypes: [],
+          events: { dispatch: 'manual' },
+          eventHandlers: DURABLE_EVENTS.map((type) =>
+            defineEventHandler({
+              id: `characterize-${type}`,
+              on: type,
+              run: ({ event }) => {
+                durable.push(`${event.type} by ${event.actor}`)
+              },
+            }),
+          ),
+          ...extra,
+        })
+        unsubscribe = onCmsEvent((event) => {
+          bus.push(`${event.event} by ${event.actor}`)
+        })
+      }
+
+      /** Deliver the outbox; returns the durable events since the last drain. */
+      async function drainDurable(): Promise<Array<string>> {
+        await runEventDispatch({ now: AFTER_LATER })
+        return durable.splice(0).sort()
+      }
+
+      /** In-process bus events since the last call, in emit order. */
+      function takeBus(): Array<string> {
+        return bus.splice(0)
+      }
+
+      async function seedLive(title = 'Hello'): Promise<void> {
+        await commitDocument('post', 'p1', {
+          title,
+          slug: 'p1',
+          published: true,
+        })
+        await drainDurable()
+        takeBus()
+      }
+
+      async function auditFor(docId: string) {
+        return (await listAudit()).filter((a) => a.docId === docId)
+      }
+
+      async function publicTitle(): Promise<unknown> {
+        const found = await readDocumentBySlug('post', 'p1', {
+          publishedOnly: true,
+        })
+        return found?.doc.title
+      }
+
+      describe('stageWrite', () => {
+        it('stage create: one pending entry (version 1, source agent); nothing live, no revision, no audit; emits review.submitted only', async () => {
+          setup()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'Draft', slug: 'p1', published: true },
+            actor: 'agent',
+            instruction: 'Write it',
+          })
+          expect(pending).toMatchObject({
+            version: 1,
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            before: null,
+            actor: 'agent',
+            instruction: 'Write it',
+            source: 'agent',
+          })
+          expect(pending.baseRevision).toBeUndefined()
+          expect(pending.after.title).toBe('Draft')
+          expect(await listPending()).toHaveLength(1)
+          expect(await readDocument('post', 'p1')).toBeNull()
+          expect(await publicTitle()).toBeUndefined()
+          expect(await listRevisions('post', 'p1')).toEqual([])
+          expect(await auditFor('p1')).toEqual([])
+          expect(await drainDurable()).toEqual(['review.submitted by agent'])
+          expect(takeBus()).toEqual([])
+        })
+
+        it('stage update of a live doc: live and public reads unchanged; the working copy overlays; baseRevision is the live revision', async () => {
+          setup()
+          await seedLive()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Hello, world', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          expect(pending).toMatchObject({
+            type: 'update',
+            baseRevision: 1,
+            source: 'agent',
+          })
+          expect(pending.before?.title).toBe('Hello')
+          expect((await readDocument('post', 'p1'))?.title).toBe('Hello')
+          expect(await publicTitle()).toBe('Hello')
+          expect((await listPublicDocuments('post')).post?.p1?.title).toBe(
+            'Hello',
+          )
+          expect(await readDocumentWithPending('post', 'p1')).toMatchObject({
+            doc: { title: 'Hello, world' },
+            isPending: true,
+            pendingId: pending.id,
+            pendingSource: 'agent',
+            pendingVersion: 1,
+            livePublished: true,
+          })
+          expect(await listRevisions('post', 'p1')).toHaveLength(1)
+          expect(await drainDurable()).toEqual(['review.submitted by agent'])
+          expect(takeBus()).toEqual([])
+        })
+
+        it('the declared type is ignored: it is recomputed from whether a live doc exists', async () => {
+          setup()
+          await seedLive()
+          const asCreate = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'Re-create', slug: 'p1' },
+            actor: 'agent',
+          })
+          expect(asCreate.type).toBe('update')
+          const fresh = await stageWrite({
+            collection: 'post',
+            docId: 'p2',
+            type: 'update',
+            doc: { title: 'New' },
+            actor: 'agent',
+          })
+          expect(fresh.type).toBe('create')
+        })
+
+        it('coalesces: a second stage reuses the pending id, bumps version, keeps the first before/baseRevision, takes the latest after/actor; review.submitted fires once [known bug, fixed in phase 4 (#10)]', async () => {
+          setup()
+          await seedLive()
+          const first = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'One', slug: 'p1', published: true },
+            actor: 'agent-a',
+            instruction: 'first',
+          })
+          await drainDurable()
+          const second = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Two', slug: 'p1', published: true },
+            actor: 'agent-b',
+          })
+          expect(second.id).toBe(first.id)
+          expect(second.version).toBe(2)
+          expect(second.before?.title).toBe('Hello')
+          expect(second.baseRevision).toBe(1)
+          expect(second.after.title).toBe('Two')
+          expect(second.actor).toBe('agent-b')
+          // known bug, fixed in phase 4 (#10: coalesce keeps instruction) — a
+          // coalesced stage without an instruction drops the earlier one.
+          expect(second.instruction).toBeUndefined()
+          const all = await listPending()
+          expect(all).toHaveLength(1)
+          expect(all[0]).toMatchObject({ id: first.id, version: 2 })
+          expect(await drainDurable()).toEqual([])
+        })
+
+        it('optimistic concurrency: a stale expectedPendingVersion or expectedRevision is a CONFLICT and stages nothing', async () => {
+          setup()
+          await seedLive()
+          const first = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'One', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          await expect(
+            stageWrite({
+              collection: 'post',
+              docId: 'p1',
+              type: 'update',
+              doc: { title: 'Two', slug: 'p1', published: true },
+              actor: 'agent',
+              expectedPendingVersion: 0,
+            }),
+          ).rejects.toMatchObject({ code: 'CONFLICT' })
+          await expect(
+            stageWrite({
+              collection: 'post',
+              docId: 'p1',
+              type: 'update',
+              doc: { title: 'Two', slug: 'p1', published: true },
+              actor: 'agent',
+              expectedRevision: 7,
+            }),
+          ).rejects.toMatchObject({ code: 'CONFLICT' })
+          expect(await getPending(first.id)).toMatchObject({
+            version: 1,
+            after: { title: 'One' },
+          })
+        })
+
+        it('stage delete: pending type delete with the live doc as after; deleting a doc that does not exist is NOT_FOUND', async () => {
+          setup()
+          await seedLive()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'delete',
+            doc: {},
+            actor: 'agent',
+          })
+          expect(pending.type).toBe('delete')
+          expect(pending.after.title).toBe('Hello')
+          expect(await publicTitle()).toBe('Hello')
+          // A staged delete does not overlay the working copy.
+          expect(await readDocumentWithPending('post', 'p1')).toMatchObject({
+            doc: { title: 'Hello' },
+            isPending: false,
+          })
+          await expect(
+            stageWrite({
+              collection: 'post',
+              docId: 'missing',
+              type: 'delete',
+              doc: {},
+              actor: 'agent',
+            }),
+          ).rejects.toMatchObject({ code: 'NOT_FOUND' })
+        })
+      })
+
+      describe('approve (commits; there is no "approved" state)', () => {
+        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id [known bug, fixed in phase 4 (#1, #2, #9)]', async () => {
+          setup()
+          await seedLive()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Hello, world', slug: 'p1', published: true },
+            actor: 'agent',
+            instruction: 'Retitle',
+          })
+          await drainDurable()
+          const decided = await approve(pending.id, { approver: 'reviewer' })
+          expect(decided.id).toBe(pending.id)
+          expect(decided.after).toMatchObject({
+            title: 'Hello, world',
+            _revision: 2,
+          })
+          expect(await getPending(pending.id)).toBeNull()
+          expect(await listPending()).toEqual([])
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Hello, world',
+            published: true,
+            _revision: 2,
+          })
+          expect(await publicTitle()).toBe('Hello, world')
+          const [latest] = await listRevisions('post', 'p1')
+          expect(latest).toMatchObject({
+            revision: 2,
+            actor: 'agent',
+            summary: 'Retitle',
+          })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the decision is here.
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              id: pending.id,
+              collection: 'post',
+              docId: 'p1',
+              type: 'update',
+              actor: 'agent (approved by reviewer)',
+              decision: 'approved',
+            }),
+          ])
+          // known bug, fixed in phase 4 (#9: approver as event actor) — the
+          // document.* events carry the proposer; review.approved the
+          // combined audit actor.
+          expect(await drainDurable()).toEqual([
+            'document.updated by agent',
+            'review.approved by agent (approved by reviewer)',
+          ])
+          // known bug, fixed in phase 4 (#2: publish event on every save) —
+          // the bus fires `publish` on every commit of a published doc, not
+          // only on the unpublished → published transition the outbox uses.
+          expect(takeBus()).toEqual(['change by agent', 'publish by agent'])
+        })
+
+        it('approve create of a published proposal: document.created + document.published; default summary names the proposer', async () => {
+          setup()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'New', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          await drainDurable()
+          await approve(pending.id)
+          expect((await readDocument('post', 'p1'))?._revision).toBe(1)
+          expect((await listRevisions('post', 'p1'))[0]).toMatchObject({
+            revision: 1,
+            actor: 'agent',
+            summary: 'Approved create from agent',
+          })
+          // Without an approver the audit actor is the proposer alone.
+          expect((await auditFor('p1'))[0]).toMatchObject({
+            actor: 'agent',
+            decision: 'approved',
+            type: 'create',
+          })
+          expect(await drainDurable()).toEqual([
+            'document.created by agent',
+            'document.published by agent',
+            'review.approved by agent',
+          ])
+          expect(takeBus()).toEqual(['change by agent', 'publish by agent'])
+        })
+
+        it('approve({ publish }) overrides the proposed published flag', async () => {
+          setup()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'New', slug: 'p1', published: false },
+            actor: 'agent',
+          })
+          await approve(pending.id, { publish: true })
+          expect((await readDocument('post', 'p1'))?.published).toBe(true)
+          expect(await publicTitle()).toBe('New')
+        })
+
+        it('stale approve: CONFLICT while the live revision moved past baseRevision; force overwrites [known bug, fixed in phase 4 (#5)]', async () => {
+          setup()
+          await seedLive()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Agent', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          await commitDocument('post', 'p1', {
+            title: 'Human',
+            slug: 'p1',
+            published: true,
+          })
+          // known bug, fixed in phase 4 (#5: stale proposal after direct
+          // commit) — the direct commit above leaves the proposal stale.
+          await expect(approve(pending.id)).rejects.toMatchObject({
+            code: 'CONFLICT',
+            details: { baseRevision: 1, actualRevision: 2 },
+          })
+          await approve(pending.id, { force: true })
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Agent',
+            _revision: 3,
+          })
+        })
+
+        it('approve guards: unknown id is NOT_FOUND; a stale expectedVersion is CONFLICT', async () => {
+          setup()
+          await expect(approve('nope')).rejects.toMatchObject({
+            code: 'NOT_FOUND',
+          })
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'New' },
+            actor: 'agent',
+          })
+          await expect(
+            approve(pending.id, { expectedVersion: 2 }),
+          ).rejects.toMatchObject({ code: 'CONFLICT' })
+          expect(await getPending(pending.id)).not.toBeNull()
+        })
+
+        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved, bus delete [known bug, fixed in phase 4 (#1, #9)]', async () => {
+          setup()
+          await seedLive()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'delete',
+            doc: {},
+            actor: 'agent',
+          })
+          await drainDurable()
+          await approve(pending.id, { approver: 'reviewer' })
+          expect(await readDocument('post', 'p1')).toBeNull()
+          expect(await publicTitle()).toBeUndefined()
+          expect(
+            await readDocument('post', 'p1', { includeDeleted: true }),
+          ).toMatchObject({ _revision: 2, deletedAt: expect.any(String) })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the decision is here.
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              id: pending.id,
+              type: 'delete',
+              decision: 'approved',
+              actor: 'agent (approved by reviewer)',
+            }),
+          ])
+          // known bug, fixed in phase 4 (#9: approver as event actor) — the
+          // document.* event carries the proposer, not the approver.
+          expect(await drainDurable()).toEqual([
+            'document.deleted by agent',
+            'review.approved by agent (approved by reviewer)',
+          ])
+          expect(takeBus()).toEqual(['delete by agent'])
+        })
+      })
+
+      describe('reject', () => {
+        it('reject: pending row deleted, live untouched, no revision, audit rejected, review.rejected; nothing on the bus [known bug, fixed in phase 4 (#1)]', async () => {
+          setup()
+          await seedLive()
+          const pending = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Bad', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          await drainDurable()
+          const decided = await reject(pending.id, { rejecter: 'reviewer' })
+          expect(decided.id).toBe(pending.id)
+          expect(await listPending()).toEqual([])
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Hello',
+            _revision: 1,
+          })
+          expect(await listRevisions('post', 'p1')).toHaveLength(1)
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the decision is here.
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              id: pending.id,
+              type: 'update',
+              decision: 'rejected',
+              actor: 'agent (rejected by reviewer)',
+            }),
+          ])
+          expect(await drainDurable()).toEqual([
+            'review.rejected by agent (rejected by reviewer)',
+          ])
+          expect(takeBus()).toEqual([])
+          await expect(reject(pending.id)).rejects.toMatchObject({
+            code: 'NOT_FOUND',
+          })
+        })
+      })
+
+      describe('drafts (pending source "draft")', () => {
+        it('saveDraft of a live doc: pending source draft, live unchanged, no review.submitted, no audit [known bug, fixed in phase 4 (#1)]', async () => {
+          setup()
+          await seedLive()
+          const draft = await saveDraft(
+            'post',
+            'p1',
+            { title: 'Draft edit', slug: 'p1', published: true },
+            { actor: 'human' },
+          )
+          expect(draft).toMatchObject({
+            source: 'draft',
+            type: 'update',
+            actor: 'human',
+            baseRevision: 1,
+          })
+          expect(await publicTitle()).toBe('Hello')
+          // known bug, fixed in phase 4 (#1: direct commit audit) — empty
+          // only because the seedLive commit wrote no audit row.
+          expect(await auditFor('p1')).toEqual([])
+          expect(await drainDurable()).toEqual([])
+          expect(takeBus()).toEqual([])
+        })
+
+        it('commitDocument publishes a draft: folds it in (pending deleted), revision +1, no audit row [known bug, fixed in phase 4 (#1, #2)]', async () => {
+          setup()
+          await seedLive()
+          await saveDraft('post', 'p1', {
+            title: 'Draft edit',
+            slug: 'p1',
+            published: true,
+          })
+          const committed = await commitDocument('post', 'p1', {
+            title: 'Draft edit',
+            slug: 'p1',
+            published: true,
+          })
+          expect(committed._revision).toBe(2)
+          expect(await listPending()).toEqual([])
+          expect(await publicTitle()).toBe('Draft edit')
+          // known bug, fixed in phase 4 (#1: direct commit audit) — direct
+          // commits (human publish) write a revision but no audit row.
+          expect(await auditFor('p1')).toEqual([])
+          expect(await drainDurable()).toEqual(['document.updated by human'])
+          // known bug, fixed in phase 4 (#2: publish event on every save) —
+          // the doc was already live, yet the bus fires `publish` again.
+          expect(takeBus()).toEqual(['change by human', 'publish by human'])
+        })
+
+        it('discardDraft: deletes the draft through reject — audit rejected and review.rejected, though it never entered review [known bug, fixed in phase 4 (#1, #3)]', async () => {
+          setup()
+          await seedLive()
+          const draft = await saveDraft('post', 'p1', {
+            title: 'Scrap',
+            slug: 'p1',
+            published: true,
+          })
+          expect(await discardDraft('post', 'p1', { actor: 'editor' })).toBe(
+            true,
+          )
+          expect(await listPending()).toEqual([])
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Hello',
+            _revision: 1,
+          })
+          // known bug, fixed in phase 4 (#3: discard is not reject) — the
+          // discard is logged and emitted as a rejection.
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the discard is here.
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              id: draft.id,
+              decision: 'rejected',
+              actor: 'human (rejected by editor)',
+            }),
+          ])
+          expect(await drainDurable()).toEqual([
+            'review.rejected by human (rejected by editor)',
+          ])
+          expect(await discardDraft('post', 'p1')).toBe(false)
+        })
+
+        it('discardDraft leaves a non-draft (agent) proposal alone and returns false', async () => {
+          setup()
+          await seedLive()
+          await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Agent', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          expect(await discardDraft('post', 'p1')).toBe(false)
+          expect(await listPending()).toHaveLength(1)
+        })
+
+        it('one pending entry per doc across sources: a draft save absorbs an agent proposal (source becomes draft) [known bug, fixed in phase 4 (#4)]', async () => {
+          setup()
+          await seedLive()
+          const proposal = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Agent', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          const draft = await saveDraft('post', 'p1', {
+            title: 'Human draft',
+            slug: 'p1',
+            published: true,
+          })
+          // known bug, fixed in phase 4 (#4: pending mixes sources) — the
+          // agent's proposal silently becomes the human's draft and leaves
+          // review.
+          expect(draft).toMatchObject({
+            id: proposal.id,
+            version: 2,
+            source: 'draft',
+            actor: 'human',
+            after: { title: 'Human draft' },
+          })
+          expect(await listPending()).toHaveLength(1)
+        })
+
+        it('one pending entry per doc across sources: an agent stage over a draft turns it into a proposal without review.submitted [known bug, fixed in phase 4 (#4)]', async () => {
+          setup()
+          await seedLive()
+          const draft = await saveDraft('post', 'p1', {
+            title: 'Human draft',
+            slug: 'p1',
+            published: true,
+          })
+          const proposal = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Agent', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          expect(proposal).toMatchObject({
+            id: draft.id,
+            version: 2,
+            source: 'agent',
+          })
+          // known bug, fixed in phase 4 (#4: pending mixes sources) — the
+          // entry enters review but review.submitted only fires for a new
+          // entry.
+          expect(await drainDurable()).toEqual([])
+        })
+
+        it('commitDocument leaves a non-draft proposal in place, which then goes stale [known bug, fixed in phase 4 (#5)]', async () => {
+          setup()
+          await seedLive()
+          const proposal = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'update',
+            doc: { title: 'Agent', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          await commitDocument('post', 'p1', {
+            title: 'Human',
+            slug: 'p1',
+            published: true,
+          })
+          // known bug, fixed in phase 4 (#5: stale proposal after direct
+          // commit) — the proposal survives the commit and can't be approved.
+          expect(await getPending(proposal.id)).toMatchObject({
+            source: 'agent',
+            baseRevision: 1,
+          })
+          await expect(approve(proposal.id)).rejects.toMatchObject({
+            code: 'CONFLICT',
+          })
+        })
+      })
+
+      describe('commitDocument (direct path)', () => {
+        it('revision numbers are per document and monotonic, starting at 1; summaries default to Created/Edited document', async () => {
+          setup()
+          await commitDocument('post', 'p1', { title: 'v1', slug: 'p1' })
+          await commitDocument('post', 'p1', { title: 'v2', slug: 'p1' })
+          await commitDocument('post', 'p2', { title: 'other' })
+          const revisions = await listRevisions('post', 'p1')
+          expect(
+            revisions.map((r) => [r.revision, r.actor, r.summary]),
+          ).toEqual([
+            [2, 'human', 'Edited document'],
+            [1, 'human', 'Created document'],
+          ])
+          expect((await readDocument('post', 'p2'))?._revision).toBe(1)
+        })
+
+        it('create unpublished: document.created only, bus change only; edit: document.updated, bus change', async () => {
+          setup()
+          await commitDocument('post', 'p1', { title: 'v1', slug: 'p1' })
+          expect(await drainDurable()).toEqual(['document.created by human'])
+          expect(takeBus()).toEqual(['change by human'])
+          await commitDocument('post', 'p1', { title: 'v2', slug: 'p1' })
+          expect(await drainDurable()).toEqual(['document.updated by human'])
+          expect(takeBus()).toEqual(['change by human'])
+          expect(await publicTitle()).toBeUndefined()
+        })
+
+        it('publish transition: document.updated + document.published; editing while published: document.updated only on the outbox, publish again on the bus [known bug, fixed in phase 4 (#2)]', async () => {
+          setup()
+          await commitDocument('post', 'p1', { title: 'v1', slug: 'p1' })
+          await drainDurable()
+          takeBus()
+          await commitDocument('post', 'p1', {
+            title: 'v1',
+            slug: 'p1',
+            published: true,
+          })
+          expect(await drainDurable()).toEqual([
+            'document.published by human',
+            'document.updated by human',
+          ])
+          expect(takeBus()).toEqual(['change by human', 'publish by human'])
+          await commitDocument('post', 'p1', {
+            title: 'v2',
+            slug: 'p1',
+            published: true,
+          })
+          expect(await drainDurable()).toEqual(['document.updated by human'])
+          // known bug, fixed in phase 4 (#2: publish event on every save) —
+          // an edit of a live doc fires `publish` again on the bus.
+          expect(takeBus()).toEqual(['change by human', 'publish by human'])
+        })
+
+        it('unpublishDocument: commits published false with publishAt cleared; document.unpublished, bus unpublish', async () => {
+          setup()
+          await seedLive()
+          const doc = await unpublishDocument('post', 'p1')
+          expect(doc).toMatchObject({ published: false, _revision: 2 })
+          expect(await publicTitle()).toBeUndefined()
+          expect((await listRevisions('post', 'p1'))[0]?.summary).toBe(
+            'Unpublish document',
+          )
+          expect(await drainDurable()).toEqual([
+            'document.unpublished by human',
+            'document.updated by human',
+          ])
+          expect(takeBus()).toEqual(['change by human', 'unpublish by human'])
+        })
+
+        it('expectedRevision mismatch is a CONFLICT and writes nothing', async () => {
+          setup()
+          await seedLive()
+          await expect(
+            commitDocument(
+              'post',
+              'p1',
+              { title: 'Mine', slug: 'p1', published: true },
+              { expectedRevision: 5 },
+            ),
+          ).rejects.toMatchObject({
+            code: 'CONFLICT',
+            details: { expectedRevision: 5, actualRevision: 1 },
+          })
+          expect(await listRevisions('post', 'p1')).toHaveLength(1)
+        })
+
+        it('deleteDocument (direct): soft delete, revision +1, audit approved type delete under the human actor [known bug, fixed in phase 4 (#1)]', async () => {
+          setup()
+          await seedLive()
+          await deleteDocument('post', 'p1')
+          expect(await readDocument('post', 'p1')).toBeNull()
+          expect((await listRevisions('post', 'p1'))[0]).toMatchObject({
+            revision: 2,
+            summary: 'Deleted document',
+          })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the
+          // seedLive commit wrote no audit row, so only the delete is here.
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              type: 'delete',
+              decision: 'approved',
+              actor: 'human',
+            }),
+          ])
+          expect(await drainDurable()).toEqual(['document.deleted by human'])
+          expect(takeBus()).toEqual(['delete by human'])
+        })
+      })
+
+      describe('scheduling (actor scheduler)', () => {
+        it('scheduleDocument (future) commits publishAt with published false; the sweep publishes as scheduler with a revision, an audit row and events [known bug, fixed in phase 4 (#1)]', async () => {
+          setup()
+          await commitDocument('post', 'p1', { title: 'Soon', slug: 'p1' })
+          await drainDurable()
+          takeBus()
+          const scheduled = await scheduleDocument('post', 'p1', LATER)
+          expect(scheduled).toMatchObject({
+            publishAt: LATER,
+            published: false,
+            _revision: 2,
+          })
+          expect((await listRevisions('post', 'p1'))[0]).toMatchObject({
+            actor: 'human',
+            summary: `Schedule publish for ${LATER}`,
+          })
+          await drainDurable()
+          takeBus()
+          expect(await runScheduledPublishing(AFTER_LATER)).toEqual([
+            { collection: 'post', id: 'p1', publishedAt: AFTER_LATER },
+          ])
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            published: true,
+            publishAt: LATER,
+            _revision: 3,
+          })
+          expect(await publicTitle()).toBe('Soon')
+          expect((await listRevisions('post', 'p1'))[0]).toMatchObject({
+            revision: 3,
+            actor: 'scheduler',
+            summary: `Auto-published on schedule (${LATER})`,
+          })
+          // known bug, fixed in phase 4 (#1: direct commit audit) — the create
+          // and scheduleDocument commits wrote no audit rows, so only the
+          // scheduler's is here.
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              type: 'update',
+              decision: 'approved',
+              actor: 'scheduler',
+            }),
+          ])
+          expect(await drainDurable()).toEqual([
+            'document.published by scheduler',
+            'document.updated by scheduler',
+          ])
+          expect(takeBus()).toEqual([
+            'change by scheduler',
+            'publish by scheduler',
+          ])
+          expect(await runScheduledPublishing(AFTER_LATER)).toEqual([])
+        })
+
+        it('unpublishAt: the sweep unpublishes as scheduler and drops unpublishAt', async () => {
+          setup()
+          await commitDocument('post', 'p1', {
+            title: 'Expiring',
+            slug: 'p1',
+            published: true,
+            unpublishAt: LATER,
+          })
+          await drainDurable()
+          takeBus()
+          // Unpublishes are not part of the returned list.
+          expect(await runScheduledPublishing(AFTER_LATER)).toEqual([])
+          const doc = await readDocument('post', 'p1')
+          expect(doc).toMatchObject({ published: false, _revision: 2 })
+          expect(doc?.unpublishAt).toBeUndefined()
+          expect((await listRevisions('post', 'p1'))[0]).toMatchObject({
+            actor: 'scheduler',
+            summary: `Auto-unpublished on schedule (${LATER})`,
+          })
+          expect((await auditFor('p1'))[0]).toMatchObject({
+            actor: 'scheduler',
+            decision: 'approved',
+          })
+          expect(await drainDurable()).toEqual([
+            'document.unpublished by scheduler',
+            'document.updated by scheduler',
+          ])
+          expect(takeBus()).toEqual([
+            'change by scheduler',
+            'unpublish by scheduler',
+          ])
+        })
+
+        it('scheduling a future publish on a live doc takes it offline now [known bug, fixed in phase 4 (#7)]', async () => {
+          setup()
+          await seedLive()
+          await scheduleDocument('post', 'p1', LATER)
+          // known bug, fixed in phase 4 (#7: schedule unpublishes live doc) —
+          // the live version should stay up until publishAt.
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            published: false,
+            publishAt: LATER,
+          })
+          expect(await publicTitle()).toBeUndefined()
+          expect(await drainDurable()).toEqual([
+            'document.unpublished by human',
+            'document.updated by human',
+          ])
+        })
+
+        it('scheduleDocument({ stage: true }) stages the schedule change as the agent', async () => {
+          setup()
+          await commitDocument('post', 'p1', { title: 'Soon', slug: 'p1' })
+          const pending = await scheduleDocument('post', 'p1', LATER, {
+            stage: true,
+          })
+          expect(pending).toMatchObject({
+            source: 'agent',
+            actor: 'agent',
+            instruction: `Schedule publish for ${LATER}`,
+            after: { publishAt: LATER, published: false },
+          })
+          expect((await readDocument('post', 'p1'))?.publishAt).toBeUndefined()
+        })
+      })
+
+      describe('review.autoApprove', () => {
+        it('autoApprove true: the stage commits immediately as auto-approve; review.approved without review.submitted [known bug, fixed in phase 4 (#9)]', async () => {
+          setup({ review: { autoApprove: true } })
+          const result = await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'Auto', slug: 'p1', published: true },
+            actor: 'agent',
+          })
+          expect(result.after).toMatchObject({ title: 'Auto', _revision: 1 })
+          expect(await listPending()).toEqual([])
+          expect(await publicTitle()).toBe('Auto')
+          expect(await auditFor('p1')).toEqual([
+            expect.objectContaining({
+              id: result.id,
+              decision: 'approved',
+              actor: 'agent (approved by auto-approve)',
+            }),
+          ])
+          // known bug, fixed in phase 4 (#9: approver as event actor) — the
+          // document.* events carry the proposer, not auto-approve.
+          expect(await drainDurable()).toEqual([
+            'document.created by agent',
+            'document.published by agent',
+            'review.approved by agent (approved by auto-approve)',
+          ])
+        })
+
+        it('autoApprove never applies to drafts', async () => {
+          setup({ review: { autoApprove: true } })
+          await seedLive()
+          const draft = await saveDraft('post', 'p1', {
+            title: 'Draft',
+            slug: 'p1',
+            published: true,
+          })
+          expect(draft.source).toBe('draft')
+          expect(await listPending()).toHaveLength(1)
+          expect(await publicTitle()).toBe('Hello')
+        })
+
+        it('autoApprove predicate: receives { collection, docId, type, actor, source }; false or a throw stages normally', async () => {
+          const seen: Array<unknown> = []
+          setup({
+            review: {
+              autoApprove: (ctx) => {
+                seen.push(ctx)
+                if (ctx.docId === 'boom') throw new Error('rule failed')
+                return ctx.actor === 'trusted'
+              },
+            },
+          })
+          await stageWrite({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            doc: { title: 'Trusted' },
+            actor: 'trusted',
+            source: 'review',
+          })
+          await stageWrite({
+            collection: 'post',
+            docId: 'p2',
+            type: 'create',
+            doc: { title: 'Untrusted' },
+            actor: 'agent',
+          })
+          await stageWrite({
+            collection: 'post',
+            docId: 'boom',
+            type: 'create',
+            doc: { title: 'Boom' },
+            actor: 'trusted',
+          })
+          expect(seen[0]).toEqual({
+            collection: 'post',
+            docId: 'p1',
+            type: 'create',
+            actor: 'trusted',
+            source: 'review',
+          })
+          expect((await readDocument('post', 'p1'))?.title).toBe('Trusted')
+          expect((await listPending()).map((p) => p.docId).sort()).toEqual([
+            'boom',
+            'p2',
+          ])
+        })
+      })
+
+      describe('importContent (CLI import)', () => {
+        const exportOf = (title: string): CmsExport => ({
+          format: CMS_EXPORT_FORMAT,
+          version: CMS_EXPORT_VERSION,
+          exportedAt: '2026-01-01T00:00:00.000Z',
+          documents: [
+            {
+              collection: 'post',
+              id: 'p1',
+              doc: { title, slug: 'p1', published: true },
+            },
+          ],
+        })
+
+        it('default: bypasses governance — writes live as-is with an Imported revision; no pending, no audit, no outbox or bus events [known bug, fixed in phase 4 (#8)]', async () => {
+          setup()
+          const result = await importContent(exportOf('Imported'))
+          expect(result).toMatchObject({ created: 1, updated: 0 })
+          expect(await listPending()).toEqual([])
+          expect(await publicTitle()).toBe('Imported')
+          expect(await listRevisions('post', 'p1')).toEqual([
+            expect.objectContaining({
+              revision: 1,
+              actor: 'import',
+              summary: 'Imported',
+            }),
+          ])
+          // known bug, fixed in phase 4 (#8: import events) — no audit row,
+          // and the catalog declares import.document/import.completed but
+          // nothing emits them.
+          expect(await auditFor('p1')).toEqual([])
+          expect(await drainDurable()).toEqual([])
+          expect(takeBus()).toEqual([])
+        })
+
+        it('{ stage: true }: every document stages as the import actor with instruction Imported', async () => {
+          setup()
+          await seedLive()
+          const result = await importContent(exportOf('From file'), {
+            stage: true,
+          })
+          expect(result).toMatchObject({ created: 0, updated: 1 })
+          expect(await listPending()).toEqual([
+            expect.objectContaining({
+              docId: 'p1',
+              type: 'update',
+              actor: 'import',
+              source: 'agent',
+              instruction: 'Imported',
+            }),
+          ])
+          expect(await publicTitle()).toBe('Hello')
+          expect(await drainDurable()).toEqual(['review.submitted by import'])
+        })
+      })
+
+      describe('agent operations (MCP / runOp)', () => {
+        it('every agent write stages with source agent, even for an admin session', async () => {
+          setup()
+          await seedLive()
+          const admin = normalizeSession({
+            isAuthenticated: true,
+            isAdmin: true,
+            role: 'admin',
+            user: { id: 'ada', name: 'Ada' },
+          })
+          await runWithSession(admin, async () => {
+            await runOp(
+              'create_document',
+              { collection: 'post', id: 'p2', doc: { title: 'New' } },
+              'mcp',
+            )
+            await runOp(
+              'update_document',
+              { collection: 'post', id: 'p1', doc: { title: 'Edited' } },
+              'mcp',
+            )
+          })
+          const pending = await listPending()
+          expect(
+            pending
+              .map((p) => [p.docId, p.type, p.actor, p.source])
+              .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+          ).toEqual([
+            ['p1', 'update', 'mcp', 'agent'],
+            ['p2', 'create', 'mcp', 'agent'],
+          ])
+          expect(await publicTitle()).toBe('Hello')
+          expect(await readDocument('post', 'p2')).toBeNull()
+        })
+
+        it('unpublish_document, schedule_document and delete_document stage too (instruction defaults name the action)', async () => {
+          setup()
+          await seedLive()
+          await runOp(
+            'unpublish_document',
+            { collection: 'post', id: 'p1' },
+            'mcp',
+          )
+          const [unpublish] = await listPending()
+          expect(unpublish).toMatchObject({
+            type: 'update',
+            instruction: 'Unpublish document',
+            after: { published: false },
+          })
+          await reject(unpublish!.id)
+          await runOp(
+            'schedule_document',
+            { collection: 'post', id: 'p1', publishAt: LATER },
+            'mcp',
+          )
+          const [schedule] = await listPending()
+          expect(schedule).toMatchObject({
+            actor: 'mcp',
+            instruction: `Schedule publish for ${LATER}`,
+          })
+          await reject(schedule!.id)
+          await runOp(
+            'delete_document',
+            { collection: 'post', id: 'p1' },
+            'mcp',
+          )
+          expect(await listPending()).toEqual([
+            expect.objectContaining({
+              type: 'delete',
+              actor: 'mcp',
+              instruction: 'Delete document',
+            }),
+          ])
+          expect(await publicTitle()).toBe('Hello')
+        })
+      })
+    },
+  )
+}
