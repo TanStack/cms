@@ -461,13 +461,13 @@ function Editor() {
             <h2 className="text-lg font-semibold">
               <Link
                 to={adminPath('/content')}
-                className="text-neutral-400 hover:underline"
+                className="text-neutral-500 hover:underline"
               >
                 {collection.label}
               </Link>{' '}
               / {id}
               {typeof doc._revision === 'number' && (
-                <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-normal text-neutral-500">
+                <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-normal text-neutral-600">
                   v{doc._revision}
                 </span>
               )}
@@ -856,7 +856,7 @@ function Editor() {
                         [{t.locale}] {t.title}
                       </Link>
                       {t.isCanonical && (
-                        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-500">
+                        <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
                           {adminT('editor.canonical')}
                         </span>
                       )}
@@ -885,7 +885,7 @@ function Editor() {
                     >
                       {ref.title || ref.id}
                     </Link>
-                    <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-500">
+                    <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600">
                       {ref.collection}.{ref.field}
                     </code>
                   </li>
@@ -917,7 +917,7 @@ function Editor() {
                           {r.summary}
                         </div>
                       )}
-                      <div className="text-[10px] text-neutral-400">
+                      <div className="text-[10px] text-neutral-500">
                         {new Date(r.createdAt).toLocaleString()}
                       </div>
                     </div>

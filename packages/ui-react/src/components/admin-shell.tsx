@@ -67,12 +67,15 @@ function PaletteButton({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      aria-label={adminT('palette.openShortcut')}
-      title={adminT('palette.open')}
+      aria-keyshortcuts="Control+K Meta+K"
+      title={adminT('palette.openShortcut')}
       className="hidden items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--cms-admin-muted)] ring-1 ring-[var(--cms-admin-border-strong)] hover:bg-[var(--cms-admin-hover)] hover:text-[var(--cms-admin-fg)] focus-visible:outline-2 focus-visible:outline-[var(--cms-admin-ring)] sm:flex"
     >
       <span>{adminT('palette.open')}</span>
-      <kbd className="rounded bg-[var(--cms-admin-surface-2)] px-1.5 py-0.5 font-sans text-[10px]">
+      <kbd
+        aria-hidden="true"
+        className="rounded bg-[var(--cms-admin-surface-2)] px-1.5 py-0.5 font-sans text-[10px]"
+      >
         ⌘K
       </kbd>
     </button>

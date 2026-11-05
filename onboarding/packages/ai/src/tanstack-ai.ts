@@ -12,7 +12,7 @@ import type {
 
 /** Subset of `@tanstack/ai` used by the live onboarding chat path. */
 export type TanStackAiModule = {
-  /** `Promise<string>` with `stream: false`, an async iterable of chunks with `stream: true`. */
+  /** `Promise<{ text, chunks }>` with `stream: false`, an async iterable of chunks with `stream: true`. */
   chat: (options: Record<string, unknown>) => unknown
   maxIterations: (n: number) => unknown
   toolDefinition: (config: {
@@ -153,7 +153,7 @@ export async function runOnboardingChat(options: {
 
   const abortController = linkAbortController(options.signal)
 
-  const reply = (await ai.chat({
+  const { text: reply } = (await ai.chat({
     adapter: options.adapter as never,
     // Tool generics from dynamic schemas don't line up with chat()'s strict
     // ServerTool union; runtime shape matches cmsTools usage in the CMS.
@@ -163,7 +163,7 @@ export async function runOnboardingChat(options: {
     stream: false,
     agentLoopStrategy: ai.maxIterations(options.maxIterations ?? 6),
     ...(abortController ? { abortController } : {}),
-  })) as string
+  })) as { text: string }
 
   messages.push({ role: 'assistant', content: reply })
   return { message: reply, toolResults, messages }

@@ -212,7 +212,7 @@ export function RelationPicker({
                 >
                   <span>
                     {option.title}{' '}
-                    <span className="text-xs text-neutral-500">
+                    <span className="text-xs text-neutral-600">
                       ({option.id})
                     </span>
                   </span>

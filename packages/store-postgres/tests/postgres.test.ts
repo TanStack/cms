@@ -494,6 +494,9 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
       prefix: newPrefix(),
       acquisitionTimeoutMs: 25,
     })
+    // Opening a physical connection can exceed 25ms on a loaded runner; only
+    // the queued acquisition below should be able to time out.
+    ;(await host.connect()).release()
     await s.init()
     const client = await host.connect()
     try {

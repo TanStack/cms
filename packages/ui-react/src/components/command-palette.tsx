@@ -183,19 +183,17 @@ export function CommandPalette({
           const { items } = await listDocumentSummaries({
             data: { collection: c.name, search: q, limit: PER_COLLECTION },
           })
-          return items.map(
-            (item): PaletteAction => ({
-              id: `doc:${c.name}:${item.id}`,
-              group: 'documents',
-              label: item.title || item.id,
-              hint: adminT('palette.docIn', { label: c.label }),
-              run: () =>
-                void navigate({
-                  to: adminPath('/edit/$collection/$id'),
-                  params: { collection: c.name, id: item.id },
-                }),
-            }),
-          )
+          return items.map((item): PaletteAction => ({
+            id: `doc:${c.name}:${item.id}`,
+            group: 'documents',
+            label: item.title || item.id,
+            hint: adminT('palette.docIn', { label: c.label }),
+            run: () =>
+              void navigate({
+                to: adminPath('/edit/$collection/$id'),
+                params: { collection: c.name, id: item.id },
+              }),
+          }))
         }),
       )
       if (signal.aborted) return []

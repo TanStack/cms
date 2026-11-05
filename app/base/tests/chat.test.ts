@@ -127,7 +127,7 @@ describe('customer chat tools', () => {
       await options.tools!.find(
         (tool) => tool.name === 'baseProposeCollection',
       )!.execute!({ definition, expectedVersion: 0, expectedDraftVersion: 0 })
-      return 'Review this collection proposal.'
+      return { text: 'Review this collection proposal.', chunks: [] }
     })
     const proposed = (await call('agentChat', {
       messages: [{ role: 'user', content: 'Create recipes.' }],
@@ -162,7 +162,7 @@ describe('customer chat tools', () => {
       expect(options.systemPrompts?.join('\n')).toContain('ingredients:array')
       await options.tools!.find((tool) => tool.name === 'create_document')!
         .execute!({ collection: 'recipes', id: 'cake', doc })
-      return 'Review this recipe.'
+      return { text: 'Review this recipe.', chunks: [] }
     })
     const staged = (await call('agentChat', {
       messages: [{ role: 'user', content: 'Add cake.' }],
@@ -190,7 +190,7 @@ describe('customer chat tools', () => {
         collection: 'recipes',
         where: { title: { contains: 'Ca' } },
       })
-      return 'One cake recipe.'
+      return { text: 'One cake recipe.', chunks: [] }
     })
     const queried = (await call('agentChat', {
       messages: [{ role: 'user', content: 'Find cake.' }],
@@ -214,7 +214,7 @@ describe('customer chat tools', () => {
       expect(
         options.tools!.some((tool) => tool.name === 'baseListSchemas'),
       ).toBe(false)
-      return 'I can work with existing collections.'
+      return { text: 'I can work with existing collections.', chunks: [] }
     })
     await call(
       'agentChat',
@@ -233,7 +233,7 @@ describe('customer chat tools', () => {
       await options.tools!.find(
         (tool) => tool.name === 'baseProposeCollection',
       )!.execute!({ definition, expectedVersion: 99, expectedDraftVersion: 0 })
-      return 'The collection changed; reload first.'
+      return { text: 'The collection changed; reload first.', chunks: [] }
     })
     const failed = (await call('agentChat', {
       messages: [{ role: 'user', content: 'Create recipes.' }],

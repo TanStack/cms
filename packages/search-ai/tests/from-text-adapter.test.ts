@@ -14,7 +14,11 @@ import { validateFilter } from '@tanstack/search-core'
 // Mock @tanstack/ai at module level so the dynamic import in fromTextAdapter
 // resolves without a real provider SDK.
 // ---------------------------------------------------------------------------
-const mockChat = vi.fn<(...args: unknown[]) => Promise<string>>()
+const mockChat =
+  vi.fn<
+    (...args: unknown[]) => Promise<{ text: string; chunks: Array<unknown> }>
+  >()
+const reply = (text: string) => ({ text, chunks: [] })
 vi.mock('@tanstack/ai', () => ({
   chat: (...args: unknown[]) => mockChat(...args),
 }))
@@ -49,7 +53,7 @@ beforeEach(() => {
 
 it('translate: returns a Filter that passes validateFilter for a simple eq', async () => {
   const filter = { field: 'vendor', eq: 'Dunlop' }
-  mockChat.mockResolvedValue(JSON.stringify(filter))
+  mockChat.mockResolvedValue(reply(JSON.stringify(filter)))
   const provider = fromTextAdapter(makeFakeAdapter())
   const result = await provider.translate({
     text: 'Dunlop picks',
@@ -62,7 +66,7 @@ it('translate: returns a Filter that passes validateFilter for a simple eq', asy
 
 it('translate: works inside createSearchAi and validates the Filter', async () => {
   const filter = { field: 'vendor', in: ['Dunlop', 'Fender'] }
-  mockChat.mockResolvedValue(JSON.stringify(filter))
+  mockChat.mockResolvedValue(reply(JSON.stringify(filter)))
   const ai = createSearchAi({
     fields,
     provider: fromTextAdapter(makeFakeAdapter()),
@@ -74,7 +78,9 @@ it('translate: works inside createSearchAi and validates the Filter', async () =
 
 it('translate: strips markdown code fences from model output', async () => {
   const filter = { field: 'vendor', eq: 'Fender' }
-  mockChat.mockResolvedValue('```json\n' + JSON.stringify(filter) + '\n```')
+  mockChat.mockResolvedValue(
+    reply('```json\n' + JSON.stringify(filter) + '\n```'),
+  )
   const provider = fromTextAdapter(makeFakeAdapter())
   const result = await provider.translate({
     text: 'Fender picks',
@@ -86,7 +92,7 @@ it('translate: strips markdown code fences from model output', async () => {
 
 it('translate: passes adapter, systemPrompts, messages, and stream:false to chat()', async () => {
   const filter = { and: [] }
-  mockChat.mockResolvedValue(JSON.stringify(filter))
+  mockChat.mockResolvedValue(reply(JSON.stringify(filter)))
   const adapter = makeFakeAdapter()
   const provider = fromTextAdapter(adapter)
   await provider.translate({ text: 'anything', fields, instruction: 'go' })
@@ -112,7 +118,7 @@ it('translate: passes adapter, systemPrompts, messages, and stream:false to chat
 // ---------------------------------------------------------------------------
 
 it('translate: malformed JSON from model returns no-op filter without throwing', async () => {
-  mockChat.mockResolvedValue('not valid json at all')
+  mockChat.mockResolvedValue(reply('not valid json at all'))
   const provider = fromTextAdapter(makeFakeAdapter())
   const result = await provider.translate({
     text: 'broken',
@@ -135,7 +141,7 @@ it('translate: adapter error returns no-op filter without throwing', async () =>
 })
 
 it('translate: empty string from model returns no-op filter', async () => {
-  mockChat.mockResolvedValue('')
+  mockChat.mockResolvedValue(reply(''))
   const provider = fromTextAdapter(makeFakeAdapter())
   const result = await provider.translate({
     text: 'silent',
@@ -150,7 +156,7 @@ it('translate: empty string from model returns no-op filter', async () => {
 // ---------------------------------------------------------------------------
 
 it('summarize: calls the adapter and returns the text', async () => {
-  mockChat.mockResolvedValue('Two warm picks found.')
+  mockChat.mockResolvedValue(reply('Two warm picks found.'))
   const provider = fromTextAdapter(makeFakeAdapter())
   const summary = await provider.summarize!({
     results: [{ vendor: 'Dunlop' }],
@@ -162,7 +168,7 @@ it('summarize: calls the adapter and returns the text', async () => {
 })
 
 it('summarize: passes adapter, stream:false, and results in the message', async () => {
-  mockChat.mockResolvedValue('ok')
+  mockChat.mockResolvedValue(reply('ok'))
   const adapter = makeFakeAdapter()
   const provider = fromTextAdapter(adapter)
   const results = [{ vendor: 'Fender', thickness_mm: 1.0 }]
@@ -180,7 +186,7 @@ it('summarize: passes adapter, stream:false, and results in the message', async 
 })
 
 it('summarize: works via createSearchAi end-to-end', async () => {
-  mockChat.mockResolvedValue('One Dunlop pick.')
+  mockChat.mockResolvedValue(reply('One Dunlop pick.'))
   const ai = createSearchAi({
     fields,
     provider: fromTextAdapter(makeFakeAdapter()),

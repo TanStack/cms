@@ -259,7 +259,7 @@ describe('onboarding-ai', () => {
           path: 'interests',
           value: ['hiking'],
         })
-        return 'Logged hiking as an interest.'
+        return { text: 'Logged hiking as an interest.', chunks: [] }
       },
     }
 
@@ -306,7 +306,7 @@ describe('onboarding-ai', () => {
           execute,
         }),
       }),
-      chat: async () => 'ok from adapter path',
+      chat: async () => ({ text: 'ok from adapter path', chunks: [] }),
     }
 
     // runOnboardingTurn no longer takes an adapter (B6) — it is provider-only.

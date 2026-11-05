@@ -157,7 +157,7 @@ write becomes a **transactional document commit** instead of a bare `putMedia`:
 1. **Data migration** (new SQLite migration + Postgres): for each `media` row,
    insert an `asset` document (`collection='asset'`, `id=media.id`,
    `doc={ kind, blobKey: key, filename, mime, sizeBytes, width, height, alt,
-caption, credit, description, tags }`). Bytes untouched. Keep the `media`
+   caption, credit, description, tags }`). Bytes untouched. Keep the `media`
    table readable during a dual-read transition, then drop it in a later major.
 2. **`image` field compatibility**: `image` fields keep storing/serving the
    `/api/media/<id>` string and keep working (the id resolves to an asset doc).

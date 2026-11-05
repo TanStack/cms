@@ -667,9 +667,11 @@ export type RegisteredDoc<C extends string> =
 type OpsByName<Ops> =
   Ops extends ReadonlyArray<unknown>
     ? {
-        [Op in Ops[number] as Op extends { name: infer N extends string }
-          ? N
-          : never]: Op
+        [
+          Op in Ops[number] as Op extends { name: infer N extends string }
+            ? N
+            : never
+        ]: Op
       }
     : Record<never, never>
 

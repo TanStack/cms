@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { expandSourceDirectives, renderCodeDoc } from '../src/code-docs.server'
 import type { CodeDocPage } from '../src/code-docs.functions'
 
@@ -29,6 +29,9 @@ function codeText(html: string) {
 }
 
 describe('variant source panels', () => {
+  // Shiki's first highlighter load can take seconds on a busy CI runner.
+  beforeAll(() => renderCodeDoc(pages[0]!), 30_000)
+
   it('has a page for every variant', () => {
     expect(pages.sort()).toEqual([
       'account',

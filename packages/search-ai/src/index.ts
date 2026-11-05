@@ -89,20 +89,22 @@ export function fromTextAdapter(
       // Cast through unknown so we can pass our minimal adapter without
       // requiring a hard @tanstack/ai import at the type level.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const callChat = chat as (opts: any) => Promise<string>
+      const callChat = chat as (opts: any) => Promise<{ text: string }>
       let raw: string
       try {
-        raw = await callChat({
-          adapter,
-          systemPrompts: [
-            'You are a search filter translator. ' +
-              'Output ONLY a single valid JSON object conforming to the Filter type. ' +
-              'No markdown, no explanation, no code fences — raw JSON only.',
-          ],
-          messages: [{ role: 'user', content: userContent }],
-          stream: false,
-          ...(input.signal ? buildAbortOption(input.signal) : {}),
-        })
+        raw = (
+          await callChat({
+            adapter,
+            systemPrompts: [
+              'You are a search filter translator. ' +
+                'Output ONLY a single valid JSON object conforming to the Filter type. ' +
+                'No markdown, no explanation, no code fences — raw JSON only.',
+            ],
+            messages: [{ role: 'user', content: userContent }],
+            stream: false,
+            ...(input.signal ? buildAbortOption(input.signal) : {}),
+          })
+        ).text
       } catch (err) {
         // Surface abort as-is; swallow other adapter errors with a no-op filter
         if (input.signal?.aborted) throw err
@@ -129,9 +131,9 @@ export function fromTextAdapter(
       const { chat } = await import('@tanstack/ai')
       const userContent = `${input.instruction}\n\nResults:\n${JSON.stringify(input.results, null, 2)}`
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const callChat = chat as (opts: any) => Promise<string>
+      const callChat = chat as (opts: any) => Promise<{ text: string }>
       try {
-        return await callChat({
+        const { text } = await callChat({
           adapter,
           systemPrompts: [
             'You summarize search results. ' +
@@ -142,6 +144,7 @@ export function fromTextAdapter(
           stream: false,
           ...(input.signal ? buildAbortOption(input.signal) : {}),
         })
+        return text
       } catch (err) {
         if (input.signal?.aborted) throw err
         return ''

@@ -52,7 +52,7 @@ export function AssigneePanel({
               {assignee}
             </span>
           ) : (
-            <span className="text-neutral-400">
+            <span className="text-neutral-500">
               {adminT('assignee.unassigned')}
             </span>
           )}
