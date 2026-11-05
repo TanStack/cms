@@ -394,6 +394,14 @@ function inferFieldFromSamples(
   return { name, label, type: 'text', defaultValue: '' }
 }
 
+const ROLE_KEYS = [
+  'imageField',
+  'summaryField',
+  'bylineField',
+  'bodyField',
+  'dateField',
+] as const
+
 function generateFieldCode(field: DataField, indent = 6): string {
   const pad = ' '.repeat(indent)
   if (field.type === 'date' || field.type === 'datetime') {
@@ -730,11 +738,24 @@ export function inferSchemasFromWpEntities(
       Array.from(fieldsByName.values()),
     )
 
+    const roles = {
+      ...(fieldsByName.has('featuredImage')
+        ? { imageField: 'featuredImage' }
+        : {}),
+      summaryField: 'excerpt',
+      bylineField: 'author',
+      bodyField: 'body',
+      ...(fieldsByName.has('publishedDate')
+        ? { dateField: 'publishedDate' }
+        : {}),
+    }
+
     collections.push({
       postType,
       collectionName,
       label,
       titleField: 'title',
+      ...roles,
       routePrefix,
       fields: validatedFields,
     })
@@ -743,6 +764,7 @@ export function inferSchemasFromWpEntities(
       name: collectionName,
       label,
       titleField: 'title',
+      ...roles,
       fields: validatedFields,
     })
   }
@@ -769,7 +791,9 @@ export function inferSchemasFromWpEntities(
     name: ${JSON.stringify(col.collectionName)},
     label: ${JSON.stringify(col.label)},
     titleField: 'title',
-    fields: {
+${ROLE_KEYS.filter((k) => col[k])
+  .map((k) => `    ${k}: ${JSON.stringify(col[k])},\n`)
+  .join('')}    fields: {
 ${fieldsCode}
     },
   }),`

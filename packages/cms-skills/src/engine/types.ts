@@ -8,6 +8,12 @@ export interface CollectionBlueprint {
   name: string
   label: string
   titleField: string
+  /** Content roles, copied onto the installed collection. */
+  imageField?: string
+  summaryField?: string
+  bylineField?: string
+  bodyField?: string
+  dateField?: string
   description?: string
   fields: Array<DataField>
 }
