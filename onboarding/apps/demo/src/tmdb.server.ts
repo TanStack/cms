@@ -241,7 +241,11 @@ export async function searchTitles(
   // medium 'both' with 20 movie results still surfaces TV titles.
   const titles: Array<TmdbTitle> = []
   const longest = Math.max(0, ...perMedium.map((list) => list.length))
-  for (let index = 0; index < longest && titles.length < SEARCH_LIMIT; index += 1) {
+  for (
+    let index = 0;
+    index < longest && titles.length < SEARCH_LIMIT;
+    index += 1
+  ) {
     for (const list of perMedium) {
       const title = list[index]
       if (!title) continue

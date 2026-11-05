@@ -20,13 +20,13 @@ wiring.
 
 ## Routes (variants)
 
-| Path            | What it shows                                                  |
-| --------------- | -------------------------------------------------------------- |
-| `/`             | Overview of the four flows                                     |
-| `/account`      | Account setup — TanStack Form fields + submit adapter          |
-| `/product`      | Product setup — live or scripted LLM chat + team picker        |
-| `/merged`       | Merged canned sections — namespaces + scoped `validate`        |
-| `/entertainment`| Entertainment-site taste profile — TMDB-backed controls + chat |
+| Path             | What it shows                                                  |
+| ---------------- | -------------------------------------------------------------- |
+| `/`              | Overview of the four flows                                     |
+| `/account`       | Account setup — TanStack Form fields + submit adapter          |
+| `/product`       | Product setup — live or scripted LLM chat + team picker        |
+| `/merged`        | Merged canned sections — namespaces + scoped `validate`        |
+| `/entertainment` | Entertainment-site taste profile — TMDB-backed controls + chat |
 
 `/entertainment` calls [TMDB](https://www.themoviedb.org/) when `.env.local`
 sets `TMDB_READ_TOKEN` (v4 Read Access Token, preferred) or `TMDB_API_KEY` (a v3

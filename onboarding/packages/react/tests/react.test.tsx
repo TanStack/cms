@@ -218,9 +218,7 @@ describe('OnboardingWizard', () => {
         formStep({
           id: 'profile',
           title: 'Profile',
-          fields: [
-            { name: 'firstName', label: 'First name', required: false },
-          ],
+          fields: [{ name: 'firstName', label: 'First name', required: false }],
         }),
         formStep({
           id: 'viewing-habits',

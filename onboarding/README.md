@@ -54,7 +54,7 @@ onboarding/
   ```tsx
   import { OnboardingChatStep } from '@tanstack/react-onboarding/chat'
 
-  <OnboardingWizard
+  ;<OnboardingWizard
     flow={flow}
     conversation={(step, machine) => (
       <OnboardingChatStep step={step} machine={machine} provider={provider} />
