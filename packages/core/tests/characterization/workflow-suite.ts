@@ -112,8 +112,8 @@ export function runWorkflowCharacterization(
       function setup(extra: { review?: CmsReviewConfig } = {}): void {
         defineCms({
           storage: createStorage(),
-          collections: {
-            post: {
+          collections: [
+            {
               name: 'post',
               label: 'Posts',
               titleField: 'title',
@@ -124,7 +124,7 @@ export function runWorkflowCharacterization(
                 { name: 'published', label: 'Published', type: 'boolean' },
               ],
             },
-          },
+          ],
           blockTypes: [],
           events: { dispatch: 'manual' },
           eventHandlers: DURABLE_EVENTS.map((type) =>

@@ -628,7 +628,7 @@ describe('field access', () => {
         },
       ],
     }
-    defineCms({ collections: { post: secret }, blockTypes: [] })
+    defineCms({ collections: [secret], blockTypes: [] })
     expect(
       columnFields('post', sessionFor('admin')).map((f) => f.name),
     ).toEqual(['author', 'tags', 'cost'])
