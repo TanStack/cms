@@ -136,6 +136,7 @@
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",
     "sharp": "^0.35.5",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "xstate": "^5.33.3"
   }
 }
