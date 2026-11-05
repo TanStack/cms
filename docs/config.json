@@ -266,6 +266,11 @@
         {
           "label": "Actor Model & Surface Matrix (Seam S4)",
           "to": "architecture/actors"
+        },
+        {
+          "label": "Terminology (Core API Refactor)",
+          "to": "architecture/terminology",
+          "addedAt": "2026-11-05"
         }
       ]
     },
