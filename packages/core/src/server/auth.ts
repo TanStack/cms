@@ -73,6 +73,16 @@ registerAsyncConfigStorage({
   run: (config, fn) => configContext.run(config, fn),
 })
 
+/**
+ * Run `fn` with `config` (already built) scoped for `getCmsConfig()` across
+ * its async continuations.
+ *
+ * @internal
+ */
+export function runInConfigScope<T>(config: CmsConfig, fn: () => T): T {
+  return configContext.run(config, fn)
+}
+
 const sessionContext = new AsyncLocalStorage<CmsSession>()
 const sessionCache = new WeakMap<
   Request,

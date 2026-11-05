@@ -5,7 +5,6 @@
  * Server-only.
  */
 import { groupRecords, groupByFor } from '../../storage/aggregations'
-import { canAccessCollection } from '../../lib/access'
 import { CmsError } from '../../errors'
 import { isCollectionReadOnly } from '../../schema'
 import {
@@ -13,15 +12,22 @@ import {
   fieldPath,
   WHERE_OPERATORS,
 } from '../../storage/where'
+import { assertQueryableFields } from '../access'
 import {
-  assertQueryableFields,
+  bypassesRules,
+  canReadCollection,
+  isLiveRead,
+  legacyReadContext,
   queryReadableDocuments,
-  redactDoc,
-} from '../access'
+  redactFor,
+  storageVisibility,
+  withoutPublicRead,
+} from '../access-context'
 import { denormalize } from '../indexing'
 import { getStorage } from '../storage'
 import { applyAfterRead, collections, isScalarField } from './internal'
-import { populateRelations } from './read'
+import { populateRelationsAs } from './read'
+import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type {
@@ -58,6 +64,17 @@ export interface QueryDocumentsOptions {
   session?: CmsSession
   publicRead?: boolean
 }
+
+/**
+ * `QueryDocumentsOptions` without the visibility options, which a context
+ * replaces.
+ *
+ * @internal
+ */
+export type ContextQueryOptions = Omit<
+  QueryDocumentsOptions,
+  'session' | 'publishedOnly' | 'publicRead'
+>
 
 /** The `where` forms `queryDocuments` accepts. */
 export type WhereInput = Record<string, unknown> | ReadonlyArray<WhereClause>
@@ -196,8 +213,20 @@ function decodeCursor(cursor: string, fingerprint: string): number {
 }
 
 /** Query, filter, search, sort, and paginate documents across one or all collections. */
-export async function queryDocuments(
+export function queryDocuments(
   options?: QueryDocumentsOptions,
+): Promise<QueryDocumentsResult> {
+  return queryDocumentsAs(legacyReadContext(options ?? {}), options)
+}
+
+/**
+ * `queryDocuments` as `ctx`: visibility and redaction come from the context.
+ *
+ * @internal
+ */
+export async function queryDocumentsAs(
+  ctx: AccessContext,
+  options?: ContextQueryOptions,
 ): Promise<QueryDocumentsResult> {
   const storage = await getStorage()
   const names = (
@@ -215,15 +244,15 @@ export async function queryDocuments(
       throw new CmsError(`Invalid sort field: ${sortField}`, 'BAD_REQUEST')
     }
   }
-  if (options?.session) {
-    assertQueryableFields(names, where, sortField, options.session)
+  if (ctx.session) {
+    assertQueryableFields(names, where, sortField, ctx.session)
   }
   for (const text of [options?.relevance, options?.textQuery]) {
     if (!text) continue
     for (const field of text.fields) {
       fieldPath(field)
-      if (options?.session)
-        assertQueryableFields(names, undefined, field, options.session)
+      if (ctx.session)
+        assertQueryableFields(names, undefined, field, ctx.session)
     }
     if (
       text.fields.length > 32 ||
@@ -240,7 +269,7 @@ export async function queryDocuments(
     options?.textQuery ?? null,
     options?.query ?? null,
     options?.locale ?? null,
-    options?.publishedOnly ?? null,
+    isLiveRead(ctx) ? true : null,
   ])
   const offset = options?.cursor
     ? decodeCursor(options.cursor, fingerprint)
@@ -250,7 +279,6 @@ export async function queryDocuments(
     storage,
     {
       collections: names,
-      publishedOnly: options?.publishedOnly,
       locale: options?.locale,
       search: options?.query,
       textQuery: options?.textQuery,
@@ -260,33 +288,33 @@ export async function queryDocuments(
       limit,
       offset,
     },
-    options?.session,
-    options?.publicRead,
+    ctx,
   )
 
+  // Populated relations don't get `publicRead` visibility.
+  const relationsCtx = withoutPublicRead(ctx)
   const page: QueryDocumentsResult['items'] = []
   for (const row of result.items) {
     const doc = await applyAfterRead(row.collection, row.id, row.doc)
-    const visible = options?.session
-      ? redactDoc(row.collection, doc, options.session)
-      : doc
+    const visible = redactFor(ctx, row.collection, doc)
     const title = visible[collections()[row.collection]?.titleField ?? 'title']
     page.push({
       id: row.id,
       collection: row.collection,
-      title: options?.session
-        ? typeof title === 'string' && title
+      title: bypassesRules(ctx)
+        ? row.title
+        : typeof title === 'string' && title
           ? title
-          : row.id
-        : row.title,
+          : row.id,
       doc: visible,
       published: row.published,
       ...(options?.populate
         ? {
-            relations: await populateRelations(row.collection, doc, {
-              publishedOnly: options.publishedOnly,
-              session: options.session,
-            }),
+            relations: await populateRelationsAs(
+              relationsCtx,
+              row.collection,
+              doc,
+            ),
           }
         : {}),
     })
@@ -326,9 +354,22 @@ export async function reindexDocuments(): Promise<number> {
 }
 
 /** Aggregate persisted values with the same read constraints as document queries. */
-export async function groupDocuments(
+export function groupDocuments(
   field: string,
   options: QueryDocumentsOptions,
+): Promise<Array<StorageGroup>> {
+  return groupDocumentsAs(legacyReadContext(options), field, options)
+}
+
+/**
+ * `groupDocuments` as `ctx`.
+ *
+ * @internal
+ */
+export async function groupDocumentsAs(
+  ctx: AccessContext,
+  field: string,
+  options: ContextQueryOptions,
 ): Promise<Array<StorageGroup>> {
   const names = (
     options.collection
@@ -337,12 +378,13 @@ export async function groupDocuments(
   ).filter((name) => collections()[name])
   fieldPath(field)
   const where = normalizeWhere(names, options.where)
-  if (options.session) {
-    assertQueryableFields(names, where, field, options.session)
+  if (ctx.session) {
+    assertQueryableFields(names, where, field, ctx.session)
     for (const textField of options.textQuery?.fields ?? [])
-      assertQueryableFields(names, undefined, textField, options.session)
+      assertQueryableFields(names, undefined, textField, ctx.session)
   }
   const storage = await getStorage()
+  const publicPublished = ctx.publicRead && isLiveRead(ctx)
   const groups = await Promise.all(
     names.map(async (name) => {
       const collection = collections()[name]
@@ -351,31 +393,27 @@ export async function groupDocuments(
         search: options.query,
         textQuery: options.textQuery,
         locale: options.locale,
-        publishedOnly: options.publishedOnly,
       }
-      if (
-        options.session &&
-        !options.publicRead &&
-        !canAccessCollection(options.session, collection, 'read')
-      )
-        return []
-      const publicPublished = options.publicRead && options.publishedOnly
+      if (!canReadCollection(ctx, name)) return []
       const restricted =
-        options.session &&
-        ((!publicPublished &&
-          (typeof collection.access?.read === 'function' ||
-            options.publicRead)) ||
-          Boolean(options.query))
+        Boolean(ctx.scope) ||
+        (!bypassesRules(ctx) &&
+          ((!publicPublished &&
+            (typeof collection.access?.read === 'function' ||
+              ctx.publicRead)) ||
+            Boolean(options.query)))
       if (restricted) {
         const result = await queryReadableDocuments(
           storage,
           { ...filter, collections: [name] },
-          options.session,
-          options.publicRead,
+          ctx,
         )
         return groupRecords(result.items, field)
       }
-      return groupByFor(storage, name, field, filter)
+      return groupByFor(storage, name, field, {
+        ...filter,
+        ...storageVisibility(ctx),
+      })
     }),
   )
   const merged = new Map<string, StorageGroup>()

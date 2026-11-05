@@ -5,21 +5,29 @@
  * Server-only.
  */
 import { CmsError } from '../../errors'
-import { canAccessCollection } from '../../lib/access'
 import {
   blockTypeMap,
   isCollectionReadOnly,
   relationTarget,
 } from '../../schema'
 import { fieldPath } from '../../storage/where'
+import { assertQueryableFields } from '../access'
 import {
-  assertQueryableFields,
+  bypassesRules,
+  bypassingContext,
+  canReadCollection,
+  canReadDocument,
+  isLiveRead,
+  legacyReadContext,
   queryReadableDocuments,
-  redactDoc,
-} from '../access'
+  redactFor,
+  systemContext,
+  withoutPublicRead,
+} from '../access-context'
 import { getStorage } from '../storage'
 import { applyAfterRead, collections, requireCollection } from './internal'
 import { collectRelations, nestedRelationTargets } from './relations'
+import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Collection, Doc, Field, JsonValue } from '../../schema'
 import type {
@@ -105,11 +113,11 @@ export function listCollectionsMeta() {
 async function summarize(
   collection: Collection,
   row: IndexedDocumentRecord,
-  columns?: ReadonlyArray<string>,
-  session?: CmsSession,
+  columns: ReadonlyArray<string> | undefined,
+  ctx: AccessContext,
 ): Promise<DocSummary> {
   const original = await applyAfterRead(collection.name, row.id, row.doc)
-  const doc = session ? redactDoc(collection.name, original, session) : original
+  const doc = redactFor(ctx, collection.name, original)
   const rawTitle = doc[collection.titleField]
   const title = typeof rawTitle === 'string' && rawTitle ? rawTitle : row.id
   const translationOf = doc.translationOf
@@ -161,8 +169,21 @@ export interface DocumentSummaryQuery {
  * Paginated document summaries for one collection — the admin list view.
  * Pending creates (agent drafts not yet approved) are listed first on page 1.
  */
-export async function queryDocumentSummaries(
+export function queryDocumentSummaries(
   q: DocumentSummaryQuery,
+): Promise<{ items: Array<DocSummary>; total: number }> {
+  return queryDocumentSummariesAs(legacyReadContext({ session: q.session }), q)
+}
+
+/**
+ * `queryDocumentSummaries` as `ctx`. A `live` context lists published
+ * documents only, without pending creates.
+ *
+ * @internal
+ */
+export async function queryDocumentSummariesAs(
+  ctx: AccessContext,
+  q: Omit<DocumentSummaryQuery, 'session'>,
 ): Promise<{ items: Array<DocSummary>; total: number }> {
   const collection = requireCollection(q.collection)
   const sortField = q.sort?.field
@@ -173,8 +194,8 @@ export async function queryDocumentSummaries(
       throw new CmsError(`Invalid sort field: ${sortField}`, 'BAD_REQUEST')
     }
   }
-  if (q.session) {
-    assertQueryableFields([collection.name], undefined, sortField, q.session)
+  if (ctx.session) {
+    assertQueryableFields([collection.name], undefined, sortField, ctx.session)
   }
   const storage = await getStorage()
   const trashedOnly = q.status === 'trash'
@@ -195,15 +216,15 @@ export async function queryDocumentSummaries(
   // The trash lists only committed, soft-deleted documents; pending creates
   // (never committed) can't be in the trash.
   const pendingCreates =
-    q.status === 'published' || trashedOnly
+    q.status === 'published' || trashedOnly || isLiveRead(ctx)
       ? []
       : await pendingCreateSummaries(
+          ctx,
           storage,
           collection,
           q.locale,
           q.search,
           columns,
-          q.session,
         )
   const wanted = q.ids && new Set(q.ids)
   const matching = pendingCreates.filter(
@@ -233,10 +254,10 @@ export async function queryDocumentSummaries(
           : Math.max(0, q.limit - pendingPage.length),
       offset: Math.max(0, offset - matching.length),
     },
-    q.session,
+    ctx,
   )
   const items = await Promise.all(
-    result.items.map((row) => summarize(collection, row, columns, q.session)),
+    result.items.map((row) => summarize(collection, row, columns, ctx)),
   )
   const all = [...pendingPage, ...items]
   // Annotate each row with its open-comment count, for the list badge.
@@ -257,23 +278,27 @@ export async function queryDocumentSummaries(
 }
 
 async function pendingCreateSummaries(
+  ctx: AccessContext,
   storage: StorageOps,
   collection: Collection,
   locale?: string,
   search?: string,
   columns?: ReadonlyArray<string>,
-  session?: CmsSession,
 ): Promise<Array<DocSummary>> {
   const rows = await storage.listPendingCreates(collection.name, locale)
   const needle = search?.trim().toLowerCase()
   const summaries: Array<DocSummary> = []
   for (const p of rows) {
     const original = await applyAfterRead(collection.name, p.docId, p.after)
-    if (session && !canAccessCollection(session, collection, 'read', original))
+    if (
+      !canReadDocument(ctx, collection.name, {
+        id: p.docId,
+        published: false,
+        doc: original,
+      })
+    )
       continue
-    const after = session
-      ? redactDoc(collection.name, original, session)
-      : original
+    const after = redactFor(ctx, collection.name, original)
     summaries.push({
       id: p.docId,
       collection: collection.name,
@@ -299,16 +324,35 @@ async function pendingCreateSummaries(
 }
 
 /** All document summaries (optionally one collection / locale), including pending creates. */
-export async function listDocuments(
+export function listDocuments(
   collectionName?: string,
-  options?: {
-    locale?: string
-    limit?: number
-    offset?: number
-    /** Restrict an all-collections listing to these collections. */
-    collections?: Array<string>
-    session?: CmsSession
-  },
+  options?: ListDocumentsOptions & { session?: CmsSession },
+): Promise<Array<DocSummary>> {
+  return listDocumentsAs(
+    legacyReadContext({ session: options?.session }),
+    collectionName,
+    options,
+  )
+}
+
+/** @internal */
+export interface ListDocumentsOptions {
+  locale?: string
+  limit?: number
+  offset?: number
+  /** Restrict an all-collections listing to these collections. */
+  collections?: Array<string>
+}
+
+/**
+ * `listDocuments` as `ctx`.
+ *
+ * @internal
+ */
+export async function listDocumentsAs(
+  ctx: AccessContext,
+  collectionName?: string,
+  options?: ListDocumentsOptions,
 ): Promise<Array<DocSummary>> {
   const names = collectionName
     ? [collectionName]
@@ -316,12 +360,11 @@ export async function listDocuments(
   const out: Array<DocSummary> = []
   for (const name of names) {
     if (!collections()[name]) continue
-    const { items } = await queryDocumentSummaries({
+    const { items } = await queryDocumentSummariesAs(ctx, {
       collection: name,
       locale: options?.locale,
       limit: options?.limit,
       offset: options?.offset,
-      session: options?.session,
     })
     // Committed docs first, then pending creates (historical order).
     out.push(
@@ -332,7 +375,24 @@ export async function listDocuments(
   return out
 }
 
-export async function readDocument(
+const UNSCOPED_READ = systemContext('store read by id without a session')
+
+export function readDocument(
+  collectionName: string,
+  id: string,
+  options?: { includeDeleted?: boolean },
+): Promise<Doc | null> {
+  return readDocumentAs(UNSCOPED_READ, collectionName, id, options)
+}
+
+/**
+ * `readDocument` as `ctx`: `null` when the document is missing or `ctx`
+ * can't see it.
+ *
+ * @internal
+ */
+export async function readDocumentAs(
+  ctx: AccessContext,
   collectionName: string,
   id: string,
   options?: { includeDeleted?: boolean },
@@ -343,7 +403,12 @@ export async function readDocument(
   // A soft-deleted (trashed) document is hidden from normal reads. Pass
   // `includeDeleted` (restore / trash tooling) to see it anyway.
   if (row.deletedAt && !options?.includeDeleted) return null
-  return applyAfterRead(collectionName, id, row.doc)
+  const live = isLiveRead(ctx)
+  if (live && !row.published) return null
+  if (!canReadDocument(ctx, collectionName, row)) return null
+  const doc = await applyAfterRead(collectionName, id, row.doc)
+  if (live && !doc.published) return null
+  return redactFor(ctx, collectionName, doc)
 }
 
 /**
@@ -360,14 +425,8 @@ export async function readTrashedDocument(
   return applyAfterRead(collectionName, id, row.doc)
 }
 
-/**
- * Read a document, overlaying any staged create/update so agents, drafts, and
- * previews see the latest uncommitted version.
- */
-export async function readDocumentWithPending(
-  collectionName: string,
-  id: string,
-): Promise<{
+/** What `readDocumentWithPending` returns. */
+export interface DocumentWithPending {
   doc: Doc | null
   isPending: boolean
   pendingId?: string
@@ -375,17 +434,60 @@ export async function readDocumentWithPending(
   pendingVersion?: number
   /** Whether the committed (live) version is published. */
   livePublished: boolean
-}> {
+}
+
+/**
+ * Read a document, overlaying any staged create/update so agents, drafts, and
+ * previews see the latest uncommitted version.
+ */
+export function readDocumentWithPending(
+  collectionName: string,
+  id: string,
+): Promise<DocumentWithPending> {
+  return readDocumentWithPendingAs(UNSCOPED_READ, collectionName, id)
+}
+
+/**
+ * `readDocumentWithPending` as `ctx`. The staged overlay applies in `preview`
+ * and `edit` modes; a `live` context reads the published version only. A
+ * document `ctx` can't see reads as missing.
+ *
+ * @internal
+ */
+export async function readDocumentWithPendingAs(
+  ctx: AccessContext,
+  collectionName: string,
+  id: string,
+): Promise<DocumentWithPending> {
+  const hidden: DocumentWithPending = {
+    doc: null,
+    isPending: false,
+    livePublished: false,
+  }
+  if (!canReadCollection(ctx, collectionName)) return hidden
   const storage = await getStorage()
   const [pending, live] = await Promise.all([
     storage.getPendingFor(collectionName, id),
     storage.getDocument(collectionName, id),
   ])
   const livePublished = live?.published ?? false
-  if (pending && (pending.type === 'create' || pending.type === 'update')) {
+  const committed = live && !live.deletedAt ? live : undefined
+  if (
+    !isLiveRead(ctx) &&
+    pending &&
+    (pending.type === 'create' || pending.type === 'update')
+  ) {
+    if (
+      !canReadDocument(ctx, collectionName, {
+        id,
+        published: false,
+        doc: committed?.doc ?? pending.after,
+      })
+    )
+      return hidden
     const doc = await applyAfterRead(collectionName, id, pending.after)
     return {
-      doc,
+      doc: redactFor(ctx, collectionName, doc),
       isPending: true,
       pendingId: pending.id,
       pendingSource: pending.source,
@@ -395,11 +497,15 @@ export async function readDocumentWithPending(
   }
   // A trashed live document (no restoring pending overlay) is hidden, matching
   // `readDocument`. Restore reads it directly via `readTrashedDocument`.
+  if (committed && !canReadDocument(ctx, collectionName, committed))
+    return hidden
+  if (isLiveRead(ctx) && !committed?.published) return hidden
+  const doc = committed
+    ? await applyAfterRead(collectionName, id, committed.doc)
+    : null
+  if (isLiveRead(ctx) && !doc?.published) return hidden
   return {
-    doc:
-      live && !live.deletedAt
-        ? await applyAfterRead(collectionName, id, live.doc)
-        : null,
+    doc: redactFor(ctx, collectionName, doc),
     isPending: false,
     livePublished,
   }
@@ -414,19 +520,34 @@ function isRecord(v: unknown): v is Record<string, unknown> {
  * `array`, and `blocks`) into its target `Doc` (or `Array<Doc>` for
  * `many: true`), keyed by field name or dotted path.
  */
-export async function populateRelations(
+export function populateRelations(
   collectionName: string,
   doc: Doc,
   options?: { publishedOnly?: boolean; session?: CmsSession } | CmsSession,
 ): Promise<Record<string, Doc | Array<Doc> | null>> {
-  const collection = collections()[collectionName]
-  if (!collection) return {}
   const opts: { publishedOnly?: boolean; session?: CmsSession } =
     options && 'isAuthenticated' in options
       ? { session: options }
       : (options ?? {})
-  const session = opts.session
-  const sourceDoc = session ? redactDoc(collectionName, doc, session) : doc
+  return populateRelationsAs(legacyReadContext(opts), collectionName, doc)
+}
+
+/**
+ * `populateRelations` as `ctx`. Related documents don't get `publicRead`
+ * visibility: each target is read under the target collection's own rule.
+ *
+ * @internal
+ */
+export async function populateRelationsAs(
+  context: AccessContext,
+  collectionName: string,
+  doc: Doc,
+): Promise<Record<string, Doc | Array<Doc> | null>> {
+  const collection = collections()[collectionName]
+  if (!collection) return {}
+  const ctx = withoutPublicRead(context)
+  const live = isLiveRead(ctx)
+  const sourceDoc = redactFor(ctx, collectionName, doc)
   const storage = await getStorage()
   const resolved: Record<string, Doc | Array<Doc> | null> = {}
 
@@ -438,13 +559,7 @@ export async function populateRelations(
   ) => {
     const targetName = relationTarget(field)
     if (!targetName) return
-    const targetCol = collections()[targetName]
-    if (
-      session &&
-      !canAccessCollection(session, targetCol ?? { name: targetName }, 'read')
-    ) {
-      return
-    }
+    if (!canReadCollection(ctx, targetName)) return
     const ids = field.many
       ? (Array.isArray(raw) ? raw.map(String) : []).filter(Boolean)
       : typeof raw === 'string' && raw
@@ -454,14 +569,11 @@ export async function populateRelations(
     const rows = await storage.getDocuments(targetName, ids)
     const docs: Array<Doc> = []
     for (const row of rows) {
-      if (opts.publishedOnly && !row.published) continue
-      let targetDoc = await applyAfterRead(targetName, row.id, row.doc)
-      if (opts.publishedOnly && !targetDoc.published) continue
-      if (session) {
-        if (!canAccessCollection(session, targetCol, 'read', row.doc)) continue
-        targetDoc = redactDoc(targetName, targetDoc, session)
-      }
-      docs.push(targetDoc)
+      if (live && !row.published) continue
+      const targetDoc = await applyAfterRead(targetName, row.id, row.doc)
+      if (live && !targetDoc.published) continue
+      if (!canReadDocument(ctx, targetName, row)) continue
+      docs.push(redactFor(ctx, targetName, targetDoc))
     }
     resolved[path] = field.many ? docs : (docs[0] ?? null)
   }
@@ -511,31 +623,50 @@ export async function populateRelations(
 }
 
 /** The single document of an `isSingleton` collection. */
-export async function readSingleton(
+export function readSingleton(
   collectionName: string,
   options?: { publishedOnly?: boolean },
 ): Promise<{ id: string; doc: Doc } | null> {
+  return readSingletonAs(
+    legacyReadContext({ publishedOnly: options?.publishedOnly }),
+    collectionName,
+  )
+}
+
+/**
+ * `readSingleton` as `ctx`.
+ *
+ * @internal
+ */
+export async function readSingletonAs(
+  ctx: AccessContext,
+  collectionName: string,
+): Promise<{ id: string; doc: Doc } | null> {
   if (!collections()[collectionName]) return null
   const storage = await getStorage()
+  const live = isLiveRead(ctx)
   const direct = await storage.getDocument(collectionName, collectionName)
   const row =
     (direct && !direct.deletedAt ? direct : undefined) ??
     (
-      await storage.queryDocuments({
-        collections: [collectionName],
-        publishedOnly: options?.publishedOnly,
-        limit: 1,
-      })
+      await queryReadableDocuments(
+        storage,
+        { collections: [collectionName], limit: 1 },
+        ctx,
+      )
     ).items[0]
   if (!row) return null
-  if (options?.publishedOnly && !row.published) return null
+  if (live && !row.published) return null
+  if (!canReadDocument(ctx, collectionName, row)) return null
   const doc = await applyAfterRead(collectionName, row.id, row.doc)
-  if (options?.publishedOnly && !doc.published) return null
-  return { id: row.id, doc }
+  if (live && !doc.published) return null
+  return { id: row.id, doc: redactFor(ctx, collectionName, doc) }
 }
 
+type Relations = Record<string, Doc | Array<Doc> | null>
+
 /** Read by id, or by the collection's slug field (leading slashes ignored). */
-export async function readDocumentBySlug(
+export function readDocumentBySlug(
   collectionName: string,
   slugOrId: string,
   options?: {
@@ -543,30 +674,71 @@ export async function readDocumentBySlug(
     populate?: boolean
     session?: CmsSession
   },
-): Promise<{
-  id: string
-  doc: Doc
-  relations?: Record<string, Doc | Array<Doc> | null>
-} | null> {
+): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
+  const [doc, relations] = legacySlugContexts(options)
+  return readBySlug(doc, relations, collectionName, slugOrId, options?.populate)
+}
+
+/**
+ * `readDocumentBySlug` as `ctx`: a match `ctx` can't see is skipped, and the
+ * returned document is redacted.
+ *
+ * @internal
+ */
+export function readDocumentBySlugAs(
+  ctx: AccessContext,
+  collectionName: string,
+  slugOrId: string,
+  options?: { populate?: boolean },
+): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
+  return readBySlug(ctx, ctx, collectionName, slugOrId, options?.populate)
+}
+
+/**
+ * The legacy slug reads check no access on the matched document: the session
+ * only scopes populated relations.
+ */
+function legacySlugContexts(options?: {
+  publishedOnly?: boolean
+  session?: CmsSession
+}): [AccessContext, AccessContext] {
+  const relations = legacyReadContext(options ?? {})
+  return [
+    bypassingContext(relations, 'slug read: the session scopes relations only'),
+    relations,
+  ]
+}
+
+async function readBySlug(
+  ctx: AccessContext,
+  relationsCtx: AccessContext,
+  collectionName: string,
+  slugOrId: string,
+  populate: boolean | undefined,
+): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
+  if (!canReadCollection(ctx, collectionName)) return null
   const storage = await getStorage()
+  const live = isLiveRead(ctx)
   const withRelations = async (id: string, doc: Doc) => ({
     id,
-    doc,
-    ...(options?.populate
+    doc: redactFor(ctx, collectionName, doc),
+    ...(populate
       ? {
-          relations: await populateRelations(collectionName, doc, {
-            publishedOnly: options.publishedOnly,
-            session: options.session,
-          }),
+          relations: await populateRelationsAs(
+            relationsCtx,
+            collectionName,
+            doc,
+          ),
         }
       : {}),
   })
-  // An id match wins (and an unpublished id match under publishedOnly
-  // returns null rather than falling through to slug matches). Trashed
-  // documents are hidden, same as `findDocumentsBySlug`.
+  // An id match wins (and an unpublished or unreadable id match returns null
+  // rather than falling through to slug matches). Trashed documents are
+  // hidden, same as `findDocumentsBySlug`.
   const direct = await storage.getDocument(collectionName, slugOrId)
   if (direct && !direct.deletedAt) {
-    if (options?.publishedOnly && !direct.published) return null
+    if (live && !direct.published) return null
+    if (!canReadDocument(ctx, collectionName, direct)) return null
     return withRelations(
       slugOrId,
       await applyAfterRead(collectionName, slugOrId, direct.doc),
@@ -576,9 +748,10 @@ export async function readDocumentBySlug(
     collectionName,
     slugOrId,
   )) {
-    if (options?.publishedOnly && !row.published) continue
+    if (live && !row.published) continue
+    if (!canReadDocument(ctx, collectionName, row)) continue
     const doc = await applyAfterRead(collectionName, row.id, row.doc)
-    if (options?.publishedOnly && !doc.published) continue
+    if (live && !doc.published) continue
     return withRelations(row.id, doc)
   }
   return null
@@ -588,7 +761,7 @@ export async function readDocumentBySlug(
  * Find a document by id/slug across collections, trying `preferred`
  * collections first. Used by the public `/p/:id` and `/post/:id` routes.
  */
-export async function findDocumentBySlug(
+export function findDocumentBySlug(
   slugOrId: string,
   options?: {
     preferred?: Array<string>
@@ -600,7 +773,40 @@ export async function findDocumentBySlug(
   collection: string
   id: string
   doc: Doc
-  relations?: Record<string, Doc | Array<Doc> | null>
+  relations?: Relations
+} | null> {
+  const [doc, relations] = legacySlugContexts(options)
+  return findBySlug(doc, relations, slugOrId, options)
+}
+
+/**
+ * `findDocumentBySlug` as `ctx`.
+ *
+ * @internal
+ */
+export function findDocumentBySlugAs(
+  ctx: AccessContext,
+  slugOrId: string,
+  options?: { preferred?: Array<string>; populate?: boolean },
+): Promise<{
+  collection: string
+  id: string
+  doc: Doc
+  relations?: Relations
+} | null> {
+  return findBySlug(ctx, ctx, slugOrId, options)
+}
+
+async function findBySlug(
+  ctx: AccessContext,
+  relationsCtx: AccessContext,
+  slugOrId: string,
+  options?: { preferred?: Array<string>; populate?: boolean },
+): Promise<{
+  collection: string
+  id: string
+  doc: Doc
+  relations?: Relations
 } | null> {
   const preferred = (options?.preferred ?? []).filter((c) => collections()[c])
   const order = [
@@ -608,11 +814,13 @@ export async function findDocumentBySlug(
     ...Object.keys(collections()).filter((c) => !preferred.includes(c)),
   ]
   for (const collection of order) {
-    const found = await readDocumentBySlug(collection, slugOrId, {
-      publishedOnly: options?.publishedOnly,
-      populate: options?.populate,
-      session: options?.session,
-    })
+    const found = await readBySlug(
+      ctx,
+      relationsCtx,
+      collection,
+      slugOrId,
+      options?.populate,
+    )
     if (found) return { collection, ...found }
   }
   return null
@@ -623,14 +831,16 @@ export async function listPublicDocuments(
   collectionName?: string,
 ): Promise<Record<string, Record<string, Doc>>> {
   const storage = await getStorage()
+  const ctx = systemContext('listPublicDocuments', { mode: 'live' })
   const names = collectionName ? [collectionName] : Object.keys(collections())
   const out: Record<string, Record<string, Doc>> = {}
   for (const col of names) {
     if (!collections()[col]) continue
-    const { items } = await storage.queryDocuments({
-      collections: [col],
-      publishedOnly: true,
-    })
+    const { items } = await queryReadableDocuments(
+      storage,
+      { collections: [col] },
+      ctx,
+    )
     out[col] = {}
     for (const row of items) {
       out[col][row.id] = await applyAfterRead(col, row.id, row.doc)
@@ -671,11 +881,32 @@ async function scanCollection(
  * Documents whose `relation` fields point at `collection/id`, including
  * relations inside groups, arrays, and blocks. `field` is the dotted path.
  */
-export async function findReferences(
+export function findReferences(
   collectionName: string,
   id: string,
   adapter?: StorageOps,
   session?: CmsSession,
+): Promise<Array<DocumentReference>> {
+  return findReferencesAs(
+    legacyReadContext({ session }),
+    collectionName,
+    id,
+    adapter,
+  )
+}
+
+/**
+ * `findReferences` as `ctx`: only references from documents `ctx` can see,
+ * through fields it can read. The read mode doesn't apply: references from
+ * drafts and staged changes count.
+ *
+ * @internal
+ */
+export async function findReferencesAs(
+  ctx: AccessContext,
+  collectionName: string,
+  id: string,
+  adapter?: StorageOps,
 ): Promise<Array<DocumentReference>> {
   const storage = adapter ?? (await getStorage())
   const out: Array<DocumentReference> = []
@@ -688,7 +919,8 @@ export async function findReferences(
     out.push(ref)
   }
   const visibleReferences = async (): Promise<Array<DocumentReference>> => {
-    if (!session) return out
+    if (bypassesRules(ctx) && !ctx.scope) return out
+    const scoped = withoutPublicRead(ctx)
     const visible: Array<DocumentReference> = []
     for (const reference of out) {
       const live = await storage.getDocument(reference.collection, reference.id)
@@ -703,15 +935,14 @@ export async function findReferences(
       for (const doc of candidates) {
         if (
           !doc ||
-          !canAccessCollection(
-            session,
-            collections()[reference.collection],
-            'read',
+          !canReadDocument(scoped, reference.collection, {
+            id: reference.id,
+            published: false,
             doc,
-          )
+          })
         )
           continue
-        const safe = redactDoc(reference.collection, doc, session)
+        const safe = redactFor(scoped, reference.collection, doc)
         const value = reference.field
           .split('.')
           .reduce<unknown>(
@@ -809,10 +1040,27 @@ export async function findReferences(
 }
 
 /** All locale variants linked to a document (canonical source + translations). */
-export async function listTranslations(
+export function listTranslations(
   collectionName: string,
   docId: string,
   session?: CmsSession,
+): Promise<Array<TranslationSummary>> {
+  return listTranslationsAs(
+    legacyReadContext({ session }),
+    collectionName,
+    docId,
+  )
+}
+
+/**
+ * `listTranslations` as `ctx`: only the variants `ctx` can see.
+ *
+ * @internal
+ */
+export async function listTranslationsAs(
+  ctx: AccessContext,
+  collectionName: string,
+  docId: string,
 ): Promise<Array<TranslationSummary>> {
   const collection = requireCollection(collectionName)
   const storage = await getStorage()
@@ -862,12 +1110,21 @@ export async function listTranslations(
     const doc = await applyAfterRead(collectionName, row.id, row.doc)
     out.set(row.id, summarizeVariant(row.id, doc, false, row.id))
   }
-  if (!session) return Array.from(out.values())
+  const live = isLiveRead(ctx)
+  if (bypassesRules(ctx) && !ctx.scope && !live) return Array.from(out.values())
   const visible: Array<TranslationSummary> = []
   for (const variant of out.values()) {
     const doc = await readDocument(collectionName, variant.id)
-    if (!doc || !canAccessCollection(session, collection, 'read', doc)) continue
-    const safe = redactDoc(collectionName, doc, session)
+    if (!doc || (live && !variant.published)) continue
+    if (
+      !canReadDocument(ctx, collectionName, {
+        id: variant.id,
+        published: variant.published,
+        doc,
+      })
+    )
+      continue
+    const safe = redactFor(ctx, collectionName, doc)
     visible.push({
       ...variant,
       title: String(safe[collection.titleField] ?? variant.id),
