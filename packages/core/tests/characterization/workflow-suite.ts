@@ -1102,16 +1102,16 @@ export function runWorkflowCharacterization(
             user: { id: 'ada', name: 'Ada' },
           })
           await runWithSession(admin, async () => {
-              await runOp(
-                'create_document',
-                { collection: 'post', id: 'p2', doc: { title: 'New' } },
-                'mcp',
-              )
-              await runOp(
-                'update_document',
-                { collection: 'post', id: 'p1', doc: { title: 'Edited' } },
-                'mcp',
-              )
+            await runOp(
+              'create_document',
+              { collection: 'post', id: 'p2', doc: { title: 'New' } },
+              'mcp',
+            )
+            await runOp(
+              'update_document',
+              { collection: 'post', id: 'p1', doc: { title: 'Edited' } },
+              'mcp',
+            )
           })
           const pending = await listPending()
           expect(
@@ -1129,7 +1129,11 @@ export function runWorkflowCharacterization(
         it('unpublish_document, schedule_document and delete_document stage too (instruction defaults name the action)', async () => {
           setup()
           await seedLive()
-          await runOp('unpublish_document', { collection: 'post', id: 'p1' }, 'mcp')
+          await runOp(
+            'unpublish_document',
+            { collection: 'post', id: 'p1' },
+            'mcp',
+          )
           const [unpublish] = await listPending()
           expect(unpublish).toMatchObject({
             type: 'update',
@@ -1148,7 +1152,11 @@ export function runWorkflowCharacterization(
             instruction: `Schedule publish for ${LATER}`,
           })
           await reject(schedule!.id)
-          await runOp('delete_document', { collection: 'post', id: 'p1' }, 'mcp')
+          await runOp(
+            'delete_document',
+            { collection: 'post', id: 'p1' },
+            'mcp',
+          )
           expect(await listPending()).toEqual([
             expect.objectContaining({
               type: 'delete',
