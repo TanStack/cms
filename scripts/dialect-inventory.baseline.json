@@ -1,5 +1,5 @@
 {
-  "$comment": "Dialect-inventory ratchet. Counts may only shrink; regenerate with `pnpm dialects:update`.",
+  "$comment": "Dialect-inventory baseline. A marker with nonTest 0 is retired and must not come back in non-test code; regenerate with `pnpm dialects:update` when a PR retires one.",
   "markers": {
     "publishedOnly": {
       "nonTest": 79,

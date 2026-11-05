@@ -1,15 +1,18 @@
 /**
  * Counts the API-dialect markers the core API refactor is removing (see the
- * refactor plan's phase 0), so the counts are visible in CI and only shrink.
+ * refactor plan's phase 0), so the counts are visible in CI.
  *
  *   tsx scripts/dialect-inventory.ts           print the inventory
  *   tsx scripts/dialect-inventory.ts --json    print it as JSON
- *   tsx scripts/dialect-inventory.ts --check   fail if any count grew past the baseline
+ *   tsx scripts/dialect-inventory.ts --check   print it against the baseline; fail if a retired marker is back
  *   tsx scripts/dialect-inventory.ts --write   rewrite the baseline from the current counts
  *
  * Counts are matches, not files, split into non-test and test code. The
- * baseline is `scripts/dialect-inventory.baseline.json`; a count that drops
- * passes the check, with a hint to lock the drop in with `--write`.
+ * baseline is `scripts/dialect-inventory.baseline.json`. A marker whose
+ * baseline non-test count is 0 is retired: the check fails if it reappears in
+ * non-test code. Any other change, growth included, is only reported, so
+ * parallel PRs don't all edit the baseline. Run `--write` when a PR retires a
+ * marker.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -231,7 +234,7 @@ function printTable(inv: Inventory, baseline?: Baseline): void {
 function toBaseline(inv: Inventory): Baseline {
   return {
     $comment:
-      'Dialect-inventory ratchet. Counts may only shrink; regenerate with `pnpm dialects:update`.',
+      'Dialect-inventory baseline. A marker with nonTest 0 is retired and must not come back in non-test code; regenerate with `pnpm dialects:update` when a PR retires one.',
     markers: Object.fromEntries(
       MARKERS.map((m) => {
         const { nonTest, test } = inv.markers[m.id]!
@@ -245,25 +248,36 @@ function readBaseline(): Baseline {
   return JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as Baseline
 }
 
-/** Markers whose counts grew, and whether any shrank. */
+export interface Comparison {
+  /** Retired markers (baseline non-test 0) back in non-test code. Fails the check. */
+  reappeared: Array<string>
+  /** Counts above the baseline. Reported only. */
+  grew: Array<string>
+  /** Markers now gone from non-test code that the baseline doesn't retire yet. */
+  retirable: Array<string>
+}
+
 export function compareToBaseline(
   inv: Inventory,
   baseline: Baseline,
-): { grew: Array<string>; shrank: boolean } {
-  const grew: Array<string> = []
-  let shrank = false
+): Comparison {
+  const result: Comparison = { reappeared: [], grew: [], retirable: [] }
   for (const m of MARKERS) {
     const now = inv.markers[m.id]!
-    const was = baseline.markers[m.id] ?? { nonTest: 0, test: 0 }
+    const was = baseline.markers[m.id]
+    if (!was) continue
+    if (was.nonTest === 0 && now.nonTest > 0) {
+      result.reappeared.push(`${m.id}: ${now.nonTest} non-test match(es)`)
+    } else if (was.nonTest > 0 && now.nonTest === 0) {
+      result.retirable.push(m.id)
+    }
     for (const kind of ['nonTest', 'test'] as const) {
       if (now[kind] > was[kind]) {
-        grew.push(`${m.id} (${kind}): ${was[kind]} -> ${now[kind]}`)
-      } else if (now[kind] < was[kind]) {
-        shrank = true
+        result.grew.push(`${m.id} (${kind}): ${was[kind]} -> ${now[kind]}`)
       }
     }
   }
-  return { grew, shrank }
+  return result
 }
 
 async function main(): Promise<void> {
@@ -287,19 +301,27 @@ async function main(): Promise<void> {
   if (args.has('--check')) {
     const baseline = readBaseline()
     printTable(inv, baseline)
-    const { grew, shrank } = compareToBaseline(inv, baseline)
+    const { reappeared, grew, retirable } = compareToBaseline(inv, baseline)
+    const list = (items: Array<string>) =>
+      items.map((i) => `  - ${i}`).join('\n')
     if (grew.length) {
+      console.log(
+        `\nAbove the baseline (reported, not fatal):\n${list(grew)}\n` +
+          'The core API refactor is removing these; prefer the new API in new code.',
+      )
+    }
+    if (retirable.length) {
+      console.log(
+        `\nNo non-test uses left:\n${list(retirable)}\n` +
+          'Retire them with `pnpm dialects:update` so they cannot come back.',
+      )
+    }
+    if (reappeared.length) {
       console.error(
-        `\nDialect inventory grew past the baseline:\n${grew.map((g) => `  - ${g}`).join('\n')}\n` +
-          'These markers are being removed by the core API refactor; use the new API instead.\n' +
-          'If the growth is intentional, run `pnpm dialects:update` and commit the baseline.',
+        `\nRetired markers are back in non-test code:\n${list(reappeared)}\n` +
+          'These were removed by the core API refactor; use the new API instead.',
       )
       process.exit(1)
-    }
-    if (shrank) {
-      console.log(
-        '\nSome counts dropped below the baseline. Lock the drop in with `pnpm dialects:update`.',
-      )
     }
     return
   }

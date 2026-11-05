@@ -21,25 +21,63 @@ function count(id: string, text: string): number {
 
 describe('compareToBaseline', () => {
   const baseline = {
-    markers: { queryDocuments: { nonTest: 5, test: 2 } },
+    markers: {
+      queryDocuments: { nonTest: 5, test: 2 },
+      publicRead: { nonTest: 0, test: 4 },
+      staged: { nonTest: 3, test: 0 },
+    },
   }
+  const compare = (counts: Record<string, [number, number]>) =>
+    compareToBaseline(inventory(counts), baseline)
 
-  it('flags growth in either bucket', () => {
+  it('reports growth of a live marker without failing', () => {
     expect(
-      compareToBaseline(inventory({ queryDocuments: [5, 3] }), baseline).grew,
-    ).toEqual(['queryDocuments (test): 2 -> 3'])
+      compare({ queryDocuments: [7, 3], publicRead: [0, 4], staged: [3, 0] }),
+    ).toEqual({
+      reappeared: [],
+      grew: [
+        'queryDocuments (nonTest): 5 -> 7',
+        'queryDocuments (test): 2 -> 3',
+      ],
+      retirable: [],
+    })
   })
 
-  it('treats a marker missing from the baseline as zero', () => {
+  it('fails when a retired marker reappears in non-test code', () => {
     expect(
-      compareToBaseline(inventory({ publicRead: [1, 0] }), baseline).grew,
-    ).toEqual(['publicRead (nonTest): 0 -> 1'])
+      compare({ queryDocuments: [5, 2], publicRead: [1, 4], staged: [3, 0] })
+        .reappeared,
+    ).toEqual(['publicRead: 1 non-test match(es)'])
   })
 
-  it('passes shrinking counts and reports them', () => {
+  it('allows a retired marker in tests', () => {
+    const result = compare({
+      queryDocuments: [5, 2],
+      publicRead: [0, 9],
+      staged: [3, 0],
+    })
+    expect(result.reappeared).toEqual([])
+    expect(result.grew).toEqual(['publicRead (test): 4 -> 9'])
+  })
+
+  it('suggests retiring a marker once its non-test uses are gone', () => {
     expect(
-      compareToBaseline(inventory({ queryDocuments: [4, 2] }), baseline),
-    ).toEqual({ grew: [], shrank: true })
+      compare({ queryDocuments: [5, 2], publicRead: [0, 4], staged: [0, 1] }),
+    ).toEqual({
+      reappeared: [],
+      grew: ['staged (test): 0 -> 1'],
+      retirable: ['staged'],
+    })
+  })
+
+  it('never fails on a marker missing from the baseline', () => {
+    const result = compare({
+      queryDocuments: [5, 2],
+      publicRead: [0, 4],
+      staged: [3, 0],
+      pendingId: [2, 0],
+    })
+    expect(result).toEqual({ reappeared: [], grew: [], retirable: [] })
   })
 })
 
