@@ -25,7 +25,7 @@ import {
   withoutPublicRead,
 } from '../access-context'
 import { getStorage } from '../storage'
-import { applyAfterRead, collections, requireCollection } from './internal'
+import { applyPostRead, collections, requireCollection } from './internal'
 import { collectRelations, nestedRelationTargets } from './relations'
 import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
@@ -116,7 +116,7 @@ async function summarize(
   columns: ReadonlyArray<string> | undefined,
   ctx: AccessContext,
 ): Promise<DocSummary> {
-  const original = await applyAfterRead(collection.name, row.id, row.doc)
+  const original = await applyPostRead(collection.name, row.id, row.doc)
   const doc = redactFor(ctx, collection.name, original)
   const rawTitle = doc[collection.titleField]
   const title = typeof rawTitle === 'string' && rawTitle ? rawTitle : row.id
@@ -289,7 +289,7 @@ async function pendingCreateSummaries(
   const needle = search?.trim().toLowerCase()
   const summaries: Array<DocSummary> = []
   for (const p of rows) {
-    const original = await applyAfterRead(collection.name, p.docId, p.after)
+    const original = await applyPostRead(collection.name, p.docId, p.after)
     if (
       !canReadDocument(ctx, collection.name, {
         id: p.docId,
@@ -406,7 +406,7 @@ export async function readDocumentAs(
   const live = isLiveRead(ctx)
   if (live && !row.published) return null
   if (!canReadDocument(ctx, collectionName, row)) return null
-  const doc = await applyAfterRead(collectionName, id, row.doc)
+  const doc = await applyPostRead(collectionName, id, row.doc)
   if (live && !doc.published) return null
   return redactFor(ctx, collectionName, doc)
 }
@@ -422,7 +422,7 @@ export async function readTrashedDocument(
   const storage = await getStorage()
   const row = await storage.getDocument(collectionName, id)
   if (!row || !row.deletedAt) return null
-  return applyAfterRead(collectionName, id, row.doc)
+  return applyPostRead(collectionName, id, row.doc)
 }
 
 /** What `readDocumentWithPending` returns. */
@@ -485,7 +485,7 @@ export async function readDocumentWithPendingAs(
       })
     )
       return hidden
-    const doc = await applyAfterRead(collectionName, id, pending.after)
+    const doc = await applyPostRead(collectionName, id, pending.after)
     return {
       doc: redactFor(ctx, collectionName, doc),
       isPending: true,
@@ -501,7 +501,7 @@ export async function readDocumentWithPendingAs(
     return hidden
   if (isLiveRead(ctx) && !committed?.published) return hidden
   const doc = committed
-    ? await applyAfterRead(collectionName, id, committed.doc)
+    ? await applyPostRead(collectionName, id, committed.doc)
     : null
   if (isLiveRead(ctx) && !doc?.published) return hidden
   return {
@@ -570,7 +570,7 @@ export async function populateRelationsAs(
     const docs: Array<Doc> = []
     for (const row of rows) {
       if (live && !row.published) continue
-      const targetDoc = await applyAfterRead(targetName, row.id, row.doc)
+      const targetDoc = await applyPostRead(targetName, row.id, row.doc)
       if (live && !targetDoc.published) continue
       if (!canReadDocument(ctx, targetName, row)) continue
       docs.push(redactFor(ctx, targetName, targetDoc))
@@ -658,7 +658,7 @@ export async function readSingletonAs(
   if (!row) return null
   if (live && !row.published) return null
   if (!canReadDocument(ctx, collectionName, row)) return null
-  const doc = await applyAfterRead(collectionName, row.id, row.doc)
+  const doc = await applyPostRead(collectionName, row.id, row.doc)
   if (live && !doc.published) return null
   return { id: row.id, doc: redactFor(ctx, collectionName, doc) }
 }
@@ -741,7 +741,7 @@ async function readBySlug(
     if (!canReadDocument(ctx, collectionName, direct)) return null
     return withRelations(
       slugOrId,
-      await applyAfterRead(collectionName, slugOrId, direct.doc),
+      await applyPostRead(collectionName, slugOrId, direct.doc),
     )
   }
   for (const row of await storage.findDocumentsBySlug(
@@ -750,7 +750,7 @@ async function readBySlug(
   )) {
     if (live && !row.published) continue
     if (!canReadDocument(ctx, collectionName, row)) continue
-    const doc = await applyAfterRead(collectionName, row.id, row.doc)
+    const doc = await applyPostRead(collectionName, row.id, row.doc)
     if (live && !doc.published) continue
     return withRelations(row.id, doc)
   }
@@ -843,7 +843,7 @@ export async function listPublicDocuments(
     )
     out[col] = {}
     for (const row of items) {
-      out[col][row.id] = await applyAfterRead(col, row.id, row.doc)
+      out[col][row.id] = await applyPostRead(col, row.id, row.doc)
     }
   }
   return out
@@ -1107,7 +1107,7 @@ export async function listTranslationsAs(
   const mapped = await storage.getDocuments(collectionName, mappedIds)
   for (const row of [...linked.items, ...mapped]) {
     if (row.id === canonicalId || out.has(row.id)) continue
-    const doc = await applyAfterRead(collectionName, row.id, row.doc)
+    const doc = await applyPostRead(collectionName, row.id, row.doc)
     out.set(row.id, summarizeVariant(row.id, doc, false, row.id))
   }
   const live = isLiveRead(ctx)

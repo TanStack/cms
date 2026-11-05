@@ -328,11 +328,11 @@ describe('indexed read path', () => {
     ).toBe(1)
   })
 
-  it('applies afterRead hooks on indexed batch reads', async () => {
+  it('applies postRead hooks on indexed batch reads', async () => {
     const dir = makeTempDir()
     setup(dir, {
       hooks: {
-        afterRead: ({ doc }: any) => ({ ...doc, title: `${doc.title}!` }),
+        postRead: ({ doc }: any) => ({ ...doc, title: `${doc.title}!` }),
       },
     })
     await commitDocument('post', 'a', { title: 'Hello', published: true })

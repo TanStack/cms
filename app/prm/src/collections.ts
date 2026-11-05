@@ -81,7 +81,7 @@ export const person = defineCollection({
   // Search priority: headline, role, name, aliasesText, notes
   search: { fields: ['headline', 'role', 'name', 'aliasesText', 'notes'] },
   hooks: {
-    beforeValidate: ({ doc }) => {
+    preValidate: ({ doc }) => {
       const next = { ...doc }
       const rawAliases = Array.isArray(next.aliases) ? next.aliases : []
       const cleaned = rawAliases

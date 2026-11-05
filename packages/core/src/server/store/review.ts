@@ -19,7 +19,7 @@ import {
 } from '../content-migrations'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
-  applyAfterRead,
+  applyPostRead,
   assertExpectedRevision,
   assertSingletonSlot,
   checkFieldRules,
@@ -27,7 +27,9 @@ import {
   recordAudit,
   recordRevision,
   requireWritableCollection,
-  runBeforeValidate,
+  runAfterChange,
+  runAfterDelete,
+  runPreValidate,
   runPostValidate,
   runPreDelete,
   validate,
@@ -64,7 +66,7 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
   const storage = await getStorage()
   const beforeRow = await storage.getDocument(args.collection, args.docId)
   const before = beforeRow
-    ? await applyAfterRead(args.collection, args.docId, beforeRow.doc)
+    ? await applyPostRead(args.collection, args.docId, beforeRow.doc)
     : null
   const existing = await storage.getPendingFor(args.collection, args.docId)
 
@@ -89,7 +91,7 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
     )
     after = validate(
       collection,
-      await runBeforeValidate(
+      await runPreValidate(
         collection,
         { ...emptyDoc(collection), ...incoming },
         args.docId,
@@ -316,7 +318,7 @@ export async function approve(
       return removed
     })
     notifyStorageCommit()
-    await collection?.hooks?.afterDelete?.({
+    await runAfterDelete(collection, {
       id: pending.docId,
       actor: pending.actor,
     })
@@ -436,7 +438,7 @@ export async function approve(
     return final
   })
   notifyStorageCommit()
-  await collection?.hooks?.afterChange?.({
+  await runAfterChange(collection, {
     doc: committed,
     id: pending.docId,
     operation,

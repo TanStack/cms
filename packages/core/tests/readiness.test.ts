@@ -138,7 +138,7 @@ describe('1.0 workflow invariants', () => {
         {
           ...post,
           hooks: {
-            beforeChange: async () => {
+            postValidate: async () => {
               entered.resolve()
               await release.promise
             },
@@ -171,7 +171,7 @@ describe('1.0 workflow invariants', () => {
         {
           ...post,
           hooks: {
-            beforeChange: async () => {
+            postValidate: async () => {
               entered.resolve()
               await release.promise
             },
@@ -307,7 +307,7 @@ describe('1.0 workflow invariants', () => {
             update: ({ session, doc }) => doc?.owner === session.user?.id,
           },
           hooks: {
-            beforeChange: async ({ actor }) => {
+            postValidate: async ({ actor }) => {
               if (actor === 'agent') {
                 entered.resolve()
                 await release.promise
@@ -445,7 +445,7 @@ describe('1.0 workflow invariants', () => {
         {
           ...post,
           hooks: {
-            beforeChange: async ({ actor }) => {
+            postValidate: async ({ actor }) => {
               if (actor !== 'scheduler') return
               if (++calls === 2) release.resolve()
               await release.promise
@@ -484,7 +484,7 @@ describe('1.0 workflow invariants', () => {
         {
           ...post,
           hooks: {
-            beforeChange: async ({ actor }) => {
+            postValidate: async ({ actor }) => {
               if (actor !== 'scheduler') return
               entered.resolve()
               await release.promise
@@ -509,10 +509,10 @@ describe('1.0 workflow invariants', () => {
     expect((await readDocument('post', 'one'))?.title).toBe('Newer edit')
   })
 
-  it('validates the final document returned by beforeChange', async () => {
+  it('validates the final document returned by postValidate', async () => {
     await setup({
       collections: [
-        { ...post, hooks: { beforeChange: () => ({ title: 42 }) } },
+        { ...post, hooks: { postValidate: () => ({ title: 42 }) } },
       ],
     })
     await expect(

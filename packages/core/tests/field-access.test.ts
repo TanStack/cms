@@ -584,7 +584,7 @@ describe('nested and document-aware field access', () => {
     )
   })
 
-  it('runs afterRead and validates sort fields in queryDocumentSummaries', async () => {
+  it('runs postRead and validates sort fields in queryDocumentSummaries', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-summaries-'))
     dirs.push(dataDir)
     defineCms({
@@ -605,9 +605,9 @@ describe('nested and document-aware field access', () => {
             },
           ],
           hooks: {
-            afterRead: ({ doc }) => ({
+            postRead: ({ doc }) => ({
               ...doc,
-              title: `${String(doc.title)} [afterRead]`,
+              title: `${String(doc.title)} [postRead]`,
             }),
           },
         },
@@ -624,8 +624,8 @@ describe('nested and document-aware field access', () => {
       columns: ['title'],
       session: as('editor'),
     })
-    expect(summaries.items[0]?.title).toBe('Original [afterRead]')
-    expect(summaries.items[0]?.values?.title).toBe('Original [afterRead]')
+    expect(summaries.items[0]?.title).toBe('Original [postRead]')
+    expect(summaries.items[0]?.values?.title).toBe('Original [postRead]')
 
     await expect(
       queryDocumentSummaries({
