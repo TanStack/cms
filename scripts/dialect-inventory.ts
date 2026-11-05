@@ -82,7 +82,8 @@ export const MARKERS: ReadonlyArray<Marker> = [
   {
     id: 'collectionsRecord',
     label: 'Record-form `collections: {`',
-    pattern: /\bcollections:\s*\{/g,
+    // `parseArgs` options (`collections: { type: 'string' }`) aren't configs.
+    pattern: /\bcollections:\s*\{(?!\s*type:)/g,
   },
   {
     id: 'uiReactToolsImport',
