@@ -1,0 +1,177 @@
+{
+  "page": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "blocks": "blocks"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · The Garden Path",
+          "description": "Hero subheading",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "The Garden Path",
+          "og:description": "Hero subheading",
+          "og:image": "/api/media/hero-block.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero-block.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Hero subheading"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "description": "Hero subheading",
+            "image": "/api/media/hero-block.png",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "about": {
+        "meta": {
+          "title": "About The Garden Path · The Garden Path",
+          "og:title": "About The Garden Path",
+          "og:type": "website",
+          "og:site_name": "The Garden Path",
+          "twitter:card": "summary",
+          "twitter:title": "About The Garden Path"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "About The Garden Path"
+          }
+        ]
+      }
+    }
+  },
+  "post": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "image": "hero",
+      "summary": "excerpt",
+      "byline": "author",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · The Garden Path",
+          "description": "Excerpt text",
+          "og:title": "Title text",
+          "og:type": "article",
+          "og:site_name": "The Garden Path",
+          "og:description": "Excerpt text",
+          "og:image": "/api/media/hero.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Excerpt text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Title text",
+            "description": "Excerpt text",
+            "image": "/api/media/hero.png",
+            "dateModified": "2026-02-01T00:00:00.000Z",
+            "author": {
+              "@type": "Person",
+              "name": "Author text"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "The Garden Path"
+            }
+          }
+        ],
+        "card": {
+          "title": "Title text",
+          "image": "/api/media/hero.png",
+          "summary": "Excerpt text",
+          "byline": "Author text"
+        }
+      },
+      "starting-a-garden-journal": {
+        "meta": {
+          "title": "Starting a Garden Journal · The Garden Path",
+          "description": "Why I started writing things down, and what goes in the journal.",
+          "og:title": "Starting a Garden Journal",
+          "og:type": "article",
+          "og:site_name": "The Garden Path",
+          "og:description": "Why I started writing things down, and what goes in the journal.",
+          "og:image": "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=1200&h=800&fit=crop",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=1200&h=800&fit=crop",
+          "twitter:title": "Starting a Garden Journal",
+          "twitter:description": "Why I started writing things down, and what goes in the journal."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Starting a Garden Journal",
+            "description": "Why I started writing things down, and what goes in the journal.",
+            "image": "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=1200&h=800&fit=crop",
+            "author": {
+              "@type": "Person",
+              "name": "Rowan Fields"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "The Garden Path"
+            }
+          }
+        ],
+        "card": {
+          "title": "Starting a Garden Journal",
+          "image": "https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?w=1200&h=800&fit=crop",
+          "summary": "Why I started writing things down, and what goes in the journal.",
+          "byline": "Rowan Fields"
+        }
+      },
+      "composting-basics": {
+        "meta": {
+          "title": "Composting Basics · The Garden Path",
+          "description": "A simple ratio and a lot of patience.",
+          "og:title": "Composting Basics",
+          "og:type": "article",
+          "og:site_name": "The Garden Path",
+          "og:description": "A simple ratio and a lot of patience.",
+          "twitter:card": "summary",
+          "twitter:title": "Composting Basics",
+          "twitter:description": "A simple ratio and a lot of patience."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Composting Basics",
+            "description": "A simple ratio and a lot of patience.",
+            "author": {
+              "@type": "Person",
+              "name": "Mina Alvarez"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "The Garden Path"
+            }
+          }
+        ],
+        "card": {
+          "title": "Composting Basics",
+          "image": "",
+          "summary": "A simple ratio and a lot of patience.",
+          "byline": "Mina Alvarez"
+        }
+      }
+    }
+  }
+}

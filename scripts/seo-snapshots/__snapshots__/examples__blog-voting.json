@@ -1,0 +1,159 @@
+{
+  "page": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "blocks": "blocks",
+      "image": "hero"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · TanStack CMS",
+          "description": "Hero subheading",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "TanStack CMS",
+          "og:description": "Hero subheading",
+          "og:image": "/api/media/hero.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Hero subheading"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "description": "Hero subheading",
+            "image": "/api/media/hero.png",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "home": {
+        "meta": {
+          "title": "Welcome · TanStack CMS",
+          "description": "Edit this page — or ask the agent to.",
+          "og:title": "Welcome",
+          "og:type": "website",
+          "og:site_name": "TanStack CMS",
+          "og:description": "Edit this page — or ask the agent to.",
+          "twitter:card": "summary",
+          "twitter:title": "Welcome",
+          "twitter:description": "Edit this page — or ask the agent to."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Welcome",
+            "description": "Edit this page — or ask the agent to."
+          }
+        ]
+      },
+      "about": {
+        "meta": {
+          "title": "About us · TanStack CMS",
+          "og:title": "About us",
+          "og:type": "website",
+          "og:site_name": "TanStack CMS",
+          "twitter:card": "summary",
+          "twitter:title": "About us",
+          "robots": "noindex, nofollow"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "About us"
+          }
+        ]
+      }
+    }
+  },
+  "post": {
+    "roles": {
+      "title": "title",
+      "summary": "excerpt",
+      "byline": "author",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · TanStack CMS",
+          "description": "Excerpt text",
+          "og:title": "Title text",
+          "og:type": "article",
+          "og:site_name": "TanStack CMS",
+          "og:description": "Excerpt text",
+          "twitter:card": "summary",
+          "twitter:title": "Title text",
+          "twitter:description": "Excerpt text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Title text",
+            "description": "Excerpt text",
+            "datePublished": "2026-01-15",
+            "dateModified": "2026-02-01T00:00:00.000Z",
+            "author": {
+              "@type": "Person",
+              "name": "Author text"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "TanStack CMS"
+            }
+          }
+        ],
+        "card": {
+          "title": "Title text",
+          "image": "",
+          "summary": "Excerpt text",
+          "byline": "Author text"
+        }
+      },
+      "hello-world": {
+        "meta": {
+          "title": "Hello world · TanStack CMS",
+          "description": "Our first post.",
+          "og:title": "Hello world",
+          "og:type": "article",
+          "og:site_name": "TanStack CMS",
+          "og:description": "Our first post.",
+          "twitter:card": "summary",
+          "twitter:title": "Hello world",
+          "twitter:description": "Our first post."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Hello world",
+            "description": "Our first post.",
+            "datePublished": "2026-10-07",
+            "author": {
+              "@type": "Person",
+              "name": "Jane"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "TanStack CMS"
+            }
+          }
+        ],
+        "card": {
+          "title": "Hello world",
+          "image": "",
+          "summary": "Our first post.",
+          "byline": "Jane"
+        }
+      }
+    }
+  }
+}

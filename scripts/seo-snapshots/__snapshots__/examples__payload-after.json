@@ -1,0 +1,193 @@
+{
+  "page": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "blocks": "blocks",
+      "image": "hero"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · Payload Showcase",
+          "description": "Hero subheading",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "Payload Showcase",
+          "og:description": "Hero subheading",
+          "og:image": "/api/media/hero.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Hero subheading"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "description": "Hero subheading",
+            "image": "/api/media/hero.png",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "about": {
+        "meta": {
+          "title": "About us · Payload Showcase",
+          "og:title": "About us",
+          "og:type": "website",
+          "og:site_name": "Payload Showcase",
+          "twitter:card": "summary",
+          "twitter:title": "About us",
+          "robots": "noindex, nofollow"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "About us"
+          }
+        ]
+      },
+      "home": {
+        "meta": {
+          "title": "Welcome · Payload Showcase",
+          "description": "Edit this page — or ask the agent to.",
+          "og:title": "Welcome",
+          "og:type": "website",
+          "og:site_name": "Payload Showcase",
+          "og:description": "Edit this page — or ask the agent to.",
+          "twitter:card": "summary",
+          "twitter:title": "Welcome",
+          "twitter:description": "Edit this page — or ask the agent to."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Welcome",
+            "description": "Edit this page — or ask the agent to."
+          }
+        ]
+      }
+    }
+  },
+  "post": {
+    "roles": {
+      "title": "title",
+      "summary": "excerpt",
+      "byline": "author",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · Payload Showcase",
+          "description": "Excerpt text",
+          "og:title": "Title text",
+          "og:type": "article",
+          "og:site_name": "Payload Showcase",
+          "og:description": "Excerpt text",
+          "twitter:card": "summary",
+          "twitter:title": "Title text",
+          "twitter:description": "Excerpt text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Title text",
+            "description": "Excerpt text",
+            "dateModified": "2026-02-01T00:00:00.000Z",
+            "author": {
+              "@type": "Person",
+              "name": "Author text"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Payload Showcase"
+            }
+          }
+        ],
+        "card": {
+          "title": "Title text",
+          "image": "",
+          "summary": "Excerpt text",
+          "byline": "Author text"
+        }
+      },
+      "introducing-sqlite-backed-self-hosting-mode": {
+        "meta": {
+          "title": "Introducing SQLite-Backed Self-Hosting Mode · Payload Showcase",
+          "description": "Run the whole CMS from a single file — no external database.",
+          "og:title": "Introducing SQLite-Backed Self-Hosting Mode",
+          "og:type": "article",
+          "og:site_name": "Payload Showcase",
+          "og:description": "Run the whole CMS from a single file — no external database.",
+          "twitter:card": "summary",
+          "twitter:title": "Introducing SQLite-Backed Self-Hosting Mode",
+          "twitter:description": "Run the whole CMS from a single file — no external database.",
+          "robots": "noindex, nofollow"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Introducing SQLite-Backed Self-Hosting Mode",
+            "description": "Run the whole CMS from a single file — no external database.",
+            "author": {
+              "@type": "Person",
+              "name": "Jack"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Payload Showcase"
+            }
+          }
+        ],
+        "card": {
+          "title": "Introducing SQLite-Backed Self-Hosting Mode",
+          "image": "",
+          "summary": "Run the whole CMS from a single file — no external database.",
+          "byline": "Jack"
+        }
+      },
+      "hello-world": {
+        "meta": {
+          "title": "Hello world · Payload Showcase",
+          "description": "Our first post.",
+          "og:title": "Hello world",
+          "og:type": "article",
+          "og:site_name": "Payload Showcase",
+          "og:description": "Our first post.",
+          "twitter:card": "summary",
+          "twitter:title": "Hello world",
+          "twitter:description": "Our first post."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Hello world",
+            "description": "Our first post.",
+            "author": {
+              "@type": "Person",
+              "name": "Jane"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "Payload Showcase"
+            }
+          }
+        ],
+        "card": {
+          "title": "Hello world",
+          "image": "",
+          "summary": "Our first post.",
+          "byline": "Jane"
+        }
+      }
+    }
+  }
+}

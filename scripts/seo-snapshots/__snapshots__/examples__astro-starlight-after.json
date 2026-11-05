@@ -1,0 +1,80 @@
+{
+  "page": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "blocks": "blocks",
+      "summary": "description"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · Acme Docs",
+          "description": "Description text",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "Acme Docs",
+          "og:description": "Description text",
+          "og:image": "/api/media/hero-block.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero-block.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Description text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "description": "Description text",
+            "image": "/api/media/hero-block.png",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "guides-theming": {
+        "meta": {
+          "title": "Theming widgets · Acme Docs",
+          "description": "Apply a theme to the whole widget tree.",
+          "og:title": "Theming widgets",
+          "og:type": "website",
+          "og:site_name": "Acme Docs",
+          "og:description": "Apply a theme to the whole widget tree.",
+          "twitter:card": "summary",
+          "twitter:title": "Theming widgets",
+          "twitter:description": "Apply a theme to the whole widget tree.",
+          "robots": "noindex, nofollow"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Theming widgets",
+            "description": "Apply a theme to the whole widget tree."
+          }
+        ]
+      },
+      "guides-widgets": {
+        "meta": {
+          "title": "The widget model · Acme Docs",
+          "description": "How widgets are described, composed, and rendered.",
+          "og:title": "The widget model",
+          "og:type": "website",
+          "og:site_name": "Acme Docs",
+          "og:description": "How widgets are described, composed, and rendered.",
+          "twitter:card": "summary",
+          "twitter:title": "The widget model",
+          "twitter:description": "How widgets are described, composed, and rendered."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "The widget model",
+            "description": "How widgets are described, composed, and rendered."
+          }
+        ]
+      }
+    }
+  }
+}

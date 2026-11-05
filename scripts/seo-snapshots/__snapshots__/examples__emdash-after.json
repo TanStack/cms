@@ -1,0 +1,180 @@
+{
+  "page": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "blocks": "blocks"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · My Blog",
+          "description": "Hero subheading",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "My Blog",
+          "og:description": "Hero subheading",
+          "og:image": "/api/media/hero-block.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero-block.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Hero subheading"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "description": "Hero subheading",
+            "image": "/api/media/hero-block.png",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "about": {
+        "meta": {
+          "title": "About · My Blog",
+          "og:title": "About",
+          "og:type": "website",
+          "og:site_name": "My Blog",
+          "twitter:card": "summary",
+          "twitter:title": "About"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "About"
+          }
+        ]
+      }
+    }
+  },
+  "post": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "image": "hero",
+      "summary": "excerpt",
+      "byline": "author",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · My Blog",
+          "description": "Excerpt text",
+          "og:title": "Title text",
+          "og:type": "article",
+          "og:site_name": "My Blog",
+          "og:description": "Excerpt text",
+          "og:image": "/api/media/hero.png",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "/api/media/hero.png",
+          "twitter:title": "Title text",
+          "twitter:description": "Excerpt text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Title text",
+            "description": "Excerpt text",
+            "image": "/api/media/hero.png",
+            "dateModified": "2026-02-01T00:00:00.000Z",
+            "author": {
+              "@type": "Person",
+              "name": "Byline text"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "My Blog"
+            }
+          }
+        ],
+        "card": {
+          "title": "Title text",
+          "image": "/api/media/hero.png",
+          "summary": "Excerpt text",
+          "byline": "Byline text"
+        }
+      },
+      "building-for-the-long-term": {
+        "meta": {
+          "title": "Building for the Long Term · My Blog",
+          "description": "The frameworks will change. The databases will change. What survives is the clarity of your thinking.",
+          "og:title": "Building for the Long Term",
+          "og:type": "article",
+          "og:site_name": "My Blog",
+          "og:description": "The frameworks will change. The databases will change. What survives is the clarity of your thinking.",
+          "og:image": "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=800&fit=crop",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=800&fit=crop",
+          "twitter:title": "Building for the Long Term",
+          "twitter:description": "The frameworks will change. The databases will change. What survives is the clarity of your thinking."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Building for the Long Term",
+            "description": "The frameworks will change. The databases will change. What survives is the clarity of your thinking.",
+            "image": "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=800&fit=crop",
+            "author": {
+              "@type": "Person",
+              "name": "EmDash Editorial, Guest Contributor"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "My Blog"
+            }
+          }
+        ],
+        "card": {
+          "title": "Building for the Long Term",
+          "image": "https://images.unsplash.com/photo-1461749280684-dccba630e2f6?w=1200&h=800&fit=crop",
+          "summary": "The frameworks will change. The databases will change. What survives is the clarity of your thinking.",
+          "byline": "EmDash Editorial, Guest Contributor"
+        }
+      },
+      "the-case-for-static": {
+        "meta": {
+          "title": "The Case for Static · My Blog",
+          "description": "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously.",
+          "og:title": "The Case for Static",
+          "og:type": "article",
+          "og:site_name": "My Blog",
+          "og:description": "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously.",
+          "og:image": "https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&h=800&fit=crop",
+          "twitter:card": "summary_large_image",
+          "twitter:image": "https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&h=800&fit=crop",
+          "twitter:title": "The Case for Static",
+          "twitter:description": "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously."
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "The Case for Static",
+            "description": "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously.",
+            "image": "https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&h=800&fit=crop",
+            "author": {
+              "@type": "Person",
+              "name": "EmDash Editorial"
+            },
+            "publisher": {
+              "@type": "Organization",
+              "name": "My Blog"
+            }
+          }
+        ],
+        "card": {
+          "title": "The Case for Static",
+          "image": "https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=1200&h=800&fit=crop",
+          "summary": "Static sites aren't a step backwards. They're what you get when you take performance and simplicity seriously.",
+          "byline": "EmDash Editorial"
+        }
+      }
+    }
+  }
+}
