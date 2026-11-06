@@ -76,6 +76,7 @@ function ReviewPage() {
   const { pending, audit } = Route.useLoaderData()
   const { ai } = useCmsAuth()
   const canDecide = useCan('review.decide')
+  const canPublish = useCan('content.publish')
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [errors, setErrors] = useState<
@@ -278,7 +279,16 @@ function ReviewPage() {
                     </div>
                   )}
                   <div className="mt-3 flex flex-wrap items-center gap-2">
-                    {offered.has('approve') && (
+                    {offered.has('approve') && !canPublish && (
+                      <button
+                        onClick={() => void act(p.id, 'approve')}
+                        disabled={busy === p.id}
+                        className="rounded-md bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-40"
+                      >
+                        {adminT('review.approve')}
+                      </button>
+                    )}
+                    {offered.has('approve') && canPublish && (
                       <button
                         onClick={() =>
                           void act(
@@ -305,15 +315,17 @@ function ReviewPage() {
                         )}
                       </button>
                     )}
-                    {offered.has('approve') && isDraftProposal && (
-                      <button
-                        onClick={() => void act(p.id, 'approve', false)}
-                        disabled={busy === p.id}
-                        className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
-                      >
-                        {adminT('review.approveDraft')}
-                      </button>
-                    )}
+                    {offered.has('approve') &&
+                      canPublish &&
+                      isDraftProposal && (
+                        <button
+                          onClick={() => void act(p.id, 'approve', false)}
+                          disabled={busy === p.id}
+                          className="rounded-md bg-indigo-50 px-3 py-1.5 text-sm font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100 disabled:opacity-40"
+                        >
+                          {adminT('review.approveDraft')}
+                        </button>
+                      )}
                     {offered.has('reject') && (
                       <button
                         onClick={() => void act(p.id, 'reject')}

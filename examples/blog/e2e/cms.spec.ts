@@ -109,7 +109,7 @@ test('an author submits for review and an editor approves', async ({
     .filter({ has: page.getByTestId('review-state') })
     .filter({ hasText: 'Hello, reviewed world' })
   await expect(proposal.getByTestId('review-state')).toHaveText(
-    'Pending review',
+    'Pending Review',
   )
   await proposal.getByLabel('Publish at').fill('2999-01-01T09:00')
   await proposal.getByRole('button', { name: 'Schedule', exact: true }).click()

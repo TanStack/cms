@@ -420,7 +420,7 @@ export function defineLegalReview(
       const live = doc.live?.published ? 'Published' : 'Unpublished'
       if (!state) return live
       const regions = regionLabel(state.value)
-      if (regions) return `Pending review (${regions})`
+      if (regions) return `Pending Review (${regions})`
       switch (state.value) {
         case 'changesRequested':
           return 'Changes requested'

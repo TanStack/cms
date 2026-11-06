@@ -137,14 +137,16 @@ export type Decision<S> =
  * - `submit`: propose `patch` for review (agents, authors).
  * - `draft`: save `patch` as a private draft of a published document.
  * - `approve` / `reject`: decide the open change set. `approve` takes
- *   `input.publish` to override the proposed published flag.
+ *   `input.publish` to override the proposed published flag. Under the
+ *   default strategy a reviewer who can't publish moves the change set to
+ *   `approved`, and a publisher's `publish` then applies it.
  * - `discard`: drop the open change set. Core asks for it with
  *   `input.reason: 'stale'` when a direct commit overlaps a proposal.
  * - `schedule`: set (`input.publishAt`) or clear (`null`) when the open change
  *   set of a published document goes live.
  * - `publish` / `unpublish`: take the live revision up or down (the
- *   scheduler). A change set's scheduled publish arrives as `publish` with
- *   `input.changeSet` set to its id.
+ *   scheduler), or apply an approved change set. A change set's scheduled
+ *   publish arrives as `publish` with `input.changeSet` set to its id.
  * - `import`: restore `patch` from an export (actor `import`).
  */
 export type BuiltInActionType =
@@ -391,11 +393,14 @@ function scheduledActions(
   switch (action.type) {
     case 'publish': {
       const cs = doc.changeSet
-      if (cs && action.input?.changeSet === cs.id) {
+      const approved = changeSetState(doc) === 'approved'
+      if (cs && (approved || action.input?.changeSet === cs.id)) {
         return {
           effects: [
             ...commitChange(doc.live, cs.type, cs.after, true),
-            ...(cs.source === 'draft' ? [] : [emit('review.approved')]),
+            ...(cs.source === 'draft' || approved
+              ? []
+              : [emit('review.approved')]),
           ],
         }
       }
@@ -450,8 +455,24 @@ const ACTIONS: Record<BuiltInActionType, ActionDescriptor> = {
   import: { type: 'import', label: 'Import' },
 }
 
-/** Change-set states of the built-in strategies. */
-export type ReviewState = 'draft' | 'pending_review'
+const PUBLISH_APPROVED: ActionDescriptor = {
+  type: 'publish',
+  label: 'Publish',
+  tone: 'primary',
+}
+
+const DELETE_APPROVED: ActionDescriptor = {
+  type: 'publish',
+  label: 'Delete',
+  tone: 'danger',
+}
+
+/**
+ * Change-set states of the built-in strategies: a publisher's private
+ * `draft`, a proposal `pending_review`, and a proposal a reviewer `approved`
+ * that waits for a publisher (live content is untouched until then).
+ */
+export type ReviewState = 'draft' | 'pending_review' | 'approved'
 
 function changeSetState(doc: DocView<ReviewState>): ReviewState | undefined {
   const cs = doc.changeSet
@@ -469,18 +490,36 @@ function builtInLabel(
     case 'draft':
       return 'Draft'
     case 'pending_review':
-      return 'Pending review'
+      return 'Pending Review'
+    case 'approved':
+      return 'Approved'
     case undefined:
       return liveLabel(doc.live)
   }
 }
 
-const BUILT_IN_GRAPH: StateGraph = {
+const DIRECT_GRAPH: StateGraph = {
   nodes: [
     { id: 'unpublished', label: 'Unpublished' },
     { id: 'published', label: 'Published' },
     { id: 'draft', label: 'Draft' },
-    { id: 'pending_review', label: 'Pending review' },
+  ],
+  edges: [
+    { from: 'published', to: 'draft', action: 'draft' },
+    { from: 'draft', to: 'published', action: 'edit' },
+    { from: 'draft', to: 'published', action: 'discard' },
+    { from: 'unpublished', to: 'published', action: 'publish' },
+    { from: 'published', to: 'unpublished', action: 'unpublish' },
+  ],
+}
+
+const REVIEW_GRAPH: StateGraph = {
+  nodes: [
+    { id: 'unpublished', label: 'Unpublished' },
+    { id: 'published', label: 'Published' },
+    { id: 'draft', label: 'Draft' },
+    { id: 'pending_review', label: 'Pending Review' },
+    { id: 'approved', label: 'Approved' },
   ],
   edges: [
     { from: 'unpublished', to: 'pending_review', action: 'submit' },
@@ -488,8 +527,12 @@ const BUILT_IN_GRAPH: StateGraph = {
     { from: 'published', to: 'draft', action: 'draft' },
     { from: 'draft', to: 'published', action: 'edit' },
     { from: 'draft', to: 'published', action: 'discard' },
-    { from: 'pending_review', to: 'published', action: 'approve' },
+    { from: 'pending_review', to: 'approved', action: 'approve' },
+    { from: 'pending_review', to: 'published', action: 'approve (publisher)' },
     { from: 'pending_review', to: 'unpublished', action: 'reject' },
+    { from: 'approved', to: 'published', action: 'publish' },
+    { from: 'approved', to: 'pending_review', action: 'submit' },
+    { from: 'approved', to: 'unpublished', action: 'reject' },
     { from: 'unpublished', to: 'published', action: 'publish' },
     { from: 'published', to: 'unpublished', action: 'unpublish' },
   ],
@@ -531,11 +574,14 @@ async function autoApproves(
 }
 
 /**
- * The default strategy: publishers save directly, everyone else proposes
- * changes that wait for a reviewer's approval, and publishers can keep a
- * private draft of a published document.
+ * The default strategy: Draft → Pending Review → Approved → Published.
+ * Publishers save directly, everyone else proposes changes that wait for
+ * review, and publishers can keep a private draft of a published document.
  *
- * `approve` commits and publishes (there is no separate "approved" state).
+ * A reviewer who can't publish (`review.decide` without `content.publish`)
+ * approves a proposal into `approved`; the live document is untouched until
+ * a publisher's `publish` (or a scheduled publish) applies it. A reviewer who
+ * can publish approves and publishes in one decision.
  */
 export function reviewStrategy(
   options: ReviewStrategyOptions = {},
@@ -551,6 +597,13 @@ export function reviewStrategy(
     version: 1,
     ...(grants ? { grants } : {}),
     async decide(ctx, doc, action) {
+      if (
+        action.type === 'publish' &&
+        changeSetState(doc) === 'approved' &&
+        doc.changeSet?.type === 'delete' &&
+        !can(ctx, 'content.delete')
+      )
+        return { reject: 'Applying an approved deletion needs content.delete.' }
       switch (action.type) {
         case 'edit':
         case 'import':
@@ -589,6 +642,16 @@ export function reviewStrategy(
         case 'approve': {
           const cs = doc.changeSet
           if (!cs) return { reject: 'There is no change to approve.' }
+          const approved = changeSetState(doc) === 'approved'
+          if (!can(ctx, 'content.publish')) {
+            if (!can(ctx, 'review.decide'))
+              return { reject: 'Approving a change needs review.decide.' }
+            if (approved)
+              return {
+                reject: 'This change is approved and waits for a publisher.',
+              }
+            return { state: 'approved', effects: [emit('review.approved')] }
+          }
           return {
             effects: [
               ...commitChange(
@@ -597,7 +660,7 @@ export function reviewStrategy(
                 cs.after,
                 approvedPublished(action, cs.after),
               ),
-              emit('review.approved'),
+              ...(approved ? [] : [emit('review.approved')]),
             ],
           }
         }
@@ -618,8 +681,15 @@ export function reviewStrategy(
       const out: Array<ActionDescriptor> = []
       const state = changeSetState(doc)
       const agent = actorOf(ctx).type === 'agent'
-      if (state === 'pending_review' && can(ctx, 'review.decide') && !agent)
+      const decides = can(ctx, 'review.decide') && !agent
+      if (state === 'pending_review' && decides)
         out.push(ACTIONS.approve, ACTIONS.reject)
+      if (state === 'approved') {
+        const deletes = doc.changeSet?.type === 'delete'
+        if (can(ctx, deletes ? 'content.delete' : 'content.publish') && !agent)
+          out.push(deletes ? DELETE_APPROVED : PUBLISH_APPROVED)
+        if (decides) out.push(ACTIONS.reject)
+      }
       if (can(ctx, 'content.publish') && !agent) {
         out.push(ACTIONS.edit)
         if (doc.live?.published) out.push(ACTIONS.draft)
@@ -631,7 +701,7 @@ export function reviewStrategy(
       return out
     },
     label: builtInLabel,
-    describe: () => BUILT_IN_GRAPH,
+    describe: () => REVIEW_GRAPH,
   }
 }
 
@@ -702,6 +772,6 @@ export function directStrategy(
       return out
     },
     label: builtInLabel,
-    describe: () => BUILT_IN_GRAPH,
+    describe: () => DIRECT_GRAPH,
   }
 }

@@ -5,7 +5,9 @@
  * - Stores all instance settings (`prm.json`), secrets (`secrets.env`), SQLite
  *   database (`cms.db`), and uploads (`uploads/`) inside a single data directory
  * - DB-backed multi-user auth (`owner`, `member`, `viewer`) via `createDbAuth`
- * - Optional review queue (`review.autoApprove` defaults to `!instance.approvalRequired`)
+ * - Owner direct, agent review (`ownerDirectAgentReview`): people who may publish
+ *   commit their own saves; agent writes stage in the review queue, or are
+ *   auto-approved when `instance.approvalRequired` is off
  * - Two named conversational agents alongside `/agent`:
  *   - `enrich` (`actor: 'enrichment-agent'`, deep-snoop web tools, 30 iterations)
  *   - `ask` (`actor: 'crm-chat'`, read-only toolset, cited answers)
@@ -19,6 +21,7 @@ import { enrichAgentConfig, ENRICHMENT_SKILL_PROMPT } from './agents/enrich'
 import { askAgentConfig } from './agents/ask'
 import { crmEventHandlers } from './events'
 import { definition } from './cms.definition'
+import { ownerDirectAgentReview } from './document-state'
 
 const resolveServerDataDir = createServerOnlyFn(async () => {
   const { resolvePrmDataDir } = await import('./instance.server')
@@ -41,13 +44,13 @@ export const cms = defineCms(definition, {
   ops: [importPeopleOp],
   eventHandlers: crmEventHandlers,
   seed,
-  review: {
+  documentState: ownerDirectAgentReview({
     autoApprove: createServerOnlyFn(async () => {
       await resolveServerDataDir()
       const { getPrmInstanceSettings } = await import('./instance.server')
       return !getPrmInstanceSettings().approvalRequired
     }),
-  },
+  }),
   auth: {
     defaultRole: 'member',
     getUser: createServerOnlyFn(async ({ request }) => {
