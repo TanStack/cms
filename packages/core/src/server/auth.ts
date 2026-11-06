@@ -79,7 +79,7 @@ registerAsyncConfigStorage({
  *
  * @internal
  */
-export function runInConfigScope<T>(config: CmsConfig, fn: () => T): T {
+export function runInConfigScope<T>(config: ResolvedCmsConfig, fn: () => T): T {
   return configContext.run(config, fn)
 }
 
