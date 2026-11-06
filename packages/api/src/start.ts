@@ -116,6 +116,14 @@ export const getAuthSession = createServerFn({ method: 'GET' })
   .validator(ops.getAuthSession.input)
   .handler(async ({ data }) => invokeOp('getAuthSession', data, await req()))
 
+export const get = createServerFn({ method: 'GET' })
+  .validator(ops.get.input)
+  .handler(async ({ data }) => invokeOp('get', data, await req()))
+
+export const list = createServerFn({ method: 'GET' })
+  .validator(ops.list.input)
+  .handler(async ({ data }) => invokeOp('list', data, await req()))
+
 export const listDocumentSummaries = createServerFn({ method: 'GET' })
   .validator(ops.listDocumentSummaries.input)
   .handler(async ({ data }) =>

@@ -21,6 +21,7 @@ import {
   narrowMode,
   redactFor,
   systemContext,
+  withMode,
 } from './access-context'
 import {
   assertCollectionAccess,
@@ -479,19 +480,24 @@ async function dispatch(
     }
 
     case 'list_documents':
-      return store.listDocumentsAs(ctx, input?.collection, {
-        locale: input?.locale,
-        limit: input?.limit,
-        offset: input?.offset,
-        collections: readableCollections(ctx),
-      })
+      return store.listAs(ctx, input)
 
-    case 'read_document':
-      return redactFor(
-        ctx,
-        input.collection,
-        await readOrPending(input.collection, input.id),
-      )
+    case 'get_document':
+      return store.getAs(ctx, input)
+
+    case 'read_document': {
+      const found = await store.getAs(withMode(ctx, 'edit'), {
+        collection: input.collection,
+        id: input.id,
+      })
+      if (!found) {
+        throw new CmsError(
+          `No ${input.collection} document with id "${input.id}".`,
+          'NOT_FOUND',
+        )
+      }
+      return found.doc
+    }
 
     case 'create_document': {
       const doc = session

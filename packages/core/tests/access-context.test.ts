@@ -42,7 +42,7 @@ import {
   withMode,
 } from '../src/server/access-context'
 import { cmsAs } from '../src/server/cms-as'
-import type { Cms, CmsConfig } from '../src/index'
+import type { Cms, CmsConfig, ListResult } from '../src/index'
 import type { CmsReads } from '../src/server/cms-as'
 
 const dirs: Array<string> = []
@@ -494,8 +494,8 @@ describe('derivation', () => {
         list,
         'agent',
         systemContext('test: list memos'),
-      )) as Array<unknown>
-      expect(asSystem).toHaveLength(2)
+      )) as ListResult
+      expect(asSystem.items).toHaveLength(2)
       await expect(
         runOp(
           'list_documents',
@@ -520,8 +520,8 @@ describe('derivation', () => {
       const editor = accessContext({ session: as('editor'), mode: 'edit' })
       const viaCall = (await listTool.execute!(list, {
         context: { [CMS_ACCESS_KEY]: editor },
-      } as never)) as Array<unknown>
-      expect(viaCall).toHaveLength(2)
+      } as never)) as ListResult
+      expect(viaCall.items).toHaveLength(2)
       // A look-alike object is not a context: the bound one applies.
       await expect(
         listTool.execute!(list, {
@@ -554,8 +554,8 @@ describe('derivation', () => {
             mode: 'live',
           }),
         },
-      } as never)) as Array<{ id: string }>
-      expect(viaCall.map((d) => d.id)).toEqual(['live'])
+      } as never)) as ListResult
+      expect(viaCall.items.map((d) => d.id)).toEqual(['live'])
     })
   })
 

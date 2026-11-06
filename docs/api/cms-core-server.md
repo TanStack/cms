@@ -76,7 +76,7 @@ Contexts are frozen and come from the builders. A copied object is not a context
 function cmsAs(cms: Cms | CmsConfig, ctx: AccessContext): CmsReads
 ```
 
-The read verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned): `queryDocuments`, `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocument`, `readDocumentWithPending`, `readSingleton`, `readDocumentBySlug`, `findDocumentBySlug`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`. They take the same arguments as the `…As` functions below, without the context. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
+The read verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned). `get` and `list` are the canonical reads (see [`getAs` and `listAs`](#getasctx-options-and-listasctx-options)). The older vocabulary is bound too: `queryDocuments`, `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocument`, `readDocumentWithPending`, `readSingleton`, `readDocumentBySlug`, `findDocumentBySlug`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`. They take the same arguments as the `…As` functions below, without the context. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -91,7 +91,11 @@ import {
 const cms = defineCms({ collections: [], blockTypes: [] })
 
 export async function homePage() {
-  return cmsAs(cms, publicContext()).queryDocuments({ collection: 'post', limit: 10 })
+  return cmsAs(cms, publicContext()).list({ collection: 'post', limit: 10 })
+}
+
+export async function postPage(slug: string) {
+  return cmsAs(cms, publicContext()).get({ collection: 'post', locator: slug })
 }
 
 export async function editorDrafts(request: Request) {
@@ -106,7 +110,7 @@ export async function sitemapIds() {
 }
 ```
 
-Each verb also has an argument form taking the context first: `queryDocumentsAs(ctx, options)`, `readDocumentAs(ctx, collection, id)`, `readDocumentBySlugAs`, `findDocumentBySlugAs`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`. These read against the registered CMS.
+Each verb also has an argument form taking the context first: `getAs(ctx, options)`, `listAs(ctx, options)`, `queryDocumentsAs(ctx, options)`, `readDocumentAs(ctx, collection, id)`, `readDocumentBySlugAs`, `findDocumentBySlugAs`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`. These read against the registered CMS.
 
 ### Checks
 
@@ -126,6 +130,67 @@ The plain read functions below (`queryDocuments`, `readDocument`, …) are depre
 ---
 
 ## Documents and queries
+
+### `getAs(ctx, options)` and `listAs(ctx, options?)`
+
+```ts
+function getAs(ctx: AccessContext, options: GetOptions): Promise<ReadResult | null>
+function listAs(ctx: AccessContext, options?: ListOptions): Promise<ListResult>
+
+type GetOptions = {
+  collection: string
+  locale?: string // with `locator`: match the document in this locale
+  populate?: boolean // default false
+} & ({ id: string } | { locator: string }) // exactly one
+
+interface ListOptions {
+  collection?: string // omit to list every collection ctx may read
+  locale?: string // only documents in this locale
+  where?: WhereInput // object form, see Filters below
+  sort?: { field: string; dir?: 'asc' | 'desc' }
+  limit?: number // 1–500, default 100
+  offset?: number
+  cursor?: string // `nextCursor` from the previous page
+  populate?: boolean // default false
+}
+
+interface ReadResult<TDoc = Doc> {
+  id: string
+  collection: string
+  doc: TDoc
+  relations?: Record<string, Doc | Array<Doc> | null> // with `populate`
+}
+
+interface ListResult<TDoc = Doc> {
+  items: Array<ReadResult<TDoc>>
+  total: number
+  nextCursor?: string
+}
+```
+
+The canonical reads. One bag each, the same at every layer: the store (`cmsAs(cms, ctx).get/list`), HTTP and Start (the `get` and `list` operations), `@tanstack/cms-client` (`client.get/list`), and the agent tools (`get_document`, `list_documents`). The bag carries no visibility. The context decides it:
+
+- A `live` context reads published documents only.
+- A `preview` or `edit` context reads the working copy, with staged changes overlaid.
+
+A `locator` is the document's slug or its id, with leading slashes ignored. A document that is missing, or that `ctx` can't see, is `null` from `get` and absent from `list`. Documents are redacted for `ctx`, and filtering or sorting on a field it can't read is `FORBIDDEN`. Both functions validate the bag (`getInput`, `listInput` from `@tanstack/cms-core`) and throw `BAD_REQUEST` for an invalid one.
+
+Full-text search stays its own verb, `queryDocumentsAs` with `query`, and `search_documents` for agents. The older read verbs below keep their behaviour.
+
+```ts validate=type
+import { listAs, publicContext } from '@tanstack/cms-core/server'
+
+export async function allPosts() {
+  const ids: Array<string> = []
+  let cursor: string | undefined
+  do {
+    const page = await listAs(publicContext(), { collection: 'post', limit: 500, cursor })
+    ids.push(...page.items.map((i) => i.id))
+    cursor = page.nextCursor
+  } while (cursor)
+  return ids
+}
+```
 
 ### `queryDocumentsAs(ctx, options?)`
 

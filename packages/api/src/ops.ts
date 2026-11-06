@@ -26,8 +26,11 @@ import {
   configuredOps,
   emptyDoc,
   opSchemas,
+  readVerbs,
   getCmsConfig,
+  getInput,
   hasPermission,
+  listInput,
   normalizeBlocks,
   resolveDocumentLocale,
   scalarSchemaFor,
@@ -61,8 +64,9 @@ import {
   findDocumentBySlugAs,
   findReferencesAs,
   listRevisionsAs,
-  queryDocumentsAs,
   queryDocumentSummariesAs,
+  getAs,
+  listAs,
   accessContext,
   systemContext,
   assertReadable,
@@ -105,6 +109,8 @@ import { interfaceOps } from './interface-ops'
 import {
   documentOutput,
   documentSummariesOutput,
+  getOutput,
+  listOutput,
   okOutput,
   publicDocumentOutput,
   publishedDocumentsOutput,
@@ -119,7 +125,9 @@ import type {
   CmsOpDefinition,
   CmsSession,
   Doc,
+  GetOptions,
   OpAccess,
+  ReadVerbName,
 } from '@tanstack/cms-core'
 import type {
   AccessContext,
@@ -619,6 +627,26 @@ const _ops = {
     run: async (input: { path: string }) => resolveRedirect(input.path),
   },
 
+  get: {
+    method: 'GET',
+    access: 'public',
+    description: `${readVerb('get').description} Anyone may call it; drafts are visible only to callers who may read them.`,
+    input: getInput,
+    output: getOutput,
+    run: async (input: z.infer<typeof getInput>, ctx: CmsOpContext) =>
+      getAs(readerContext(ctx, input.collection), input as GetOptions),
+  },
+
+  list: {
+    method: 'GET',
+    access: 'public',
+    description: `${readVerb('list').description} Anyone may call it; drafts are visible only to callers who may read them.`,
+    input: listInput,
+    output: listOutput,
+    run: async (input: z.infer<typeof listInput>, ctx: CmsOpContext) =>
+      listAs(readerContext(ctx, input.collection), input),
+  },
+
   getPublicDocument: {
     method: 'GET',
     access: 'public',
@@ -659,21 +687,14 @@ const _ops = {
       input: z.infer<typeof listPublishedInput>,
       ctx: CmsOpContext,
     ) => {
-      const result = await queryDocumentsAs(
-        siteRead(
-          ctx,
-          ctx.access.mode === 'live' ||
-            !canReadCollection(editing(ctx), input.collection),
-        ),
-        {
-          collection: input.collection,
-          where: input.where,
-          sort: input.sort,
-          limit: input.limit,
-          offset: input.offset,
-          cursor: input.cursor,
-        },
-      )
+      const result = await listAs(readerContext(ctx, input.collection), {
+        collection: input.collection,
+        where: input.where,
+        sort: input.sort,
+        limit: input.limit,
+        offset: input.offset,
+        cursor: input.cursor,
+      })
       return {
         items: result.items.map((i) => ({
           id: i.id,
@@ -1977,7 +1998,7 @@ const contentAgentSystem = (ctx: CmsOpContext) =>
   `Rules:\n` +
   `- Answer data questions by calling search_documents with filters, sort, limit and offset. Use its total for counts. Read actual records; do not invent query results. Arrays use the configured nested fields, not strings.\n` +
   `- To create content, call create_document with a url-safe id and every field.\n` +
-  `- To edit, call read_document first, then update_document with the COMPLETE updated document.\n` +
+  `- To edit, call get_document first, then update_document with its COMPLETE doc, updated.\n` +
   `- For a page, compose "blocks" as an array, e.g. a hero then a few richText blocks. ` +
   `Use markdown in richText. Start most pages with a hero.\n` +
   `- Every record write you make is STAGED for human approval in the review queue; it is ` +
@@ -2178,6 +2199,28 @@ function siteRead(ctx: CmsOpContext, liveOnly: boolean): AccessContext {
     mode: liveOnly ? 'live' : ctx.access.mode,
     publicRead: true,
   })
+}
+
+/**
+ * The context `get` and `list` read with over a transport: the site's read,
+ * live unless the caller asked for more and may read `collection` (any
+ * content, without one) beyond what's published.
+ */
+function readerContext(ctx: CmsOpContext, collection?: string): AccessContext {
+  return siteRead(
+    ctx,
+    ctx.access.mode === 'live' ||
+      !(collection
+        ? canReadCollection(editing(ctx), collection)
+        : hasPermission(ctx.session, 'content.read')),
+  )
+}
+
+/** A canonical read verb from the registry. */
+function readVerb(name: ReadVerbName) {
+  const verb = readVerbs.find((v) => v.name === name)
+  if (!verb) throw new Error(`Unknown read verb: ${name}`)
+  return verb
 }
 
 const onPageSystem = () =>

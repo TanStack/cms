@@ -20,6 +20,7 @@ import type { Permission } from './lib/access'
 import type { AccessContext } from './lib/access-context'
 import type { CmsSession } from './lib/auth'
 import type {
+  Doc,
   InferStandardInput,
   InferStandardOutput,
   JsonValue,
@@ -215,6 +216,143 @@ export const sortInput = z.object({
   dir: z.enum(['asc', 'desc']).optional(),
 })
 
+const populateInput = z
+  .boolean()
+  .optional()
+  .describe(
+    'Also return the documents its relation fields point to, under `relations` (keyed by field path). Default false.',
+  )
+
+/**
+ * The `get` bag: one document by `id` or by `locator`, never both. What the
+ * reader sees (published only, or the working copy) comes from the access
+ * context, not the bag.
+ */
+export const getInput = z
+  .object({
+    collection: z.string().min(1).describe('Collection name, e.g. "post".'),
+    id: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('The document id. Give `id` or `locator`, not both.'),
+    locator: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'The document’s locator: its slug, or its id (leading slashes ignored). Give `id` or `locator`, not both.',
+      ),
+    locale: z
+      .string()
+      .optional()
+      .describe('With `locator`: match the document in this locale.'),
+    populate: populateInput,
+  })
+  .refine((v) => (v.id === undefined) !== (v.locator === undefined), {
+    message: 'Give exactly one of `id` or `locator`.',
+  })
+
+/** The `list` bag. Visibility comes from the access context, not the bag. */
+export const listInput = z.object({
+  collection: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Collection name, e.g. "post". Omit to list every collection the reader may read.',
+    ),
+  locale: z
+    .string()
+    .optional()
+    .describe('Only documents in this locale (a BCP-47 code, e.g. "en").'),
+  where: whereInput.optional(),
+  sort: sortInput.optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(500)
+    .default(100)
+    .describe('Page size, 1–500. Default 100.'),
+  offset: z.coerce.number().int().min(0).optional(),
+  cursor: z
+    .string()
+    .optional()
+    .describe('`nextCursor` from the previous page of the same query.'),
+  populate: populateInput,
+})
+
+/** Related documents by relation field path (`author`, `blocks.2.author`). */
+export type Relations = Record<string, Doc | Array<Doc> | null>
+
+/** `get`'s options: `collection` plus exactly one of `id` or `locator`. */
+export type GetOptions<C extends string = string> = {
+  collection: C
+  locale?: string
+  populate?: boolean
+} & ({ id: string; locator?: never } | { locator: string; id?: never })
+
+/** `list`'s options (see `listInput`). */
+export interface ListOptions<C extends string = string> {
+  collection?: C
+  locale?: string
+  where?: z.input<typeof whereInput>
+  sort?: z.input<typeof sortInput>
+  limit?: number
+  offset?: number
+  cursor?: string
+  populate?: boolean
+}
+
+/** One document as `get` and `list` return it. */
+export interface ReadResult<TDoc = Doc> {
+  id: string
+  collection: string
+  doc: TDoc
+  /** With `populate`: the related documents the reader may see. */
+  relations?: Relations
+}
+
+/** One page of `list`. */
+export interface ListResult<TDoc = Doc> {
+  items: Array<ReadResult<TDoc>>
+  total: number
+  /** Pass as `cursor` to read the next page; absent on the last page. */
+  nextCursor?: string
+}
+
+/**
+ * The canonical read vocabulary. Each transport derives its name from this
+ * registry: the store (`cmsAs(cms, ctx).get`), HTTP and Start (`get`), the
+ * client (`client.get`) and the agent tools (`get_document`, via
+ * `agentToolName`). Full-text search stays its own verb
+ * (`search_documents`).
+ */
+export const readVerbs = [
+  {
+    name: 'get',
+    noun: 'document',
+    description:
+      'Read one document by collection and id, or by collection and locator (its slug). Returns { id, collection, doc }, or null when it is missing or not visible to the reader. A live reader sees the published version; preview and edit readers see the working copy, staged changes included.',
+    input: getInput,
+  },
+  {
+    name: 'list',
+    noun: 'documents',
+    description:
+      'List documents of one collection (or of every collection the reader may read), with field filters, sort, and paging. Returns { items: [{ id, collection, doc }], total, nextCursor? }. A live reader sees published documents only.',
+    input: listInput,
+  },
+] as const
+
+export type ReadVerbName = (typeof readVerbs)[number]['name']
+
+/** The agent tool name of a read verb: `get` → `get_document`, `list` → `list_documents`. */
+export function agentToolName(verb: { name: string; noun: string }): string {
+  return `${verb.name}_${verb.noun}`
+}
+
 export const opSchemas: Array<OpSchema> = [
   {
     name: 'list_collections',
@@ -223,30 +361,17 @@ export const opSchemas: Array<OpSchema> = [
       'List the content collections (e.g. page, post) and the fields each one has.',
     inputSchema: z.object({}),
   },
-  {
-    name: 'list_documents',
+  ...readVerbs.map((verb): OpSchema => ({
+    name: agentToolName(verb),
     kind: 'read',
-    description:
-      'List documents. Optionally filter by collection and/or locale. Each result has id, collection, title, published, pending, revision, locale, and publishAt schedule metadata.',
-    inputSchema: z.object({
-      collection: z
-        .string()
-        .optional()
-        .describe('Collection name to filter by, e.g. "page" or "post".'),
-      locale: z
-        .string()
-        .optional()
-        .describe(
-          'Optional BCP-47 locale code to filter by, e.g. "en" or "es".',
-        ),
-      limit: z.number().int().min(1).max(500).optional(),
-      offset: z.number().int().min(0).optional(),
-    }),
-  },
+    description: verb.description,
+    inputSchema: verb.input,
+  })),
   {
     name: 'read_document',
     kind: 'read',
-    description: 'Read the full contents of one document by collection and id.',
+    description:
+      'Deprecated: use get_document. Read the full contents of one document by collection and id.',
     inputSchema: z.object({
       collection: z.string(),
       id: z.string(),

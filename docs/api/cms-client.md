@@ -59,11 +59,30 @@ const cms = createCmsClient({
   getAuthHeader: () => (process.env.CMS_API_KEY ? `Bearer ${process.env.CMS_API_KEY}` : undefined),
 })
 
-const { items, total } = await cms.collection('post').published({ limit: 10 })
+const { items, total } = await cms.list({ collection: 'post', limit: 10 })
 console.log(`${items.length} of ${total} posts`)
 ```
 
-`mode` asks every call for a read mode. The client sends it as the `x-cms-read-mode` header (`CMS_READ_MODE_HEADER`), and the server builds the caller's access context in that mode. `live` reads published documents only, even for an editor's key. `edit` reads the working copy, meaning the drafts the caller may read. Without `mode` the server reads in `edit`, so a CMS reader's `published()` includes drafts. A client with a `mode` appends it to its cache scope, so live and edit reads never share a query key.
+`mode` asks every call for a read mode. The client sends it as the `x-cms-read-mode` header (`CMS_READ_MODE_HEADER`), and the server builds the caller's access context in that mode. `live` reads published documents only, even for an editor's key. `edit` reads the working copy, meaning the drafts the caller may read. Without `mode` the server reads in `edit`, so a CMS reader's `list()` includes drafts. A client with a `mode` appends it to its cache scope, so live and edit reads never share a query key.
+
+### `get(options)` and `list(options?)`
+
+The canonical reads, the `get` and `list` operations. They take the same bags as [`getAs` and `listAs`](./cms-core-server#getasctx-options-and-listasctx-options) on the server, and their document types come from `Register`.
+
+```ts validate=type
+import { createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({ baseUrl: 'https://cms.example.com', mode: 'live' })
+
+const about = await cms.get({ collection: 'page', locator: 'about' })
+const first = await cms.list({ collection: 'post', sort: { field: 'title' }, limit: 20 })
+const next = first.nextCursor
+  ? await cms.list({ collection: 'post', sort: { field: 'title' }, limit: 20, cursor: first.nextCursor })
+  : undefined
+console.log(about?.doc, first.items.length, next?.total)
+```
+
+`get` resolves to `{ id, collection, doc }`, or `null` when the document is missing or the caller can't see it. `list` resolves to `{ items: [{ id, collection, doc }], total, nextCursor? }`. Both are public: anonymous callers read published documents, and callers who may read drafts see the working copy unless the client's `mode` is `live`.
 
 ### `op(name, input)` and `call<T>(name, input?)`
 
@@ -82,7 +101,7 @@ console.log(found?.collection, redirect?.to, custom.count)
 
 ### `collection(name)`
 
-Typed helpers for one collection, wrapping the document operations:
+Typed helpers for one collection, wrapping the older document operations. Its `list` and `get` are the admin editor's reads; for content, use the client's `get` and `list`:
 
 | Method | Operation | Access | Returns |
 | --- | --- | --- | --- |
@@ -94,7 +113,7 @@ Typed helpers for one collection, wrapping the document operations:
 | `delete(id, options?)` | `deleteDoc` | `content.delete` | `{ ok }`. Option: `force`. |
 | `discardDraft(id)` | `discardDraft` | `content.write` + publish rights | `{ ok }` |
 
-`get()` is an editing read and needs `content.read`. Anonymous readers use `published()`, or `op('getPublicDocument', { slugOrId })` for one document.
+`collection(name).get()` is an editing read and needs `content.read`. Anonymous readers use the client's `get` and `list`.
 
 Saving follows the [workflow rules](./cms-core-server#workflow-drafts-review-queue-revisions-scheduling): changes to a published document are a draft until saved with `publish: true`, and callers without publish rights have their changes staged for review (`staged: true`).
 

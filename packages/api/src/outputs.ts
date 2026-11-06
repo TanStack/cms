@@ -55,6 +55,21 @@ export const redirectOutput = z
 
 export const publicDocumentOutput = docEntry.nullable()
 
+const readResult = docEntry.extend({
+  relations: z
+    .record(z.string(), z.union([doc, z.array(doc), z.null()]))
+    .optional()
+    .describe('With `populate`: related documents by relation field path.'),
+})
+
+export const getOutput = readResult.nullable()
+
+export const listOutput = z.object({
+  items: z.array(readResult),
+  total: z.number(),
+  nextCursor: z.string().optional(),
+})
+
 export const publishedDocumentsOutput = z.object({
   items: z.array(z.object({ id: z.string(), doc })),
   total: z.number(),

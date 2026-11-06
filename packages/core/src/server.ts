@@ -282,6 +282,8 @@ export { cmsAs } from './server/cms-as'
 export type { CmsReads } from './server/cms-as'
 // The read verbs' context forms, underneath `cmsAs`.
 export {
+  getAs,
+  listAs,
   queryDocumentsAs,
   groupDocumentsAs,
   queryDocumentSummariesAs,

@@ -691,11 +691,18 @@ export function readDocumentBySlugAs(
   return readBySlug(ctx, collectionName, slugOrId, options?.populate)
 }
 
-async function readBySlug(
+/**
+ * `readDocumentBySlugAs`'s lookup. With `locale`, only documents in that
+ * locale match, by id or by slug.
+ *
+ * @internal
+ */
+export async function readBySlug(
   ctx: AccessContext,
   collectionName: string,
   slugOrId: string,
   populate: boolean | undefined,
+  locale?: string,
 ): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
   if (!canReadCollection(ctx, collectionName)) return null
   const storage = await getStorage()
@@ -713,7 +720,11 @@ async function readBySlug(
   // rather than falling through to slug matches). Trashed documents are
   // hidden, same as `findDocumentsBySlug`.
   const direct = await storage.getDocument(collectionName, slugOrId)
-  if (direct && !direct.deletedAt) {
+  if (
+    direct &&
+    !direct.deletedAt &&
+    (locale === undefined || direct.locale === locale)
+  ) {
     if (live && !direct.published) return null
     if (!canReadDocument(ctx, collectionName, direct)) return null
     return withRelations(
@@ -725,6 +736,7 @@ async function readBySlug(
     collectionName,
     slugOrId,
   )) {
+    if (locale !== undefined && row.locale !== locale) continue
     if (live && !row.published) continue
     if (!canReadDocument(ctx, collectionName, row)) continue
     const doc = await applyPostRead(collectionName, row.id, row.doc, ctx)

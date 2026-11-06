@@ -164,8 +164,9 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 | Tool | Kind | Behavior |
 | --- | --- | --- |
 | `list_collections` | read | Collections and their fields |
-| `list_documents` | read | Document summaries, filtered by collection and locale, paginated (`limit`, `offset`, `cursor`) |
-| `read_document` | read | One document, including staged creates and updates |
+| `list_documents` | read | The canonical `list`: documents of one collection (or every readable one) with `locale`, `where`, `sort`, paging (`limit`, `offset`, `cursor`) and `populate`. Returns `{ items: [{ id, collection, doc }], total, nextCursor? }` |
+| `get_document` | read | The canonical `get`: one document by `id` or `locator`, including staged creates and updates in the agent's `edit` mode. Returns `{ id, collection, doc }` or `null` |
+| `read_document` | read | Deprecated, use `get_document`. One document by id, including staged creates and updates; `NOT_FOUND` when missing |
 | `search_documents` | read | Full-text search and structured `where` / `sort` queries with collection, locale, a read `mode` (`live` for published only; never wider than the caller's), and pagination (`limit`, `offset`, `cursor`) |
 | `list_revisions` | read | Revision history, newest first |
 | `list_translations` | read | A document's locale variants |
@@ -175,6 +176,8 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 | `unpublish_document` | write | Stage unpublishing |
 | `restore_revision` | write | Stage restoring a revision |
 | `schedule_document` | write | Stage setting or clearing `publishAt` |
+
+The read tools come from the canonical read vocabulary, `readVerbs`: each verb's agent tool name is derived as `<verb>_<noun>` (`get` → `get_document`, `list` → `list_documents`, see `agentToolName`), and its input schema is the verb's bag (`getInput`, `listInput`), the same one the `get` and `list` operations, `client.get/list` and `cmsAs(cms, ctx).get/list` take. Full-text search stays its own tool, `search_documents`.
 
 Two server-side pieces in `@tanstack/cms-core/server` attach behavior:
 
