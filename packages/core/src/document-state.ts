@@ -28,8 +28,8 @@ import type { PendingSource, WriteType } from './storage/types'
 // ---------------------------------------------------------------------------
 
 /**
- * Who acts, as far as a strategy (and the agent publish floor) is concerned:
- * the access context's actor kind.
+ * Who acts, as far as a strategy is concerned: the access context's actor
+ * kind. Publish is actor-neutral — there is no agent publish floor (D5).
  */
 export type ActorType = AccessActor['kind']
 
@@ -306,12 +306,6 @@ export type Migration<S> = { state: S } | { stranded: string }
 export interface DocumentStateStrategy<S = unknown> {
   id: string
   version: number
-  /**
-   * Actor types allowed to cause `publish` / `unpublish` effects beyond
-   * core's floor. Core refuses a publish caused by an `agent` actor unless
-   * `agent` is listed here.
-   */
-  grants?: { publish?: ReadonlyArray<ActorType> }
   decide: (
     ctx: AccessContext,
     doc: DocView<S>,
@@ -542,11 +536,9 @@ export interface ReviewStrategyOptions {
   /**
    * Approve submitted changes at once, as actor `auto-approve` (same shape
    * as `defineCms({ review: { autoApprove } })`, which the default strategy
-   * reads). Setting it grants agents the publish its approvals cause.
+   * reads).
    */
   autoApprove?: CmsReviewConfig['autoApprove']
-  /** Actor types allowed to publish beyond core's floor. */
-  grants?: DocumentStateStrategy['grants']
 }
 
 async function autoApproves(
@@ -587,15 +579,9 @@ export function reviewStrategy(
   options: ReviewStrategyOptions = {},
 ): DocumentStateStrategy<ReviewState> {
   const { autoApprove } = options
-  const grants =
-    options.grants ??
-    (autoApprove !== undefined && autoApprove !== false
-      ? { publish: ['agent'] as const }
-      : undefined)
   return {
     id: 'review',
     version: 1,
-    ...(grants ? { grants } : {}),
     async decide(ctx, doc, action) {
       if (
         action.type === 'publish' &&
@@ -705,25 +691,18 @@ export function reviewStrategy(
   }
 }
 
-export interface DirectStrategyOptions {
-  /** Actor types allowed to publish beyond core's floor (agents need it). */
-  grants?: DocumentStateStrategy['grants']
-}
-
 /**
  * No review: every save, submission and import commits at once, published
  * or not as the document says. Drafts still work, and an open change set can
  * still be approved, rejected or discarded.
  *
- * Agents can't publish under `direct` unless `grants.publish` lists `agent`.
+ * Publish is actor-neutral (D5): a caller with `content.publish` publishes
+ * through `direct`; there is no agent floor.
  */
-export function directStrategy(
-  options: DirectStrategyOptions = {},
-): DocumentStateStrategy<ReviewState> {
+export function directStrategy(): DocumentStateStrategy<ReviewState> {
   return {
     id: 'direct',
     version: 1,
-    ...(options.grants ? { grants: options.grants } : {}),
     decide(_ctx, doc, action) {
       switch (action.type) {
         case 'edit':

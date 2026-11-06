@@ -111,7 +111,7 @@ const READ_MODE_HEADER = 'x-cms-read-mode'
 
 Builds the access context for one request: `accessContext({ session: await resolveSession(request), mode })` from [`@tanstack/cms-core/server`](./cms-core-server#access-contexts). `mode` is `options.mode`, else the `x-cms-read-mode` header, else `options.defaultMode` (`edit`). Every HTTP handler builds its context this way. Use it in hosts other than TanStack Start, and pass the result as `ctx.access` or to `cmsAs`. An `edit` request context is the widest the caller may read. The public read operations (`get`, `list`, and the deprecated `getPublicDocument`) serve drafts only to callers who may read them, and a `live` header narrows them to published documents.
 
-`agentActorName(surface, session?)` names the agent actor for a surface (`mcp`, `webmcp`, `content-agent`). It appends the session's `x-cms-agent` name, as in `mcp:claude`.
+`agentActorName(surface, session?)` names the agent actor for a surface (`mcp`, `webmcp`, `content-agent`). It appends the session's credential-bound `agent` identity (e.g. the matched `mcp.keys` label), as in `mcp:claude`.
 
 ### `resolveAuthSession(request?)`
 

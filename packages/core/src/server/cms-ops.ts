@@ -61,7 +61,7 @@ const TOOL_ACCESS: Record<
   delete_document: { permission: 'content.delete', action: 'delete' },
   restore_document: { permission: 'content.delete', action: 'delete' },
   unpublish_document: { permission: 'content.publish', action: 'publish' },
-  proposeSkillInstall: { permission: 'settings.manage', action: 'create' },
+  propose_skill_install: { permission: 'settings.manage', action: 'create' },
   // Anyone who can read a document can comment on it.
   add_comment: { permission: 'content.read', action: 'read' },
   list_comments: { permission: 'content.read', action: 'read' },
@@ -383,6 +383,10 @@ export function agentOps(): Array<CmsOpDefinition> {
  * context the op's permission and collection access are enforced,
  * unwritable fields are preserved, and unreadable fields are redacted; a
  * system context bypasses the rules.
+ *
+ * The caller always supplies `access` explicitly — maintaining the session (or
+ * choosing a trusted `systemContext`) is the caller's (app/CLI/transport)
+ * contract. `runOp` never resolves or fakes a session of its own.
  */
 export async function runOp(
   name: string,
@@ -494,6 +498,7 @@ async function dispatch(
         actor,
         stage: true,
         instruction: input.instruction,
+        ctx,
       })) as store.Pending
       return staged(
         pending,
@@ -506,6 +511,7 @@ async function dispatch(
         actor,
         stage: true,
         instruction: input.instruction,
+        ctx,
       })) as store.Pending
       return {
         ...staged(
@@ -524,6 +530,7 @@ async function dispatch(
           actor,
           stage: true,
           instruction: input.instruction,
+          ctx,
         },
       )) as store.Pending
       return staged(
@@ -554,7 +561,7 @@ async function dispatch(
         input.collection,
         input.id,
         input.revision,
-        { actor, stage: true, ...(session ? { session } : {}) },
+        { actor, stage: true, ctx, ...(session ? { session } : {}) },
       )) as store.Pending
       return {
         ...staged(
@@ -570,7 +577,7 @@ async function dispatch(
         input.collection,
         input.id,
         input.publishAt ?? '',
-        { actor, stage: true },
+        { actor, stage: true, ctx },
       )) as store.Pending
       return staged(
         pending,
@@ -581,10 +588,10 @@ async function dispatch(
     case 'list_translations':
       return store.listTranslationsAs(ctx, input.collection, input.id)
 
-    case 'listSkills':
+    case 'list_skills':
       return listSkillsCatalog({ wpPlugin: input?.wpPlugin })
 
-    case 'proposeSkillInstall':
+    case 'propose_skill_install':
       return proposeSkillInstallOp(input, actor)
 
     case 'assign_document': {

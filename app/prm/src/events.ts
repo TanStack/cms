@@ -10,6 +10,7 @@
  *    days ago.
  */
 import { defineEventHandler } from '@tanstack/cms-core'
+import { systemContext } from '@tanstack/cms-core/server'
 
 const HUMAN_ACTORS = new Set(['human', 'admin', 'editor', 'author'])
 
@@ -46,12 +47,16 @@ export const personCreatedEnrichHandler = defineEventHandler({
     const name = String(payload.name ?? personId)
     const headline = String(payload.headline ?? '')
     const { runAgent } = await import('@tanstack/cms-api')
-    await runAgent('enrich', [
-      {
-        role: 'user',
-        content: `Deep-snoop enrich person "${name}" (id: "${personId}"${headline ? `, hint: "${headline}"` : ''}). Stage all field updates and personSource provenance rows for review.`,
-      },
-    ])
+    await runAgent(
+      'enrich',
+      [
+        {
+          role: 'user',
+          content: `Deep-snoop enrich person "${name}" (id: "${personId}"${headline ? `, hint: "${headline}"` : ''}). Stage all field updates and personSource provenance rows for review.`,
+        },
+      ],
+      { access: systemContext('crm: event-driven person enrichment') },
+    )
   },
 })
 
@@ -73,12 +78,20 @@ export const monthlyStaleRefreshHandler = defineEventHandler({
     const { runAgent } = await import('@tanstack/cms-api')
     for (const doc of stale.slice(0, 5)) {
       const id = String(doc.id ?? '')
-      await runAgent('enrich', [
+      await runAgent(
+        'enrich',
+        [
+          {
+            role: 'user',
+            content: `Refresh-tier diff-only re-enrichment for "${String(doc.name ?? id)}" (id: "${id}", last enriched ${String(doc.enrichedAt)}). Stage ONLY changed fields and new personSource rows.`,
+          },
+        ],
         {
-          role: 'user',
-          content: `Refresh-tier diff-only re-enrichment for "${String(doc.name ?? id)}" (id: "${id}", last enriched ${String(doc.enrichedAt)}). Stage ONLY changed fields and new personSource rows.`,
+          access: systemContext('crm: monthly stale-refresh enrichment', {
+            actor: 'scheduler',
+          }),
         },
-      ])
+      )
     }
   },
 })

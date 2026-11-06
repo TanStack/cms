@@ -91,7 +91,7 @@ Rules core enforces on every decision, whatever the strategy:
 - A decision that receives an incoming change must stage or commit it.
 - Strategies can't emit `document.*` events; those are core's.
 - Core emits `document.published` and `document.unpublished` from the `publish` and `unpublish` effects, so search, webhooks and connectors work with any strategy. The bus, webhooks and the event stream use the same `document.*` names: `document.published` only when a document goes live, and `document.updated` on every update commit, including a live document's content changing.
-- Agents can't cause a publish unless the strategy grants it to agents.
+- Publish is actor-neutral: the strategy's decision and the caller's permissions govern it. There is no agent publish floor — an agent publishes exactly where the strategy and its permissions allow.
 
 ## Live vs working copy
 

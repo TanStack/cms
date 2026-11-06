@@ -151,6 +151,8 @@ export interface DeleteOptions {
   actor?: string
   stage?: boolean
   instruction?: string
+  /** The access context a staged delete is attributed to (required when staging — D4). */
+  ctx?: AccessContext
   /** Delete even when other documents still reference this one. */
   force?: boolean
   /**
@@ -184,6 +186,7 @@ export async function deleteDocument(
       doc: existing ?? {},
       actor: options.actor ?? 'agent',
       instruction: options.instruction ?? 'Delete document',
+      ctx: options.ctx,
     })
   }
   const storage = await getStorage()
@@ -239,6 +242,7 @@ export async function restoreDocument(
     stage?: boolean
     instruction?: string
     session?: CmsSession
+    ctx?: AccessContext
   },
 ): Promise<Doc | Pending> {
   requireWritableCollection(collectionName)
@@ -261,6 +265,7 @@ export async function restoreDocument(
       doc: rest,
       actor: options.actor ?? 'agent',
       instruction: summary,
+      ctx: options.ctx,
     })
   }
   return commitDocument(collectionName, id, rest, {
@@ -489,7 +494,12 @@ async function unlinkTranslations(
 export async function unpublishDocument(
   collectionName: string,
   id: string,
-  options?: { actor?: string; stage?: boolean; instruction?: string },
+  options?: {
+    actor?: string
+    stage?: boolean
+    instruction?: string
+    ctx?: AccessContext
+  },
 ): Promise<Doc | Pending> {
   const existing =
     (await readCommittedAs(WRITE_READ, collectionName, id)) ??
@@ -514,6 +524,7 @@ export async function unpublishDocument(
       doc: next,
       actor: options.actor ?? 'agent',
       instruction,
+      ctx: options.ctx,
     })
   }
   return commitDocument(collectionName, id, next, {

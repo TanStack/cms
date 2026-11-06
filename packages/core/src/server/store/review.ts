@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { CmsError } from '../../errors'
 import { getStorage } from '../storage'
-import { agentContext, accessContext, systemContext } from '../access-context'
+import { accessContext, systemContext } from '../access-context'
 import {
   assertExpectedRevision,
   assertSingletonSlot,
@@ -44,9 +44,10 @@ export interface StageWriteArgs {
 
 function stageContext(args: StageWriteArgs, source: PendingSource) {
   if (args.ctx) return args.ctx
-  return source === 'agent'
-    ? agentContext({ agent: args.actor })
-    : systemContext(`${source} write by ${args.actor}`)
+  // No explicit context: stage under a labelled trusted context. The sessionless
+  // agent context was removed (D4); attribution stays with `args.actor`, and the
+  // agent tool path passes its own agent-narrowed context via `ctx`.
+  return systemContext(`${source} write by ${args.actor}`)
 }
 
 /**

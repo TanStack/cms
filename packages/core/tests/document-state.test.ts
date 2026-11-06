@@ -44,7 +44,6 @@ import {
 } from '../src/server'
 import {
   accessContext,
-  agentContext,
   publicContext,
   systemContext,
 } from '../src/server/access-context'
@@ -143,12 +142,9 @@ describe('resolving the strategy', () => {
   it('defaults to review, configured from review.autoApprove', async () => {
     await setup()
     expect(strategyKey(documentStateStrategy('post'))).toBe('review@1')
-    expect(documentStateStrategy('post').grants).toBeUndefined()
     await closeStore()
     await setup({ extra: { review: { autoApprove: true } } })
-    expect(documentStateStrategy('post').grants).toEqual({
-      publish: ['agent'],
-    })
+    expect(strategyKey(documentStateStrategy('post'))).toBe('review@1')
   })
 
   it('takes the app strategy, and a collection overrides it', async () => {
@@ -607,7 +603,7 @@ describe('core rules', () => {
     ).toBe('Live')
   })
 
-  it('the agent floor: an agent causes publish only when the strategy grants it', async () => {
+  it('publish is actor-neutral: an agent publishes when the strategy commits + publishes (no floor, D5)', async () => {
     const effects = [commit(), publish()]
     await setup({ postState: fixed(effects) })
     const write = () =>
@@ -618,14 +614,6 @@ describe('core rules', () => {
         doc: { title: 'Agent' },
         actor: 'agent',
       })
-    await expect(write()).rejects.toMatchObject({
-      details: { rule: 'agent-floor' },
-    })
-    expect((await listAudit())[0]).toMatchObject({ decision: 'refused' })
-    await closeStore()
-    await setup({
-      postState: fixed(effects, { grants: { publish: ['agent'] } }),
-    })
     await write()
     expect(
       (
@@ -995,12 +983,10 @@ describe('actorOf', () => {
       id: 'eve',
       roles: ['editor'],
     })
-    expect(actorOf(agentContext({ agent: 'mcp:enrich' }))).toMatchObject({
-      type: 'agent',
-      id: 'mcp:enrich',
-    })
     expect(
-      actorOf(agentContext({ agent: 'mcp:enrich', session: editor })),
+      actorOf(
+        accessContext({ session: editor, agent: 'mcp:enrich', mode: 'edit' }),
+      ),
     ).toEqual({ type: 'agent', id: 'mcp:enrich', roles: ['editor'] })
     expect(actorOf(systemContext('seed')).type).toBe('system')
     expect(
@@ -1021,7 +1007,7 @@ describe('built-in strategies, without core', () => {
       live: null,
       changeSet: null,
     }
-    const ctx = agentContext({ agent: 'agent' })
+    const ctx = accessContext({ session: editor, agent: 'agent', mode: 'edit' })
     const submit = {
       type: 'submit',
       patch: { title: 'x' },

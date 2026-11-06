@@ -51,7 +51,10 @@ async function main() {
           'Deep-snoop enrich "Sunil Pai" (id: "sunil-pai"). He is a systems/frontend engineer in London known for PartyKit and Cloudflare. Search public sources, fetch his GitHub profile (https://github.com/threepointone) and talks/podcasts (including Chats with Kent C. Dodds), update the person document "sunil-pai" with all structured fields and the full §5.6 Markdown notes structure, and create personSource rows for each field you set.',
       },
     ],
-    { includeToolResults: true },
+    {
+      includeToolResults: true,
+      access: systemContext('crm: snoop-sunil enrichment script'),
+    },
   )
   const elapsed = ((Date.now() - started) / 1000).toFixed(1)
 

@@ -165,10 +165,9 @@ export async function runSave(
       ...(bag.instruction ? { instruction: bag.instruction } : {}),
       expectedRevision: agent ? bag.expectedRevision : expectedRevision,
       expectedPendingVersion: bag.expectedPendingVersion,
-      // The agent tools stage as the named agent, as `stageWrite` does.
-      ...(run.door === 'agent' && actor.type !== 'agent'
-        ? {}
-        : { ctx: writer }),
+      // Always stage with an explicit context (D4): the agent tools pass an
+      // agent-narrowed context, so `writer` carries the right actor and access.
+      ctx: writer,
     })
     const doc =
       submitted.committed ?? submitted.pending?.after ?? submitted.change.doc

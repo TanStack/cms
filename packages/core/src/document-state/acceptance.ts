@@ -764,12 +764,9 @@ export function runDocumentStateAcceptance(
     })
 
     describe('core rules beyond the eleven steps', () => {
-      const directForEveryone = (
-        grants?: DocumentStateStrategy<undefined>['grants'],
-      ): DocumentStateStrategy<undefined> => ({
+      const directForEveryone = (): DocumentStateStrategy<undefined> => ({
         id: 'direct-test',
         version: 1,
-        ...(grants ? { grants } : {}),
         decide: () => ({ effects: [commit(), publish()] }),
         availableActions: () => [{ type: 'edit', label: 'Save' }],
         label: () => 'Published',
@@ -800,18 +797,8 @@ export function runDocumentStateAcceptance(
         expect(await cms.changeSet(p1)).toMatchObject({ actor: 'agent:enrich' })
       })
 
-      it('core rejects a publish caused by an agent unless the strategy grants it', async () => {
-        const floor = await cms.restart({ strategy: directForEveryone() })
-        expect(await floor.as(agent).act(agentEdit)).toMatchObject({
-          ok: false,
-        })
-        expect(await floor.as(reader).get(p1)).toMatchObject({
-          doc: { title: 'Hello' },
-        })
-
-        cms = await floor.restart({
-          strategy: directForEveryone({ publish: ['agent'] }),
-        })
+      it('publish is actor-neutral: an agent publishes when the strategy commits + publishes (no floor, D5)', async () => {
+        cms = await cms.restart({ strategy: directForEveryone() })
         expect(await cms.as(agent).act(agentEdit)).toMatchObject({
           ok: true,
         })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { commitDocument } from '@tanstack/cms-core/server'
+import { commitDocument, systemContext } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
 
@@ -339,10 +339,14 @@ describe('AI operations with a configured adapter', () => {
     })
     expect(unknown.code).toBe('NOT_FOUND')
 
+    // runAgent fails closed (D7): a server-side caller must pass an explicit
+    // access context or session — no admin fallback.
     const { runAgent } = await import('../src/ops')
-    const direct = await runAgent('ask', [
-      { role: 'user', content: 'Direct server call' },
-    ])
+    const direct = await runAgent(
+      'ask',
+      [{ role: 'user', content: 'Direct server call' }],
+      { access: systemContext('test: direct runAgent call') },
+    )
     expect(direct.reply).toBe('Read-only answer.')
   })
 })

@@ -55,7 +55,12 @@ export async function restoreRevision(
   collectionName: string,
   docId: string,
   revisionIdOrNumber: string | number,
-  options?: { actor?: string; stage?: boolean; session?: CmsSession },
+  options?: {
+    actor?: string
+    stage?: boolean
+    session?: CmsSession
+    ctx?: AccessContext
+  },
 ): Promise<Doc | Pending> {
   const revisions = await listRevisionsAs(RESTORE, collectionName, docId)
   const numeric =
@@ -101,6 +106,7 @@ export async function restoreRevision(
       doc,
       actor: options.actor ?? 'agent',
       instruction: summary,
+      ctx: options.ctx,
     })
   }
   return commitDocument(collectionName, docId, doc, {

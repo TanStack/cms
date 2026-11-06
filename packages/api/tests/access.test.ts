@@ -839,7 +839,7 @@ describe('MCP', () => {
     )
   })
 
-  it('scopes tools/list by mcp.keys role and attributes writes to mcp:<agent> via x-cms-agent', async () => {
+  it('scopes tools/list by mcp.keys role and attributes writes to mcp:<agent> from the credential', async () => {
     setupCms({
       ...twoCollections,
       roles: { 'agent-reader': ['content.read', 'agent.use'] },
@@ -857,6 +857,8 @@ describe('MCP', () => {
     expect(listTools.text).toContain('list_documents')
     expect(listTools.text).not.toContain('save_document')
 
+    // A self-asserted x-cms-agent header must NOT drive attribution (D3): the
+    // agent is bound to the authenticated credential (the key's `label`).
     const staged = await handler(
       req('/api/mcp', {
         method: 'POST',
@@ -885,6 +887,6 @@ describe('MCP', () => {
     expect(await staged.text()).toMatch(/"source":\s*"agent"/)
     const { listPending } = await import('@tanstack/cms-core/server')
     const pending = await listPending()
-    expect(pending[0]?.actor).toBe('mcp:cursor-agent')
+    expect(pending[0]?.actor).toBe('mcp:writer')
   })
 })

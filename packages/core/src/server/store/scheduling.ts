@@ -242,6 +242,7 @@ export async function scheduleDocument(
       doc: next,
       actor: options.actor ?? 'agent',
       instruction,
+      ctx: options.ctx,
     })
   }
   return commitDocument(collectionName, docId, next, {

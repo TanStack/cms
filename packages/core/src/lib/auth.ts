@@ -58,7 +58,11 @@ export interface CmsSession {
   /** Narrowed access, e.g. an API key limited to some collections. */
   scope?: CmsSessionScope
   ai?: CmsAiCapabilities
-  /** Optional agent identifier (e.g. from `x-cms-agent` on `/api/mcp`), appended to the actor (`mcp:<agent>`). */
+  /**
+   * Optional agent identifier, appended to the actor (`mcp:<agent>`). Bound to
+   * the authenticated credential (e.g. an `/api/mcp` key's label), never to a
+   * self-asserted request header — attribution must be trustworthy (D3).
+   */
   agent?: string
 }
 

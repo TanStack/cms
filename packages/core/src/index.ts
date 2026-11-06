@@ -308,7 +308,6 @@ export type {
   BuiltInActionType,
   ChangeSetView,
   Decision,
-  DirectStrategyOptions,
   DocView,
   DocumentStateStrategy,
   Effect,

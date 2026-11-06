@@ -411,19 +411,19 @@ const OPEN_MCP_SESSION: CmsSession = {
 
 const AGENT_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
 
-function parseMcpAgentHeader(request: Request): string | undefined {
-  const raw =
-    request.headers.get('x-cms-agent')?.trim() ||
-    request.headers.get('x-crm-agent')?.trim() ||
-    ''
-  if (!raw) return undefined
-  return AGENT_SLUG_RE.test(raw) ? raw : undefined
-}
-
-function withMcpAgent(session: CmsSession, request: Request): CmsSession {
-  const agent = parseMcpAgentHeader(request)
-  if (!agent) return session
-  return { ...session, agent }
+/**
+ * Bind the agent identity to the authenticated credential — the MCP key's
+ * `label` when it is a valid agent slug. The identity is never taken from a
+ * self-asserted request header (D3: review-queue attribution must be
+ * trustworthy by construction).
+ */
+function bindCredentialAgent(
+  session: CmsSession,
+  label?: string,
+): CmsSession {
+  return label && AGENT_SLUG_RE.test(label)
+    ? { ...session, agent: label }
+    : session
 }
 
 /**
@@ -469,36 +469,45 @@ export async function verifyMcpAccess(
       const matched = configuredKeys.find((entry) =>
         safeEqual(presented, entry.key),
       )
+      // A presented-but-invalid MCP credential fails closed — it must not fall
+      // through to session resolution (D3: no self-asserted identity source).
       if (!matched) {
         await rateLimit('auth', request)
-      } else {
-        const role = matched.role
-        const session = normalizeSession({
-          isAuthenticated: true,
-          isAdmin: role === 'admin',
-          role,
-          user: {
-            id: `mcp:${matched.label ?? role}`,
-            name: matched.label ?? `MCP (${role})`,
-            role,
-          },
-        })
-        if (!hasPermission(session, 'agent.use')) {
-          return {
-            allowed: false,
-            reason: `Forbidden: the shared MCP key's role "${role}" lacks agent.use.`,
-          }
+        return {
+          allowed: false,
+          reason: 'Unauthorized: the presented MCP credential is not recognized.',
         }
-        return { allowed: true, session: withMcpAgent(session, request) }
       }
+      const role = matched.role
+      const session = normalizeSession({
+        isAuthenticated: true,
+        isAdmin: role === 'admin',
+        role,
+        user: {
+          id: `mcp:${matched.label ?? role}`,
+          name: matched.label ?? `MCP (${role})`,
+          role,
+        },
+      })
+      if (!hasPermission(session, 'agent.use')) {
+        return {
+          allowed: false,
+          reason: `Forbidden: the MCP key's role "${role}" lacks agent.use.`,
+        }
+      }
+      // Agent identity is bound to the credential (the key's label), never to a
+      // self-asserted request header.
+      return { allowed: true, session: bindCredentialAgent(session, matched.label) }
     }
   }
   const session = await resolveSession(request)
   if (hasPermission(session, 'agent.use')) {
-    return { allowed: true, session: withMcpAgent(session, request) }
+    // Acting on behest of the resolved identity (a signed-in user or CMS API
+    // key); attribution follows that identity, not a request header.
+    return { allowed: true, session }
   }
   if (mcpCfg?.requireAuth === false) {
-    return { allowed: true, session: withMcpAgent(OPEN_MCP_SESSION, request) }
+    return { allowed: true, session: OPEN_MCP_SESSION }
   }
   return {
     allowed: false,

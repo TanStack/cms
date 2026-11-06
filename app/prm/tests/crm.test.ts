@@ -643,7 +643,8 @@ describe('CRM acceptance criteria (§11)', () => {
     expect(readText).toContain('search_documents')
     expect(readText).not.toContain('save_document')
 
-    // 3. Write key with x-cms-agent header -> stages under mcp:<agent>
+    // 3. Write key stages under mcp:<agent>, bound to the credential's label
+    //    (the self-asserted x-cms-agent header is ignored — D3).
     const writeCall = await handler(
       new Request('https://crm.test/api/mcp', {
         method: 'POST',
@@ -679,6 +680,6 @@ describe('CRM acceptance criteria (§11)', () => {
 
     const pending = await listPending()
     const mcpPending = pending.find((p) => p.docId === 'int-mcp-test')
-    expect(mcpPending?.actor).toBe('mcp:claude-desktop')
+    expect(mcpPending?.actor).toBe('mcp:crm-writer')
   })
 })

@@ -757,7 +757,7 @@ export const opSchemas: Array<OpSchema> = [
     }),
   },
   {
-    name: 'listSkills',
+    name: agentToolName({ name: 'list', noun: 'skills' }),
     kind: 'read',
     description:
       'List available TanStack CMS Integration Skills (replacing WordPress plugins like Contact Form 7, Yoast SEO, ACF/FacetWP, and Redirection) that can be proposed for installation.',
@@ -771,7 +771,7 @@ export const opSchemas: Array<OpSchema> = [
     }),
   },
   {
-    name: 'proposeSkillInstall',
+    name: agentToolName({ name: 'propose', noun: 'skill_install' }),
     kind: 'write',
     description:
       'Propose installing a TanStack CMS Integration Skill (e.g. "forms-lead-capture", "seo-autonomous", "faceted-directory", "redirects-and-broken-links"). Stages collection schemas, persistent schedules, and UI blocks for human approval in the review queue.',

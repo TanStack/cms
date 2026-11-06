@@ -26,7 +26,7 @@ A strategy is a plain object. Core asks it what an action does and runs the answ
 - `describe()` returns the state graph for the chart below.
 - `migrate({ version, state })` upgrades change sets an older `version` wrote.
 
-Core stores `state` on the document's one open change set with the strategy's `id@version`, writes the audit entry for every decision, emits the `document.*` events, and refuses a decision that breaks its rules (see [Review Queue](./review-queue#choosing-the-flow-document-state-strategies)): a published document's content changes only with `publish`, an incoming change must be staged or committed, `document.*` events are core's, and agents publish only where `grants.publish` lists `agent`.
+Core stores `state` on the document's one open change set with the strategy's `id@version`, writes the audit entry for every decision, emits the `document.*` events, and refuses a decision that breaks its rules (see [Review Queue](./review-queue#choosing-the-flow-document-state-strategies)): a published document's content changes only with `publish`, an incoming change must be staged or committed, and `document.*` events are core's. Publish is actor-neutral: the strategy's decision and the caller's permissions govern it — there is no agent publish floor.
 
 ## Parallel Approval with XState
 
@@ -397,7 +397,8 @@ export function defineLegalReview(
     id: 'legal-review',
     version: options.version,
     machine,
-    // No `grants`: agents may edit (and so stage), never publish.
+    // This strategy's `decide` only ever stages an agent edit (never returns a
+    // publish effect for it), so agents stage but never publish through it.
     decide(ctx, doc, action) {
       const snapshot = restore(doc.changeSet?.workflow?.state)
       const event = toEvent(ctx, action)

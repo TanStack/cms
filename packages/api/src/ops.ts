@@ -17,7 +17,7 @@
  */
 import { z } from 'zod'
 import {
-  DEFAULT_UNCONFIGURED_SESSION,
+  UNAUTHENTICATED_SESSION,
   actInput,
   aiBlocksSchema,
   blockTypeMap,
@@ -1937,8 +1937,13 @@ async function executeAgentChat(
  * Run a named agent (`defineCms({ ai: { agents } })`) or the default content
  * agent (`name` undefined) from server code (e.g. an event handler) without an
  * HTTP hop. The agent acts as `options.access` (an `accessContext`, or a
- * `systemContext` for a trusted job), else `options.session`, else a local
- * admin session; its tools enforce that context's access and stage writes.
+ * `systemContext` for a trusted job) or `options.session`; its tools enforce
+ * that context's access and stage writes.
+ *
+ * Fails closed (D7): without an explicit access context or session it refuses,
+ * rather than falling back to an admin identity. This is deliberately narrower
+ * than `runOp`'s caller contract — faking a normally-resolved session is the
+ * caller's responsibility, but faking an admin is never ours.
  */
 export async function runAgent(
   name: string | undefined,
@@ -1949,9 +1954,19 @@ export async function runAgent(
     includeToolResults?: boolean
   },
 ): Promise<{ reply: string; toolResults?: Array<CmsToolResult> }> {
-  const session =
-    options?.access?.session ?? options?.session ?? DEFAULT_UNCONFIGURED_SESSION
-  const access = options?.access ?? accessContext({ session, mode: 'edit' })
+  // Fails closed (D7): a trusted `access` context or a `session` must be given
+  // explicitly. A sessionless trusted context (e.g. `systemContext`) is a valid
+  // explicit context; only the absence of both is refused.
+  if (!options?.access && !options?.session) {
+    throw new CmsError(
+      'runAgent requires an explicit access context or session; it will not ' +
+        'fall back to an admin identity.',
+      'UNAUTHORIZED',
+    )
+  }
+  const session = options?.access?.session ?? options?.session
+  const access =
+    options?.access ?? accessContext({ session: session!, mode: 'edit' })
   const actor =
     (name ? getCmsConfig().ai?.agents?.[name]?.actor : undefined) ??
     name ??
@@ -1962,7 +1977,9 @@ export async function runAgent(
       messages,
       includeToolResults: options?.includeToolResults,
     },
-    { session, actor, access },
+    // `access` governs the agent's tools; `session` is only a formality here
+    // (a trusted context carries none), so fall back to an unauthenticated one.
+    { session: session ?? UNAUTHENTICATED_SESSION, actor, access },
   )
 }
 

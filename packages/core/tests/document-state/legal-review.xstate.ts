@@ -355,7 +355,8 @@ export function defineLegalReview(
     id: 'legal-review',
     version: options.version,
     machine,
-    // No `grants`: agents may edit (and so stage), never publish.
+    // This strategy's `decide` only ever stages an agent edit (never returns a
+    // publish effect for it), so agents stage but never publish through it.
     decide(ctx, doc, action) {
       const snapshot = restore(doc.changeSet?.workflow?.state)
       const event = toEvent(ctx, action)

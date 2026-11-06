@@ -200,7 +200,6 @@ describe('legal-review@1 XState sketch against the draft strategy interface', ()
     const agent = agentContext('enrich')
     const { effects } = await decide(agent, edit)
     expect(effects).toEqual([stage()])
-    expect(legalReview.grants).toBeUndefined()
   })
 
   it('survives a JSON round trip and restores into a live XState actor', async () => {

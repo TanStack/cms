@@ -11,7 +11,8 @@
  *    outcome, from / to state, effects), refusals included.
  * 4. Collection hooks run when a change is staged or committed; core emits
  *    `document.*` events from the commit and the publish / unpublish effects.
- * 5. Agents can't cause `publish` / `unpublish` unless the strategy grants it.
+ * 5. Publish / unpublish is actor-neutral: the strategy's decision and the
+ *    caller's permissions govern it — there is no agent-publish floor (D5).
  * 6. A decision on an incoming change must stage or commit it.
  * 7. Strategies can't emit `document.*` events.
  *
@@ -341,7 +342,6 @@ export type RefusalRule =
   | 'strategy'
   | 'effects'
   | 'live-content'
-  | 'agent-floor'
   | 'drops-change'
   | 'core-event'
   | 'stranded'
@@ -412,20 +412,8 @@ function checkDecision(
       reason: `A "${action.type}" decision must stage or commit the incoming change.`,
     }
   }
-  const actor = actorOf(ctx)
-  const schedulesPublish = effects.some(
-    (e) => e.type === 'schedule' && typeof e.publishAt === 'string',
-  )
-  if (
-    actor.type === 'agent' &&
-    (has('publish') || has('unpublish') || schedulesPublish) &&
-    !strategy.grants?.publish?.includes('agent')
-  ) {
-    return {
-      rule: 'agent-floor',
-      reason: `Agents can't publish or unpublish under the "${strategy.id}" strategy.`,
-    }
-  }
+  // D5: no agent-publish floor. Publish/unpublish is governed by the strategy's
+  // decision, the caller's permissions, and the audit log — actor-neutral.
   let staged = false
   let discarded = false
   for (const effect of effects) {

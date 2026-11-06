@@ -507,7 +507,7 @@ Pick one candidate in \`/agent\` or edit this note with the chosen org/handle an
         title: 'Zero-Friction MCP Servers for Internal Platform Teams',
         speaker: 'dominik-kundel',
         event: 'ai-coding-summit-2026',
-        hook: 'Compare role-scoped MCP keys (read-only vs author) and x-cms-agent attribution.',
+        hook: 'Compare role-scoped MCP keys (read-only vs author) and credential-bound agent attribution.',
         published: true,
       },
       'talk-tisha-chawla': {

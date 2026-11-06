@@ -164,33 +164,6 @@ export function systemContext(
 }
 
 /**
- * An agent writing through the MCP tools or the agent operations. With a
- * signed-in session it is `accessContext({ session, agent, mode: 'edit' })`;
- * without one it holds no permissions and its reads bypass the rules, as a
- * sessionless legacy read does.
- *
- * @internal
- */
-export function agentContext(args: {
-  agent: string
-  session?: CmsSession
-}): AccessContext {
-  if (args.session?.isAuthenticated) {
-    return accessContext({
-      session: args.session,
-      agent: args.agent,
-      mode: 'edit',
-    })
-  }
-  return frozen({
-    actor: { kind: 'agent', agent: args.agent, id: null, role: null },
-    permissions: [],
-    mode: 'edit',
-    publicRead: false,
-  })
-}
-
-/**
  * The holder of a verified preview token: the token's one document, drafts
  * and staged changes included, redacted as for an anonymous visitor.
  */
