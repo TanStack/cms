@@ -6,7 +6,7 @@ Catalog row #12 (class) · [README](./README.md) · [`starters/catalog.json`](..
 
 Tables defined at runtime. A proposed table is stored as a `schemaDefinition` document and staged for review. Once it's approved, the starter re-registers the CMS with that table as a real collection. The new collection then shows up immediately in validation, the ops/MCP surface, admin columns, and search. Forms and tables are generated from the collection metadata.
 
-**CMS features it relies on:** `stageWrite`/`approve` for schema changes, re-running `defineCms` with dynamic `defineCollection`s, `schemaFor`, the `list_collections` agent tool, FTS search, and `FieldInput`/`columnFields` from `/primitives`.
+**CMS features it relies on:** `stageWrite`/`approve` for schema changes, re-running `defineCms` with dynamic `defineCollection`s, `schemaFor`, the `list_collections` agent tool, FTS search, and `DocForm`/`columnFields` from `/primitives`.
 
 ## Files
 
@@ -41,7 +41,7 @@ Tables defined at runtime. A proposed table is stored as a `schemaDefinition` do
 
 ### Admin UI and UI primitives
 
-- `GeneratedRuntimeForm` renders a `FieldInput` per field.
+- `GeneratedRuntimeForm` renders the runtime table's collection with `DocForm`, which generates a control per field and submits only the changed fields.
 - `GeneratedRuntimeTableView` renders the title field plus `columnFields(collection.name)`.
 - `schemaFor(collection)` checks that Zod validation picks up runtime fields.
 

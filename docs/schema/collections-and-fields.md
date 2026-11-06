@@ -446,6 +446,36 @@ export const invoice = defineCollection({
 - Filters and sorts on a field the session can't read, including nested paths like `pricing.cost`, fail with `FORBIDDEN`.
 - API keys can additionally be scoped to a list of collections.
 
+## Editing documents in your own UI
+
+The admin's edit screen is generated from these definitions, and a bespoke app can generate the same form. `DocForm` from `@tanstack/cms-ui-react/primitives` takes a collection name, renders a control for each field in schema order, and applies the rules above: fields hidden by `showWhen` aren't shown, and with `access` the session's field rules hide or lock fields. The draft lives in a TanStack Form instance. On submit, your handler gets a patch of the fields that changed, and you decide where it goes:
+
+```tsx validate=type
+import { DocForm } from '@tanstack/cms-ui-react/primitives'
+import { useCmsAuth } from '@tanstack/cms-ui-react'
+import type { Doc } from '@tanstack/cms-core'
+
+export function InvoiceForm({ invoice, save }: { invoice: Doc; save: (patch: Doc) => Promise<void> }) {
+  const session = useCmsAuth()
+  return (
+    <DocForm
+      collection="invoice"
+      defaultValue={invoice}
+      access={{ session, doc: invoice }}
+      onSubmit={(patch) => save(patch)}
+    >
+      {({ dirty, submitting }) => (
+        <button type="submit" disabled={!dirty || submitting}>
+          Save
+        </button>
+      )}
+    </DocForm>
+  )
+}
+```
+
+To change how a field type looks, pass `fieldRenderers`, keyed by field type, for example `fieldRenderers={{ number: Stepper }}`. Each renderer receives the props of `FieldInput`, which renders every other type. See the [`DocForm` reference](../api/cms-ui-react#docform) for controlled use, `useDocForm`, and submit metadata.
+
 ## Hooks
 
 A hook is the engine asking, just before a commit, "anything you want to make us aware of before we go in?" Hooks may rewrite the document or veto the write by throwing. Anything that reacts to the result after the commit is an [event handler](../architecture/events-and-hooks) instead. Every hook may be async; the engine awaits it. Keep each one under about 50ms: outside production the engine warns once per hook that runs longer.
