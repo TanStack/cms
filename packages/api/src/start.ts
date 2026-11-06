@@ -124,6 +124,14 @@ export const list = createServerFn({ method: 'GET' })
   .validator(ops.list.input)
   .handler(async ({ data }) => invokeOp('list', data, await req()))
 
+export const save = createServerFn({ method: 'POST' })
+  .validator(ops.save.input)
+  .handler(async ({ data }) => invokeOp('save', data, await req()))
+
+export const act = createServerFn({ method: 'POST' })
+  .validator(ops.act.input)
+  .handler(async ({ data }) => invokeOp('act', data, await req()))
+
 export const listDocumentSummaries = createServerFn({ method: 'GET' })
   .validator(ops.listDocumentSummaries.input)
   .handler(async ({ data }) =>

@@ -65,8 +65,11 @@ export {
   availableDocumentActions,
   documentStateLabel,
   documentStateStrategy,
+  documentWriteState,
   listStrandedChangeSets,
   readChangeSet,
+  runAct,
+  runSave,
 } from './server/store'
 // Optional storage-capability narrowing (auth users / api keys / user roles).
 export { requireStorageCapability } from './storage/capabilities'
@@ -108,6 +111,9 @@ export type {
   RefusalRule,
   StrandedChangeSet,
   StrategyOutcome,
+  ActOutcome,
+  RunSaveOptions,
+  SaveOutcome,
 } from './server/store'
 export {
   interfaceCollectionName,
@@ -279,11 +285,13 @@ export type {
   TrustedActorKind,
 } from './server/access-context'
 export { cmsAs } from './server/cms-as'
-export type { CmsReads } from './server/cms-as'
-// The read verbs' context forms, underneath `cmsAs`.
+export type { CmsAs, CmsReads, CmsWrites } from './server/cms-as'
+// The read and write verbs' context forms, underneath `cmsAs`.
 export {
+  actAs,
   getAs,
   listAs,
+  saveAs,
   queryDocumentsAs,
   groupDocumentsAs,
   queryDocumentSummariesAs,

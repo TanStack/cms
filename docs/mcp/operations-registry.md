@@ -170,8 +170,9 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 | `search_documents` | read | Full-text search and structured `where` / `sort` queries with collection, locale, a read `mode` (`live` for published only; never wider than the caller's), and pagination (`limit`, `offset`, `cursor`) |
 | `list_revisions` | read | Revision history, newest first |
 | `list_translations` | read | A document's locale variants |
-| `create_document` | write | Stage a new document |
-| `update_document` | write | Stage an update (merged over the current document) |
+| `save_document` | write | Stage a new document or a change: `doc` holds only the fields to change, `create: true` refuses an existing id. Returns `{ id, collection, doc, state, availableActions }` |
+| `create_document` | write | Deprecated: use `save_document` with `create: true`. Stage a new document |
+| `update_document` | write | Deprecated: use `save_document`. Stage an update (merged over the current document) |
 | `delete_document` | write | Stage a deletion |
 | `unpublish_document` | write | Stage unpublishing |
 | `restore_revision` | write | Stage restoring a revision |
@@ -179,9 +180,11 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 
 The read tools come from the canonical read vocabulary, `readVerbs`: each verb's agent tool name is derived as `<verb>_<noun>` (`get` → `get_document`, `list` → `list_documents`, see `agentToolName`), and its input schema is the verb's bag (`getInput`, `listInput`), the same one the `get` and `list` operations, `client.get/list` and `cmsAs(cms, ctx).get/list` take. Full-text search stays its own tool, `search_documents`.
 
+The write tool comes from the canonical write vocabulary, `writeVerbs`, the same way: `save` → `save_document`, with the `saveInput` bag the `save` operation, `client.save` and `cmsAs(cms, ctx).save` take. An agent's save is always the strategy's `submit`, so it is staged for review. `act` (approve, reject, discard, …) is not an agent tool: review decisions stay with people.
+
 Two server-side pieces in `@tanstack/cms-core/server` attach behavior:
 
-- **`runOp(name, input, actor, access)`** executes a tool as an access context (every transport builds one per request; a call without one throws `UNAUTHORIZED`). With a session-bearing context, it requires `content.read` for read tools and `content.write` for write tools (`content.delete` for `delete_document` and `content.publish` for `unpublish_document`, matching the human operations), checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
+- **`runOp(name, input, actor, access)`** executes a tool as an access context (every transport builds one per request; a call without one throws `UNAUTHORIZED`). With a session-bearing context, it requires `content.read` for read tools and `content.write` for write tools (`content.delete` for `delete_document` and `content.publish` for `unpublish_document`, matching the human operations), checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they stage the change (`save_document` through `saveAs`, the others through `stageWrite()`), so it waits in the [review queue](../agents/review-queue) with `actor` recorded.
 - **`cmsTools(actor, { access })`** wraps every agent tool (`agentOpSchemas()`: `opSchemas` plus your ops marked `agent`) as a `@tanstack/ai` server tool bound to an actor and a context. A host serving many callers from one tool set passes each call's context under `CMS_ACCESS_KEY` instead.
 
 | Surface | How it uses the tools | Actor |

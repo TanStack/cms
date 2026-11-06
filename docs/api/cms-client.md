@@ -84,6 +84,31 @@ console.log(about?.doc, first.items.length, next?.total)
 
 `get` resolves to `{ id, collection, doc }`, or `null` when the document is missing or the caller can't see it. `list` resolves to `{ items: [{ id, collection, doc }], total, nextCursor? }`. Both are public: anonymous callers read published documents, and callers who may read drafts see the working copy unless the client's `mode` is `live`.
 
+### `save(options)` and `act(options)`
+
+The canonical writes, the `save` and `act` operations, with the bags of [`saveAs` and `actAs`](./cms-core-server#saveasctx-options-and-actasctx-options). `save` takes a patch: only the fields to change. Both resolve to `{ id, collection, doc, state, availableActions }`. `state.label` names where the document stands (`Published`, `Draft`, `Pending Review`), and `state.revision` and `state.changeSet?.version` are what the next save sends as `expectedRevision` and `expectedPendingVersion`.
+
+```ts validate=type
+import { createCmsClient } from '@tanstack/cms-client'
+
+const cms = createCmsClient({
+  baseUrl: 'https://cms.example.com',
+  getAuthHeader: () => 'Bearer tscms_example',
+})
+
+const saved = await cms.save({ collection: 'post', id: 'hello', doc: { title: 'Hello again' } })
+if (saved.availableActions.some((a) => a.type === 'approve'))
+  await cms.act({ collection: 'post', id: 'hello', action: 'approve' })
+const next = await cms.save({
+  collection: 'post',
+  id: 'hello',
+  doc: { excerpt: 'Short' },
+  expectedRevision: saved.state.revision,
+  expectedPendingVersion: saved.state.changeSet?.version ?? 0,
+})
+console.log(next.state.label)
+```
+
 ### `op(name, input)` and `call<T>(name, input?)`
 
 `op(name, input)` calls any built-in operation by name: a `POST` with a JSON body to `<baseUrl>/api/cms/v1/ops/<name>`, resolving to the `result`. Input and output are typed per operation. `call<T>(name, input?)` hits the same endpoint for untyped or dynamic operations — including agent tools (`list_documents`, `search_documents`, …) and app-defined operations registered with `defineCms({ ops })`. The list of operations and their access levels is in [Routes & HTTP Endpoints](./routes-and-endpoints#operations).
@@ -101,7 +126,7 @@ console.log(found?.collection, redirect?.to, custom.count)
 
 ### `collection(name)`
 
-Typed helpers for one collection, wrapping the older document operations. Its `list` and `get` are the admin editor's reads; for content, use the client's `get` and `list`:
+Typed helpers for one collection, wrapping the older document operations. Its `list` and `get` are the admin editor's reads, and `save` and `create` the deprecated `saveDoc` and `createDoc`; for content, use the client's `get`, `list` and `save`:
 
 | Method | Operation | Access | Returns |
 | --- | --- | --- | --- |

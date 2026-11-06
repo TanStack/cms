@@ -12,17 +12,21 @@
  * const cms = createCmsClient({ baseUrl: 'https://cms.example.com', mode: 'live' })
  * const { items } = await cms.list({ collection: 'post', limit: 10 })
  * const post = await cms.get({ collection: 'post', locator: 'hello' })
+ * const { doc, state } = await cms.save({ collection: 'post', id: 'hello', doc: { title: 'Hi' } })
  * ```
  *
- * `get` and `list` are the canonical reads (the `get` and `list` operations).
- * `collection(name)` keeps the older helpers: `published` (the
- * `listPublishedDocuments` operation) and the admin editor's `list`/`get`.
+ * `get` and `list` are the canonical reads, `save` and `act` the canonical
+ * writes (the operations of the same names). `collection(name)` keeps the
+ * older helpers: `published` (the `listPublishedDocuments` operation), the
+ * admin editor's `list`/`get`, and `save`/`create`/`delete`.
  *
  * Document types come from the `Register` augmentation of
  * `@tanstack/cms-core` (`interface Register { cms: typeof cms }`).
  */
 import type { CmsOpName, OpInput, OpOutput } from '@tanstack/cms-api'
 import type {
+  ActOptions,
+  ActResult,
   CmsErrorCode,
   GetOptions,
   ListOptions,
@@ -33,6 +37,8 @@ import type {
   RegisteredOpInput,
   RegisteredOpName,
   RegisteredOpOutput,
+  SaveOptions,
+  WriteResult,
 } from '@tanstack/cms-core'
 import type { ReadMode } from '@tanstack/cms-core/server'
 
@@ -146,6 +152,19 @@ export interface CmsClient {
   list: <C extends RegisteredCollectionName>(
     options?: ListOptions<C>,
   ) => Promise<ListResult<RegisteredDoc<C>>>
+  /**
+   * Create or change a document: `doc` holds the fields to change. Returns
+   * the working copy, the state (its `revision` and `changeSet.version` are
+   * the next save's `expectedRevision` / `expectedPendingVersion`), and the
+   * actions the caller can take next.
+   */
+  save: <C extends RegisteredCollectionName>(
+    options: SaveOptions<C>,
+  ) => Promise<WriteResult<RegisteredDoc<C>>>
+  /** Run an action from a document's `availableActions` (approve, reject, discard, …). */
+  act: <C extends RegisteredCollectionName>(
+    options: ActOptions<C>,
+  ) => Promise<ActResult<RegisteredDoc<C>>>
   /**
    * Call a CMS operation by name. POSTs a JSON body to
    * `/api/cms/v1/ops/:name`. Fully typed per operation.
@@ -264,6 +283,8 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     call,
     get: (opts) => call('get', opts),
     list: (opts) => call('list', opts ?? {}),
+    save: (opts) => call('save', opts),
+    act: (opts) => call('act', opts),
     collection,
     cacheScope: options.cacheScope,
     ...(options.mode && { mode: options.mode }),

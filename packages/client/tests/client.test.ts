@@ -107,6 +107,41 @@ describe('createCmsClient', () => {
     expect(err.code).toBe('BAD_REQUEST')
   })
 
+  it('writes with the canonical save and act', async () => {
+    const editor = client('Bearer editor')
+    const created = await editor.save({
+      collection: 'post',
+      id: 'n',
+      doc: { title: 'New', published: true },
+      create: true,
+    })
+    expect(created).toMatchObject({
+      id: 'n',
+      doc: { title: 'New', _revision: 1 },
+      state: { label: 'Published', revision: 1, changeSet: null },
+    })
+    const drafted = await editor.save({
+      collection: 'post',
+      id: 'n',
+      doc: { title: 'Next' },
+      expectedRevision: created.state.revision,
+    })
+    expect(drafted.state.changeSet).toMatchObject({ source: 'draft' })
+    const discarded = await editor.act({
+      collection: 'post',
+      id: 'n',
+      action: 'discard',
+    })
+    expect(discarded).toMatchObject({
+      doc: { title: 'New' },
+      state: { label: 'Published', changeSet: null },
+    })
+    const err = (await client()
+      .save({ collection: 'post', id: 'n', doc: { title: 'x' } })
+      .catch((e: unknown) => e)) as CmsApiError
+    expect(err.code).toBe('UNAUTHORIZED')
+  })
+
   it('surfaces structured errors', async () => {
     const err = await client()
       .collection('post')

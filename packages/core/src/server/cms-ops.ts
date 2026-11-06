@@ -13,7 +13,6 @@
 import { CmsError } from '../errors'
 import { configuredOps, opSchemas, validateWithStandardSchema } from '../ops'
 import { getCmsConfig } from '../config'
-import { protectWrite } from './access'
 import {
   bypassesRules,
   canReadCollection,
@@ -63,6 +62,30 @@ function staged(pending: store.Pending, status: string) {
 
 const QUEUED = 'Staged for human approval in the review queue.'
 
+/** The deprecated `create_document` / `update_document` result. */
+function stagedToolResult(
+  ctx: AccessContext,
+  saved: store.SaveOutcome,
+  actor: string,
+  input: { collection: string; id: string; instruction?: string },
+) {
+  if (!saved.submitted)
+    throw new CmsError('The write was not staged.', 'CONFLICT')
+  const pending = store.stagedPending(
+    {
+      collection: input.collection,
+      docId: input.id,
+      actor,
+      instruction: input.instruction,
+    },
+    saved.submitted,
+  )
+  return {
+    ...staged(pending, QUEUED),
+    resultingDocument: redactFor(ctx, input.collection, pending.after),
+  }
+}
+
 /**
  * Agent tools that need more than `content.write`, mirroring the human ops:
  * proposing a delete needs delete rights, proposing an unpublish needs publish rights.
@@ -71,6 +94,7 @@ const TOOL_ACCESS: Record<
   string,
   { permission: Permission; action: CollectionAction }
 > = {
+  save_document: { permission: 'content.write', action: 'create' },
   create_document: { permission: 'content.write', action: 'create' },
   update_document: { permission: 'content.write', action: 'update' },
   delete_document: { permission: 'content.delete', action: 'delete' },
@@ -441,7 +465,7 @@ export async function runOp(
       assertCollectionAccess(
         session,
         data.collection,
-        name === 'create_document' && existing
+        (name === 'create_document' || name === 'save_document') && existing
           ? 'update'
           : (TOOL_ACCESS[name]?.action ??
               (kind === 'write' ? 'update' : 'read')),
@@ -499,41 +523,37 @@ async function dispatch(
       return found.doc
     }
 
+    case 'save_document':
+      return (await store.runSave(ctx, input, { by: actor, door: 'agent' }))
+        .result
+
     case 'create_document': {
-      const doc = session
-        ? protectWrite(input.collection, input.doc ?? {}, null, session)
-        : input.doc
-      const pending = await store.stageWrite({
-        collection: input.collection,
-        docId: input.id,
-        type: 'create',
-        doc,
-        actor,
-        instruction: input.instruction,
-      })
-      return {
-        ...staged(pending, QUEUED),
-        resultingDocument: redactFor(ctx, input.collection, pending.after),
-      }
+      const saved = await store.runSave(
+        ctx,
+        {
+          collection: input.collection,
+          id: input.id,
+          doc: input.doc ?? {},
+          instruction: input.instruction,
+        },
+        { by: actor, door: 'agent', base: 'empty' },
+      )
+      return stagedToolResult(ctx, saved, actor, input)
     }
 
     case 'update_document': {
-      const existing = await readOrPending(input.collection, input.id)
-      const merged = { ...existing, ...input.doc }
-      const pending = await store.stageWrite({
-        collection: input.collection,
-        docId: input.id,
-        type: 'update',
-        doc: session
-          ? protectWrite(input.collection, merged, existing, session)
-          : merged,
-        actor,
-        instruction: input.instruction,
-      })
-      return {
-        ...staged(pending, QUEUED),
-        resultingDocument: redactFor(ctx, input.collection, pending.after),
-      }
+      await readOrPending(input.collection, input.id)
+      const saved = await store.runSave(
+        ctx,
+        {
+          collection: input.collection,
+          id: input.id,
+          doc: input.doc,
+          instruction: input.instruction,
+        },
+        { by: actor, door: 'agent' },
+      )
+      return stagedToolResult(ctx, saved, actor, input)
     }
 
     case 'delete_document': {

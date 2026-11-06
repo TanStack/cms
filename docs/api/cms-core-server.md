@@ -73,10 +73,10 @@ Contexts are frozen and come from the builders. A copied object is not a context
 ### `cmsAs(cms, ctx)`
 
 ```ts
-function cmsAs(cms: Cms | CmsConfig, ctx: AccessContext): CmsReads
+function cmsAs(cms: Cms | CmsConfig, ctx: AccessContext): CmsAs // CmsReads & CmsWrites
 ```
 
-The read verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned). `get` and `list` are the canonical reads (see [`getAs` and `listAs`](#getasctx-options-and-listasctx-options)). The older vocabulary is bound too: `queryDocuments`, `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocument`, `readDocumentWithPending`, `readSingleton`, `readDocumentBySlug`, `findDocumentBySlug`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`. They take the same arguments as the `…As` functions below, without the context. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
+The read and write verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned). `get` and `list` are the canonical reads (see [`getAs` and `listAs`](#getasctx-options-and-listasctx-options)), and `save` and `act` the canonical writes (see [`saveAs` and `actAs`](#saveasctx-options-and-actasctx-options)). The older vocabulary is bound too: `queryDocuments`, `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocument`, `readDocumentWithPending`, `readSingleton`, `readDocumentBySlug`, `findDocumentBySlug`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`. They take the same arguments as the `…As` functions below, without the context. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -110,7 +110,7 @@ export async function sitemapIds() {
 }
 ```
 
-Each verb also has an argument form taking the context first: `getAs(ctx, options)`, `listAs(ctx, options)`, `queryDocumentsAs(ctx, options)`, `readDocumentAs(ctx, collection, id)`, `readDocumentBySlugAs`, `findDocumentBySlugAs`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`. These read against the registered CMS.
+Each verb also has an argument form taking the context first: `getAs(ctx, options)`, `listAs(ctx, options)`, `saveAs(ctx, options)`, `actAs(ctx, options)`, `queryDocumentsAs(ctx, options)`, `readDocumentAs(ctx, collection, id)`, `readDocumentBySlugAs`, `findDocumentBySlugAs`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`. These run against the registered CMS.
 
 ### Checks
 
@@ -139,6 +139,7 @@ function listAs(ctx: AccessContext, options?: ListOptions): Promise<ListResult>
 
 type GetOptions = {
   collection: string
+  staged?: boolean // `false`: the committed document, without staged changes
   locale?: string // with `locator`: match the document in this locale
   populate?: boolean // default false
 } & ({ id: string } | { locator: string }) // exactly one
@@ -168,10 +169,28 @@ interface ListResult<TDoc = Doc> {
 }
 ```
 
-The canonical reads. One bag each, the same at every layer: the store (`cmsAs(cms, ctx).get/list`), HTTP and Start (the `get` and `list` operations), `@tanstack/cms-client` (`client.get/list`), and the agent tools (`get_document`, `list_documents`). The bag carries no visibility. The context decides it:
+The canonical reads. One bag each, the same at every layer: the store (`cmsAs(cms, ctx).get/list`), HTTP and Start (the `get` and `list` operations), `@tanstack/cms-client` (`client.get/list`), and the agent tools (`get_document`, `list_documents`). The writes, `save` and `act`, follow the same pattern. The bag carries no visibility. The context decides it:
 
 - A `live` context reads published documents only.
 - A `preview` or `edit` context reads the working copy, with staged changes overlaid.
+- `get` with `staged: false` reads the committed document instead, published or not: the row a write must see. Use it for a read that feeds a write, such as a read-modify-write or a check for an existing document before a create.
+
+```ts validate=type
+import { commitDocument, getAs, systemContext } from '@tanstack/cms-core/server'
+
+const CARTS = systemContext('carts are server-owned records')
+
+export async function addToCart(cartId: string, variantId: string) {
+  const cart = await getAs(CARTS, { collection: 'cart', id: cartId, staged: false })
+  const items = JSON.parse(String(cart?.doc.itemsJson ?? '[]')) as Array<string>
+  await commitDocument(
+    'cart',
+    cartId,
+    { ...cart?.doc, itemsJson: JSON.stringify([...items, variantId]) },
+    { expectedRevision: Number(cart?.doc._revision ?? 0) },
+  )
+}
+```
 
 A `locator` is the document's slug or its id, with leading slashes ignored. A document that is missing, or that `ctx` can't see, is `null` from `get` and absent from `list`. Documents are redacted for `ctx`, and filtering or sorting on a field it can't read is `FORBIDDEN`. Both functions validate the bag (`getInput`, `listInput` from `@tanstack/cms-core`) and throw `BAD_REQUEST` for an invalid one.
 
@@ -463,6 +482,83 @@ How a save behaves depends on the document and the caller:
 - **Users without publish rights** (authors) and **every agent write** (content agent, MCP, WebMCP) are **staged** in the review queue (`stageWrite`); a holder of `review.decide` approves or rejects them.
 
 Every commit records a revision and bumps `_revision`. Pass the revision you loaded as `expectedRevision` to fail with `CONFLICT` when someone else saved in the meantime.
+
+`saveAs` and `actAs` are the canonical writes: they pick the door from the caller and report where the document stands. The functions after them are the doors themselves.
+
+### `saveAs(ctx, options)` and `actAs(ctx, options)`
+
+```ts
+function saveAs(ctx: AccessContext, options: SaveOptions): Promise<WriteResult>
+function actAs(ctx: AccessContext, options: ActOptions): Promise<ActResult>
+
+interface SaveOptions {
+  collection: string
+  id: string
+  doc: Record<string, unknown> // the fields to change; `null` clears one
+  create?: boolean // fail with CONFLICT when the document exists
+  publish?: boolean // a published document: go live now instead of a draft
+  expectedRevision?: number // the live `_revision` you loaded (0 for none)
+  expectedPendingVersion?: number // the open change set's version (0 for none)
+  instruction?: string // review queue note and revision summary
+}
+
+interface ActOptions {
+  collection: string
+  id: string
+  action: string // one of the document's `availableActions`
+  publishAt?: string | null // `schedule`
+  reason?: string // for the audit trail
+  expectedVersion?: number // the open change set's version you loaded
+}
+
+interface WriteResult<TDoc = Doc> {
+  id: string
+  collection: string
+  doc: TDoc // the working copy: the open change set, else live (redacted)
+  state: {
+    label: string // the strategy's name for the state: 'Published', 'Draft', 'Pending Review', …
+    published: boolean
+    revision: number // the next `expectedRevision`
+    changeSet: { id: string; version: number; source: 'agent' | 'review' | 'draft'; publishAt: string | null } | null
+  }
+  availableActions: Array<ActionDescriptor> // what ctx can do next
+}
+
+type ActResult<TDoc = Doc> = Omit<WriteResult<TDoc>, 'doc'> & { doc: TDoc | null }
+```
+
+The canonical writes, one bag each at every layer: the store (`cmsAs(cms, ctx).save/act`), HTTP and Start (the `save` and `act` operations), `@tanstack/cms-client` (`client.save/act`), and the agent tool `save_document`. Each is an action of the collection's [document state strategy](../agents/review-queue#choosing-the-flow-document-state-strategies).
+
+`save` merges `doc`, a patch, onto the caller's working copy: their own open change set, else the live document. A missing document is created, with the collection's field defaults. Who the caller is picks the action:
+
+- **An agent** (an agent context, or the `save_document` tool) `submit`s: the change is staged for review, and `publish` is ignored.
+- **A caller who may publish the collection** (or a system context) `edit`s: the change commits, except that a published document gets a draft unless `publish` is set (as `commitDocument` and `saveDraft` do).
+- **Anyone else** (an author) `submit`s for review.
+
+Another door's open change set refuses the save with `CONFLICT` until it's resolved. A public context is `UNAUTHORIZED`.
+
+`act` runs one of the actions the strategy offers `ctx` now (`approve`, `reject`, `discard`, `schedule`, or a custom one such as `approve:legal`). An action that isn't offered is `FORBIDDEN`, and the change-carrying actions (`edit`, `submit`, `draft`, `import`) are `save`'s. Its `doc` is `null` once the document is gone (a rejected create, an applied delete).
+
+The result feeds straight back into an editor: `doc` is the next baseline, and `state.revision` and `state.changeSet?.version` are the next save's `expectedRevision` and `expectedPendingVersion`.
+
+```ts validate=type
+import { accessContext, cmsAs, resolveSession } from '@tanstack/cms-core/server'
+import type { Cms } from '@tanstack/cms-core'
+
+export async function rename(cms: Cms, request: Request, id: string, title: string) {
+  const db = cmsAs(cms, accessContext({ session: await resolveSession(request) }))
+  const current = await db.get({ collection: 'post', id })
+  const saved = await db.save({
+    collection: 'post',
+    id,
+    doc: { title },
+    expectedRevision: typeof current?.doc._revision === 'number' ? current.doc._revision : 0,
+  })
+  if (saved.availableActions.some((a) => a.type === 'approve'))
+    await db.act({ collection: 'post', id, action: 'approve' })
+  return saved.state.label
+}
+```
 
 ### `commitDocument(collection, id, doc, options?)`
 

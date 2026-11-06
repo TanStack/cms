@@ -18,6 +18,7 @@
 import { z } from 'zod'
 import {
   DEFAULT_UNCONFIGURED_SESSION,
+  actInput,
   aiBlocksSchema,
   blockTypeMap,
   blockTypes,
@@ -33,14 +34,15 @@ import {
   listInput,
   normalizeBlocks,
   resolveDocumentLocale,
+  saveInput,
   scalarSchemaFor,
   schemaFor,
   sortInput,
   validateWithStandardSchema,
   whereInput,
+  writeVerbs,
 } from '@tanstack/cms-core'
 import {
-  actOnDocument,
   agentOps,
   approve,
   availableDocumentActions,
@@ -50,10 +52,8 @@ import {
   runOp,
   cmsTools,
   loadTanstackAi,
-  commitDocument,
   resolveRedirect,
   discardDraft,
-  saveDraft,
   deleteDocument,
   restoreDocument,
   listAudit,
@@ -67,6 +67,8 @@ import {
   queryDocumentSummariesAs,
   getAs,
   listAs,
+  runAct,
+  runSave,
   accessContext,
   systemContext,
   assertReadable,
@@ -76,7 +78,6 @@ import {
   previewContext,
   redactFor,
   withMode,
-  protectWrite,
   assertCollectionAccess,
   createApiKey,
   listApiKeys,
@@ -91,7 +92,6 @@ import {
   createDbUser,
   setDbUserDisabled,
   getPending,
-  submitWrite,
   listComments,
   resolveComment,
   deleteComment,
@@ -107,6 +107,7 @@ import { aiCapabilities, requireTextAdapter } from './ai'
 import { mediaOps } from './media-ops'
 import { interfaceOps } from './interface-ops'
 import {
+  actResultOutput,
   documentOutput,
   documentSummariesOutput,
   getOutput,
@@ -116,6 +117,7 @@ import {
   publishedDocumentsOutput,
   redirectOutput,
   writeOutput,
+  writeResultOutput,
 } from './outputs'
 import type {
   ActionDescriptor,
@@ -128,6 +130,7 @@ import type {
   GetOptions,
   OpAccess,
   ReadVerbName,
+  WriteVerbName,
 } from '@tanstack/cms-core'
 import type {
   AccessContext,
@@ -283,9 +286,6 @@ const actOnChangeInput = z.object({
   reason: z.string().max(2000).optional(),
   expectedVersion: z.number().int().min(0).optional(),
 })
-
-/** Actions that carry a document: they go through `saveDoc`, not `actOnChange`. */
-const CHANGE_CARRYING_ACTIONS = new Set(['edit', 'submit', 'draft', 'import'])
 
 /** What the review queue shows about a change set: from its strategy, for the caller. */
 export interface ChangeSetReview {
@@ -446,7 +446,8 @@ function canPublish(
 }
 
 /**
- * Save on behalf of a human. With publish rights it commits; otherwise it is
+ * `save` on behalf of a human, with the `saveDoc` result: with publish rights
+ * it commits (or keeps a draft of a published document); otherwise it is
  * staged for review (an author's edit).
  */
 async function saveAsHuman(
@@ -462,97 +463,64 @@ async function saveAsHuman(
     publish?: boolean
   },
 ) {
-  const { session } = ctx
-  const existing = opts.create
-    ? null
-    : await readDocumentAs(OP_READ, collection, id)
-  assertCollectionAccess(
-    session,
-    collection,
-    existing ? 'update' : 'create',
-    existing ?? doc,
-  )
-  const open = existing
-    ? await readDocumentWithPendingAs(OP_READ, collection, id)
-    : null
-  // A re-save merges onto this door's own open change set; another door's is
-  // refused by the strategy executor until it's resolved.
-  const ownSource = canPublish(session, collection, existing ?? (doc as Doc))
-    ? 'draft'
-    : 'review'
-  const base = open?.pendingSource === ownSource ? open.doc : existing
-  const safe = protectWrite(
-    collection,
-    { ...base, ...doc } as Doc,
-    existing,
-    session,
-  )
-  if (!canPublish(session, collection, existing ?? safe)) {
-    const outcome = await submitWrite({
+  const saved = await runSave(
+    editing(ctx),
+    {
       collection,
-      docId: id,
-      type: existing || !opts.create ? 'update' : 'create',
-      doc: safe,
-      actor: 'human',
-      source: 'review',
+      id,
+      doc,
+      ...(opts.create ? { create: true } : {}),
+      ...(opts.publish ? { publish: true } : {}),
+      expectedRevision: opts.expectedRevision,
       expectedPendingVersion: opts.expectedPendingVersion,
-      instruction: opts.summary,
-      expectedRevision:
-        opts.expectedRevision ??
-        (typeof existing?._revision === 'number' ? existing._revision : 0),
-    })
-    if (outcome.committed || !outcome.pending) {
-      return {
-        ok: true,
-        staged: false,
-        doc: redactFor(
-          ctx.access,
-          collection,
-          (outcome.committed ?? outcome.change.doc) as Doc,
-        ),
-      }
-    }
+      ...(opts.summary ? { instruction: opts.summary } : {}),
+    },
+    { by: 'human', door: 'human' },
+  )
+  const out = saved.result.doc
+  if (saved.door === 'draft' && saved.pending)
     return {
-      ok: true,
-      staged: true,
-      pendingId: outcome.pending.id,
-      doc: redactFor(ctx.access, collection, outcome.pending.after as Doc),
-    }
-  }
-  const isDraft =
-    existing?.published === true && safe.published !== false && !opts.publish
-  if (isDraft) {
-    const pending = await saveDraft(collection, id, safe, {
-      expectedPendingVersion: opts.expectedPendingVersion,
-      actor: 'human',
-      expectedRevision:
-        opts.expectedRevision ??
-        (typeof existing?._revision === 'number' ? existing._revision : 0),
-      summary: opts.summary,
-    })
-    return {
-      ok: true,
+      ok: true as const,
       staged: false,
       draft: true,
-      pendingId: pending.id,
-      doc: redactFor(ctx.access, collection, pending.after as Doc),
+      pendingId: saved.pending.id,
+      doc: out,
     }
-  }
-  const committed = await commitDocument(collection, id, safe, {
-    session,
-    expectedPendingVersion: opts.expectedPendingVersion,
-    actor: 'human',
-    expectedRevision:
-      opts.expectedRevision ??
-      (typeof existing?._revision === 'number' ? existing._revision : 0),
-    summary: opts.summary,
-  })
-  return {
-    ok: true,
-    staged: false,
-    doc: redactFor(ctx.access, collection, committed),
-  }
+  if (saved.door === 'submit' && saved.pending && !saved.committed)
+    return {
+      ok: true as const,
+      staged: true,
+      pendingId: saved.pending.id,
+      doc: out,
+    }
+  return { ok: true as const, staged: false, doc: out }
 }
+
+/**
+ * The write verbs as operations, one per `writeVerbs` entry: the `satisfies`
+ * keeps each op's name the registry's.
+ */
+const writeVerbOps = {
+  save: {
+    method: 'POST',
+    access: 'content.write',
+    description: writeVerb('save').description,
+    input: saveInput,
+    output: writeResultOutput,
+    run: async (input: z.infer<typeof saveInput>, ctx: CmsOpContext) =>
+      (await runSave(editing(ctx), input, { by: ctx.actor })).result,
+  },
+  act: {
+    method: 'POST',
+    access: 'content.read',
+    description: `${writeVerb('act').description} The document's workflow decides which actions you may take.`,
+    input: actInput,
+    output: actResultOutput,
+    run: async (input: z.infer<typeof actInput>, ctx: CmsOpContext) =>
+      (await runAct(ctx.access, input)).result,
+  },
+  // oxlint-disable-next-line no-explicit-any -- per-op types are preserved via typeof writeVerbOps
+} satisfies Record<WriteVerbName, CmsOperation<any, any>>
 
 const _ops = {
   ...interfaceOps,
@@ -646,6 +614,8 @@ const _ops = {
     run: async (input: z.infer<typeof listInput>, ctx: CmsOpContext) =>
       listAs(readerContext(ctx, input.collection), input),
   },
+
+  ...writeVerbOps,
 
   getPublicDocument: {
     method: 'GET',
@@ -858,7 +828,7 @@ const _ops = {
     method: 'POST',
     access: 'content.write',
     description:
-      'Save a document (human inline edit). Commits with publish rights; otherwise stages it for review.',
+      'Save a document (human inline edit). Commits with publish rights; otherwise stages it for review. Deprecated: use `save`.',
     input: saveDocInput,
     output: writeOutput,
     run: async (input: z.infer<typeof saveDocInput>, ctx: CmsOpContext) =>
@@ -893,34 +863,15 @@ const _ops = {
   createDoc: {
     method: 'POST',
     access: 'content.write',
-    description: 'Create a document.',
+    description:
+      'Create a document. Deprecated: use `save` with `create: true`.',
     input: createDocInput,
     output: writeOutput,
-    run: async (input: z.infer<typeof createDocInput>, ctx: CmsOpContext) => {
-      const collection = getCmsConfig().collections[input.collection]
-      if (!collection) {
-        throw new CmsError(
-          `Unknown collection: ${input.collection}`,
-          'NOT_FOUND',
-        )
-      }
-      const existing = (
-        await readDocumentWithPendingAs(OP_READ, input.collection, input.id)
-      ).doc
-      if (existing) {
-        throw new CmsError(
-          `Document "${input.id}" already exists in ${input.collection}.`,
-          'CONFLICT',
-        )
-      }
-      return saveAsHuman(
-        ctx,
-        input.collection,
-        input.id,
-        { ...emptyDoc(collection), ...(input.doc ?? {}) },
-        { summary: 'Created document', create: true },
-      )
-    },
+    run: async (input: z.infer<typeof createDocInput>, ctx: CmsOpContext) =>
+      saveAsHuman(ctx, input.collection, input.id, input.doc ?? {}, {
+        summary: 'Created document',
+        create: true,
+      }),
   },
 
   deleteDoc: {
@@ -1307,69 +1258,26 @@ const _ops = {
     method: 'POST',
     access: 'content.read',
     description:
-      "Run an action the change set's document state strategy offers the caller (a custom approval, a discard, a schedule).",
+      "Run an action the change set's document state strategy offers the caller (a custom approval, a discard, a schedule). Deprecated: use `act`.",
     input: actOnChangeInput,
     run: async (input: z.infer<typeof actOnChangeInput>, ctx: CmsOpContext) => {
       const pending = await getPending(input.id)
       if (!pending)
         throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
-      if (
-        input.expectedVersion !== undefined &&
-        (pending.version ?? 0) !== input.expectedVersion
-      )
-        throw new CmsError(
-          'This change set changed since you loaded it. Reload and try again.',
-          'CONFLICT',
-          { pendingId: pending.id },
-        )
-      const access = editing(ctx)
-      assertReadable(access, pending.collection, {
-        id: pending.docId,
-        doc:
-          (await readDocumentAs(OP_READ, pending.collection, pending.docId)) ??
-          pending.before ??
-          pending.after,
-      })
-      if (CHANGE_CARRYING_ACTIONS.has(input.action))
-        throw new CmsError(
-          `"${input.action}" carries a document: save it with saveDoc.`,
-          'BAD_REQUEST',
-        )
-      const offered = await availableDocumentActions(
-        access,
-        pending.collection,
-        pending.docId,
-      )
-      if (!offered.some((a) => a.type === input.action))
-        throw new CmsError(
-          `"${input.action}" is not available to you on this change set.`,
-          'FORBIDDEN',
-        )
-      if (
-        typeof input.publishAt === 'string' &&
-        Number.isNaN(Date.parse(input.publishAt))
-      )
-        throw new CmsError(
-          `Invalid publishAt datetime: "${input.publishAt}"`,
-          'BAD_REQUEST',
-        )
-      const outcome = await actOnDocument(access, {
+      const acted = await runAct(ctx.access, {
         collection: pending.collection,
         id: pending.docId,
-        action: {
-          type: input.action,
-          input: {
-            ...(input.publishAt !== undefined
-              ? { publishAt: input.publishAt }
-              : {}),
-            ...(input.reason ? { reason: input.reason } : {}),
-          },
-        },
+        action: input.action,
+        ...(input.publishAt !== undefined
+          ? { publishAt: input.publishAt }
+          : {}),
+        ...(input.reason ? { reason: input.reason } : {}),
+        expectedVersion: input.expectedVersion,
       })
       return {
         ok: true,
-        effects: outcome.effects.map((e) => e.type),
-        label: await documentStateLabel(pending.collection, pending.docId),
+        effects: acted.outcome.effects.map((e) => e.type),
+        label: acted.result.state.label,
       }
     },
   },
@@ -2220,6 +2128,13 @@ function readerContext(ctx: CmsOpContext, collection?: string): AccessContext {
 function readVerb(name: ReadVerbName) {
   const verb = readVerbs.find((v) => v.name === name)
   if (!verb) throw new Error(`Unknown read verb: ${name}`)
+  return verb
+}
+
+/** A canonical write verb from the registry. */
+function writeVerb(name: WriteVerbName) {
+  const verb = writeVerbs.find((v) => v.name === name)
+  if (!verb) throw new Error(`Unknown write verb: ${name}`)
   return verb
 }
 

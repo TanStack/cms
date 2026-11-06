@@ -104,7 +104,23 @@ export async function submitWrite(
  * document coalesces into the existing pending entry.
  */
 export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
-  const outcome = await submitWrite(args)
+  return stagedPending(args, await submitWrite(args))
+}
+
+/**
+ * The change set a submit staged, or, when the strategy committed it without
+ * staging (`direct`), one describing the change the way a staged-and-approved
+ * one reads.
+ *
+ * @internal
+ */
+export function stagedPending(
+  args: Pick<
+    StageWriteArgs,
+    'collection' | 'docId' | 'actor' | 'instruction' | 'source'
+  >,
+  outcome: StrategyOutcome & { change: IncomingChange },
+): Pending {
   const pending = outcome.pending
   if (pending)
     return outcome.committed
@@ -114,8 +130,6 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
     throw new CmsError('The write was not staged.', 'CONFLICT', {
       effects: outcome.effects,
     })
-  // The strategy committed without staging (`direct`): describe the change
-  // the way a staged-and-approved one reads.
   return {
     id: randomUUID(),
     version: 1,

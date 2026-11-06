@@ -77,8 +77,15 @@ export type {
   QueryDocumentsResult,
 } from './store/query'
 export { getAs, listAs } from './store/verbs'
+export { actAs, runAct, runSave, saveAs } from './store/write-verbs'
+export type {
+  ActOutcome,
+  RunSaveOptions,
+  SaveOutcome,
+} from './store/write-verbs'
 export {
   stageWrite,
+  stagedPending,
   submitWrite,
   listPending,
   getPending,
@@ -94,6 +101,7 @@ export {
   availableDocumentActions,
   documentStateLabel,
   documentStateStrategy,
+  documentWriteState,
   listStrandedChangeSets,
   readChangeSet,
 } from './store/document-state'
