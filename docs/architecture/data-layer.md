@@ -133,7 +133,7 @@ tanstackStart({
 
 ## Markdown Files as a Collection
 
-`createMarkdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocuments()` inside a Start server function (`examples/db-markdown`):
+`createMarkdownStorage()` from [`@tanstack/cms-core/storage`](../api/cms-core#read-only-markdown-files-markdownstorage) mounts a directory of `.md` files with YAML frontmatter as a read-only CMS collection (`readOnly: true`). You can configure it for the whole CMS or on an individual collection (`collection.storage`), then query it with `queryDocumentsAs(ctx, …)` inside a Start server function (`examples/db-markdown`):
 
 ```ts
 // src/cms.config.ts
@@ -172,11 +172,11 @@ export const cms = defineCms({
 ```ts
 // src/docs.functions.ts
 import { createServerFn } from '@tanstack/react-start'
-import { queryDocuments } from '@tanstack/cms-core/server'
+import { publicContext, queryDocumentsAs } from '@tanstack/cms-core/server'
 import './cms.config'
 
 export const listMarkdownDocs = createServerFn({ method: 'GET' }).handler(async () => {
-  const { items } = await queryDocuments({
+  const { items } = await queryDocumentsAs(publicContext(), {
     collection: 'post',
     sort: { field: 'date', dir: 'desc' },
   })

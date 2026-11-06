@@ -31,7 +31,7 @@ export const cmsMcp = createMCPServer({
 })
 ```
 
-`handleMcpApi(request)` from `@tanstack/cms-api/http` authorizes the request, applies the `mcp` rate limit, binds the caller's session, and forwards to `cmsMcp.fetch`. In a TanStack Start app, the CMS route `/api/mcp` calls it for you; in any other server, `createCmsApiHandler()` serves `/api/mcp` along with the rest of the API.
+`handleMcpApi(request)` from `@tanstack/cms-api/http` authorizes the request, applies the `mcp` rate limit, builds the caller's access context, and forwards to `cmsMcp.fetch(request, access)`. In a TanStack Start app, the CMS route `/api/mcp` calls it for you; in any other server, `createCmsApiHandler()` serves `/api/mcp` along with the rest of the API.
 
 - `POST /api/mcp` handles JSON-RPC messages (`initialize`, `tools/list`, `tools/call`).
 - `GET /api/mcp` opens the server-to-client stream.

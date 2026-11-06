@@ -84,7 +84,7 @@ Accepts `{ op: string, input?: unknown }` and:
 3. Checks the request origin (CSRF), since the call rides on the user's cookies.
 4. Resolves the session and requires **`agent.use`** for every tool, read or write (`UNAUTHORIZED` or `FORBIDDEN` otherwise).
 5. Applies the `mcp` rate limit.
-6. Runs `runOp(op, input, 'webmcp')` with the session bound, so collection rules and field redaction apply exactly as they do for that user elsewhere.
+6. Runs `runOp(op, input, 'webmcp', access)` with the caller's agent context, so collection rules and field redaction apply exactly as they do for that user elsewhere.
 
 Success returns `{ result }`; failures return `{ error: { code, message, details? } }` with the matching HTTP status. Write tools return `{ staged: true, pendingId, status }`.
 

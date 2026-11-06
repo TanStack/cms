@@ -28,7 +28,7 @@ A schema meant to be run entirely from the canned admin. It defines two related 
 
 ### Read paths and search
 
-- `queryDocumentSummaries({ collection, status: 'published', search, columns })` is the admin list query: FTS search over the title and document JSON, a status filter, and selected columns.
+- `queryDocumentSummariesAs(ctx, { collection, status: 'published', search, columns })` is the admin list query: FTS search over the title and document JSON, a status filter, and selected columns.
 
 ### Writes, review, and revisions
 

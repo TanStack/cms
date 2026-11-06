@@ -12,10 +12,10 @@ import {
   deleteComment,
   flushNotifications,
   listComments,
-  queryDocumentSummaries,
-  readDocument,
   resolveComment,
-  runWithSession,
+  systemContext,
+  readDocumentAs,
+  queryDocumentSummariesAs,
 } from '../src/server'
 import { normalizeSession } from '../src/index'
 import type { CmsSessionInput } from '../src/index'
@@ -94,39 +94,40 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     setup()
     await commitDocument('post', 'p1', { title: 'Hello' })
 
-    const root = await runWithSession(author, () =>
-      addComment({ collection: 'post', docId: 'p1', body: 'Fix the intro' }),
-    )
+    const root = await addComment({
+      collection: 'post',
+      docId: 'p1',
+      body: 'Fix the intro',
+      session: author,
+    })
     expect(root.author).toBe('ada')
     expect(root.parentId).toBeNull()
     expect(root.resolved).toBe(false)
 
-    const reply = await runWithSession(other, () =>
-      addComment({
-        collection: 'post',
-        docId: 'p1',
-        body: 'On it',
-        parentId: root.id,
-      }),
-    )
+    const reply = await addComment({
+      collection: 'post',
+      docId: 'p1',
+      body: 'On it',
+      parentId: root.id,
+      session: other,
+    })
     expect(reply.parentId).toBe(root.id)
 
     // A reply to a reply collapses onto the thread root (one level deep).
-    const nested = await runWithSession(other, () =>
-      addComment({
-        collection: 'post',
-        docId: 'p1',
-        body: 'me too',
-        parentId: reply.id,
-      }),
-    )
+    const nested = await addComment({
+      collection: 'post',
+      docId: 'p1',
+      body: 'me too',
+      parentId: reply.id,
+      session: other,
+    })
     expect(nested.parentId).toBe(root.id)
 
-    const list = await runWithSession(author, () => listComments('post', 'p1'))
+    const list = await listComments('post', 'p1', author)
     expect(list).toHaveLength(3)
     expect(list.map((c) => c.id)).toEqual([root.id, reply.id, nested.id])
 
-    const resolved = await runWithSession(author, () => resolveComment(root.id))
+    const resolved = await resolveComment(root.id, { session: author })
     expect(resolved.resolved).toBe(true)
     expect(resolved.resolvedBy).toBe('ada')
   })
@@ -134,14 +135,13 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
   it('a field-pinned comment records its field path', async () => {
     setup()
     await commitDocument('post', 'p1', { title: 'Hello' })
-    const c = await runWithSession(author, () =>
-      addComment({
-        collection: 'post',
-        docId: 'p1',
-        body: 'typo',
-        fieldPath: 'title',
-      }),
-    )
+    const c = await addComment({
+      collection: 'post',
+      docId: 'p1',
+      body: 'typo',
+      fieldPath: 'title',
+      session: author,
+    })
     expect(c.fieldPath).toBe('title')
   })
 
@@ -149,9 +149,12 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     setup()
     await commitDocument('post', 'p1', { title: 'Hello' })
     await expect(
-      runWithSession(author, () =>
-        addComment({ collection: 'post', docId: 'p1', body: '   ' }),
-      ),
+      addComment({
+        collection: 'post',
+        docId: 'p1',
+        body: '   ',
+        session: author,
+      }),
     ).rejects.toThrow()
   })
 
@@ -168,56 +171,58 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     })
     // The author role cannot read the `secret` collection → cannot comment.
     await expect(
-      runWithSession(author, () =>
-        addComment({ collection: 'secret', docId: 's1', body: 'hi' }),
-      ),
+      addComment({
+        collection: 'secret',
+        docId: 's1',
+        body: 'hi',
+        session: author,
+      }),
     ).rejects.toThrow()
     // The owner can.
-    const c = await runWithSession(owner, () =>
-      addComment({ collection: 'secret', docId: 's1', body: 'hi' }),
-    )
+    const c = await addComment({
+      collection: 'secret',
+      docId: 's1',
+      body: 'hi',
+      session: owner,
+    })
     expect(c.id).toBeTruthy()
   })
 
   it('only the author or a reviewer may resolve or delete a comment', async () => {
     setup()
     await commitDocument('post', 'p1', { title: 'Hello' })
-    const c = await runWithSession(author, () =>
-      addComment({ collection: 'post', docId: 'p1', body: 'note' }),
-    )
+    const c = await addComment({
+      collection: 'post',
+      docId: 'p1',
+      body: 'note',
+      session: author,
+    })
     // A different author cannot resolve or delete it.
-    await expect(
-      runWithSession(other, () => resolveComment(c.id)),
-    ).rejects.toThrow()
-    await expect(
-      runWithSession(other, () => deleteComment(c.id)),
-    ).rejects.toThrow()
+    await expect(resolveComment(c.id, { session: other })).rejects.toThrow()
+    await expect(deleteComment(c.id, { session: other })).rejects.toThrow()
     // A reviewer (editor, review.decide) can.
-    const resolved = await runWithSession(editor, () => resolveComment(c.id))
+    const resolved = await resolveComment(c.id, { session: editor })
     expect(resolved.resolved).toBe(true)
-    expect(await runWithSession(editor, () => deleteComment(c.id))).toBe(true)
-    expect(
-      await runWithSession(author, () => listComments('post', 'p1')),
-    ).toEqual([])
+    expect(await deleteComment(c.id, { session: editor })).toBe(true)
+    expect(await listComments('post', 'p1', author)).toEqual([])
   })
 
   it('retains comments on soft delete and removes them on purge', async () => {
     setup()
     await commitDocument('post', 'p1', { title: 'Hello' })
-    await runWithSession(author, () =>
-      addComment({ collection: 'post', docId: 'p1', body: 'note' }),
-    )
+    await addComment({
+      collection: 'post',
+      docId: 'p1',
+      body: 'note',
+      session: author,
+    })
     const { deleteDocument } = await import('../src/server')
     // Soft delete (trash) keeps the comments so a restore brings them back.
     await deleteDocument('post', 'p1', { actor: 'edie' })
-    expect(
-      await runWithSession(author, () => listComments('post', 'p1')),
-    ).toHaveLength(1)
+    expect(await listComments('post', 'p1', author)).toHaveLength(1)
     // Purge (hard delete) cascades the comments away with the document.
     await deleteDocument('post', 'p1', { actor: 'edie', purge: true })
-    expect(
-      await runWithSession(author, () => listComments('post', 'p1')),
-    ).toEqual([])
+    expect(await listComments('post', 'p1', author)).toEqual([])
   })
 
   // --- Assignment ----------------------------------------------------------
@@ -227,14 +232,19 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     await commitDocument('post', 'p1', { title: 'One' })
     await commitDocument('post', 'p2', { title: 'Two' })
 
-    const assigned = await runWithSession(editor, () =>
-      assignDocument({ collection: 'post', docId: 'p1', assignee: 'ada' }),
-    )
+    const assigned = await assignDocument({
+      collection: 'post',
+      docId: 'p1',
+      assignee: 'ada',
+      session: editor,
+    })
     expect(assigned._assignee).toBe('ada')
     // Persisted on the document (and revisioned via the commit path).
-    expect((await readDocument('post', 'p1'))?._assignee).toBe('ada')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?._assignee,
+    ).toBe('ada')
 
-    const mine = await queryDocumentSummaries({
+    const mine = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'post',
       assignedTo: 'ada',
     })
@@ -242,11 +252,14 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     expect(mine.items[0]?.assignee).toBe('ada')
 
     // Unassign with an empty string.
-    const cleared = await runWithSession(editor, () =>
-      assignDocument({ collection: 'post', docId: 'p1', assignee: '' }),
-    )
+    const cleared = await assignDocument({
+      collection: 'post',
+      docId: 'p1',
+      assignee: '',
+      session: editor,
+    })
     expect(cleared._assignee).toBeFalsy()
-    const none = await queryDocumentSummaries({
+    const none = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'post',
       assignedTo: 'ada',
     })
@@ -256,11 +269,16 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
   it('a plain edit preserves the assignee', async () => {
     setup()
     await commitDocument('post', 'p1', { title: 'One' })
-    await runWithSession(editor, () =>
-      assignDocument({ collection: 'post', docId: 'p1', assignee: 'ada' }),
-    )
+    await assignDocument({
+      collection: 'post',
+      docId: 'p1',
+      assignee: 'ada',
+      session: editor,
+    })
     await commitDocument('post', 'p1', { title: 'One edited' })
-    expect((await readDocument('post', 'p1'))?._assignee).toBe('ada')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?._assignee,
+    ).toBe('ada')
   })
 
   // --- Notifications -------------------------------------------------------
@@ -275,9 +293,12 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
       },
     })
     await commitDocument('post', 'p1', { title: 'One' })
-    await runWithSession(editor, () =>
-      assignDocument({ collection: 'post', docId: 'p1', assignee: 'ada' }),
-    )
+    await assignDocument({
+      collection: 'post',
+      docId: 'p1',
+      assignee: 'ada',
+      session: editor,
+    })
     await flushNotifications()
     expect(seen).toHaveLength(1)
     expect(seen[0]?.type).toBe('document.assigned')
@@ -336,9 +357,12 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
       logger: { info, warn: () => {}, error: () => {} },
     })
     await commitDocument('post', 'p1', { title: 'One' })
-    await runWithSession(editor, () =>
-      assignDocument({ collection: 'post', docId: 'p1', assignee: 'ada' }),
-    )
+    await assignDocument({
+      collection: 'post',
+      docId: 'p1',
+      assignee: 'ada',
+      session: editor,
+    })
     await flushNotifications()
     expect(info).toHaveBeenCalled()
   })

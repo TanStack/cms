@@ -18,11 +18,13 @@ import {
   closeStore,
   commitDocument,
   exportContent,
-  findDocumentBySlug,
   importContent,
-  queryDocumentSummaries,
-  queryDocuments,
-  readDocument,
+  publicContext,
+  systemContext,
+  readDocumentAs,
+  queryDocumentSummariesAs,
+  queryDocumentsAs,
+  findDocumentBySlugAs,
 } from '../src/server'
 import type { CmsExportDocument } from '../src/server'
 
@@ -156,12 +158,14 @@ async function run(size: number): Promise<Array<Row>> {
     )
     record(
       'read by id',
-      await time(1000, (i) => readDocument('post', `post-${pick(i)}`)),
+      await time(1000, (i) =>
+        readDocumentAs(systemContext('test'), 'post', `post-${pick(i)}`),
+      ),
     )
     record(
       'list page 1 (updatedAt desc)',
       await time(50, () =>
-        queryDocumentSummaries({
+        queryDocumentSummariesAs(systemContext('test'), {
           collection: 'post',
           sort: { field: 'updatedAt', dir: 'desc' },
           limit: 25,
@@ -172,7 +176,7 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'list page 1 (title asc)',
       await time(50, () =>
-        queryDocumentSummaries({
+        queryDocumentSummariesAs(systemContext('test'), {
           collection: 'post',
           sort: { field: 'title', dir: 'asc' },
           limit: 25,
@@ -183,7 +187,7 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'list search',
       await time(20, (i) =>
-        queryDocumentSummaries({
+        queryDocumentSummariesAs(systemContext('test'), {
           collection: 'post',
           search: WORDS[i % WORDS.length],
           limit: 25,
@@ -194,7 +198,7 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'list published filter',
       await time(50, () =>
-        queryDocumentSummaries({
+        queryDocumentSummariesAs(systemContext('test'), {
           collection: 'post',
           status: 'published',
           limit: 25,
@@ -205,7 +209,7 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'list deep page',
       await time(20, () =>
-        queryDocumentSummaries({
+        queryDocumentSummariesAs(systemContext('test'), {
           collection: 'post',
           limit: 25,
           offset: Math.max(0, size - 50),
@@ -215,9 +219,8 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'public query (published)',
       await time(50, () =>
-        queryDocuments({
+        queryDocumentsAs(publicContext(), {
           collection: 'post',
-          publishedOnly: true,
           limit: 20,
           offset: 0,
         }),
@@ -226,7 +229,9 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'find by slug',
       await time(500, (i) =>
-        findDocumentBySlug(`post-${pick(i)}`, { preferred: ['post'] }),
+        findDocumentBySlugAs(systemContext('test'), `post-${pick(i)}`, {
+          preferred: ['post'],
+        }),
       ),
     )
     record(

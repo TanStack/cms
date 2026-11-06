@@ -6,15 +6,16 @@ import { defineCms, normalizeSession } from '../src/index'
 import {
   closeStore,
   commitDocument,
-  listRevisions,
-  populateRelations,
   protectWrite,
-  queryDocumentSummaries,
-  queryDocuments,
   redactDoc,
   restoreRevision,
   runOp,
-  runWithSession,
+  accessContext,
+  systemContext,
+  queryDocumentsAs,
+  listRevisionsAs,
+  populateRelationsAs,
+  queryDocumentSummariesAs,
 } from '../src/server'
 import type { BlockType, Collection } from '../src/index'
 
@@ -210,24 +211,21 @@ describe('nested and document-aware field access', () => {
   it('rejects filters and sorts on hidden nested fields', async () => {
     setup()
     await expect(
-      queryDocuments({
+      queryDocumentsAs(accessContext({ session: as('editor'), mode: 'edit' }), {
         collection: 'product',
         where: [{ field: 'pricing.cost', op: 'gt', value: 1 }],
-        session: as('editor'),
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(
-      queryDocuments({
+      queryDocumentsAs(accessContext({ session: as('editor'), mode: 'edit' }), {
         collection: 'product',
         sort: { field: 'variants.supplier' },
-        session: as('editor'),
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(
-      queryDocuments({
+      queryDocumentsAs(accessContext({ session: as('editor'), mode: 'edit' }), {
         collection: 'product',
         where: [{ field: 'pricing.list', op: 'gt', value: 1 }],
-        session: as('editor'),
       }),
     ).resolves.toMatchObject({ total: 0 })
   })
@@ -245,33 +243,30 @@ describe('nested and document-aware field access', () => {
     // `supplier` is admin-only. A value that lives only in a restricted field
     // must not reveal the document to an editor — otherwise match/no-match
     // leaks the hidden content.
-    const secret = (await runWithSession(editor, () =>
-      runOp(
-        'search_documents',
-        { collection: 'product', query: 'ZontarSupplier' },
-        'agent',
-      ),
+    const secret = (await runOp(
+      'search_documents',
+      { collection: 'product', query: 'ZontarSupplier' },
+      'agent',
+      accessContext({ session: editor, mode: 'edit' }),
     )) as { items: Array<{ id: string }>; total: number }
     expect(secret.items).toHaveLength(0)
     expect(secret.total).toBe(0)
 
     // A value in a readable field still matches for the same editor.
-    const readable = (await runWithSession(editor, () =>
-      runOp(
-        'search_documents',
-        { collection: 'product', query: 'PublicWidget' },
-        'agent',
-      ),
+    const readable = (await runOp(
+      'search_documents',
+      { collection: 'product', query: 'PublicWidget' },
+      'agent',
+      accessContext({ session: editor, mode: 'edit' }),
     )) as { items: Array<{ id: string }> }
     expect(readable.items.map((i) => i.id)).toEqual(['p1'])
 
     // An admin (who can read `supplier`) still finds it by the restricted value.
-    const admin = (await runWithSession(as('admin'), () =>
-      runOp(
-        'search_documents',
-        { collection: 'product', query: 'ZontarSupplier' },
-        'agent',
-      ),
+    const admin = (await runOp(
+      'search_documents',
+      { collection: 'product', query: 'ZontarSupplier' },
+      'agent',
+      accessContext({ session: as('admin'), mode: 'edit' }),
     )) as { items: Array<{ id: string }> }
     expect(admin.items.map((i) => i.id)).toEqual(['p1'])
   })
@@ -386,7 +381,7 @@ describe('nested and document-aware field access', () => {
       pricing: { list: 20, cost: 9 },
       published: true,
     })
-    const revs = await listRevisions('product', 'w1')
+    const revs = await listRevisionsAs(systemContext('test'), 'product', 'w1')
     const rev1 = revs.find((r) => r.revision === 1)!
 
     // Editor cannot write pricing.cost, so restoring rev 1 keeps current cost=9
@@ -401,52 +396,49 @@ describe('nested and document-aware field access', () => {
 
     // Agent tools (create_document, update_document, restore_revision) redact resultingDocument
     const editorSession = as('editor')
-    const created = (await runWithSession(editorSession, () =>
-      runOp(
-        'create_document',
-        {
-          collection: 'product',
-          id: 'w2',
-          doc: {
-            name: 'W2',
-            owner: 'u-admin',
-            notes: 'forged',
-          },
+    const created = (await runOp(
+      'create_document',
+      {
+        collection: 'product',
+        id: 'w2',
+        doc: {
+          name: 'W2',
+          owner: 'u-admin',
+          notes: 'forged',
         },
-        'agent',
-      ),
+      },
+      'agent',
+      accessContext({ session: editorSession, mode: 'edit' }),
     )) as { resultingDocument: Record<string, unknown> }
     expect(created.resultingDocument.notes).toBeUndefined()
     expect(created.resultingDocument.pricing).toEqual({ list: 0 })
 
-    const updated = (await runWithSession(editorSession, () =>
-      runOp(
-        'update_document',
-        {
-          collection: 'product',
-          id: 'w1',
-          doc: {
-            name: 'V3',
-            owner: 'u-admin',
-            pricing: { list: 30, cost: 999 },
-          },
+    const updated = (await runOp(
+      'update_document',
+      {
+        collection: 'product',
+        id: 'w1',
+        doc: {
+          name: 'V3',
+          owner: 'u-admin',
+          pricing: { list: 30, cost: 999 },
         },
-        'agent',
-      ),
+      },
+      'agent',
+      accessContext({ session: editorSession, mode: 'edit' }),
     )) as { resultingDocument: Record<string, unknown> }
     expect(updated.resultingDocument.pricing).toEqual({ list: 30 })
     expect(updated.resultingDocument.notes).toBeUndefined()
 
-    const restoredViaOp = (await runWithSession(editorSession, () =>
-      runOp(
-        'restore_revision',
-        {
-          collection: 'product',
-          id: 'w1',
-          revision: '1',
-        },
-        'agent',
-      ),
+    const restoredViaOp = (await runOp(
+      'restore_revision',
+      {
+        collection: 'product',
+        id: 'w1',
+        revision: '1',
+      },
+      'agent',
+      accessContext({ session: editorSession, mode: 'edit' }),
     )) as { resultingDocument: Record<string, unknown> }
     expect(restoredViaOp.resultingDocument.pricing).toEqual({ list: 10 })
     expect(restoredViaOp.resultingDocument.notes).toBeUndefined()
@@ -554,9 +546,11 @@ describe('nested and document-aware field access', () => {
       published: true,
     })
 
-    const viewerRels = await populateRelations('article', articleDoc, {
-      session: as('viewer'),
-    })
+    const viewerRels = await populateRelationsAs(
+      accessContext({ session: as('viewer'), mode: 'edit' }),
+      'article',
+      articleDoc,
+    )
     // secretCol is not readable by viewer
     expect(viewerRels.secretRef).toBeUndefined()
     // nested relations in group, array, and blocks are populated and redacted
@@ -573,9 +567,11 @@ describe('nested and document-aware field access', () => {
       name: 'Alice',
     })
 
-    const adminRels = await populateRelations('article', articleDoc, {
-      session: as('admin'),
-    })
+    const adminRels = await populateRelationsAs(
+      accessContext({ session: as('admin'), mode: 'edit' }),
+      'article',
+      articleDoc,
+    )
     expect(adminRels.secretRef).toMatchObject({
       code: 'TOP-SECRET',
     })
@@ -619,28 +615,25 @@ describe('nested and document-aware field access', () => {
       published: true,
     })
 
-    const summaries = await queryDocumentSummaries({
-      collection: 'post',
-      columns: ['title'],
-      session: as('editor'),
-    })
+    const summaries = await queryDocumentSummariesAs(
+      accessContext({ session: as('editor'), mode: 'edit' }),
+      { collection: 'post', columns: ['title'] },
+    )
     expect(summaries.items[0]?.title).toBe('Original [postRead]')
     expect(summaries.items[0]?.values?.title).toBe('Original [postRead]')
 
     await expect(
-      queryDocumentSummaries({
-        collection: 'post',
-        sort: { field: 'secretScore' },
-        session: as('editor'),
-      }),
+      queryDocumentSummariesAs(
+        accessContext({ session: as('editor'), mode: 'edit' }),
+        { collection: 'post', sort: { field: 'secretScore' } },
+      ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
     await expect(
-      queryDocumentSummaries({
-        collection: 'post',
-        sort: { field: 'bad;drop' },
-        session: as('admin'),
-      }),
+      queryDocumentSummariesAs(
+        accessContext({ session: as('admin'), mode: 'edit' }),
+        { collection: 'post', sort: { field: 'bad;drop' } },
+      ),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
 })

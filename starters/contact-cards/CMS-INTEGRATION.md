@@ -28,12 +28,12 @@ A bespoke people-and-relationships app on the CMS database. It has custom card, 
 
 ### Read paths and search
 
-- `queryDocumentSummaries({ search, columns })` searches free text over the FTS index, which also matches `specialty` values.
+- `queryDocumentSummariesAs(ctx, { search, columns })` searches free text over the FTS index, which also matches `specialty` values.
 - `askContacts` filters the results by `specialty` in memory and returns an answer string plus `person:<id>` citations, or `"Not in the data."`.
 
 ### Writes, review, and revisions
 
-- An `agent:card-assistant` actor's `POST /api/cms/v1/ops/create_document` is staged (`readDocument` returns `null`) until `approve()`.
+- An `agent:card-assistant` actor's `POST /api/cms/v1/ops/create_document` is staged (`readDocumentAs` returns `null`) until `approve()`.
 
 ### Auth, roles, and access
 

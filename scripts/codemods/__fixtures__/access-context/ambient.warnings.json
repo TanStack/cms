@@ -1,0 +1,5 @@
+[
+  "ambient.ts:1:24: runWithSession is removed: pass the session, or an access context, to each call by hand",
+  "ambient.ts:9:11: currentSession is removed: pass the session, or an access context, to each call by hand",
+  "ambient.ts:5:40: readDocument: unscoped read kept as systemContext(…): use publicContext() or the request’s context if it serves visitors"
+]

@@ -8,7 +8,8 @@ import {
   approve,
   closeStore,
   listPending,
-  readDocument,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createHeadlessHandler } from '../src/server'
 
@@ -99,8 +100,12 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
     // Both writes are staged in Governance and invisible before approval
     const pending = await listPending()
     expect(pending).toHaveLength(2)
-    expect(await readDocument('contentItem', 'item-client')).toBeNull()
-    expect(await readDocument('contentItem', 'item-mcp')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'contentItem', 'item-client'),
+    ).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'contentItem', 'item-mcp'),
+    ).toBeNull()
 
     // Viewer key is denied write access across HTTP and MCP
     const viewerRes = await handler(
@@ -123,7 +128,11 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
     for (const p of pending) {
       await approve(p.id)
     }
-    const committed = await readDocument('contentItem', 'item-client')
+    const committed = await readDocumentAs(
+      systemContext('test'),
+      'contentItem',
+      'item-client',
+    )
     expect(committed?.title).toBe('Omnichannel Item')
   })
 })

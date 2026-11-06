@@ -9,11 +9,12 @@ import {
   commitDocument,
   contentMigrationStatus,
   listPending,
-  listRevisions,
   migrateContent,
-  readDocument,
   restoreRevision,
   saveDraft,
+  systemContext,
+  readDocumentAs,
+  listRevisionsAs,
 } from '../src/server'
 import { getStorage } from '../src/server/storage'
 import type { Collection, ContentMigration } from '../src/index'
@@ -79,7 +80,7 @@ async function rawDoc(id: string) {
 describe('content migrations', () => {
   it('upgrades older documents on read without writing', async () => {
     await seedThenUpgrade(v1([addTags, renameHeadline]))
-    const doc = await readDocument('note', 'n1')
+    const doc = await readDocumentAs(systemContext('test'), 'note', 'n1')
     expect(doc).toMatchObject({
       title: 'Note n1',
       tags: [],
@@ -151,9 +152,11 @@ describe('content migrations', () => {
   it('upgrades an old revision when it is restored', async () => {
     await seedThenUpgrade(v1([renameHeadline]))
     await commitDocument('note', 'n1', { title: 'Edited' })
-    const [first] = await listRevisions('note', 'n1').then((r) =>
-      r.sort((a, b) => a.revision - b.revision),
-    )
+    const [first] = await listRevisionsAs(
+      systemContext('test'),
+      'note',
+      'n1',
+    ).then((r) => r.sort((a, b) => a.revision - b.revision))
     expect(first?.doc).toHaveProperty('headline')
     await restoreRevision('note', 'n1', first!.revision)
     expect(await rawDoc('n1')).toMatchObject({

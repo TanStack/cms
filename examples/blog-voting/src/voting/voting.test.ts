@@ -12,8 +12,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '@tanstack/cms-core'
 import {
   closeStore,
-  queryDocuments,
-  readDocument,
+  systemContext,
+  readDocumentAs,
+  queryDocumentsAs,
 } from '@tanstack/cms-core/server'
 import { castVoteForVoter, getTopPosts, getVoteState, voteId } from './votes'
 
@@ -79,9 +80,21 @@ describe('voting', () => {
     const tally = await castVoteForVoter('p1', 1, 'alice')
     expect(tally).toEqual({ upvotes: 1, downvotes: 0, score: 1 })
     // The vote document exists (audit trail)…
-    expect((await readDocument('vote', voteId('p1', 'alice')))?.value).toBe(1)
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'vote',
+          voteId('p1', 'alice'),
+        )
+      )?.value,
+    ).toBe(1)
     // …and the post carries the cached counts.
-    const post = (await readDocument('post', 'p1')) as Record<string, unknown>
+    const post = (await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'p1',
+    )) as Record<string, unknown>
     expect(post.upvotes).toBe(1)
     expect(post.score).toBe(1)
   })
@@ -91,7 +104,13 @@ describe('voting', () => {
     await castVoteForVoter('p1', 1, 'alice')
     const tally = await castVoteForVoter('p1', 1, 'alice')
     expect(tally).toEqual({ upvotes: 0, downvotes: 0, score: 0 })
-    expect(await readDocument('vote', voteId('p1', 'alice'))).toBeNull()
+    expect(
+      await readDocumentAs(
+        systemContext('test'),
+        'vote',
+        voteId('p1', 'alice'),
+      ),
+    ).toBeNull()
   })
 
   it('flips when the opposite vote is cast', async () => {
@@ -99,7 +118,15 @@ describe('voting', () => {
     await castVoteForVoter('p1', 1, 'alice')
     const tally = await castVoteForVoter('p1', -1, 'alice')
     expect(tally).toEqual({ upvotes: 0, downvotes: 1, score: -1 })
-    expect((await readDocument('vote', voteId('p1', 'alice')))?.value).toBe(-1)
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'vote',
+          voteId('p1', 'alice'),
+        )
+      )?.value,
+    ).toBe(-1)
   })
 
   it('accumulates across voters but never double-counts one voter', async () => {
@@ -110,7 +137,9 @@ describe('voting', () => {
     const tally = await castVoteForVoter('p1', 1, 'alice') // retract alice
     expect(tally).toEqual({ upvotes: 1, downvotes: 1, score: 0 })
     // Deterministic ids: exactly one doc per (post, voter), ever.
-    const votes = await queryDocuments({ collection: 'vote' })
+    const votes = await queryDocumentsAs(systemContext('test'), {
+      collection: 'vote',
+    })
     expect(votes.total).toBe(2)
   })
 

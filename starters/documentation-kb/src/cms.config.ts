@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { defineCms, defineOp } from '@tanstack/cms-core'
 import {
-  queryDocumentSummaries,
-  queryDocuments,
+  publicContext,
+  queryDocumentsAs,
+  queryDocumentSummariesAs,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -27,10 +28,9 @@ export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
           'Build the hierarchical sidebar navigation tree for a specific product release version.',
         input: z.object({ version: z.enum(['v1', 'v2']) }),
         run: async (input) => {
-          const res = await queryDocuments({
+          const res = await queryDocumentsAs(publicContext(), {
             collection: 'docPage',
             where: { version: input.version },
-            publishedOnly: true,
             limit: 200,
           })
           const sections = new Map<
@@ -65,7 +65,7 @@ export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
           version: z.enum(['v1', 'v2']).optional(),
         }),
         run: async (input) => {
-          const summary = await queryDocumentSummaries({
+          const summary = await queryDocumentSummariesAs(publicContext(), {
             collection: 'docPage',
             search: input.query,
             columns: ['title', 'version', 'section', 'deprecatedInV2'],

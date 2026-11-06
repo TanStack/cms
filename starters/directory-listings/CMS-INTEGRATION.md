@@ -22,7 +22,7 @@ A moderated directory. Strangers submit listings and claims through public ops, 
 
 ### Read paths and search
 
-- `searchDirectoryListings` runs `queryDocumentSummaries({ search, status: 'published', columns })`, then filters `category` and `city` in memory. Staged submissions stay invisible until approved.
+- `searchDirectoryListings` runs `queryDocumentSummariesAs(ctx, { search, status: 'published', columns })`, then filters `category` and `city` in memory. Staged submissions stay invisible until approved.
 
 ### Writes, review, and revisions
 

@@ -6,7 +6,7 @@ Catalog row #6 (class) · [README](./README.md) · [`starters/catalog.json`](../
 
 A multi-author publication with paid tiers. Author submissions are staged for review. Readers are separate from staff: they never get a CMS session (S4). Two custom ops handle the reader-facing paywall and sending the newsletter.
 
-**CMS features it relies on:** staged agent-tool writes with `approve`, staff roles (`author`, `editor`, `admin`), `defineOp` with `public` and `content.publish` access, and `queryDocuments` with `where`.
+**CMS features it relies on:** staged agent-tool writes with `approve`, staff roles (`author`, `editor`, `admin`), `defineOp` with `public` and `content.publish` access, and `queryDocumentsAs` with `where`.
 
 ## Files
 
@@ -23,8 +23,8 @@ A multi-author publication with paid tiers. Author submissions are staged for re
 
 ### Read paths and search
 
-- `readPublicationIssue` loads the issue with `readDocument`. For paid issues it looks up the reader with `queryDocuments({ collection: 'memberSubscription', where: { email }, limit: 1 })`, and returns `body: null, paywalled: true` unless that reader's tier is `paid`.
-- `sendNewsletterIssue` loads subscribers with `queryDocuments({ publishedOnly: true, limit: 200 })`.
+- `readPublicationIssue` loads the issue as `publicContext()`. For paid issues it looks up the reader with `queryDocumentsAs(systemContext('…'), { collection: 'memberSubscription', where: { email }, limit: 1 })`, and returns `body: null, paywalled: true` unless that reader's tier is `paid`.
+- `sendNewsletterIssue` reads the issue as the publisher (`ctx.access`) and loads active subscribers with `queryDocumentsAs(systemContext('…', { mode: 'live' }), { limit: 200 })`.
 
 ### Writes, review, and revisions
 
@@ -60,4 +60,4 @@ A multi-author publication with paid tiers. Author submissions are staged for re
 - [`docs/agents/review-queue.md`](../../docs/agents/review-queue.md): staging, approval, scheduling.
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): roles, field access rules, optional database auth.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): adding your own operations.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocuments`, `commitDocument`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocumentsAs`, `commitDocument`.

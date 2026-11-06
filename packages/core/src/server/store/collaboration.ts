@@ -13,22 +13,30 @@
  *  - delete:  the comment's author, or a session with `review.decide`.
  *  - assign / unassign: `content.write` on the collection (same rule as an edit).
  *
+ * The checks apply to the `session` passed in; without one the caller is
+ * trusted (server-internal code), as with the write path.
+ *
  * Server-only.
  */
 import { randomUUID } from 'node:crypto'
 import { CmsError } from '../../errors'
 import { hasPermission } from '../../lib/access'
-import { assertCollectionAccess, currentSession } from '../auth'
+import { systemContext } from '../access-context'
+import { assertCollectionAccess } from '../auth'
 import { getStorage } from '../storage'
 import { enqueueEvent } from '../outbox'
 import { queueNotification } from '../notifications'
 import { commitDocument } from './write'
-import { readDocument, readDocumentWithPending } from './read'
+import { readDocumentAs, readDocumentWithPendingAs } from './read'
 import type { CmsSession } from '../../lib/auth'
 import type { CommentRecord, StorageOps } from '../../storage/types'
 import type { Doc } from '../../schema'
 
 export type { CommentRecord } from '../../storage/types'
+
+const COLLABORATION = systemContext(
+  'collaboration: the document a comment or assignment targets',
+)
 
 function actorName(session: CmsSession | undefined): string {
   return session?.user?.id ?? session?.user?.name ?? 'human'
@@ -54,8 +62,8 @@ async function assertCanReadDoc(
 ): Promise<void> {
   if (!session) return
   const live =
-    (await readDocument(collection, docId)) ??
-    (await readDocumentWithPending(collection, docId)).doc
+    (await readDocumentAs(COLLABORATION, collection, docId)) ??
+    (await readDocumentWithPendingAs(COLLABORATION, collection, docId)).doc
   assertCollectionAccess(session, collection, 'read', live ?? undefined)
 }
 
@@ -76,7 +84,7 @@ export interface AddCommentArgs {
 export async function addComment(args: AddCommentArgs): Promise<CommentRecord> {
   const storage = await getStorage()
   requireComments(storage)
-  const session = args.session ?? currentSession()
+  const session = args.session
   await assertCanReadDoc(args.collection, args.docId, session)
 
   const body = args.body.trim()
@@ -137,7 +145,7 @@ export async function listComments(
 ): Promise<Array<CommentRecord>> {
   const storage = await getStorage()
   requireComments(storage)
-  await assertCanReadDoc(collection, docId, session ?? currentSession())
+  await assertCanReadDoc(collection, docId, session)
   return (await storage.listComments?.(collection, docId)) ?? []
 }
 
@@ -159,7 +167,7 @@ export async function resolveComment(
   requireComments(storage)
   const comment = await storage.getComment?.(id)
   if (!comment) throw new CmsError(`Unknown comment: ${id}`, 'NOT_FOUND')
-  const session = options?.session ?? currentSession()
+  const session = options?.session
   await assertCanReadDoc(comment.collection, comment.docId, session)
   if (!canDecide(comment, session)) {
     throw new CmsError(
@@ -183,7 +191,7 @@ export async function deleteComment(
   requireComments(storage)
   const comment = await storage.getComment?.(id)
   if (!comment) return false
-  const session = options?.session ?? currentSession()
+  const session = options?.session
   await assertCanReadDoc(comment.collection, comment.docId, session)
   if (!canDecide(comment, session)) {
     throw new CmsError(
@@ -220,8 +228,12 @@ export interface AssignArgs {
  * Requires `content.write` on the collection (the same rule as editing it).
  */
 export async function assignDocument(args: AssignArgs): Promise<Doc> {
-  const session = args.session ?? currentSession()
-  const existing = await readDocument(args.collection, args.docId)
+  const session = args.session
+  const existing = await readDocumentAs(
+    COLLABORATION,
+    args.collection,
+    args.docId,
+  )
   if (!existing) {
     throw new CmsError(
       `No ${args.collection} document with id "${args.docId}".`,

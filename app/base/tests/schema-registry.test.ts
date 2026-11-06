@@ -9,10 +9,11 @@ import {
   closeStore,
   getStorage,
   commitDocument,
-  readDocument,
   restoreRevision,
   stageWrite,
   approve,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp, ops } from '@tanstack/cms-api'
 import { definition as cmsDefinition } from '../src/cms.definition'
@@ -372,7 +373,10 @@ describe('persisted runtime collection schemas', () => {
     await withSchemaRegistry(true, async () => {
       await approve(pending.id)
       await restoreRevision('customers', 'ada', 1)
-      expect((await readDocument('customers', 'ada'))!.loyalty).toBe(10)
+      expect(
+        (await readDocumentAs(systemContext('test'), 'customers', 'ada'))!
+          .loyalty,
+      ).toBe(10)
     })
     const audit = await storage.listAudit()
     expect(audit.find((a) => a.action === 'base.schema.published')!.actor).toBe(
@@ -667,11 +671,17 @@ describe('CMS nested schemas exposed by Base', () => {
     })
     await closeStore()
     await withSchemaRegistry(false, async () => {
-      expect((await readDocument('recipes', 'cake'))!.ingredients).toEqual([
+      expect(
+        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
+          .ingredients,
+      ).toEqual([
         { name: 'Flour', quantity: 250, unit: 'g' },
         { name: 'Eggs', quantity: 2, unit: 'each' },
       ])
-      expect((await readDocument('recipes', 'cake'))!.preparation).toEqual({
+      expect(
+        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
+          .preparation,
+      ).toEqual({
         minutes: 45,
       })
     })
@@ -750,12 +760,14 @@ describe('CMS nested schemas exposed by Base', () => {
     await withSchemaRegistry(true, async () => {
       await approve(pending.id)
       await restoreRevision('recipes', 'cake', 1)
-      expect((await readDocument('recipes', 'cake'))!.ingredients).toEqual(
-        after.doc.ingredients,
-      )
-      expect((await readDocument('recipes', 'cake'))!.preparation).toEqual(
-        after.doc.preparation,
-      )
+      expect(
+        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
+          .ingredients,
+      ).toEqual(after.doc.ingredients)
+      expect(
+        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
+          .preparation,
+      ).toEqual(after.doc.preparation)
     })
   })
   it('rejects destructive nested edits and invalid nested relation targets/defaults before migration', async () => {

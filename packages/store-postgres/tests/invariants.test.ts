@@ -9,11 +9,12 @@ import {
   exportContent,
   getStorage,
   importContent,
-  listRevisions,
-  readDocument,
   reject,
   runEventDispatch,
   stageWrite,
+  systemContext,
+  readDocumentAs,
+  listRevisionsAs,
 } from '@tanstack/cms-core/server'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler } from '../../api/src/index'
@@ -369,8 +370,13 @@ describe.skipIf(!url)(
         created: 2,
         revisions: 2,
       })
-      expect((await readDocument('post', 'fr'))?.translationOf).toBe('en')
-      expect(await listRevisions('post', 'en')).toHaveLength(1)
+      expect(
+        (await readDocumentAs(systemContext('test'), 'post', 'fr'))
+          ?.translationOf,
+      ).toBe('en')
+      expect(
+        await listRevisionsAs(systemContext('test'), 'post', 'en'),
+      ).toHaveLength(1)
       expect(await second.listPending()).toHaveLength(1)
       // The restored decisions, plus the restore's own import audit.
       expect(
@@ -404,7 +410,10 @@ describe.skipIf(!url)(
         created: 1,
         revisions: 1,
       })
-      expect((await listRevisions('post', 'one'))[0]?.doc.title).toBe('One')
+      expect(
+        (await listRevisionsAs(systemContext('test'), 'post', 'one'))[0]?.doc
+          .title,
+      ).toBe('One')
     })
 
     it('persists each handler retry ceiling and completed deliveries through adapter restart', async () => {
@@ -485,7 +494,9 @@ describe.skipIf(!url)(
       await reader.cancel()
       expect(body).not.toContain('"hidden"')
       expect(body).not.toContain('Mine')
-      expect(await listRevisions('post', 'mine')).toEqual([])
+      expect(
+        await listRevisionsAs(systemContext('test'), 'post', 'mine'),
+      ).toEqual([])
     })
   },
 )

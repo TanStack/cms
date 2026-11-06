@@ -19,22 +19,22 @@ import type { CmsSessionInput, InferDoc } from '../src/index'
 import {
   closeStore,
   commitDocument,
-  findReferences,
   getMediaItem,
   getStorage,
-  readDocument,
   readMedia,
   resolveMediaAdapter,
-  runWithSession,
   saveMedia,
   updateMediaItem,
   deleteMediaItem,
   reject,
   listPending,
-  readDocumentWithPending,
   focalCropWindow,
   sweepAssetOrphans,
   deleteDocument,
+  systemContext,
+  readDocumentAs,
+  readDocumentWithPendingAs,
+  findReferencesAs,
 } from '../src/server'
 import { createLocalMedia } from '../src/media'
 import type { MediaAdapter } from '../src/media'
@@ -131,7 +131,7 @@ describe('asset collection (built-in)', () => {
       },
       { actor: 'edie' },
     )
-    const doc = await readDocument(name, 'a1')
+    const doc = await readDocumentAs(systemContext('test'), name, 'a1')
     expect(doc?.filename).toBe('a1.png')
     expect(doc?._revision).toBe(1)
   })
@@ -184,12 +184,18 @@ describe('asset field type', () => {
 describe('/api/media/<id> resolution', () => {
   it('serves an uploaded asset and preserves the transform pipeline', async () => {
     setup()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'cat.png', alt: 'A cat' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'cat.png',
+      alt: 'A cat',
+      session: editor,
+    })
     expect(item.url).toBe(`/api/media/${item.id}`)
     // The asset exists as a published document.
-    const doc = await readDocument(assetCollectionName(), item.id)
+    const doc = await readDocumentAs(
+      systemContext('test'),
+      assetCollectionName(),
+      item.id,
+    )
     expect(doc?.blobKey).toBe(`${item.id}.png`)
 
     const read = await readMedia(item.url)
@@ -200,21 +206,28 @@ describe('/api/media/<id> resolution', () => {
   it('shows a non-publisher their own pending upload but hides it from others', async () => {
     setup()
     // An author (no publish rights) uploads: the asset doc is staged.
-    const item = await runWithSession(author, () =>
-      saveMedia(PNG, { filename: 'draft.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'draft.png',
+      session: author,
+    })
     // Not committed yet.
-    expect(await readDocument(assetCollectionName(), item.id)).toBeNull()
+    expect(
+      await readDocumentAs(
+        systemContext('test'),
+        assetCollectionName(),
+        item.id,
+      ),
+    ).toBeNull()
     expect((await listPending()).some((p) => p.docId === item.id)).toBe(true)
 
     // The uploader resolves their own pending asset via the overlay.
-    const mine = await runWithSession(author, () => getMediaItem(item.url))
+    const mine = await getMediaItem(item.url, author)
     expect(mine?.id).toBe(item.id)
     // Another author does NOT see the unapproved asset.
-    const theirs = await runWithSession(other, () => getMediaItem(item.url))
+    const theirs = await getMediaItem(item.url, other)
     expect(theirs).toBeNull()
     // Neither does an anonymous visitor.
-    const nobody = await runWithSession(anon, () => getMediaItem(item.url))
+    const nobody = await getMediaItem(item.url, anon)
     expect(nobody).toBeNull()
   })
 
@@ -225,9 +238,7 @@ describe('/api/media/<id> resolution', () => {
       publicUrl: (key) => `https://cdn.test/${key}`,
     }
     setup({ media: cdn })
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'cdn.png' }),
-    )
+    const item = await saveMedia(PNG, { filename: 'cdn.png', session: editor })
     const read = await readMedia(item.url)
     expect(read?.redirect).toBe(`https://cdn.test/${item.id}.png`)
   })
@@ -236,29 +247,43 @@ describe('/api/media/<id> resolution', () => {
 describe('governed upload (review for non-publishers)', () => {
   it('stages an author upload and commits an editor upload', async () => {
     setup()
-    const authored = await runWithSession(author, () =>
-      saveMedia(PNG, { filename: 'by-author.png' }),
-    )
-    expect(await readDocument(assetCollectionName(), authored.id)).toBeNull()
+    const authored = await saveMedia(PNG, {
+      filename: 'by-author.png',
+      session: author,
+    })
+    expect(
+      await readDocumentAs(
+        systemContext('test'),
+        assetCollectionName(),
+        authored.id,
+      ),
+    ).toBeNull()
 
-    const published = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'by-editor.png' }),
+    const published = await saveMedia(PNG, {
+      filename: 'by-editor.png',
+      session: editor,
+    })
+    const doc = await readDocumentAs(
+      systemContext('test'),
+      assetCollectionName(),
+      published.id,
     )
-    const doc = await readDocument(assetCollectionName(), published.id)
     expect(doc?.published).toBe(true)
   })
 
   it('deletes the orphaned blob when a staged asset-create is rejected', async () => {
     setup()
-    const item = await runWithSession(author, () =>
-      saveMedia(PNG, { filename: 'rejected.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'rejected.png',
+      session: author,
+    })
     const adapter = resolveMediaAdapter()
     expect(await adapter.get(`${item.id}.png`)).not.toBeNull()
     const pending = (await listPending()).find((p) => p.docId === item.id)!
     await reject(pending.id, { rejecter: 'edie' })
     // The staged document is gone and its blob was cleaned up.
-    const overlay = await readDocumentWithPending(
+    const overlay = await readDocumentWithPendingAs(
+      systemContext('test'),
       assetCollectionName(),
       item.id,
     )
@@ -270,16 +295,18 @@ describe('governed upload (review for non-publishers)', () => {
 describe('where-used via findReferences', () => {
   it('finds documents that reference an asset through an asset field', async () => {
     setup()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'used.png' }),
-    )
+    const item = await saveMedia(PNG, { filename: 'used.png', session: editor })
     await commitDocument(
       'post',
       'p1',
       { title: 'Uses it', hero: item.id, attachments: [] },
       { actor: 'edie' },
     )
-    const refs = await findReferences(assetCollectionName(), item.id)
+    const refs = await findReferencesAs(
+      systemContext('test'),
+      assetCollectionName(),
+      item.id,
+    )
     expect(refs.map((r) => `${r.collection}/${r.id}`)).toContain('post/p1')
   })
 })
@@ -287,9 +314,10 @@ describe('where-used via findReferences', () => {
 describe('image field back-compat', () => {
   it('keeps serving a legacy /api/media URL stored in an image field', async () => {
     setup()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'legacy.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'legacy.png',
+      session: editor,
+    })
     // Stored as a bare URL string in the `image` field — still resolves.
     await commitDocument(
       'post',
@@ -297,7 +325,7 @@ describe('image field back-compat', () => {
       { title: 'Legacy', cover: item.url, attachments: [] },
       { actor: 'edie' },
     )
-    const doc = await readDocument('post', 'p1')
+    const doc = await readDocumentAs(systemContext('test'), 'post', 'p1')
     expect(doc?.cover).toBe(item.url)
     const read = await readMedia(String(doc?.cover))
     expect(read?.record.id).toBe(item.id)
@@ -307,16 +335,17 @@ describe('image field back-compat', () => {
 describe('metadata edits through the asset document', () => {
   it('updates and clears asset metadata', async () => {
     setup()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, {
-        filename: 'edit.png',
-        caption: 'Original',
-        credit: 'Jane',
-        tags: ['a', 'b'],
-      }),
-    )
-    const updated = await runWithSession(editor, () =>
-      updateMediaItem(item.url, { caption: 'Changed', credit: '', tags: [] }),
+    const item = await saveMedia(PNG, {
+      filename: 'edit.png',
+      caption: 'Original',
+      credit: 'Jane',
+      tags: ['a', 'b'],
+      session: editor,
+    })
+    const updated = await updateMediaItem(
+      item.url,
+      { caption: 'Changed', credit: '', tags: [] },
+      editor,
     )
     expect(updated.caption).toBe('Changed')
     expect(updated.credit).toBeUndefined()
@@ -325,9 +354,10 @@ describe('metadata edits through the asset document', () => {
 
   it('refuses to delete an asset still referenced by a document', async () => {
     setup()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'inuse.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'inuse.png',
+      session: editor,
+    })
     await commitDocument(
       'post',
       'p1',
@@ -335,7 +365,7 @@ describe('metadata edits through the asset document', () => {
       { actor: 'edie' },
     )
     await expect(
-      runWithSession(editor, () => deleteMediaItem(item.url)),
+      deleteMediaItem(item.url, { session: editor }),
     ).rejects.toMatchObject({ code: 'CONFLICT' })
   })
 })
@@ -353,7 +383,11 @@ describe('no dual-read: loose-blob adoption + data migration', () => {
     expect(item?.id).toBe('loose1')
     expect(item?.filename).toBe('loose1.png')
     // Adoption created a governed asset document (the only read path now).
-    const doc = await readDocument(assetCollectionName(), 'loose1')
+    const doc = await readDocumentAs(
+      systemContext('test'),
+      assetCollectionName(),
+      'loose1',
+    )
     expect(doc?.blobKey).toBe('loose1.png')
     expect(doc?.published).toBe(true)
   })
@@ -462,9 +496,10 @@ describe('focal-point crop math (focalCropWindow)', () => {
 
   it('honors an asset focalPoint end-to-end through readMedia', async () => {
     setup()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'focal.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'focal.png',
+      session: editor,
+    })
     // Give the asset dimensions + an off-center focal point.
     await commitDocument(
       assetCollectionName(),
@@ -485,8 +520,10 @@ describe('focal-point crop math (focalCropWindow)', () => {
     // An aspect-changing transform should resolve (sharp may be absent in CI,
     // in which case the original is returned — either way it must not throw and
     // the focal point is read into the transform path).
-    const read = await runWithSession(editor, () =>
-      readMedia(item.url, { width: 64, height: 64 }),
+    const read = await readMedia(
+      item.url,
+      { width: 64, height: 64 },
+      { session: editor },
     )
     expect(read?.record.id).toBe(item.id)
     expect(read?.record.focalPoint).toEqual({ x: 0.9, y: 0.5 })
@@ -505,9 +542,7 @@ describe('orphan sweep (sweepAssetOrphans)', () => {
     // An orphan: a blob with no asset document.
     await adapter.put('orphan.png', PNG, { contentType: 'image/png' })
     // An in-use blob: a committed asset document references it.
-    const used = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'kept.png' }),
-    )
+    const used = await saveMedia(PNG, { filename: 'kept.png', session: editor })
     const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
     expect(result.deleted).toContain('orphan.png')
     expect(result.deleted).not.toContain(`${used.id}.png`)
@@ -530,9 +565,10 @@ describe('orphan sweep (sweepAssetOrphans)', () => {
   it("keeps a trashed asset's blob (restore must work)", async () => {
     setup()
     const adapter = resolveMediaAdapter()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'trashed.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'trashed.png',
+      session: editor,
+    })
     // Soft-delete (trash, not purge): the document is in trash; bytes remain.
     await deleteDocument(assetCollectionName(), item.id, { actor: 'edie' })
     const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
@@ -544,10 +580,17 @@ describe('orphan sweep (sweepAssetOrphans)', () => {
     setup()
     const adapter = resolveMediaAdapter()
     // An author upload stages (no committed document) but writes the blob.
-    const item = await runWithSession(author, () =>
-      saveMedia(PNG, { filename: 'staged.png' }),
-    )
-    expect(await readDocument(assetCollectionName(), item.id)).toBeNull()
+    const item = await saveMedia(PNG, {
+      filename: 'staged.png',
+      session: author,
+    })
+    expect(
+      await readDocumentAs(
+        systemContext('test'),
+        assetCollectionName(),
+        item.id,
+      ),
+    ).toBeNull()
     const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
     expect(result.deleted).not.toContain(`${item.id}.png`)
     expect(await adapter.get(`${item.id}.png`)).not.toBeNull()
@@ -556,9 +599,10 @@ describe('orphan sweep (sweepAssetOrphans)', () => {
   it('removes a blob left behind after a document purge (crash recovery)', async () => {
     setup()
     const adapter = resolveMediaAdapter()
-    const item = await runWithSession(editor, () =>
-      saveMedia(PNG, { filename: 'lingering.png' }),
-    )
+    const item = await saveMedia(PNG, {
+      filename: 'lingering.png',
+      session: editor,
+    })
     // Simulate a crash between doc-purge and blob-delete: purge the document
     // but re-write the blob so it lingers with no backing document.
     await deleteDocument(assetCollectionName(), item.id, {

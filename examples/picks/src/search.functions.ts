@@ -33,11 +33,11 @@ export const searchPicks = createServerFn({ method: 'POST' })
   .validator((input: SearchRequest) => input)
   .handler(async ({ data }) => {
     const { createCmsSearch } = await import('@tanstack/search-cms')
+    const { accessContext } = await import('@tanstack/cms-core/server')
     const { session } = await features()
     return createCmsSearch({
       collection: picks,
-      session,
-      publicRead: true,
+      access: accessContext({ session, publicRead: true }),
     }).search(data)
   })
 export const translatePicks = createServerFn({ method: 'POST' })

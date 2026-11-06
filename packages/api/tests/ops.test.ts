@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { commitDocument, readDocument } from '@tanstack/cms-core/server'
+import {
+  commitDocument,
+  systemContext,
+  readDocumentAs,
+} from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
 
@@ -218,7 +222,9 @@ describe('writing', () => {
       'author',
     )
     expect(res.result).toMatchObject({ ok: true, staged: true })
-    expect(await readDocument('post', 'pitch')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+    ).toBeNull()
   })
 
   it('restores an earlier revision', async () => {
@@ -269,7 +275,9 @@ describe('writing', () => {
       'admin',
     )
     expect(forced.status).toBe(200)
-    expect(await readDocument('author', 'ada')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'author', 'ada'),
+    ).toBeNull()
     expect(
       (await call('deleteDoc', { collection: 'post', id: 'live' }, 'author'))
         .code,
@@ -284,9 +292,9 @@ describe('writing', () => {
       'editor',
     )
     expect(res.result).toEqual({ ok: true, staged: false })
-    expect((await readDocument('page', 'home'))?.blocks).toEqual([
-      { _type: 'hero', heading: 'Hello' },
-    ])
+    expect(
+      (await readDocumentAs(systemContext('test'), 'page', 'home'))?.blocks,
+    ).toEqual([{ _type: 'hero', heading: 'Hello' }])
     expect(
       (await call('savePageBlocks', { id: 'missing', blocks: [] }, 'editor'))
         .code,
@@ -323,11 +331,15 @@ describe('review queue', () => {
     expect(
       (await call('approveChange', { id: edit.id }, 'editor')).status,
     ).toBe(200)
-    expect((await readDocument('post', 'draft'))?.title).toBe('Author edit')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'draft'))?.title,
+    ).toBe('Author edit')
     expect(
       (await call('rejectChange', { id: create.id }, 'editor')).status,
     ).toBe(200)
-    expect(await readDocument('post', 'pitch')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+    ).toBeNull()
     expect((await call('rejectChange', { id: 'nope' }, 'editor')).code).toBe(
       'NOT_FOUND',
     )

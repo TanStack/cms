@@ -19,7 +19,6 @@ import {
 } from './cms-ops'
 import type { CoreSkillSummary } from './cms-ops'
 import { loadTanstackAi } from './optional'
-import { currentSession } from './auth'
 import { isAccessContext } from './access-context'
 import type { AccessContext } from './access-context'
 import { hasPermission } from '../lib/access'
@@ -43,8 +42,8 @@ export interface CmsToolsOptions {
    * `accessContext({ session, agent: 'content-agent', mode: 'edit' })`. It
    * decides `authorizedOnly`, and every tool call reads and writes as it. A
    * call's own runtime context (`ctx.context[CMS_ACCESS_KEY]`, which the MCP
-   * server sets per request) takes precedence. Without either, the session
-   * bound by `runWithSession` is used; that fallback is deprecated.
+   * server sets per request) takes precedence. A call with neither is
+   * refused with `UNAUTHORIZED`.
    */
   access?: AccessContext
 }
@@ -64,9 +63,7 @@ function callAccess(toolCtx: unknown): AccessContext | undefined {
 
 export async function cmsTools(actor: string, options?: CmsToolsOptions) {
   const { toolDefinition } = await loadTanstackAi()
-  const buildSession = options?.access
-    ? options.access.session
-    : currentSession()
+  const buildSession = options?.access?.session
   const observe = (
     result: Omit<CmsToolResult, 'result'> & { result: unknown },
   ) => {
@@ -101,13 +98,16 @@ export async function cmsTools(actor: string, options?: CmsToolsOptions) {
         inputSchema: op.input,
       }).server(async (input, toolCtx?: unknown) => {
         const access = callAccess(toolCtx) ?? options?.access
-        const execSession = access
-          ? access.session
-          : (currentSession() ?? buildSession)
-        const resolvedActor = execSession?.agent
-          ? `${actor}:${execSession.agent}`
+        const resolvedActor = access?.session?.agent
+          ? `${actor}:${access.session.agent}`
           : actor
         try {
+          if (!access) {
+            throw new CmsError(
+              'Unauthorized: the tool call has no access context.',
+              'UNAUTHORIZED',
+            )
+          }
           const result = await runOp(op.name, input, resolvedActor, access)
           observe({
             name: op.name,

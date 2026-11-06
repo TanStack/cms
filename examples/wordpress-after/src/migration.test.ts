@@ -20,10 +20,12 @@ import {
   closeStore,
   importContent,
   parseCmsExport,
-  queryDocuments,
-  readDocument,
   resolveRedirect,
   seedContent,
+  publicContext,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { cms } from './cms.config'
 import { seedDocuments } from './seed-data'
@@ -141,19 +143,24 @@ describe('wordpress → tanstack cms parity', () => {
     useTempStore({ seed: true })
     const { seeded } = await seedContent({ force: true })
     expect(seeded).toBe(TOTAL)
-    expect((await queryDocuments({ collection: 'post' })).total).toBe(5)
     expect(
-      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
+      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
+        .total,
+    ).toBe(5)
+    expect(
+      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
     ).toBe(4)
     expect(
       (
-        await queryDocuments({
+        await queryDocumentsAs(systemContext('test'), {
           collection: 'post',
           where: { categories: 'growing' },
         })
       ).total,
     ).toBe(3)
-    expect(await readDocument('page', 'about')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'page', 'about'),
+    ).toMatchObject({
       title: 'About The Garden Path',
     })
   })

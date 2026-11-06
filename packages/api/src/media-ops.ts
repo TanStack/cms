@@ -21,11 +21,12 @@ import {
   loadTanstackAi,
   rateLimit,
   readMedia,
-  readDocumentWithPending,
-  readDocument,
+  readDocumentWithPendingAs,
+  readDocumentAs,
   redactFor,
   requirePermission,
   saveMedia,
+  systemContext,
   updateMediaItem,
 } from '@tanstack/cms-core/server'
 import { requireImageAdapter } from './ai'
@@ -38,6 +39,9 @@ import {
 } from './outputs'
 import type { CmsOpContext } from '@tanstack/cms-core'
 import type { AccessContext } from '@tanstack/cms-core/server'
+
+/** Usage rows, checked against the caller's context below. */
+const USAGE_READ = systemContext('media usage: checked by the op')
 
 async function readableMediaUsage(
   urlOrId: string,
@@ -52,8 +56,13 @@ async function readableMediaUsage(
       usage
         .filter((item) => canReadCollection(access, item.collection))
         .map(async (item) => {
-          const live = await readDocument(item.collection, item.id)
-          const pending = await readDocumentWithPending(
+          const live = await readDocumentAs(
+            USAGE_READ,
+            item.collection,
+            item.id,
+          )
+          const pending = await readDocumentWithPendingAs(
+            USAGE_READ,
             item.collection,
             item.id,
           )
@@ -252,7 +261,12 @@ export const mediaOps = {
       const [, mime, b64] = match
       const item = await saveMedia(
         new Uint8Array(Buffer.from(b64 ?? '', 'base64')),
-        { hintMime: mime, filename: input.filename, alt: input.alt },
+        {
+          hintMime: mime,
+          filename: input.filename,
+          alt: input.alt,
+          session: ctx.session,
+        },
       )
       return { url: item.url, item }
     },

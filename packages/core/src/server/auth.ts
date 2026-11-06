@@ -8,10 +8,9 @@
  * 3. with no provider: a local admin when `NODE_ENV` is `development` or
  *    `test` (or with `defineCms({ dev: true })`), otherwise nobody.
  *
- * Every transport resolves the session once and enforces the operation's
- * declared permission. The session is also bound to the async context
- * (`runWithSession`), so `runOp` (agents, MCP, WebMCP) enforces the same
- * rules without threading it through every call.
+ * Every transport resolves the session once, enforces the operation's
+ * declared permission, and passes the session (or an access context built
+ * from it) explicitly to whatever it calls. Nothing reads it ambiently.
  *
  * Server-only.
  */
@@ -46,14 +45,15 @@ export { API_KEY_PREFIX }
  * changes, …) in the audit trail. These entries carry `action`/`target`
  * instead of the doc-centric `collection`/`docId`/`decision`. Never pass a
  * secret as `target` — log an identifier or prefix only. The actor defaults
- * to the current session's user.
+ * to `session`'s user.
  */
 export async function recordAdminAudit(args: {
   action: string
   target?: string
   actor?: string
+  session?: CmsSession
 }): Promise<void> {
-  const session = currentSession()
+  const session = args.session
   const actor =
     args.actor ?? session?.user?.name ?? session?.user?.id ?? 'human'
   await (
@@ -83,7 +83,6 @@ export function runInConfigScope<T>(config: ResolvedCmsConfig, fn: () => T): T {
   return configContext.run(config, fn)
 }
 
-const sessionContext = new AsyncLocalStorage<CmsSession>()
 const sessionCache = new WeakMap<
   Request,
   WeakMap<ResolvedCmsConfig, Promise<CmsSession>>
@@ -220,20 +219,17 @@ async function computeSession(
 }
 
 /**
- * Resolve the `CmsSession` for a request. Memoized per Request object; with
- * no request, the session bound by `runWithSession` (if any) is used.
- * `fresh` bypasses memoization for long-lived event streams.
+ * Resolve the `CmsSession` for a request. Memoized per Request object.
+ * Without a request, the auth provider sees an empty request, or (with no
+ * provider) the dev/test local admin applies. `fresh` bypasses memoization
+ * for long-lived event streams.
  */
 export function resolveSession(
   request?: Request,
   options?: { fresh?: boolean },
 ): Promise<CmsSession> {
   if (request && options?.fresh) return computeSession(request)
-  if (!request) {
-    const bound = sessionContext.getStore()
-    if (bound) return Promise.resolve(bound)
-    return computeSession(undefined)
-  }
+  if (!request) return computeSession(undefined)
   const config = getCmsConfig()
   let sessions = sessionCache.get(request)
   if (!sessions) {
@@ -246,16 +242,6 @@ export function resolveSession(
     sessions.set(config, cached)
   }
   return cached
-}
-
-/** Run `fn` with `session` bound for `runOp` and other context-aware checks. */
-export function runWithSession<T>(session: CmsSession, fn: () => T): T {
-  return sessionContext.run(session, fn)
-}
-
-/** The session bound by `runWithSession`, if any. */
-export function currentSession(): CmsSession | undefined {
-  return sessionContext.getStore()
 }
 
 function deny(session: CmsSession, what: string): never {
@@ -336,9 +322,13 @@ function summarize({ hash: _hash, ...rest }: ApiKeyRecord): ApiKeySummary {
   return rest
 }
 
-/** Create a key. The plaintext `key` is returned once and never stored. */
+/**
+ * Create a key. The plaintext `key` is returned once and never stored.
+ * `session` is recorded as the audit actor.
+ */
 export async function createApiKey(
   input: CreateApiKeyInput,
+  options?: { session?: CmsSession },
 ): Promise<{ key: string; record: ApiKeySummary }> {
   const name = input.name.trim()
   if (!name)
@@ -372,6 +362,7 @@ export async function createApiKey(
   await recordAdminAudit({
     action: 'apikey.create',
     target: `${record.name} (${record.prefix}…)`,
+    session: options?.session,
   })
   return { key, record: summarize(record) }
 }
@@ -381,7 +372,11 @@ export async function listApiKeys(): Promise<Array<ApiKeySummary>> {
   return (await storage.listApiKeys()).map(summarize)
 }
 
-export async function revokeApiKey(id: string): Promise<boolean> {
+/** Revoke a key; `session` is recorded as the audit actor. */
+export async function revokeApiKey(
+  id: string,
+  options?: { session?: CmsSession },
+): Promise<boolean> {
   const storage = requireStorageCapability(await getStorage(), 'apiKeys')
   const record = (await storage.listApiKeys()).find((k) => k.id === id)
   if (!record) return false
@@ -390,6 +385,7 @@ export async function revokeApiKey(id: string): Promise<boolean> {
     await recordAdminAudit({
       action: 'apikey.revoke',
       target: `${record.name} (${record.prefix}…)`,
+      session: options?.session,
     })
   }
   return true

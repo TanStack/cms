@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { commit, defineCms, discard, publish, stage } from '@tanstack/cms-core'
-import { closeStore, readDocument } from '@tanstack/cms-core/server'
+import {
+  closeStore,
+  readDocumentAs,
+  systemContext,
+} from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, cookieAuth, req, setupCms } from './helpers'
 import type { DocumentStateStrategy } from '@tanstack/cms-core'
@@ -111,7 +115,9 @@ describe('the review queue and actOnChange', () => {
         'reviewer',
       ),
     ).toMatchObject({ status: 200 })
-    expect(await readDocument('post', 'pitch')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+    ).toBeNull()
     const [approved] = (await call('reviewSnapshot', {}, 'editor')).result
       .pending
     expect(approved.review).toMatchObject({
@@ -133,7 +139,9 @@ describe('the review queue and actOnChange', () => {
     expect(
       await call('actOnChange', { id: pitch.id, action: 'publish' }, 'editor'),
     ).toMatchObject({ status: 200, result: { label: 'Published' } })
-    expect(await readDocument('post', 'pitch')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+    ).toMatchObject({
       title: 'Pitch',
       published: true,
     })
@@ -164,7 +172,9 @@ describe('the review queue and actOnChange', () => {
         )
       ).code,
     ).toBe('CONFLICT')
-    expect(await readDocument('post', 'pitch')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+    ).toBeNull()
 
     const signed = await call(
       'actOnChange',
@@ -175,7 +185,9 @@ describe('the review queue and actOnChange', () => {
       status: 200,
       result: { ok: true, effects: ['commit', 'publish'], label: 'Live' },
     })
-    expect(await readDocument('post', 'pitch')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+    ).toMatchObject({
       title: 'Pitch',
       published: true,
     })

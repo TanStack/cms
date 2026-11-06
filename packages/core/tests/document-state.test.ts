@@ -34,9 +34,9 @@ import {
   importContent,
   listAudit,
   listPending,
-  listRevisions,
+  listRevisionsAs,
   listStrandedChangeSets,
-  readDocument,
+  readDocumentAs,
   runEventDispatch,
   saveDraft,
   stageWrite,
@@ -172,7 +172,9 @@ describe('direct strategy', () => {
     })
     expect(result.after).toMatchObject({ title: 'Now', _revision: 1 })
     expect(await listPending()).toEqual([])
-    expect(await readDocument('post', 'p1')).toMatchObject({ title: 'Now' })
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+    ).toMatchObject({ title: 'Now' })
     expect((await listAudit())[0]).toMatchObject({
       docId: 'p1',
       actor: 'agent',
@@ -186,7 +188,9 @@ describe('direct strategy', () => {
     await setup({ postState: directStrategy() })
     await commitDocument('post', 'p1', { title: 'Live', published: true })
     await saveDraft('post', 'p1', { title: 'Draft', published: true })
-    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+    ).toBe('Live')
     expect(await listPending()).toEqual([
       expect.objectContaining({ source: 'draft' }),
     ])
@@ -218,7 +222,7 @@ describe('review strategy', () => {
       actor: 'agent',
       instruction: 'Draft it',
     })
-    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
     expect(await drain()).toEqual([
       {
         type: 'review.submitted',
@@ -317,7 +321,9 @@ describe('review strategy', () => {
     })
     expect(approval.committed).toBeNull()
     expect(await documentStateLabel('post', 'p1')).toBe('Approved')
-    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+    ).toBe('Live')
     expect((await listAudit())[0]).toMatchObject({
       action: 'approve',
       decision: 'transitioned',
@@ -386,7 +392,7 @@ describe('review strategy', () => {
     expect(await documentStateLabel('post', 'p1')).toBe('Approved')
     await submit('Second')
     expect(await documentStateLabel('post', 'p1')).toBe('Pending Review')
-    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
   })
 
   it('an approved deletion is applied only by someone who may delete', async () => {
@@ -437,7 +443,7 @@ describe('review strategy', () => {
       ),
     ).toMatchObject({ label: 'Delete', tone: 'danger' })
     await act('editor', 'publish')
-    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
   })
 
   it('a publisher who approves publishes in the same decision', async () => {
@@ -471,7 +477,7 @@ describe('core rules', () => {
       message: 'Not today.',
       details: { action: 'edit', rule: 'strategy' },
     })
-    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
     expect(await listAudit()).toEqual([
       expect.objectContaining({
         docId: 'p1',
@@ -505,7 +511,7 @@ describe('core rules', () => {
     await expect(
       commitDocument('post', 'p1', { title: 'Forged' }),
     ).rejects.toMatchObject({ details: { rule: 'core-event' } })
-    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
     expect(await drain()).toEqual([])
   })
 
@@ -517,7 +523,9 @@ describe('core rules', () => {
     await expect(
       commitDocument('post', 'p1', { title: 'Sneaky', published: true }),
     ).rejects.toMatchObject({ details: { rule: 'live-content' } })
-    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+    ).toBe('Live')
   })
 
   it('the agent floor: an agent causes publish only when the strategy grants it', async () => {
@@ -540,7 +548,9 @@ describe('core rules', () => {
       postState: fixed(effects, { grants: { publish: ['agent'] } }),
     })
     await write()
-    expect(await readDocument('post', 'p1')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+    ).toMatchObject({
       title: 'Agent',
       published: true,
     })
@@ -611,14 +621,18 @@ describe('core rules', () => {
       action: { type: 'restore', input: { revision: 1 } },
     })
     expect(outcome.committed).toMatchObject({ title: 'One', _revision: 3 })
-    expect(await readDocument('post', 'p1')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+    ).toMatchObject({
       title: 'One',
       published: true,
       _revision: 3,
     })
-    expect((await listRevisions('post', 'p1')).map((r) => r.revision)).toEqual([
-      3, 2, 1,
-    ])
+    expect(
+      (await listRevisionsAs(systemContext('test'), 'post', 'p1')).map(
+        (r) => r.revision,
+      ),
+    ).toEqual([3, 2, 1])
   })
 
   it('a refusal in the middle of an import writes none of it', async () => {
@@ -641,7 +655,9 @@ describe('core rules', () => {
         ],
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect(await readDocument('post', 'good')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'good'),
+    ).toBeNull()
     expect(await listAudit()).toEqual([
       expect.objectContaining({
         docId: 'bad',
@@ -749,7 +765,9 @@ describe('change-set state', () => {
       id: 'p1',
       action: { type: 'approve' },
     })
-    expect(await readDocument('post', 'p1')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+    ).toMatchObject({
       title: 'Proposal',
       _revision: 2,
     })
@@ -790,7 +808,9 @@ describe('change-set state', () => {
       id: 'p1',
       action: { type: 'approve' },
     })
-    expect((await readDocument('post', 'p1'))?.title).toBe('Proposal')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+    ).toBe('Proposal')
     expect(
       (await listAudit()).find((a) => a.decision === 'approved'),
     ).toMatchObject({ id, from: { legal: true, migrated: true } })
@@ -832,7 +852,9 @@ describe('change-set state', () => {
     })
     expect(await listPending()).toEqual([])
     expect(await listStrandedChangeSets()).toEqual([])
-    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+    ).toBe('Live')
   })
 })
 

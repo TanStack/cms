@@ -13,7 +13,8 @@ import {
 import {
   closeStore,
   commitDocument,
-  queryDocumentSummaries,
+  systemContext,
+  queryDocumentSummariesAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../../src/http'
 import { buildOpenApiDocument } from '../../src/openapi'
@@ -134,7 +135,7 @@ describe('Seam S2 — One schema definition propagates to all five downstream su
     expect(JSON.stringify(openApi)).toContain('post')
 
     // Surface 5: Search index (FTS query matches the new field value)
-    const searchResult = await queryDocumentSummaries({
+    const searchResult = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'post',
       search: 'ReykjavikAurora',
       columns: ['title', 'locationTag'],

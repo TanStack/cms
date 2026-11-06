@@ -27,9 +27,11 @@ import {
   commitDocument,
   listAudit,
   listPending,
-  listRevisions,
-  readDocument,
-  readDocumentBySlug,
+  publicContext,
+  systemContext,
+  readDocumentBySlugAs,
+  listRevisionsAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../../src/http'
 import { writeOutput } from '../../src/outputs'
@@ -83,7 +85,7 @@ async function seed(extra: Partial<CmsConfig> = {}) {
 }
 
 const liveTitle = async (id: string) =>
-  (await readDocumentBySlug('post', id, { publishedOnly: true }))?.doc.title
+  (await readDocumentBySlugAs(publicContext(), 'post', id))?.doc.title
 
 describe('saveAsHuman: publisher (editor holds content.publish)', () => {
   it('createDoc commits: { ok, staged: false, doc } with no pendingId; revision "Created document"', async () => {
@@ -96,7 +98,9 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect(Object.keys(out).sort()).toEqual(['doc', 'ok', 'staged'])
     expect(out).toMatchObject({ ok: true, staged: false })
     expect(out.doc).toMatchObject({ title: 'New', _revision: 1 })
-    expect((await listRevisions('post', 'new'))[0]).toMatchObject({
+    expect(
+      (await listRevisionsAs(systemContext('test'), 'post', 'new'))[0],
+    ).toMatchObject({
       actor: 'human',
       summary: 'Created document',
     })
@@ -179,7 +183,9 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect(Object.keys(out).sort()).toEqual(['doc', 'ok', 'staged'])
     expect(await listPending()).toEqual([])
     expect(await liveTitle('live')).toBe('Final')
-    expect((await readDocument('post', 'live'))?._revision).toBe(2)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'live'))?._revision,
+    ).toBe(2)
   })
 
   it('saveDoc with published: false on a published doc commits the unpublish immediately', async () => {
@@ -215,7 +221,9 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
       'editor',
     )
     expect(out).toMatchObject({ staged: true, pendingId: expect.any(String) })
-    expect(await readDocument('post', 'new')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'new'),
+    ).toBeNull()
   })
 
   it('bulkDocuments publish commits the latest draft; unpublish keeps the live content', async () => {
@@ -243,15 +251,17 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect(await liveTitle('live')).toBe('Drafted')
     expect(await liveTitle('wip')).toBe('WIP')
     expect(await listPending()).toEqual([])
-    expect((await listRevisions('post', 'wip'))[0]?.summary).toBe(
-      'Bulk publish',
-    )
+    expect(
+      (await listRevisionsAs(systemContext('test'), 'post', 'wip'))[0]?.summary,
+    ).toBe('Bulk publish')
     await call(
       'bulkDocuments',
       { collection: 'post', ids: ['live'], action: 'unpublish' },
       'editor',
     )
-    expect(await readDocument('post', 'live')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'live'),
+    ).toMatchObject({
       title: 'Drafted',
       published: false,
     })
@@ -292,7 +302,9 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
         instruction: 'Created document',
       }),
     ])
-    expect(await readDocument('post', 'new')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'new'),
+    ).toBeNull()
   })
 
   it('saveDoc on a published doc stages (not a draft); live unchanged; the review queue shows it', async () => {
@@ -319,7 +331,9 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
       'author',
     )
     expect(out.staged).toBe(true)
-    expect((await readDocument('post', 'wip'))?.title).toBe('WIP')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+    ).toBe('WIP')
   })
 
   it('a second author save coalesces into the same pendingId, merged onto the open proposal', async () => {
@@ -383,7 +397,9 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     })
     expect(out.pendingId).toBeUndefined()
     expect(await listPending()).toEqual([])
-    expect((await readDocument('post', 'wip'))?.title).toBe('Auto')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+    ).toBe('Auto')
     expect((await listAudit())[0]).toMatchObject({
       actor: 'human (approved by auto-approve)',
       decision: 'approved',
@@ -494,7 +510,9 @@ describe('review decisions over HTTP', () => {
       { id: proposal.pendingId, publish: false },
       'editor',
     )
-    expect(await readDocument('post', 'live')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'live'),
+    ).toMatchObject({
       title: 'Author edit',
       published: false,
     })

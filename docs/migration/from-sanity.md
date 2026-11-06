@@ -25,7 +25,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 | Layer | Sanity | TanStack CMS |
 |---|---|---|
 | **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: `createSqliteStorage()` by default, `createLibsqlStorage()` for Turso |
-| **Querying** | GROQ (or GraphQL) + `sanity typegen` | `queryDocuments`/`readDocument` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
+| **Querying** | GROQ (or GraphQL) + `sanity typegen` | `queryDocuments`/`readDocumentAs` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
 | **Studio** | A separate React app at `/studio` or hosted | Admin and public routes from `@tanstack/cms-ui-react`, mounted with `createRoutes(definition)` |
 | **Rich text** | Portable Text | GitHub-Flavored Markdown plus typed blocks |
 | **Visual editing** | Presentation tool with stega-encoded strings | On-page editing of the rendered blocks and fields |
@@ -43,7 +43,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 
 ### Cons & Tradeoffs
 
-- **No GROQ projections or reverse references.** Use `relation` fields with `populate: true`, and `queryDocuments({ where })` for reverse lookups.
+- **No GROQ projections or reverse references.** Use `relation` fields with `populate: true`, and `queryDocumentsAs(ctx, { where })` for reverse lookups.
 - **No real-time multiplayer editing.** Saves use optimistic concurrency (`expectedRevision`) and revisions.
 - **No hotspot/crop.** Image transforms resize and re-encode, but don't crop to a focal point.
 - **Studio customizations don't transfer.** Custom inputs and desk structure need rebuilding or dropping.
@@ -53,7 +53,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 | Sanity | Core `type` | Notes |
 |---|---|---|
 | `defineType({ type: 'document' })` | A collection | `page` (with `blocks`) and `post` match the built-in routes |
-| singleton documents | `isSingleton: true` | Read with `readSingleton()` |
+| singleton documents | `isSingleton: true` | Read with `readSingletonAs(ctx, name)` |
 | `string`, `text`, `number`, `boolean` | `text`, `textarea`, `number`, `boolean` | `validation: Rule.required()` → `required: true` |
 | `string` with `options.list` | `select` | |
 | `array` of `string` with `options.list` | `multiselect` | |

@@ -14,12 +14,13 @@ import {
   submitInterface,
   approve,
   createDbUser,
-  readDocument,
   runEventDispatch,
   getInterfaceScheduleStatus,
   handleInterfaceScheduleEvent,
   setDbUserDisabled,
   setUserRole,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { definition as cmsDefinition } from '../src/cms.definition'
 import { collectionRuntimes } from '../src/collection-runtime'
@@ -124,7 +125,14 @@ describe('Base background interface worker', () => {
     vi.setSystemTime(new Date('2026-10-11T09:01:00Z'))
     await expect
       .poll(
-        async () => (await readDocument('interfaces', 'scheduled'))?._revision,
+        async () =>
+          (
+            await readDocumentAs(
+              systemContext('test'),
+              'interfaces',
+              'scheduled',
+            )
+          )?._revision,
         { timeout: 5000, interval: 100 },
       )
       .toBe(2)

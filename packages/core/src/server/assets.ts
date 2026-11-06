@@ -16,7 +16,8 @@ import { assetCollectionName } from '../assets'
 import { canAccessCollection } from '../lib/access'
 import { getCmsConfig } from '../config'
 import { getStorage } from './storage'
-import { readDocument, readDocumentWithPending } from './store/read'
+import { systemContext } from './access-context'
+import { readDocumentAs, readDocumentWithPendingAs } from './store/read'
 import { commitDocument } from './store/write'
 import { stageWrite } from './store/review'
 import type { AssetDoc } from '../assets'
@@ -24,6 +25,11 @@ import type { AssetMediaKind, Doc } from '../schema'
 import type { CmsSession } from '../lib/auth'
 import type { MediaKind } from '../media/sniff'
 import type { MediaRecord } from '../storage/types'
+
+/** Asset visibility is decided here, by uploader and publish rights. */
+const ASSET_READ = systemContext(
+  'assets: governed by uploader and publish rights',
+)
 
 /** `actor` string for a session: the user id/name, else `human`. */
 export function assetActor(session: CmsSession | undefined): string {
@@ -183,8 +189,9 @@ export async function updateAssetDocument(
   session: CmsSession | undefined,
 ): Promise<Doc> {
   const collection = assetCollectionName()
-  const current = await readDocument(collection, id)
-  const base = current ?? (await readDocumentWithPending(collection, id)).doc
+  const current = await readDocumentAs(ASSET_READ, collection, id)
+  const base =
+    current ?? (await readDocumentWithPendingAs(ASSET_READ, collection, id)).doc
   if (!base) throw new Error(`No asset document with id "${id}".`)
   const next: Doc = { ...base, ...toDoc(patch) }
   const actor = assetActor(session)
@@ -234,11 +241,11 @@ export async function resolveAssetForServing(
   session: CmsSession | undefined,
 ): Promise<Doc | null> {
   const collection = assetCollectionName()
-  const live = await readDocument(collection, id)
+  const live = await readDocumentAs(ASSET_READ, collection, id)
   if (live && !live.deletedAt) return live
   // No committed asset: fall back to the pending overlay, but only for the
   // authenticated uploader (so others can't see an unapproved asset).
-  const pending = await readDocumentWithPending(collection, id)
+  const pending = await readDocumentWithPendingAs(ASSET_READ, collection, id)
   if (
     pending.isPending &&
     pending.doc &&

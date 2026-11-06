@@ -17,7 +17,8 @@ import { defineCms } from '@tanstack/cms-core'
 import {
   closeStore,
   commitDocument,
-  readDocument,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { createCmsClient } from '../src/index'
@@ -240,7 +241,9 @@ describe('createCmsCollectionOptions', () => {
         doc.title = 'Stale edit'
       }).isPersisted.promise,
     ).rejects.toMatchObject({ code: 'CONFLICT' })
-    expect((await readDocument('post', 'a'))?.title).toBe('Other editor')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+    ).toBe('Other editor')
   })
 
   it('streams SSE events from /api/cms/v1/events and invalidates queryClient in live mode', async () => {

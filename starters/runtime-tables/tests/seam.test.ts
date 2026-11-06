@@ -9,7 +9,8 @@ import {
   closeStore,
   commitDocument,
   listPending,
-  queryDocumentSummaries,
+  systemContext,
+  queryDocumentSummariesAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -115,7 +116,7 @@ describe('starter-runtime-tables — Class #12 (Seam S1, S2, S3, S6) acceptance 
     )
     expect(apiRes.status).toBe(200)
 
-    const search = await queryDocumentSummaries({
+    const search = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'dealTrack',
       search: 'NebulaWidgetsCorp',
       columns: ['company', 'stage', 'dealSize'],

@@ -108,9 +108,9 @@ Pick the context that matches the reader:
 - `getCmsAccessContext()` from `@tanstack/cms-api/start` reads as the current request's session. It defaults to `live` (published only), and `{ mode: 'edit' }` adds the drafts that session may read. Outside TanStack Start, build it yourself with `accessContext({ session: await resolveSession(request), mode })`.
 - `systemContext(reason)` bypasses every access rule. Use it for trusted jobs such as build scripts, sitemaps and imports, never with a visitor's input. The `reason` is required, so each bypass says why it exists.
 
-The store's plain read functions (`queryDocuments({ publishedOnly: true })`, `readDocumentBySlug(…, { publishedOnly: true })`, and so on) still work, but they don't know who is asking. Without a `session` they read like a system context, so you must pass `publishedOnly: true` yourself. Prefer `cmsAs`. Each verb also exists in argument form (`queryDocumentsAs(ctx, …)`, `readDocumentAs(ctx, …)`) for code that passes the context along.
+Each verb also exists in argument form (`queryDocumentsAs(ctx, …)`, `readDocumentAs(ctx, …)`) for code that passes the context along. The plain functions without a context (`queryDocuments`, `readDocumentBySlug`, …) are deprecated and read as `publicContext()`.
 
-With `populate: true`, each result carries `relations`: a map from each `relation` field name to the target document (or array of documents for `many: true`). The stored IDs are left as they are. `populateRelations(collection, doc)` does the same for a document you already have.
+With `populate: true`, each result carries `relations`: a map from each `relation` field name to the target document (or array of documents for `many: true`). The stored IDs are left as they are. `db.populateRelations(collection, doc)` does the same for a document you already have.
 
 ### 3. The HTTP client
 

@@ -6,7 +6,8 @@ import {
   importContent,
   listAudit,
   listPending,
-  readDocument,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../../src/http'
 import { invokeAnyOp } from '../../src/ops'
@@ -203,13 +204,19 @@ describe('Seam S3 — Every write passes Governance (four-way staging & attribut
       expect(entry.after.title).toBe('Proposed Title')
       expect(entry.after.views).toBe(10)
       // None is visible to readers before approval
-      expect(await readDocument('article', id)).toBeNull()
+      expect(
+        await readDocumentAs(systemContext('test'), 'article', id),
+      ).toBeNull()
     }
 
     // Approve one change and verify it becomes visible and audited
     const approvedId = byDocId.get('via-mcp-tool')!.id
     await approve(approvedId, { approver: 'reviewer-1' })
-    const committed = await readDocument('article', 'via-mcp-tool')
+    const committed = await readDocumentAs(
+      systemContext('test'),
+      'article',
+      'via-mcp-tool',
+    )
     expect(committed?.title).toBe('Proposed Title')
     const audit = await listAudit()
     expect(
@@ -318,7 +325,13 @@ describe.each<TransportName>(['in-process', 'http-client', 'mcp'])(
       expect(pending).toHaveLength(1)
       expect(pending[0]?.docId).toBe(`doc-${transport}`)
       expect(pending[0]?.after.title).toBe(`Hello from ${transport}`)
-      expect(await readDocument('article', `doc-${transport}`)).toBeNull()
+      expect(
+        await readDocumentAs(
+          systemContext('test'),
+          'article',
+          `doc-${transport}`,
+        ),
+      ).toBeNull()
     })
 
     it('rejects validation errors (wrong field type) and stages nothing', async () => {

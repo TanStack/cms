@@ -8,13 +8,15 @@ import { protectWrite } from '../access'
 import {
   bypassesRules,
   canReadDocument,
+  publicContext,
   redactFor,
+  systemContext,
   withoutPublicRead,
 } from '../access-context'
 import { assertCollectionAccess } from '../auth'
 import { upgradeStoredDoc } from '../content-migrations'
 import { getStorage } from '../storage'
-import { readDocumentWithPending } from './read'
+import { readDocumentWithPendingAs } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
 import type { AccessContext } from '../access-context'
@@ -22,25 +24,32 @@ import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending, Revision } from './internal'
 
-/** Revision history, newest first. */
-export async function listRevisions(
+const RESTORE = systemContext('revision restore')
+
+/**
+ * `listRevisionsAs` as `publicContext()`.
+ *
+ * @deprecated Use `listRevisionsAs(ctx, collectionName, docId)`.
+ */
+export function listRevisions(
   collectionName: string,
   docId: string,
 ): Promise<Array<Revision>> {
-  const storage = await getStorage()
-  return storage.listRevisions(collectionName, docId)
+  return listRevisionsAs(publicContext(), collectionName, docId)
 }
 
 /**
- * `listRevisions` as `ctx`: the revisions `ctx` may read, redacted. The read
- * mode doesn't apply; history includes unpublished versions.
+ * Revision history, newest first: the revisions `ctx` may read, redacted.
+ * The read mode doesn't apply; history includes unpublished versions.
  */
 export async function listRevisionsAs(
   ctx: AccessContext,
   collectionName: string,
   docId: string,
 ): Promise<Array<Revision>> {
-  const revisions = await listRevisions(collectionName, docId)
+  const revisions = await (
+    await getStorage()
+  ).listRevisions(collectionName, docId)
   if (bypassesRules(ctx) && !ctx.scope) return revisions
   const scoped = withoutPublicRead(ctx)
   return revisions
@@ -61,7 +70,7 @@ export async function restoreRevision(
   revisionIdOrNumber: string | number,
   options?: { actor?: string; stage?: boolean; session?: CmsSession },
 ): Promise<Doc | Pending> {
-  const revisions = await listRevisions(collectionName, docId)
+  const revisions = await listRevisionsAs(RESTORE, collectionName, docId)
   const numeric =
     typeof revisionIdOrNumber === 'number'
       ? revisionIdOrNumber
@@ -91,7 +100,9 @@ export async function restoreRevision(
   // path upgrade an older revision to the current shape.
   let doc: Doc = { ...rest, _contentVersion: rest._contentVersion ?? 0 }
   if (options?.session) {
-    const existing = (await readDocumentWithPending(collectionName, docId)).doc
+    const existing = (
+      await readDocumentWithPendingAs(RESTORE, collectionName, docId)
+    ).doc
     doc = protectWrite(collectionName, doc, existing, options.session)
   }
   const summary = `Restored from revision #${target.revision}`

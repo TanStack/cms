@@ -19,6 +19,7 @@ import { z } from 'zod'
 import { contentLocales, getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { AccessContext } from './lib/access-context'
+import type { CmsSession } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { AnyDocumentStateStrategy } from './document-state'
 import { isBuiltInFieldType } from './lib/authoring'
@@ -348,6 +349,16 @@ export interface ChangeHookArgs<TDoc = Doc> {
   id: string
   operation: 'create' | 'update'
   actor: string
+  /** `afterChange` only: the writer's session, when the write carried one. */
+  session?: CmsSession
+}
+
+/** What a delete hook receives. */
+export interface DeleteHookArgs {
+  id: string
+  actor: string
+  /** `afterDelete` only: the writer's session, when the delete carried one. */
+  session?: CmsSession
 }
 
 /** What a `postRead` hook receives. */
@@ -396,7 +407,7 @@ export interface CollectionHooks<TDoc = Doc> {
    */
   postRead?: (args: ReadHookArgs<TDoc>) => MaybePromise<Doc | void>
   /** Before a delete transaction; throw to veto. */
-  preDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
+  preDelete?: (args: DeleteHookArgs) => MaybePromise<void>
   /**
    * Runs synchronously after a delete commits.
    *
@@ -404,7 +415,7 @@ export interface CollectionHooks<TDoc = Doc> {
    * handler on `document.deleted`: `defineEventHandler` in
    * `defineCms({ eventHandlers })`. Removed before 1.0.
    */
-  afterDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
+  afterDelete?: (args: DeleteHookArgs) => MaybePromise<void>
 }
 
 /** One step in a collection's data migrations (`Collection.migrations`). */

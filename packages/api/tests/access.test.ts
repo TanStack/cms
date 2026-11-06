@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PERMISSIONS } from '@tanstack/cms-core'
-import { commitDocument, readDocument } from '@tanstack/cms-core/server'
+import {
+  commitDocument,
+  systemContext,
+  readDocumentAs,
+} from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { ops } from '../src/ops'
 import { cleanup, cookieAuth, req, setupCms } from './helpers'
@@ -222,7 +226,9 @@ describe('roles', () => {
     )
     expect(authored.status).toBe(200)
     expect((authored.result as { staged: boolean }).staged).toBe(true)
-    expect((await readDocument('post', 'hello'))?.title).toBe('Hello')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+    ).toBe('Hello')
     expect(
       (
         await call(
@@ -244,7 +250,9 @@ describe('roles', () => {
       { role: 'editor' },
     )
     expect((edited.result as { staged: boolean }).staged).toBe(false)
-    expect((await readDocument('post', 'hello'))?.title).toBe('By editor')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+    ).toBe('By editor')
   })
 
   it('customers (no CMS role) get nothing beyond public content', async () => {
@@ -318,7 +326,7 @@ describe('collection and field access', () => {
       },
       { role: 'editor' },
     )
-    const stored = await readDocument('post', 'hello')
+    const stored = await readDocumentAs(systemContext('test'), 'post', 'hello')
     expect(stored?.title).toBe('Edited')
     expect(stored?.internalNotes).toBe('secret')
 
@@ -399,7 +407,9 @@ describe('collection and field access', () => {
     )
     expect(restored.status).toBe(200)
     expect(JSON.stringify(restored.result)).not.toContain('secret-v')
-    expect((await readDocument('post', 'p1'))?.adminOnly).toBe('secret-v2')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.adminOnly,
+    ).toBe('secret-v2')
   })
 
   it('filters inbound references in getDocEditorMeta, media usage in getMediaUsage, and blocks sorting on hidden fields in listDocumentSummaries', async () => {
@@ -566,7 +576,11 @@ describe('collection and field access', () => {
       { role: 'editor' },
     )
     expect(savedBlocks.status).toBe(200)
-    const afterSave = await readDocument('page', 'home')
+    const afterSave = await readDocumentAs(
+      systemContext('test'),
+      'page',
+      'home',
+    )
     expect(afterSave?.title).toBe('Draft Title')
   })
 })
@@ -720,7 +734,7 @@ describe('MCP', () => {
       arguments: { collection: 'post', id: 'x', doc: { title: 'X' } },
     })
     expect(write.text).toMatch(/content\.write|Forbidden|not found/)
-    expect(await readDocument('post', 'x')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'x')).toBeNull()
   })
 
   it('proposing a delete or unpublish needs delete / publish rights', async () => {

@@ -23,10 +23,12 @@ import {
   commitDocument,
   deleteDocument,
   listCollectionsMeta,
-  queryDocuments,
-  readDocument,
-  readDocumentBySlug,
   stageWrite,
+  publicContext,
+  systemContext,
+  readDocumentAs,
+  readDocumentBySlugAs,
+  queryDocumentsAs,
 } from '../src/server'
 import {
   createD1Driver,
@@ -203,30 +205,33 @@ describe('createMarkdownStorage & read-only collections', () => {
     ).toBe(false)
     expect(listCollectionsMeta()[0]?.readOnly).toBe(true)
 
-    const alpha = await readDocument('post', 'alpha')
+    const alpha = await readDocumentAs(systemContext('test'), 'post', 'alpha')
     expect(alpha).toMatchObject({
       title: 'Alpha Post',
       body: 'Alpha body content',
       published: true,
     })
 
-    const bySlug = await readDocumentBySlug('post', 'alpha-slug')
+    const bySlug = await readDocumentBySlugAs(
+      systemContext('test'),
+      'post',
+      'alpha-slug',
+    )
     expect(bySlug?.id).toBe('alpha')
 
-    const published = await queryDocuments({
+    const published = await queryDocumentsAs(publicContext(), {
       collection: 'post',
-      publishedOnly: true,
     })
     expect(published.total).toBe(1)
     expect(published.items.map((i) => i.id)).toEqual(['alpha'])
 
-    const sorted = await queryDocuments({
+    const sorted = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       sort: { field: 'rank', dir: 'asc' },
     })
     expect(sorted.items.map((i) => i.id)).toEqual(['beta', 'alpha'])
 
-    const searched = await queryDocuments({
+    const searched = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       query: 'Alpha body',
     })
@@ -286,18 +291,23 @@ describe('createMarkdownStorage & read-only collections', () => {
       name: 'Acme Anvil',
       published: true,
     })
-    expect((await readDocument('product', 'anvil'))?.name).toBe('Acme Anvil')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'product', 'anvil'))?.name,
+    ).toBe('Acme Anvil')
 
     // Read-only markdown collection works and rejects writes
-    expect((await readDocument('docs', 'getting-started'))?.title).toBe(
-      'Getting Started',
-    )
+    expect(
+      (await readDocumentAs(systemContext('test'), 'docs', 'getting-started'))
+        ?.title,
+    ).toBe('Getting Started')
     await expect(
       commitDocument('docs', 'new-doc', { title: 'No', body: 'No' }),
     ).rejects.toThrow(/read-only/i)
 
     // Cross-collection query merges results across both storage backends
-    const all = await queryDocuments({ collections: ['docs', 'product'] })
+    const all = await queryDocumentsAs(systemContext('test'), {
+      collections: ['docs', 'product'],
+    })
     expect(all.total).toBe(2)
     expect(all.items.map((i) => `${i.collection}/${i.id}`)).toEqual([
       'docs/getting-started',
@@ -341,7 +351,7 @@ describe('createMarkdownStorage & read-only collections', () => {
         })
         return {
           site: getCmsConfig().theme?.name,
-          doc: await readDocument('post', '1'),
+          doc: await readDocumentAs(systemContext('test'), 'post', '1'),
         }
       }),
       runWithCmsConfig(cfgB, async () => {
@@ -351,7 +361,7 @@ describe('createMarkdownStorage & read-only collections', () => {
         })
         return {
           site: getCmsConfig().theme?.name,
-          doc: await readDocument('post', '1'),
+          doc: await readDocumentAs(systemContext('test'), 'post', '1'),
         }
       }),
     ])
@@ -433,7 +443,9 @@ describe('createMarkdownStorage & read-only collections', () => {
     await approve(pCustom.id)
     await reject(pBase.id)
     expect(await listPending()).toEqual([])
-    expect((await readDocument('auditCol', 'c1'))?.title).toBe('Custom Doc')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'auditCol', 'c1'))?.title,
+    ).toBe('Custom Doc')
     const audits = await listAudit()
     expect(
       audits.map((a) => `${a.collection} ${a.action} ${a.decision}`).sort(),
@@ -487,13 +499,13 @@ describe('createMarkdownStorage & read-only collections', () => {
       ],
     })
 
-    const desc = await queryDocuments({
+    const desc = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       sort: { field: '_updatedAt', dir: 'desc' },
     })
     expect(desc.items.map((i) => i.id)).toEqual(['newer', 'older'])
 
-    const asc = await queryDocuments({
+    const asc = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       sort: { field: '_updatedAt', dir: 'asc' },
     })
@@ -562,8 +574,8 @@ describe('createMarkdownStorage & read-only collections', () => {
     await expect(importContent(file)).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    expect(await readDocument('post', 'a')).toBeNull()
-    expect(await readDocument('post', 'b')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'a')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'b')).toBeNull()
   })
 
   it('rolls back every statement in a D1 batch when a later one fails', async () => {

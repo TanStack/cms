@@ -22,11 +22,12 @@ import {
   getInterfaceMetadata,
   readInterface,
   submitInterface,
-  readDocument,
   restoreRevision,
   listPending,
   redactDoc,
   accessContext,
+  systemContext,
+  readDocumentAs,
 } from '../src/server'
 
 let dir: string
@@ -300,7 +301,9 @@ describe('persistent CMS interfaces', () => {
     await expect(
       dispatchInterfaceEvent(args, context('editor')),
     ).rejects.toThrow('pending document changed')
-    expect((await readDocument('recipes', 'eggs'))?.minutes).toBe(5)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'recipes', 'eggs'))?.minutes,
+    ).toBe(5)
     expect(
       (await listPending()).filter((p) => p.collection === 'recipes'),
     ).toHaveLength(1)
@@ -320,7 +323,11 @@ describe('persistent CMS interfaces', () => {
     expect(saved.result.nodes.find((n) => n.id === 'total')?.props.value).toBe(
       2,
     )
-    const doc = await readDocument('interfaces', 'recipe-book')
+    const doc = await readDocumentAs(
+      systemContext('test'),
+      'interfaces',
+      'recipe-book',
+    )
     expect(
       JSON.stringify(redactDoc('interfaces', doc, context().session)),
     ).not.toContain('private')
@@ -451,6 +458,8 @@ describe('persistent CMS interfaces', () => {
     )
     broken.nodes[1].dataSource = 'while(true) {}'
     await expect(executeInterface(broken, {}, context())).rejects.toThrow()
-    expect(await readDocument('interfaces', 'recipe-book')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'interfaces', 'recipe-book'),
+    ).toBeNull()
   }, 10000)
 })

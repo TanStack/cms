@@ -6,7 +6,8 @@ import { defineCms, getCmsConfig } from '@tanstack/cms-core'
 import {
   closeStore,
   listPending,
-  queryDocuments,
+  systemContext,
+  queryDocumentsAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsSearch } from '@tanstack/search-cms'
@@ -236,9 +237,8 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
 
     // 4. Verify documents are queryable and de-souped
     const caseStudies = await withSchemaRegistry(true, () =>
-      queryDocuments({
+      queryDocumentsAs(systemContext('test'), {
         collection: 'case_study',
-        publishedOnly: false,
         limit: 50,
       }),
     )
@@ -267,8 +267,7 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
       }
       const searchEngine = createCmsSearch({
         collection: searchableCollection,
-        publishedOnly: true,
-        publicRead: true,
+        access: systemContext('test', { mode: 'live' }),
       })
 
       const searchResult = await searchEngine.search({
@@ -286,9 +285,8 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
     // 6. Verify 1:1 SEO 301 Redirects are persisted in the `redirects` collection
     expect(result.redirectsCreated).toBe(100)
     const redirects = await withSchemaRegistry(true, () =>
-      queryDocuments({
+      queryDocumentsAs(systemContext('test'), {
         collection: 'redirects',
-        publishedOnly: false,
         limit: 100,
       }),
     )
@@ -359,36 +357,32 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
 
     // Verify coffee_bean, store_location, 10 brewing posts, and menu_item are queryable in app/base
     const beans = await withSchemaRegistry(true, () =>
-      queryDocuments({
+      queryDocumentsAs(systemContext('test'), {
         collection: 'coffee_bean',
-        publishedOnly: false,
         limit: 10,
       }),
     )
     expect(beans.total).toBe(2)
 
     const locations = await withSchemaRegistry(true, () =>
-      queryDocuments({
+      queryDocumentsAs(systemContext('test'), {
         collection: 'store_location',
-        publishedOnly: false,
         limit: 10,
       }),
     )
     expect(locations.total).toBe(2)
 
     const posts = await withSchemaRegistry(true, () =>
-      queryDocuments({
+      queryDocumentsAs(systemContext('test'), {
         collection: 'posts',
-        publishedOnly: false,
         limit: 20,
       }),
     )
     expect(posts.total).toBe(10)
 
     const menuItems = await withSchemaRegistry(true, () =>
-      queryDocuments({
+      queryDocumentsAs(systemContext('test'), {
         collection: 'menu_item',
-        publishedOnly: false,
         limit: 10,
       }),
     )

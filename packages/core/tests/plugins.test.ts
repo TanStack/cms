@@ -20,7 +20,8 @@ import {
   closeStore,
   commitDocument,
   onCmsEvent,
-  readDocument,
+  readDocumentAs,
+  systemContext,
 } from '../src/server'
 import type { CmsEventName } from '../src/server'
 import type { BlockType, CmsEvent, Collection } from '../src/index'
@@ -176,7 +177,9 @@ describe('defineCms({ plugins })', () => {
       plugins: [analytics],
     })
     await commitDocument('pageview', 'p1', { path: '/', published: true })
-    expect(await readDocument('pageview', 'p1')).toMatchObject({ path: '/' })
+    expect(
+      await readDocumentAs(systemContext('test'), 'pageview', 'p1'),
+    ).toMatchObject({ path: '/' })
     expect(events.map((e) => [e.event, e.collection, e.id])).toEqual([
       ['document.created', 'pageview', 'p1'],
       ['document.published', 'pageview', 'p1'],

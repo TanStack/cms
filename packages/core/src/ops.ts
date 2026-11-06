@@ -434,7 +434,12 @@ export const opSchemas: Array<OpSchema> = [
       where: whereInput.optional(),
       sort: sortInput.optional(),
       locale: z.string().optional(),
-      publishedOnly: z.boolean().optional(),
+      mode: z
+        .enum(['live', 'preview', 'edit'])
+        .optional()
+        .describe(
+          '`live` searches published documents only. A mode wider than the caller’s own is ignored.',
+        ),
       limit: z.number().int().min(1).max(500).optional(),
       offset: z.number().int().min(0).optional(),
       cursor: z

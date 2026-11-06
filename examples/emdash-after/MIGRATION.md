@@ -100,7 +100,7 @@ Against a temp `dataDir`, `src/migration.test.ts` checks:
 - titles, slugs, excerpts, featured images, terms, bylines, and Portable Text
   `h2` headings survived;
 - `seedContent({ force: true })` and `importContent()` load 11 documents;
-  `queryDocuments({ where: { tags: 'opinion' } })` finds 4 posts; and
+  `queryDocumentsAs(ctx, { where: { tags: 'opinion' } })` finds 4 posts; and
   `populate: true` resolves `building-for-the-long-term`'s `authors` to
   "EmDash Editorial" and "Guest Contributor".
 

@@ -18,10 +18,12 @@ import {
   closeStore,
   importContent,
   parseCmsExport,
-  queryDocuments,
-  readDocument,
-  readDocumentBySlug,
   seedContent,
+  publicContext,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentAs,
+  readDocumentBySlugAs,
 } from '@tanstack/cms-core/server'
 import { cms } from './cms.config'
 import { seedDocuments } from './seed-data'
@@ -135,15 +137,24 @@ describe('emdash → tanstack cms parity', () => {
     useTempStore({ seed: true })
     const { seeded } = await seedContent({ force: true })
     expect(seeded).toBe(TOTAL)
-    expect((await queryDocuments({ collection: 'post' })).total).toBe(8)
     expect(
-      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
+      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
+        .total,
+    ).toBe(8)
+    expect(
+      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
     ).toBe(7)
     expect(
-      (await queryDocuments({ collection: 'post', where: { tags: 'opinion' } }))
-        .total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          where: { tags: 'opinion' },
+        })
+      ).total,
     ).toBe(4)
-    expect(await readDocument('page', 'about')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'page', 'about'),
+    ).toMatchObject({
       title: 'About',
     })
   })
@@ -153,7 +164,8 @@ describe('emdash → tanstack cms parity', () => {
     const data = parseCmsExport(JSON.parse(JSON.stringify(asCmsExport())))
     const result = await importContent(data)
     expect(result.created).toBe(TOTAL)
-    const found = await readDocumentBySlug(
+    const found = await readDocumentBySlugAs(
+      systemContext('test'),
       'post',
       'building-for-the-long-term',
       { populate: true },

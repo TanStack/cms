@@ -163,6 +163,7 @@ export type {
   CollectionRoles,
   CollectionHooks,
   ChangeHookArgs,
+  DeleteHookArgs,
   ReadHookArgs,
   ContentMigration,
   SystemMetadata,

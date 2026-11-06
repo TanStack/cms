@@ -166,7 +166,7 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 | `list_collections` | read | Collections and their fields |
 | `list_documents` | read | Document summaries, filtered by collection and locale, paginated (`limit`, `offset`, `cursor`) |
 | `read_document` | read | One document, including staged creates and updates |
-| `search_documents` | read | Full-text search and structured `where` / `sort` queries with collection, locale, published filters, and pagination (`limit`, `offset`, `cursor`) |
+| `search_documents` | read | Full-text search and structured `where` / `sort` queries with collection, locale, a read `mode` (`live` for published only; never wider than the caller's), and pagination (`limit`, `offset`, `cursor`) |
 | `list_revisions` | read | Revision history, newest first |
 | `list_translations` | read | A document's locale variants |
 | `create_document` | write | Stage a new document |
@@ -178,33 +178,35 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 
 Two server-side pieces in `@tanstack/cms-core/server` attach behavior:
 
-- **`runOp(name, input, actor)`** executes a tool. When a session is bound (every transport binds one), it requires `content.read` for read tools and `content.write` for write tools (`content.delete` for `delete_document` and `content.publish` for `unpublish_document`, matching the human operations), checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
-- **`cmsTools(actor)`** wraps every agent tool (`agentOpSchemas()`: `opSchemas` plus your ops marked `agent`) as a `@tanstack/ai` server tool bound to an actor.
+- **`runOp(name, input, actor, access)`** executes a tool as an access context (every transport builds one per request; a call without one throws `UNAUTHORIZED`). With a session-bearing context, it requires `content.read` for read tools and `content.write` for write tools (`content.delete` for `delete_document` and `content.publish` for `unpublish_document`, matching the human operations), checks the collection's `access` rules and API key scope, hides collections the session cannot read, redacts unreadable fields, and preserves fields the session cannot write. Write tools never commit: they call `stageWrite()`, so the change waits in the [review queue](../agents/review-queue) with `actor` recorded.
+- **`cmsTools(actor, { access })`** wraps every agent tool (`agentOpSchemas()`: `opSchemas` plus your ops marked `agent`) as a `@tanstack/ai` server tool bound to an actor and a context. A host serving many callers from one tool set passes each call's context under `CMS_ACCESS_KEY` instead.
 
 | Surface | How it uses the tools | Actor |
 | --- | --- | --- |
 | Content agent (`/agent`) | `chat({ tools: await cmsTools('content-agent') })` | `content-agent` |
 | HTTP MCP server (`/api/mcp`) | `createMCPServer({ tools: await cmsTools('mcp') })` | `mcp` |
-| WebMCP (`unstable_WebMcpBadge`) | Registers each `agentOpSchemas()` entry in the browser; calls `POST /api/cms`, which runs `runOp(name, input, 'webmcp')` | `webmcp` |
+| WebMCP (`unstable_WebMcpBadge`) | Registers each `agentOpSchemas()` entry in the browser; calls `POST /api/cms`, which runs `runOp(name, input, 'webmcp', access)` | `webmcp` |
 
 You can hand the same tools to your own agent:
 
 ```ts
 import { chat } from '@tanstack/ai'
-import { cmsTools, resolveSession, runWithSession } from '@tanstack/cms-core/server'
+import { accessContext, cmsTools, resolveSession } from '@tanstack/cms-core/server'
 
-const session = await resolveSession(request)
-const reply = await runWithSession(session, () =>
-  chat({
-    adapter,
-    tools: await cmsTools('my-agent'),
-    messages,
-    stream: false,
-  }),
-)
+const access = accessContext({
+  session: await resolveSession(request),
+  agent: 'my-agent',
+  mode: 'edit',
+})
+const reply = await chat({
+  adapter,
+  tools: await cmsTools('my-agent', { access }),
+  messages,
+  stream: false,
+})
 ```
 
-Bind a session with `runWithSession` so the tools enforce that user's permissions. Without a bound session, `runOp` skips the permission and redaction checks (writes are still staged).
+The tools enforce that user's permissions, collection access and field rules. A `systemContext(reason)` skips those checks (writes are still staged); use it only for trusted server code.
 
 ## Adding Your Own Operations
 

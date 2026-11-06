@@ -34,7 +34,8 @@ import { slugify } from '@tanstack/cms-core'
 import {
   closeStore,
   commitDocument,
-  readDocument,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createExaSearchProvider } from '../src/enrich/search-provider'
 import {
@@ -545,7 +546,13 @@ async function main() {
           published: true,
         }
         privateSeed.documents.organisation![orgId] = orgDoc
-        if (!(await readDocument('organisation', orgId))) {
+        if (
+          !(await readDocumentAs(
+            systemContext('prm script: local maintenance'),
+            'organisation',
+            orgId,
+          ))
+        ) {
           await commitDocument('organisation', orgId, orgDoc, {
             actor: 'enrichment-agent',
             summary: `Mined organisation ${mined.orgName} via Exa`,

@@ -144,8 +144,7 @@ it('searches as the access context it is given', async () => {
     (
       await createCmsSearch({
         collection: current,
-        session: viewer(),
-        publishedOnly: false,
+        access: accessContext({ session: viewer(), mode: 'edit' }),
       }).search({ text: 'warm strumming' })
     ).total,
   ).toBe(3)
@@ -156,7 +155,7 @@ it('applies document-dependent access to totals and all facet counts', async () 
   })
   const result = await createCmsSearch({
     collection: current,
-    session: viewer(),
+    access: accessContext({ session: viewer() }),
   }).search({ facets: ['vendor', 'material'] })
   expect(result.total).toBe(2)
   expect(result.facetCounts.vendor).toEqual([{ value: 'A', count: 2 }])
@@ -173,7 +172,10 @@ it('rejects filters, requested facets, and text queries on unreadable fields', a
         : field,
     ),
   })
-  const search = createCmsSearch({ collection: current, session: viewer() })
+  const search = createCmsSearch({
+    collection: current,
+    access: accessContext({ session: viewer() }),
+  })
   await expect(search.search({ facets: ['vendor'] })).rejects.toMatchObject({
     code: 'FORBIDDEN',
   })
@@ -188,7 +190,10 @@ it('rejects filters, requested facets, and text queries on unreadable fields', a
     ),
   })
   await expect(
-    createCmsSearch({ collection: notesHidden, session: viewer() }).search({
+    createCmsSearch({
+      collection: notesHidden,
+      access: accessContext({ session: viewer() }),
+    }).search({
       text: 'warm',
       facets: [],
     }),
@@ -209,10 +214,13 @@ it('redacts complete hits for anonymous and authenticated viewers, after read ho
         : field,
     ),
   })
-  for (const session of [undefined, viewer()]) {
+  for (const access of [
+    publicContext(),
+    accessContext({ session: viewer() }),
+  ]) {
     const result = await createCmsSearch({
       collection: current,
-      session,
+      access,
     }).search({ facets: [] })
     expect(result.total).toBe(3)
     expect(result.hits).toHaveLength(3)

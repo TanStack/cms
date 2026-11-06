@@ -17,18 +17,16 @@ import {
   bypassesRules,
   canReadCollection,
   isLiveRead,
-  legacyReadContext,
+  publicContext,
   queryReadableDocuments,
   redactFor,
   storageVisibility,
-  withoutPublicRead,
 } from '../access-context'
 import { denormalize } from '../indexing'
 import { getStorage } from '../storage'
 import { applyPostRead, collections, isScalarField } from './internal'
 import { populateRelationsAs } from './read'
 import type { AccessContext } from '../access-context'
-import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type {
   StorageGroup,
@@ -45,7 +43,6 @@ export interface QueryDocumentsOptions {
   query?: string
   textQuery?: { fields: ReadonlyArray<string>; terms: ReadonlyArray<string> }
   locale?: string
-  publishedOnly?: boolean
   populate?: boolean
   /**
    * Filters. An object maps field paths to a value (`eq`), an array (`in`),
@@ -60,19 +57,7 @@ export interface QueryDocumentsOptions {
   offset?: number
   /** Continue from a previous result's `nextCursor` (replaces `offset`). */
   cursor?: string
-  /** When set, results are redacted and querying unreadable fields is `FORBIDDEN`. */
-  session?: CmsSession
-  publicRead?: boolean
 }
-
-/**
- * `QueryDocumentsOptions` without the visibility options, which a context
- * replaces.
- */
-export type ContextQueryOptions = Omit<
-  QueryDocumentsOptions,
-  'session' | 'publishedOnly' | 'publicRead'
->
 
 /** The `where` forms `queryDocuments` accepts. */
 export type WhereInput = Record<string, unknown> | ReadonlyArray<WhereClause>
@@ -210,19 +195,26 @@ function decodeCursor(cursor: string, fingerprint: string): number {
   )
 }
 
-/** Query, filter, search, sort, and paginate documents across one or all collections. */
+/**
+ * `queryDocumentsAs` as `publicContext()`: published documents, redacted as
+ * for an anonymous visitor.
+ *
+ * @deprecated Use `queryDocumentsAs(ctx, options)`.
+ */
 export function queryDocuments(
   options?: QueryDocumentsOptions,
 ): Promise<QueryDocumentsResult> {
-  return queryDocumentsAs(legacyReadContext(options ?? {}), options)
+  return queryDocumentsAs(publicContext(), options)
 }
 
 /**
- * `queryDocuments` as `ctx`: visibility and redaction come from the context.
+ * Query, filter, search, sort, and paginate the documents `ctx` may read
+ * across one or all collections. Results are redacted for `ctx`, and
+ * filtering or sorting on a field it may not read is `FORBIDDEN`.
  */
 export async function queryDocumentsAs(
   ctx: AccessContext,
-  options?: ContextQueryOptions,
+  options?: QueryDocumentsOptions,
 ): Promise<QueryDocumentsResult> {
   const storage = await getStorage()
   const names = (
@@ -287,8 +279,6 @@ export async function queryDocumentsAs(
     ctx,
   )
 
-  // Populated relations don't get `publicRead` visibility.
-  const relationsCtx = withoutPublicRead(ctx)
   const page: QueryDocumentsResult['items'] = []
   for (const row of result.items) {
     const doc = await applyPostRead(row.collection, row.id, row.doc, ctx)
@@ -306,11 +296,7 @@ export async function queryDocumentsAs(
       published: row.published,
       ...(options?.populate
         ? {
-            relations: await populateRelationsAs(
-              relationsCtx,
-              row.collection,
-              doc,
-            ),
+            relations: await populateRelationsAs(ctx, row.collection, doc),
           }
         : {}),
     })
@@ -349,21 +335,26 @@ export async function reindexDocuments(): Promise<number> {
   return count
 }
 
-/** Aggregate persisted values with the same read constraints as document queries. */
+/**
+ * `groupDocumentsAs` as `publicContext()`.
+ *
+ * @deprecated Use `groupDocumentsAs(ctx, field, options)`.
+ */
 export function groupDocuments(
   field: string,
   options: QueryDocumentsOptions,
 ): Promise<Array<StorageGroup>> {
-  return groupDocumentsAs(legacyReadContext(options), field, options)
+  return groupDocumentsAs(publicContext(), field, options)
 }
 
 /**
- * `groupDocuments` as `ctx`.
+ * Aggregate persisted values of the documents `ctx` may read, with the same
+ * constraints as `queryDocumentsAs`.
  */
 export async function groupDocumentsAs(
   ctx: AccessContext,
   field: string,
-  options: ContextQueryOptions,
+  options: QueryDocumentsOptions,
 ): Promise<Array<StorageGroup>> {
   const names = (
     options.collection

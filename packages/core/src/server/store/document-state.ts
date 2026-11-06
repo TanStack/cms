@@ -1378,6 +1378,7 @@ export async function executeStrategyWrite(
       id: write.docId,
       operation,
       actor: author,
+      ...(write.session ? { session: write.session } : {}),
     })
     emitCommit(
       write.collection,
@@ -1388,7 +1389,11 @@ export async function executeStrategyWrite(
     )
   }
   if (deleted !== undefined) {
-    await runAfterDelete(collection, { id: write.docId, actor: author })
+    await runAfterDelete(collection, {
+      id: write.docId,
+      actor: author,
+      ...(write.session ? { session: write.session } : {}),
+    })
     emitCmsEvent('document.deleted', {
       collection: write.collection,
       id: write.docId,

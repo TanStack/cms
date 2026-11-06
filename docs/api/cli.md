@@ -220,7 +220,7 @@ import { loadCms } from '@tanstack/cms-cli'
 
 const { core } = await loadCms(process.cwd())
 try {
-  const { total } = await core.queryDocuments({ collection: 'post', publishedOnly: true, limit: 1 })
+  const { total } = await core.queryDocumentsAs(core.publicContext(), { collection: 'post', limit: 1 })
   console.log(`${total} published posts`)
 } finally {
   await core.closeStore()

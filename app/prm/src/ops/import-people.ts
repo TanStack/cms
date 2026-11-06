@@ -144,8 +144,10 @@ export const importPeopleOp = defineOp({
       .describe('Target event document id for imported talks.'),
   }),
   run: async (input) => {
-    const { readDocument, stageWrite } =
+    const { stageWrite, systemContext, readDocumentAs } =
       await import('@tanstack/cms-core/server')
+    // Whether each record exists decides between staging a create and an update.
+    const existing = systemContext('import_people: create or update')
     const parsed = parseSpeakerMapMarkdown(input.markdown)
     const today = new Date().toISOString().slice(0, 10)
     const stagedPeople: Array<string> = []
@@ -161,7 +163,11 @@ export const importPeopleOp = defineOp({
       if (row.orgName) {
         orgId = slugify(row.orgName)
         if (orgId) {
-          const existingOrg = await readDocument('organisation', orgId)
+          const existingOrg = await readDocumentAs(
+            existing,
+            'organisation',
+            orgId,
+          )
           if (!existingOrg && !stagedOrgs.includes(orgId)) {
             await stageWrite({
               collection: 'organisation',
@@ -180,7 +186,7 @@ export const importPeopleOp = defineOp({
         }
       }
 
-      const existingPerson = await readDocument('person', personId)
+      const existingPerson = await readDocumentAs(existing, 'person', personId)
       const existingGroups = Array.isArray(existingPerson?.groups)
         ? (existingPerson.groups as Array<string>)
         : []
@@ -214,7 +220,7 @@ export const importPeopleOp = defineOp({
 
       if (row.talkTitle) {
         const talkId = `talk-${personId}`
-        const existingTalk = await readDocument('talk', talkId)
+        const existingTalk = await readDocumentAs(existing, 'talk', talkId)
         await stageWrite({
           collection: 'talk',
           docId: talkId,
@@ -230,7 +236,7 @@ export const importPeopleOp = defineOp({
           instruction: `Import talk for ${row.name}`,
         })
         const roleId = `role-${input.eventId}-${personId}`
-        const existingRole = await readDocument('eventRole', roleId)
+        const existingRole = await readDocumentAs(existing, 'eventRole', roleId)
         const priority =
           row.tier === 'tier-1'
             ? 'high'
@@ -260,7 +266,11 @@ export const importPeopleOp = defineOp({
 
       if (row.sourceUrl) {
         const sourceId = `src-${personId}-headline`
-        const existingSource = await readDocument('personSource', sourceId)
+        const existingSource = await readDocumentAs(
+          existing,
+          'personSource',
+          sourceId,
+        )
         await stageWrite({
           collection: 'personSource',
           docId: sourceId,

@@ -2,36 +2,36 @@
   "$comment": "Dialect-inventory baseline. A marker with nonTest 0 is retired and must not come back in non-test code; regenerate with `pnpm dialects:update` when a PR retires one.",
   "markers": {
     "publishedOnly": {
-      "nonTest": 68,
-      "test": 36
+      "nonTest": 21,
+      "test": 9
     },
     "publicRead": {
-      "nonTest": 31,
-      "test": 8
+      "nonTest": 26,
+      "test": 7
     },
     "queryDocuments": {
-      "nonTest": 173,
-      "test": 112
+      "nonTest": 98,
+      "test": 20
     },
     "readDocument": {
-      "nonTest": 141,
-      "test": 244
+      "nonTest": 24,
+      "test": 9
     },
     "readDocumentBySlug": {
-      "nonTest": 17,
-      "test": 33
+      "nonTest": 13,
+      "test": 7
     },
     "findDocumentBySlug": {
-      "nonTest": 13,
-      "test": 0
+      "nonTest": 9,
+      "test": 1
     },
     "getPublicDocument": {
-      "nonTest": 30,
+      "nonTest": 31,
       "test": 13
     },
     "listPublishedDocuments": {
-      "nonTest": 45,
-      "test": 16
+      "nonTest": 46,
+      "test": 20
     },
     "collectionsRecord": {
       "nonTest": 0,
@@ -54,28 +54,28 @@
       "test": 76
     },
     "hookBeforeValidate": {
-      "nonTest": 11,
-      "test": 1
+      "nonTest": 3,
+      "test": 0
     },
     "hookBeforeChange": {
-      "nonTest": 9,
-      "test": 17
+      "nonTest": 3,
+      "test": 0
     },
     "hookBeforeDelete": {
-      "nonTest": 10,
-      "test": 4
+      "nonTest": 3,
+      "test": 0
     },
     "hookAfterRead": {
-      "nonTest": 12,
-      "test": 10
+      "nonTest": 3,
+      "test": 0
     },
     "currentSession": {
-      "nonTest": 18,
+      "nonTest": 0,
       "test": 0
     },
     "runWithSession": {
-      "nonTest": 7,
-      "test": 58
+      "nonTest": 0,
+      "test": 0
     },
     "searchContexts": {
       "nonTest": 0,

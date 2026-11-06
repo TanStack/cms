@@ -21,8 +21,10 @@ import { denormalize } from '../indexing'
 import { commitEvents, emitCmsEvent, stayedLive } from '../events'
 import { collectRelations } from './relations'
 import type {
+  ChangeHookArgs,
   Collection,
   CollectionHooks,
+  DeleteHookArgs,
   Doc,
   Field,
   FieldValidator,
@@ -173,12 +175,7 @@ export async function runPreDelete(
 /** The deprecated post-commit `afterChange` hook. */
 export async function runAfterChange(
   collection: Collection | undefined,
-  args: {
-    doc: Doc
-    id: string
-    operation: 'create' | 'update'
-    actor: string
-  },
+  args: ChangeHookArgs,
 ): Promise<void> {
   const hook = collection?.hooks?.afterChange
   if (!collection || !hook) return
@@ -188,7 +185,7 @@ export async function runAfterChange(
 /** The deprecated post-commit `afterDelete` hook. */
 export async function runAfterDelete(
   collection: Collection | undefined,
-  args: { id: string; actor: string },
+  args: DeleteHookArgs,
 ): Promise<void> {
   const hook = collection?.hooks?.afterDelete
   if (!collection || !hook) return

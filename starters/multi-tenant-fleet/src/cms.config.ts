@@ -2,9 +2,9 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
-  queryDocumentSummaries,
-  queryDocuments,
-  readDocument,
+  queryDocumentsAs,
+  queryDocumentSummariesAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -147,7 +147,7 @@ export function registerMultiTenantFleetCms(
           const actor = resolveTenantActor(ctx.request)
           const tenantId = effectiveTenantId(actor, input.targetTenantId)
           if (input.search) {
-            const searched = await queryDocumentSummaries({
+            const searched = await queryDocumentSummariesAs(ctx.access, {
               collection: 'tenantPage',
               search: input.search,
               columns: ['tenantId', 'title', 'slug'],
@@ -158,7 +158,7 @@ export function registerMultiTenantFleetCms(
               ),
             }
           }
-          const res = await queryDocuments({
+          const res = await queryDocumentsAs(ctx.access, {
             collection: 'tenantPage',
             where: { tenantId },
             limit: 100,
@@ -179,7 +179,11 @@ export function registerMultiTenantFleetCms(
         run: async (input, ctx) => {
           const actor = resolveTenantActor(ctx.request)
           const tenantId = effectiveTenantId(actor, input.targetTenantId)
-          const doc = await readDocument('tenantPage', input.pageId)
+          const doc = await readDocumentAs(
+            ctx.access,
+            'tenantPage',
+            input.pageId,
+          )
           if (!doc || doc.tenantId !== tenantId) {
             throw new CmsError('Page not found in tenant.', 'NOT_FOUND')
           }
@@ -196,7 +200,7 @@ export function registerMultiTenantFleetCms(
         run: async (input, ctx) => {
           const actor = resolveTenantActor(ctx.request)
           const tenantId = effectiveTenantId(actor, input.targetTenantId)
-          const res = await queryDocuments({
+          const res = await queryDocumentsAs(ctx.access, {
             collection: 'tenantAsset',
             where: { tenantId },
             limit: 100,

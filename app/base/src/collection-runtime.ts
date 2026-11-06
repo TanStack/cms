@@ -6,7 +6,8 @@ import type {
   CmsCollectionRuntime,
   Collection,
   CollectionAccess,
-  Doc,
+  DeleteHookArgs,
+  ReadHookArgs,
 } from '@tanstack/cms-core'
 
 /**
@@ -18,10 +19,8 @@ import type {
 function baseHooks(name: string): NonNullable<CmsCollectionRuntime['hooks']> {
   return {
     afterChange: createServerOnlyFn(
-      async ({ id, operation }: ChangeHookArgs) => {
-        const { currentSession, recordAdminAudit } =
-          await import('@tanstack/cms-core/server')
-        const session = currentSession()
+      async ({ id, operation, session }: ChangeHookArgs) => {
+        const { recordAdminAudit } = await import('@tanstack/cms-core/server')
         if (session?.user)
           await recordAdminAudit({
             action: `base.document.${operation}`,
@@ -30,24 +29,20 @@ function baseHooks(name: string): NonNullable<CmsCollectionRuntime['hooks']> {
           })
       },
     ),
-    afterDelete: createServerOnlyFn(
-      async ({ id }: { id: string; actor: string }) => {
-        const { currentSession, recordAdminAudit } =
-          await import('@tanstack/cms-core/server')
-        const session = currentSession()
-        if (session?.user)
-          await recordAdminAudit({
-            action: 'base.document.delete',
-            target: `${name}/${id}`,
-            actor: session.user.id,
-          })
-      },
-    ),
-    postRead: createServerOnlyFn(async ({ doc }: { doc: Doc; id: string }) => {
-      const { currentSession, assertCollectionAccess } =
+    afterDelete: createServerOnlyFn(async ({ id, session }: DeleteHookArgs) => {
+      const { recordAdminAudit } = await import('@tanstack/cms-core/server')
+      if (session?.user)
+        await recordAdminAudit({
+          action: 'base.document.delete',
+          target: `${name}/${id}`,
+          actor: session.user.id,
+        })
+    }),
+    postRead: createServerOnlyFn(async ({ doc, access }: ReadHookArgs) => {
+      const { assertCollectionAccess } =
         await import('@tanstack/cms-core/server')
-      const session = currentSession()
-      if (session) assertCollectionAccess(session, name, 'read', doc)
+      if (access.session)
+        assertCollectionAccess(access.session, name, 'read', doc)
       return doc
     }),
   }

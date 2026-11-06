@@ -1,0 +1,6 @@
+[
+  "dynamic.ts:6:10: queryDocuments: publishedOnly is not a literal: kept as a system read in that mode; use publicContext() if this serves visitors",
+  "dynamic.ts:17:28: options spread: check it for session / publishedOnly / publicRead",
+  "dynamic.ts:18:11: queryDocuments: options passed by reference: check them for session / publishedOnly / publicRead",
+  "dynamic.ts:18:11: queryDocuments: unscoped read kept as systemContext(…): use publicContext() or the request’s context if it serves visitors"
+]

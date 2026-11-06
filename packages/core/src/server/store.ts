@@ -73,7 +73,6 @@ export {
 } from './store/query'
 export type {
   QueryDocumentsOptions,
-  ContextQueryOptions,
   WhereInput,
   QueryDocumentsResult,
 } from './store/query'

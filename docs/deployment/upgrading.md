@@ -114,15 +114,16 @@ Codes come from `CMS_ERROR_CODES` (`BAD_REQUEST`, `VALIDATION_FAILED`,
 ### 5. Store reads are async and paginated
 
 `getStore()` and `listDocs()` are gone, because they loaded the whole store
-into memory. Use the query functions from `@tanstack/cms-core/server`:
+into memory. Use the query functions from `@tanstack/cms-core/server`, with
+the access context to read as (see [step 25](#25-reads-take-an-access-context)):
 
 | 0.x | 1.0 |
 | --- | --- |
-| `getStore().documents.post` | `queryDocuments({ collection: 'post', where, sort, limit, offset })` |
-| `listDocs('post')` | `queryDocumentSummaries({ collection: 'post', status, search, limit, offset })` |
-| `getStore().documents.post[id]` | `readDocument('post', id)` |
-| find by slug in one collection | `readDocumentBySlug('post', slug, { publishedOnly: true })` |
-| find by slug across collections | `findDocumentBySlug(slug, { preferred: ['page', 'post'] })` |
+| `getStore().documents.post` | `queryDocumentsAs(ctx, { collection: 'post', where, sort, limit, offset })` |
+| `listDocs('post')` | `queryDocumentSummariesAs(ctx, { collection: 'post', status, search, limit, offset })` |
+| `getStore().documents.post[id]` | `readDocumentAs(ctx, 'post', id)` |
+| find by slug in one collection | `readDocumentBySlugAs(publicContext(), 'post', slug)` |
+| find by slug across collections | `findDocumentBySlugAs(ctx, slug, { preferred: ['page', 'post'] })` |
 
 All of them return promises, and the list queries return a page plus a
 `total`.
@@ -378,6 +379,48 @@ The admin routes use the module named in `createRoutes(definition, { renderers }
 - **Commits update open proposals.** A commit that changes other fields moves an open proposal onto the new revision; one that changes the same field invalidates it (audited `discarded` with reason `stale`, and a `review.discarded` event). Approving such a proposal no longer returns `CONFLICT`.
 - **Scheduling a published document** schedules its open draft or proposal and keeps the live version up, instead of unpublishing it until `publishAt`. With nothing pending it fails with `BAD_REQUEST`.
 - **Storage.** Migrations add change-set workflow and schedule columns and audit transition columns (SQLite/libsql v16, Postgres v8); run `tanstack-cms migrate`. Custom `StorageAdapter`s should persist the new `PendingRecord` (`workflow`, `publishAt`) and `AuditRecord` (`changeSet`, `from`, `to`, `effects`, `reason`) fields and may implement `findDuePendingPublish`.
+
+### 25. Reads take an access context
+
+Every read says who is reading: `publicContext()` for a visitor,
+`getCmsAccessContext()` (TanStack Start) or `accessContext({ session })` for
+the request's user, and `systemContext(reason)` for trusted jobs. Read with
+`cmsAs(cms, ctx)` or the `…As(ctx, …)` functions. See
+[Access contexts](../api/cms-core-server#access-contexts).
+
+- **The plain read functions fail closed.** `queryDocuments`, `readDocument`,
+  `readDocumentBySlug`, `findDocumentBySlug`, `readSingleton`,
+  `populateRelations`, `listDocuments`, `queryDocumentSummaries`,
+  `groupDocuments`, `findReferences`, `listTranslations`, `listRevisions` and
+  `readDocumentWithPending` are deprecated and read as `publicContext()`:
+  published documents only, redacted for an anonymous visitor. They used to
+  read everything, drafts included.
+- **Their `session`, `publishedOnly` and `publicRead` options are gone**, as
+  are the same options on `createCmsSearch` (pass `access`).
+- **No ambient session.** `runWithSession` and `currentSession` are removed.
+  `runOp(name, input, actor, access)` and `cmsMcp.fetch(request, access)`
+  require a context, and `cmsTools` refuses a call without one. `afterChange`
+  and `afterDelete` hooks receive the writer's `session`; `postRead` hooks
+  receive `access`. `createApiKey`, `revokeApiKey` and `recordAdminAudit`
+  take the acting `session` as an option.
+- **`search_documents`** takes `mode` (`live`, `preview`, `edit`) instead of
+  `publishedOnly`. A mode wider than the caller's is ignored.
+- **Fixed leaks.** Slug reads check access on the matched document, populated
+  relations follow the reading context (including `publicRead`), and a
+  preview token's document is redacted as for an anonymous visitor.
+
+Run the codemod, then review each `systemContext` it adds:
+
+```bash
+pnpm codemod access-context
+```
+
+It rewrites the calls to the `…As` form. A call that passed a `session`
+becomes `accessContext({ session, mode })`, `publishedOnly: true` becomes
+`publicContext()`, and an unscoped read becomes
+`systemContext('access-context codemod: was an unscoped read')` with a
+warning. Replace that reason with a real one, or with the visitor's context
+where the read serves the public.
 
 ## Versioning policy
 

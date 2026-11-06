@@ -24,7 +24,7 @@ A backend-only package. It registers one schema and serves it through `createCms
 
 ### Writes, review, and revisions
 
-- Writes made through the agent tool `create_document`, whether from the typed client or from MCP, are always staged with `stageWrite`. The test asserts that both writes sit in `listPending()`, that `readDocument()` returns `null` for them, and that they become visible only after `approve()`.
+- Writes made through the agent tool `create_document`, whether from the typed client or from MCP, are always staged with `stageWrite`. The test asserts that both writes sit in `listPending()`, that `readDocumentAs(ctx, …)` returns `null` for them, and that they become visible only after `approve()`.
 
 ### Auth, roles, and access
 

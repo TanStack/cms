@@ -159,7 +159,7 @@ The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: see
 ## 3. Verify
 
 1. `pnpm --filter wordpress-after test:types` and `build`.
-2. `pnpm --filter wordpress-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that the counts match `wordpress-before/export.wxr.xml` (1 published page, 5 posts with 4 published, and 5 redirects); that titles, authors, terms, both featured images, and Gutenberg and classic bodies survived; that `seedContent()` and `importContent()` load queryable documents; that `queryDocuments({ where: { categories: 'growing' } })` finds 3 posts; and that `resolveRedirect()` maps `/starting-a-garden-journal/` and `/about` to the new URLs.
+2. `pnpm --filter wordpress-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that the counts match `wordpress-before/export.wxr.xml` (1 published page, 5 posts with 4 published, and 5 redirects); that titles, authors, terms, both featured images, and Gutenberg and classic bodies survived; that `seedContent()` and `importContent()` load queryable documents; that `queryDocumentsAs(ctx, { where: { categories: 'growing' } })` finds 3 posts; and that `resolveRedirect()` maps `/starting-a-garden-journal/` and `/about` to the new URLs.
 3. Live: compare `total` from `POST /api/cms/v1/ops/listDocumentSummaries` (`{"collection":"post","status":"all"}`) with the WXR, request an old permalink (301), and check `/sitemap.xml`.
 
 ## Remaining Gaps

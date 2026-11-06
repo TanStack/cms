@@ -20,10 +20,12 @@ import {
   closeStore,
   importContent,
   parseCmsExport,
-  queryDocuments,
-  readDocument,
   resolveRedirect,
   seedContent,
+  publicContext,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { cms } from './cms.config'
 import { seedDocuments } from './seed-data'
@@ -139,11 +141,16 @@ describe('astro starlight → tanstack cms parity', () => {
     useTempStore({ seed: true })
     const { seeded } = await seedContent({ force: true })
     expect(seeded).toBe(EXPECTED.page.total + EXPECTED.redirect.total)
-    expect((await queryDocuments({ collection: 'page' })).total).toBe(6)
     expect(
-      (await queryDocuments({ collection: 'page', publishedOnly: true })).total,
+      (await queryDocumentsAs(systemContext('test'), { collection: 'page' }))
+        .total,
+    ).toBe(6)
+    expect(
+      (await queryDocumentsAs(publicContext(), { collection: 'page' })).total,
     ).toBe(5)
-    expect(await readDocument('page', 'start-installation')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'page', 'start-installation'),
+    ).toMatchObject({
       title: 'Installation',
       slug: '/start/installation',
     })
@@ -154,7 +161,10 @@ describe('astro starlight → tanstack cms parity', () => {
     const data = parseCmsExport(JSON.parse(JSON.stringify(asCmsExport())))
     const result = await importContent(data)
     expect(result.created).toBe(EXPECTED.page.total + EXPECTED.redirect.total)
-    expect((await queryDocuments({ collection: 'page' })).total).toBe(6)
+    expect(
+      (await queryDocumentsAs(systemContext('test'), { collection: 'page' }))
+        .total,
+    ).toBe(6)
     expect(await resolveRedirect('/start/installation/')).toEqual({
       to: '/p/start-installation',
       status: 301,

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   closeStore,
   commitDocument,
-  queryDocumentSummaries,
+  systemContext,
+  queryDocumentSummariesAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { columnFields } from '@tanstack/cms-ui-react/primitives'
@@ -77,7 +78,7 @@ describe('starter-admin-only — Mode #2 (Seam S1, S2, S3) acceptance suite', ()
       { request: new Request('http://localhost') },
     )
 
-    const published = await queryDocumentSummaries({
+    const published = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'assetRecord',
       status: 'published',
       search: 'SN-900',

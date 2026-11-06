@@ -17,10 +17,11 @@ import type { Doc, JsonValue } from '../schema'
 import { CmsError } from '../errors'
 import { assertCollectionAccess } from './auth'
 import { assertQueryableFields, redactDoc, protectWrite } from './access'
+import { accessContext, systemContext } from './access-context'
 import {
-  queryDocuments,
-  readDocument,
-  readDocumentWithPending,
+  queryDocumentsAs,
+  readDocumentAs,
+  readDocumentWithPendingAs,
   stageWrite,
   listPending,
 } from './store'
@@ -30,6 +31,13 @@ import { nextCronRun } from '../lib/cron'
 
 /** Interface runs need the caller's session, not a read context. */
 type InterfaceOpContext = Omit<CmsOpContext, 'access'>
+
+/** Reads whose access the caller checks against the session itself. */
+const INTERFACE_READ = systemContext('interfaces: checked against the session')
+
+function sessionRead(ctx: InterfaceOpContext, live = false) {
+  return accessContext({ session: ctx.session, mode: live ? 'live' : 'edit' })
+}
 
 const queryInput = z
   .object({
@@ -92,7 +100,7 @@ export function createInterfaceQuery(
       throw new CmsError('Interface query limit exceeded.', 'VALIDATION_FAILED')
     const q = queryInput.parse(input)
     dataCollection(q.collection, ctx)
-    const result = await queryDocuments({ ...q, session: ctx.session })
+    const result = await queryDocumentsAs(sessionRead(ctx), q)
     rows += result.items.length
     if (rows > 2000)
       throw new CmsError('Interface row limit exceeded.', 'VALIDATION_FAILED')
@@ -243,7 +251,11 @@ async function executeCode(
                       'Content write access is required.',
                       'FORBIDDEN',
                     )
-                  const before = await readDocument(input.collection, input.id)
+                  const before = await readDocumentAs(
+                    INTERFACE_READ,
+                    input.collection,
+                    input.id,
+                  )
                   if (!before)
                     throw new CmsError('Document not found.', 'NOT_FOUND')
                   assertCollectionAccess(
@@ -310,11 +322,9 @@ async function executeCode(
 export async function listInterfaces(ctx: InterfaceOpContext) {
   const collection = interfaceCollectionName()
   assertCollectionAccess(ctx.session, collection, 'read')
-  const docs = await queryDocuments({
+  const docs = await queryDocumentsAs(sessionRead(ctx, !ctx.session.isAdmin), {
     collection,
-    session: ctx.session,
     limit: 500,
-    publishedOnly: !ctx.session.isAdmin,
   })
   const items = docs.items.map(({ id, doc }) => ({
     id,
@@ -349,7 +359,7 @@ export async function getInterfaceEditor(id: string, ctx: InterfaceOpContext) {
   author(ctx)
   const collection = interfaceCollectionName()
   assertCollectionAccess(ctx.session, collection, 'read')
-  const found = await readDocumentWithPending(collection, id)
+  const found = await readDocumentWithPendingAs(INTERFACE_READ, collection, id)
   if (!found.doc) throw new CmsError('Interface not found.', 'NOT_FOUND')
   return {
     id,
@@ -357,7 +367,9 @@ export async function getInterfaceEditor(id: string, ctx: InterfaceOpContext) {
     kind: z.enum(['page', 'report']).parse(found.doc.kind),
     mode: z.enum(['live', 'snapshot']).parse(found.doc.mode),
     definition: interfaceDefinitionSchema.parse(found.doc.definition),
-    revision: Number((await readDocument(collection, id))?._revision ?? 0),
+    revision: Number(
+      (await readDocumentAs(INTERFACE_READ, collection, id))?._revision ?? 0,
+    ),
     pendingVersion: found.pendingVersion ?? 0,
     schedule: found.doc.schedule ?? null,
   }
@@ -371,7 +383,7 @@ export async function getInterfaceMetadata(
   const collection = interfaceCollectionName()
   const config = getCmsConfig().collections[collection]
   if (!canAccessCollection(ctx.session, config, 'read')) return null
-  const doc = await readDocument(collection, id)
+  const doc = await readDocumentAs(INTERFACE_READ, collection, id)
   if (
     !doc ||
     !doc.published ||
@@ -402,7 +414,7 @@ export async function submitInterface(
       )
     nextCronRun(parsed.schedule.cron, new Date())
   }
-  const before = await readDocument(collection, parsed.id)
+  const before = await readDocumentAs(INTERFACE_READ, collection, parsed.id)
   assertCollectionAccess(
     ctx.session,
     collection,
@@ -418,7 +430,7 @@ export async function submitInterface(
   const legacy = parsed.kind === 'page' ? 'page' : 'reports'
   if (
     getCmsConfig().collections[legacy] &&
-    (await readDocument(legacy, parsed.id))
+    (await readDocumentAs(INTERFACE_READ, legacy, parsed.id))
   )
     throw new CmsError(
       'That URL is already used by existing content.',
@@ -507,7 +519,7 @@ export async function refreshInterfaceComponents(
 async function published(id: string, kind: string, ctx: InterfaceOpContext) {
   const collection = interfaceCollectionName()
   assertCollectionAccess(ctx.session, collection, 'read')
-  const doc = await readDocument(collection, id)
+  const doc = await readDocumentAs(INTERFACE_READ, collection, id)
   if (!doc || doc.published !== true || doc.kind !== kind)
     throw new CmsError('Interface not found.', 'NOT_FOUND')
   assertCollectionAccess(ctx.session, collection, 'read', doc)
@@ -524,10 +536,14 @@ async function snapshotEvidence(evidence: Evidence, ctx: InterfaceOpContext) {
   }
   for (const q of evidence.queries) {
     // Revalidate filtering/sorting with today's field rules, even for empty snapshots.
-    await queryDocuments({ ...q, limit: 1, session: ctx.session })
+    await queryDocumentsAs(sessionRead(ctx), { ...q, limit: 1 })
   }
   for (const source of evidence.sources) {
-    const current = await readDocument(source.collection, source.id)
+    const current = await readDocumentAs(
+      INTERFACE_READ,
+      source.collection,
+      source.id,
+    )
     if (!current)
       throw new CmsError(
         'A snapshot source is no longer accessible.',

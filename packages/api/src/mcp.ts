@@ -16,7 +16,6 @@ import { getCmsConfig, hasPermission } from '@tanstack/cms-core'
 import {
   CMS_ACCESS_KEY,
   cmsTools,
-  currentSession,
   isMissingModule,
   missingPeer,
 } from '@tanstack/cms-core/server'
@@ -83,13 +82,9 @@ export const cmsMcp = {
   /**
    * Serve one MCP request. Tools are listed for, and every call reads and
    * writes as, `access` (e.g. `accessContext({ session, agent: 'mcp',
-   * mode: 'edit' })`). Without it the session bound by `runWithSession` is
-   * used; that fallback is deprecated.
+   * mode: 'edit' })`).
    */
-  fetch: async (request: Request, access?: AccessContext) => {
-    if (!access) {
-      return (await serverFor(getCmsConfig(), currentSession())).fetch(request)
-    }
+  fetch: async (request: Request, access: AccessContext) => {
     const server = await serverFor(getCmsConfig(), access.session)
     return server.handle(request, { context: { [CMS_ACCESS_KEY]: access } })
   },

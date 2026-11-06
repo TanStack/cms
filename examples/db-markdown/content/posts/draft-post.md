@@ -5,5 +5,5 @@ tags: [draft]
 published: false
 ---
 
-You should not see this post in the list. The home page filters on
-`published` — in the query, not in a template.
+You should not see this post in the list. The server reads posts as a
+public visitor, so drafts never reach the client.

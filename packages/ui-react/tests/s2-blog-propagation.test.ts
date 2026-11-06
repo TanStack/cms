@@ -6,7 +6,8 @@ import { collections, defineCms, schemaFor } from '@tanstack/cms-core'
 import {
   closeStore,
   commitDocument,
-  queryDocumentSummaries,
+  systemContext,
+  queryDocumentSummariesAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
 import { invokeAnyOp } from '@tanstack/cms-api'
@@ -112,7 +113,7 @@ describe('Seam S2 on blog representative — add-one-field propagation across al
     expect(body.result.doc.readingTimeMinutes).toBe(7)
 
     // 5. Search index
-    const search = await queryDocumentSummaries({
+    const search = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'post',
       search: 'UniqueTokenXYZ',
       columns: ['title', 'readingTimeMinutes'],

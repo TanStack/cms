@@ -64,7 +64,6 @@ import {
   requirePermission,
   resolveSession,
   runOp,
-  runWithSession,
   saveMedia,
   snapWidth,
   snapHeight,
@@ -270,9 +269,7 @@ async function dispatchCmsApi(request: Request): Promise<Response> {
     })
     // `runOp` validates the input through the op's Standard Schema once; no
     // separate pre-validation here.
-    const result = await runWithSession(session, () =>
-      runOp(op.name, body.input ?? {}, 'webmcp', access),
-    )
+    const result = await runOp(op.name, body.input ?? {}, 'webmcp', access)
     return json({ result })
   } catch (e) {
     return opError(e, request)
@@ -311,15 +308,15 @@ export async function handleMcpApi(request: Request): Promise<Response> {
             )) as BodyInit)
           : undefined,
     })
-    if (!session) return await cmsMcp.fetch(boundedRequest)
+    if (!session) {
+      return errorJson('UNAUTHORIZED', 'Unauthorized MCP request')
+    }
     const agent = accessContext({
       session,
       mode: 'edit',
       agent: agentActorName('mcp', session),
     })
-    return await runWithSession(session, () =>
-      cmsMcp.fetch(boundedRequest, agent),
-    )
+    return await cmsMcp.fetch(boundedRequest, agent)
   } catch (e) {
     return opError(e, request)
   }

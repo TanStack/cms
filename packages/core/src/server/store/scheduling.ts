@@ -12,7 +12,7 @@ import {
   registerScheduledSweep,
 } from '../storage'
 import { executeStrategyWrite } from './document-state'
-import { readDocument } from './read'
+import { readDocumentAs } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
 import type { Doc } from '../../schema'
@@ -21,6 +21,7 @@ import type { AccessContext } from '../../lib/access-context'
 import type { Pending } from './internal'
 
 const SCHEDULER = systemContext('scheduled publishing', { actor: 'scheduler' })
+const SCHEDULE_READ = systemContext('scheduleDocument: the committed document')
 
 /**
  * Fire the strategy's `publish` / `unpublish` action as the scheduler. Skips
@@ -185,7 +186,7 @@ export async function scheduleDocument(
   publishAt: string | null,
   options?: { actor?: string; stage?: boolean; ctx?: AccessContext },
 ): Promise<Doc | Pending> {
-  const existing = await readDocument(collectionName, docId)
+  const existing = await readDocumentAs(SCHEDULE_READ, collectionName, docId)
   if (!existing) {
     throw new CmsError(
       `No ${collectionName} document with id "${docId}".`,
