@@ -28,6 +28,8 @@ import {
   PLUGIN_DEFINITION_KEYS,
   PLUGIN_RUNTIME_KEYS,
   assertNoBlockComponent,
+  assertNoFieldComponents,
+  assertNoFieldTypeComponents,
 } from './lib/authoring'
 import type {
   BlockType,
@@ -935,9 +937,13 @@ export function applyPlugins<TConfig extends CmsConfig>(
   const cached = withPlugins.get(input)
   if (cached) return cached as WithPlugins<TConfig>
   const collections = collectionsByName(input.collections, 'defineCms')
+  for (const [name, c] of Object.entries(collections)) {
+    assertNoFieldComponents(c.fields, `defineCms: collection "${name}"`)
+  }
   const blockTypes = [...(config.blockTypes ?? [])]
   for (const b of blockTypes) assertNoBlockComponent(b, 'defineCms')
   const fieldTypes = [...(config.fieldTypes ?? [])]
+  for (const f of fieldTypes) assertNoFieldTypeComponents(f, 'defineCms')
   const ops = [...(config.ops ?? [])]
   const eventHandlers = [...(config.eventHandlers ?? [])]
   // The built-in `asset` collection: injected into every CMS so assets are
@@ -963,6 +969,10 @@ export function applyPlugins<TConfig extends CmsConfig>(
       `Plugin "${plugin.name}"`,
     )
     for (const [name, collection] of Object.entries(own)) {
+      assertNoFieldComponents(
+        collection.fields,
+        `Plugin "${plugin.name}": collection "${name}"`,
+      )
       claim(taken.collection, 'collection', name, plugin.name)
       collections[name] = collection
     }
@@ -972,6 +982,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
       blockTypes.push(b)
     }
     for (const f of plugin.fieldTypes ?? []) {
+      assertNoFieldTypeComponents(f, `Plugin "${plugin.name}"`)
       claim(taken['field type'], 'field type', f.name, plugin.name)
       fieldTypes.push(f)
     }

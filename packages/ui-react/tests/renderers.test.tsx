@@ -38,11 +38,11 @@ describe('defineRenderers', () => {
     expect(() => defineRenderers(null as never)).toThrow(
       /renderers must be an object/,
     )
-    expect(() => defineRenderers({ inputs: {} } as never)).toThrow(
-      /unknown key `inputs`. Renderers take: blocks/,
+    expect(() => defineRenderers({ nope: {} } as never)).toThrow(
+      /unknown key `nope`. Renderers take: blocks, inputs, fieldTypes/,
     )
     expect(() => defineRenderers({ blocks: 'x' } as never)).toThrow(
-      /`blocks` maps block types to components/,
+      /`blocks` must be an object keyed by name/,
     )
     expect(() => defineRenderers({ blocks: { quote: 'x' } } as never)).toThrow(
       /`blocks.quote` must be a React component/,

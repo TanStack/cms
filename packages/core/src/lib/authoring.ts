@@ -27,7 +27,54 @@ export function defineFieldType<const TName extends string>(
       `defineFieldType: "${definition.name}" is a built-in field type.`,
     )
   }
+  assertNoFieldTypeComponents(definition, 'defineFieldType')
   return definition
+}
+
+const RENDERERS_HINT =
+  'renderers module (`@tanstack/cms-ui-react`) and pass its path to ' +
+  "`createRoutes(definition, { renderers: '../cms.renderers.tsx' })`, or pass " +
+  '`renderers` to the component in your own routes.'
+
+/** Throws when a field type still carries an admin `input` or `cell` component. */
+export function assertNoFieldTypeComponents(
+  definition: FieldTypeDefinition,
+  where: string,
+): void {
+  for (const key of ['input', 'cell'] as const) {
+    if (key in definition) {
+      throw new TypeError(
+        `${where}: field type "${definition.name}" has ${key === 'input' ? 'an' : 'a'} \`${key}\`. Field ` +
+          'type inputs and cells moved out of the config: export ' +
+          `\`defineRenderers({ fieldTypes: { ${definition.name}: { ${key}: Component } } })\` ` +
+          `from a ${RENDERERS_HINT}`,
+      )
+    }
+  }
+}
+
+/**
+ * Throws when a field, or a `group` / `array` sub-field, has an `input` that
+ * isn't the name of a bound input.
+ */
+export function assertNoFieldComponents(
+  fields: ReadonlyArray<Field> | undefined,
+  where: string,
+  prefix = '',
+): void {
+  for (const field of fields ?? []) {
+    const path = `${prefix}${field.name}`
+    const input: unknown = field.input
+    if (input !== undefined && typeof input !== 'string') {
+      throw new TypeError(
+        `${where}: field "${path}" has an \`input\` component. Field inputs ` +
+          `moved out of the config: set \`input: '${field.name}'\` and export ` +
+          `\`defineRenderers({ inputs: { ${field.name}: Component } })\` from a ` +
+          RENDERERS_HINT,
+      )
+    }
+    assertNoFieldComponents(field.fields, where, `${path}.`)
+  }
 }
 
 const BUILT_IN_FIELD_TYPES: ReadonlySet<string> = new Set<BuiltInFieldType>([
@@ -84,6 +131,10 @@ export function defineCollection<
 >(
   collection: TCollection & DefineCollectionInput<TFields>,
 ): Omit<TCollection, 'hooks' | 'path'> & Pick<Collection, 'hooks' | 'path'> {
+  assertNoFieldComponents(
+    collection.fields,
+    `defineCollection: collection "${collection.name}"`,
+  )
   // Identity at runtime; the cast only widens the `hooks`/`path` callbacks back
   // to the loose `Collection` default (the inferred-doc types in the argument
   // don't structurally overlap the widened result).
@@ -105,7 +156,10 @@ export function defineBlock<const TBlock extends BlockType>(
   return block
 }
 
-/** Throws when a block type still carries a renderer `component`. */
+/**
+ * Throws when a block type still carries a renderer `component`, or one of its
+ * fields an `input` component.
+ */
 export function assertNoBlockComponent(block: BlockType, where: string): void {
   if ('component' in block) {
     throw new TypeError(
@@ -117,6 +171,7 @@ export function assertNoBlockComponent(block: BlockType, where: string): void {
         'or pass `renderers` to `BlocksView` in your own routes.',
     )
   }
+  assertNoFieldComponents(block.fields, `${where}: block type "${block.type}"`)
 }
 
 /**

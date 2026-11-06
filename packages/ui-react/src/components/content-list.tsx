@@ -9,7 +9,6 @@ import {
   canReadField,
   contentLocales,
   emptyDoc,
-  getFieldTypeDefinition,
   getSlugField,
   isCollectionReadOnly,
 } from '@tanstack/cms-core'
@@ -17,13 +16,13 @@ import { bulkDocuments, createDoc } from '@tanstack/cms-api/start'
 import { useCan, useCmsAuth } from '../lib/auth'
 import { requireCollection } from '../lib/collection'
 import { adminLocale, adminT } from '../lib/i18n'
-import type { ComponentType } from 'react'
+import { fieldCellFor } from '../lib/renderers'
+import type { CmsRenderers } from '../lib/renderers'
 import type {
   CmsSession,
   Collection,
   Doc,
   Field,
-  FieldCellProps,
   JsonValue,
 } from '@tanstack/cms-core'
 import type { DocSummary } from '@tanstack/cms-core/server'
@@ -45,23 +44,26 @@ const COLUMN_TYPES = new Set<Field['type']>([
 
 /**
  * Fields of the named collection that can be shown as list columns (short
- * scalar values), minus those `session` may not read. Per-document read rules
- * are checked with no document.
+ * scalar values, and custom field types with a list cell in `renderers` or the
+ * bound renderers module), minus those `session` may not read. Per-document
+ * read rules are checked with no document.
  */
 export function columnFields(
   collection: string,
   session?: CmsSession,
+  renderers?: CmsRenderers,
 ): Array<Field> {
-  return columnFieldsOf(requireCollection(collection), session)
+  return columnFieldsOf(requireCollection(collection), session, renderers)
 }
 
 function columnFieldsOf(
   collection: Collection,
-  session?: CmsSession,
+  session: CmsSession | undefined,
+  renderers: CmsRenderers | undefined,
 ): Array<Field> {
   return collection.fields.filter(
     (f) =>
-      (COLUMN_TYPES.has(f.type) || getFieldTypeDefinition(f.type)?.cell) &&
+      (COLUMN_TYPES.has(f.type) || fieldCellFor(f.type, renderers)) &&
       f.name !== collection.titleField &&
       (!session || canReadField(f, session, null)),
   )
@@ -70,15 +72,13 @@ function columnFieldsOf(
 function ColumnCell({
   field,
   value,
+  renderers,
 }: {
   field: Field | undefined
   value: JsonValue | undefined
+  renderers: CmsRenderers | undefined
 }) {
-  const Cell = field
-    ? (getFieldTypeDefinition(field.type)?.cell as
-        | ComponentType<FieldCellProps>
-        | undefined)
-    : undefined
+  const Cell = field ? fieldCellFor(field.type, renderers) : undefined
   if (Cell && field && value !== undefined) {
     return <Cell field={field} value={value} />
   }
@@ -119,8 +119,9 @@ const storageKey = (collection: string) => `tanstack-cms:columns:${collection}`
 /** Visible column names: the editor's saved choice, else `collection.admin.columns`. */
 function useVisibleColumns(
   collection: Collection,
+  renderers: CmsRenderers | undefined,
 ): [Array<string>, (next: Array<string>) => void] {
-  const names = columnFieldsOf(collection, useCmsAuth())
+  const names = columnFieldsOf(collection, useCmsAuth(), renderers)
     .map((f) => f.name)
     .join('\n')
   const available = useMemo(() => (names ? names.split('\n') : []), [names])
@@ -191,12 +192,14 @@ function ColumnPicker({
   collection,
   columns,
   onChange,
+  renderers,
 }: {
   collection: Collection
   columns: Array<string>
   onChange: (next: Array<string>) => void
+  renderers: CmsRenderers | undefined
 }) {
-  const fields = columnFieldsOf(collection, useCmsAuth())
+  const fields = columnFieldsOf(collection, useCmsAuth(), renderers)
   const ref = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const onPointerDown = (e: PointerEvent) => {
@@ -490,6 +493,7 @@ export function CollectionSection({
   pageSize,
   sort,
   status = 'all',
+  renderers,
 }: {
   /** The collection's name. */
   collection: string
@@ -500,13 +504,15 @@ export function CollectionSection({
   pageSize: number
   sort: ListSort
   status?: StatusFilter
+  /** List cells (`fieldTypes`) to use over the ones bound through `createRoutes(definition, { renderers })`. */
+  renderers?: CmsRenderers
 }) {
   const collection = requireCollection(collectionName)
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState<Array<string>>([])
   const [bulkMessage, setBulkMessage] = useState<string | null>(null)
-  const [columns, setColumns] = useVisibleColumns(collection)
+  const [columns, setColumns] = useVisibleColumns(collection, renderers)
   const canCreate = useCan('create', collection.name)
   const canPublish = useCan('publish', collection.name)
   const canDelete = useCan('delete', collection.name)
@@ -565,6 +571,7 @@ export function CollectionSection({
               collection={collection}
               columns={columns}
               onChange={setColumns}
+              renderers={renderers}
             />
           )}
           {collection.isSingleton ? (
@@ -718,6 +725,7 @@ export function CollectionSection({
                       <ColumnCell
                         field={fieldsByName.get(name)}
                         value={item.values?.[name]}
+                        renderers={renderers}
                       />
                     </td>
                   ))}

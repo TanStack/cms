@@ -78,6 +78,13 @@ function defineRenderers(renderers: CmsRenderers): CmsRenderers
 
 interface CmsRenderers {
   blocks?: { readonly [type: string]: ComponentType<BlockRendererProps> }
+  inputs?: { readonly [name: string]: ComponentType<FieldInputProps> } // a field's `input: '<name>'`
+  fieldTypes?: { readonly [type: string]: FieldTypeRenderers } // custom types only
+}
+
+interface FieldTypeRenderers {
+  input?: ComponentType<FieldInputProps>
+  cell?: ComponentType<FieldCellProps>
 }
 
 interface BlockRendererProps {
@@ -86,7 +93,7 @@ interface BlockRendererProps {
 }
 ```
 
-Declares the app's React renderers, keyed by block `_type`; exported from both the package root and `/site`. It checks the shape and returns the object. Export the result as `renderers` from a module (e.g. `src/cms.renderers.tsx`), name that module's path in `createRoutes(definition, { renderers })` for the CMS's own routes, and pass the object as the `renderers` prop in your own. Block types stay data only: `defineBlock`, `defineCms`, and plugins reject a block type with a `component`.
+Declares the app's React renderers: block renderers keyed by `_type`, named field inputs, and custom field types' inputs and list cells. Exported from the package root, `/site`, and `/primitives`. It checks the shape and returns the object. Export the result as `renderers` from a module (e.g. `src/cms.renderers.tsx`), name that module's path in `createRoutes(definition, { renderers })` for the CMS's own routes, and pass the object as the `renderers` prop in your own (`BlocksView`, `BlockView`, `InteractiveDocument`, `FieldInput`, `CollectionSection`, and `columnFields(collection, session, renderers)`). Block types, fields, and field types stay data only: a block `component`, a field `input` component, or a field type `input` / `cell` throws when the config loads. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers) and [Custom inputs and cells](../schema/collections-and-fields#custom-inputs-and-cells).
 
 ```tsx validate=type
 import { BlocksView } from '@tanstack/cms-ui-react/site'
@@ -358,7 +365,7 @@ Every UI primitive the built-in admin routes use, exported so bespoke domain app
 Two rules hold across the set:
 
 - **`collection` is always the collection's name**, as in the read and op APIs (`{ collection: 'post', … }`). Primitives look the definition up in the registered config, so pass `collection="post"`, not the `Collection` object: `columnFields('post', session)`, `<Diff collection="post" … />`, `<CommentsPanel collection="post" id={id} />`.
-- **Pickers take their search backend as a prop**, not from a React context. Each defaults to the built-in `listDocumentSummaries` search.
+- **Pickers take their search backend as a prop**, not from a React context. Each defaults to the built-in `listDocumentSummaries` search. Custom inputs and list cells come in the same way (see below).
 
 ```tsx
 type RelationSearch = (
@@ -374,6 +381,8 @@ type RelationSearch = (
 ```
 
 `FieldInput` passes `relationSearch` on to relation fields nested in `group`, `array`, and `blocks` fields.
+
+Custom inputs and list cells are props too: `FieldInput` (and its nested fields), `CollectionSection`, and `columnFields(collection, session, renderers)` take `renderers` from `defineRenderers({ inputs, fieldTypes })`, which `/primitives` also exports. Without the prop they use the module bound through `createRoutes(definition, { renderers })`.
 
 ---
 

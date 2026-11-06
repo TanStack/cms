@@ -238,14 +238,14 @@ atomically and to upgrade older revisions when restored.
 | `validate?` | `FieldValidator` | Extra server-side validation (see below). |
 | `showWhen?` | `{ field, equals?, oneOf? }` | Show this field only when a sibling matches (see [Conditional fields](#conditional-fields)). |
 | `access?` | `{ read?, write? }` | Field-level access rules (see [Access control](#access-control)). |
-| `input?` | `ComponentType<FieldInputProps>` | Admin editor input for this one field, overriding its type's input. |
+| `input?` | `string` | Name of an admin editor input for this one field, overriding its type's input: a key of `inputs` in your renderers module (see [Custom inputs and cells](#custom-inputs-and-cells)). |
 | `media?` | `boolean` | `markdown` / `textarea` / `richtext` only: show an **Insert media** control to upload or pick images and videos and embed them in the body. Images embed as `![alt](url)`, videos as `![alt](url.mp4)` — the shared renderer turns a video URL into a `<video controls>` element. The library accepts MP4/M4V, QuickTime, WebM, and Ogg uploads. |
 
 ## Custom field types
 
-Register your own field types with `defineFieldType()` and `defineCms({ fieldTypes })`. A definition supplies the value schema (used for validation and agent tool schemas), a default, and optionally the admin editor input and list cell:
+Register your own field types with `defineFieldType()` and `defineCms({ fieldTypes })`. A definition supplies the value schema (used for validation and agent tool schemas), a default, and a hint for agents. It is data only; its admin input and list cell live in your renderers module (see [Custom inputs and cells](#custom-inputs-and-cells)):
 
-```tsx
+```ts
 import { z } from 'zod'
 import { defineCms, defineFieldType } from '@tanstack/cms-core'
 
@@ -254,16 +254,6 @@ const rating = defineFieldType({
   hint: '1-5 stars',
   schema: (field) => z.number().int().min(field.min ?? 1).max(field.max ?? 5),
   defaultValue: 3,
-  input: ({ value, onChange }) => (
-    <input
-      type="range"
-      min={1}
-      max={5}
-      value={Number(value)}
-      onChange={(e) => onChange(Number(e.target.value))}
-    />
-  ),
-  cell: ({ value }) => '★'.repeat(Number(value)),
 })
 
 declare module '@tanstack/cms-core' {
@@ -289,7 +279,54 @@ export const cms = defineCms({
 })
 ```
 
-Augmenting `CustomFieldTypes` makes `InferDoc` type the value (`stars: number`); without it the value is `JsonValue`. A custom type without an `input` is edited as JSON in the admin. A field that uses an unregistered type throws when its schema is built.
+Augmenting `CustomFieldTypes` makes `InferDoc` type the value (`stars: number`); without it the value is `JsonValue`. A field that uses an unregistered type throws when its schema is built.
+
+### Custom inputs and cells
+
+The admin's React components for fields live in the same renderers module as block renderers, so collections and field types stay free of React. `fieldTypes` gives a custom type its editor `input` and list `cell`; `inputs` holds named inputs that a single field picks with `input: '<name>'`:
+
+```tsx validate=type
+// src/cms.renderers.tsx
+import { defineRenderers } from '@tanstack/cms-ui-react'
+import type { FieldCellProps, FieldInputProps } from '@tanstack/cms-core'
+
+function RatingInput({ value, onChange, disabled }: FieldInputProps) {
+  return (
+    <input
+      type="range"
+      min={1}
+      max={5}
+      value={Number(value)}
+      disabled={disabled}
+      onChange={(e) => onChange(Number(e.target.value))}
+    />
+  )
+}
+
+function RatingCell({ value }: FieldCellProps) {
+  return <>{'★'.repeat(Number(value))}</>
+}
+
+function SkuInput({ value, onChange }: FieldInputProps) {
+  return (
+    <input
+      className="font-mono uppercase"
+      value={String(value ?? '')}
+      onChange={(e) => onChange(e.target.value.toUpperCase())}
+    />
+  )
+}
+
+export const renderers = defineRenderers({
+  fieldTypes: { rating: { input: RatingInput, cell: RatingCell } },
+  // { name: 'sku', label: 'SKU', type: 'text', input: 'sku' }
+  inputs: { sku: SkuInput },
+})
+```
+
+Name the module in `createRoutes(definition, { renderers: '../cms.renderers.tsx' })` and the admin routes use it. In your own admin built from `@tanstack/cms-ui-react/primitives`, pass the object to `FieldInput`, `CollectionSection`, or `columnFields` as `renderers`.
+
+A field's named input comes first, then its type's input, then the built-in control; a custom type without an input is edited as JSON, and one without a cell isn't offered as a list column. A field naming an input that isn't bound logs a warning and uses its type's input. `fieldTypes` takes custom types only: give a built-in field its own input with `input: '<name>'`. A field with an `input` component, or a field type with `input` or `cell`, throws when the config loads.
 
 ## Validation
 
