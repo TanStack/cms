@@ -78,6 +78,8 @@ export const person = defineCollection({
   name: 'person',
   label: 'People',
   titleField: 'name',
+  imageField: 'photo',
+  bodyField: 'notes',
   // Search priority: headline, role, name, aliasesText, notes
   search: { fields: ['headline', 'role', 'name', 'aliasesText', 'notes'] },
   hooks: {
@@ -251,6 +253,7 @@ export const group = defineCollection({
   name: 'group',
   label: 'Groups & Events',
   titleField: 'name',
+  summaryField: 'description',
   search: { fields: ['name', 'description', 'location'] },
   fields: [
     { name: 'name', label: 'Name', type: 'text', index: true },
@@ -376,6 +379,8 @@ export const interaction = defineCollection({
   name: 'interaction',
   label: 'Interactions',
   titleField: 'summary',
+  summaryField: 'summary',
+  dateField: 'date',
   fields: [
     {
       name: 'person',

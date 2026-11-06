@@ -83,21 +83,22 @@ functions (AI adapter factories, `webhooks[].secret: () => process.env.X`).
 
 **Collections.** Each Payload collection → a core `Collection`:
 
-| Payload collection option            | core                                                        | Notes                                                                                      |
-| ------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `slug`                               | collection `name`                                           | singular names (`page`, `post`) match the built-in `/p/$id` and `/post/$id` routes         |
-| `labels.plural`                      | `label`                                                     |                                                                                            |
-| `admin.useAsTitle`                   | `titleField`                                                |                                                                                            |
-| `admin.defaultColumns`               | `admin.columns`                                             | field names after the title column (scalar fields only)                                    |
-| `defaultSort: '-field'`              | `admin.defaultSort: { field, dir: 'desc' }`                 |                                                                                            |
-| `access.{read,create,update,delete}` | `access.{read,create,update,delete}` (+ `publish`, `write`) | see **Access** below                                                                       |
-| `hooks.*`                            | `hooks.*`                                                   | see **Hooks** below                                                                        |
-| `versions.drafts`                    | built in                                                    | saving a published doc stores a draft; `_status` → `published`; every commit is a revision |
-| `versions.drafts.schedulePublish`    | `publishAt` / `unpublishAt` system fields                   |                                                                                            |
-| `upload: true` (media)               | no collection — the media library + `image` fields          | images are `/api/media/<id>` URL strings                                                   |
-| `auth: true` (users)                 | `defineCms({ auth: { getUser } })` + roles                  | users are not a content collection; see **Auth**                                           |
-| globals                              | a collection with `isSingleton: true` (`readSingleton`)     | or `theme` for pure branding                                                               |
-| (public URL)                         | `path: (doc, id) => string`                                 | feeds `/sitemap.xml` and "View" links                                                      |
+| Payload collection option            | core                                                                  | Notes                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `slug`                               | collection `name`                                                     | singular names (`page`, `post`) match the built-in `/p/$id` and `/post/$id` routes         |
+| `labels.plural`                      | `label`                                                               |                                                                                            |
+| `admin.useAsTitle`                   | `titleField`                                                          |                                                                                            |
+| (content roles)                      | `imageField`, `summaryField`, `bylineField`, `bodyField`, `dateField` | what SEO tags, post cards, and the on-page editor read, e.g. `summaryField: 'excerpt'`     |
+| `admin.defaultColumns`               | `admin.columns`                                                       | field names after the title column (scalar fields only)                                    |
+| `defaultSort: '-field'`              | `admin.defaultSort: { field, dir: 'desc' }`                           |                                                                                            |
+| `access.{read,create,update,delete}` | `access.{read,create,update,delete}` (+ `publish`, `write`)           | see **Access** below                                                                       |
+| `hooks.*`                            | `hooks.*`                                                             | see **Hooks** below                                                                        |
+| `versions.drafts`                    | built in                                                              | saving a published doc stores a draft; `_status` → `published`; every commit is a revision |
+| `versions.drafts.schedulePublish`    | `publishAt` / `unpublishAt` system fields                             |                                                                                            |
+| `upload: true` (media)               | no collection — the media library + `image` fields                    | images are `/api/media/<id>` URL strings                                                   |
+| `auth: true` (users)                 | `defineCms({ auth: { getUser } })` + roles                            | users are not a content collection; see **Auth**                                           |
+| globals                              | a collection with `isSingleton: true` (`readSingleton`)               | or `theme` for pure branding                                                               |
+| (public URL)                         | `path: (doc, id) => string`                                           | feeds `/sitemap.xml` and "View" links                                                      |
 
 **Field types** (Payload → core `type`):
 

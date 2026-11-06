@@ -37,6 +37,7 @@ export function registerDirectoryListingsCms(
         name: 'listing',
         label: 'Directory Listings',
         titleField: 'businessName',
+        summaryField: 'description',
         fields: [
           {
             name: 'businessName',

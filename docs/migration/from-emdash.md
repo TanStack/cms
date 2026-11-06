@@ -104,6 +104,10 @@ export const cms = defineCms({
       name: 'post',
       label: 'Blog posts',
       titleField: 'title',
+      imageField: 'hero',
+      summaryField: 'excerpt',
+      bylineField: 'author',
+      bodyField: 'body',
       path: (_doc, id) => `/post/${id}`,
       admin: { columns: ['categories', 'published'] },
       fields: [

@@ -1,0 +1,4 @@
+[
+  "unreadable.ts:18:41: collection has fields the codemod can't read; check imageField, summaryField, bylineField, bodyField, dateField by hand",
+  "unreadable.ts:25:41: collection fields aren't an array literal; declare its roles by hand"
+]

@@ -2,7 +2,7 @@
  * On-page editing for flat (non-block) documents: per-field selection, inline
  * edits, markdown body, AI. The fields come from the collection: its
  * `titleField`, `bylineField`, `summaryField`, `imageField`, and `bodyField`
- * (each with a conventional fallback, see `getBodyField` etc.).
+ * roles (each with a conventional fallback, see `getCollectionRoles`).
  */
 import { useEffect, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
@@ -10,10 +10,7 @@ import {
   adminPath,
   canWriteField,
   collections,
-  getBodyField,
-  getBylineField,
-  getImageField,
-  getSummaryField,
+  getCollectionRoles,
 } from '@tanstack/cms-core'
 import {
   aiImage,
@@ -53,13 +50,8 @@ function postRoles(collection: Collection | undefined): PostRoles {
       body: 'body',
     }
   }
-  return {
-    title: collection.titleField,
-    byline: getBylineField(collection),
-    summary: getSummaryField(collection),
-    image: getImageField(collection),
-    body: getBodyField(collection),
-  }
+  const { title, byline, summary, image, body } = getCollectionRoles(collection)
+  return { title, byline, summary, image, body }
 }
 
 export function InteractivePostContent({

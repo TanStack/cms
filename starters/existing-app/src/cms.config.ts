@@ -63,6 +63,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
         name: 'blogPost',
         label: 'SaaS Blog Posts',
         titleField: 'title',
+        bodyField: 'body',
         fields: [
           { name: 'title', label: 'Title', type: 'text', required: true },
           { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
@@ -73,6 +74,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
         name: 'helpArticle',
         label: 'Help Articles',
         titleField: 'title',
+        bodyField: 'body',
         fields: [
           { name: 'title', label: 'Title', type: 'text', required: true },
           { name: 'category', label: 'Category', type: 'text' },

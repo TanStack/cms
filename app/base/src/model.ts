@@ -187,7 +187,7 @@ export const collections = [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'body', label: 'Content', type: 'markdown', media: true },
     ],
-    { path: (_doc, id) => `/p/${id}` },
+    { bodyField: 'body', path: (_doc, id) => `/p/${id}` },
   ),
 ]
 export const domainCollections = [

@@ -53,6 +53,7 @@ export function registerEditorialPublicationCms(
         name: 'issue',
         label: 'Editorial Issues',
         titleField: 'title',
+        bodyField: 'body',
         fields: [
           { name: 'title', label: 'Headline', type: 'text', required: true },
           { name: 'authorName', label: 'Author', type: 'text', required: true },

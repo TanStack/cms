@@ -148,6 +148,9 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      imageField: 'hero',
+      summaryField: 'excerpt',
+      bodyField: 'body',
       path: (_doc, id) => `/post/${id}`,
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },

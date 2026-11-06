@@ -93,7 +93,7 @@ Starlight `autogenerate` sidebar survives without extra code.
 | Starlight frontmatter | core field     | type                                              | Notes                                                  |
 | --------------------- | -------------- | ------------------------------------------------- | ------------------------------------------------------ |
 | `title`               | `title`        | `text`, `required: true`                          | `titleField: 'title'`                                  |
-| `description`         | `description`  | `textarea`                                        | or a `seoField()` group for SEO metadata               |
+| `description`         | `description`  | `textarea`                                        | `summaryField: 'description'` (the meta description)   |
 | (file path) / `slug`  | `slug`         | `text`, `unique: true`                            | derived path, e.g. `/start/installation`               |
 | `sidebar.label`       | `sidebarLabel` | `text`                                            | used by the docs sidebar                               |
 | `sidebar.order`       | `sidebarOrder` | `number`                                          | used by the docs sidebar                               |
@@ -104,7 +104,8 @@ Starlight `autogenerate` sidebar survives without extra code.
 | body (Markdown)       | `blocks`       | `blocks`                                          | one `richText` block, `markdown` = the body            |
 | (old URL)             | `redirect` doc | `redirectsCollection()`                           | `/start/installation/` → `/p/start-installation`       |
 
-Add a `path` that returns `/` for the root page and `/p/<id>` otherwise, so the
+Declare `summaryField: 'description'` on the collection: `cmsHead` reads the
+meta description from the summary role. Add a `path` that returns `/` for the root page and `/p/<id>` otherwise, so the
 sitemap lists every published page, and add `redirectsCollection()` to `collections` so
 the old Starlight URLs (and the cross-page links inside the Markdown) 301 to
 the new ones — the catch-all route follows the redirects collection.

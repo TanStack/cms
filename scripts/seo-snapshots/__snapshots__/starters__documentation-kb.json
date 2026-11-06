@@ -1,0 +1,29 @@
+{
+  "docPage": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Page Title text · Acme SDK Docs",
+          "og:title": "Page Title text",
+          "og:type": "website",
+          "og:site_name": "Acme SDK Docs",
+          "twitter:card": "summary",
+          "twitter:title": "Page Title text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Page Title text",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      }
+    }
+  }
+}

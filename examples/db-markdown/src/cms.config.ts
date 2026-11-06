@@ -11,6 +11,8 @@ export const cms = defineCms({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
+      bodyField: 'body',
+      dateField: 'date',
       schemaType: 'BlogPosting',
       storage: createMarkdownStorage({ dir: 'content/posts' }),
       fields: [

@@ -87,6 +87,12 @@ export interface InferredCollection {
   collectionName: string
   label: string
   titleField: string
+  /** Content roles (see `Collection`), set for post types. */
+  imageField?: string
+  summaryField?: string
+  bylineField?: string
+  bodyField?: string
+  dateField?: string
   routePrefix: string
   fields: Array<DataField>
 }

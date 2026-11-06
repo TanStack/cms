@@ -1,0 +1,40 @@
+{
+  "post": {
+    "roles": {
+      "title": "title",
+      "body": "body",
+      "date": "date"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · TanStack CMS",
+          "og:title": "Title text",
+          "og:type": "article",
+          "og:site_name": "TanStack CMS",
+          "twitter:card": "summary",
+          "twitter:title": "Title text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "BlogPosting",
+            "headline": "Title text",
+            "datePublished": "2026-01-15",
+            "dateModified": "2026-02-01T00:00:00.000Z",
+            "publisher": {
+              "@type": "Organization",
+              "name": "TanStack CMS"
+            }
+          }
+        ],
+        "card": {
+          "title": "Title text",
+          "image": "",
+          "summary": "",
+          "byline": ""
+        }
+      }
+    }
+  }
+}

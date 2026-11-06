@@ -19,6 +19,7 @@ export const atprotoConnectorSkill = defineSkill({
       name: 'atproto_posts',
       label: 'Bluesky Posts',
       titleField: 'title',
+      bodyField: 'text',
       description:
         'Posts mirrored from or syndicated to AT Protocol. Inbound records (source="inbound") are imported from a feed; outbound records track what this CMS published.',
       fields: [

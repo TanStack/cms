@@ -1,0 +1,70 @@
+{
+  "interfaces": {
+    "roles": {
+      "title": "title"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · TanStack Base",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "TanStack Base",
+          "twitter:card": "summary",
+          "twitter:title": "Title text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  "page": {
+    "roles": {
+      "title": "title",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · TanStack Base",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "TanStack Base",
+          "twitter:card": "summary",
+          "twitter:title": "Title text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "welcome": {
+        "meta": {
+          "title": "Welcome to Morning Cup · TanStack Base",
+          "og:title": "Welcome to Morning Cup",
+          "og:type": "website",
+          "og:site_name": "TanStack Base",
+          "twitter:card": "summary",
+          "twitter:title": "Welcome to Morning Cup"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Welcome to Morning Cup"
+          }
+        ]
+      }
+    }
+  }
+}

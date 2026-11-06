@@ -135,6 +135,7 @@ const post = defineCollection({
   name: 'post',
   label: 'Posts',
   titleField: 'title',
+  bodyField: 'body',
   path: (_doc, id) => `/post/${id}`,
   fields: [
     { name: 'title', label: 'Title', type: 'text', required: true },

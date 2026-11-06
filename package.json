@@ -30,7 +30,7 @@
     "test:docs": "tsx scripts/verify-links.ts",
     "test:starters": "tsx scripts/verify-starters.ts",
     "test:dialects": "tsx scripts/dialect-inventory.ts --check",
-    "test:scripts": "vitest run scripts/codemods scripts/dialect-inventory.test.ts",
+    "test:scripts": "vitest run scripts/codemods scripts/dialect-inventory.test.ts scripts/seo-snapshots",
     "test:dts": "node scripts/scan-dangling-dts.mjs",
     "test:kiira": "kiira check",
     "build": "nx affected --skip-nx-cache --targets=build --exclude=examples/**",

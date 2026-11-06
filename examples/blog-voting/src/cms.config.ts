@@ -74,6 +74,7 @@ const collections = [
     name: 'page',
     label: 'Pages',
     titleField: 'title',
+    imageField: 'hero',
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
       { name: 'slug', label: 'Slug', type: 'text' },
@@ -86,6 +87,10 @@ const collections = [
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
+    summaryField: 'excerpt',
+    bylineField: 'author',
+    bodyField: 'body',
+    dateField: 'publishedDate',
     schemaType: 'BlogPosting',
     fields: [
       { name: 'title', label: 'Title', type: 'text' },

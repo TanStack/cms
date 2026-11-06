@@ -103,6 +103,12 @@ the on-page editor are wired to those conventions. Add a `path` (returning
 `/p/<id>` or `/post/<id>`) so the sitemap lists them, and `admin.columns` for
 the list view.
 
+Declare the collection's **roles** explicitly on `post`: `imageField`, `summaryField`,
+`bylineField`, `bodyField`, and `dateField` name the fields the public routes'
+SEO tags (`cmsHead`), the home page's post cards, and the on-page editor read.
+For a migrated post that's `imageField: 'hero'`, `summaryField: 'excerpt'`,
+`bylineField: 'author'`, and `bodyField: 'body'`.
+
 | EmDash                       | core                                                    | Notes                                                     |
 | ---------------------------- | ------------------------------------------------------- | --------------------------------------------------------- |
 | collection `slug` / `label`  | collection `name` / `label`                             | singular names (`page`, `post`)                           |

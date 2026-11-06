@@ -19,6 +19,7 @@ export function registerHeadlessCms(options: { dataDir?: string } = {}) {
         name: 'contentItem',
         label: 'Content Items',
         titleField: 'title',
+        bodyField: 'body',
         fields: [
           { name: 'title', label: 'Title', type: 'text', required: true },
           { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },

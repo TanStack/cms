@@ -2,9 +2,7 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   collections,
   getBlocksField,
-  getBylineField,
-  getImageField,
-  getSummaryField,
+  getCollectionRoles,
   getTheme,
 } from '@tanstack/cms-core'
 import { loadCollectionDocs, loadNavPages } from '../lib/public-data'
@@ -14,7 +12,7 @@ import { DocsLayout } from '../components/docs-nav'
 import { InteractivePageContent } from '../components/on-page-editor'
 import type { NavItem } from '../components/site-shell'
 import type { DocPage } from '../components/docs-nav'
-import type { Doc } from '@tanstack/cms-core'
+import type { CollectionRoles, Doc } from '@tanstack/cms-core'
 
 export const Route = createFileRoute('/')({
   loader: async (): Promise<Store> => {
@@ -47,12 +45,15 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 /** Card fields of the `post` collection, resolved from its field roles. */
 function postCard(doc: Doc) {
   const col = collections().post
+  const roles: CollectionRoles = col
+    ? getCollectionRoles(col)
+    : { title: 'title' }
   const field = (name: string | undefined) => (name ? str(doc[name]) : '')
   return {
-    title: field(col?.titleField ?? 'title'),
-    image: field(col ? getImageField(col) : undefined),
-    summary: field(col ? getSummaryField(col) : undefined),
-    byline: field(col ? getBylineField(col) : undefined),
+    title: field(roles.title),
+    image: field(roles.image),
+    summary: field(roles.summary),
+    byline: field(roles.byline),
   }
 }
 
