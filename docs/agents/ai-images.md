@@ -1,7 +1,7 @@
 ---
 title: Media & AI Images
 id: ai-images
-order: 4
+order: 5
 description: "Upload, browse, and render images in TanStack CMS, and generate or edit them with an app-supplied @tanstack/ai image adapter."
 keywords:
   - tanstack cms

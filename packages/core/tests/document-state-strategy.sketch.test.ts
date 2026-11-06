@@ -7,30 +7,30 @@
 import { createActor } from 'xstate'
 import { describe, expect, it } from 'vitest'
 import {
-  agentContext,
   commit,
   discard,
   emit,
   publish,
   schedule,
-  schedulerContext,
   stage,
   strategyKey,
   unpublish,
+} from '../src/index'
+import {
+  agentContext,
+  schedulerContext,
   userContext,
-} from './draft/document-state-strategy'
-import { legalReview, legalReviewV2 } from './draft/legal-review.xstate'
-import type {
-  AccessContext,
-  Action,
-  DocView,
-  Effect,
-} from './draft/document-state-strategy'
-import type { LegalReviewState } from './draft/legal-review.xstate'
+} from './document-state/contexts'
+import {
+  legalReview,
+  legalReviewV2,
+} from './document-state/legal-review.xstate'
+import type { AccessContext, Action, DocView, Effect } from '../src/index'
+import type { LegalReviewState } from './document-state/legal-review.xstate'
 
-const author = userContext('user:ada', ['author'])
-const lawyer = userContext('user:lee', ['legal'])
-const editor = userContext('user:eve', ['editor'])
+const author = userContext('user:ada', 'author')
+const lawyer = userContext('user:lee', 'legal')
+const editor = userContext('user:eve', 'editor')
 
 function view(state?: LegalReviewState): DocView<LegalReviewState> {
   return {

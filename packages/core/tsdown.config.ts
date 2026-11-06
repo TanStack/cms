@@ -8,6 +8,7 @@ export default defineConfig({
     'src/flags.ts',
     'src/storage.ts',
     'src/storage/conformance.ts',
+    'src/document-state/acceptance.ts',
     'src/media.ts',
     'src/media/conformance.ts',
   ],

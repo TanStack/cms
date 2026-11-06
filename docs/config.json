@@ -194,6 +194,12 @@
           "updatedAt": "2026-10-08"
         },
         {
+          "label": "Custom Document State Strategies",
+          "to": "agents/custom-strategies",
+          "addedAt": "2026-11-06",
+          "updatedAt": "2026-11-06"
+        },
+        {
           "label": "Media & AI Images",
           "to": "agents/ai-images",
           "addedAt": "2026-10-04",

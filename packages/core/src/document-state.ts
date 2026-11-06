@@ -246,6 +246,55 @@ export interface StateGraph {
   edges: ReadonlyArray<{ from: string; to: string; action: string }>
 }
 
+/**
+ * A Mermaid `stateDiagram-v2` chart of a strategy's `describe()` graph.
+ * Nested nodes become composite states, a parallel node's regions are split
+ * with `--`, final nodes lead to `[*]`, and each edge is drawn in the
+ * innermost state that holds both ends.
+ */
+export function stateGraphToMermaid(graph: StateGraph): string {
+  const key = (id: string) => id.replace(/[^A-Za-z0-9_]/g, '_')
+  const label = (text: string) => text.replace(/"/g, "'")
+  const parentOf = new Map<string, string | undefined>(
+    graph.nodes.map((n) => [n.id, n.parent]),
+  )
+  const ancestors = (id: string): Array<string | undefined> => {
+    const out: Array<string | undefined> = []
+    for (let at = parentOf.get(id); at !== undefined; at = parentOf.get(at))
+      out.push(at)
+    return [...out, undefined]
+  }
+  const scopeOf = (from: string, to: string): string | undefined => {
+    const toScopes = new Set(ancestors(to))
+    if (from === to) return parentOf.get(from)
+    return ancestors(from).find((scope) => toScopes.has(scope))
+  }
+  const lines = ['stateDiagram-v2']
+  const render = (parent: string | undefined, depth: number) => {
+    const pad = '  '.repeat(depth)
+    const children = graph.nodes.filter((n) => n.parent === parent)
+    const parallel = graph.nodes.find((n) => n.id === parent)?.parallel
+    children.forEach((node, i) => {
+      if (parallel && i > 0) lines.push(`${pad}--`)
+      lines.push(`${pad}state "${label(node.label)}" as ${key(node.id)}`)
+      if (graph.nodes.some((n) => n.parent === node.id)) {
+        lines.push(`${pad}state ${key(node.id)} {`)
+        render(node.id, depth + 1)
+        lines.push(`${pad}}`)
+      }
+      if (node.final) lines.push(`${pad}${key(node.id)} --> [*]`)
+    })
+    for (const edge of graph.edges) {
+      if (scopeOf(edge.from, edge.to) !== parent) continue
+      lines.push(
+        `${pad}${key(edge.from)} --> ${key(edge.to)}: ${label(edge.action)}`,
+      )
+    }
+  }
+  render(undefined, 1)
+  return lines.join('\n')
+}
+
 export type Migration<S> = { state: S } | { stranded: string }
 
 /**

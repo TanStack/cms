@@ -263,6 +263,7 @@ export {
   reviewStrategy,
   schedule,
   stage,
+  stateGraphToMermaid,
   strategyKey,
   unpublish,
 } from './document-state'

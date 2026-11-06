@@ -354,6 +354,12 @@ export const defaultAdminMessages = {
   'review.approveDelete': 'Approve & delete',
   'review.approveDraft': 'Approve as draft',
   'review.reject': 'Reject',
+  'review.stranded':
+    "This collection's workflow can't read this change set. Discard it to unblock the document.",
+  'review.scheduledFor': 'Publishes {at}',
+  'review.scheduleAt': 'Publish at',
+  'review.schedule': 'Schedule',
+  'review.clearSchedule': 'Clear schedule',
   'review.audit': 'Audit trail',
   'review.decision.approved': 'approved',
   'review.decision.rejected': 'rejected',
