@@ -130,6 +130,7 @@ export {
   emptyArrayItem,
   fillDerivedFields,
   slugify,
+  normalizeLocator,
   getBlocksField,
   getImageField,
   getSlugField,
@@ -185,6 +186,10 @@ export type {
   InferStandardOutput,
 } from './schema'
 export type { AssetMediaKind } from './schema'
+
+// Locators: the per-locale lookup key behind `get({ collection, locator })`.
+export { slugOrId, locatorStrategyOf } from './locator'
+export type { LocatorStrategy, LocatorInput } from './locator'
 
 // Assets as a first-class collection: the built-in `asset` collection and the
 // `asset` field type (a kind-narrowable relation to the asset collection).

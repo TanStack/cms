@@ -182,6 +182,7 @@ describe('get', () => {
     const byId = await pub.get({ collection: 'post', id: 'hello' })
     expect(byId).toEqual({
       id: 'hello',
+      locator: 'hello',
       collection: 'post',
       doc: expect.objectContaining({ title: 'Hello' }),
       relations: { author: expect.objectContaining({ name: 'Ada' }) },
@@ -338,6 +339,7 @@ describe('list', () => {
     expect(page.total).toBe(2)
     expect(page.items[0]).toEqual({
       id: 'hello',
+      locator: 'hello',
       collection: 'post',
       doc: expect.not.objectContaining({ secret: 's1' }),
       relations: { author: expect.objectContaining({ name: 'Ada' }) },

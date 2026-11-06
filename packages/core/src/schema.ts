@@ -17,9 +17,11 @@
  */
 import { z } from 'zod'
 import { contentLocales, getCmsConfig } from './config'
+import { isLocalizedValue } from './i18n'
 import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { AccessContext } from './lib/access-context'
 import type { CmsSession } from './lib/auth'
+import type { LocatorStrategy } from './locator'
 import type { StorageAdapter } from './storage/types'
 import type { AnyDocumentStateStrategy } from './document-state'
 import { isBuiltInFieldType } from './lib/authoring'
@@ -227,6 +229,12 @@ export interface Field {
   access?: FieldAccess
   /** `slug` fields: the field to generate from when empty (default: the collection's `titleField`). */
   from?: string
+  /**
+   * `slug` fields: allow nested slugs, `guides/widgets`. Each `/`-separated
+   * segment is lowercase-kebab-case; leading, trailing and doubled `/` are
+   * ignored, and `/` alone is the collection root (the home page).
+   */
+  nested?: boolean
   /** Lower bound: the value for `number`, the length for text, the item count for lists. */
   min?: number
   /** Upper bound, with the same meaning as `min`. */
@@ -448,6 +456,11 @@ export interface Collection<TDoc = Doc> {
   titleField: string
   /** Optional field name used for URL slugs (falls back to a field named `slug`). */
   slugField?: string
+  /**
+   * How a document's locator (the lookup key behind `get({ locator })`) is
+   * derived. Default `slugOrId`: the slug, or the id when there is none.
+   */
+  locatorStrategy?: LocatorStrategy
   /** Optional field name used for the block array body (falls back to the first `blocks` field). */
   blocksField?: string
   /**
@@ -847,6 +860,32 @@ function describeField(base: string, field: Field): string {
 }
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+/**
+ * A locator in its canonical form: leading, trailing and doubled `/`
+ * dropped, so `/guides//intro/` is `guides/intro` and `/` is `''`, the
+ * collection root.
+ */
+export function normalizeLocator(input: string): string {
+  return input
+    .split('/')
+    .filter((segment) => segment !== '')
+    .join('/')
+}
+
+/** A valid `nested: true` slug: kebab-case segments, or `/` for the root. */
+function isNestedSlug(value: string): boolean {
+  const normalized = normalizeLocator(value)
+  if (normalized === '') return value.includes('/')
+  return normalized.split('/').every((segment) => SLUG_RE.test(segment))
+}
+
+const NESTED_SLUG_FORMAT = {
+  check: isNestedSlug,
+  message:
+    'Use lowercase-kebab-case segments separated by "/" (or "/" alone for the collection root)',
+  hint: 'lowercase-kebab-case/path',
+}
 const COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -887,8 +926,19 @@ const FORMATS: Partial<
   },
 }
 
-/** Lowercase kebab-case for URLs: `"Héllo, World!"` → `"hello-world"`. */
-export function slugify(input: string): string {
+/**
+ * Lowercase kebab-case for URLs: `"Héllo, World!"` → `"hello-world"`. With
+ * `nested`, each `/`-separated segment is slugified on its own:
+ * `"Guides/Getting Started"` → `"guides/getting-started"`.
+ */
+export function slugify(input: string, options?: { nested?: boolean }): string {
+  if (options?.nested) {
+    return input
+      .split('/')
+      .map((segment) => slugify(segment))
+      .filter(Boolean)
+      .join('/')
+  }
   return input
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -1023,7 +1073,10 @@ function fieldZod(rawField: Field): z.ZodTypeAny {
     case 'email':
     case 'url':
     case 'color': {
-      const format = FORMATS[field.type as BuiltInFieldType]
+      const format =
+        field.type === 'slug' && field.nested
+          ? NESTED_SLUG_FORMAT
+          : FORMATS[field.type as BuiltInFieldType]
       const base = stringRules(field, format)
       const schema =
         field.required === true
@@ -1554,9 +1607,13 @@ export function fillDerivedFields<T extends Record<string, unknown>>(
     if (field.type !== 'slug') continue
     const current = doc[field.name]
     if (typeof current === 'string' && current !== '') continue
+    if (isLocalizedValue(current)) continue
     const source = doc[field.from ?? collection.titleField]
     if (typeof source !== 'string' || !source.trim()) continue
-    out = { ...out, [field.name]: slugify(source) }
+    out = {
+      ...out,
+      [field.name]: slugify(source, { nested: field.nested }),
+    }
   }
   return out
 }

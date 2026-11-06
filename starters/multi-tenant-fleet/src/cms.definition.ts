@@ -25,6 +25,12 @@ export const definition = defineCmsDefinition({
       label: 'Tenant Pages',
       titleField: 'title',
       bodyField: 'body',
+      // Each tenant has its own `home`, so the tenant is part of the locator.
+      locatorStrategy: {
+        name: 'tenantSlug',
+        locate: ({ id, doc }) =>
+          `${String(doc.tenantId)}/${typeof doc.slug === 'string' && doc.slug ? doc.slug : id}`,
+      },
       fields: [
         {
           name: 'tenantId',

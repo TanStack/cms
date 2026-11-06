@@ -559,6 +559,25 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       }
     },
   },
+  {
+    // Version 16 is 4b's change-set state (#29); this one is numbered after it.
+    version: 17,
+    name: 'locators: one per collection, locale and locator',
+    up: async (db) => {
+      // Empty on purpose: the engine fills it on first use
+      // (`ensureLocatorIndex`), with each collection's locatorStrategy.
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS locators (
+          collection TEXT NOT NULL,
+          locale TEXT NOT NULL,
+          locator TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          PRIMARY KEY (collection, locale, locator)
+        );
+        CREATE INDEX IF NOT EXISTS idx_locators_doc ON locators (collection, doc_id);
+      `)
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

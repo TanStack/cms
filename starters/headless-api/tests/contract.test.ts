@@ -87,7 +87,11 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
             arguments: {
               collection: 'contentItem',
               id: 'item-mcp',
-              doc: { title: 'Omnichannel Item', channel: 'agent', priority: 3 },
+              doc: {
+                title: 'Omnichannel Item (agent)',
+                channel: 'agent',
+                priority: 3,
+              },
             },
           },
         }),

@@ -1265,6 +1265,20 @@ and `where`; `StorageGroup` is `{ value: unknown, count: number }`. Bucket order
 is unspecified. Null and missing values share a bucket; arrays are grouped as
 whole values.
 
+Locators: the engine passes each document's locators to `putDocument` as
+`DocumentIndex.locators` (`Array<{ locale, locator }>`, empty for a trashed
+document). An adapter that stores them replaces the document's set on each
+put, drops it with `deleteDocument`, rejects a `{ collection, locale, locator }`
+another document holds with `VALIDATION_FAILED`, and implements the optional
+`findDocumentsByLocator(collection, locator, locale?)`, returning
+`Array<{ id, locale }>`. When `locators` is absent the stored set is left
+alone. The engine fills an adapter's index from its stored documents on first
+use (and after config changes to how locators are derived), with
+`putDocument`. The SQL adapters and Postgres implement it; an adapter without
+it, such as `createMarkdownStorage()`, falls back to slug and id lookups, or a
+scan of the collection for the root, a custom `locatorStrategy`, or a
+`localized` slug.
+
 ### Record and query types
 
 | Type | Description |

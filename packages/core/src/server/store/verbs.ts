@@ -8,10 +8,11 @@
  */
 import { getInput, listInput, validateWithStandardSchema } from '../../ops'
 import { canReadCollection, isLiveRead } from '../access-context'
+import { locatorMatches, locatorOf } from '../locators'
+import { getStorage } from '../storage'
 import { collections } from './internal'
 import { queryDocumentsAs } from './query'
 import {
-  readBySlug,
   readDocumentAs,
   readDocumentWithPendingAs,
   resolveRelationsAs,
@@ -21,8 +22,10 @@ import type { AccessContext } from '../access-context'
 import type { GetOptions, ListOptions, ListResult, ReadResult } from '../../ops'
 
 /**
- * One document as `ctx` reads it, by `id` or by `locator` (the slug, or the
- * id; leading slashes ignored). A `live` context reads the published
+ * One document as `ctx` reads it, by `id` or by `locator`: the collection's
+ * locator index (`slugOrId` by default: the slug, or the id of a document
+ * without one; `''` or `/` is the collection root), in `locale` when given,
+ * otherwise the default locale first. A `live` context reads the published
  * version; `preview` and `edit` read the working copy, with staged changes
  * overlaid. `null` when the document is missing or `ctx` can't see it; the
  * returned document is redacted for `ctx`. Relations are populated unless
@@ -36,24 +39,35 @@ export async function getAs(
   const { collection } = bag
   if (!collections()[collection] || !canReadCollection(ctx, collection))
     return null
-  const id =
-    bag.id ??
-    (await readBySlug(ctx, collection, bag.locator ?? '', false, bag.locale))
-      ?.id
-  if (id === undefined) return null
-  const doc =
-    isLiveRead(ctx) || bag.staged === false
-      ? await readDocumentAs(ctx, collection, id)
-      : (await readDocumentWithPendingAs(ctx, collection, id)).doc
-  if (!doc) return null
-  const populate = bag.populate
-  if (!wantsRelations(populate)) return { id, collection, doc }
-  const [relations] = await resolveRelationsAs(
-    ctx,
-    [{ collection, doc }],
-    populate,
-  )
-  return { id, collection, doc, relations: relations ?? {} }
+  const candidates: Array<{ id: string; locale?: string }> =
+    bag.id !== undefined
+      ? [{ id: bag.id, locale: bag.locale }]
+      : await locatorMatches(
+          await getStorage(),
+          collection,
+          bag.locator ?? '',
+          bag.locale,
+        )
+  const tried = new Set<string>()
+  for (const { id, locale } of candidates) {
+    if (tried.has(id)) continue
+    tried.add(id)
+    const doc =
+      isLiveRead(ctx) || bag.staged === false
+        ? await readDocumentAs(ctx, collection, id)
+        : (await readDocumentWithPendingAs(ctx, collection, id)).doc
+    if (!doc) continue
+    const locator = locatorOf(collection, id, doc, locale)
+    const populate = bag.populate
+    if (!wantsRelations(populate)) return { id, locator, collection, doc }
+    const [relations] = await resolveRelationsAs(
+      ctx,
+      [{ collection, doc }],
+      populate,
+    )
+    return { id, locator, collection, doc, relations: relations ?? {} }
+  }
+  return null
 }
 
 /**
@@ -81,6 +95,7 @@ export async function listAs(
   return {
     items: result.items.map((item) => ({
       id: item.id,
+      locator: locatorOf(item.collection, item.id, item.doc, bag.locale),
       collection: item.collection,
       doc: item.doc,
       ...(item.relations ? { relations: item.relations } : {}),

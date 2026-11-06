@@ -145,7 +145,8 @@ export interface CmsClient {
   /** The read mode the client asks for, when set. */
   readonly mode?: ReadMode
   /**
-   * One document by `id` or `locator` (its slug), or `null` when it is
+   * One document by `id` or `locator` (its normalized slug, which may be
+   * nested like `guides/intro`; `''` is the collection root), or `null` when it is
    * missing or the caller can't see it. Typed from `Register`. Related
    * documents come back under `relations` unless `populate` is `false`;
    * read them with `related(result, path)`.

@@ -54,6 +54,7 @@ export type {
   CommentRecord,
   DeadLetterRecord,
   DocumentIndex,
+  DocumentLocator,
   DocumentRecord,
   EventRecord,
   EventStatus,

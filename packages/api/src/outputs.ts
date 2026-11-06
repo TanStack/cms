@@ -56,10 +56,16 @@ export const redirectOutput = z
 export const publicDocumentOutput = docEntry.nullable()
 
 const readResult = docEntry.extend({
+  locator: z
+    .string()
+    .nullable()
+    .describe('The document’s locator (`get` finds it by): its slug, or id.'),
   relations: z
     .record(z.string(), z.union([doc, z.array(doc), z.null()]))
     .optional()
-    .describe('With `populate`: related documents by relation field path.'),
+    .describe(
+      'Related documents by relation field path, unless `populate: false`.',
+    ),
 })
 
 export const getOutput = readResult.nullable()

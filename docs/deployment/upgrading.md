@@ -539,6 +539,46 @@ older verbs still populate only when asked.
 - **`populate` takes a list of paths** as well as a boolean, on every verb
   that accepts it.
 
+### 29. Locators and nested slugs
+
+`get({ collection, locator })` now looks the document up in a locator index.
+A locator is the slug, or the id of a document without one, and is unique
+per collection and locale. Results carry it as `locator` next to `id`. Slug
+fields take `nested: true` for `guides/intro`-style slugs, with `/` as the
+collection root, and a collection can derive locators its own way with
+`locatorStrategy`. See [Locators](../schema/collections-and-fields#locators).
+
+- **The locator index is built on first start.** SQLite schema v17 and
+  Postgres schema v9 add an empty `locators` table with a unique key on
+  collection, locale and locator. The engine then fills it from the stored
+  documents, using each collection's `locatorStrategy` and every locale of a
+  `localized` slug, and rebuilds it whenever the config changes how
+  locators are derived. Before filling it, it checks for documents that
+  share a locator (the same slug, or one's slug equal to a slugless
+  document's id). Those are logged as a warning and the site keeps booting:
+  the first id keeps the locator, the others stay readable by id, and saving
+  one fails until it has a distinct slug. If your slugs are only unique
+  within a scope, such as a tenant or a product version, give the collection
+  a `locatorStrategy` that includes it, as `starters/multi-tenant-fleet` and
+  `starters/documentation-kb` now do.
+- **Writes reject a taken locator.** A commit, stage, approval or restore
+  whose slug another document in the collection and locale already uses
+  fails with `VALIDATION_FAILED` on the slug field, and so does a
+  single-segment slug that is another document's id.
+- **A locator no longer matches a slugged document's id.**
+  `get({ locator: 'abc123' })` used to find a document with id `abc123`
+  whatever its slug; now it finds only a document whose locator is
+  `abc123`. Use `get({ id })` for ids. The older slug-or-id verbs still try the id
+  first.
+- **A localized slug is kept on save.** A `localized` slug field given a
+  per-locale value used to be regenerated from the title.
+- **A slug generated from a title gets a suffix when it's taken.** When
+  the slug field is empty, the generated slug becomes `update-2`,
+  `update-3`, … (the last segment of a nested slug) if another document in
+  the collection and locale already has `update`. A slug you give is never
+  changed; it fails instead. Two staged creates that generate the same slug
+  both stage, and the second approval fails until the reviewer edits it.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

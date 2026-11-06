@@ -142,7 +142,7 @@ function listAs(ctx: AccessContext, options?: ListOptions): Promise<ListResult>
 type GetOptions = {
   collection: string
   staged?: boolean // `false`: the committed document, without staged changes
-  locale?: string // with `locator`: match the document in this locale
+  locale?: string // with `locator`: look it up in this locale (default locale first otherwise)
   populate?: PopulateSelection // default true
 } & ({ id: string } | { locator: string }) // exactly one
 
@@ -161,6 +161,7 @@ interface ListOptions {
 
 interface ReadResult<TDoc = Doc, C extends string = string> {
   id: string
+  locator: string | null // '' for the collection root; null when the strategy gives none
   collection: C
   doc: TDoc
   relations?: Record<string, Doc | Array<Doc> | null> // unless `populate: false`
@@ -196,7 +197,7 @@ export async function addToCart(cartId: string, variantId: string) {
 }
 ```
 
-A `locator` is the document's slug or its id, with leading slashes ignored. A document that is missing, or that `ctx` can't see, is `null` from `get` and absent from `list`. Documents are redacted for `ctx`, and filtering or sorting on a field it can't read is `FORBIDDEN`. Both functions validate the bag (`getInput`, `listInput` from `@tanstack/cms-core`) and throw `BAD_REQUEST` for an invalid one.
+A `locator` is the document's lookup key within its collection, from the collection's `locatorStrategy`. The default, `slugOrId`, uses the slug, or the id when the document has no slug. A `nested: true` slug keeps its slashes (`guides/intro`), and `/` or `''` is the collection root. Leading, trailing and doubled slashes are ignored, and matching is exact otherwise. Locators are per locale: with `locale` the lookup stays in that locale, otherwise the default locale is tried first, then the others. A slugged document isn't found by its id as a locator; use `id` for that. Each result carries its `locator` next to `id`. A document that is missing, or that `ctx` can't see, is `null` from `get` and absent from `list`. Documents are redacted for `ctx`, and filtering or sorting on a field it can't read is `FORBIDDEN`. Both functions validate the bag (`getInput`, `listInput` from `@tanstack/cms-core`) and throw `BAD_REQUEST` for an invalid one.
 
 Both verbs populate relations by default. The related documents come back beside the document, under `relations`, keyed by relation field path (`author`, `seo.image`, `blocks.2.author`); `doc` keeps the ids. Population is one level deep: a related document's own relation fields stay ids, so cycles and self-references can't recurse. A related document is read and redacted as `ctx` reads it. A missing, trashed or hidden target is `null`, or dropped from a `many` array, whether the document or its whole collection is hidden, so a reader can't tell hidden from missing. `list` batches the reads: one storage read per target collection for the whole page, not one per row. Pass `populate: false` for ids only, or an array of paths to populate just those (and the relations under them). `related(result, path)` from `@tanstack/cms-core` reads one relation back, typed from `Register`: a registered relation field gives the target's document type, or an array for `many: true`.
 

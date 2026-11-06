@@ -12,6 +12,13 @@ export const definition = defineCmsDefinition({
       bodyField: 'body',
       path: (doc, id) =>
         `/docs/${String(doc.version ?? 'v2')}/${String(doc.slug ?? id)}`,
+      // Slugs repeat across releases (v1/install, v2/install), so the
+      // version is part of the locator.
+      locatorStrategy: {
+        name: 'versionedSlug',
+        locate: ({ id, doc }) =>
+          `${String(doc.version ?? 'v2')}/${typeof doc.slug === 'string' && doc.slug ? doc.slug : id}`,
+      },
       fields: [
         { name: 'title', label: 'Page Title', type: 'text', required: true },
         { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },

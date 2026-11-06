@@ -256,15 +256,16 @@ export const getInput = z
       .describe('The document id. Give `id` or `locator`, not both.'),
     locator: z
       .string()
-      .min(1)
       .optional()
       .describe(
-        'The document’s locator: its slug, or its id (leading slashes ignored). Give `id` or `locator`, not both.',
+        'The document’s locator: its slug (a nested slug keeps its "/", e.g. "guides/intro"), or its id when it has no slug; "/" or "" is the collection root. Leading, trailing and doubled slashes are ignored. Give `id` or `locator`, not both.',
       ),
     locale: z
       .string()
       .optional()
-      .describe('With `locator`: match the document in this locale.'),
+      .describe(
+        'With `locator`: the locale to look it up in (locators are per locale). Without it, the default locale is tried first.',
+      ),
     staged: z
       .boolean()
       .optional()
@@ -336,6 +337,12 @@ export interface ListOptions<C extends string = string> {
 /** One document as `get` and `list` return it. */
 export interface ReadResult<TDoc = Doc, C extends string = string> {
   id: string
+  /**
+   * The document's locator in the requested locale (or its own), next to
+   * `id`: what `get({ collection, locator })` finds it by. `''` is the
+   * collection root; `null` when its `locatorStrategy` gives none.
+   */
+  locator: string | null
   collection: C
   doc: TDoc
   /**

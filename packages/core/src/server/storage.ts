@@ -23,6 +23,8 @@ import {
   createSqliteStorage,
 } from '../storage/node-sqlite'
 import { denormalize } from './indexing'
+import { ensureLocatorIndex } from './locator-index'
+import { locatorMatches } from './locators'
 import { countFor, groupByFor } from '../storage/aggregations'
 import type { ResolvedCmsConfig } from '../config'
 import type { Doc } from '../schema'
@@ -210,6 +212,8 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
       forCollection(collection).getDocuments(collection, ids),
     findDocumentsBySlug: (collection, slug) =>
       forCollection(collection).findDocumentsBySlug(collection, slug),
+    findDocumentsByLocator: (collection, locator, locale) =>
+      locatorMatches(forCollection(collection), collection, locator, locale),
     count: (collection, filter) =>
       countFor(forCollection(collection), collection, filter),
     groupBy: (collection, field, filter) =>
@@ -521,6 +525,8 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
           getDocuments: (col, ids) => txFor(col).getDocuments(col, ids),
           findDocumentsBySlug: (col, slug) =>
             txFor(col).findDocumentsBySlug(col, slug),
+          findDocumentsByLocator: (col, locator, locale) =>
+            locatorMatches(txFor(col), col, locator, locale),
           count: (col, filter) => countFor(txFor(col), col, filter),
           groupBy: (col, field, filter) =>
             groupByFor(txFor(col), col, field, filter),
@@ -738,6 +744,7 @@ export async function getStorage(options?: {
       await adapter.init()
       await adapter.ensureIndexes?.(indexedFields())
       await ensureUniqueIndexes(adapter)
+      await ensureLocatorIndex(adapter)
       await seedIfNeeded(adapter)
     })()
     ready.set(adapter, init)

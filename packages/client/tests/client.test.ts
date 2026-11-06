@@ -84,6 +84,7 @@ describe('createCmsClient', () => {
     const anon = client()
     expect(await anon.get({ collection: 'post', locator: 'first' })).toEqual({
       id: 'a',
+      locator: 'first',
       collection: 'post',
       doc: expect.objectContaining({ title: 'A' }),
       relations: {},

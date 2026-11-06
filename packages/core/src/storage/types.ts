@@ -68,6 +68,20 @@ export interface DocumentIndex {
   unpublishAt: string | null
   /** ISO datetime the document was soft-deleted (in trash); `null` when live. */
   deletedAt: string | null
+  /**
+   * The document's locators, at most one per locale; none while it is in
+   * the trash. Adapters with `findDocumentsByLocator` store them uniquely per
+   * collection, locale and locator, replacing the document's previous ones;
+   * when absent, the stored locators are left as they are.
+   */
+  locators?: ReadonlyArray<DocumentLocator>
+}
+
+/** A document's locator in one locale (see `LocatorStrategy`). */
+export interface DocumentLocator {
+  locale: string
+  /** Normalized: no leading, trailing or doubled `/`; `''` is the collection root. */
+  locator: string
 }
 
 export interface IndexedDocumentRecord extends DocumentRecord, DocumentIndex {}
@@ -578,6 +592,18 @@ export interface StorageOps
     collection: string,
     slug: string,
   ) => Promise<Array<IndexedDocumentRecord>>
+  /**
+   * The documents holding `locator` in `collection`: in `locale` only when
+   * given, otherwise in any locale. Optional; without it the engine falls
+   * back to slug and id lookups, which only see the default locale of a
+   * localized slug. A second document taking a held (collection, locale,
+   * locator) must fail the write with `VALIDATION_FAILED`.
+   */
+  findDocumentsByLocator?: (
+    collection: string,
+    locator: string,
+    locale?: string,
+  ) => Promise<Array<{ id: string; locale: string }>>
   queryDocuments: (query: StorageQuery) => Promise<StorageQueryResult>
   /** Optional native aggregation capabilities, for faceted search. */
   count?: (collection: string, filter?: StorageFilter) => Promise<number>
