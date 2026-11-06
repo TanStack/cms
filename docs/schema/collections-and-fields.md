@@ -404,42 +404,48 @@ export const invoice = defineCollection({
 
 ## Hooks
 
-Every hook may be async; the engine awaits it. Throwing from a `before*` hook aborts the write.
+A hook is the engine asking, just before a commit, "anything you want to make us aware of before we go in?" Hooks may rewrite the document or veto the write by throwing. Anything that reacts to the result after the commit is an [event handler](../architecture/events-and-hooks) instead. Every hook may be async; the engine awaits it. Keep each one under about 50ms: outside production the engine warns once per hook that runs longer.
 
 | Hook | Arguments | Runs |
 | --- | --- | --- |
-| `beforeValidate` | `{ doc, id, operation, actor }` | Before validation, on saves and when a change is staged. May return a transformed doc (merged over the input). |
-| `beforeChange` | `{ doc, id, operation, actor }` | After validation, right before a commit (direct save or approval). May return a transformed doc. |
-| `afterChange` | `{ doc, id, operation, actor }` | After a commit, with the committed document. |
-| `afterRead` | `{ doc, id }` | On every read. May return a transformed doc. |
-| `beforeDelete` | `{ id, actor }` | Before a delete commits. |
-| `afterDelete` | `{ id, actor }` | After a delete commits. |
+| `preValidate` | `{ doc, id, operation, actor }` | Before validation, on saves and when a change is staged. May return a transformed doc (merged over the input). |
+| `postValidate` | `{ doc, id, operation, actor }` | After validation, right before a commit (direct save or approval). May return a transformed doc, which is re-validated. |
+| `preDelete` | `{ id, actor }` | Before a delete commits. Throw to veto. |
+| `postRead` | `{ doc, id }` | On every read. May return a transformed doc (the response only; never stored). |
+| `afterChange` | `{ doc, id, operation, actor }` | **Deprecated.** After a commit, with the committed document. Use a `document.created` / `document.updated` event handler. |
+| `afterDelete` | `{ id, actor }` | **Deprecated.** After a delete commits. Use a `document.deleted` event handler. |
 
 `operation` is `'create'` or `'update'`. `actor` identifies who made the change (`human`, an agent name such as `content-agent`, `mcp`, or `webmcp`).
 
 ```ts validate=type
-import { defineCollection } from '@tanstack/cms-core'
+import { defineCollection, defineEventHandler } from '@tanstack/cms-core'
 
 export const article = defineCollection({
   name: 'article',
   label: 'Articles',
   titleField: 'title',
   hooks: {
-    beforeValidate: ({ doc }) => ({
+    preValidate: ({ doc }) => ({
       ...doc,
       title: typeof doc.title === 'string' ? doc.title.trim() : doc.title,
     }),
-    afterChange: async ({ id, operation }) => {
-      await fetch('https://example.com/revalidate', {
-        method: 'POST',
-        body: JSON.stringify({ id, operation }),
-      })
-    },
-    beforeDelete: ({ id }) => {
+    preDelete: ({ id }) => {
       if (id === 'home') throw new Error('The home article cannot be deleted.')
     },
   },
   fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+})
+
+// Post-commit work goes in an event handler: `defineCms({ eventHandlers: [revalidate] })`.
+export const revalidate = defineEventHandler({
+  on: 'document.updated',
+  collection: 'article',
+  run: async ({ event }) => {
+    await fetch('https://example.com/revalidate', {
+      method: 'POST',
+      body: JSON.stringify({ id: event.documentId }),
+    })
+  },
 })
 ```
 

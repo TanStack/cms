@@ -614,7 +614,7 @@ function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undef
 | `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |
 | `Collection` | A collection definition (`name`, `label`, `titleField`, `fields`, `path?`, `isSingleton?`, `readOnly?`, `storage?`, `migrations?`, `access?`, `hooks?`, `admin?`, and field-role overrides). See [Collection options](../schema/collections-and-fields#collection-options). |
 | `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
-| `CollectionHooks` | Synchronous lifecycle hooks: `preValidate`, `postValidate`, `preDelete`, `postRead` (and the legacy aliases `beforeValidate`, `beforeChange`, `beforeDelete`, `afterRead`), plus `afterChange` / `afterDelete`. See [Events & Hooks](../architecture/events-and-hooks). |
+| `CollectionHooks` | Pre-commit lifecycle hooks: `preValidate`, `postValidate`, `preDelete`, plus the `postRead` response transform. `afterChange` / `afterDelete` are deprecated in favour of `defineEventHandler`. See [Events & Hooks](../architecture/events-and-hooks). |
 | `ChangeHookArgs` | `{ doc, id, operation, actor }` — what a pre-commit mutating hook receives. |
 | `BlockType` | `{ type, label, fields, component? }`. |
 | `Block` | `{ _type: string } & { [key: string]: JsonValue }`. |

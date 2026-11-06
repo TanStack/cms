@@ -2,7 +2,7 @@
 title: Events & Hooks
 id: events-and-hooks
 order: 5
-description: "The two halves of reacting to content changes in TanStack CMS: synchronous collection hooks that run inside the write transaction and may mutate or veto, and durable asynchronous event handlers delivered after commit with at-least-once retries, loop prevention, and cron schedules."
+description: "The two halves of reacting to content changes in TanStack CMS: collection hooks, a pre-commit consultation that may mutate or veto a write, and durable asynchronous event handlers, a post-commit announcement delivered with at-least-once retries, loop prevention, and cron schedules."
 keywords:
   - tanstack cms
   - events
@@ -15,16 +15,18 @@ keywords:
   - causationId
 ---
 
-TanStack CMS reacts to content changes on two sides of one bright line — **the commit**.
+TanStack CMS reacts to content changes on two sides of one bright line: **the commit**. Think of a write as a game.
 
-- **Before commit:** synchronous **hooks** run inside the write request (and, for the pre-commit stages, inside the database transaction). They may rewrite the document and they may veto the write by throwing. Use them for work that must be fast, deterministic, and part of the write itself — normalizing input, deriving fields, enforcing an invariant.
-- **After commit:** asynchronous **event handlers** run off the write path. They receive an immutable record of what already happened. They can cause *new* writes but can never alter or undo the change that fired them. Use them for anything slow, networked, or allowed to fail — sending mail, calling an API, recomputing a derived collection.
+- **Hooks ask "we're about to go into the game: anything you want to make us aware of before we do?"** They are a pre-commit consultation. Collection hooks run inside the write request (and, for the pre-commit stages, inside the database transaction). They may rewrite the document, and they may veto the write by throwing. Use them for work that must be fast, deterministic, and part of the write itself: normalizing input, deriving fields, enforcing an invariant.
+- **Events announce "we won the game!"** They are a post-commit announcement. Event handlers run asynchronously, off the write path, and receive an immutable record of what already happened. They can cause *new* writes but can never alter or undo the change that fired them. Use them for anything slow, networked, or allowed to fail: sending mail, calling an API, recomputing a derived collection.
+
+The commit is a firewall between the two. Nothing a hook does survives a vetoed write, and nothing an event handler does can reach back across the commit.
 
 The rule of thumb: *if it can be slow or fail, it is an event, not a hook.*
 
-## Synchronous hooks
+## Hooks: before the game
 
-Hooks live on a collection. Every hook may be async; the engine awaits it. Throwing from a pre-commit hook aborts the write and rolls back the transaction — no document, no revision, no events.
+Hooks live on a collection. Every hook may be async; the engine awaits it. Throwing from a pre-commit hook aborts the write and rolls back the transaction: no document, no revision, no events.
 
 ```ts
 import { defineCollection, slugify } from '@tanstack/cms-core'
@@ -58,11 +60,38 @@ export const post = defineCollection({
 | `preDelete` | before the delete transaction | — | throw → rollback |
 | `postRead` | after a read, before the response | yes — response only, never stored | — |
 
-The older names `beforeValidate`, `beforeChange`, `beforeDelete`, and `afterRead` remain as stable aliases for `preValidate`, `postValidate`, `preDelete`, and `postRead`. When both a new name and its alias are set, the new name runs first and the alias sees its output (a pipeline). `afterChange` / `afterDelete` still fire post-commit, but prefer an async handler for anything that can be slow or fail.
+`postRead` runs on reads rather than writes, so it is not part of the consultation before a commit. It is a response transform that shares the hook shape.
 
-> **The 50ms guideline.** Synchronous hooks must be fast and deterministic. Network calls, LLM calls, or any unbounded work in a hook blocks the writer and risks the transaction — move it to an event handler.
+> **The 50ms guideline.** Hooks must be fast and deterministic. Network calls, LLM calls, or any unbounded work in a hook blocks the request and risks the transaction, so move it to an event handler. Outside production (`NODE_ENV !== 'production'`), the engine times every hook and logs one warning per hook (per collection and stage, per process) that takes longer than 50ms.
 
-## Asynchronous event handlers
+### Deprecated: `afterChange` and `afterDelete`
+
+`afterChange` and `afterDelete` run synchronously *after* the commit, inside the request. That is announcing the result in the style of a consultation: the work blocks the response, isn't retried, and is lost on a crash. Both are deprecated and will be removed before 1.0. Move the work to a durable event handler:
+
+| Deprecated hook | Event handler |
+|---|---|
+| `afterChange` | `on: 'document.created'` and `on: 'document.updated'` (plus `document.published` / `document.unpublished` if only publish state matters) |
+| `afterDelete` | `on: 'document.deleted'` |
+
+```ts
+// Before
+hooks: {
+  afterChange: async ({ id }) => { await purgeCache(`/post/${id}`) },
+}
+
+// After
+eventHandlers: [
+  defineEventHandler({
+    on: 'document.updated',
+    collection: 'post',
+    run: async ({ event }) => { await purgeCache(`/post/${event.documentId}`) },
+  }),
+]
+```
+
+The legacy alias names `beforeValidate`, `beforeChange`, `beforeDelete`, and `afterRead` were removed. Rename them to `preValidate`, `postValidate`, `preDelete`, and `postRead`.
+
+## Events: after the game
 
 `defineEventHandler` registers a handler, and `defineCms({ eventHandlers })` installs it. Handlers are delivered **at-least-once** from a durable outbox, so they must be idempotent (check-then-write is the blessed pattern).
 
@@ -208,5 +237,5 @@ push updates; a full-read fallback recovers missed events.
 
 ## When to use which
 
-- **Hook** — the work is part of the write, must be fast, and should block or veto it: slugify, derive a field, enforce an invariant, transform a response.
-- **Event handler** — the work reacts to a committed change and may be slow or fail: send a notification, call an external API, recompute a derived collection, run a nightly job.
+- **Hook** (before the game) — the work is part of the write, must be fast, and should block or veto it: slugify, derive a field, enforce an invariant, transform a response.
+- **Event handler** (after the game) — the work reacts to a committed change and may be slow or fail: send a notification, call an external API, recompute a derived collection, run a nightly job. This includes anything you would once have put in `afterChange` or `afterDelete`.

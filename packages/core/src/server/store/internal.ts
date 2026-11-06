@@ -6,7 +6,7 @@
  * Server-only.
  */
 import { randomUUID } from 'node:crypto'
-import { contentLocales, getCmsConfig } from '../../config'
+import { cmsLogger, contentLocales, getCmsConfig } from '../../config'
 import { CmsError } from '../../errors'
 import {
   blockTypeMap,
@@ -22,6 +22,7 @@ import { emitCmsEvent } from '../events'
 import { collectRelations } from './relations'
 import type {
   Collection,
+  CollectionHooks,
   Doc,
   Field,
   FieldValidator,
@@ -62,18 +63,55 @@ export function requireWritableCollection(name: string): Collection {
   return collection
 }
 
-export async function applyAfterRead(
+/** The documented per-hook budget; slower hooks warn outside production. */
+export const SLOW_HOOK_MS = 50
+
+const warnedSlowHooks = new Set<string>()
+
+/** Test seam: forget which hooks already warned. */
+export function resetSlowHookWarnings(): void {
+  warnedSlowHooks.clear()
+}
+
+/**
+ * Await one collection hook. Outside production, a hook slower than
+ * {@link SLOW_HOOK_MS} logs a warning once per `collection.stage` per process.
+ */
+export async function runHook<T>(
+  collectionName: string,
+  stage: keyof CollectionHooks,
+  call: () => T | Promise<T>,
+): Promise<T> {
+  if (process.env.NODE_ENV === 'production') return call()
+  const started = performance.now()
+  try {
+    return await call()
+  } finally {
+    const elapsed = performance.now() - started
+    const key = `${collectionName}.${stage}`
+    if (elapsed > SLOW_HOOK_MS && !warnedSlowHooks.has(key)) {
+      warnedSlowHooks.add(key)
+      cmsLogger().warn(
+        `[tanstack-cms] Hook ${key} took ${Math.round(elapsed)}ms (guideline: ${SLOW_HOOK_MS}ms). ` +
+          'Hooks block the request they run in; move slow, networked, or fallible work to an ' +
+          'event handler (defineEventHandler). Shown once per hook, outside production.',
+      )
+    }
+  }
+}
+
+export async function applyPostRead(
   collectionName: string,
   id: string,
   stored: Doc,
 ): Promise<Doc> {
-  let doc = await upgradeStoredDoc(collectionName, id, stored)
-  const hooks = collections()[collectionName]?.hooks
-  for (const hook of [hooks?.postRead, hooks?.afterRead]) {
-    const result = await hook?.({ doc, id })
-    if (result && typeof result === 'object') doc = result as Doc
-  }
-  return doc
+  const doc = await upgradeStoredDoc(collectionName, id, stored)
+  const hook = collections()[collectionName]?.hooks?.postRead
+  if (!hook) return doc
+  const result = await runHook(collectionName, 'postRead', () =>
+    hook({ doc, id }),
+  )
+  return result && typeof result === 'object' ? (result as Doc) : doc
 }
 
 export function stripUndefined(obj: Record<string, unknown>): Doc {
@@ -84,27 +122,25 @@ export function stripUndefined(obj: Record<string, unknown>): Doc {
   return clean
 }
 
-export async function runBeforeValidate(
+/** The `preValidate` stage: runs before Zod. Returns the merged input. */
+export async function runPreValidate(
   collection: Collection,
   doc: Record<string, unknown>,
   id: string,
   operation: 'create' | 'update',
   actor: string,
 ): Promise<Record<string, unknown>> {
-  let next = doc
-  for (const hook of [
-    collection.hooks?.preValidate,
-    collection.hooks?.beforeValidate,
-  ]) {
-    const result = await hook?.({ doc: next as Doc, id, operation, actor })
-    if (result && typeof result === 'object') next = { ...next, ...result }
-  }
-  return next
+  const hook = collection.hooks?.preValidate
+  if (!hook) return doc
+  const result = await runHook(collection.name, 'preValidate', () =>
+    hook({ doc: doc as Doc, id, operation, actor }),
+  )
+  return result && typeof result === 'object' ? { ...doc, ...result } : doc
 }
 
 /**
- * The `postValidate` stage (and its `beforeChange` alias): runs after Zod,
- * before the write. Returns the merged doc; callers re-validate it with Zod.
+ * The `postValidate` stage: runs after Zod, before the write. Returns the
+ * merged doc; callers re-validate it with Zod.
  */
 export async function runPostValidate(
   collection: Collection | undefined,
@@ -113,25 +149,48 @@ export async function runPostValidate(
   operation: 'create' | 'update',
   actor: string,
 ): Promise<Doc> {
-  let next = doc
-  for (const hook of [
-    collection?.hooks?.postValidate,
-    collection?.hooks?.beforeChange,
-  ]) {
-    const result = await hook?.({ doc: next, id, operation, actor })
-    if (result && typeof result === 'object') next = { ...next, ...result }
-  }
-  return next
+  const hook = collection?.hooks?.postValidate
+  if (!collection || !hook) return doc
+  const result = await runHook(collection.name, 'postValidate', () =>
+    hook({ doc, id, operation, actor }),
+  )
+  return result && typeof result === 'object' ? { ...doc, ...result } : doc
 }
 
-/** The `preDelete` stage (and its `beforeDelete` alias). Throwing vetoes the delete. */
+/** The `preDelete` stage. Throwing vetoes the delete. */
 export async function runPreDelete(
   collection: Collection | undefined,
   id: string,
   actor: string,
 ): Promise<void> {
-  await collection?.hooks?.preDelete?.({ id, actor })
-  await collection?.hooks?.beforeDelete?.({ id, actor })
+  const hook = collection?.hooks?.preDelete
+  if (!collection || !hook) return
+  await runHook(collection.name, 'preDelete', () => hook({ id, actor }))
+}
+
+/** The deprecated post-commit `afterChange` hook. */
+export async function runAfterChange(
+  collection: Collection | undefined,
+  args: {
+    doc: Doc
+    id: string
+    operation: 'create' | 'update'
+    actor: string
+  },
+): Promise<void> {
+  const hook = collection?.hooks?.afterChange
+  if (!collection || !hook) return
+  await runHook(collection.name, 'afterChange', () => hook(args))
+}
+
+/** The deprecated post-commit `afterDelete` hook. */
+export async function runAfterDelete(
+  collection: Collection | undefined,
+  args: { id: string; actor: string },
+): Promise<void> {
+  const hook = collection?.hooks?.afterDelete
+  if (!collection || !hook) return
+  await runHook(collection.name, 'afterDelete', () => hook(args))
 }
 
 export function validate(

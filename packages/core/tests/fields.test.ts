@@ -303,11 +303,11 @@ describe('server-side field rules', () => {
   it('awaits async hooks', async () => {
     setup({
       hooks: {
-        beforeValidate: async ({ doc }) => {
+        preValidate: async ({ doc }) => {
           await new Promise((r) => setTimeout(r, 1))
           return { ...doc, name: String(doc.name).trim() }
         },
-        afterRead: async ({ doc }) => ({ ...doc, readAt: 'now' }),
+        postRead: async ({ doc }) => ({ ...doc, readAt: 'now' }),
       },
     })
     await commitDocument('product', 'p1', { ...base, name: '  Spaced  ' })

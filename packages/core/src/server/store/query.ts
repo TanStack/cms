@@ -25,7 +25,7 @@ import {
 } from '../access-context'
 import { denormalize } from '../indexing'
 import { getStorage } from '../storage'
-import { applyAfterRead, collections, isScalarField } from './internal'
+import { applyPostRead, collections, isScalarField } from './internal'
 import { populateRelationsAs } from './read'
 import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
@@ -295,7 +295,7 @@ export async function queryDocumentsAs(
   const relationsCtx = withoutPublicRead(ctx)
   const page: QueryDocumentsResult['items'] = []
   for (const row of result.items) {
-    const doc = await applyAfterRead(row.collection, row.id, row.doc)
+    const doc = await applyPostRead(row.collection, row.id, row.doc)
     const visible = redactFor(ctx, row.collection, doc)
     const title = visible[collections()[row.collection]?.titleField ?? 'title']
     page.push({

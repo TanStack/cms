@@ -18,7 +18,8 @@ import {
   collections,
   recordAudit,
   recordRevision,
-  runBeforeValidate,
+  runAfterChange,
+  runPreValidate,
   runPostValidate,
   validate,
   writeDocument,
@@ -49,7 +50,7 @@ async function applyScheduledDocument(
   if (col) {
     next = validate(
       col,
-      await runBeforeValidate(col, next, row.id, 'update', 'scheduler'),
+      await runPreValidate(col, next, row.id, 'update', 'scheduler'),
     )
     await checkFieldRules(storage, col, row.id, next)
   }
@@ -104,7 +105,7 @@ async function applyScheduledDocument(
   })
   if (!committed) return false
   notifyStorageCommit()
-  await col?.hooks?.afterChange?.({
+  await runAfterChange(col, {
     doc: committed,
     id: row.id,
     operation: 'update',

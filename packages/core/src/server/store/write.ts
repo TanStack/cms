@@ -18,7 +18,9 @@ import {
   recordAudit,
   recordRevision,
   requireWritableCollection,
-  runBeforeValidate,
+  runAfterChange,
+  runAfterDelete,
+  runPreValidate,
   runPostValidate,
   runPreDelete,
   validate,
@@ -83,7 +85,7 @@ export async function commitDocument(
   const operation: 'create' | 'update' = existing ? 'update' : 'create'
   const parsed = validate(
     collection,
-    await runBeforeValidate(collection, merged, id, operation, actor),
+    await runPreValidate(collection, merged, id, operation, actor),
   )
   await checkFieldRules(storage, collection, id, parsed)
   let next: Doc = await runPostValidate(
@@ -153,7 +155,7 @@ export async function commitDocument(
     return final
   })
   notifyStorageCommit()
-  await collection.hooks?.afterChange?.({
+  await runAfterChange(collection, {
     doc: committed,
     id,
     operation,
@@ -227,7 +229,7 @@ export async function deleteDocument(
     )
   })
   notifyStorageCommit()
-  await collection.hooks?.afterDelete?.({ id, actor })
+  await runAfterDelete(collection, { id, actor })
   emitCmsEvent('delete', {
     collection: collectionName,
     id,

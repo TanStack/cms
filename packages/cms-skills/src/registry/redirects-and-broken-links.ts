@@ -12,7 +12,7 @@ export const redirectsAndBrokenLinksSkill = defineSkill({
     'eps-301-redirects',
   ],
   description:
-    'Replaces Redirection, Pretty Links, and Broken Link Checker with a managed redirects collection and an automatic afterUpdate hook that creates 301 redirects whenever a published slug changes.',
+    'Replaces Redirection, Pretty Links, and Broken Link Checker with a managed redirects collection and an automatic `document.updated` event handler that creates 301 redirects whenever a published slug changes.',
   collections: [
     {
       name: 'redirects',
@@ -106,6 +106,6 @@ Replaces Redirection, Pretty Links, and Broken Link Checker.
 
 ## Capabilities
 1. **Redirects Collection**: Stores \`sourcePath\`, \`destinationUrl\`, \`statusCode\` (\`301 | 302 | 307\`), and \`hitCount\`.
-2. **Automatic Link-Rot Prevention**: Hooks into \`document.updated\` so any slug change on a published record automatically creates a 301 redirect from the old slug to the new slug.
+2. **Automatic Link-Rot Prevention**: A \`document.updated\` event handler means any slug change on a published record automatically creates a 301 redirect from the old slug to the new slug.
 `,
 })

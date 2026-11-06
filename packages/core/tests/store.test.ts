@@ -649,7 +649,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(byTag.items[0]?.id).toBe('beta')
   })
 
-  it('invokes collection lifecycle hooks (beforeChange, afterChange, afterRead, beforeDelete)', async () => {
+  it('invokes collection lifecycle hooks (postValidate, afterChange, postRead, preDelete)', async () => {
     const dir = makeTempDir()
     const events: Array<string> = []
     setupTestCms(
@@ -657,19 +657,19 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       {},
       {
         hooks: {
-          beforeChange: ({ doc, operation }: any) => {
-            events.push(`beforeChange:${operation}`)
+          postValidate: ({ doc, operation }: any) => {
+            events.push(`postValidate:${operation}`)
             return { ...doc, slug: `/auto/${String(doc.title).toLowerCase()}` }
           },
           afterChange: ({ id, operation }: any) => {
             events.push(`afterChange:${operation}:${id}`)
           },
-          afterRead: ({ doc }: any) => ({
+          postRead: ({ doc }: any) => ({
             ...doc,
             readHookTag: 'enriched',
           }),
-          beforeDelete: ({ id, actor }: any) => {
-            events.push(`beforeDelete:${id}:${actor}`)
+          preDelete: ({ id, actor }: any) => {
+            events.push(`preDelete:${id}:${actor}`)
           },
         },
       },
@@ -687,9 +687,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
 
     await deleteDocument('post', 'hooked', { actor: 'editor' })
     expect(events).toEqual([
-      'beforeChange:create',
+      'postValidate:create',
       'afterChange:create:hooked',
-      'beforeDelete:hooked:editor',
+      'preDelete:hooked:editor',
     ])
   })
 
@@ -969,7 +969,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(viewerKey.reason).toMatch(/agent\.use/)
   })
 
-  it('runs beforeChange and afterChange hooks and emits events with doc on scheduled publish and unpublish', async () => {
+  it('runs postValidate and afterChange hooks and emits events with doc on scheduled publish and unpublish', async () => {
     const dir = makeTempDir()
     const hookCalls: Array<{ hook: string; id: string; published: unknown }> =
       []
@@ -978,7 +978,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
 
     setupTestCms(dir, undefined, {
       hooks: {
-        beforeChange: ({
+        postValidate: ({
           id,
           doc,
         }: {
@@ -986,7 +986,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
           doc: Record<string, unknown>
         }) => {
           hookCalls.push({
-            hook: 'beforeChange',
+            hook: 'postValidate',
             id,
             published: doc.published,
           })
@@ -1035,9 +1035,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     }
 
     expect(hookCalls).toEqual([
-      { hook: 'beforeChange', id: 'sched-1', published: true },
+      { hook: 'postValidate', id: 'sched-1', published: true },
       { hook: 'afterChange', id: 'sched-1', published: true },
-      { hook: 'beforeChange', id: 'unsched-1', published: false },
+      { hook: 'postValidate', id: 'unsched-1', published: false },
       { hook: 'afterChange', id: 'unsched-1', published: false },
     ])
     expect((await readDocument('post', 'sched-1'))?.hookStamped).toBe(true)
@@ -1058,7 +1058,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     const dir = makeTempDir()
     setupTestCms(dir, undefined, {
       hooks: {
-        beforeChange: ({
+        postValidate: ({
           id,
           doc,
           actor,

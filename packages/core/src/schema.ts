@@ -377,17 +377,16 @@ export interface ChangeHookArgs<TDoc = Doc> {
 }
 
 /**
- * Collection lifecycle hooks — the *synchronous* half of the eventing design.
- * They run inside the write request (and, pre-commit, inside the transaction),
- * may mutate the document, and abort the write by throwing. Post-commit side
- * effects that can be slow, call the network, or fail belong in an async event
- * handler (`defineEventHandler`) instead.
+ * Collection lifecycle hooks: the pre-commit consultation. A hook is the
+ * engine asking "we're about to go into the game: anything you want to make us
+ * aware of before we do?" It runs inside the request (and, pre-commit, inside
+ * the transaction), may rewrite the document, and vetoes the write by
+ * throwing. The post-commit announcement ("we won the game!") is an event:
+ * side effects that can be slow, call the network, or fail belong in a durable
+ * event handler (`defineEventHandler`).
  *
- * Every hook may be async; the engine awaits it. The spec names the stages
- * `preValidate` / `postValidate` / `preDelete` / `postRead`; the older
- * `beforeValidate` / `beforeChange` / `beforeDelete` / `afterRead` names are
- * kept as stable aliases. When both are set the spec name runs first, then the
- * alias, each seeing the previous hook's output (a pipeline).
+ * Every hook may be async; the engine awaits it. Keep each one under about
+ * 50ms: outside production the engine warns once per hook that takes longer.
  */
 export interface CollectionHooks<TDoc = Doc> {
   /**
@@ -395,24 +394,30 @@ export interface CollectionHooks<TDoc = Doc> {
    * Return a (partial) doc to merge, or mutate in place.
    */
   preValidate?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
-  /** Alias of `preValidate` (legacy name). */
-  beforeValidate?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
   /**
    * After Zod validation, before the write transaction; derive fields. The
    * returned doc is re-validated with Zod before it is written.
    */
   postValidate?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
-  /** Alias of `postValidate` (legacy name). */
-  beforeChange?: (args: ChangeHookArgs<TDoc>) => MaybePromise<Doc | void>
+  /**
+   * Runs synchronously after a commit, with the committed document.
+   *
+   * @deprecated Post-commit work is an event, not a hook. Use a durable
+   * handler on `document.created` / `document.updated`:
+   * `defineEventHandler` in `defineCms({ eventHandlers })`. Removed before 1.0.
+   */
   afterChange?: (args: ChangeHookArgs<TDoc>) => MaybePromise<void>
   /** After a read, before the response; transforms the response only, never stored. */
   postRead?: (args: { doc: TDoc; id: string }) => MaybePromise<Doc | void>
-  /** Alias of `postRead` (legacy name). */
-  afterRead?: (args: { doc: TDoc; id: string }) => MaybePromise<Doc | void>
   /** Before a delete transaction; throw to veto. */
   preDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
-  /** Alias of `preDelete` (legacy name). */
-  beforeDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
+  /**
+   * Runs synchronously after a delete commits.
+   *
+   * @deprecated Post-commit work is an event, not a hook. Use a durable
+   * handler on `document.deleted`: `defineEventHandler` in
+   * `defineCms({ eventHandlers })`. Removed before 1.0.
+   */
   afterDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
 }
 

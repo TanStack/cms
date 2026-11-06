@@ -56,7 +56,7 @@ runOp(name, input, actor)              permission, collection, and field rules
   │
   ▼
 stageWrite({ collection, docId, type, doc, actor, instruction })
-  ├─ runs beforeValidate hooks and validates against the collection schema
+  ├─ runs preValidate hooks and validates against the collection schema
   ├─ checks field rules (unique, min/max, validate)
   ├─ records the `before` snapshot and the document's current revision
   └─ inserts or coalesces one pending change per document

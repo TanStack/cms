@@ -63,6 +63,8 @@ it('keeps invalidations from an interrupted partial refresh when another collect
   )
   render(<InterfaceView id="live" kind="report" />)
   await screen.findByRole('heading', { name: 'Live report' })
+  // The stream opens in a passive effect that can run after the heading paints.
+  await waitFor(() => expect(Stream.current).toBeDefined())
   act(() => Stream.current.dispatchEvent(new Event('connected')))
   await waitFor(() => expect(api.readInterface).toHaveBeenCalledTimes(2))
   await waitFor(() =>

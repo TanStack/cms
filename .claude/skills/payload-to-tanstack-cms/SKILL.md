@@ -149,15 +149,21 @@ reads. Public writes (`create: () => true` for form submissions) belong in an
 app server function that calls `commitDocument` from
 `@tanstack/cms-core/server`, not in `collection.access`.
 
-**Hooks.** `beforeValidate`, `beforeChange`, `afterChange`, `afterRead`,
-`beforeDelete`, `afterDelete` map 1:1 and may be async. Arguments differ:
+**Hooks.** Core hooks are a pre-commit consultation; anything after the
+commit is an event. Payload `beforeValidate` → `preValidate`, `beforeChange`
+→ `postValidate`, `beforeDelete` → `preDelete`, `afterRead` → `postRead`; all
+may be async. Payload `afterChange` / `afterDelete` → a durable
+`defineEventHandler` on `document.created` / `document.updated` /
+`document.deleted` in `defineCms({ eventHandlers })` (core's own
+`afterChange` / `afterDelete` hooks are deprecated). Arguments differ:
 Payload `{ data, originalDoc, req, operation }` → core
-`{ doc, id, operation, actor }` (before/after change), `{ doc, id }`
-(`afterRead`), `{ id, actor }` (delete hooks). Return the transformed doc from
-`before*`/`afterRead`; throw to abort a write. Replace `req.payload.find(…)`
-with `queryDocuments`/`readDocument` from `@tanstack/cms-core/server`. Hooks
-that only fan out to other systems (cache purges, search indexing) usually
-become `defineCms({ webhooks })` instead. No equivalent: `beforeOperation`,
+`{ doc, id, operation, actor }` (`preValidate` / `postValidate`),
+`{ doc, id }` (`postRead`), `{ id, actor }` (`preDelete`). Return the
+transformed doc from `preValidate` / `postValidate` / `postRead`; throw to
+abort a write. Keep hooks under about 50ms. Replace `req.payload.find(…)` with
+`queryDocuments`/`readDocument` from `@tanstack/cms-core/server`. Hooks that
+only fan out to other systems (cache purges, search indexing) usually become
+`defineCms({ webhooks })` instead. No equivalent: `beforeOperation`,
 `afterOperation`, `beforeRead`, `afterError`, auth hooks.
 
 **Auth.** Payload's `users` collection becomes

@@ -60,7 +60,8 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | `admin.defaultColumns` | `admin.columns` | Scalar fields after the title column |
 | `defaultSort: '-field'` | `admin.defaultSort: { field, dir: 'desc' }` | |
 | `access.{read,create,update,delete}` | `access.{read,create,update,delete}` (+ `publish`, `write`) | Role arrays or `({ session, doc }) => boolean` |
-| `hooks.*` | `hooks.*` | `beforeValidate`, `beforeChange`, `afterChange`, `afterRead`, `beforeDelete`, `afterDelete` |
+| `hooks.beforeValidate` / `beforeChange` / `beforeDelete` / `afterRead` | `hooks.preValidate` / `postValidate` / `preDelete` / `postRead` | |
+| `hooks.afterChange` / `afterDelete` | `defineEventHandler` on `document.created` / `document.updated` / `document.deleted` | Post-commit work is an event, not a hook |
 | `versions.drafts` | Built in | Saving a published doc stores a draft; `_status` → `published` |
 | `schedulePublish` | `publishAt` / `unpublishAt` | System fields on every document |
 | `upload: true` collection | Media library + `image` fields | Not a content collection |
@@ -97,7 +98,7 @@ Field options carry over by name: `required`, `unique`, `index`, `defaultValue`,
 - `({ req: { user } }) => Boolean(user)` becomes `({ session }) => session.isAuthenticated`; a role check becomes a role array such as `['editor', 'admin']`.
 - Published documents are always publicly readable, so Payload's common `read: () => true` needs no rule. `access.read` governs drafts and admin reads.
 - Public writes (form submissions) belong in an app server function that calls `commitDocument` from `@tanstack/cms-core/server`.
-- Hook arguments change from `{ data, originalDoc, req, operation }` to `{ doc, id, operation, actor }`. Return the transformed doc from `before*` hooks and throw to abort. Replace `req.payload.find()` with `queryDocuments()` or `readDocument()`. Fan-out hooks (cache purges, search sync) often become `defineCms({ webhooks })`.
+- Hook arguments change from `{ data, originalDoc, req, operation }` to `{ doc, id, operation, actor }`. Return the transformed doc from `preValidate` / `postValidate` hooks and throw to abort. Replace `req.payload.find()` with `queryDocuments()` or `readDocument()`. Fan-out hooks (cache purges, search sync) often become `defineCms({ webhooks })`.
 
 ### Blocks (`pages.layout` → `page.blocks`)
 
