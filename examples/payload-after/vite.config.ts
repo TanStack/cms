@@ -4,9 +4,11 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 
 export default defineConfig({
   plugins: [
+    tanstackCms(),
     tailwindcss(),
     tanstackStart({
       router: {
@@ -26,15 +28,6 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-  },
-  ssr: {
-    noExternal: [
-      '@tanstack/cms-core',
-      '@tanstack/ai',
-      '@tanstack/ai-anthropic',
-      '@tanstack/ai-gemini',
-      '@tanstack/ai-mcp',
-    ],
   },
   nitro: {},
 })

@@ -12,6 +12,9 @@
   ],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
+    ".": {
+      "entry": ["scripts/smoke-ssr.mjs"]
+    },
     "onboarding/packages/react": {
       "entry": ["src/**/*.{ts,tsx}"]
     },

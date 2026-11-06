@@ -52,13 +52,21 @@
     "test:build": {
       "cache": true,
       "dependsOn": ["build"],
-      "inputs": ["production"]
+      "inputs": [
+        "production",
+        "^production",
+        "{workspaceRoot}/scripts/smoke-ssr.mjs"
+      ]
     },
     "build": {
       "cache": true,
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"],
-      "outputs": ["{projectRoot}/build", "{projectRoot}/dist"]
+      "outputs": [
+        "{projectRoot}/build",
+        "{projectRoot}/dist",
+        "{projectRoot}/.output"
+      ]
     },
     "test:docs": {
       "cache": true,

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite dev --port 3015",
     "build": "vite build",
+    "test:build": "node ../../scripts/smoke-ssr.mjs",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",
     "test:types": "tsc --noEmit",
