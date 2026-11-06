@@ -4,12 +4,10 @@
  * storage `publishedOnly` filter, collection and document read rules) and its
  * field redaction from a context, here and nowhere else.
  *
- * Builders never read the request; the host builds the context. The legacy
- * read signatures (`session` / `publishedOnly` / `publicRead`) are mapped onto
- * a context by `legacyReadContext`, so they behave exactly as before.
- *
- * @internal Not exported from any package entry yet: the public shape (and
- * the actor inside it) is fixed once authentication and actors are reviewed.
+ * Builders never read the request; the host builds the context, usually from
+ * `resolveSession(request)`. The legacy read signatures (`session` /
+ * `publishedOnly` / `publicRead`) are mapped onto a context by
+ * `legacyReadContext`, so they behave exactly as before.
  *
  * Server-only.
  */
@@ -19,7 +17,12 @@ import { PERMISSIONS, canAccessCollection } from '../lib/access'
 import { UNAUTHENTICATED_SESSION } from '../lib/auth'
 import { collectionHasReadRules, redactDoc } from './access'
 import { verifyPreviewToken } from './preview-tokens'
-import type { Permission } from '../lib/access'
+import type {
+  AccessActor,
+  AccessContext,
+  ReadMode,
+  TrustedActorKind,
+} from '../lib/access-context'
 import type { CmsSession } from '../lib/auth'
 import type { Doc } from '../schema'
 import type {
@@ -29,52 +32,39 @@ import type {
 } from '../storage/types'
 import type { PreviewTokenRecord } from './preview-tokens'
 
-/**
- * - `live`: only published documents (`published` is true).
- * - `preview`: drafts too, with staged changes overlaid where a read supports it.
- * - `edit`: the working copy, as the editor and agents see it.
- *
- * @internal
- */
-export type ReadMode = 'live' | 'preview' | 'edit'
-
-/**
- * Who is reading.
- *
- * @internal Provisional: derived from today's `CmsSession` (role plus the
- * optional `session.agent`) until the actor model is decided.
- */
-export type AccessActor =
-  | { kind: 'public' }
-  | {
-      kind: 'user'
-      id: string | null
-      role: string | null
-      agent?: string
-    }
-  | { kind: 'system'; reason: string }
-  | { kind: 'preview'; tokenId: string }
-
-/** @internal */
-export interface AccessContext {
-  readonly actor: AccessActor
-  readonly permissions: ReadonlyArray<Permission>
-  readonly mode: ReadMode
-  /**
-   * The session collection and field rules are checked against. Absent for
-   * system and preview contexts, which bypass the rules.
-   */
-  readonly session?: CmsSession
-  /** Published documents are readable whatever the collection's read rule. */
-  readonly publicRead: boolean
-  /** A preview context sees this one document and nothing else. */
-  readonly scope?: { readonly collection: string; readonly docId: string }
-}
+export type {
+  AccessActor,
+  AccessContext,
+  ReadMode,
+  TrustedActorKind,
+} from '../lib/access-context'
 
 const READ_MODES: ReadonlyArray<ReadMode> = ['live', 'preview', 'edit']
+const TRUSTED_KINDS: ReadonlyArray<TrustedActorKind> = [
+  'system',
+  'scheduler',
+  'import',
+]
+
+const built = new WeakSet<AccessContext>()
 
 function frozen(ctx: AccessContext): AccessContext {
-  return Object.freeze(ctx)
+  const out = Object.freeze(ctx)
+  built.add(out)
+  return out
+}
+
+/**
+ * Whether `value` is a context one of the builders made. Use it where a
+ * context arrives untyped (a tool call's runtime context, say); a
+ * hand-written object never passes.
+ */
+export function isAccessContext(value: unknown): value is AccessContext {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    built.has(value as AccessContext)
+  )
 }
 
 function assertMode(mode: ReadMode): ReadMode {
@@ -84,11 +74,17 @@ function assertMode(mode: ReadMode): ReadMode {
   return mode
 }
 
+/** Parse an untrusted read mode (a header, a query param), or `undefined`. */
+export function parseReadMode(
+  value: string | null | undefined,
+): ReadMode | undefined {
+  if (value === null || value === undefined || value === '') return undefined
+  return assertMode(value as ReadMode)
+}
+
 /**
  * An anonymous visitor: published documents only, with the field rules an
  * unauthenticated session gets.
- *
- * @internal
  */
 export function publicContext(): AccessContext {
   return frozen({
@@ -100,28 +96,36 @@ export function publicContext(): AccessContext {
   })
 }
 
+function sessionActor(
+  session: CmsSession,
+  agent: string | undefined,
+): AccessActor {
+  if (!session.isAuthenticated) return { kind: 'public' }
+  const id = session.user?.id ?? null
+  const role = session.role
+  const name = agent ?? session.agent
+  return name
+    ? { kind: 'agent', agent: name, id, role }
+    : { kind: 'user', id, role }
+}
+
 /**
- * Read as `session`. `mode` defaults to `live`, so drafts are an explicit
- * opt-in. `publicRead` also lets the session see published documents of
- * collections its read rule would hide.
- *
- * @internal
+ * Read as `session`, typically `await resolveSession(request)`. `mode`
+ * defaults to `live`, so drafts are an explicit opt-in. `agent` names the
+ * agent acting with this session (it defaults to `session.agent`), which
+ * makes the actor an `agent`. `publicRead` also lets the session see
+ * published documents of collections its read rule would hide, as the public
+ * site does.
  */
 export function accessContext(args: {
   session: CmsSession
   mode?: ReadMode
+  agent?: string
   publicRead?: boolean
 }): AccessContext {
   const { session } = args
   return frozen({
-    actor: session.isAuthenticated
-      ? {
-          kind: 'user',
-          id: session.user?.id ?? null,
-          role: session.role,
-          ...(session.agent ? { agent: session.agent } : {}),
-        }
-      : { kind: 'public' },
+    actor: sessionActor(session, args.agent),
     permissions: [...session.permissions],
     mode: assertMode(args.mode ?? 'live'),
     session,
@@ -131,14 +135,13 @@ export function accessContext(args: {
 
 /**
  * A trusted read that bypasses every access rule: seeds, migrations, the
- * scheduler, scripts. `reason` is required so each use is greppable and
- * reviewable. `mode` defaults to `edit`.
- *
- * @internal
+ * scheduler, imports, scripts, event handlers. `reason` is required so each
+ * use is greppable and reviewable. `mode` defaults to `edit`; `actor` names
+ * the trusted actor (`system` by default, or `scheduler` / `import`).
  */
 export function systemContext(
   reason: string,
-  options?: { mode?: ReadMode },
+  options?: { mode?: ReadMode; actor?: TrustedActorKind },
 ): AccessContext {
   if (typeof reason !== 'string' || !reason.trim()) {
     throw new CmsError(
@@ -146,8 +149,15 @@ export function systemContext(
       'VALIDATION_FAILED',
     )
   }
+  const kind = options?.actor ?? 'system'
+  if (!TRUSTED_KINDS.includes(kind)) {
+    throw new CmsError(
+      `Unknown trusted actor: ${String(kind)}`,
+      'VALIDATION_FAILED',
+    )
+  }
   return frozen({
-    actor: { kind: 'system', reason: reason.trim() },
+    actor: { kind, reason: reason.trim() },
     permissions: [...PERMISSIONS],
     mode: assertMode(options?.mode ?? 'edit'),
     publicRead: false,
@@ -157,8 +167,6 @@ export function systemContext(
 /**
  * The holder of a verified preview token: the token's one document, drafts
  * and staged changes included, returned as stored.
- *
- * @internal
  */
 export function previewContext(record: PreviewTokenRecord): AccessContext {
   return frozen({
@@ -176,8 +184,6 @@ export function previewContext(record: PreviewTokenRecord): AccessContext {
 /**
  * Verify `token` for `collection`/`docId` and build its preview context, or
  * `null` when the token is unknown, expired, revoked, or bound elsewhere.
- *
- * @internal
  */
 export async function previewTokenContext(
   token: string | null | undefined,
@@ -186,6 +192,15 @@ export async function previewTokenContext(
 ): Promise<AccessContext | null> {
   const verified = await verifyPreviewToken(token, collection, docId)
   return verified.ok ? previewContext(verified.record) : null
+}
+
+/**
+ * `ctx` reading in another mode, with the same actor and rules. Switching
+ * mode never widens access: drafts stay subject to the read rules.
+ */
+export function withMode(ctx: AccessContext, mode: ReadMode): AccessContext {
+  if (ctx.mode === mode) return ctx
+  return frozen({ ...ctx, mode: assertMode(mode) })
 }
 
 /**
@@ -220,7 +235,7 @@ export function bypassingContext(
 
 /** `ctx` without `publicRead`. @internal */
 export function withoutPublicRead(ctx: AccessContext): AccessContext {
-  return ctx.publicRead ? Object.freeze({ ...ctx, publicRead: false }) : ctx
+  return ctx.publicRead ? frozen({ ...ctx, publicRead: false }) : ctx
 }
 
 // ---- Derivation ---------------------------------------------------------
@@ -249,8 +264,6 @@ function collectionOf(name: string) {
 /**
  * Whether `ctx` may read some documents of `collectionName` (before any
  * per-document rule).
- *
- * @internal
  */
 export function canReadCollection(
   ctx: AccessContext,
@@ -267,8 +280,6 @@ export function canReadCollection(
 /**
  * Whether `ctx` may read one stored document. `doc` is what the collection's
  * read rule sees; `published` is the stored publish state.
- *
- * @internal
  */
 export function canReadDocument(
   ctx: AccessContext,
@@ -288,13 +299,38 @@ export function canReadDocument(
   )
 }
 
-/** Remove the fields `ctx` may not read. @internal */
+/** Remove the fields `ctx` may not read. */
 export function redactFor<T extends Doc | null | undefined>(
   ctx: AccessContext,
   collectionName: string,
   doc: T,
 ): T {
   return ctx.session ? redactDoc(collectionName, doc, ctx.session) : doc
+}
+
+/**
+ * Throw unless `ctx` may read `collectionName` (or, given `row`, that one
+ * document): `UNAUTHORIZED` for an anonymous session, `FORBIDDEN` otherwise.
+ * Reads that should answer "not found" instead use the `…As` verbs, which
+ * return `null` for what `ctx` can't see.
+ */
+export function assertReadable(
+  ctx: AccessContext,
+  collectionName: string,
+  row?: { id: string; doc: Doc | null | undefined; published?: boolean },
+): void {
+  const ok = row
+    ? canReadDocument(ctx, collectionName, {
+        id: row.id,
+        published: row.published ?? false,
+        doc: row.doc,
+      })
+    : canReadCollection(ctx, collectionName)
+  if (ok) return
+  if (ctx.session && !ctx.session.isAuthenticated) {
+    throw new CmsError('Unauthorized: authentication required.', 'UNAUTHORIZED')
+  }
+  throw new CmsError(`Forbidden: cannot read ${collectionName}.`, 'FORBIDDEN')
 }
 
 /**

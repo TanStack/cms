@@ -8,11 +8,12 @@
  */
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
-import { canAccessCollection, getCmsConfig } from '@tanstack/cms-core'
+import { getCmsConfig } from '@tanstack/cms-core'
 import {
   CmsError,
   DEFAULT_MAX_UPLOAD_BYTES,
-  accessibleCollections,
+  canReadCollection,
+  canReadDocument,
   deleteMediaItem,
   findMediaUsage,
   getMediaItem,
@@ -22,7 +23,7 @@ import {
   readMedia,
   readDocumentWithPending,
   readDocument,
-  redactDoc,
+  redactFor,
   requirePermission,
   saveMedia,
   updateMediaItem,
@@ -35,17 +36,21 @@ import {
   okOutput,
   uploadOutput,
 } from './outputs'
-import type { CmsOpContext, CmsSession } from '@tanstack/cms-core'
+import type { CmsOpContext } from '@tanstack/cms-core'
+import type { AccessContext } from '@tanstack/cms-core/server'
 
-async function readableMediaUsage(urlOrId: string, session: CmsSession) {
-  const allowed = new Set(accessibleCollections(session, 'read'))
+async function readableMediaUsage(
+  urlOrId: string,
+  access: AccessContext,
+  session: CmsOpContext['session'],
+) {
   const usage = await findMediaUsage(urlOrId)
   const media = await getMediaItem(urlOrId, session)
   const needle = media?.url ?? urlOrId
   return (
     await Promise.all(
       usage
-        .filter((item) => allowed.has(item.collection))
+        .filter((item) => canReadCollection(access, item.collection))
         .map(async (item) => {
           const live = await readDocument(item.collection, item.id)
           const pending = await readDocumentWithPending(
@@ -55,16 +60,15 @@ async function readableMediaUsage(urlOrId: string, session: CmsSession) {
           for (const doc of [live, pending.doc]) {
             if (
               !doc ||
-              !canAccessCollection(
-                session,
-                getCmsConfig().collections[item.collection],
-                'read',
+              !canReadDocument(access, item.collection, {
+                id: item.id,
+                published: false,
                 doc,
-              )
+              })
             )
               continue
             if (
-              JSON.stringify(redactDoc(item.collection, doc, session)).includes(
+              JSON.stringify(redactFor(access, item.collection, doc)).includes(
                 needle,
               )
             )
@@ -146,7 +150,7 @@ export const mediaOps = {
     description: 'Documents that reference a media item.',
     input: mediaUsageInput,
     run: async (input: z.infer<typeof mediaUsageInput>, ctx: CmsOpContext) =>
-      readableMediaUsage(input.urlOrId, ctx.session),
+      readableMediaUsage(input.urlOrId, ctx.access, ctx.session),
   },
 
   updateUploadedMedia: {
@@ -179,7 +183,11 @@ export const mediaOps = {
       } catch (error) {
         if (error instanceof CmsError && error.code === 'CONFLICT')
           throw new CmsError('Media is still in use.', 'CONFLICT', {
-            usage: await readableMediaUsage(input.urlOrId, ctx.session),
+            usage: await readableMediaUsage(
+              input.urlOrId,
+              ctx.access,
+              ctx.session,
+            ),
           })
         throw error
       }

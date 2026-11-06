@@ -43,6 +43,16 @@ export {
   listPublicDocuments,
   findReferences,
   listTranslations,
+  queryDocumentSummariesAs,
+  listDocumentsAs,
+  readDocumentAs,
+  readDocumentWithPendingAs,
+  populateRelationsAs,
+  readSingletonAs,
+  readDocumentBySlugAs,
+  findDocumentBySlugAs,
+  findReferencesAs,
+  listTranslationsAs,
 } from './store/read'
 export type {
   TranslationSummary,
@@ -50,15 +60,20 @@ export type {
   DocStatus,
   DocumentSummaryQuery,
   DocumentReference,
+  DocumentWithPending,
+  ListDocumentsOptions,
 } from './store/read'
 export {
   normalizeWhere,
   queryDocuments,
+  queryDocumentsAs,
   reindexDocuments,
   groupDocuments,
+  groupDocumentsAs,
 } from './store/query'
 export type {
   QueryDocumentsOptions,
+  ContextQueryOptions,
   WhereInput,
   QueryDocumentsResult,
 } from './store/query'
@@ -92,6 +107,10 @@ export {
   unpublishDocument,
 } from './store/write'
 export type { CommitOptions, DeleteOptions } from './store/write'
-export { listRevisions, restoreRevision } from './store/revisions'
+export {
+  listRevisions,
+  listRevisionsAs,
+  restoreRevision,
+} from './store/revisions'
 export { runScheduledPublishing, scheduleDocument } from './store/scheduling'
 export type { ScheduledPublishResult } from './store/scheduling'

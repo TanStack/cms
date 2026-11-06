@@ -26,13 +26,18 @@ import {
   restoreRevision,
   listPending,
   redactDoc,
+  accessContext,
 } from '../src/server'
 
 let dir: string
-const context = (role = 'admin'): CmsOpContext => ({
-  actor: role,
-  session: normalizeSession({ id: role, role }),
-})
+const context = (role = 'admin'): CmsOpContext => {
+  const session = normalizeSession({ id: role, role })
+  return {
+    actor: role,
+    session,
+    access: accessContext({ session, mode: 'edit' }),
+  }
+}
 const definition = (): InterfaceDefinition => ({
   version: 1,
   initialState: { min: 0 },

@@ -5,12 +5,19 @@
  */
 import { CmsError } from '../../errors'
 import { protectWrite } from '../access'
+import {
+  bypassesRules,
+  canReadDocument,
+  redactFor,
+  withoutPublicRead,
+} from '../access-context'
 import { assertCollectionAccess } from '../auth'
 import { upgradeStoredDoc } from '../content-migrations'
 import { getStorage } from '../storage'
 import { readDocumentWithPending } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
+import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending, Revision } from './internal'
@@ -22,6 +29,29 @@ export async function listRevisions(
 ): Promise<Array<Revision>> {
   const storage = await getStorage()
   return storage.listRevisions(collectionName, docId)
+}
+
+/**
+ * `listRevisions` as `ctx`: the revisions `ctx` may read, redacted. The read
+ * mode doesn't apply; history includes unpublished versions.
+ */
+export async function listRevisionsAs(
+  ctx: AccessContext,
+  collectionName: string,
+  docId: string,
+): Promise<Array<Revision>> {
+  const revisions = await listRevisions(collectionName, docId)
+  if (bypassesRules(ctx) && !ctx.scope) return revisions
+  const scoped = withoutPublicRead(ctx)
+  return revisions
+    .filter((r) =>
+      canReadDocument(scoped, collectionName, {
+        id: docId,
+        published: false,
+        doc: r.doc,
+      }),
+    )
+    .map((r) => ({ ...r, doc: redactFor(scoped, collectionName, r.doc) }))
 }
 
 /** Restore a revision (by id or number), staged or as a new revision. */

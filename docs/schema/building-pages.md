@@ -2,7 +2,7 @@
 title: Building Pages & Custom Routes
 id: building-pages
 order: 3
-description: "Render CMS content in TanStack Start: the built-in public routes, loading documents with @tanstack/cms-api/start server functions or @tanstack/cms-core/server queries, adding custom routes next to createRoutes(), overriding or dropping package routes, SEO with cmsHead, and moving the admin under a base path."
+description: "Render CMS content in TanStack Start: the built-in public routes, loading documents with @tanstack/cms-api/start server functions or cmsAs(cms, ctx) reads from @tanstack/cms-core/server, adding custom routes next to createRoutes(), overriding or dropping package routes, SEO with cmsHead, and moving the admin under a base path."
 keywords:
   - tanstack cms
   - building pages
@@ -16,6 +16,8 @@ keywords:
   - queryDocuments
   - readDocumentBySlug
   - readSingleton
+  - cmsAs
+  - access context
   - admin basePath
 ---
 
@@ -67,23 +69,21 @@ See [`@tanstack/cms-api`](../api/cms-api#tanstackcms-apistart) for every server 
 
 ### 2. Your own server function over the store
 
-For filters, relations, singletons, or anything the built-in operations don't cover, wrap the `@tanstack/cms-core/server` queries in your own `createServerFn`. All store functions are async.
+For filters, relations, singletons, or anything the built-in operations don't cover, write your own `createServerFn` that reads through `cmsAs(cms, ctx)` from `@tanstack/cms-core/server`. It binds the store's read verbs (`queryDocuments`, `readDocument`, `readDocumentBySlug`, `readSingleton`, `findDocumentBySlug`, `populateRelations`, …) to an **access context**: who is reading, and in which mode. Every read returns only what that context may see. Documents it can't read come back as missing, and fields it can't read are removed. All reads are async.
 
 ```ts validate=type
 import { createServerFn } from '@tanstack/react-start'
-import {
-  queryDocuments,
-  readDocumentBySlug,
-  readSingleton,
-} from '@tanstack/cms-core/server'
+import { getCmsAccessContext } from '@tanstack/cms-api/start'
+import { cmsAs, publicContext } from '@tanstack/cms-core/server'
+import { cms } from './cms.config'
 
 export const getChangelog = createServerFn({ method: 'GET' })
   .validator((data: { category?: string; page?: number }) => data)
   .handler(async ({ data }) => {
-    const settings = await readSingleton('settings', { publishedOnly: true })
-    const releases = await queryDocuments({
+    const db = cmsAs(cms, publicContext())
+    const settings = await db.readSingleton('settings')
+    const releases = await db.queryDocuments({
       collection: 'post',
-      publishedOnly: true,
       where: data.category ? { category: data.category } : undefined,
       sort: { field: 'publishedDate', dir: 'desc' },
       limit: 10,
@@ -95,12 +95,20 @@ export const getChangelog = createServerFn({ method: 'GET' })
 
 export const getArticle = createServerFn({ method: 'GET' })
   .validator((data: { slug: string }) => data)
-  .handler(({ data }) =>
-    readDocumentBySlug('post', data.slug, { publishedOnly: true, populate: true }),
-  )
+  .handler(async ({ data }) => {
+    // The visitor's own session: editors see drafts they may read.
+    const db = cmsAs(cms, await getCmsAccessContext({ mode: 'edit' }))
+    return db.readDocumentBySlug('post', data.slug, { populate: true })
+  })
 ```
 
-These functions talk to the store directly and do **not** check the caller's session, so pass `publishedOnly: true` for public pages. Use `assertCollectionAccess()` and `redactDoc()` from `@tanstack/cms-core/server` if you expose non-public data.
+Pick the context that matches the reader:
+
+- `publicContext()` is an anonymous visitor. It sees published documents and the fields anyone may read.
+- `getCmsAccessContext()` from `@tanstack/cms-api/start` reads as the current request's session. It defaults to `live` (published only), and `{ mode: 'edit' }` adds the drafts that session may read. Outside TanStack Start, build it yourself with `accessContext({ session: await resolveSession(request), mode })`.
+- `systemContext(reason)` bypasses every access rule. Use it for trusted jobs such as build scripts, sitemaps and imports, never with a visitor's input. The `reason` is required, so each bypass says why it exists.
+
+The store's plain read functions (`queryDocuments({ publishedOnly: true })`, `readDocumentBySlug(…, { publishedOnly: true })`, and so on) still work, but they don't know who is asking. Without a `session` they read like a system context, so you must pass `publishedOnly: true` yourself. Prefer `cmsAs`. Each verb also exists in argument form (`queryDocumentsAs(ctx, …)`, `readDocumentAs(ctx, …)`) for code that passes the context along.
 
 With `populate: true`, each result carries `relations`: a map from each `relation` field name to the target document (or array of documents for `many: true`). The stored IDs are left as they are. `populateRelations(collection, doc)` does the same for a document you already have.
 

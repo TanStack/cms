@@ -26,9 +26,13 @@ import type {
   RegisteredOpName,
   RegisteredOpOutput,
 } from '@tanstack/cms-core'
+import type { ReadMode } from '@tanstack/cms-core/server'
 
 /** Path of the versioned HTTP API this client speaks. */
 export const CMS_API_PATH = '/api/cms/v1'
+
+/** The header the client asks for its read mode with. */
+export const CMS_READ_MODE_HEADER = 'x-cms-read-mode'
 
 export interface CmsClientOptions {
   /** Origin (plus any mount prefix) of the API handler, e.g. `https://cms.example.com`. */
@@ -42,6 +46,13 @@ export interface CmsClientOptions {
    * per request so tokens can rotate.
    */
   getAuthHeader?: () => string | undefined | Promise<string | undefined>
+  /**
+   * The read mode every call asks for (sent as `x-cms-read-mode`): `live`
+   * reads published documents only, `edit` the working copy (drafts the
+   * caller may read). The server narrows it to what the caller may see.
+   * Default: the server's (`edit`, so CMS readers see drafts).
+   */
+  mode?: ReadMode
 }
 
 export interface CmsApiResponse<T> {
@@ -108,6 +119,8 @@ export interface CmsCollectionClient<TDoc> {
 
 export interface CmsClient {
   readonly cacheScope?: string
+  /** The read mode the client asks for, when set. */
+  readonly mode?: ReadMode
   /**
    * Call a CMS operation by name. POSTs a JSON body to
    * `/api/cms/v1/ops/:name`. Fully typed per operation.
@@ -149,6 +162,9 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     const headers = new Headers(init.headers)
     const auth = await options.getAuthHeader?.()
     if (auth) headers.set('Authorization', auth)
+    if (options.mode && !headers.has(CMS_READ_MODE_HEADER)) {
+      headers.set(CMS_READ_MODE_HEADER, options.mode)
+    }
     return doFetch(`${baseUrl}${path}`, { ...init, headers })
   }
 
@@ -223,5 +239,6 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     call,
     collection,
     cacheScope: options.cacheScope,
+    ...(options.mode && { mode: options.mode }),
   }
 }

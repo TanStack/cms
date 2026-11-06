@@ -7,7 +7,12 @@ import {
   validateFilter,
 } from '@tanstack/search-core'
 import { UNAUTHENTICATED_SESSION } from '@tanstack/cms-core'
-import { groupDocuments, queryDocuments } from '@tanstack/cms-core/server'
+import {
+  accessContext,
+  groupDocumentsAs,
+  queryDocumentsAs,
+} from '@tanstack/cms-core/server'
+import type { AccessContext } from '@tanstack/cms-core/server'
 import type { CmsSession, Collection, Doc, Field } from '@tanstack/cms-core'
 import type { WhereClause } from '@tanstack/cms-core/storage'
 import type {
@@ -165,18 +170,39 @@ function compileValidatedFilter(
 }
 export interface CmsSearchOptions {
   collection: Collection
+  /**
+   * Who searches, and in which mode: `publicContext()` for a public site
+   * search (the default), `accessContext({ session, mode: 'edit' })` for an
+   * editor searching drafts. Results are what this context may read. When
+   * set, `session`, `publishedOnly` and `publicRead` are ignored.
+   */
+  access?: AccessContext
+  /** @deprecated Pass `access: accessContext({ session })`. */
   session?: CmsSession
+  /**
+   * @deprecated The context's mode decides it (`live` is published only).
+   * Default `true`.
+   */
   publishedOnly?: boolean
+  /** @deprecated Pass `access: accessContext({ session, publicRead: true })`. */
   publicRead?: boolean
   locale?: string
 }
+
+function searchContext(options: CmsSearchOptions): AccessContext {
+  if (options.access) return options.access
+  return accessContext({
+    session: options.session ?? UNAUTHENTICATED_SESSION,
+    mode: (options.publishedOnly ?? true) ? 'live' : 'edit',
+    publicRead: options.publicRead ?? !options.session?.isAuthenticated,
+  })
+}
+
 export function createCmsSearch(options: CmsSearchOptions) {
   const fields = cmsSearchFields(options.collection)
+  const access = searchContext(options)
   const base = {
     collection: options.collection.name,
-    session: options.session ?? UNAUTHENTICATED_SESSION,
-    publishedOnly: options.publishedOnly ?? true,
-    publicRead: options.publicRead ?? !options.session?.isAuthenticated,
     locale: options.locale,
   }
   const where = (plan: QueryPlan): Array<WhereClause> =>
@@ -188,7 +214,7 @@ export function createCmsSearch(options: CmsSearchOptions) {
   const queryable: Queryable<CmsSearchHit> = {
     async search(plan, signal) {
       signal?.throwIfAborted()
-      const result = await queryDocuments({
+      const result = await queryDocumentsAs(access, {
         ...base,
         where: where(plan),
         textQuery: textQuery(plan),
@@ -206,7 +232,7 @@ export function createCmsSearch(options: CmsSearchOptions) {
     },
     async groupBy(field, plan, signal) {
       signal?.throwIfAborted()
-      const groups = await groupDocuments(field, {
+      const groups = await groupDocumentsAs(access, field, {
         ...base,
         where: where(plan),
         textQuery: textQuery(plan),

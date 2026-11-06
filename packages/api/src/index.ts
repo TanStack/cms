@@ -9,11 +9,14 @@
  *   handlers the Start route files delegate to.
  */
 export {
+  agentActorName,
   allOps,
   findOp,
   invokeAnyOp,
   invokeOp,
   ops,
+  READ_MODE_HEADER,
+  requestAccessContext,
   resolveAuthSession,
   runAgent,
 } from './ops'

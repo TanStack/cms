@@ -116,7 +116,7 @@ async function summarize(
   columns: ReadonlyArray<string> | undefined,
   ctx: AccessContext,
 ): Promise<DocSummary> {
-  const original = await applyPostRead(collection.name, row.id, row.doc)
+  const original = await applyPostRead(collection.name, row.id, row.doc, ctx)
   const doc = redactFor(ctx, collection.name, original)
   const rawTitle = doc[collection.titleField]
   const title = typeof rawTitle === 'string' && rawTitle ? rawTitle : row.id
@@ -178,8 +178,6 @@ export function queryDocumentSummaries(
 /**
  * `queryDocumentSummaries` as `ctx`. A `live` context lists published
  * documents only, without pending creates.
- *
- * @internal
  */
 export async function queryDocumentSummariesAs(
   ctx: AccessContext,
@@ -289,7 +287,7 @@ async function pendingCreateSummaries(
   const needle = search?.trim().toLowerCase()
   const summaries: Array<DocSummary> = []
   for (const p of rows) {
-    const original = await applyPostRead(collection.name, p.docId, p.after)
+    const original = await applyPostRead(collection.name, p.docId, p.after, ctx)
     if (
       !canReadDocument(ctx, collection.name, {
         id: p.docId,
@@ -335,7 +333,7 @@ export function listDocuments(
   )
 }
 
-/** @internal */
+/** Options for `listDocuments`. */
 export interface ListDocumentsOptions {
   locale?: string
   limit?: number
@@ -346,8 +344,6 @@ export interface ListDocumentsOptions {
 
 /**
  * `listDocuments` as `ctx`.
- *
- * @internal
  */
 export async function listDocumentsAs(
   ctx: AccessContext,
@@ -376,6 +372,7 @@ export async function listDocumentsAs(
 }
 
 const UNSCOPED_READ = systemContext('store read by id without a session')
+const TRASH_READ = systemContext('trash read')
 
 export function readDocument(
   collectionName: string,
@@ -388,8 +385,6 @@ export function readDocument(
 /**
  * `readDocument` as `ctx`: `null` when the document is missing or `ctx`
  * can't see it.
- *
- * @internal
  */
 export async function readDocumentAs(
   ctx: AccessContext,
@@ -406,7 +401,7 @@ export async function readDocumentAs(
   const live = isLiveRead(ctx)
   if (live && !row.published) return null
   if (!canReadDocument(ctx, collectionName, row)) return null
-  const doc = await applyPostRead(collectionName, id, row.doc)
+  const doc = await applyPostRead(collectionName, id, row.doc, ctx)
   if (live && !doc.published) return null
   return redactFor(ctx, collectionName, doc)
 }
@@ -422,7 +417,7 @@ export async function readTrashedDocument(
   const storage = await getStorage()
   const row = await storage.getDocument(collectionName, id)
   if (!row || !row.deletedAt) return null
-  return applyPostRead(collectionName, id, row.doc)
+  return applyPostRead(collectionName, id, row.doc, TRASH_READ)
 }
 
 /** What `readDocumentWithPending` returns. */
@@ -451,8 +446,6 @@ export function readDocumentWithPending(
  * `readDocumentWithPending` as `ctx`. The staged overlay applies in `preview`
  * and `edit` modes; a `live` context reads the published version only. A
  * document `ctx` can't see reads as missing.
- *
- * @internal
  */
 export async function readDocumentWithPendingAs(
   ctx: AccessContext,
@@ -485,7 +478,7 @@ export async function readDocumentWithPendingAs(
       })
     )
       return hidden
-    const doc = await applyPostRead(collectionName, id, pending.after)
+    const doc = await applyPostRead(collectionName, id, pending.after, ctx)
     return {
       doc: redactFor(ctx, collectionName, doc),
       isPending: true,
@@ -501,7 +494,7 @@ export async function readDocumentWithPendingAs(
     return hidden
   if (isLiveRead(ctx) && !committed?.published) return hidden
   const doc = committed
-    ? await applyPostRead(collectionName, id, committed.doc)
+    ? await applyPostRead(collectionName, id, committed.doc, ctx)
     : null
   if (isLiveRead(ctx) && !doc?.published) return hidden
   return {
@@ -535,8 +528,6 @@ export function populateRelations(
 /**
  * `populateRelations` as `ctx`. Related documents don't get `publicRead`
  * visibility: each target is read under the target collection's own rule.
- *
- * @internal
  */
 export async function populateRelationsAs(
   context: AccessContext,
@@ -570,7 +561,7 @@ export async function populateRelationsAs(
     const docs: Array<Doc> = []
     for (const row of rows) {
       if (live && !row.published) continue
-      const targetDoc = await applyPostRead(targetName, row.id, row.doc)
+      const targetDoc = await applyPostRead(targetName, row.id, row.doc, ctx)
       if (live && !targetDoc.published) continue
       if (!canReadDocument(ctx, targetName, row)) continue
       docs.push(redactFor(ctx, targetName, targetDoc))
@@ -635,8 +626,6 @@ export function readSingleton(
 
 /**
  * `readSingleton` as `ctx`.
- *
- * @internal
  */
 export async function readSingletonAs(
   ctx: AccessContext,
@@ -658,7 +647,7 @@ export async function readSingletonAs(
   if (!row) return null
   if (live && !row.published) return null
   if (!canReadDocument(ctx, collectionName, row)) return null
-  const doc = await applyPostRead(collectionName, row.id, row.doc)
+  const doc = await applyPostRead(collectionName, row.id, row.doc, ctx)
   if (live && !doc.published) return null
   return { id: row.id, doc: redactFor(ctx, collectionName, doc) }
 }
@@ -682,8 +671,6 @@ export function readDocumentBySlug(
 /**
  * `readDocumentBySlug` as `ctx`: a match `ctx` can't see is skipped, and the
  * returned document is redacted.
- *
- * @internal
  */
 export function readDocumentBySlugAs(
   ctx: AccessContext,
@@ -741,7 +728,7 @@ async function readBySlug(
     if (!canReadDocument(ctx, collectionName, direct)) return null
     return withRelations(
       slugOrId,
-      await applyPostRead(collectionName, slugOrId, direct.doc),
+      await applyPostRead(collectionName, slugOrId, direct.doc, ctx),
     )
   }
   for (const row of await storage.findDocumentsBySlug(
@@ -750,7 +737,7 @@ async function readBySlug(
   )) {
     if (live && !row.published) continue
     if (!canReadDocument(ctx, collectionName, row)) continue
-    const doc = await applyPostRead(collectionName, row.id, row.doc)
+    const doc = await applyPostRead(collectionName, row.id, row.doc, ctx)
     if (live && !doc.published) continue
     return withRelations(row.id, doc)
   }
@@ -781,8 +768,6 @@ export function findDocumentBySlug(
 
 /**
  * `findDocumentBySlug` as `ctx`.
- *
- * @internal
  */
 export function findDocumentBySlugAs(
   ctx: AccessContext,
@@ -843,7 +828,7 @@ export async function listPublicDocuments(
     )
     out[col] = {}
     for (const row of items) {
-      out[col][row.id] = await applyPostRead(col, row.id, row.doc)
+      out[col][row.id] = await applyPostRead(col, row.id, row.doc, ctx)
     }
   }
   return out
@@ -899,8 +884,6 @@ export function findReferences(
  * `findReferences` as `ctx`: only references from documents `ctx` can see,
  * through fields it can read. The read mode doesn't apply: references from
  * drafts and staged changes count.
- *
- * @internal
  */
 export async function findReferencesAs(
   ctx: AccessContext,
@@ -1054,8 +1037,6 @@ export function listTranslations(
 
 /**
  * `listTranslations` as `ctx`: only the variants `ctx` can see.
- *
- * @internal
  */
 export async function listTranslationsAs(
   ctx: AccessContext,
@@ -1107,7 +1088,7 @@ export async function listTranslationsAs(
   const mapped = await storage.getDocuments(collectionName, mappedIds)
   for (const row of [...linked.items, ...mapped]) {
     if (row.id === canonicalId || out.has(row.id)) continue
-    const doc = await applyPostRead(collectionName, row.id, row.doc)
+    const doc = await applyPostRead(collectionName, row.id, row.doc, ctx)
     out.set(row.id, summarizeVariant(row.id, doc, false, row.id))
   }
   const live = isLiveRead(ctx)

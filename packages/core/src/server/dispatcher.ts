@@ -26,7 +26,8 @@ import {
   registerDispatchKick,
   registerDispatchStop,
 } from './storage'
-import { readDocument } from './store/read'
+import { readDocumentAs } from './store/read'
+import { queryReadableDocuments, systemContext } from './access-context'
 import {
   commitDocument,
   deleteDocument,
@@ -38,6 +39,7 @@ import type {
   EventHandlerDefinition,
   ScopedCmsClient,
 } from '../events'
+import type { AccessContext } from '../lib/access-context'
 import type { Doc, JsonValue } from '../schema'
 import type { EventData, WebhookEventData } from './outbox'
 import type {
@@ -195,6 +197,13 @@ function matchingHandlers(env: CmsEventEnvelope): Array<ResolvedHandler> {
 
 // --- the scoped client handed to a handler ---------------------------------
 
+/** The system context a handler reads with, named after the handler. */
+function handlerContext(def: ResolvedHandler): AccessContext {
+  return systemContext(`event handler ${def.id}`, {
+    actor: def.on === 'cron' ? 'scheduler' : 'system',
+  })
+}
+
 function scopedClient(def: ResolvedHandler): ScopedCmsClient {
   const allowed = def.access?.collections
   const assertWrite = (collection: string): void => {
@@ -205,17 +214,23 @@ function scopedClient(def: ResolvedHandler): ScopedCmsClient {
       )
     }
   }
+  const access = handlerContext(def)
   return {
     actor: SYSTEM_ACTOR,
-    readDocument: (collection, id) => readDocument(collection, id),
+    access,
+    readDocument: (collection, id) => readDocumentAs(access, collection, id),
     async listDocuments(collection, options) {
       const storage = await getStorage()
-      const { items } = await storage.queryDocuments({
-        collections: [collection],
-        ...(options?.locale ? { locale: options.locale } : {}),
-        ...(options?.limit !== undefined ? { limit: options.limit } : {}),
-        ...(options?.offset !== undefined ? { offset: options.offset } : {}),
-      })
+      const { items } = await queryReadableDocuments(
+        storage,
+        {
+          collections: [collection],
+          ...(options?.locale ? { locale: options.locale } : {}),
+          ...(options?.limit !== undefined ? { limit: options.limit } : {}),
+          ...(options?.offset !== undefined ? { offset: options.offset } : {}),
+        },
+        access,
+      )
       return items.map((i) => i.doc)
     },
     createDocument(collection, id, doc) {
@@ -224,7 +239,7 @@ function scopedClient(def: ResolvedHandler): ScopedCmsClient {
     },
     async updateDocument(collection, id, patch) {
       assertWrite(collection)
-      const existing = await readDocument(collection, id)
+      const existing = await readDocumentAs(access, collection, id)
       return commitDocument(
         collection,
         id,
@@ -409,9 +424,12 @@ async function deliver(
     const attempts =
       (prior?.attempts ?? (data.deliveries === undefined ? rec.attempts : 0)) +
       1
+    const client = scopedClient(def)
     try {
       await runWithCausation({ causationId: env.id, depth: nextDepth }, () =>
-        Promise.resolve(run({ event: env, cms: scopedClient(def) })),
+        Promise.resolve(
+          run({ event: env, cms: client, access: client.access }),
+        ),
       )
       const state = await getHandlerState(storage, def.id)
       if (state.failures > 0) {

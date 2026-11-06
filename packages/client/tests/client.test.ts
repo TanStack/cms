@@ -6,6 +6,8 @@ import { defineCms } from '@tanstack/cms-core'
 import { closeStore, commitDocument } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { CmsApiError, createCmsClient } from '../src/index'
+import { collectionKey } from '../src/keys'
+import type { CmsClientOptions } from '../src/index'
 
 let dataDir = ''
 const handler = createCmsApiHandler()
@@ -39,12 +41,13 @@ afterEach(async () => {
   rmSync(dataDir, { recursive: true, force: true })
 })
 
-function client(auth?: string) {
+function client(auth?: string, extra: Partial<CmsClientOptions> = {}) {
   return createCmsClient({
     baseUrl: 'http://cms.test/',
     fetch: (input, init) =>
       handler(new Request(input as string, init as RequestInit)),
     getAuthHeader: () => auth,
+    ...extra,
   })
 }
 
@@ -55,6 +58,20 @@ describe('createCmsClient', () => {
     const { items, total } = await client().collection('post').published()
     expect(total).toBe(1)
     expect(items[0]).toMatchObject({ id: 'a', doc: { title: 'A' } })
+  })
+
+  it('asks for its read mode and keys its cache by it', async () => {
+    await commitDocument('post', 'a', { title: 'A', published: true })
+    await commitDocument('post', 'b', { title: 'B', published: false })
+    const editor = client('Bearer editor')
+    expect((await editor.collection('post').published()).total).toBe(2)
+    const live = client('Bearer editor', { mode: 'live', cacheScope: 'site' })
+    expect(live.mode).toBe('live')
+    expect((await live.collection('post').published()).total).toBe(1)
+    expect(collectionKey(live, 'post')).toEqual(['cms', 'site:live', 'post'])
+    expect(
+      collectionKey(client(undefined, { cacheScope: 'site' }), 'post'),
+    ).toEqual(['cms', 'site', 'post'])
   })
 
   it('surfaces structured errors', async () => {

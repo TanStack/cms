@@ -37,9 +37,13 @@ interface CmsClientOptions {
   baseUrl: string // origin of the API handler, plus any mount prefix; a trailing slash is ignored
   fetch?: typeof fetch // default: global fetch
   getAuthHeader?: () => string | undefined | Promise<string | undefined> // called per request
+  cacheScope?: string // see "Cache scope" under @tanstack/cms-client/db
+  mode?: 'live' | 'preview' | 'edit' // read mode sent as `x-cms-read-mode`
 }
 
 interface CmsClient {
+  readonly cacheScope?: string
+  readonly mode?: 'live' | 'preview' | 'edit'
   op<N extends CmsOpName>(name: N, input: OpInput<N>): Promise<OpOutput<N>>
   call<T = unknown>(name: string, input?: unknown): Promise<T>
   collection<C extends RegisteredCollectionName>(name: C): CmsCollectionClient<RegisteredDoc<C>>
@@ -58,6 +62,8 @@ const cms = createCmsClient({
 const { items, total } = await cms.collection('post').published({ limit: 10 })
 console.log(`${items.length} of ${total} posts`)
 ```
+
+`mode` asks every call for a read mode. The client sends it as the `x-cms-read-mode` header (`CMS_READ_MODE_HEADER`), and the server builds the caller's access context in that mode. `live` reads published documents only, even for an editor's key. `edit` reads the working copy, meaning the drafts the caller may read. Without `mode` the server reads in `edit`, so a CMS reader's `published()` includes drafts. A client with a `mode` appends it to its cache scope, so live and edit reads never share a query key.
 
 ### `op(name, input)` and `call<T>(name, input?)`
 

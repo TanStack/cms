@@ -68,8 +68,6 @@ export interface QueryDocumentsOptions {
 /**
  * `QueryDocumentsOptions` without the visibility options, which a context
  * replaces.
- *
- * @internal
  */
 export type ContextQueryOptions = Omit<
   QueryDocumentsOptions,
@@ -221,8 +219,6 @@ export function queryDocuments(
 
 /**
  * `queryDocuments` as `ctx`: visibility and redaction come from the context.
- *
- * @internal
  */
 export async function queryDocumentsAs(
   ctx: AccessContext,
@@ -295,7 +291,7 @@ export async function queryDocumentsAs(
   const relationsCtx = withoutPublicRead(ctx)
   const page: QueryDocumentsResult['items'] = []
   for (const row of result.items) {
-    const doc = await applyPostRead(row.collection, row.id, row.doc)
+    const doc = await applyPostRead(row.collection, row.id, row.doc, ctx)
     const visible = redactFor(ctx, row.collection, doc)
     const title = visible[collections()[row.collection]?.titleField ?? 'title']
     page.push({
@@ -363,8 +359,6 @@ export function groupDocuments(
 
 /**
  * `groupDocuments` as `ctx`.
- *
- * @internal
  */
 export async function groupDocumentsAs(
   ctx: AccessContext,

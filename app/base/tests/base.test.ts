@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '@tanstack/cms-core'
 import {
+  accessContext,
   approve,
   closeStore,
   createApiKey,
@@ -47,10 +48,14 @@ import {
 } from '../src/operations.server'
 
 let dir: string
-const context = (role = 'admin'): CmsOpContext => ({
-  actor: 'human',
-  session: normalizeSession({ id: role, role, name: role }),
-})
+const context = (role = 'admin'): CmsOpContext => {
+  const session = normalizeSession({ id: role, role, name: role })
+  return {
+    actor: 'human',
+    session,
+    access: accessContext({ session, mode: 'edit' }),
+  }
+}
 const owner = {
   email: 'owner@example.com',
   name: 'Owner',

@@ -28,6 +28,7 @@ import type {
   FieldValidator,
   JsonValue,
 } from '../../schema'
+import type { AccessContext } from '../../lib/access-context'
 import type {
   AuditRecord,
   PendingRecord,
@@ -104,12 +105,13 @@ export async function applyPostRead(
   collectionName: string,
   id: string,
   stored: Doc,
+  access: AccessContext,
 ): Promise<Doc> {
   const doc = await upgradeStoredDoc(collectionName, id, stored)
   const hook = collections()[collectionName]?.hooks?.postRead
   if (!hook) return doc
   const result = await runHook(collectionName, 'postRead', () =>
-    hook({ doc, id }),
+    hook({ doc, id, access }),
   )
   return result && typeof result === 'object' ? (result as Doc) : doc
 }

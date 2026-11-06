@@ -34,7 +34,6 @@
  */
 import {
   agentOpSchemas,
-  canAccessCollection,
   cmsLogger,
   getCmsConfig,
   runWithCmsConfig,
@@ -56,8 +55,10 @@ import {
   statusForCode,
   mediaResponseHeaders,
   readMedia,
-  assertCollectionAccess,
+  accessContext,
+  assertReadable,
   assertTrustedOrigin,
+  canReadDocument,
   clientKey,
   rateLimit,
   requirePermission,
@@ -75,13 +76,14 @@ import {
   verifyMcpAccess,
 } from '@tanstack/cms-core/server'
 import type {
+  AccessContext,
   CmsErrorCode,
   ImageFormat,
   ImageTransform,
   CmsEvent,
 } from '@tanstack/cms-core/server'
 import { cmsMcp } from './mcp'
-import { allOps, findOp, invokeAnyOp } from './ops'
+import { agentActorName, allOps, findOp, invokeAnyOp } from './ops'
 import { CMS_API_BASE, CMS_API_VERSION, buildOpenApiDocument } from './openapi'
 import type { ResolvedOp } from './ops'
 
@@ -261,10 +263,15 @@ async function dispatchCmsApi(request: Request): Promise<Response> {
     const session = await resolveSession(request)
     await requirePermission('agent.use', session)
     await rateLimit('mcp', request, session)
+    const access = accessContext({
+      session,
+      mode: 'edit',
+      agent: agentActorName('webmcp', session),
+    })
     // `runOp` validates the input through the op's Standard Schema once; no
     // separate pre-validation here.
     const result = await runWithSession(session, () =>
-      runOp(op.name, body.input ?? {}, 'webmcp'),
+      runOp(op.name, body.input ?? {}, 'webmcp', access),
     )
     return json({ result })
   } catch (e) {
@@ -304,9 +311,15 @@ export async function handleMcpApi(request: Request): Promise<Response> {
             )) as BodyInit)
           : undefined,
     })
-    return await (session
-      ? runWithSession(session, () => cmsMcp.fetch(boundedRequest))
-      : cmsMcp.fetch(boundedRequest))
+    if (!session) return await cmsMcp.fetch(boundedRequest)
+    const agent = accessContext({
+      session,
+      mode: 'edit',
+      agent: agentActorName('mcp', session),
+    })
+    return await runWithSession(session, () =>
+      cmsMcp.fetch(boundedRequest, agent),
+    )
   } catch (e) {
     return opError(e, request)
   }
@@ -543,7 +556,7 @@ function reserveStream(config: ResolvedCmsConfig, client: string): () => void {
 }
 
 async function canSeeEvent(
-  session: CmsSession,
+  access: AccessContext,
   payload: CmsEvent,
 ): Promise<boolean> {
   const collection = getCmsConfig().collections[payload.collection]
@@ -551,16 +564,16 @@ async function canSeeEvent(
   try {
     const doc = cmsEventDocument(payload)
     if (!doc && typeof collection.access?.read === 'function') return false
+    const readable = (d: typeof doc) =>
+      canReadDocument(access, payload.collection, {
+        id: payload.id,
+        published: false,
+        doc: d ?? null,
+      })
+    const previous = cmsEventPreviousDocument(payload)
     return (
-      canAccessCollection(session, collection, 'read', doc ?? null) ||
-      (payload.event === 'change' &&
-        !!cmsEventPreviousDocument(payload) &&
-        canAccessCollection(
-          session,
-          collection,
-          'read',
-          cmsEventPreviousDocument(payload),
-        ))
+      readable(doc) ||
+      (payload.event === 'change' && !!previous && readable(previous))
     )
   } catch {
     return false
@@ -588,7 +601,7 @@ export async function handleEventsApi(request: Request): Promise<Response> {
           'NOT_FOUND',
         )
       }
-      assertCollectionAccess(session, collectionFilter, 'read')
+      assertReadable(accessContext({ session, mode: 'edit' }), collectionFilter)
     }
     release = reserveStream(getCmsConfig(), clientKey(request, session))
   } catch (e) {
@@ -626,7 +639,8 @@ export async function handleEventsApi(request: Request): Promise<Response> {
             controller.close()
             return
           }
-          if (!(await canSeeEvent(session, payload))) return
+          const access = accessContext({ session, mode: 'edit' })
+          if (!(await canSeeEvent(access, payload))) return
           const msg = JSON.stringify({
             event: payload.event,
             collection: payload.collection,

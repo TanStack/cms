@@ -12,6 +12,7 @@
  * declares `eventHandlers` stays importable in the browser bundle; the handler
  * runtime lives server-side.
  */
+import type { AccessContext } from './lib/access-context'
 import type { Doc, JsonValue } from './schema'
 
 /** Events about a single document's lifecycle (all carry a full snapshot). */
@@ -87,6 +88,12 @@ export interface CmsEventEnvelope<TPayload = JsonValue> {
 export interface ScopedCmsClient {
   /** The actor writes are attributed to (default `system`). */
   readonly actor: string
+  /**
+   * The context the client reads with: a system context naming the handler.
+   * Pass it to the store's `…As` verbs or `cmsAs(cms, access)` for reads the
+   * client doesn't cover.
+   */
+  readonly access: AccessContext
   /** Read a committed document (null when absent). */
   readDocument: (collection: string, id: string) => Promise<Doc | null>
   /** List committed documents in a collection. */
@@ -116,6 +123,8 @@ export interface ScopedCmsClient {
 export interface EventHandlerContext<TPayload = JsonValue> {
   event: CmsEventEnvelope<TPayload>
   cms: ScopedCmsClient
+  /** The handler's access context (the same one as `cms.access`). */
+  access: AccessContext
 }
 
 /**

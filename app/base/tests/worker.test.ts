@@ -8,6 +8,7 @@ import {
   interfaceScheduleHandlers,
 } from '@tanstack/cms-core'
 import {
+  accessContext,
   closeStore,
   commitDocument,
   submitInterface,
@@ -64,7 +65,12 @@ describe('Base background interface worker', () => {
         password: 'worker-owner-password',
       })
     ).user
-    const ctx = { actor: owner.id, session: normalizeSession(owner) }
+    const session = normalizeSession(owner)
+    const ctx = {
+      actor: owner.id,
+      session,
+      access: accessContext({ session, mode: 'edit' }),
+    }
     const draft = await saveSchemaDraft(
       {
         definition: {

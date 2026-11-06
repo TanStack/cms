@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import {
   getCmsConfig,
-  canAccessCollection,
   interfaceDefinitionSchema,
   interfaceInputSchema,
   interfaceStateSchema,
@@ -9,6 +8,7 @@ import {
 import type { CmsOpContext, InterfaceDefinition } from '@tanstack/cms-core'
 import {
   CmsError,
+  canReadCollection,
   createInterfaceQuery,
   interfaceDriver,
   executeInterface,
@@ -222,7 +222,7 @@ export const interfaceOps = {
         .filter(
           (c) =>
             c.name !== interfaceCollectionName() &&
-            canAccessCollection(ctx.session, c, 'read'),
+            canReadCollection(ctx.access, c.name),
         )
         .map((c) => ({
           name: c.name,

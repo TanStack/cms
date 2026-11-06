@@ -49,19 +49,27 @@ import {
   saveDraft,
   deleteDocument,
   restoreDocument,
-  findDocumentBySlug,
-  findReferences,
   listAudit,
   listPending,
   listRevisions,
   listTranslations,
-  queryDocumentSummaries,
-  queryDocuments,
   readDocument,
   readDocumentWithPending,
-  redactDoc,
+  readDocumentWithPendingAs,
+  findDocumentBySlugAs,
+  findReferencesAs,
+  listRevisionsAs,
+  queryDocumentsAs,
+  queryDocumentSummariesAs,
+  accessContext,
+  assertReadable,
+  canReadCollection,
+  canReadDocument,
+  parseReadMode,
+  previewContext,
+  redactFor,
+  withMode,
   protectWrite,
-  accessibleCollections,
   assertCollectionAccess,
   createApiKey,
   listApiKeys,
@@ -111,6 +119,7 @@ import type {
   Doc,
   OpAccess,
 } from '@tanstack/cms-core'
+import type { AccessContext, ReadMode } from '@tanstack/cms-core/server'
 
 export type { CmsOpContext, OpAccess }
 
@@ -120,6 +129,46 @@ export interface CmsContext {
   request?: Request
   /** Recorded on staged writes. Default `human`. */
   actor?: string
+  /**
+   * The caller's access context, when the host built one (the Start adapter
+   * does). Without it, one is built from `request` with
+   * `requestAccessContext`. It must carry a session.
+   */
+  access?: AccessContext
+}
+
+/** The header an HTTP caller narrows its read mode with. */
+export const READ_MODE_HEADER = 'x-cms-read-mode'
+
+/**
+ * The access context for one request: its session (`resolveSession`) in
+ * `options.mode`, else the mode the caller asked for in `x-cms-read-mode`,
+ * else `options.defaultMode` (`edit`). An `edit` request context is the
+ * widest the caller may read; ops narrow it (the public reads serve drafts
+ * only to callers who may read them). Hosts that aren't TanStack Start build
+ * their contexts with this.
+ */
+export async function requestAccessContext(
+  request?: Request,
+  options?: { mode?: ReadMode; defaultMode?: ReadMode },
+): Promise<AccessContext> {
+  const session = await resolveSession(request)
+  const mode =
+    options?.mode ??
+    parseReadMode(request?.headers.get(READ_MODE_HEADER)) ??
+    options?.defaultMode ??
+    'edit'
+  return accessContext({ session, mode })
+}
+
+/** The working copy, as an editor reads it. */
+function editing(ctx: CmsOpContext): AccessContext {
+  return withMode(ctx.access, 'edit')
+}
+
+/** The agent actor for a surface (`content-agent`, `mcp`, …) and a session. */
+export function agentActorName(surface: string, session?: CmsSession): string {
+  return session?.agent ? `${surface}:${session.agent}` : surface
 }
 
 /** A built-in operation: a `CmsOpDefinition` keyed by its name in `ops`. */
@@ -343,7 +392,7 @@ function canPublish(
  * staged for review (an author's edit).
  */
 async function saveAsHuman(
-  session: CmsSession,
+  ctx: CmsOpContext,
   collection: string,
   id: string,
   doc: Record<string, unknown>,
@@ -355,6 +404,7 @@ async function saveAsHuman(
     publish?: boolean
   },
 ) {
+  const { session } = ctx
   const existing = opts.create ? null : await readDocument(collection, id)
   assertCollectionAccess(
     session,
@@ -388,7 +438,7 @@ async function saveAsHuman(
       ok: true,
       staged: true,
       pendingId: pending.id,
-      doc: redactDoc(collection, pending.after as Doc, session) as Doc,
+      doc: redactFor(ctx.access, collection, pending.after as Doc),
     }
   }
   const isDraft =
@@ -407,7 +457,7 @@ async function saveAsHuman(
       staged: false,
       draft: true,
       pendingId: pending.id,
-      doc: redactDoc(collection, pending.after as Doc, session) as Doc,
+      doc: redactFor(ctx.access, collection, pending.after as Doc),
     }
   }
   const committed = await commitDocument(collection, id, safe, {
@@ -422,7 +472,7 @@ async function saveAsHuman(
   return {
     ok: true,
     staged: false,
-    doc: redactDoc(collection, committed, session),
+    doc: redactFor(ctx.access, collection, committed),
   }
 }
 
@@ -448,16 +498,16 @@ const _ops = {
       input: z.infer<typeof listDocumentSummariesInput>,
       ctx: CmsOpContext,
     ) => {
-      assertCollectionAccess(ctx.session, input.collection, 'read')
+      const access = editing(ctx)
+      assertReadable(access, input.collection)
       // `"me"` is resolved on the server so the client never guesses the id.
       const assignedTo =
         input.assignedTo === 'me'
           ? (ctx.session.user?.id ?? ctx.session.user?.name)
           : input.assignedTo
-      return queryDocumentSummaries({
+      return queryDocumentSummariesAs(access, {
         ...input,
         ...(assignedTo ? { assignedTo } : {}),
-        session: ctx.session,
       })
     },
   },
@@ -470,19 +520,18 @@ const _ops = {
     input: docRef,
     output: documentOutput,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
-      assertCollectionAccess(ctx.session, input.collection, 'read')
+      const access = editing(ctx)
+      assertReadable(access, input.collection)
       const result = await readDocumentWithPending(input.collection, input.id)
       const live = await readDocument(input.collection, input.id)
       if (live ?? result.doc)
-        assertCollectionAccess(
-          ctx.session,
-          input.collection,
-          'read',
-          live ?? result.doc,
-        )
+        assertReadable(access, input.collection, {
+          id: input.id,
+          doc: live ?? result.doc,
+        })
       return {
         ...result,
-        doc: redactDoc(input.collection, result.doc, ctx.session),
+        doc: redactFor(access, input.collection, result.doc),
       }
     },
   },
@@ -507,31 +556,19 @@ const _ops = {
       input: z.infer<typeof getPublicDocumentInput>,
       ctx: CmsOpContext,
     ) => {
-      const found = await findDocumentBySlug(input.slugOrId, {
-        preferred: input.preferred,
-        publishedOnly: !hasPermission(ctx.session, 'content.read'),
-        session: ctx.session,
-      })
-      if (
-        found &&
-        found.doc.published !== true &&
-        !canAccessCollection(
-          ctx.session,
-          getCmsConfig().collections[found.collection],
-          'read',
-          found.doc,
-        )
-      ) {
-        return null
-      }
+      const found = await findDocumentBySlugAs(
+        siteRead(
+          ctx,
+          ctx.access.mode === 'live' ||
+            !hasPermission(ctx.session, 'content.read'),
+        ),
+        input.slugOrId,
+        { preferred: input.preferred },
+      )
       return found
         ? {
             ...found,
-            doc: localizeDoc(
-              found.collection,
-              redactDoc(found.collection, found.doc, ctx.session),
-              input.locale,
-            ) as Doc,
+            doc: localizeDoc(found.collection, found.doc, input.locale) as Doc,
           }
         : null
     },
@@ -548,22 +585,21 @@ const _ops = {
       input: z.infer<typeof listPublishedInput>,
       ctx: CmsOpContext,
     ) => {
-      const seeDrafts = canAccessCollection(
-        ctx.session,
-        getCmsConfig().collections[input.collection],
-        'read',
+      const result = await queryDocumentsAs(
+        siteRead(
+          ctx,
+          ctx.access.mode === 'live' ||
+            !canReadCollection(editing(ctx), input.collection),
+        ),
+        {
+          collection: input.collection,
+          where: input.where,
+          sort: input.sort,
+          limit: input.limit,
+          offset: input.offset,
+          cursor: input.cursor,
+        },
       )
-      const result = await queryDocuments({
-        collection: input.collection,
-        publishedOnly: !seeDrafts,
-        where: input.where,
-        sort: input.sort,
-        limit: input.limit,
-        offset: input.offset,
-        cursor: input.cursor,
-        session: ctx.session,
-        publicRead: true,
-      })
       return {
         items: result.items.map((i) => ({
           id: i.id,
@@ -582,51 +618,36 @@ const _ops = {
       'Revisions, translations, and inbound references for the document editor (admin).',
     input: docRef,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
-      assertCollectionAccess(ctx.session, input.collection, 'read')
+      const access = editing(ctx)
+      assertReadable(access, input.collection)
       const current = await readDocumentWithPending(input.collection, input.id)
       const live = await readDocument(input.collection, input.id)
       if (live ?? current.doc)
-        assertCollectionAccess(
-          ctx.session,
-          input.collection,
-          'read',
-          live ?? current.doc,
-        )
-      const allowed = new Set(accessibleCollections(ctx.session, 'read'))
+        assertReadable(access, input.collection, {
+          id: input.id,
+          doc: live ?? current.doc,
+        })
       const [revisions, translations, references] = await Promise.all([
-        listRevisions(input.collection, input.id),
+        listRevisionsAs(access, input.collection, input.id),
         listTranslations(input.collection, input.id),
-        findReferences(input.collection, input.id, undefined, ctx.session),
+        findReferencesAs(access, input.collection, input.id),
       ])
       return {
-        revisions: revisions
-          .filter((r) =>
-            canAccessCollection(
-              ctx.session,
-              getCmsConfig().collections[input.collection],
-              'read',
-              r.doc,
-            ),
-          )
-          .map((r) => ({
-            ...r,
-            doc: redactDoc(input.collection, r.doc, ctx.session),
-          })),
+        revisions,
         translations: (
           await Promise.all(
             translations.map(async (translation) => {
               const doc = await readDocument(input.collection, translation.id)
               if (
                 !doc ||
-                !canAccessCollection(
-                  ctx.session,
-                  getCmsConfig().collections[input.collection],
-                  'read',
+                !canReadDocument(access, input.collection, {
+                  id: translation.id,
+                  published: false,
                   doc,
-                )
+                })
               )
                 return null
-              const safe = redactDoc(input.collection, doc, ctx.session)
+              const safe = redactFor(access, input.collection, doc)
               return {
                 ...translation,
                 title: String(
@@ -642,7 +663,7 @@ const _ops = {
         references: (
           await Promise.all(
             references
-              .filter((r) => allowed.has(r.collection))
+              .filter((r) => canReadCollection(access, r.collection))
               .map(async (reference) => {
                 const doc = await readDocument(
                   reference.collection,
@@ -650,15 +671,14 @@ const _ops = {
                 )
                 if (
                   !doc ||
-                  !canAccessCollection(
-                    ctx.session,
-                    getCmsConfig().collections[reference.collection],
-                    'read',
+                  !canReadDocument(access, reference.collection, {
+                    id: reference.id,
+                    published: false,
                     doc,
-                  )
+                  })
                 )
                   return null
-                const safe = redactDoc(reference.collection, doc, ctx.session)
+                const safe = redactFor(access, reference.collection, doc)
                 return {
                   ...reference,
                   title: String(
@@ -721,7 +741,7 @@ const _ops = {
       )
       return {
         ok: true,
-        doc: redactDoc(input.collection, doc as Doc, ctx.session) as Doc,
+        doc: redactFor(ctx.access, input.collection, doc as Doc),
       }
     },
   },
@@ -734,7 +754,7 @@ const _ops = {
     input: saveDocInput,
     output: writeOutput,
     run: async (input: z.infer<typeof saveDocInput>, ctx: CmsOpContext) =>
-      saveAsHuman(ctx.session, input.collection, input.id, input.doc, {
+      saveAsHuman(ctx, input.collection, input.id, input.doc, {
         expectedPendingVersion: input.expectedPendingVersion,
         expectedRevision: input.expectedRevision,
         publish: input.publish,
@@ -786,7 +806,7 @@ const _ops = {
         )
       }
       return saveAsHuman(
-        ctx.session,
+        ctx,
         input.collection,
         input.id,
         { ...emptyDoc(collection), ...(input.doc ?? {}) },
@@ -923,7 +943,7 @@ const _ops = {
               live ?? current,
             )
             await saveAsHuman(
-              ctx.session,
+              ctx,
               collection,
               id,
               { ...current, published: action === 'publish' },
@@ -998,11 +1018,10 @@ const _ops = {
           },
         ],
       })
-      return redactDoc(
-        input.collection,
-        { ...current, ...proposed } as Doc,
-        ctx.session,
-      )
+      return redactFor(ctx.access, input.collection, {
+        ...current,
+        ...proposed,
+      } as Doc)
     },
   },
 
@@ -1012,25 +1031,24 @@ const _ops = {
     description: 'Review queue: pending writes and audit trail.',
     input: noInput,
     run: async (_input: z.infer<typeof noInput>, ctx: CmsOpContext) => {
-      const allowed = new Set(accessibleCollections(ctx.session, 'read'))
+      const access = editing(ctx)
       const [pending, audit] = await Promise.all([listPending(), listAudit()])
       return {
         pending: pending
           .filter(
             (p) =>
               p.source !== 'draft' &&
-              allowed.has(p.collection) &&
-              canAccessCollection(
-                ctx.session,
-                getCmsConfig().collections[p.collection],
-                'read',
-                p.before ?? p.after,
-              ),
+              canReadCollection(access, p.collection) &&
+              canReadDocument(access, p.collection, {
+                id: p.docId,
+                published: false,
+                doc: p.before ?? p.after,
+              }),
           )
           .map((p) => ({
             ...p,
-            before: redactDoc(p.collection, p.before, ctx.session),
-            after: redactDoc(p.collection, p.after, ctx.session),
+            before: redactFor(access, p.collection, p.before),
+            after: redactFor(access, p.collection, p.after),
           })),
         audit: (
           await Promise.all(
@@ -1042,7 +1060,7 @@ const _ops = {
                 (a): a is typeof a & { collection: string; docId: string } =>
                   a.collection !== undefined &&
                   a.docId !== undefined &&
-                  allowed.has(a.collection),
+                  canReadCollection(access, a.collection),
               )
               .map(async (entry) => {
                 const doc =
@@ -1050,12 +1068,11 @@ const _ops = {
                   (await listRevisions(entry.collection, entry.docId))[0]
                     ?.doc ??
                   null
-                return canAccessCollection(
-                  ctx.session,
-                  getCmsConfig().collections[entry.collection],
-                  'read',
+                return canReadDocument(access, entry.collection, {
+                  id: entry.docId,
+                  published: false,
                   doc,
-                )
+                })
                   ? entry
                   : null
               }),
@@ -1104,8 +1121,8 @@ const _ops = {
       })
       return {
         ...decided,
-        before: redactDoc(decided.collection, decided.before, ctx.session),
-        after: redactDoc(decided.collection, decided.after, ctx.session),
+        before: redactFor(ctx.access, decided.collection, decided.before),
+        after: redactFor(ctx.access, decided.collection, decided.after),
       }
     },
   },
@@ -1122,22 +1139,22 @@ const _ops = {
       const pending = await getPending(input.id)
       if (!pending)
         throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
-      assertCollectionAccess(
-        ctx.session,
-        pending.collection,
-        'read',
-        (await readDocument(pending.collection, pending.docId)) ??
+      const access = editing(ctx)
+      assertReadable(access, pending.collection, {
+        id: pending.docId,
+        doc:
+          (await readDocument(pending.collection, pending.docId)) ??
           pending.before ??
           pending.after,
-      )
+      })
       const decided = await reject(input.id, {
         expectedVersion: input.expectedVersion,
         rejecter: ctx.session.user?.name ?? ctx.session.user?.id,
       })
       return {
         ...decided,
-        before: redactDoc(decided.collection, decided.before, ctx.session),
-        after: redactDoc(decided.collection, decided.after, ctx.session),
+        before: redactFor(access, decided.collection, decided.before),
+        after: redactFor(access, decided.collection, decided.after),
       }
     },
   },
@@ -1171,7 +1188,7 @@ const _ops = {
       const { doc } = await readDocumentWithPending(colName, input.id)
       if (!doc)
         throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
-      const readable = redactDoc(colName, doc, ctx.session)
+      const readable = redactFor(ctx.access, colName, doc)
       if (blocksFieldName in doc && !(blocksFieldName in readable))
         throw new CmsError('The blocks field is not readable.', 'FORBIDDEN')
       const rawBlocks = readable[blocksFieldName]
@@ -1192,11 +1209,10 @@ const _ops = {
           },
         ],
       })
-      const safe = redactDoc(
-        colName,
-        { ...doc, [blocksFieldName]: normalizeBlocks(result.blocks) },
-        ctx.session,
-      )
+      const safe = redactFor(ctx.access, colName, {
+        ...doc,
+        [blocksFieldName]: normalizeBlocks(result.blocks),
+      })
       return { blocks: (safe[blocksFieldName] ?? []) as Array<Block> }
     },
   },
@@ -1317,7 +1333,7 @@ const _ops = {
       if (!doc)
         throw new CmsError(`No ${colName} with id "${input.id}".`, 'NOT_FOUND')
       const saved = await saveAsHuman(
-        ctx.session,
+        ctx,
         colName,
         input.id,
         { ...doc, [blocksFieldName]: input.blocks },
@@ -1377,7 +1393,10 @@ const _ops = {
           'NOT_FOUND',
         )
       }
-      assertCollectionAccess(ctx.session, input.collection, 'read', current)
+      assertReadable(editing(ctx), input.collection, {
+        id: input.id,
+        doc: current,
+      })
       assertCollectionAccess(ctx.session, input.collection, 'update', current)
       const { token, record } = await createPreviewToken({
         collection: input.collection,
@@ -1421,10 +1440,14 @@ const _ops = {
         // Never distinguish unknown/expired/mismatch to a caller: all 404.
         throw new CmsError('Preview not found.', 'NOT_FOUND')
       }
-      const result = await readDocumentWithPending(input.collection, input.id)
+      // Read-only, single document: the token's context sees the
+      // draft/pending version as stored, and nothing else.
+      const result = await readDocumentWithPendingAs(
+        previewContext(verified.record),
+        input.collection,
+        input.id,
+      )
       if (!result.doc) throw new CmsError('Preview not found.', 'NOT_FOUND')
-      // Read-only, single document: return the draft/pending version as-is,
-      // with no session-scoped relations or sibling exposure.
       return {
         collection: input.collection,
         id: input.id,
@@ -1526,7 +1549,7 @@ const _ops = {
       input: z.infer<typeof listCommentsInput>,
       ctx: CmsOpContext,
     ) => {
-      assertCollectionAccess(ctx.session, input.collection, 'read')
+      assertReadable(editing(ctx), input.collection)
       return listComments(input.collection, input.id, ctx.session)
     },
   },
@@ -1634,22 +1657,30 @@ async function runResolved(
   ctx: CmsContext,
 ): Promise<unknown> {
   assertTrustedOrigin(ctx.request)
-  const session = await resolveSession(ctx.request)
+  const access = ctx.access ?? (await requestAccessContext(ctx.request))
+  const session = access.session
+  if (!session || access.scope) {
+    throw new CmsError(
+      'Operations run as a session: build the context with accessContext({ session }).',
+      'BAD_REQUEST',
+    )
+  }
   if (op.access !== 'public') await requirePermission(op.access, session)
   if (op.access === 'agent.use') await rateLimit('ai', ctx.request, session)
   const actor = ctx.actor ?? 'human'
+  // The session stays bound for code that still reads `currentSession()`.
   return runWithSession(session, () =>
     op.agent
-      ? runOp(op.name, input, actor)
-      : op.run(input, { request: ctx.request, session, actor }),
+      ? runOp(op.name, input, actor, access)
+      : op.run(input, { request: ctx.request, session, actor, access }),
   )
 }
 
 /**
- * Run a built-in operation the way every transport must: resolve the
- * session, enforce the op's declared access, and bind the session for
- * `runOp` (agents, MCP) underneath. `input` must already match the op's
- * schema.
+ * Run a built-in operation the way every transport must: take the caller's
+ * access context (or build it from the request), enforce the op's declared
+ * access, and run the op with that context. `input` must already match the
+ * op's schema.
  */
 export async function invokeOp<N extends CmsOpName>(
   name: N,
@@ -1693,7 +1724,7 @@ function fieldDescriptionSuffix(field: { description?: string }): string {
 
 function collectionsBrief(ctx: CmsOpContext): string {
   return Object.values(getCmsConfig().collections)
-    .filter((c) => canAccessCollection(ctx.session, c, 'read'))
+    .filter((c) => canReadCollection(ctx.access, c.name))
     .map(
       (c) =>
         `- ${c.name} ("${c.label}"): fields ${c.fields
@@ -1787,6 +1818,7 @@ async function executeAgentChat(
     toolset === 'none'
       ? []
       : await cmsTools(actor, {
+          access: agentContext(ctx.access, actor),
           authorizedOnly: true,
           readOnly: toolset === 'read',
           onResult: (result) => {
@@ -1876,19 +1908,26 @@ async function executeAgentChat(
 /**
  * Run a named agent (`defineCms({ ai: { agents } })`) or the default content
  * agent (`name` undefined) from server code (e.g. an event handler) without an
- * HTTP hop. Binds `options.session` (or the current session / a system admin
- * session) so `cmsTools` and `runOp` enforce access and stage writes.
+ * HTTP hop. The agent acts as `options.access` (an `accessContext`, or a
+ * `systemContext` for a trusted job), else `options.session`, else the
+ * session bound by `runWithSession`, else a local admin session; its tools
+ * enforce that context's access and stage writes.
  */
 export async function runAgent(
   name: string | undefined,
   messages: Array<{ role: 'user' | 'assistant'; content: string }>,
   options?: {
+    access?: AccessContext
     session?: CmsSession
     includeToolResults?: boolean
   },
 ): Promise<{ reply: string; toolResults?: Array<CmsToolResult> }> {
   const session =
-    options?.session ?? currentSession() ?? DEFAULT_UNCONFIGURED_SESSION
+    options?.access?.session ??
+    options?.session ??
+    currentSession() ??
+    DEFAULT_UNCONFIGURED_SESSION
+  const access = options?.access ?? accessContext({ session, mode: 'edit' })
   const actor =
     (name ? getCmsConfig().ai?.agents?.[name]?.actor : undefined) ??
     name ??
@@ -1900,9 +1939,34 @@ export async function runAgent(
         messages,
         includeToolResults: options?.includeToolResults,
       },
-      { session, actor },
+      { session, actor, access },
     ),
   )
+}
+
+/**
+ * The context an agent's tools act with: the caller's session as the named
+ * agent actor, in the caller's mode. A trusted context is used as it is.
+ */
+function agentContext(access: AccessContext, actor: string): AccessContext {
+  if (!access.session) return access
+  return accessContext({
+    session: access.session,
+    mode: access.mode,
+    agent: agentActorName(actor, access.session),
+  })
+}
+
+/**
+ * The public site's read: published documents for everyone, whatever the
+ * collection's read rule, and drafts only when `liveOnly` is false.
+ */
+function siteRead(ctx: CmsOpContext, liveOnly: boolean): AccessContext {
+  return accessContext({
+    session: ctx.session,
+    mode: liveOnly ? 'live' : ctx.access.mode,
+    publicRead: true,
+  })
 }
 
 const onPageSystem = () =>

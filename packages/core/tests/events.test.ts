@@ -157,6 +157,37 @@ describe('async events: outbox, dispatcher, hooks', () => {
     expect(event.changedFields).not.toContain('_revision')
   })
 
+  it('hands each handler a system access context, the same one its cms reads as', async () => {
+    const seen: Array<any> = []
+    setup({
+      dataDir: makeTempDir(),
+      eventHandlers: [
+        defineEventHandler({
+          id: 'audit',
+          on: 'document.created',
+          collection: 'post',
+          run: async ({ access, cms }) => {
+            seen.push({
+              access,
+              same: cms.access === access,
+              doc: await cms.readDocument('post', 'p1'),
+            })
+          },
+        }),
+      ],
+    })
+    await commitDocument('post', 'p1', { title: 'Draft', published: false })
+    await runEventDispatch()
+    expect(seen).toHaveLength(1)
+    expect(seen[0].access.actor).toEqual({
+      kind: 'system',
+      reason: 'event handler audit',
+    })
+    expect(seen[0].access.mode).toBe('edit')
+    expect(seen[0].same).toBe(true)
+    expect(seen[0].doc?.title).toBe('Draft')
+  })
+
   // --- Acceptance #5: write-back does not refire; causationId chain visible
   it('prevents loops via a depth cap while exposing the causation chain', async () => {
     const created: Array<string> = []

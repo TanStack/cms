@@ -39,6 +39,7 @@ import { readDocument } from './read'
 import { commitDeletion } from './write'
 import { assertCollectionAccess } from '../auth'
 import { protectWrite } from '../access'
+import { systemContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { PendingSource, StorageOps, WriteType } from '../../storage/types'
@@ -61,12 +62,19 @@ export interface StageWriteArgs {
  * documents until someone approves. A second staged write for the same
  * document coalesces into the existing pending entry.
  */
+const STAGE_BEFORE_READ = systemContext('stageWrite: the committed document')
+
 export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
   const collection = requireWritableCollection(args.collection)
   const storage = await getStorage()
   const beforeRow = await storage.getDocument(args.collection, args.docId)
   const before = beforeRow
-    ? await applyPostRead(args.collection, args.docId, beforeRow.doc)
+    ? await applyPostRead(
+        args.collection,
+        args.docId,
+        beforeRow.doc,
+        STAGE_BEFORE_READ,
+      )
     : null
   const existing = await storage.getPendingFor(args.collection, args.docId)
 

@@ -23,8 +23,8 @@ pnpm add @tanstack/cms-api @tanstack/cms-core
 
 | Import | Contents |
 | --- | --- |
-| `@tanstack/cms-api` | `ops`, `allOps`, `findOp`, `invokeOp`, `invokeAnyOp`, operation types, media server functions, `cmsMcp`, AI helpers, the HTTP handlers, and the OpenAPI builder. |
-| [`@tanstack/cms-api/start`](#tanstackcms-apistart) | One TanStack Start server function per operation, `callOp`, plus the media server functions. |
+| `@tanstack/cms-api` | `ops`, `allOps`, `findOp`, `invokeOp`, `invokeAnyOp`, `requestAccessContext`, operation types, media server functions, `cmsMcp`, AI helpers, the HTTP handlers, and the OpenAPI builder. |
+| [`@tanstack/cms-api/start`](#tanstackcms-apistart) | One TanStack Start server function per operation, `callOp`, `getCmsAccessContext`, plus the media server functions. |
 | [`@tanstack/cms-api/http`](#tanstackcms-apihttp) | `createCmsApiHandler()`, the individual `handle*` functions, and `requestIdFor`, with no TanStack Start dependency. |
 | [`@tanstack/cms-api/markdown`](#tanstackcms-apimarkdown) | `loadMarkdownDir()` and the frontmatter parser, for markdown files as a data source. No TanStack Start dependency. |
 
@@ -73,7 +73,7 @@ interface ResolvedOp<TInput = unknown, TOutput = unknown> extends CmsOperation<T
 function invokeOp<N extends CmsOpName>(
   name: N,
   input: z.output<(typeof ops)[N]['input']>,
-  ctx?: CmsContext, // { request?: Request; actor?: string }
+  ctx?: CmsContext, // { request?: Request; actor?: string; access?: AccessContext }
 ): Promise<OpOutput<N>>
 
 function invokeAnyOp(
@@ -86,9 +86,9 @@ function invokeAnyOp(
 Runs an operation the way every transport does:
 
 1. rejects cross-site requests that rely on cookies (`assertTrustedOrigin`),
-2. resolves the session from `ctx.request`,
+2. takes the caller's access context from `ctx.access`, or builds it from `ctx.request` with `requestAccessContext`,
 3. enforces the operation's `access` (and the `ai` rate limit for `agent.use` operations),
-4. runs it with the session bound, so nested agent tools see the same caller.
+4. runs it with that context (`CmsOpContext.access`), so the operation and nested agent tools read as the same caller.
 
 `invokeOp` is typed to the built-in `ops` table (`input` must already match the operation's schema; parse it with `ops[name].input` first when it comes from outside). `invokeAnyOp` looks up `name` in `allOps()` (built-in ops, agent tools, and app-defined `defineOp()` operations), validates `input` against the op's Zod schema, and runs it.
 
@@ -101,6 +101,17 @@ export async function publishedPosts(request: Request) {
   return { posts: items.map((i) => ({ id: i.id, title: String(i.doc.title ?? '') })), total }
 }
 ```
+
+### `requestAccessContext(request?, options?)`
+
+```ts
+function requestAccessContext(request?: Request, options?: { mode?: ReadMode; defaultMode?: ReadMode }): Promise<AccessContext>
+const READ_MODE_HEADER = 'x-cms-read-mode'
+```
+
+Builds the access context for one request: `accessContext({ session: await resolveSession(request), mode })` from [`@tanstack/cms-core/server`](./cms-core-server#access-contexts). `mode` is `options.mode`, else the `x-cms-read-mode` header, else `options.defaultMode` (`edit`). Every HTTP handler builds its context this way. Use it in hosts other than TanStack Start, and pass the result as `ctx.access` or to `cmsAs`. An `edit` request context is the widest the caller may read. The public operations (`getPublicDocument`, `listPublishedDocuments`) serve drafts only to callers who may read them, and a `live` header narrows them to published documents.
+
+`agentActorName(surface, session?)` names the agent actor for a surface (`mcp`, `webmcp`, `content-agent`). It appends the session's `x-cms-agent` name, as in `mcp:claude`.
 
 ### `resolveAuthSession(request?)`
 
@@ -120,15 +131,15 @@ The caller's session plus the available AI features. This is the `getAuthSession
 | `CmsOperation<TInput, TOutput>` | A built-in operation definition. |
 | `ResolvedOp<TInput, TOutput>` | Any resolved operation from `allOps()` (`source: 'builtin' \| 'agent' \| 'app'`). |
 | `OpAccess` | `'public' \| Permission`. |
-| `CmsContext` | `{ request?: Request; actor?: string }`, the transport context. |
-| `CmsOpContext` | `CmsContext & { session: CmsSession; actor: string }`, what `run` receives. |
+| `CmsContext` | `{ request?: Request; actor?: string; access?: AccessContext }`, the transport context. |
+| `CmsOpContext` | `CmsContext & { session: CmsSession; actor: string; access: AccessContext }`, what `run` receives. Read through `access` (`cmsAs`, `queryDocumentsAs`, `assertReadable`). |
 | `MediaItem` | Re-exported from `@tanstack/cms-core/server`. |
 
 ---
 
 ## `@tanstack/cms-api/start`
 
-One `createServerFn` per operation, with the same name, validating input with the operation's schema and running it through `invokeOp` with the current request. Plus `callOp({ data: { name, input } })` to run any operation in `allOps()` (including agent tools and app-defined `defineOp()` operations). They run in-process: no HTTP hop. `@tanstack/cms-ui-react` uses them for everything.
+One `createServerFn` per operation, with the same name, validating input with the operation's schema and running it through `invokeOp` with the current request's access context (`requestAccessContext(getRequest())`). Plus `callOp({ data: { name, input } })` to run any operation in `allOps()` (including agent tools and app-defined `defineOp()` operations). They run in-process: no HTTP hop. `@tanstack/cms-ui-react` uses them for everything.
 
 Call them with `{ data }`:
 
@@ -185,6 +196,14 @@ function Blog() {
 | `callOp` | POST | per op (`{ name, input? }`) |
 
 Inputs and results match the [operations table](./routes-and-endpoints#operations). `/start` also re-exports the media server functions below and the operation types.
+
+### `getCmsAccessContext(options?)`
+
+```ts
+function getCmsAccessContext(options?: { mode?: ReadMode }): Promise<AccessContext> // server-only
+```
+
+The current Start request's access context, for your own server functions: `cmsAs(cms, await getCmsAccessContext())`. It reads as the request's session, in `options.mode`, else the `x-cms-read-mode` header, else `live` (published only). Pass `{ mode: 'edit' }` to show signed-in editors the drafts they may read. See [Building Pages](../schema/building-pages#2-your-own-server-function-over-the-store).
 
 ### Media server functions
 
@@ -381,7 +400,7 @@ The frontmatter parser handles a YAML subset, one `key: value` per line: strings
 const cmsMcp: ReturnType<typeof createMCPServer> // from @tanstack/ai-mcp/server
 ```
 
-The CMS as an MCP server named `tanstack-cms`, exposing the agent tools (`cmsTools('mcp')`). `handleMcpApi` authorizes the request with `verifyMcpAccess` and then runs `cmsMcp.fetch(request)` with the caller's session bound. Mount `handleMcpApi`, not `cmsMcp` directly, so access checks and rate limits apply. See [HTTP MCP Server](../mcp/http-mcp-server).
+The CMS as an MCP server named `tanstack-cms`, exposing the agent tools (`cmsTools('mcp')`). `handleMcpApi` authorizes the request with `verifyMcpAccess` and then runs `cmsMcp.fetch(request, access)` with the caller's agent context (`accessContext({ session, agent: agentActorName('mcp', session), mode: 'edit' })`). The tools are listed for that context, and every tool call reads and writes as it. Mount `handleMcpApi`, not `cmsMcp` directly, so access checks and rate limits apply. See [HTTP MCP Server](../mcp/http-mcp-server).
 
 ---
 

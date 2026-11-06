@@ -28,6 +28,9 @@ import { schemaFor } from '../schema'
 import { getStorage } from './storage'
 import { nextCronRun } from '../lib/cron'
 
+/** Interface runs need the caller's session, not a read context. */
+type InterfaceOpContext = Omit<CmsOpContext, 'access'>
+
 const queryInput = z
   .object({
     collection: z.string().min(1).max(64),
@@ -61,7 +64,7 @@ export function interfaceCollectionName() {
     )
   return name
 }
-function author(ctx: CmsOpContext) {
+function author(ctx: InterfaceOpContext) {
   if (
     !ctx.session.isAuthenticated ||
     !ctx.session.isAdmin ||
@@ -72,13 +75,16 @@ function author(ctx: CmsOpContext) {
       'FORBIDDEN',
     )
 }
-function dataCollection(name: string, ctx: CmsOpContext) {
+function dataCollection(name: string, ctx: InterfaceOpContext) {
   if (name === interfaceCollectionName() || !getCmsConfig().collections[name])
     throw new CmsError('Unknown data collection.', 'BAD_REQUEST')
   assertCollectionAccess(ctx.session, name, 'read')
 }
 /** Tools close over the calling session; no database, network, or filesystem is exposed. */
-export function createInterfaceQuery(ctx: CmsOpContext, evidence?: Evidence) {
+export function createInterfaceQuery(
+  ctx: InterfaceOpContext,
+  evidence?: Evidence,
+) {
   let calls = 0
   let rows = 0
   return async (input: unknown) => {
@@ -110,7 +116,7 @@ const jsonResult = z.record(z.string(), z.json())
 export async function executeInterface(
   raw: unknown,
   stateInput: unknown,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
   options?: { componentIds?: Array<string> },
 ): Promise<{ result: InterfaceResult; evidence: Evidence }> {
   const definition = interfaceDefinitionSchema.parse(raw)
@@ -176,7 +182,7 @@ async function validateHandlerSyntax(code: string) {
 async function executeCode(
   code: string,
   state: InterfaceState,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
   query: (input: unknown) => Promise<unknown>,
   event?: JsonValue,
   stageWrites = true,
@@ -301,7 +307,7 @@ async function executeCode(
   }
 }
 
-export async function listInterfaces(ctx: CmsOpContext) {
+export async function listInterfaces(ctx: InterfaceOpContext) {
   const collection = interfaceCollectionName()
   assertCollectionAccess(ctx.session, collection, 'read')
   const docs = await queryDocuments({
@@ -339,7 +345,7 @@ export async function listInterfaces(ctx: CmsOpContext) {
   }
   return items
 }
-export async function getInterfaceEditor(id: string, ctx: CmsOpContext) {
+export async function getInterfaceEditor(id: string, ctx: InterfaceOpContext) {
   author(ctx)
   const collection = interfaceCollectionName()
   assertCollectionAccess(ctx.session, collection, 'read')
@@ -360,7 +366,7 @@ export async function getInterfaceEditor(id: string, ctx: CmsOpContext) {
 export async function getInterfaceMetadata(
   id: string,
   kind: 'page' | 'report',
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   const collection = interfaceCollectionName()
   const config = getCmsConfig().collections[collection]
@@ -383,7 +389,7 @@ export async function getInterfaceMetadata(
 }
 export async function submitInterface(
   input: z.infer<typeof interfaceInputSchema>,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   author(ctx)
   const collection = interfaceCollectionName()
@@ -469,7 +475,7 @@ export async function refreshInterfaceComponents(
     expectedRevision: number
     componentIds: Array<string>
   },
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   const doc = await published(input.id, input.kind, ctx)
   if (doc.mode !== 'live' || doc._revision !== input.expectedRevision)
@@ -498,7 +504,7 @@ export async function refreshInterfaceComponents(
     ).result,
   }
 }
-async function published(id: string, kind: string, ctx: CmsOpContext) {
+async function published(id: string, kind: string, ctx: InterfaceOpContext) {
   const collection = interfaceCollectionName()
   assertCollectionAccess(ctx.session, collection, 'read')
   const doc = await readDocument(collection, id)
@@ -507,7 +513,7 @@ async function published(id: string, kind: string, ctx: CmsOpContext) {
   assertCollectionAccess(ctx.session, collection, 'read', doc)
   return doc
 }
-async function snapshotEvidence(evidence: Evidence, ctx: CmsOpContext) {
+async function snapshotEvidence(evidence: Evidence, ctx: InterfaceOpContext) {
   for (const name of evidence.collections) {
     dataCollection(name, ctx)
     if (typeof getCmsConfig().collections[name].access?.read === 'function')
@@ -547,7 +553,7 @@ export async function readInterface(
   id: string,
   kind: 'page' | 'report',
   state: InterfaceState,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   const doc = await published(id, kind, ctx)
   const title = String(
@@ -591,7 +597,7 @@ export async function dispatchInterfaceEvent(
     event: JsonValue
     expectedRevision: number
   },
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   const doc = await published(input.id, input.kind, ctx)
   if (doc.mode !== 'live')
@@ -617,7 +623,7 @@ export async function previewInterfaceEvent(
     state: InterfaceState
     event: JsonValue
   },
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   author(ctx)
   return runInterfaceEvent(
@@ -634,7 +640,7 @@ async function runInterfaceEvent(
   componentId: string,
   stateInput: InterfaceState,
   event: JsonValue,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
   stageWrites: boolean,
 ) {
   const definition = interfaceDefinitionSchema.parse(raw)

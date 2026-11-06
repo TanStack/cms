@@ -476,7 +476,9 @@ export async function discardSchemaDraft(
     return { ok: true }
   })
 }
-export function publishedSchemas(ctx: CmsOpContext): PublishedSchemas {
+export function publishedSchemas(
+  ctx: Pick<CmsOpContext, 'actor' | 'session'>,
+): PublishedSchemas {
   const config = getCmsConfig()
   const registry = registryContext.getStore()!
   return {
