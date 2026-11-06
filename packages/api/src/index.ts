@@ -23,6 +23,7 @@ export {
 export { aiCapabilities, resolveImageAdapter, resolveTextAdapter } from './ai'
 export type { CmsAiCapabilityFlags } from './ai'
 export type {
+  ChangeSetReview,
   CmsContext,
   CmsOpContext,
   CmsOperation,

@@ -95,6 +95,7 @@ export {
   documentStateLabel,
   documentStateStrategy,
   listStrandedChangeSets,
+  readChangeSet,
 } from './store/document-state'
 export type {
   IncomingChange,

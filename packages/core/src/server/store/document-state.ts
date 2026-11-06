@@ -21,7 +21,12 @@ import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../../config'
 import { CmsError } from '../../errors'
 import { assetCollectionName, emptyDoc } from '../../schema'
-import { actorOf, reviewStrategy, strategyKey } from '../../document-state'
+import {
+  actorOf,
+  discard,
+  reviewStrategy,
+  strategyKey,
+} from '../../document-state'
 import { protectWrite } from '../access'
 import { assertCollectionAccess } from '../auth'
 import {
@@ -215,7 +220,24 @@ async function loadView(
   }
 }
 
-/** The actions `ctx` can take on a document right now, from its strategy. */
+const DISCARD_STRANDED: ActionDescriptor = {
+  type: 'discard',
+  label: 'Discard change set',
+  tone: 'danger',
+}
+
+/** Reviewers (and trusted callers) may discard a stranded change set. */
+function canDiscardStranded(ctx: AccessContext): boolean {
+  return (
+    actorOf(ctx).type !== 'agent' &&
+    ctx.permissions.some((p) => p === 'review.decide')
+  )
+}
+
+/**
+ * The actions `ctx` can take on a document right now, from its strategy. On
+ * a stranded change set the strategy isn't asked: reviewers may discard it.
+ */
 export async function availableDocumentActions(
   ctx: AccessContext,
   collection: string,
@@ -224,6 +246,8 @@ export async function availableDocumentActions(
   const storage = await getStorage()
   const strategy = documentStateStrategy(collection)
   const { view } = await loadView(storage, strategy, collection, docId)
+  if (view.changeSet?.stranded)
+    return canDiscardStranded(ctx) ? [DISCARD_STRANDED] : []
   return strategy.availableActions(ctx, view)
 }
 
@@ -235,7 +259,22 @@ export async function documentStateLabel(
   const storage = await getStorage()
   const strategy = documentStateStrategy(collection)
   const { view } = await loadView(storage, strategy, collection, docId)
+  if (view.changeSet?.stranded) return 'Stranded'
   return strategy.label(view.changeSet?.workflow?.state, view)
+}
+
+/**
+ * The document's open change set as its strategy reads it (state upgraded by
+ * `migrate`, `stranded` set when it can't be read), or `null`.
+ */
+export async function readChangeSet(
+  collection: string,
+  docId: string,
+): Promise<ChangeSetView<unknown> | null> {
+  const storage = await getStorage()
+  const strategy = documentStateStrategy(collection)
+  const { view } = await loadView(storage, strategy, collection, docId)
+  return view.changeSet
 }
 
 export interface StrandedChangeSet {
@@ -323,7 +362,6 @@ function checkDecision(
   action: Action,
   effects: ReadonlyArray<Effect>,
   change: WriteType | null,
-  storesState: boolean,
 ): Refusal | null {
   for (const effect of effects) {
     if (!EFFECT_TYPES.has(effect.type)) {
@@ -340,17 +378,6 @@ function checkDecision(
     }
   }
   const has = (type: EffectType) => effects.some((e) => e.type === type)
-  const stranded = loaded.view.changeSet?.stranded
-  if (
-    stranded &&
-    (storesState ||
-      effects.some((e) => e.type !== 'discard' && e.type !== 'emit'))
-  ) {
-    return {
-      rule: 'stranded',
-      reason: `${stranded} Discard it before deciding anything else.`,
-    }
-  }
   if (change !== null && !has('stage') && !has('commit')) {
     return {
       rule: 'drops-change',
@@ -556,6 +583,24 @@ export async function decideStrategyWrite(
       from: stateOf(loaded),
     },
   })
+  // The strategy can't read a stranded change set's state, so it isn't
+  // asked: core discards it for a reviewer and refuses anything else.
+  const stranded = loaded.view.changeSet?.stranded
+  if (stranded) {
+    if (action.type !== 'discard' || !canDiscardStranded(args.ctx))
+      return refused(
+        'stranded',
+        `${stranded} A reviewer must discard it before anything else is decided.`,
+      )
+    return {
+      ok: true,
+      strategy,
+      loaded,
+      action,
+      state: undefined,
+      effects: [discard()],
+    }
+  }
   const decision = await strategy.decide(args.ctx, loaded.view, action)
   if ('reject' in decision) return refused('strategy', decision.reject)
   const effects = decision.effects ?? []
@@ -566,7 +611,6 @@ export async function decideStrategyWrite(
     action,
     effects,
     change,
-    decision.state !== undefined,
   )
   if (refusal) return refused(refusal.rule, refusal.reason)
   return { ok: true, strategy, loaded, action, state: decision.state, effects }
@@ -1118,7 +1162,7 @@ export async function executeStrategyWrite(
                 auditTransition: {
                   ...(changeSet ? { changeSet: changeSet.id } : {}),
                   from: stateOf(loaded),
-                  to: null,
+                  to: storesState ? (workflow?.state ?? null) : null,
                   effects: asJson(effects),
                 },
                 eventActor,
@@ -1247,7 +1291,9 @@ export async function executeStrategyWrite(
         decision: decisionValue,
         ...(target ? { changeSet: target.id } : {}),
         from: stateOf(loaded),
-        to: (survives ? (workflow?.state ?? null) : null) as JsonValue,
+        to: (survives || storesState
+          ? (workflow?.state ?? null)
+          : null) as JsonValue,
         effects: asJson(effects),
         at: now,
       })

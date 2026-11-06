@@ -37,8 +37,12 @@ import {
   whereInput,
 } from '@tanstack/cms-core'
 import {
+  actOnDocument,
   agentOps,
   approve,
+  availableDocumentActions,
+  documentStateLabel,
+  readChangeSet,
   assertTrustedOrigin,
   runOp,
   cmsTools,
@@ -111,6 +115,7 @@ import {
   writeOutput,
 } from './outputs'
 import type {
+  ActionDescriptor,
   Block,
   CmsOpContext,
   CmsToolResult,
@@ -119,7 +124,11 @@ import type {
   Doc,
   OpAccess,
 } from '@tanstack/cms-core'
-import type { AccessContext, ReadMode } from '@tanstack/cms-core/server'
+import type {
+  AccessContext,
+  Pending,
+  ReadMode,
+} from '@tanstack/cms-core/server'
 
 export type { CmsOpContext, OpAccess }
 
@@ -254,6 +263,44 @@ const rejectChangeInput = z.object({
   id: z.string(),
   expectedVersion: z.number().int().min(0).optional(),
 })
+const actOnChangeInput = z.object({
+  id: z.string(),
+  /** An action the change set's strategy offers the caller (`approve:legal`, `discard`, `schedule`, …). */
+  action: z.string().min(1),
+  /** `schedule`: when the change set goes live; `null` clears it. */
+  publishAt: z.string().nullable().optional(),
+  reason: z.string().max(2000).optional(),
+  expectedVersion: z.number().int().min(0).optional(),
+})
+
+/** Actions that carry a document: they go through `saveDoc`, not `actOnChange`. */
+const CHANGE_CARRYING_ACTIONS = new Set(['edit', 'submit', 'draft', 'import'])
+
+/** What the review queue shows about a change set: from its strategy, for the caller. */
+export interface ChangeSetReview {
+  /** The strategy's label for the change set's state. */
+  label: string
+  /** The actions the strategy offers the caller now. */
+  actions: Array<ActionDescriptor>
+  /** Set when the strategy can't read the change set: only a discard is possible. */
+  stranded?: string
+}
+
+async function changeSetReview(
+  access: AccessContext,
+  pending: Pending,
+): Promise<ChangeSetReview> {
+  const [changeSet, label, actions] = await Promise.all([
+    readChangeSet(pending.collection, pending.docId),
+    documentStateLabel(pending.collection, pending.docId),
+    availableDocumentActions(access, pending.collection, pending.docId),
+  ])
+  return {
+    label,
+    actions: actions.map((a) => ({ ...a })),
+    ...(changeSet?.stranded ? { stranded: changeSet.stranded } : {}),
+  }
+}
 const deleteDocInput = docRef.extend({ force: z.boolean().optional() })
 const purgeDocInput = docRef.extend({ force: z.boolean().optional() })
 const listCommentsInput = docRef
@@ -1049,22 +1096,31 @@ const _ops = {
     run: async (_input: z.infer<typeof noInput>, ctx: CmsOpContext) => {
       const access = editing(ctx)
       const [pending, audit] = await Promise.all([listPending(), listAudit()])
+      const readable = pending.filter(
+        (p) =>
+          canReadCollection(access, p.collection) &&
+          canReadDocument(access, p.collection, {
+            id: p.docId,
+            published: false,
+            doc: p.before ?? p.after,
+          }),
+      )
+      const reviewed = await Promise.all(
+        readable.map(async (p) => ({
+          p,
+          review: await changeSetReview(access, p),
+        })),
+      )
       return {
-        pending: pending
-          .filter(
-            (p) =>
-              p.source !== 'draft' &&
-              canReadCollection(access, p.collection) &&
-              canReadDocument(access, p.collection, {
-                id: p.docId,
-                published: false,
-                doc: p.before ?? p.after,
-              }),
-          )
-          .map((p) => ({
+        // Drafts stay private to their publisher unless stranded: then a
+        // reviewer has to discard them.
+        pending: reviewed
+          .filter(({ p, review }) => p.source !== 'draft' || review.stranded)
+          .map(({ p, review }) => ({
             ...p,
             before: redactFor(access, p.collection, p.before),
             after: redactFor(access, p.collection, p.after),
+            review,
           })),
         audit: (
           await Promise.all(
@@ -1171,6 +1227,77 @@ const _ops = {
         ...decided,
         before: redactFor(access, decided.collection, decided.before),
         after: redactFor(access, decided.collection, decided.after),
+      }
+    },
+  },
+
+  actOnChange: {
+    method: 'POST',
+    access: 'content.read',
+    description:
+      "Run an action the change set's document state strategy offers the caller (a custom approval, a discard, a schedule).",
+    input: actOnChangeInput,
+    run: async (input: z.infer<typeof actOnChangeInput>, ctx: CmsOpContext) => {
+      const pending = await getPending(input.id)
+      if (!pending)
+        throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
+      if (
+        input.expectedVersion !== undefined &&
+        (pending.version ?? 0) !== input.expectedVersion
+      )
+        throw new CmsError(
+          'This change set changed since you loaded it. Reload and try again.',
+          'CONFLICT',
+          { pendingId: pending.id },
+        )
+      const access = editing(ctx)
+      assertReadable(access, pending.collection, {
+        id: pending.docId,
+        doc:
+          (await readDocument(pending.collection, pending.docId)) ??
+          pending.before ??
+          pending.after,
+      })
+      if (CHANGE_CARRYING_ACTIONS.has(input.action))
+        throw new CmsError(
+          `"${input.action}" carries a document: save it with saveDoc.`,
+          'BAD_REQUEST',
+        )
+      const offered = await availableDocumentActions(
+        access,
+        pending.collection,
+        pending.docId,
+      )
+      if (!offered.some((a) => a.type === input.action))
+        throw new CmsError(
+          `"${input.action}" is not available to you on this change set.`,
+          'FORBIDDEN',
+        )
+      if (
+        typeof input.publishAt === 'string' &&
+        Number.isNaN(Date.parse(input.publishAt))
+      )
+        throw new CmsError(
+          `Invalid publishAt datetime: "${input.publishAt}"`,
+          'BAD_REQUEST',
+        )
+      const outcome = await actOnDocument(access, {
+        collection: pending.collection,
+        id: pending.docId,
+        action: {
+          type: input.action,
+          input: {
+            ...(input.publishAt !== undefined
+              ? { publishAt: input.publishAt }
+              : {}),
+            ...(input.reason ? { reason: input.reason } : {}),
+          },
+        },
+      })
+      return {
+        ok: true,
+        effects: outcome.effects.map((e) => e.type),
+        label: await documentStateLabel(pending.collection, pending.docId),
       }
     },
   },

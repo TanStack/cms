@@ -194,6 +194,10 @@ export const rejectChange = createServerFn({ method: 'POST' })
   .validator(ops.rejectChange.input)
   .handler(async ({ data }) => invokeOp('rejectChange', data, await req()))
 
+export const actOnChange = createServerFn({ method: 'POST' })
+  .validator(ops.actOnChange.input)
+  .handler(async ({ data }) => invokeOp('actOnChange', data, await req()))
+
 export const agentChat = createServerFn({ method: 'POST' })
   .validator(ops.agentChat.input)
   .handler(async ({ data }) => invokeOp('agentChat', data, await req()))

@@ -156,7 +156,10 @@ export interface AuditRecord {
   changeSet?: string
   /** The change set's strategy state before the decision (`null`: none). */
   from?: JsonValue
-  /** The change set's strategy state after it (`null`: closed or none). */
+  /**
+   * The change set's strategy state after it: the state a closing decision
+   * returned (`published`), else `null` once closed or when there is none.
+   */
   to?: JsonValue
   /** The effects the decision ran, in order (none when refused). */
   effects?: Array<JsonValue>

@@ -1,16 +1,11 @@
 /**
- * XState sketch of `legal-review@1`: legal and editorial approval run in
- * parallel on one change set, written against the
- * `DocumentStateStrategy` interface. XState is the documented power path,
- * not the engine: core never imports it, it only stores what `decide`
- * returns.
+ * `legal-review`: legal and editorial approval run in parallel on one change
+ * set, as an XState machine behind the `DocumentStateStrategy` interface.
+ * Core never imports XState; it stores what `decide` returns.
  *
  * The persisted state is the snapshot's `value` and `context` (plain JSON).
  * The machine runs through XState's pure `transition()`, so `decide` has no
  * running actor to keep alive between requests.
- *
- * Phase 4c turns this into the docs example that passes
- * `document-state-strategy.acceptance.test.ts`.
  */
 import { assign, initialTransition, setup, transition } from 'xstate'
 import {
@@ -21,18 +16,18 @@ import {
   publish,
   schedule,
   stage,
-} from './document-state-strategy'
+} from '@tanstack/cms-core'
 import type { AnyStateNode, StateValue } from 'xstate'
 import type {
   AccessContext,
   Action,
   ActionDescriptor,
-  Actor,
   DocView,
   DocumentStateStrategy,
   Effect,
   StateGraph,
-} from './document-state-strategy'
+  StrategyActor,
+} from '@tanstack/cms-core'
 
 export interface LegalReviewContext {
   /** A publish time the author asked for; approvals gate it. */
@@ -47,18 +42,18 @@ export interface LegalReviewState {
 type Region = 'legal' | 'editorial'
 
 type LegalReviewEvent =
-  | { type: 'edit'; actor: Actor; publishAt: string | null }
-  | { type: 'discard'; actor: Actor }
-  | { type: 'publish'; actor: Actor }
-  | { type: `approve:${Region}`; actor: Actor }
-  | { type: `reject:${Region}`; actor: Actor; reason: string }
+  | { type: 'edit'; actor: StrategyActor; publishAt: string | null }
+  | { type: 'discard'; actor: StrategyActor }
+  | { type: 'publish'; actor: StrategyActor }
+  | { type: `approve:${Region}`; actor: StrategyActor }
+  | { type: `reject:${Region}`; actor: StrategyActor; reason: string }
 
 const REVIEWER_ROLE: Record<Region, string> = {
   legal: 'legal',
   editorial: 'editor',
 }
 
-function hasRole(actor: Actor, role: string): boolean {
+function hasRole(actor: StrategyActor, role: string): boolean {
   return actor.roles.includes(role)
 }
 

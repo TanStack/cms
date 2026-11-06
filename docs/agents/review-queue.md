@@ -93,6 +93,8 @@ Anyone with `content.read` can view the queue (limited to collections they may r
 
 The audit entry records both parties, for example `mcp (approved by Jane Doe)`. The underlying operations are `approveChange({ id, publish?, force? })` and `rejectChange({ id })`.
 
+Each pending change also shows its strategy's label for the document's state (for example **Pending review**, or a custom strategy's **Changes requested**), and its buttons are the actions the strategy offers you, so a custom strategy's actions (such as **Approve (legal)**) appear next to Approve and Reject. When the strategy offers `schedule`, a **Publish at** field sets or clears the change set's publish time, and a **Publishes …** badge shows it. These buttons call `actOnChange({ id, action, publishAt?, reason?, expectedVersion? })`, which runs the action through the strategy and refuses one it doesn't offer you.
+
 A pending change remembers the revision of the live document it was proposed against. When someone commits a new live revision while it is open:
 
 - If they changed different fields, the proposal moves onto the new revision: its own changes are re-applied over it, its `version` goes up, and approving it keeps both.
@@ -117,9 +119,30 @@ defineCms({
 })
 ```
 
+The built-in strategies' states and actions, generated from `reviewStrategy().describe()` with `stateGraphToMermaid`:
+
+```mermaid
+stateDiagram-v2
+  state "Unpublished" as unpublished
+  state "Published" as published
+  state "Draft" as draft
+  state "Pending review" as pending_review
+  unpublished --> pending_review: submit
+  published --> pending_review: submit
+  published --> draft: draft
+  draft --> published: edit
+  draft --> published: discard
+  pending_review --> published: approve
+  pending_review --> unpublished: reject
+  unpublished --> published: publish
+  published --> unpublished: unpublish
+```
+
 Core refuses (with `FORBIDDEN`, audited as `refused`) a decision that drops an incoming change, emits a `document.*` event, changes a published document's content without `publish`, or lets an agent publish (or schedule a publish) when the strategy doesn't grant `publish` to agents. With `review.autoApprove` set, the review strategy grants it, because an auto-approved agent write goes live. See [Document state strategy](../architecture/terminology#document-state-strategy).
 
-A decision can return a `state` as well as effects. Core stores it on the change set with the strategy's `id@version` and hands it back on the next decision, so a custom strategy can track steps such as a legal sign-off; a decision that only changes the state, or stages an edit with a new state, is audited as `transitioned`, with the state before (`from`) and after (`to`). A stage that stores no state is audited as `staged`; the built-ins store `pending_review` or `draft`, so their stages are `transitioned`. When a strategy's `version` goes up, its `migrate({ version, state })` upgrades change sets written by the older version. A change set it can't read (another strategy wrote it, there is no `migrate`, or `migrate` returns `{ stranded }`) is **stranded**: core refuses every decision on it except discarding it. `listStrandedChangeSets()` from `@tanstack/cms-core/server` lists them.
+A decision can return a `state` as well as effects. Core stores it on the change set with the strategy's `id@version` and hands it back on the next decision, so a custom strategy can track steps such as a legal sign-off; a decision that only changes the state, or stages an edit with a new state, is audited as `transitioned`, with the state before (`from`) and after (`to`). A stage that stores no state is audited as `staged`; the built-ins store `pending_review` or `draft`, so their stages are `transitioned`. When a strategy's `version` goes up, its `migrate({ version, state })` upgrades change sets written by the older version. A change set it can't read (another strategy wrote it, there is no `migrate`, or `migrate` returns `{ stranded }`) is **stranded**: core refuses every decision on it except discarding it. `listStrandedChangeSets()` from `@tanstack/cms-core/server` lists them, and the review page offers reviewers a **Discard** button for each.
+
+To write your own flow, such as a legal and an editorial sign-off in parallel, see [Custom Document State Strategies](./custom-strategies).
 
 ## Optimistic Concurrency
 
@@ -205,7 +228,7 @@ interface AuditEntry {
     | 'staged'
   changeSet?: string // the change set the decision acted on
   from?: unknown // its strategy state before the decision
-  to?: unknown // and after it (null once closed)
+  to?: unknown // and after it (a closing decision's returned state, else null once closed)
   effects?: Array<unknown> // the effects the decision ran
   reason?: string // a refusal's reason, or 'stale'
   at: string
@@ -252,6 +275,7 @@ export async function decide(pendingId: string, ok: boolean, reviewer: string) {
 
 ## Next Steps
 
+- [Custom Document State Strategies](./custom-strategies) - Your own approval flow, built with XState
 - [Conversational Content Agent](./content-agent) - The in-app agent that stages changes
 - [HTTP MCP Server](../mcp/http-mcp-server) - External agents that stage changes
 - [Authentication & Access Control](../architecture/authentication) - Who may approve, publish, and delete

@@ -26,6 +26,7 @@
     "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
     "./storage/conformance": "./src/storage/conformance.ts",
+    "./document-state/acceptance": "./src/document-state/acceptance.ts",
     "./media": "./src/media.ts",
     "./media/conformance": "./src/media/conformance.ts",
     "./package.json": "./package.json"
@@ -63,6 +64,10 @@
       "./storage/conformance": {
         "types": "./dist/storage/conformance.d.ts",
         "import": "./dist/storage/conformance.js"
+      },
+      "./document-state/acceptance": {
+        "types": "./dist/document-state/acceptance.d.ts",
+        "import": "./dist/document-state/acceptance.js"
       },
       "./media": {
         "types": "./dist/media.d.ts",

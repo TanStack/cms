@@ -49,7 +49,7 @@ interface CmsOperation<TInput, TOutput> {
 | `listDocumentSummaries` | GET | `content.read` | Admin list with search, status filter, sort, and pagination |
 | `getDocument` | GET | `content.read` | One document for editing, with any pending version overlaid |
 | `getDocEditorMeta` | GET | `content.read` | Revisions, translations, and inbound references |
-| `reviewSnapshot` | GET | `content.read` | Pending changes and audit trail |
+| `reviewSnapshot` | GET | `content.read` | Pending changes (with their strategy label and the caller's actions) and audit trail |
 | `saveDoc` | POST | `content.write` | Save a document (commit, draft, or stage for review) |
 | `createDoc` | POST | `content.write` | Create a document |
 | `discardDraft` | POST | `content.write` | Drop the draft of a published document (publishers only) |
@@ -59,6 +59,7 @@ interface CmsOperation<TInput, TOutput> {
 | `deleteDoc` | POST | `content.delete` | Delete a document (`force` to ignore references) |
 | `approveChange` | POST | `review.decide` | Approve a staged change (optionally as a draft) |
 | `rejectChange` | POST | `review.decide` | Reject a staged change |
+| `actOnChange` | POST | `content.read` | Run an action the change set's strategy offers the caller (a custom approval, a discard, a schedule) |
 | `agentChat` | POST | `agent.use` | Conversational content agent |
 | `proposeEdit` | POST | `agent.use` | AI proposal for a document's fields (does not save) |
 | `editPageBlocks` | POST | `agent.use` | AI proposal for a page's blocks (does not save) |

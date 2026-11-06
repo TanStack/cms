@@ -42,7 +42,8 @@
       ],
       "@tanstack/ai-mcp/server": [
         "./packages/api/node_modules/@tanstack/ai-mcp/dist/esm/server/index.d.ts"
-      ]
+      ],
+      "xstate": ["./packages/core/node_modules/xstate/dist/xstate.cjs.d.mts"]
     }
   }
 }

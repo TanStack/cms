@@ -104,7 +104,19 @@ test('an author submits for review and an editor approves', async ({
   await signInAs(context, 'editor')
   await open(page, '/review')
   await expect(page.getByText('Hello, reviewed world').first()).toBeVisible()
-  await page.getByRole('button', { name: 'Approve & publish' }).first().click()
+  const proposal = page
+    .locator('li')
+    .filter({ has: page.getByTestId('review-state') })
+    .filter({ hasText: 'Hello, reviewed world' })
+  await expect(proposal.getByTestId('review-state')).toHaveText(
+    'Pending review',
+  )
+  await proposal.getByLabel('Publish at').fill('2999-01-01T09:00')
+  await proposal.getByRole('button', { name: 'Schedule', exact: true }).click()
+  await expect(proposal.getByText(/^Publishes /)).toBeVisible()
+  await proposal.getByRole('button', { name: 'Clear schedule' }).click()
+  await expect(proposal.getByText(/^Publishes /)).toHaveCount(0)
+  await proposal.getByRole('button', { name: 'Approve & publish' }).click()
   await expect(
     page.getByRole('button', { name: 'Approve & publish' }),
   ).toHaveCount(0)

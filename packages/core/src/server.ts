@@ -66,6 +66,7 @@ export {
   documentStateLabel,
   documentStateStrategy,
   listStrandedChangeSets,
+  readChangeSet,
 } from './server/store'
 // Optional storage-capability narrowing (auth users / api keys / user roles).
 export { requireStorageCapability } from './storage/capabilities'

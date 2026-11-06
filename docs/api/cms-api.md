@@ -184,6 +184,7 @@ function Blog() {
 | `reviewSnapshot` | GET | `content.read` |
 | `approveChange` | POST | `review.decide` |
 | `rejectChange` | POST | `review.decide` |
+| `actOnChange` | POST | `content.read` |
 | `proposeEdit` | POST | `agent.use` |
 | `agentChat` | POST | `agent.use` |
 | `editPageBlocks` | POST | `agent.use` |
