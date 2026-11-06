@@ -6,7 +6,7 @@ Catalog row #7 (class) · [README](./README.md) · [`starters/catalog.json`](../
 
 Two product versions of one small docs set. Version, section, and order are fields on a single `docPage` collection. Two public ops build the sidebar tree and run search across versions or within one, and the theme is set to the `docs` variant.
 
-**CMS features it relies on:** select fields as version and section facets, a collection `path` function, `theme.variant: 'docs'`, `queryDocumentsAs` with `where`, `queryDocumentSummariesAs` FTS search, and public `defineOp` ops.
+**CMS features it relies on:** select fields as version and section facets, a collection `path` function, `theme.variant: 'docs'`, `listAs` with `where`, `queryDocumentSummariesAs` FTS search, and public `defineOp` ops.
 
 ## Files
 
@@ -23,7 +23,7 @@ Two product versions of one small docs set. Version, section, and order are fiel
 
 ### Read paths and search
 
-- `getDocsNavTree` runs `queryDocumentsAs(publicContext(), { where: { version }, limit: 200 })`, then groups by `section` and sorts by `order`. `searchVersionedDocs` searches as `publicContext()` too, so drafts never show up in public results.
+- `getDocsNavTree` runs `listAs(publicContext(), { where: { version }, limit: 200 })`, then groups by `section` and sorts by `order`. `searchVersionedDocs` searches as `publicContext()` too, so drafts never show up in public results.
 - `searchVersionedDocs` runs `queryDocumentSummariesAs(ctx, { search, columns })`, which is the built-in SQLite FTS5 trigram index, and filters `version` in memory afterwards.
 
 ### Auth, roles, and access
@@ -57,7 +57,7 @@ Two product versions of one small docs set. Version, section, and order are fiel
 ## Docs
 
 - [`docs/schema/theming-and-variants.md`](../../docs/schema/theming-and-variants.md): layout variants and how the docs sidebar is built.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocumentsAs`, `queryDocumentSummariesAs`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `listAs`, `queryDocumentSummariesAs`.
 - [`docs/architecture/storage.md`](../../docs/architecture/storage.md): search and indexes, read-only Markdown storage.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): adding your own operations.
 - [`docs/migration/from-astro-starlight.md`](../../docs/migration/from-astro-starlight.md): a fuller docs-variant build.

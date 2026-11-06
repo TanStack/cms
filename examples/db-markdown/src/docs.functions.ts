@@ -4,7 +4,7 @@
  * through a TanStack Start server function.
  */
 import { createServerFn } from '@tanstack/react-start'
-import { publicContext, queryDocumentsAs } from '@tanstack/cms-core/server'
+import { listAs, publicContext } from '@tanstack/cms-core/server'
 import './cms.config'
 
 type Json =
@@ -19,13 +19,23 @@ export const listMarkdownDocs = createServerFn({ method: 'GET' }).handler(
   async (): Promise<
     Array<Record<string, Json> & { id: string; body: string }>
   > => {
-    const { items } = await queryDocumentsAs(publicContext(), {
-      collection: 'post',
-    })
-    return items.map((item) => ({
-      ...(item.doc as Record<string, Json>),
-      id: item.id,
-      body: String(item.doc.body ?? ''),
-    }))
+    const docs: Array<Record<string, Json> & { id: string; body: string }> = []
+    let cursor: string | undefined
+    do {
+      const page = await listAs(publicContext(), {
+        collection: 'post',
+        limit: 500,
+        cursor,
+      })
+      for (const item of page.items) {
+        docs.push({
+          ...(item.doc as Record<string, Json>),
+          id: item.id,
+          body: String(item.doc.body ?? ''),
+        })
+      }
+      cursor = page.nextCursor
+    } while (cursor)
+    return docs
   },
 )

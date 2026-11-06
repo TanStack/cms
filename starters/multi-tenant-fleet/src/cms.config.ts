@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
-  queryDocumentsAs,
+  listAs,
   queryDocumentSummariesAs,
   readDocumentAs,
 } from '@tanstack/cms-core/server'
@@ -158,10 +158,11 @@ export function registerMultiTenantFleetCms(
               ),
             }
           }
-          const res = await queryDocumentsAs(ctx.access, {
+          const res = await listAs(ctx.access, {
             collection: 'tenantPage',
             where: { tenantId },
             limit: 100,
+            populate: false,
           })
           return { items: res.items }
         },
@@ -200,10 +201,11 @@ export function registerMultiTenantFleetCms(
         run: async (input, ctx) => {
           const actor = resolveTenantActor(ctx.request)
           const tenantId = effectiveTenantId(actor, input.targetTenantId)
-          const res = await queryDocumentsAs(ctx.access, {
+          const res = await listAs(ctx.access, {
             collection: 'tenantAsset',
             where: { tenantId },
             limit: 100,
+            populate: false,
           })
           return { items: res.items }
         },

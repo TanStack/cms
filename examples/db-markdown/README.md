@@ -13,8 +13,8 @@ the `.md` files on disk are the CMS store.
   becomes fields, and the Markdown body becomes `body`. (For standalone file reading
   outside a CMS collection, `@tanstack/cms-api/markdown` also exports `loadMarkdownDir()`.)
 - **A Start server function as the loader.** `src/docs.functions.ts` queries the
-  collection on the server with `queryDocumentsAs(publicContext(), { collection: 'post' })`
-  from `@tanstack/cms-core/server`, so only published posts leave the server;
+  collection on the server with `listAs(publicContext(), { collection: 'post', limit: 500, cursor })`
+  from `@tanstack/cms-core/server`, paging with `nextCursor`, so only published posts leave the server;
   the client never touches `node:fs`.
 - **One query collection, many live queries.** `src/collections.ts` wraps the
   server function in a `queryCollectionOptions` collection. The index filters

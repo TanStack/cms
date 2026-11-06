@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
+  getAs,
+  listAs,
   publicContext,
-  queryDocumentsAs,
   readDocumentAs,
   systemContext,
 } from '@tanstack/cms-core/server'
@@ -53,11 +54,12 @@ export function registerMembershipCourseCms(
           if (!enrolment) {
             throw new CmsError('Enrolment not found.', 'NOT_FOUND')
           }
-          const lesson = await readDocumentAs(
-            publicContext(),
-            'lesson',
-            input.lessonId,
-          )
+          const lesson = (
+            await getAs(publicContext(), {
+              collection: 'lesson',
+              id: input.lessonId,
+            })
+          )?.doc
           if (!lesson || !lesson.published) {
             throw new CmsError('Lesson not found.', 'NOT_FOUND')
           }
@@ -71,7 +73,7 @@ export function registerMembershipCourseCms(
             )
           }
 
-          const allLessons = await queryDocumentsAs(publicContext(), {
+          const allLessons = await listAs(publicContext(), {
             collection: 'lesson',
             limit: 100,
           })

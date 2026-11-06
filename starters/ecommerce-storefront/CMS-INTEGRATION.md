@@ -6,7 +6,7 @@ Catalog row #8 (class) · [README](./README.md) · [`starters/catalog.json`](../
 
 Native commerce built on CMS collections: products, variants with prices and inventory, persisted carts, and orders. Two public ops, `addToCart` and `checkoutCart`, run the storefront flow. A pluggable `PaymentAdapter` handles charging. Customers are never CMS staff (S4).
 
-**CMS features it relies on:** collections with a relation, public `defineOp` ops that call `readDocument` and `commitDocument` as trusted server code, `CmsError`, and staff-only `auth.getUser`.
+**CMS features it relies on:** collections with a relation, public `defineOp` ops that call `getAs`, `readDocumentAs` and `commitDocument` as trusted server code, `CmsError`, and staff-only `auth.getUser`.
 
 ## Files
 
@@ -43,7 +43,7 @@ Native commerce built on CMS collections: products, variants with prices and inv
 ## Not used, or left to the app
 
 - **Customer identity.** Both ops take `customerEmail`/`cartId` as input and check no session or cart ownership. Customer auth is left to the app.
-- **Order and cart privacy.** These collections have no `collection.access` rules and are published, so the public `listPublishedDocuments` op returns orders and customer emails to anonymous callers.
+- **Order and cart privacy.** These collections have no `collection.access` rules and are published, so the public `list` op (like the older `listPublishedDocuments`) returns orders and customer emails to anonymous callers.
 - **Inventory.** Inventory is checked in `addToCart` but checkout never decrements it.
 - No media (product images), search, storefront rendering, typed client, MCP, hooks or events (for example `order.created`), AI, or import/export.
 
@@ -58,5 +58,5 @@ Native commerce built on CMS collections: products, variants with prices and inv
 - [`docs/architecture/actors.md`](../../docs/architecture/actors.md): customer and staff separation.
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): collection access rules, enforcing access in your own server code.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): adding your own operations.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `readDocument`, `commitDocument`, `populateRelations`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `getAs`, `readDocumentAs`, `commitDocument`, `populateRelations`.
 - [`docs/architecture/events-and-hooks.md`](../../docs/architecture/events-and-hooks.md): for order side effects.

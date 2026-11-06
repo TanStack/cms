@@ -419,6 +419,13 @@ describe('coffee shop and reports', () => {
         )
       )?.status,
     ).toBe(401)
+    expect(
+      (
+        await guardApiRequest(
+          new Request('http://localhost/api/cms/v1/ops/list'),
+        )
+      )?.status,
+    ).toBe(401)
   })
   it('protects public-site query operations from scoped snapshot leaks', async () => {
     const staged = await submitReport({ endDate: DEMO_END_DATE }, context())
@@ -438,6 +445,24 @@ describe('coffee shop and reports', () => {
       invokeAnyOp(
         'getPublicDocument',
         { slugOrId: staged.reportId },
+        {
+          access: accessContext({ session: scoped.session, mode: 'edit' }),
+        },
+      ),
+    ).rejects.toThrow()
+    await expect(
+      invokeAnyOp(
+        'list',
+        { collection: 'reports' },
+        {
+          access: accessContext({ session: scoped.session, mode: 'edit' }),
+        },
+      ),
+    ).rejects.toThrow()
+    await expect(
+      invokeAnyOp(
+        'get',
+        { collection: 'reports', id: staged.reportId },
         {
           access: accessContext({ session: scoped.session, mode: 'edit' }),
         },

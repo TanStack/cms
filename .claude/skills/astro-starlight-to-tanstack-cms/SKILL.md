@@ -189,7 +189,7 @@ components themselves are the gap. Self-test: `node scripts/mdx-to-markdown.mjs`
   naming the files); key frontmatter, slugs, sidebar fields, and a body
   survived byte-for-byte (minus flattened MDX); loading through the engine
   works (`seedContent({ force: true })` or `parseCmsExport` +
-  `importContent`, then `queryDocuments`/`readDocument`); and
+  `importContent`, then `listAs`/`getAs`); and
   `resolveRedirect('/start/installation/')` from `@tanstack/cms-core/server`
   returns the new URL. `closeStore()` after each test.
 - Live check: `pnpm --filter <app> dev`; the sidebar matches Starlight's,

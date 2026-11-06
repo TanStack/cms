@@ -2,8 +2,9 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
+  getAs,
+  listAs,
   publicContext,
-  queryDocumentsAs,
   readDocumentAs,
   systemContext,
 } from '@tanstack/cms-core/server'
@@ -58,11 +59,12 @@ export function registerEditorialPublicationCms(
           memberEmail: z.string().email().optional(),
         }),
         run: async (input) => {
-          const doc = await readDocumentAs(
-            publicContext(),
-            'issue',
-            input.issueId,
-          )
+          const doc = (
+            await getAs(publicContext(), {
+              collection: 'issue',
+              id: input.issueId,
+            })
+          )?.doc
           if (!doc || !doc.published) {
             throw new CmsError('Issue not found.', 'NOT_FOUND')
           }
@@ -75,7 +77,7 @@ export function registerEditorialPublicationCms(
                 body: null,
               }
             }
-            const subs = await queryDocumentsAs(
+            const subs = await listAs(
               systemContext('paywall: subscriptions are server-owned records'),
               {
                 collection: 'memberSubscription',
@@ -116,7 +118,7 @@ export function registerEditorialPublicationCms(
               'BAD_REQUEST',
             )
           }
-          const subs = await queryDocumentsAs(
+          const subs = await listAs(
             systemContext('newsletter: active subscriptions', { mode: 'live' }),
             {
               collection: 'memberSubscription',

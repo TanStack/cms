@@ -24,8 +24,8 @@ import {
   seedContent,
   publicContext,
   systemContext,
-  queryDocumentsAs,
-  readDocumentAs,
+  listAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { cms } from './cms.config'
 import { seedDocuments } from './seed-data'
@@ -144,22 +144,30 @@ describe('wordpress → tanstack cms parity', () => {
     const { seeded } = await seedContent({ force: true })
     expect(seeded).toBe(TOTAL)
     expect(
-      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
-        .total,
+      (
+        await listAs(systemContext('test'), {
+          collection: 'post',
+        })
+      ).total,
     ).toBe(5)
-    expect(
-      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
-    ).toBe(4)
+    expect((await listAs(publicContext(), { collection: 'post' })).total).toBe(
+      4,
+    )
     expect(
       (
-        await queryDocumentsAs(systemContext('test'), {
+        await listAs(systemContext('test'), {
           collection: 'post',
           where: { categories: 'growing' },
         })
       ).total,
     ).toBe(3)
     expect(
-      await readDocumentAs(systemContext('test'), 'page', 'about'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'page',
+          id: 'about',
+        })
+      )?.doc,
     ).toMatchObject({
       title: 'About The Garden Path',
     })

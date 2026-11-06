@@ -96,8 +96,8 @@ Runs an operation the way every transport does:
 import { invokeOp, ops } from '@tanstack/cms-api'
 
 export async function publishedPosts(request: Request) {
-  const input = ops.listPublishedDocuments.input.parse({ collection: 'post', limit: 10 })
-  const { items, total } = await invokeOp('listPublishedDocuments', input, { request })
+  const input = ops.list.input.parse({ collection: 'post', limit: 10, populate: false })
+  const { items, total } = await invokeOp('list', input, { request })
   return { posts: items.map((i) => ({ id: i.id, title: String(i.doc.title ?? '') })), total }
 }
 ```
@@ -109,7 +109,7 @@ function requestAccessContext(request?: Request, options?: { mode?: ReadMode; de
 const READ_MODE_HEADER = 'x-cms-read-mode'
 ```
 
-Builds the access context for one request: `accessContext({ session: await resolveSession(request), mode })` from [`@tanstack/cms-core/server`](./cms-core-server#access-contexts). `mode` is `options.mode`, else the `x-cms-read-mode` header, else `options.defaultMode` (`edit`). Every HTTP handler builds its context this way. Use it in hosts other than TanStack Start, and pass the result as `ctx.access` or to `cmsAs`. An `edit` request context is the widest the caller may read. The public operations (`getPublicDocument`, `listPublishedDocuments`) serve drafts only to callers who may read them, and a `live` header narrows them to published documents.
+Builds the access context for one request: `accessContext({ session: await resolveSession(request), mode })` from [`@tanstack/cms-core/server`](./cms-core-server#access-contexts). `mode` is `options.mode`, else the `x-cms-read-mode` header, else `options.defaultMode` (`edit`). Every HTTP handler builds its context this way. Use it in hosts other than TanStack Start, and pass the result as `ctx.access` or to `cmsAs`. An `edit` request context is the widest the caller may read. The public read operations (`get`, `list`, and the older `getPublicDocument` and `listPublishedDocuments`) serve drafts only to callers who may read them, and a `live` header narrows them to published documents.
 
 `agentActorName(surface, session?)` names the agent actor for a surface (`mcp`, `webmcp`, `content-agent`). It appends the session's `x-cms-agent` name, as in `mcp:claude`.
 
@@ -132,7 +132,7 @@ The caller's session plus the available AI features. This is the `getAuthSession
 | `ResolvedOp<TInput, TOutput>` | Any resolved operation from `allOps()` (`source: 'builtin' \| 'agent' \| 'app'`). |
 | `OpAccess` | `'public' \| Permission`. |
 | `CmsContext` | `{ request?: Request; actor?: string; access?: AccessContext }`, the transport context. |
-| `CmsOpContext` | `CmsContext & { session: CmsSession; actor: string; access: AccessContext }`, what `run` receives. Read through `access` (`cmsAs`, `queryDocumentsAs`, `assertReadable`). |
+| `CmsOpContext` | `CmsContext & { session: CmsSession; actor: string; access: AccessContext }`, what `run` receives. Read through `access` (`cmsAs`, `getAs`, `listAs`, `assertReadable`). |
 | `MediaItem` | Re-exported from `@tanstack/cms-core/server`. |
 
 ---
@@ -145,10 +145,10 @@ Call them with `{ data }`:
 
 ```tsx
 import { createFileRoute } from '@tanstack/react-router'
-import { listPublishedDocuments } from '@tanstack/cms-api/start'
+import { list } from '@tanstack/cms-api/start'
 
 export const Route = createFileRoute('/blog')({
-  loader: () => listPublishedDocuments({ data: { collection: 'post', limit: 20 } }),
+  loader: () => list({ data: { collection: 'post', limit: 20, populate: false } }),
   component: Blog,
 })
 
@@ -171,6 +171,8 @@ function Blog() {
 | `getAuthSession` | GET | public |
 | `listDocumentSummaries` | GET | `content.read` |
 | `getDocument` | GET | `content.read` |
+| `get` | GET | public |
+| `list` | GET | public |
 | `getPublicDocument` | GET | public |
 | `listPublishedDocuments` | GET | public |
 | `resolveRedirect` | GET | public |

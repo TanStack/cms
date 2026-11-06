@@ -98,7 +98,7 @@ Against a temp `dataDir`, `src/migration.test.ts` checks:
 - frontmatter, slugs, sidebar fields, and bodies survived, with no `<Card>`
   tags left in the home page's Markdown;
 - `seedContent({ force: true })` and `importContent()` load 10 documents that
-  `queryDocuments`/`readDocument` return, and
+  `listAs`/`getAs` return, and
   `resolveRedirect('/start/installation/')` gives `/p/start-installation`
   with status 301, while the draft's old URL has no redirect.
 

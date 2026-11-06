@@ -43,8 +43,10 @@ interface CmsOperation<TInput, TOutput> {
 | Operation | Method | Access | Purpose |
 | --- | --- | --- | --- |
 | `getAuthSession` | GET | public | Current session and AI capabilities |
-| `getPublicDocument` | GET | public | Resolve a document by slug or id (drafts only for readers) |
-| `listPublishedDocuments` | GET | public | Paginated published documents of a collection |
+| `get` | GET | public | One document by id or locator, with its relations (drafts only for readers) |
+| `list` | GET | public | Paginated documents, filtered and sorted, with their relations (drafts only for readers) |
+| `getPublicDocument` | GET | public | Resolve a document by slug or id across collections (the older form of `get`) |
+| `listPublishedDocuments` | GET | public | Paginated published documents of a collection (the older form of `list`) |
 | `resolveRedirect` | GET | public | Look up a path in the redirects collection |
 | `listDocumentSummaries` | GET | `content.read` | Admin list with search, status filter, sort, and pagination |
 | `getDocument` | GET | `content.read` | One document for editing, with any pending version overlaid |
@@ -95,8 +97,8 @@ import { invokeOp } from '@tanstack/cms-api'
 
 export async function latestPosts(request: Request) {
   const { items } = await invokeOp(
-    'listPublishedDocuments',
-    { collection: 'post', limit: 5, offset: 0 },
+    'list',
+    { collection: 'post', limit: 5, populate: false },
     { request },
   )
   return items.map((item) => ({ id: item.id, title: item.doc.title }))
@@ -124,7 +126,7 @@ Responses are `{ result }` on success and `{ error: { code, message, details? } 
 
 ```bash
 # Public: no credentials needed
-curl 'https://cms.example.com/api/cms/v1/ops/listPublishedDocuments?input=%7B%22collection%22%3A%22post%22%7D'
+curl 'https://cms.example.com/api/cms/v1/ops/list?input=%7B%22collection%22%3A%22post%22%7D'
 
 # Authenticated with an API key
 curl -X POST https://cms.example.com/api/cms/v1/ops/saveDoc \

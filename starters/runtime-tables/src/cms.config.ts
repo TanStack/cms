@@ -3,7 +3,7 @@ import {
   approve,
   stageWrite,
   systemContext,
-  queryDocumentsAs,
+  listAs,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig, Collection, Field } from '@tanstack/cms-core'
 
@@ -128,7 +128,7 @@ const APPROVED_DEFINITIONS = systemContext(
 )
 
 export async function syncRuntimeTablesFromStore() {
-  const { items } = await queryDocumentsAs(APPROVED_DEFINITIONS, {
+  const { items } = await listAs(APPROVED_DEFINITIONS, {
     collection: 'schemaDefinition',
     limit: 100,
   })

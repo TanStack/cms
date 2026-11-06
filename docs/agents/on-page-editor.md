@@ -116,7 +116,7 @@ export function BlogPost({ id, doc }: { id: string; doc: Doc }) {
 }
 ```
 
-Load the document in your route loader (for example with the `getPublicDocument` server function from `@tanstack/cms-api/start`), and render the components inside the CMS root route's `CmsAuthProvider`, which supplies the session they gate on.
+Load the document in your route loader (for example with the `get` server function from `@tanstack/cms-api/start`), and render the components inside the CMS root route's `CmsAuthProvider`, which supplies the session they gate on.
 
 ## Next Steps
 

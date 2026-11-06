@@ -6,7 +6,7 @@ Catalog row #14 (class) · [README](./README.md) · [`starters/catalog.json`](..
 
 One course with ordered lessons and a per-member progress state machine. A single public op, `completeLessonAndQuiz`, enforces drip unlock, prerequisites, and the quiz answer, then issues a certificate once every lesson is done. Members are never CMS staff (S4).
 
-**CMS features it relies on:** collections as course and progress storage, a public `defineOp` that calls `readDocumentAs`, `queryDocumentsAs`, and `commitDocument`, `CmsError` codes, and staff-only `auth.getUser`.
+**CMS features it relies on:** collections as course and progress storage, a public `defineOp` that calls `getAs`, `listAs`, `readDocumentAs`, and `commitDocument`, `CmsError` codes, and staff-only `auth.getUser`.
 
 ## Files
 
@@ -23,7 +23,7 @@ One course with ordered lessons and a per-member progress state machine. A singl
 
 ### Read paths and search
 
-- The op reads the enrolment as a named `systemContext` (enrolments are server-owned records) and the lesson as `publicContext()`, then lists all published lessons with `queryDocumentsAs(publicContext(), …)` to check prerequisites and completion.
+- The op reads the stored enrolment with `readDocumentAs` as a named `systemContext` (enrolments are server-owned records it writes back) and the lesson with `getAs(publicContext(), …)`, then lists all published lessons with `listAs(publicContext(), …)` to check prerequisites and completion.
 
 ### Writes, review, and revisions
 
@@ -40,7 +40,7 @@ One course with ordered lessons and a per-member progress state machine. A singl
 ## Not used, or left to the app
 
 - **Member identity.** The op checks no session, so any caller who knows an `enrolmentId` can complete lessons and earn its certificate. Member auth is left to the app.
-- **Answer and roster privacy.** `quizAnswer` has no `field.access` rule, and enrolments are published. The public `listPublishedDocuments` op therefore returns quiz answers and member emails to anonymous callers.
+- **Answer and roster privacy.** `quizAnswer` has no `field.access` rule, and enrolments are published. The public `list` op (like the older `listPublishedDocuments`) therefore returns quiz answers and member emails to anonymous callers.
 - **Time.** `daysSinceEnrolment` is a stored number, not computed from an enrolment date.
 - No lesson rendering, media (video), events (for example a certificate email), search, AI, or import/export.
 
@@ -54,5 +54,5 @@ One course with ordered lessons and a per-member progress state machine. A singl
 - [`docs/architecture/actors.md`](../../docs/architecture/actors.md): members vs. staff.
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): field access rules, enforcing access in your own server code, optional database auth.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): adding your own operations.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `readDocumentAs`, `queryDocumentsAs`, `commitDocument`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `getAs`, `listAs`, `readDocumentAs`, `commitDocument`.
 - [`docs/architecture/events-and-hooks.md`](../../docs/architecture/events-and-hooks.md).

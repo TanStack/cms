@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
+  getAs,
   publicContext,
   readDocumentAs,
   systemContext,
@@ -65,11 +66,13 @@ export function registerEcommerceStorefrontCms(
           quantity: z.number().int().positive(),
         }),
         run: async (input) => {
-          const variant = await readDocumentAs(
-            publicContext(),
-            'variant',
-            input.variantId,
-          )
+          const variant = (
+            await getAs(publicContext(), {
+              collection: 'variant',
+              id: input.variantId,
+              populate: false,
+            })
+          )?.doc
           if (!variant || !variant.published) {
             throw new CmsError('Variant not found.', 'NOT_FOUND')
           }
