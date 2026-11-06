@@ -24,7 +24,11 @@ import type {
   CmsDefinitionConfig,
   DEFINITION_KEYS,
 } from './lib/definition'
-import { PLUGIN_DEFINITION_KEYS, PLUGIN_RUNTIME_KEYS } from './lib/authoring'
+import {
+  PLUGIN_DEFINITION_KEYS,
+  PLUGIN_RUNTIME_KEYS,
+  assertNoBlockComponent,
+} from './lib/authoring'
 import type {
   BlockType,
   Collection,
@@ -932,6 +936,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
   if (cached) return cached as WithPlugins<TConfig>
   const collections = collectionsByName(input.collections, 'defineCms')
   const blockTypes = [...(config.blockTypes ?? [])]
+  for (const b of blockTypes) assertNoBlockComponent(b, 'defineCms')
   const fieldTypes = [...(config.fieldTypes ?? [])]
   const ops = [...(config.ops ?? [])]
   const eventHandlers = [...(config.eventHandlers ?? [])]
@@ -962,6 +967,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
       collections[name] = collection
     }
     for (const b of plugin.blockTypes ?? []) {
+      assertNoBlockComponent(b, `Plugin "${plugin.name}"`)
       claim(taken['block type'], 'block type', b.type, plugin.name)
       blockTypes.push(b)
     }

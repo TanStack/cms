@@ -12,6 +12,7 @@ A brochure site for a local business. It has block-based pages, a services colle
 
 - [`starters/themed-smb-site/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/themed-smb-site/src/cms.config.ts`](./src/cms.config.ts): `registerThemedSmbCms()`, with the blocks and SEO config.
+- [`starters/themed-smb-site/src/cms.renderers.tsx`](./src/cms.renderers.tsx): the React renderer for `serviceCallout` (`defineRenderers`).
 - [`starters/themed-smb-site/src/theme.tsx`](./src/theme.tsx): `SmbBrochurePage`, built on `SiteShell` and `BlocksView`.
 - [`starters/themed-smb-site/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S6 suite.
 
@@ -26,7 +27,7 @@ A brochure site for a local business. It has block-based pages, a services colle
 
 ### Blocks
 
-- `hero` has `heading`, `subheading`, and `ctaLabel`. `serviceCallout` has `headline` and `phone`. Both are defined with `defineBlock` and stored on `page.blocks` as `{ _type, …fields }`.
+- `hero` has `heading`, `subheading`, and `ctaLabel`. `serviceCallout` has `headline` and `phone`. Both are defined with `defineBlock` and stored on `page.blocks` as `{ _type, …fields }`. `hero` uses the built-in renderer; `serviceCallout` renders with the component in `cms.renderers.tsx`, so the config stays data only.
 
 ### Writes, review, and revisions
 
@@ -42,7 +43,7 @@ A brochure site for a local business. It has block-based pages, a services colle
 
 ### Public rendering and SEO
 
-- `theme.tsx` renders the page title plus `BlocksView` inside `SiteShell`. It imports only `@tanstack/cms-ui-react/site` (S6).
+- `theme.tsx` renders the page title plus `BlocksView` inside `SiteShell`, passing the starter's `renderers`. It imports only `@tanstack/cms-ui-react/site` (S6).
 - `seo.siteUrl` combined with each collection's `path` gives `buildSitemap()` its URLs.
 - `createPreviewToken` and `verifyPreviewToken` issue and check a 5-minute preview token for `page/home`.
 

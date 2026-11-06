@@ -4,8 +4,9 @@
  * files, which the app's Start compiler must transform, so they are kept
  * out of Vite's SSR externals and dependency pre-bundling.
  *
- * It also holds the route build's directories for `createRoutes()`, so list
- * it before `tanstackStart()`:
+ * It also holds the route build's directories for `createRoutes()`, and
+ * hands the CMS routes the renderers module `createRoutes(definition,
+ * { renderers })` names, so list it before `tanstackStart()`:
  *
  * ```ts
  * // vite.config.ts
@@ -21,9 +22,11 @@
  * })
  * ```
  */
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 // Named with its extension: Vite's config loader leaves this package to Node,
 // which strips types but doesn't resolve extensionless relative imports.
-import { setRouteBuildOptions } from './virtual-routes.ts'
+import { rendererModule, setRouteBuildOptions } from './virtual-routes.ts'
 
 const CMS_PACKAGES = [
   '@tanstack/cms-core',
@@ -123,6 +126,29 @@ export interface CmsVitePlugin {
   load: (id: string) => string | undefined
 }
 
+const toPosix = (p: string) => p.split(path.sep).join('/')
+
+// `.ts` in a source checkout, `.js` in the published build.
+const ownFile = fileURLToPath(import.meta.url)
+const EXT = path.extname(ownFile)
+/**
+ * The empty module the CMS page routes import. When `createRoutes` names a
+ * renderers module, the plugin serves this file as code that binds it.
+ */
+const APP_RENDERERS_FILE = toPosix(
+  path.join(path.dirname(ownFile), `app-renderers${EXT}`),
+)
+
+/** The binding module served in place of `app-renderers`. */
+function appRenderersSource(rendererFile: string): string {
+  return [
+    `import { renderers } from ${JSON.stringify(toPosix(rendererFile))}`,
+    `import { bindRenderers } from ${JSON.stringify(`./lib/renderers${EXT}`)}`,
+    'bindRenderers(renderers)',
+    '',
+  ].join('\n')
+}
+
 export interface TanstackCmsOptions {
   /** More packages to keep out of SSR externals and pre-bundling. */
   packages?: Array<string>
@@ -164,7 +190,10 @@ export function tanstackCms(options: TanstackCmsOptions = {}): CmsVitePlugin {
     load: (id) => {
       if (id === SHIM_ID) return SHIM_SOURCE
       if (id === WITH_SELECTOR_ID) return WITH_SELECTOR_SOURCE
-      return undefined
+      if (toPosix(id.split('?')[0] ?? id) !== APP_RENDERERS_FILE)
+        return undefined
+      const file = rendererModule()
+      return file ? appRenderersSource(file) : undefined
     },
   }
 }

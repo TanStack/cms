@@ -11,6 +11,7 @@ import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { adminRich, adminT } from '../lib/i18n'
 import type { AdminMessageId } from '../lib/i18n'
 import type { Pending } from '@tanstack/cms-core/server'
+import '../app-renderers'
 
 export const Route = createFileRoute('/review')({
   loader: ({ context }) =>

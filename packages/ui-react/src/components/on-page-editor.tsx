@@ -20,6 +20,7 @@ import { getBlocksField, getCmsConfig } from '@tanstack/cms-core'
 import { InteractivePageContent } from './on-page/page-content'
 import { InteractivePostContent } from './on-page/post-content'
 import type { Doc } from '@tanstack/cms-core'
+import type { CmsRenderers } from '../lib/renderers'
 
 export { InteractivePageContent, InteractivePostContent }
 export type { SelectedPageObject, SelectedPostObject } from './on-page/shared'
@@ -28,6 +29,8 @@ export interface InteractiveDocumentProps {
   id: string
   doc: Doc
   collection: string
+  /** Block renderers for block-based documents (see `BlocksView`). */
+  renderers?: CmsRenderers
 }
 
 /**
@@ -41,6 +44,7 @@ export function InteractiveDocument({
   id,
   doc,
   collection,
+  renderers,
 }: InteractiveDocumentProps) {
   let hasBlocks = false
   try {
@@ -51,7 +55,14 @@ export function InteractiveDocument({
   }
 
   if (hasBlocks) {
-    return <InteractivePageContent id={id} doc={doc} collection={collection} />
+    return (
+      <InteractivePageContent
+        id={id}
+        doc={doc}
+        collection={collection}
+        renderers={renderers}
+      />
+    )
   }
   return <InteractivePostContent id={id} doc={doc} collection={collection} />
 }

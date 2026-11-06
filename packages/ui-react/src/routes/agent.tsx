@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { AdminShell, AgentChat } from '../primitives'
 import { adminT } from '../lib/i18n'
+import '../app-renderers'
 
 export const Route = createFileRoute('/agent')({ component: AgentPage })
 function AgentPage() {

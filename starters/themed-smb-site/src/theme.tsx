@@ -7,6 +7,7 @@
  */
 import { BlocksView, SiteShell } from '@tanstack/cms-ui-react/site'
 import type { Block } from '@tanstack/cms-core'
+import { renderers } from './cms.renderers'
 
 export function SmbBrochurePage({
   title,
@@ -25,7 +26,7 @@ export function SmbBrochurePage({
     >
       <article className="mx-auto max-w-3xl py-8">
         <h1 className="text-3xl font-bold">{title}</h1>
-        <BlocksView blocks={blocks} />
+        <BlocksView blocks={blocks} renderers={renderers} />
       </article>
     </SiteShell>
   )

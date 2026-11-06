@@ -111,7 +111,7 @@ Field options carry over by name: `required`, `unique`, `index`, `defaultValue`,
 | `banner` / `callout` | `callout` | `tone`, `title`, `markdown` |
 | `code` | `code` | `language`, `filename`, `code` |
 
-The renderer in `@tanstack/cms-ui-react` has components for `hero`, `richText`, `image`, `cta`, `callout`, `code`, `columns`, and `embed`. Other block types render with a generic field renderer, or with the `component` you pass to `defineBlock`.
+The renderer in `@tanstack/cms-ui-react` has components for `hero`, `richText`, `image`, `cta`, `callout`, `code`, `columns`, and `embed`. Other block types render with a generic field renderer, or with a renderer from your renderers module (see [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers)).
 
 ## 1. Map the Schema
 

@@ -312,6 +312,27 @@ createRoutes(definition, {
 
 `tanstackCms()` has to come before `tanstackStart()` in `plugins`, because `createRoutes()` reads its `routesDirectory` and `generatedDirectory` when Start loads the router config. The route keys (`CmsRouteKey`, and `CMS_ROUTE_KEYS` from `@tanstack/cms-core/definition`) are stable public API.
 
+### 22. Block renderers move out of `blockTypes`
+
+`BlockType.component` is removed, so block types are data only and the config never imports React. `defineBlock`, `defineCms`, and plugins throw when a block type still has a `component`. Move each component into a renderers module and name its path in `createRoutes`; the CMS's own routes (public pages, preview, on-page editor) render with it. In your own routes, pass the same object to `BlocksView`, `BlockView`, or `InteractiveDocument` as `renderers`.
+
+```tsx
+// before: src/cms.config.ts
+defineBlock({ type: 'quote', label: 'Quote', fields, component: Quote })
+
+// after: src/cms.config.ts
+defineBlock({ type: 'quote', label: 'Quote', fields })
+
+// after: src/cms.renderers.tsx
+import { defineRenderers } from '@tanstack/cms-ui-react/site'
+export const renderers = defineRenderers({ blocks: { quote: Quote } })
+
+// after: vite.config.ts (a path, relative to src/routes)
+createRoutes(definition, { renderers: '../cms.renderers.tsx' })
+```
+
+There's no codemod: the components usually sit inline in the config and need their imports moved with them. The built-in renderers (`hero`, `richText`, …) are unchanged, and a `renderers.blocks` entry with the same `_type` replaces one. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers).
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

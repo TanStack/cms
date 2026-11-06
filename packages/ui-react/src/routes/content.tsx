@@ -17,6 +17,7 @@ import {
 import type { ContentSearch, StatusFilter } from '../primitives'
 import { adminT } from '../lib/i18n'
 import { routeSession, useCmsAuth } from '../lib/auth'
+import '../app-renderers'
 
 const PAGE_SIZE = 25
 const OVERVIEW_SIZE = 8

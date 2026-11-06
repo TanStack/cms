@@ -6,6 +6,8 @@
  */
 export { BlockView, BlocksView } from './components/blocks-view'
 export type { BlockViewProps, BlocksViewProps } from './components/blocks-view'
+export { defineRenderers } from './lib/renderers'
+export type { BlockRendererProps, CmsRenderers } from './lib/renderers'
 export { SiteShell } from './components/site-shell'
 export type { NavItem } from './components/site-shell'
 export { DocsLayout } from './components/docs-nav'

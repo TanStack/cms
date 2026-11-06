@@ -102,6 +102,7 @@ The spec says what to mount; with no spec, everything is mounted.
 | `public`, `admin`, `api` | Per surface: `true` or left out (every route), `false` (none), `['review']` (only these keys), or `{ agent: false, edit: './edit.tsx' }` (drop or replace single keys) |
 | `custom` | Your app's own routes (`route()`, `index()`, `physical()`), attached after the CMS and plugin routes |
 | `rootFile` | Your own root route instead of the package's `__root.tsx` |
+| `renderers` | Path of your renderers module (`export const renderers = defineRenderers({ blocks })`); the CMS routes render blocks with it. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers) |
 
 The admin base path and plugin routes aren't options: they come from the definition. The build directories are options of `tanstackCms()`:
 

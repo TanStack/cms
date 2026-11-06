@@ -320,15 +320,14 @@ export type Block = { _type: string } & { [key: string]: JsonValue }
 
 export type Doc = { [key: string]: JsonValue }
 
+/**
+ * A block type: its `_type`, label, and fields. Data only; renderers are
+ * bound per framework (`defineRenderers({ blocks })` in `@tanstack/cms-ui-react`).
+ */
 export interface BlockType {
   type: string
   label: string
   fields: Array<Field>
-  /** Optional custom React block renderer component. */
-  component?: (props: {
-    block: Block
-    onSelectField?: (fieldName: string) => void
-  }) => unknown
 }
 
 /**

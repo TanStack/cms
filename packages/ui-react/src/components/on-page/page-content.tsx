@@ -19,6 +19,7 @@ import {
 } from '@tanstack/cms-api/start'
 import { useCan, useCmsAuth } from '../../lib/auth'
 import { BlockView } from '../blocks-view'
+import type { CmsRenderers } from '../../lib/renderers'
 import { SelectedBlockEditor } from './selected-block-editor'
 import type { Block, Collection, Doc } from '@tanstack/cms-core'
 import {
@@ -34,10 +35,13 @@ export function InteractivePageContent({
   id,
   doc,
   collection = 'page',
+  renderers,
 }: {
   id: string
   doc: Doc
   collection?: string
+  /** Block renderers to use over the bound ones and the built-ins (see `BlocksView`). */
+  renderers?: CmsRenderers
 }) {
   const session = useCmsAuth()
   const { ai } = session
@@ -526,7 +530,7 @@ export function InteractivePageContent({
           if (!canEdit) {
             return (
               <div key={i}>
-                <BlockView block={block} />
+                <BlockView block={block} renderers={renderers} />
               </div>
             )
           }
@@ -605,6 +609,7 @@ export function InteractivePageContent({
                 ) : (
                   <BlockView
                     block={block}
+                    renderers={renderers}
                     onSelectField={
                       showEditMarks
                         ? (fieldName) => {

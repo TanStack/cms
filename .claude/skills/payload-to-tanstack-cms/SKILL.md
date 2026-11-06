@@ -202,8 +202,9 @@ with fields mapped by the same table. A block's Lexical `content` usually
 becomes the `richText` block's `markdown` field. The renderer in
 `@tanstack/cms-ui-react` has built-in components for `hero`, `richText`,
 `image`, `cta`, `callout`, `code`, `columns`, and `embed`; any other block
-type renders with the generic field renderer, or pass a `component` in
-`defineBlock` for a custom one.
+type renders with the generic field renderer, or add a custom one to the
+app's renderers module (`defineRenderers({ blocks })`, named by
+`createRoutes(definition, { renderers })`).
 
 ## 4. Migrate the data
 

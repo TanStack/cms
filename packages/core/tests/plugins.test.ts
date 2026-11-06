@@ -5,6 +5,7 @@ import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import {
   configuredOps,
+  defineBlock,
   defineCms,
   defineFieldType,
   defineOp,
@@ -16,7 +17,7 @@ import {
   runWithCmsConfig,
 } from '../src/index'
 import { closeStore, commitDocument, readDocument } from '../src/server'
-import type { CmsEvent, Collection } from '../src/index'
+import type { BlockType, CmsEvent, Collection } from '../src/index'
 
 const dirs: Array<string> = []
 
@@ -131,6 +132,33 @@ describe('defineCms({ plugins })', () => {
         ],
       }),
     ).toThrow(/op "topPages"/)
+  })
+
+  it('rejects a block type that carries a renderer component', () => {
+    const quote = {
+      type: 'quote',
+      label: 'Quote',
+      fields: [],
+      component: () => null,
+    } as BlockType
+    expect(() => defineBlock(quote)).toThrow(
+      /defineBlock: block type "quote" has a `component`.*defineRenderers\(\{ blocks: \{ quote: Component \} \}\)/,
+    )
+    expect(() => defineCms({ collections: [], blockTypes: [quote] })).toThrow(
+      /defineCms: block type "quote" has a `component`/,
+    )
+    expect(() =>
+      defineCms({
+        collections: [],
+        blockTypes: [],
+        plugins: [
+          definePlugin({
+            definition: definePluginDefinition({ name: 'quotes' }),
+            runtime: { blockTypes: [quote] },
+          }),
+        ],
+      }),
+    ).toThrow(/Plugin "quotes": block type "quote" has a `component`/)
   })
 
   it('sends content events to plugin onEvent hooks', async () => {

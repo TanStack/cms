@@ -1,6 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   CMS_ROUTE_KEYS,
@@ -9,7 +16,7 @@ import {
   definePluginDefinition,
 } from '@tanstack/cms-core/definition'
 import type { CmsDefinitionConfig } from '@tanstack/cms-core/definition'
-import { createRoutes } from '../src/virtual-routes'
+import { createRoutes, rendererModule } from '../src/virtual-routes'
 import type { CreateRoutesSpec } from '../src/virtual-routes'
 import { tanstackCms } from '../src/vite'
 import { route } from '@tanstack/virtual-file-routes'
@@ -158,6 +165,7 @@ describe('createRoutes', () => {
     expect(source).toContain("createFileRoute('/admin/content')")
     expect(source).not.toMatch(/from '\.\.?\//)
     expect(source).toMatch(/from '\/.*\/primitives'/)
+    expect(source).toMatch(/import '\/.*\/src\/app-renderers'/)
   })
 
   it('replaces a prefixed admin route with the app file as given', () => {
@@ -259,6 +267,53 @@ describe('createRoutes', () => {
     expect(() =>
       createRoutes({ admin: { basePath: '/admin' } } as never),
     ).toThrow(/pass the `defineCmsDefinition` result/)
+  })
+})
+
+describe('renderers module', () => {
+  const src = (file: string) =>
+    fileURLToPath(new URL(`../src/${file}`, import.meta.url))
+  const appRenderers = src('app-renderers.ts')
+
+  it('hands the named module to the CMS routes through the plugin', () => {
+    const app = tmp()
+    const routes = path.join(app, 'src', 'routes')
+    mkdirSync(routes, { recursive: true })
+    const plugin = tanstackCms({ routesDirectory: routes, generatedDirectory })
+    const file = path.join(app, 'src', 'cms.renderers.tsx')
+    writeFileSync(file, 'export const renderers = {}\n')
+    createRoutes(definition(), { renderers: '../cms.renderers.tsx' })
+    expect(rendererModule()).toBe(file)
+
+    const source = plugin.load(`${appRenderers}?v=1`)
+    expect(source).toContain(
+      `import { renderers } from ${JSON.stringify(file.split(path.sep).join('/'))}`,
+    )
+    expect(source).toContain('bindRenderers(renderers)')
+    expect(plugin.load(src('vite.ts'))).toBeUndefined()
+  })
+
+  it('keeps the module when tanstackCms runs again, and clears it without one', () => {
+    const file = path.join(routesDirectory, 'r.tsx')
+    writeFileSync(file, 'export const renderers = {}\n')
+    createRoutes(definition(), { renderers: file })
+    tanstackCms()
+    expect(rendererModule()).toBe(file)
+
+    createRoutes(definition())
+    expect(rendererModule()).toBeUndefined()
+    expect(tanstackCms().load(appRenderers)).toBeUndefined()
+  })
+
+  it('rejects a missing file and a non-path', () => {
+    expect(() =>
+      createRoutes(definition(), { renderers: './nope.tsx' }),
+    ).toThrow(/renderers module not found: .*nope\.tsx/)
+    expect(() =>
+      createRoutes(definition(), {
+        renderers: {},
+      } as unknown as CreateRoutesSpec),
+    ).toThrow(/`renderers` is the path of your renderers module; got/)
   })
 })
 

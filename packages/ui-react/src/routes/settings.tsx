@@ -22,6 +22,7 @@ import type {
   DbAuthUserSummary,
   UserRoleMappingSummary,
 } from '@tanstack/cms-core/server'
+import '../app-renderers'
 
 export const Route = createFileRoute('/settings')({
   // Explicit return type: the inferred type aliases storage-internal records

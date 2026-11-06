@@ -13,7 +13,9 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: createRoutes(definition),
+        virtualRouteConfig: createRoutes(definition, {
+          renderers: '../cms.renderers.tsx',
+        }),
       },
     }),
     nitro(),

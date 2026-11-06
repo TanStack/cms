@@ -72,6 +72,15 @@ export interface CreateRoutesSpec {
    * Defaults to the package's `__root.tsx`.
    */
   rootFile?: string
+  /**
+   * The app's renderers module (relative to the routes directory, or
+   * absolute), e.g. `'../cms.renderers.tsx'`. It exports
+   * `renderers = defineRenderers({ … })` from `@tanstack/cms-ui-react`, and
+   * the CMS's own routes render blocks with it. A path, not an import, so
+   * `vite.config.ts` never loads React; the `tanstackCms()` Vite plugin
+   * hands it to the routes.
+   */
+  renderers?: string
 }
 
 /** What `createRoutes` reads from a definition. */
@@ -130,7 +139,12 @@ const REMOVED_OPTIONS: Record<string, string> = {
     'pass it to the `tanstackCms({ generatedDirectory })` Vite plugin',
 }
 
-const SPEC_KEYS = new Set<string>([...SURFACES, 'custom', 'rootFile'])
+const SPEC_KEYS = new Set<string>([
+  ...SURFACES,
+  'custom',
+  'rootFile',
+  'renderers',
+])
 
 /** Build infra `tanstackCms()` sets for `createRoutes` (see `vite.ts`). */
 export interface CmsRouteBuildOptions {
@@ -146,6 +160,8 @@ interface RouteBuildSlot {
   fromPlugin: boolean
   /** Whether `createRoutes` has read these options. */
   read?: boolean
+  /** The absolute path of the last `createRoutes` call's renderers module. */
+  renderers?: string
 }
 
 /**
@@ -185,7 +201,23 @@ export function setRouteBuildOptions(options: CmsRouteBuildOptions): void {
       generatedDirectory: options.generatedDirectory,
     },
     fromPlugin: true,
+    renderers: prev?.renderers,
   }
+}
+
+/**
+ * The renderers module the last `createRoutes` call named, for the
+ * `tanstackCms()` plugin. Internal.
+ */
+export function rendererModule(): string | undefined {
+  const g = globalThis as { [ROUTE_BUILD_KEY]?: RouteBuildSlot }
+  return g[ROUTE_BUILD_KEY]?.renderers
+}
+
+function setRendererModule(file: string | undefined): void {
+  const g = globalThis as { [ROUTE_BUILD_KEY]?: RouteBuildSlot }
+  const slot = (g[ROUTE_BUILD_KEY] ??= { options: {}, fromPlugin: false })
+  slot.renderers = file
 }
 
 // Not `new URL(…, import.meta.url)`: a DOM test environment replaces `URL`.
@@ -375,7 +407,8 @@ function cmsRouteMounts(
  * are attached (`adminRoutes` under the admin base path too). The spec only
  * says what to mount: per surface, `true` (the default), `false`, a list of
  * route keys, or per-key drops and replacements; plus the app's own
- * `custom` routes and an optional `rootFile`. `createRoutes(definition)`
+ * `custom` routes, an optional `rootFile`, and the path of the app's
+ * `renderers` module. `createRoutes(definition)`
  * mounts everything.
  *
  * TanStack Router rewrites each route file's path literal, so admin routes
@@ -458,6 +491,21 @@ export function createRoutes(
   const root = spec.rootFile
     ? userFile(spec.rootFile)
     : rel(packageFile('__root.tsx'))
+
+  if (spec.renderers !== undefined) {
+    if (typeof spec.renderers !== 'string' || !spec.renderers) {
+      throw new TypeError(
+        `createRoutes: \`renderers\` is the path of your renderers module; got ${show(spec.renderers)}.`,
+      )
+    }
+    const file = path.resolve(routesDir, spec.renderers)
+    if (!existsSync(file)) {
+      throw new Error(
+        `createRoutes: renderers module not found: ${file} (\`renderers\` is relative to the routes directory, ${routesDir}).`,
+      )
+    }
+    setRendererModule(file)
+  } else setRendererModule(undefined)
 
   const cmsChildren = cmsRouteMounts(spec, adminBase).map(
     ({ surface, path: urlPath, source }) => {

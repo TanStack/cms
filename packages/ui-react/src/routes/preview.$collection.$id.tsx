@@ -14,6 +14,7 @@ import { getPreviewDocument } from '@tanstack/cms-api/start'
 import { SiteShell } from '../components/site-shell'
 import { InteractiveDocument } from '../components/on-page-editor'
 import type { Doc } from '@tanstack/cms-core'
+import '../app-renderers'
 
 interface PreviewSearch {
   t?: string

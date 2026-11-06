@@ -6,6 +6,8 @@
 import { blockTypeMap } from '@tanstack/cms-core'
 import { MediaImg } from '../lib/media-img'
 import { Markdown } from '../lib/markdown'
+import { boundRenderers } from '../lib/renderers'
+import type { BlockRendererProps, CmsRenderers } from '../lib/renderers'
 import type { ComponentType, MouseEvent } from 'react'
 import type { Block, BlockType, Field } from '@tanstack/cms-core'
 
@@ -14,6 +16,8 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 export interface BlockViewProps {
   block: Block
   onSelectField?: (fieldName: string) => void
+  /** Renderers to use over the ones bound through `createRoutes` and the built-ins. */
+  renderers?: CmsRenderers
 }
 
 export interface BlocksViewProps {
@@ -23,16 +27,21 @@ export interface BlocksViewProps {
   className?: string
   /** Optional callback when a field inside a block at `index` is clicked. */
   onSelectBlockField?: (blockIndex: number, fieldName: string) => void
+  /** Renderers to use over the ones bound through `createRoutes` and the built-ins. */
+  renderers?: CmsRenderers
 }
 
 /**
- * Render an ordered array of CMS blocks using the built-in or custom block
- * components registered in `defineCms({ blockTypes })`.
+ * Render an ordered array of CMS blocks. Each block's renderer is, in order:
+ * `renderers.blocks[_type]` from the prop, the same from the renderers module
+ * bound through `createRoutes(definition, { renderers })`, the built-in
+ * renderer for that type, or a generic view of its fields.
  */
 export function BlocksView({
   blocks,
   className = 'space-y-8',
   onSelectBlockField,
+  renderers,
 }: BlocksViewProps) {
   if (!Array.isArray(blocks) || blocks.length === 0) return null
   return (
@@ -41,6 +50,7 @@ export function BlocksView({
         <BlockView
           key={index}
           block={block}
+          renderers={renderers}
           onSelectField={
             onSelectBlockField
               ? (fieldName) => onSelectBlockField(index, fieldName)
@@ -52,46 +62,39 @@ export function BlocksView({
   )
 }
 
-export function BlockView({ block, onSelectField }: BlockViewProps) {
-  const bt = blockTypeMap()[block._type] as
-    | (BlockType & {
-        component?: ComponentType<{
-          block: Block
-          onSelectField?: (fieldName: string) => void
-        }>
-      })
-    | undefined
-  if (bt && typeof bt.component === 'function') {
-    const CustomComponent = bt.component
-    return <CustomComponent block={block} onSelectField={onSelectField} />
-  }
+export function BlockView({ block, onSelectField, renderers }: BlockViewProps) {
+  const Renderer =
+    own(renderers?.blocks, block._type) ??
+    own(boundRenderers().blocks, block._type) ??
+    own(BUILT_IN_BLOCK_RENDERERS, block._type)
+  if (Renderer) return <Renderer block={block} onSelectField={onSelectField} />
+  return (
+    <GenericBlockView
+      block={block}
+      blockType={blockTypeMap()[block._type]}
+      onSelectField={onSelectField}
+    />
+  )
+}
 
-  switch (block._type) {
-    case 'hero':
-      return <HeroBlock block={block} onSelectField={onSelectField} />
-    case 'richText':
-      return <RichTextBlock block={block} onSelectField={onSelectField} />
-    case 'image':
-      return <ImageBlock block={block} onSelectField={onSelectField} />
-    case 'cta':
-      return <CtaBlock block={block} onSelectField={onSelectField} />
-    case 'callout':
-      return <CalloutBlock block={block} onSelectField={onSelectField} />
-    case 'code':
-      return <CodeBlock block={block} onSelectField={onSelectField} />
-    case 'columns':
-      return <ColumnsBlock block={block} onSelectField={onSelectField} />
-    case 'embed':
-      return <EmbedBlock block={block} onSelectField={onSelectField} />
-    default:
-      return (
-        <GenericBlockView
-          block={block}
-          blockType={bt}
-          onSelectField={onSelectField}
-        />
-      )
-  }
+function own<T>(
+  map: { readonly [key: string]: T } | undefined,
+  key: string,
+): T | undefined {
+  return map && Object.hasOwn(map, key) ? map[key] : undefined
+}
+
+const BUILT_IN_BLOCK_RENDERERS: Readonly<
+  Record<string, ComponentType<BlockRendererProps>>
+> = {
+  hero: HeroBlock,
+  richText: RichTextBlock,
+  image: ImageBlock,
+  cta: CtaBlock,
+  callout: CalloutBlock,
+  code: CodeBlock,
+  columns: ColumnsBlock,
+  embed: EmbedBlock,
 }
 
 function HeroBlock({

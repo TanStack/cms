@@ -2,13 +2,14 @@
 title: Blocks & Rendering
 id: blocks-and-rendering
 order: 2
-description: "Model structured page layouts with block types, render them with BlocksView and BlockView from @tanstack/cms-ui-react, add custom block components, and generate blocks with AI using aiBlocksSchema() and normalizeBlocks()."
+description: "Model structured page layouts with block types, render them with BlocksView and BlockView from @tanstack/cms-ui-react, bind custom block renderers with defineRenderers and createRoutes, and generate blocks with AI using aiBlocksSchema() and normalizeBlocks()."
 keywords:
   - tanstack cms
   - blocks
   - BlockType
   - BlockView
   - BlocksView
+  - defineRenderers
   - blocksSchema
   - aiBlocksSchema
   - normalizeBlocks
@@ -89,8 +90,8 @@ export function FirstBlock({ blocks }: { blocks: Array<Block> }) {
 
 | Component | Props |
 | --- | --- |
-| `BlocksView` | `blocks: ReadonlyArray<Block>`, `className?` (default `'space-y-8'`), `onSelectBlockField?: (blockIndex, fieldName) => void`. Renders nothing for an empty array. |
-| `BlockView` | `block: Block`, `onSelectField?: (fieldName) => void`. |
+| `BlocksView` | `blocks: ReadonlyArray<Block>`, `className?` (default `'space-y-8'`), `onSelectBlockField?: (blockIndex, fieldName) => void`, `renderers?: CmsRenderers`. Renders nothing for an empty array. |
+| `BlockView` | `block: Block`, `onSelectField?: (fieldName) => void`, `renderers?: CmsRenderers`. |
 
 `onSelectField` / `onSelectBlockField` make fields clickable; the on-page editor uses them to select the field an editor clicked.
 
@@ -98,9 +99,10 @@ export function FirstBlock({ blocks }: { blocks: Array<Block> }) {
 
 For each block, `BlockView` renders:
 
-1. the `component` on the matching block type, when there is one;
-2. otherwise one of the built-in renderers below, matched by `_type`;
-3. otherwise a schema-driven fallback that renders the block type's fields in order: `image` fields as `MediaImg`, `markdown`/`textarea` as GFM prose, `boolean` as Yes/No, heading-like fields (`heading`, `title`, `quote`) as headings, and everything else as text.
+1. `renderers.blocks[_type]` from its `renderers` prop, when there is one;
+2. otherwise the same from the renderers module named in `createRoutes(definition, { renderers })` (see [Custom block renderers](#custom-block-renderers));
+3. otherwise one of the built-in renderers below, matched by `_type`;
+4. otherwise a schema-driven fallback that renders the block type's fields in order: `image` fields as `MediaImg`, `markdown`/`textarea` as GFM prose, `boolean` as Yes/No, heading-like fields (`heading`, `title`, `quote`) as headings, and everything else as text.
 
 ### Built-in renderers
 
@@ -119,21 +121,17 @@ All built-ins are styled with the `--cms-*` theme tokens (see [Theming](./themin
 
 The built-in renderers only apply when your palette defines a block type with that name; the field names above are what they read.
 
-### Custom block components
+### Custom block renderers
 
-Attach a React component to a block type with `component`. It receives `{ block, onSelectField? }` and takes precedence over the built-ins:
+A block type is data only: `type`, `label`, and `fields`. Its React renderer lives in a renderers module, so `cms.definition.ts` and `cms.config.ts` never import React. Export `renderers` from it with `defineRenderers()`. Each renderer receives `{ block, onSelectField? }`, and can replace a built-in renderer too:
 
 ```tsx validate=type
-import { defineBlock } from '@tanstack/cms-core'
+// src/cms.renderers.tsx
+import { defineRenderers } from '@tanstack/cms-ui-react/site'
+import type { BlockRendererProps } from '@tanstack/cms-ui-react/site'
 
-export const testimonial = defineBlock({
-  type: 'testimonial',
-  label: 'Testimonial',
-  fields: [
-    { name: 'quote', label: 'Quote', type: 'textarea' },
-    { name: 'author', label: 'Author', type: 'text' },
-  ],
-  component: ({ block, onSelectField }) => (
+function Testimonial({ block, onSelectField }: BlockRendererProps) {
+  return (
     <blockquote className="rounded-[var(--cms-radius)] border border-[var(--cms-border)] p-6">
       <p
         className="text-lg italic"
@@ -148,11 +146,54 @@ export const testimonial = defineBlock({
         {String(block.author ?? '')}
       </footer>
     </blockquote>
-  ),
+  )
+}
+
+export const renderers = defineRenderers({
+  blocks: { testimonial: Testimonial },
 })
 ```
 
-Because `cms.config.ts` is bundled for the browser, keep block components free of server-only imports.
+The block type itself stays in the palette:
+
+```ts validate=type
+import { defineBlock } from '@tanstack/cms-core'
+
+export const testimonial = defineBlock({
+  type: 'testimonial',
+  label: 'Testimonial',
+  fields: [
+    { name: 'quote', label: 'Quote', type: 'textarea' },
+    { name: 'author', label: 'Author', type: 'text' },
+  ],
+})
+```
+
+Name the module's path, relative to your routes directory, in `createRoutes`, and the CMS's own routes (the public pages, the preview, and the on-page editor) render blocks with it. `vite.config.ts` only passes the path, never imports it; the `tanstackCms()` Vite plugin hands it to the routes:
+
+```ts validate=type
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { definition } from './src/cms.definition'
+
+// vite.config.ts: src/routes/../cms.renderers.tsx
+export const virtualRouteConfig = createRoutes(definition, {
+  renderers: '../cms.renderers.tsx',
+})
+```
+
+In your own routes, pass the same object to `BlocksView`, `BlockView`, or `InteractiveDocument` as the `renderers` prop:
+
+```tsx validate=type
+import { BlocksView } from '@tanstack/cms-ui-react/site'
+import type { Block } from '@tanstack/cms-core'
+import { renderers } from '../cms.renderers'
+
+export function PageBody({ blocks }: { blocks: Array<Block> }) {
+  return <BlocksView blocks={blocks} renderers={renderers} />
+}
+```
+
+`defineBlock`, `defineCms`, and plugins throw when a block type still has a `component`; the error names the renderers module to move it to. The renderers module runs in the browser and on the server, so keep it free of server-only imports.
 
 ## Validating blocks: `blocksSchema()` and `aiBlocksSchema()`
 

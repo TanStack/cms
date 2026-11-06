@@ -9,6 +9,7 @@ import { InteractivePageContent } from '../components/on-page-editor'
 import type { DocPage } from '../components/docs-nav'
 import type { NavItem } from '../components/site-shell'
 import type { Doc } from '@tanstack/cms-core'
+import '../app-renderers'
 
 export const Route = createFileRoute('/p/$id')({
   loader: async ({ params, location }) => {

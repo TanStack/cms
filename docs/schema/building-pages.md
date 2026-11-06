@@ -449,6 +449,6 @@ status as well as snapshots.
 
 ## Next steps
 
-- [Blocks & Rendering](./blocks-and-rendering) — custom block components.
+- [Blocks & Rendering](./blocks-and-rendering) — custom block renderers.
 - [Theming & Layout Variants](./theming-and-variants) — colors, fonts, and layout variants.
 - [Routes & HTTP Endpoints](../api/routes-and-endpoints) — every route key and API endpoint.

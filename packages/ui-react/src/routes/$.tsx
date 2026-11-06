@@ -5,6 +5,7 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { resolveRedirect } from '@tanstack/cms-api/start'
 import { SiteShell } from '../components/site-shell'
+import '../app-renderers'
 
 export const Route = createFileRoute('/$')({
   loader: async ({ location }) => {
