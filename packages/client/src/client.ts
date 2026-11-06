@@ -9,10 +9,14 @@
  * ```ts
  * import { createCmsClient } from '@tanstack/cms-client'
  *
- * const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
- * const { items } = await cms.collection('post').published({ limit: 10 })
- * const raw = await cms.op('listPublishedDocuments', { collection: 'post' })
+ * const cms = createCmsClient({ baseUrl: 'https://cms.example.com', mode: 'live' })
+ * const { items } = await cms.list({ collection: 'post', limit: 10 })
+ * const post = await cms.get({ collection: 'post', locator: 'hello' })
  * ```
+ *
+ * `get` and `list` are the canonical reads (the `get` and `list` operations).
+ * `collection(name)` keeps the older helpers: `published` (the
+ * `listPublishedDocuments` operation) and the admin editor's `list`/`get`.
  *
  * Document types come from the `Register` augmentation of
  * `@tanstack/cms-core` (`interface Register { cms: typeof cms }`).
@@ -20,6 +24,10 @@
 import type { CmsOpName, OpInput, OpOutput } from '@tanstack/cms-api'
 import type {
   CmsErrorCode,
+  GetOptions,
+  ListOptions,
+  ListResult,
+  ReadResult,
   RegisteredCollectionName,
   RegisteredDoc,
   RegisteredOpInput,
@@ -90,11 +98,17 @@ export interface CmsCollectionClient<TDoc> {
     total: number
     nextCursor?: string
   }>
-  /** Admin listing with search, status, and locale filters. */
+  /**
+   * Admin listing with search, status, and locale filters. For reading
+   * content, use the client's `list`.
+   */
   list: (
     options?: Without<OpInput<'listDocumentSummaries'>, 'collection'>,
   ) => Promise<OpOutput<'listDocumentSummaries'>>
-  /** One document for editing, with any pending draft overlaid. */
+  /**
+   * One document for editing, with any pending draft overlaid. For reading
+   * content, use the client's `get`.
+   */
   get: (id: string) => Promise<TDoc | null>
   /**
    * Save a document. For a published one, changes are a draft until
@@ -121,6 +135,17 @@ export interface CmsClient {
   readonly cacheScope?: string
   /** The read mode the client asks for, when set. */
   readonly mode?: ReadMode
+  /**
+   * One document by `id` or `locator` (its slug), or `null` when it is
+   * missing or the caller can't see it. Typed from `Register`.
+   */
+  get: <C extends RegisteredCollectionName>(
+    options: GetOptions<C>,
+  ) => Promise<ReadResult<RegisteredDoc<C>> | null>
+  /** One page of documents, with filters, sort, and cursor paging. */
+  list: <C extends RegisteredCollectionName>(
+    options?: ListOptions<C>,
+  ) => Promise<ListResult<RegisteredDoc<C>>>
   /**
    * Call a CMS operation by name. POSTs a JSON body to
    * `/api/cms/v1/ops/:name`. Fully typed per operation.
@@ -237,6 +262,8 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
     fetch: authedFetch,
     op,
     call,
+    get: (opts) => call('get', opts),
+    list: (opts) => call('list', opts ?? {}),
     collection,
     cacheScope: options.cacheScope,
     ...(options.mode && { mode: options.mode }),

@@ -216,9 +216,13 @@ export type { LocalizedValue } from './i18n'
 // The CMS operation registry (client-safe: names, descriptions, input schemas).
 export {
   agentOpSchemas,
+  agentToolName,
   configuredOps,
   defineOp,
+  getInput,
+  listInput,
   opSchemas,
+  readVerbs,
   sortInput,
   validateWithStandardSchema,
   whereInput,
@@ -227,11 +231,17 @@ export type {
   CmsOpContext,
   CmsOpDefinition,
   CmsToolResult,
+  GetOptions,
+  ListOptions,
+  ListResult,
   OpAccess,
   OpInputSchema,
   OpInputOf,
   OpOutputOf,
   OpSchema,
+  ReadResult,
+  ReadVerbName,
+  Relations,
 } from './ops'
 
 // Async events: the post-commit, durable half of the eventing design. The

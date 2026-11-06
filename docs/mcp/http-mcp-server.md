@@ -37,7 +37,7 @@ export const cmsMcp = createMCPServer({
 - `GET /api/mcp` opens the server-to-client stream.
 - `DELETE /api/mcp` ends a session.
 
-The tools are the twelve agent tools listed in the [Operations Registry](./operations-registry#the-agent-tool-registry-opschemas): six read tools (`list_collections`, `list_documents`, `read_document`, `search_documents`, `list_revisions`, `list_translations`) and six write tools that stage changes (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`).
+The tools are the agent tools listed in the [Operations Registry](./operations-registry#the-agent-tool-registry-opschemas): the read tools (`list_collections`, `list_documents`, `get_document`, `read_document` (deprecated), `search_documents`, `list_revisions`, `list_translations`) and six write tools that stage changes (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`).
 
 ## Who Can Connect
 

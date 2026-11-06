@@ -74,6 +74,39 @@ describe('createCmsClient', () => {
     ).toEqual(['cms', 'site', 'post'])
   })
 
+  it('reads with the canonical get and list', async () => {
+    await commitDocument('post', 'a', {
+      title: 'A',
+      slug: 'first',
+      published: true,
+    })
+    await commitDocument('post', 'b', { title: 'B', published: false })
+    const anon = client()
+    expect(await anon.get({ collection: 'post', locator: 'first' })).toEqual({
+      id: 'a',
+      collection: 'post',
+      doc: expect.objectContaining({ title: 'A' }),
+    })
+    expect(await anon.get({ collection: 'post', id: 'b' })).toBeNull()
+    const page = await anon.list({ collection: 'post' })
+    expect(page.items.map((i) => i.id)).toEqual(['a'])
+    expect(page.total).toBe(1)
+
+    const editor = client('Bearer editor')
+    expect((await editor.get({ collection: 'post', id: 'b' }))?.doc).toEqual(
+      expect.objectContaining({ title: 'B' }),
+    )
+    expect((await editor.list({ collection: 'post' })).total).toBe(2)
+    const live = client('Bearer editor', { mode: 'live' })
+    expect(await live.get({ collection: 'post', id: 'b' })).toBeNull()
+    expect((await live.list({ collection: 'post' })).total).toBe(1)
+
+    const err = (await anon
+      .get({ collection: 'post', id: 'a', locator: 'first' } as never)
+      .catch((e: unknown) => e)) as CmsApiError
+    expect(err.code).toBe('BAD_REQUEST')
+  })
+
   it('surfaces structured errors', async () => {
     const err = await client()
       .collection('post')

@@ -14,7 +14,7 @@ keywords:
   - unstable_WebMcpBadge
 ---
 
-Every TanStack CMS app exposes the same 12 content tools (`list_collections`, `list_documents`, `read_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
+Every TanStack CMS app exposes the same content tools (`list_collections`, `list_documents`, `get_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
 
 1. **In-app content agent** at `/agent` (actor `content-agent`; needs a text adapter in `defineCms({ ai })`)
 2. **HTTP MCP server** at `/api/mcp` (actor `mcp`)
@@ -137,7 +137,7 @@ curl http://localhost:3003/api/cms
 # Read a document
 curl -X POST http://localhost:3003/api/cms \
   -H "Content-Type: application/json" \
-  -d '{"op":"read_document","input":{"collection":"page","id":"home"}}'
+  -d '{"op":"get_document","input":{"collection":"page","id":"home"}}'
 ```
 
 For integrations that are not agents, use the versioned HTTP API instead: `GET /api/cms/v1` lists its operations, `GET /api/cms/v1/openapi.json` describes them, and `POST /api/cms/v1/ops/:name` runs one (for example `/api/cms/v1/ops/getDocument` with `{"collection":"page","id":"home"}`). `@tanstack/cms-client` wraps it with types.

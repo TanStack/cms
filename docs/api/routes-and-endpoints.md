@@ -226,8 +226,8 @@ curl -X POST https://example.com/api/cms/v1/ops/saveDoc \
 Runs a `GET` operation (and only those). Pass the input as JSON in `?input=`, or as flat query parameters for string-only inputs.
 
 ```bash
-curl 'https://example.com/api/cms/v1/ops/listPublishedDocuments?input={"collection":"post","limit":10}'
-curl 'https://example.com/api/cms/v1/ops/getPublicDocument?slugOrId=about'
+curl 'https://example.com/api/cms/v1/ops/list?input={"collection":"post","limit":10}'
+curl 'https://example.com/api/cms/v1/ops/get?collection=page&locator=about'
 ```
 
 ### Operations
@@ -237,6 +237,8 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | Operation | Method | Access | Input | Result |
 | --- | --- | --- | --- | --- |
 | `getAuthSession` | GET | public | `{}` | The caller's `CmsSession` plus `ai: { text, image }` capabilities. |
+| `get` | GET | public | `{ collection, id \| locator, locale?, populate? }` | `{ id, collection, doc, relations? }` or `null`. The canonical read ([`getAs`](./cms-core-server#getasctx-options-and-listasctx-options)): published only, except for callers who may read drafts of the collection and don't ask for `live`; drafts are read with staged changes overlaid. |
+| `list` | GET | public | `{ collection?, locale?, where?, sort?: { field, dir? }, limit? (1–500, default 100), offset?, cursor?, populate? }` | `{ items: [{ id, collection, doc, relations? }], total, nextCursor? }`. The canonical list, with the same visibility as `get`. |
 | `listDocumentSummaries` | GET | `content.read` | `{ collection, search?, status?: 'all' \| 'published' \| 'draft' \| 'scheduled', locale?, ids? (≤ 500), sort?: { field, dir? }, limit? (1–500, default 50), offset?, columns? (≤ 20) }` | `{ items: DocSummary[], total }` |
 | `getDocument` | GET | `content.read` | `{ collection, id }` | `{ doc, isPending, pendingId?, pendingSource?, livePublished }`, including any staged change. |
 | `resolveRedirect` | GET | public | `{ path }` | `{ to, status }` or `null` |
@@ -278,7 +280,7 @@ Operations that need `agent.use` also count against the `ai` rate limit and retu
 
 ### `/api/mcp`
 
-A [Model Context Protocol](../mcp/http-mcp-server) server over Streamable HTTP (`GET`, `POST`, `DELETE`), exposing the agent tools (`list_documents`, `read_document`, `create_document`, …). Write tools stage their changes for review.
+A [Model Context Protocol](../mcp/http-mcp-server) server over Streamable HTTP (`GET`, `POST`, `DELETE`), exposing the agent tools (`list_documents`, `get_document`, `create_document`, …). Write tools stage their changes for review.
 
 Access is granted to:
 

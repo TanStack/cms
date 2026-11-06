@@ -76,6 +76,7 @@ export type {
   WhereInput,
   QueryDocumentsResult,
 } from './store/query'
+export { getAs, listAs } from './store/verbs'
 export {
   stageWrite,
   submitWrite,

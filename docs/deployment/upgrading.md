@@ -422,6 +422,35 @@ becomes `accessContext({ session, mode })`, `publishedOnly: true` becomes
 warning. Replace that reason with a real one, or with the visitor's context
 where the read serves the public.
 
+### 26. One read vocabulary: `get` and `list`
+
+`get` and `list` are the canonical reads, with one bag each at every layer:
+`cmsAs(cms, ctx).get/list` (or `getAs`/`listAs`) on the server, the `get`
+and `list` operations over HTTP and Start, `client.get/list`, and the agent
+tools `get_document` and `list_documents`. See
+[`getAs` and `listAs`](../api/cms-core-server#getasctx-options-and-listasctx-options).
+
+```ts
+const post = await cmsAs(cms, ctx).get({ collection: 'post', locator: 'hello' })
+const { items, nextCursor } = await cmsAs(cms, ctx).list({ collection: 'post', limit: 20 })
+```
+
+The older verbs (`queryDocumentsAs`, `readDocumentBySlugAs`,
+`listPublishedDocuments`, `getPublicDocument`, …) keep working as they did,
+and a later alpha moves the starters and docs over.
+
+- **`list_documents` is the canonical `list`.** It takes the `list` bag
+  (`where`, `sort`, `cursor` and `populate` are new; `limit` defaults to 100)
+  and returns `{ items: [{ id, collection, doc }], total, nextCursor? }`
+  instead of an array of summaries. Staged creates are no longer listed;
+  `get_document` still reads them.
+- **`read_document` is deprecated** in favour of `get_document`, which takes
+  `id` or `locator` and returns `{ id, collection, doc }` or `null`.
+  `read_document` still returns the bare document and is removed in a later
+  alpha.
+- **`get` and `list` are reserved operation names**: an app op with either
+  name now fails as a duplicate.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

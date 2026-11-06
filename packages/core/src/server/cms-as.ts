@@ -5,8 +5,12 @@
  *
  * ```ts
  * const db = cmsAs(cms, accessContext({ session: await resolveSession(request) }))
- * await db.queryDocuments({ collection: 'post' })
+ * const post = await db.get({ collection: 'post', locator: 'hello' })
+ * const { items } = await db.list({ collection: 'post', limit: 10 })
  * ```
+ *
+ * `get` and `list` are the canonical verbs; the others are the older
+ * vocabulary, kept until the codemod moves callers over.
  *
  * It is a function rather than a `cms.as(ctx)` method because `Cms` lives in
  * the client-safe config module, which must not reach the server read verbs.
@@ -28,7 +32,9 @@ import {
   readSingletonAs,
 } from './store/read'
 import { listRevisionsAs } from './store/revisions'
-import type { Cms, ResolvedCmsConfig } from '../config'
+import { getAs, listAs } from './store/verbs'
+import type { Cms, RegisteredDoc, ResolvedCmsConfig } from '../config'
+import type { GetOptions, ListOptions, ListResult, ReadResult } from '../ops'
 import type { AccessContext } from './access-context'
 
 type Bound<F> = F extends (ctx: AccessContext, ...args: infer A) => infer R
@@ -38,6 +44,14 @@ type Bound<F> = F extends (ctx: AccessContext, ...args: infer A) => infer R
 /** The read verbs bound to one context (see `cmsAs`). */
 export interface CmsReads {
   readonly context: AccessContext
+  /** One document by `id` or `locator`, or `null` (see `getAs`). */
+  get: <C extends string>(
+    options: GetOptions<C>,
+  ) => Promise<ReadResult<RegisteredDoc<C>> | null>
+  /** One page of documents (see `listAs`). */
+  list: <C extends string = string>(
+    options?: ListOptions<C>,
+  ) => Promise<ListResult<RegisteredDoc<C>>>
   queryDocuments: Bound<typeof queryDocumentsAs>
   groupDocuments: Bound<typeof groupDocumentsAs>
   queryDocumentSummaries: Bound<typeof queryDocumentSummariesAs>
@@ -81,6 +95,8 @@ export function cmsAs(
       runInConfigScope(config, () => verb(ctx, ...args))
   return Object.freeze({
     context: ctx,
+    get: bind(getAs) as CmsReads['get'],
+    list: bind(listAs) as CmsReads['list'],
     queryDocuments: bind(queryDocumentsAs),
     groupDocuments: bind(groupDocumentsAs),
     queryDocumentSummaries: bind(queryDocumentSummariesAs),
