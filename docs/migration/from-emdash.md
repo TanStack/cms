@@ -23,7 +23,7 @@ EmDash and TanStack CMS are close neighbours: both are TypeScript, SQL-backed, a
 
 | Layer | EmDash | TanStack CMS |
 |---|---|---|
-| **Framework** | Astro integration with page templates in your repo | TanStack Start; routes come from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()` and can be replaced or dropped |
+| **Framework** | Astro integration with page templates in your repo | TanStack Start; routes come from `@tanstack/cms-ui-react` through `createRoutes(definition)` and can be replaced or dropped |
 | **Runtime & storage** | Cloudflare Workers with D1, or SQLite/libSQL/Postgres | Node with `createSqliteStorage()` by default, `createD1Storage()` for Cloudflare D1, or `createLibsqlStorage()` for Turso; local or S3-compatible media (including R2) |
 | **Schema** | Collections described as JSON (`seed.json`, admin-editable) | TypeScript schema-as-code in `defineCms({ collections, blockTypes })` |
 | **Rich text** | Portable Text JSON | GitHub-Flavored Markdown plus typed blocks |

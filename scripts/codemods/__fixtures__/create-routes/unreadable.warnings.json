@@ -1,0 +1,5 @@
+[
+  "unreadable.ts:6:37: cmsVirtualRoutes(): can't read a spread or computed option; migrate this call by hand",
+  "unreadable.ts:7:18: cmsVirtualRoutes(): the options aren't an object literal; rewrite as createRoutes(definition, spec) by hand",
+  "unreadable.ts:8:37: cmsVirtualRoutes(): `include` isn't an object literal; set `public` / `admin` / `api` by hand"
+]

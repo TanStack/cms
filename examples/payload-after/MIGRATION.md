@@ -35,15 +35,15 @@ Imports skip hooks and validation, which is what the parity test below covers.
 
 ### Collections
 
-| Payload (`payload-before`) | TanStack CMS (`cms.definition.ts`)   | Notes                                                       |
-| -------------------------- | ------------------------------------ | ----------------------------------------------------------- |
-| `pages`                    | `page`                               | `useAsTitle` → `titleField`; `path` → `/` or `/p/<id>`      |
-| `posts`                    | `post`                               | `path` → `/post/<id>`                                       |
-| `admin.defaultColumns`     | `admin.columns`                      | `['slug', 'published']`, `['author', 'published']`          |
-| `access.read: () => true`  | (default)                            | Published content is public; drafts need `content.read`     |
-| `media` upload collection  | media library + `image` fields       | Not a content collection                                    |
-| `users` auth collection    | `auth.getUser` (not configured here) | Without `auth`, dev runs as a local admin; see gaps         |
-| admin at `/admin`          | `adminBasePath: '/admin'`            | `cmsVirtualRoutes()` + `defineCms({ admin: { basePath } })` |
+| Payload (`payload-before`) | TanStack CMS (`cms.definition.ts`)   | Notes                                                         |
+| -------------------------- | ------------------------------------ | ------------------------------------------------------------- |
+| `pages`                    | `page`                               | `useAsTitle` → `titleField`; `path` → `/` or `/p/<id>`        |
+| `posts`                    | `post`                               | `path` → `/post/<id>`                                         |
+| `admin.defaultColumns`     | `admin.columns`                      | `['slug', 'published']`, `['author', 'published']`            |
+| `access.read: () => true`  | (default)                            | Published content is public; drafts need `content.read`       |
+| `media` upload collection  | media library + `image` fields       | Not a content collection                                      |
+| `users` auth collection    | `auth.getUser` (not configured here) | Without `auth`, dev runs as a local admin; see gaps           |
+| admin at `/admin`          | `admin: { basePath: '/admin' }`      | In `defineCmsDefinition`; `createRoutes(definition)` reads it |
 
 ### Fields
 

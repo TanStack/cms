@@ -17,12 +17,12 @@ TanStack CMS runs inside your TanStack Start app. Every surface (the admin, your
 
 ## Overview
 
-`cmsVirtualRoutes()` mounts the admin, public, and API routes from the package. Each route calls the operations registry (`ops` in `@tanstack/cms-api`), which checks access and then calls the engine.
+`createRoutes(definition)` mounts the admin, public, and API routes from the package. Each route calls the operations registry (`ops` in `@tanstack/cms-api`), which checks access and then calls the engine.
 
 ```mermaid
 flowchart LR
   subgraph start["Your TanStack Start app"]
-    routes["cmsVirtualRoutes()<br/>@tanstack/cms-ui-react/virtual-routes"]
+    routes["createRoutes(definition)<br/>@tanstack/cms-ui-react/virtual-routes"]
     admin["Admin UI<br/>/content, /edit/$collection/$id,<br/>/review, /agent"]
     app["App loaders and components"]
     http["HTTP API<br/>/api/cms/v1"]

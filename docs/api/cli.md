@@ -52,7 +52,7 @@ tanstack-cms init [--dir <dir>] [--force]
 Adds TanStack CMS to an existing TanStack Start app:
 
 - **Config**: writes `src/cms.definition.ts` (a `post` collection, importing only `@tanstack/cms-core/definition`) and `src/cms.config.ts` (`defineCms(definition, { … })` with a seed post and the `Register` augmentation for end-to-end types), or both in the app root when there is no `src` directory. If either file exists, both are kept unless `--force` is passed.
-- **Vite**: in `vite.config.ts`, `.mts`, or `.js`, replaces a plain `tanstackStart()` call with `tanstackCms()` plus `tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } })` and adds the imports. A config that already passes options to `tanstackStart` is left alone and the snippet is printed instead.
+- **Vite**: in `vite.config.ts`, `.mts`, or `.js`, replaces a plain `tanstackStart()` call with `tanstackCms()` plus `tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } })` and adds the imports (`definition` from `./src/cms.definition`). A config that already passes options to `tanstackStart` is left alone and the snippet is printed instead.
 - **Router**: adds `import './cms.config'` to `router.tsx` / `router.ts`, so the content model is registered before any loader or server function runs.
 - **`.gitignore`**: adds `.data/` (the default SQLite database and uploads directory).
 

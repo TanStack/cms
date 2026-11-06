@@ -9,10 +9,12 @@ import {
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { columnFields } from '@tanstack/cms-ui-react/primitives'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import {
   ADMIN_ONLY_ROUTES_CONFIG,
   registerAdminOnlyCms,
 } from '../src/cms.config'
+import { definition } from '../src/cms.definition'
 
 const dirs: Array<string> = []
 
@@ -27,8 +29,21 @@ describe('starter-admin-only — Mode #2 (Seam S1, S2, S3) acceptance suite', ()
     dirs.push(dataDir)
     registerAdminOnlyCms({ dataDir })
 
-    expect(ADMIN_ONLY_ROUTES_CONFIG.include.public).toBe(false)
-    expect(ADMIN_ONLY_ROUTES_CONFIG.include.content).toBe(true)
+    const mounted = createRoutes(definition, ADMIN_ONLY_ROUTES_CONFIG).children
+    expect(mounted?.map((r) => (r.type === 'route' ? r.path : r.type))).toEqual(
+      [
+        '/content',
+        '/edit/$collection/$id',
+        '/agent',
+        '/review',
+        '/settings',
+        '/api/cms',
+        '/api/cms/v1/$',
+        '/api/mcp',
+        '/api/media',
+        '/api/media/$name',
+      ],
+    )
 
     const cols = columnFields('assetRecord')
     expect(cols.map((f) => f.name)).toEqual(['vendor', 'active'])

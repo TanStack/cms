@@ -40,7 +40,7 @@ Every converter exports a `*ToMarkdown` function and a `*ToBlocks` function that
 
 | Layer | Typical incumbent | TanStack CMS |
 |---|---|---|
-| **Routes & admin** | Route files scaffolded into your app, or a separate admin app | Routes from `@tanstack/cms-ui-react`, mounted with `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`; any route can be replaced (`routes: { post: './my-post.tsx' }`) or dropped (`false`), and the admin can move (`adminBasePath`) |
+| **Routes & admin** | Route files scaffolded into your app, or a separate admin app | Routes from `@tanstack/cms-ui-react`, mounted with `createRoutes(definition, spec?)` from `@tanstack/cms-ui-react/virtual-routes`; any route can be replaced (`public: { post: './my-post.tsx' }`) or dropped (`false`), and the admin can move (`admin.basePath` in the definition) |
 | **Storage** | Postgres/MySQL/MongoDB, a hosted content lake, or git files | A `StorageAdapter`: `createSqliteStorage()` (`node:sqlite`) by default, `createLibsqlStorage()` from `@tanstack/cms-store-libsql` for Turso; media in `createLocalMedia()` or `createS3Media()` from `@tanstack/cms-media-s3` |
 | **Schema** | Framework config, PHP post types, or Studio schemas | `defineCms({ collections, blockTypes })` with field types from `text` to `relation`, `group`, and `array`, plus `required`, `unique`, `index`, `defaultValue`, `validate`, and field access |
 | **Rich text** | Lexical, Portable Text, or Gutenberg HTML | GitHub-Flavored Markdown plus typed `blocks` |
@@ -52,7 +52,7 @@ Every converter exports a `*ToMarkdown` function and a `*ToBlocks` function that
 
 ### 1. Scaffold
 
-Run `npx tanstack-cms init` in a TanStack Start app (from `@tanstack/cms-cli`), or copy [`examples/blog`](https://github.com/TanStack/tanstack-cms/blob/main/examples/blog). Dependencies are `@tanstack/cms-core` and `@tanstack/cms-ui-react` (which brings `@tanstack/cms-api`); `vite.config.ts` adds `tanstackCms()` from `@tanstack/cms-ui-react/vite` and passes `cmsVirtualRoutes()` to `tanstackStart({ router: { virtualRouteConfig } })`.
+Run `npx tanstack-cms init` in a TanStack Start app (from `@tanstack/cms-cli`), or copy [`examples/blog`](https://github.com/TanStack/tanstack-cms/blob/main/examples/blog). Dependencies are `@tanstack/cms-core` and `@tanstack/cms-ui-react` (which brings `@tanstack/cms-api`); `vite.config.ts` adds `tanstackCms()` from `@tanstack/cms-ui-react/vite` and passes `createRoutes(definition)` to `tanstackStart({ router: { virtualRouteConfig } })`, with `definition` imported from `src/cms.definition.ts`.
 
 ### 2. Map the schema (`src/cms.definition.ts`)
 

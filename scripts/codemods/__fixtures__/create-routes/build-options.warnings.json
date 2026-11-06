@@ -1,0 +1,3 @@
+[
+  "build-options.ts:21:11: createRoutes() reads plugin routes from the definition; check cms.definition.ts lists these plugins (`plugins: [analytics]`)"
+]

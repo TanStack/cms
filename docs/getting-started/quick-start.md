@@ -57,13 +57,13 @@ npx tanstack-cms init
 `init` makes four changes and prints what it did:
 
 1. **Creates `src/cms.definition.ts` and `src/cms.config.ts`** (in the app root when there is no `src/` directory): the definition holds a starter `post` collection, and the config adds one seeded `hello-world` post and the `Register` declaration that types the rest of the CMS. If either file exists, both are left alone unless you pass `--force`.
-2. **Patches `vite.config.ts`** (also `.mts` / `.js`). If the file calls `tanstackStart()` with no arguments, `init` adds the `tanstackCms()` plugin and `cmsVirtualRoutes()`. If `tanstackStart` already has options, it prints the snippet for you to add by hand.
+2. **Patches `vite.config.ts`** (also `.mts` / `.js`). If the file calls `tanstackStart()` with no arguments, `init` adds the `tanstackCms()` plugin and `createRoutes(definition)`. If `tanstackStart` already has options, it prints the snippet for you to add by hand.
 3. **Patches `src/router.tsx`** (or `router.ts`) to import `./cms.config` for its side effect. If there is no router module, it prints the import line instead.
 4. **Adds `.data/` to `.gitignore`**, where the database and uploads live in development.
 
 ## 3. Check the Vite config
 
-After `init`, your `vite.config.ts` should include `tanstackCms()` and pass `cmsVirtualRoutes()` to TanStack Start:
+After `init`, your `vite.config.ts` should include `tanstackCms()` and pass `createRoutes(definition)` to TanStack Start:
 
 ```ts validate=type
 import { defineConfig } from 'vite'
@@ -71,8 +71,9 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -80,7 +81,7 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes(),
+        virtualRouteConfig: createRoutes(definition),
       },
     }),
     nitro(),
@@ -90,14 +91,21 @@ export default defineConfig({
 ```
 
 - `tanstackCms()` keeps the CMS packages (and `@tanstack/ai*`) out of Vite's SSR externals and dependency pre-bundling. The packages ship TanStack Start server functions and route files that your app's Start compiler must transform, so this plugin is required.
-- `cmsVirtualRoutes()` registers the CMS public, admin, and API routes without taking over your app's `routesDirectory`. Your own routes in `src/routes` keep working alongside them.
+- `createRoutes(definition)` registers the CMS public, admin, and API routes without taking over your app's `routesDirectory`. Your own routes in `src/routes` keep working alongside them. `vite.config.ts` imports only `src/cms.definition.ts`, never the runtime config.
 
-`cmsVirtualRoutes()` also accepts `adminBasePath` to move the admin under a prefix, `routes` to replace or drop individual CMS routes, `include` to mount only some route groups, and `children` for extra routes. To serve the admin at `/admin/content`, set the prefix in both places:
+A second argument says what to mount. Each surface (`public`, `admin`, `api`) takes `true`, `false`, a list of route keys, or an object that drops (`false`) or replaces (a file path) single routes, and `custom` adds your own routes:
 
 ```ts
-// vite.config.ts
-virtualRouteConfig: cmsVirtualRoutes({ adminBasePath: '/admin' })
+createRoutes(definition, {
+  public: false,
+  admin: { agent: false },
+  custom: [route('/pricing', 'pricing.tsx')],
+})
+```
 
+The admin base path comes from the definition. To serve the admin at `/admin/content`, set it there:
+
+```ts
 // src/cms.definition.ts
 defineCmsDefinition({ /* ... */ admin: { basePath: '/admin' } })
 ```

@@ -4,12 +4,26 @@
  * files, which the app's Start compiler must transform, so they are kept
  * out of Vite's SSR externals and dependency pre-bundling.
  *
+ * It also holds the route build's directories for `createRoutes()`, so list
+ * it before `tanstackStart()`:
+ *
  * ```ts
  * // vite.config.ts
  * import { tanstackCms } from '@tanstack/cms-ui-react/vite'
- * export default defineConfig({ plugins: [tanstackCms(), tanstackStart({ … })] })
+ * import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+ * import { definition } from './src/cms.definition'
+ *
+ * export default defineConfig({
+ *   plugins: [
+ *     tanstackCms(),
+ *     tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }),
+ *   ],
+ * })
  * ```
  */
+// Named with its extension: Vite's config loader leaves this package to Node,
+// which strips types but doesn't resolve extensionless relative imports.
+import { setRouteBuildOptions } from './virtual-routes.ts'
 
 const CMS_PACKAGES = [
   '@tanstack/cms-core',
@@ -109,9 +123,30 @@ export interface CmsVitePlugin {
   load: (id: string) => string | undefined
 }
 
-export function tanstackCms(
-  options: { packages?: Array<string> } = {},
-): CmsVitePlugin {
+export interface TanstackCmsOptions {
+  /** More packages to keep out of SSR externals and pre-bundling. */
+  packages?: Array<string>
+  /**
+   * The app's routes directory, which `createRoutes()` resolves route files
+   * against. Match TanStack Start's `router.routesDirectory`. Defaults to
+   * `<cwd>/src/routes`.
+   */
+  routesDirectory?: string
+  /**
+   * Where `createRoutes()` writes the prefixed copies of admin routes (and
+   * package-shipped plugin admin routes) when the definition sets
+   * `admin.basePath`. Defaults to a per-app directory inside
+   * `@tanstack/cms-ui-react`, so the copies resolve the same dependencies as
+   * the originals.
+   */
+  generatedDirectory?: string
+}
+
+export function tanstackCms(options: TanstackCmsOptions = {}): CmsVitePlugin {
+  setRouteBuildOptions({
+    routesDirectory: options.routesDirectory,
+    generatedDirectory: options.generatedDirectory,
+  })
   const packages = [...CMS_PACKAGES, ...(options.packages ?? [])]
   return {
     name: 'tanstack-cms',

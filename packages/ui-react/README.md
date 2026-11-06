@@ -15,31 +15,28 @@ pnpm add @tanstack/cms-ui-react @tanstack/cms-api @tanstack/cms-core
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import tailwindcss from '@tailwindcss/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
     tanstackCms(),
     tailwindcss(),
-    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
+    tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }),
   ],
 })
 ```
 
 - `tanstackCms()` makes the app's Start compiler process the CMS packages, which ship server functions and route files.
-- `cmsVirtualRoutes()` mounts the CMS routes from this package. Your own `src/routes` stay free for app routes. To pick route groups, pass `cmsVirtualRoutes({ include: { public: false } })`. To attach your own routes, pass `children: […]`.
+- `createRoutes(definition, spec?)` mounts the CMS routes from this package; the admin base path and plugin routes come from the definition. Your own `src/routes` stay free for app routes. Each surface (`public`, `admin`, `api`) takes `true`, `false`, a list of route keys, or `{ key: false | './file.tsx' }`: `createRoutes(definition, { public: false })` mounts only the admin and API routes. To attach your own routes, pass `custom: […]`.
 
 ### Admin base path and route overrides
 
 ```ts
 // vite.config.ts
-cmsVirtualRoutes({
-  adminBasePath: '/admin', // /admin/content, /admin/edit/…, /admin/review
-  routes: {
-    index: './home.tsx', // replace a CMS route with your own file
-    notFound: false, // or leave it out
-  },
+createRoutes(definition, {
+  public: { index: './home.tsx', notFound: false },
 })
 
 // cms.config.ts — the same prefix, so admin links resolve at runtime

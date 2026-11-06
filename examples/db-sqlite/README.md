@@ -15,7 +15,7 @@ collection in a [TanStack Start](https://tanstack.com/start) app.
 - **Optimistic UI.** The storefront at `/` (`src/routes/home.tsx`) is a
   `useLiveQuery` table. Stock buttons, delete, and "Add product" mutate the
   collection directly and show the change before the server confirms it.
-- **Admin and app side by side.** `cmsVirtualRoutes({ include: { public: false } })`
+- **Admin and app side by side.** `createRoutes(definition, { public: false })`
   mounts the CMS admin and API but not the public pages, so the app owns `/`.
   Edits made in `/content` show up on `/` within the 4-second refetch interval.
 

@@ -376,7 +376,8 @@ export interface CmsPluginDefinition<
   /**
    * Route nodes from `@tanstack/virtual-file-routes` (`route()`,
    * `physical()`). The router is built at compile time, so these are read by
-   * `cmsVirtualRoutes({ plugins })` in `vite.config.ts`, not by `defineCms`.
+   * `createRoutes(definition)` in `vite.config.ts` (through the definition's
+   * `pluginRoutes()`), not by `defineCms`.
    * Paths are absolute; use `adminRoutes` for admin pages.
    */
   routes?: ReadonlyArray<object>
@@ -461,9 +462,10 @@ export function definePlugin<
 
 export interface CmsAdminConfig {
   /**
-   * URL prefix the admin routes are mounted under (e.g. `/admin`). Must
-   * match `cmsVirtualRoutes({ adminBasePath })`. Defaults to `''` (the admin
-   * lives at `/content`, `/edit/…`, `/review`, …).
+   * URL prefix the admin routes are mounted under (e.g. `/admin`).
+   * `createRoutes(definition)` mounts them there, and the admin's links,
+   * redirects, and `robots.txt` use it. Defaults to `''` (the admin lives at
+   * `/content`, `/edit/…`, `/review`, …).
    */
   basePath?: string
   /** BCP 47 locale of the admin UI (dates, numbers). Defaults to `en`. */

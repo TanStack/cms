@@ -196,7 +196,10 @@ describe('tanstack-cms init', () => {
     ).toMatch(/from '@tanstack\/cms-core\/definition'/)
     const vite = readFileSync(path.join(dir, 'vite.config.ts'), 'utf8')
     expect(vite).toMatch(/tanstackCms\(\),/)
-    expect(vite).toMatch(/virtualRouteConfig: cmsVirtualRoutes\(\)/)
+    expect(vite).toMatch(/virtualRouteConfig: createRoutes\(definition\)/)
+    expect(vite).toMatch(
+      /import \{ definition \} from '\.\/src\/cms\.definition'/,
+    )
     expect(vite).toMatch(/from '@tanstack\/cms-ui-react\/vite'/)
     expect(readFileSync(path.join(dir, 'src/router.tsx'), 'utf8')).toMatch(
       /import '\.\/cms\.config'/,

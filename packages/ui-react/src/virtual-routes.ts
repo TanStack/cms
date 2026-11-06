@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { CMS_ROUTE_KEYS } from '@tanstack/cms-core/definition'
 import type {
+  CmsDefinition,
   CmsRouteKey,
   CmsRouteSurface,
 } from '@tanstack/cms-core/definition'
@@ -14,14 +15,76 @@ import type {
   VirtualRootRoute,
 } from '@tanstack/virtual-file-routes'
 
-/** Every route the CMS UI can mount, by stable key (defined in `@tanstack/cms-core/definition`). */
-export type { CmsRouteKey }
+/**
+ * Every route the CMS UI can mount, by stable key: the names `createRoutes`
+ * takes in `public`, `admin`, and `api` (defined in `@tanstack/cms-core/definition`).
+ */
+export type { CmsRouteKey, CmsRouteSurface }
+
+/** The route keys of one surface, e.g. `CmsSurfaceRouteKey<'admin'>` is `'content' | 'edit' | …`. */
+export type CmsSurfaceRouteKey<S extends CmsRouteSurface> =
+  (typeof CMS_ROUTE_KEYS)[S][number]
+
+/**
+ * What to mount from one surface:
+ * - `true` (or leaving the surface out): every route of the surface;
+ * - `false`: none of them;
+ * - `['review']`: only these keys;
+ * - `{ agent: false, edit: './edit.tsx' }`: every route, except that `false`
+ *   drops a key and a path replaces its file with yours (relative to the
+ *   routes directory, or absolute; it must call `createFileRoute` for the
+ *   same path).
+ */
+export type CmsRouteSurfaceSpec<S extends CmsRouteSurface> =
+  | boolean
+  | ReadonlyArray<CmsSurfaceRouteKey<S>>
+  | { readonly [K in CmsSurfaceRouteKey<S>]?: boolean | string }
+
+/** The second argument of `createRoutes(definition, spec)`. */
+export interface CreateRoutesSpec {
+  /**
+   * Public site routes: `index` (`/`), `page` (`/p/$id`), `post`
+   * (`/post/$id`), `preview`, `sitemap`, `robots`, and `notFound` (a
+   * catch-all that follows redirects). `page` and `post` are a starter site
+   * for collections named `page` and `post`, built from
+   * `@tanstack/cms-ui-react/site`.
+   */
+  public?: CmsRouteSurfaceSpec<'public'>
+  /**
+   * Admin routes, under the definition's `admin.basePath`: `content`, `edit`
+   * (`/edit/$collection/$id`), `agent`, `review`, `settings`.
+   */
+  admin?: CmsRouteSurfaceSpec<'admin'>
+  /**
+   * API routes: `apiWebMcp` (`/api/cms`), `apiV1` (`/api/cms/v1/*`),
+   * `apiMcp` (`/api/mcp`), `apiMedia` (`/api/media`), `apiMediaFile`
+   * (`/api/media/$name`).
+   */
+  api?: CmsRouteSurfaceSpec<'api'>
+  /**
+   * The app's own routes (`route()`, `index()`, `physical()` from
+   * `@tanstack/virtual-file-routes`; files relative to the routes directory),
+   * attached to the root after the CMS and plugin routes.
+   */
+  custom?: ReadonlyArray<VirtualRouteNode>
+  /**
+   * Your root route file (relative to the routes directory, or absolute).
+   * Defaults to the package's `__root.tsx`.
+   */
+  rootFile?: string
+}
+
+/** What `createRoutes` reads from a definition. */
+export type CreateRoutesDefinition = Pick<
+  CmsDefinition,
+  'adminBasePath' | 'pluginRoutes'
+>
 
 /** Each route key's file and path; the keys and their surfaces come from core's `CMS_ROUTE_KEYS`. */
 const ROUTES: Record<
   CmsRouteKey,
   {
-    /** URL path; `null` for the index route. Admin paths get `adminBasePath`. */
+    /** URL path; `null` for the index route. Admin paths get the admin base path. */
     path: string | null
     file: string
   }
@@ -48,85 +111,90 @@ const ROUTES: Record<
   apiMediaFile: { path: '/api/media/$name', file: 'api.media.$name.ts' },
 }
 
-export interface CmsVirtualRoutesOptions {
-  /**
-   * Path to the target project's routes directory (defaults to `<cwd>/src/routes`).
-   * Used to calculate relative paths for the virtual route generator.
-   */
-  routesDirectory?: string
-  /**
-   * Optional custom root route file path (relative to `routesDirectory` or absolute).
-   * If not provided, the UI package's default `__root.tsx` is used.
-   */
-  rootFile?: string
-  /**
-   * Which route groups to include. Compose your server: a bare API server
-   * mounts `createCmsApiHandler()` from `@tanstack/cms-api` and includes
-   * nothing here; API + admin includes `{ api: true, admin: true }`.
-   * Defaults to all three.
-   */
-  include?: {
-    /**
-     * Public site routes: `/`, `/p/$id`, `/post/$id`, `/sitemap.xml`,
-     * `/robots.txt`, and a catch-all that follows redirects. `/p/$id` and
-     * `/post/$id` are a starter site for collections named `page` and `post`,
-     * built from `@tanstack/cms-ui-react/site`; replace them via `routes`.
-     * Default true.
-     */
-    public?: boolean
-    /** Admin routes: `/content`, `/edit/$collection/$id`, `/agent`, `/review`, `/settings`. Default true. */
-    admin?: boolean
-    /**
-     * API routes: `/api/cms/v1/*` (versioned HTTP API), `/api/cms` (WebMCP),
-     * `/api/mcp`, `/api/media`. Default true.
-     */
-    api?: boolean
-  }
-  /**
-   * Mount the admin routes under this prefix (e.g. `/admin` gives
-   * `/admin/content`, `/admin/edit/…`). Set the same value as
-   * `defineCms({ admin: { basePath } })` so admin links resolve. The prefixed
-   * route files are generated into `generatedDirectory`.
-   */
-  adminBasePath?: string
-  /**
-   * Where prefixed admin route files are written. Defaults to a per-app
-   * directory inside this package, so the copies resolve the same
-   * dependencies as the originals.
-   */
-  generatedDirectory?: string
-  /**
-   * Replace a CMS route with your own file (relative to `routesDirectory` or
-   * absolute), or `false` to leave it out. E.g. `{ index: './home.tsx',
-   * notFound: false }`. Your file must call `createFileRoute` for the same path.
-   */
-  routes?: Partial<Record<CmsRouteKey, string | false>>
-  /**
-   * Additional child routes (e.g. app-specific pages or physical subtrees) to attach to the root route.
-   */
-  children?: Array<VirtualRouteNode>
-  /**
-   * Plugins whose `routes` and `adminRoutes` (built with `route()` /
-   * `physical()`) are attached after the CMS routes; `adminRoutes` are
-   * prefixed with `adminBasePath`. Only those two fields are read, so pass
-   * the same plugin objects you give `defineCms({ plugins })`.
-   */
-  plugins?: ReadonlyArray<{
-    name: string
-    routes?: ReadonlyArray<VirtualRouteNode>
-    adminRoutes?: ReadonlyArray<VirtualRouteNode>
-  }>
+const SURFACES = ['public', 'admin', 'api'] as const
+
+/** Options of the removed route builder, with where they went. */
+const REMOVED_OPTIONS: Record<string, string> = {
+  include:
+    'set each surface instead: `{ public: false }` (a surface you leave out is mounted)',
+  routes:
+    'replace or drop a route inside its surface: `{ admin: { agent: "./agent.tsx" } }`',
+  adminBasePath:
+    'it comes from the definition: `defineCmsDefinition({ admin: { basePath } })`',
+  plugins:
+    'plugin routes come from the definition: `defineCmsDefinition({ plugins })`',
+  children: 'it is called `custom` now',
+  routesDirectory:
+    'pass it to the `tanstackCms({ routesDirectory })` Vite plugin',
+  generatedDirectory:
+    'pass it to the `tanstackCms({ generatedDirectory })` Vite plugin',
 }
 
-const UI_ROUTES_DIR = fileURLToPath(new URL('./routes', import.meta.url))
+const SPEC_KEYS = new Set<string>([...SURFACES, 'custom', 'rootFile'])
+
+/** Build infra `tanstackCms()` sets for `createRoutes` (see `vite.ts`). */
+export interface CmsRouteBuildOptions {
+  /** The app's routes directory (default `<cwd>/src/routes`). */
+  routesDirectory?: string
+  /** Where prefixed route copies are written (default: inside this package). */
+  generatedDirectory?: string
+}
+
+interface RouteBuildSlot {
+  options: CmsRouteBuildOptions
+  /** Set by `tanstackCms()`; unset when `createRoutes` ran first with defaults. */
+  fromPlugin: boolean
+  /** Whether `createRoutes` has read these options. */
+  read?: boolean
+}
+
+/**
+ * Shared with `tanstackCms()` through `globalThis`, so the published `vite`
+ * and `virtual-routes` entries agree even when bundled apart.
+ */
+const ROUTE_BUILD_KEY = Symbol.for('@tanstack/cms-ui-react/route-build')
+
+function readRouteBuildOptions(): CmsRouteBuildOptions {
+  const g = globalThis as { [ROUTE_BUILD_KEY]?: RouteBuildSlot }
+  const slot = (g[ROUTE_BUILD_KEY] ??= { options: {}, fromPlugin: false })
+  slot.read = true
+  return slot.options
+}
+
+/**
+ * Record `tanstackCms()`'s build options for the `createRoutes` calls that
+ * follow. Throws when `createRoutes` already ran without them, since its
+ * routes would point at the default directories.
+ */
+export function setRouteBuildOptions(options: CmsRouteBuildOptions): void {
+  const g = globalThis as { [ROUTE_BUILD_KEY]?: RouteBuildSlot }
+  const prev = g[ROUTE_BUILD_KEY]
+  const custom =
+    options.routesDirectory !== undefined ||
+    options.generatedDirectory !== undefined
+  if (custom && prev?.read && !prev.fromPlugin) {
+    throw new Error(
+      'tanstackCms({ routesDirectory, generatedDirectory }) must run before ' +
+        'createRoutes(): list tanstackCms() before tanstackStart() in ' +
+        '`plugins`, and call createRoutes() inside tanstackStart({ router }).',
+    )
+  }
+  g[ROUTE_BUILD_KEY] = {
+    options: {
+      routesDirectory: options.routesDirectory,
+      generatedDirectory: options.generatedDirectory,
+    },
+    fromPlugin: true,
+  }
+}
+
+// Not `new URL(…, import.meta.url)`: a DOM test environment replaces `URL`.
+const UI_ROUTES_DIR = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  'routes',
+)
 
 const toPosix = (p: string) => p.split(path.sep).join('/')
-
-function normalizeBase(base: string | undefined): string {
-  const trimmed = (base ?? '').trim().replace(/\/+$/, '')
-  if (!trimmed) return ''
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
-}
 
 /**
  * Copy a package route file to `outDir`, pointing `createFileRoute` at
@@ -155,7 +223,7 @@ function writePrefixedRouteFile(
   const outFile = path.join(outDir, path.basename(sourceFile))
   // The source is type-checked unprefixed; its literal admin paths would not
   // match the prefixed route tree.
-  const header = `// Generated by @tanstack/cms-ui-react cmsVirtualRoutes() from ${path.basename(sourceFile)} — do not edit.\n// @ts-nocheck\n`
+  const header = `// Generated by @tanstack/cms-ui-react createRoutes() from ${path.basename(sourceFile)} — do not edit.\n// @ts-nocheck\n`
   const next = header + content
   if (!existsSync(outFile) || readFileSync(outFile, 'utf8') !== next) {
     writeFileSync(outFile, next)
@@ -163,43 +231,195 @@ function writePrefixedRouteFile(
   return outFile
 }
 
+function show(value: unknown): string {
+  return typeof value === 'string' ? `"${value}"` : String(value)
+}
+
+function surfaceOf(key: string): CmsRouteSurface | undefined {
+  return SURFACES.find((s) =>
+    (CMS_ROUTE_KEYS[s] as ReadonlyArray<string>).includes(key),
+  )
+}
+
+function checkKey(surface: CmsRouteSurface, key: string): void {
+  if ((CMS_ROUTE_KEYS[surface] as ReadonlyArray<string>).includes(key)) return
+  const other = surfaceOf(key)
+  throw new Error(
+    other
+      ? `createRoutes: "${key}" is ${other === 'public' ? 'a' : 'an'} ${other} route; set it under \`${other}\`, not \`${surface}\`.`
+      : `createRoutes: "${key}" is not a route key. \`${surface}\` takes: ${CMS_ROUTE_KEYS[surface].join(', ')}.`,
+  )
+}
+
+/** One surface's spec as a key → `false` | `true` | replacement file map. */
+function resolveSurface(
+  surface: CmsRouteSurface,
+  value: unknown,
+): Map<CmsRouteKey, string | boolean> {
+  const keys = CMS_ROUTE_KEYS[surface] as ReadonlyArray<CmsRouteKey>
+  const out = new Map<CmsRouteKey, string | boolean>()
+  if (value === undefined || value === true) {
+    for (const key of keys) out.set(key, true)
+    return out
+  }
+  if (value === false) return out
+  if (Array.isArray(value)) {
+    for (const key of value as ReadonlyArray<unknown>) {
+      if (typeof key !== 'string') {
+        throw new TypeError(
+          `createRoutes: \`${surface}\` lists route keys; got ${show(key)}.`,
+        )
+      }
+      checkKey(surface, key)
+    }
+    for (const key of keys) if (value.includes(key)) out.set(key, true)
+    return out
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = value as Record<string, unknown>
+    for (const [key, v] of Object.entries(entries)) {
+      checkKey(surface, key)
+      if (typeof v !== 'boolean' && (typeof v !== 'string' || !v)) {
+        throw new TypeError(
+          `createRoutes: \`${surface}.${key}\` must be true, false, or a route file path; got ${show(v)}.`,
+        )
+      }
+    }
+    for (const key of keys) {
+      const v = entries[key] ?? true
+      if (v !== false) out.set(key, v as string | true)
+    }
+    return out
+  }
+  throw new TypeError(
+    `createRoutes: \`${surface}\` must be true, false, an array of route keys, or an object of per-key overrides; got ${show(value)}.`,
+  )
+}
+
+function checkSpec(spec: unknown): asserts spec is CreateRoutesSpec {
+  if (typeof spec !== 'object' || spec === null || Array.isArray(spec)) {
+    throw new TypeError(
+      `createRoutes(definition, spec): \`spec\` must be an object; got ${show(spec)}.`,
+    )
+  }
+  for (const key of Object.keys(spec)) {
+    if (SPEC_KEYS.has(key)) continue
+    const moved = REMOVED_OPTIONS[key]
+    throw new Error(
+      moved
+        ? `createRoutes: \`${key}\` is no longer an option; ${moved}. \`pnpm codemod create-routes\` migrates it.`
+        : `createRoutes: unknown option \`${key}\`. Options: ${[...SPEC_KEYS].join(', ')}.`,
+    )
+  }
+}
+
+function checkDefinition(
+  definition: unknown,
+): asserts definition is CreateRoutesDefinition {
+  const d = definition as Partial<CreateRoutesDefinition> | null | undefined
+  if (
+    typeof d?.adminBasePath !== 'function' ||
+    typeof d.pluginRoutes !== 'function'
+  ) {
+    throw new TypeError(
+      'createRoutes(definition, spec): pass the `defineCmsDefinition` result ' +
+        'from `src/cms.definition.ts` (`@tanstack/cms-core/definition`), not ' +
+        'the full `defineCms` config.',
+    )
+  }
+}
+
+/**
+ * A CMS route `createRoutes` mounts, before it becomes a virtual route node.
+ * Collection-aware public mounts (catch-alls per collection) and the check
+ * that they don't shadow `custom` routes slot in at this level.
+ */
+interface CmsRouteMount {
+  key: CmsRouteKey
+  surface: CmsRouteSurface
+  /** Full URL path, admin base path included; `null` for the index route. */
+  path: string | null
+  /** The package's route file, or the app's replacement. */
+  source: { package: string } | { app: string }
+}
+
+function cmsRouteMounts(
+  spec: CreateRoutesSpec,
+  adminBase: string,
+): Array<CmsRouteMount> {
+  const mounts: Array<CmsRouteMount> = []
+  for (const surface of SURFACES) {
+    for (const [key, value] of resolveSurface(surface, spec[surface])) {
+      const def = ROUTES[key]
+      mounts.push({
+        key,
+        surface,
+        path:
+          surface === 'admin' && def.path
+            ? `${adminBase}${def.path}`
+            : def.path,
+        source:
+          typeof value === 'string' ? { app: value } : { package: def.file },
+      })
+    }
+  }
+  return mounts
+}
+
 /**
  * Generates a TanStack Router `virtualRouteConfig` for the TanStack CMS
- * React UI (`@tanstack/cms-ui-react`).
+ * React UI (`@tanstack/cms-ui-react`) from the app's light definition.
  *
- * This allows consuming applications to mount CMS public, admin, and API
- * routes via `virtualRouteConfig` without overriding `routesDirectory`. Use
- * `include` to compose: `{ public: true }` for a site without admin,
- * `{ api: true }` alongside a separately mounted API handler, etc. Use
- * `routes` to replace or drop individual routes and `adminBasePath` to move
- * the admin under a prefix. Consuming apps can freely mix in custom routes or
- * physical subtrees via the `children` option.
+ * Everything derivable comes from the definition: the admin routes mount
+ * under its `admin.basePath`, and its plugins' `routes` and `adminRoutes`
+ * are attached (`adminRoutes` under the admin base path too). The spec only
+ * says what to mount: per surface, `true` (the default), `false`, a list of
+ * route keys, or per-key drops and replacements; plus the app's own
+ * `custom` routes and an optional `rootFile`. `createRoutes(definition)`
+ * mounts everything.
+ *
+ * TanStack Router rewrites each route file's path literal, so admin routes
+ * under a base path (and package-shipped plugin admin routes) are mounted
+ * from generated copies. Set their location, and the app's routes
+ * directory, on the `tanstackCms()` Vite plugin.
  *
  * @example
  * ```ts
  * // vite.config.ts
  * import { defineConfig } from 'vite'
  * import { tanstackStart } from '@tanstack/react-start/plugin/vite'
- * import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+ * import { route } from '@tanstack/virtual-file-routes'
+ * import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+ * import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+ * import { definition } from './src/cms.definition'
  *
  * export default defineConfig({
  *   plugins: [
+ *     tanstackCms(),
  *     tanstackStart({
  *       router: {
- *         virtualRouteConfig: cmsVirtualRoutes({ adminBasePath: '/admin' }),
+ *         virtualRouteConfig: createRoutes(definition, {
+ *           public: false,
+ *           admin: { agent: './agent.tsx' },
+ *           custom: [route('/', './home.tsx')],
+ *         }),
  *       },
  *     }),
  *   ],
  * })
  * ```
  */
-export function cmsVirtualRoutes(
-  options: CmsVirtualRoutesOptions = {},
+export function createRoutes(
+  definition: CreateRoutesDefinition,
+  spec: CreateRoutesSpec = {},
 ): VirtualRootRoute {
+  checkDefinition(definition)
+  checkSpec(spec)
+  const build = readRouteBuildOptions()
   const routesDir = path.resolve(
-    options.routesDirectory ?? path.resolve(process.cwd(), 'src/routes'),
+    build.routesDirectory ?? path.resolve(process.cwd(), 'src/routes'),
   )
-  const adminBase = normalizeBase(options.adminBasePath)
+  const adminBase = definition.adminBasePath()
   const hash = createHash('sha1')
     .update(`${routesDir}\0${adminBase}`)
     .digest('hex')
@@ -224,7 +444,7 @@ export function cmsVirtualRoutes(
     }
   }
   const generatedDir = path.resolve(
-    options.generatedDirectory ?? defaultGeneratedDir(),
+    build.generatedDirectory ?? defaultGeneratedDir(),
   )
 
   // Source checkouts ship `.ts`/`.tsx` routes; the published build ships `.js`.
@@ -235,36 +455,26 @@ export function cmsVirtualRoutes(
   const rel = (file: string) => path.relative(routesDir, file)
   const userFile = (file: string) => (path.isAbsolute(file) ? rel(file) : file)
 
-  const root = options.rootFile
-    ? userFile(options.rootFile)
+  const root = spec.rootFile
+    ? userFile(spec.rootFile)
     : rel(packageFile('__root.tsx'))
 
-  const include = options.include ?? {}
-  const enabled: Record<CmsRouteSurface, boolean> = {
-    public: include.public ?? true,
-    admin: include.admin ?? true,
-    api: include.api ?? true,
-  }
-
-  const uiChildren: Array<VirtualRouteNode> = []
-  for (const surface of ['public', 'admin', 'api'] as const) {
-    if (!enabled[surface]) continue
-    for (const key of CMS_ROUTE_KEYS[surface]) {
-      const def = ROUTES[key]
-      const override = options.routes?.[key]
-      if (override === false) continue
-      const urlPath =
-        surface === 'admin' && def.path ? `${adminBase}${def.path}` : def.path
+  const cmsChildren = cmsRouteMounts(spec, adminBase).map(
+    ({ surface, path: urlPath, source }) => {
       let file: string
-      if (override) file = userFile(override)
+      if ('app' in source) file = userFile(source.app)
       else if (surface === 'admin' && adminBase && urlPath) {
         file = rel(
-          writePrefixedRouteFile(packageFile(def.file), urlPath, generatedDir),
+          writePrefixedRouteFile(
+            packageFile(source.package),
+            urlPath,
+            generatedDir,
+          ),
         )
-      } else file = rel(packageFile(def.file))
-      uiChildren.push(urlPath === null ? index(file) : route(urlPath, file))
-    }
-  }
+      } else file = rel(packageFile(source.package))
+      return urlPath === null ? index(file) : route(urlPath, file)
+    },
+  )
 
   const underAdmin = (
     node: VirtualRouteNode,
@@ -286,20 +496,20 @@ export function cmsVirtualRoutes(
     return { ...node, path: urlPath, file }
   }
 
-  const pluginChildren = (options.plugins ?? []).flatMap((p) => [
-    ...(p.routes ?? []),
-    ...(p.adminRoutes ?? []).map((n) =>
+  const plugins = definition.pluginRoutes()
+  const pluginChildren = [
+    ...plugins.routes.map(({ route: node }) => node as VirtualRouteNode),
+    ...plugins.adminRoutes.map(({ plugin, route: node }) =>
       underAdmin(
-        n,
-        path.join(generatedDir, 'plugins', p.name.replace(/[^\w.-]/g, '_')),
+        node as VirtualRouteNode,
+        path.join(generatedDir, 'plugins', plugin.replace(/[^\w.-]/g, '_')),
       ),
     ),
-  ])
-  const allChildren = [
-    ...uiChildren,
-    ...pluginChildren,
-    ...(options.children ?? []),
   ]
 
-  return rootRoute(root, allChildren)
+  return rootRoute(root, [
+    ...cmsChildren,
+    ...pluginChildren,
+    ...(spec.custom ?? []),
+  ])
 }

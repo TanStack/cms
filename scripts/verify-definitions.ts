@@ -4,8 +4,9 @@
  * process (TypeScript via `tsx`, no Vite, no React) behind a resolve hook
  * that fails on `react`, `react-dom`, any `.tsx`/`.jsx`,
  * `@tanstack/react-start`, `@tanstack/react-router`, the
- * `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, and `*.server.*`
- * files (see `lib/definition-guard.mjs`). Then it checks that the accessors
+ * `@tanstack/cms-ui-react` root, the `@tanstack/cms-core` root (by name or by
+ * its workspace source), `@tanstack/cms-core/server`, and `*.server.*` files
+ * (see `lib/definition-guard.mjs`). Then it checks that the accessors
  * (`adminBasePath()`, `collections()`, `pluginRoutes()`, `routeKeys()`)
  * return values. It also scaffolds what the generators write — the
  * `tanstack-cms init` template and a code-mode Integration Skill — and checks

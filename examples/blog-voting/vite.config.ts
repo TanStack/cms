@@ -4,8 +4,9 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -15,8 +16,8 @@ export default defineConfig({
       router: {
         // The voting feature adds one app-owned page (top posts by score)
         // alongside the core's routes — no core route is forked.
-        virtualRouteConfig: cmsVirtualRoutes({
-          children: [route('/top', './top.tsx')],
+        virtualRouteConfig: createRoutes(definition, {
+          custom: [route('/top', './top.tsx')],
         }),
       },
     }),

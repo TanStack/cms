@@ -1,0 +1,3 @@
+[
+  "admin-base-path.ts:14:48: createRoutes() reads the admin base path from the definition; check cms.definition.ts sets `admin: { basePath: '/admin' }`"
+]

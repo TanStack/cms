@@ -14,11 +14,13 @@ import {
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import {
   REVIEW_ONLY_ROUTES_CONFIG,
   SEED_PEOPLE,
   registerContactCardsCms,
 } from '../src/cms.config'
+import { definition } from '../src/cms.definition'
 import {
   ContactCardsReviewScreen,
   PersonCardView,
@@ -45,9 +47,17 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
     expect(PersonCardView).toBeTypeOf('function')
     expect(RelationshipTimelineView).toBeTypeOf('function')
     expect(ContactCardsReviewScreen).toBeTypeOf('function')
-    expect(REVIEW_ONLY_ROUTES_CONFIG.include.review).toBe(true)
-    expect(REVIEW_ONLY_ROUTES_CONFIG.include.content).toBe(false)
-    expect(REVIEW_ONLY_ROUTES_CONFIG.include.public).toBe(false)
+    const mounted = createRoutes(definition, REVIEW_ONLY_ROUTES_CONFIG).children
+    expect(mounted?.map((r) => (r.type === 'route' ? r.path : r.type))).toEqual(
+      [
+        '/review',
+        '/api/cms',
+        '/api/cms/v1/$',
+        '/api/mcp',
+        '/api/media',
+        '/api/media/$name',
+      ],
+    )
   })
 
   it('proves faceted what-people-do search, read-only /ask citations, and per-agent staged writes (Seam S3 & S5)', async () => {

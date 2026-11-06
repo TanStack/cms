@@ -23,7 +23,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 
 | Layer | Payload CMS (v3) | TanStack CMS |
 |---|---|---|
-| **Framework & routing** | Next.js App Router; admin route files live in your app (`src/app/(payload)/...`) | TanStack Start; the admin, public, and API routes come from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()`, and you can replace or drop any of them |
+| **Framework & routing** | Next.js App Router; admin route files live in your app (`src/app/(payload)/...`) | TanStack Start; the admin, public, and API routes come from `@tanstack/cms-ui-react` through `createRoutes(definition)`, and you can replace or drop any of them |
 | **Database** | Adapters for Postgres, MongoDB, or SQLite (Drizzle) plus migration files | A `StorageAdapter`: `createSqliteStorage()` (`node:sqlite`) by default, `createLibsqlStorage()` for Turso/libSQL; versioned migrations run automatically |
 | **Schema** | Collection and global config objects + `payload generate:types` | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools; types flow through the `Register` interface |
 | **Rich text** | Lexical JSON editor state | GitHub-Flavored Markdown in `markdown`/`richtext` fields, plus typed `blocks` |
@@ -218,7 +218,7 @@ declare module '@tanstack/cms-core' {
 }
 ```
 
-Mount the routes in `vite.config.ts` with `tanstackCms()` from `@tanstack/cms-ui-react/vite` and `cmsVirtualRoutes({ adminBasePath: '/admin' })` from `@tanstack/cms-ui-react/virtual-routes`, so the admin stays at Payload's `/admin` URL.
+Set `admin: { basePath: '/admin' }` in `defineCmsDefinition()` so the admin stays at Payload's `/admin` URL, and mount the routes in `vite.config.ts` with `tanstackCms()` from `@tanstack/cms-ui-react/vite` and `createRoutes(definition)` from `@tanstack/cms-ui-react/virtual-routes`.
 
 ## 2. Convert Lexical and Load the Content
 

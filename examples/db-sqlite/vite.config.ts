@@ -4,8 +4,9 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -14,11 +15,11 @@ export default defineConfig({
     tanstackStart({
       router: {
         // CMS admin + API, plus the app-owned live-query storefront at /.
-        virtualRouteConfig: cmsVirtualRoutes({
+        virtualRouteConfig: createRoutes(definition, {
           // Data-layer demo: the CMS contributes admin + API only;
           // the app owns / with its live-query storefront.
-          include: { public: false, admin: true, api: true },
-          children: [route('/', './home.tsx')],
+          public: false,
+          custom: [route('/', './home.tsx')],
         }),
       },
     }),

@@ -80,9 +80,10 @@ migration skills' §2):
   `@tanstack/router-plugin`, `typescript`, node/react types, `vitest`.
   Scripts: `dev`, `build`, `test:types`, `test:lib` (`vitest run`),
   `migrate:data`. Pick a free dev port.
-- `vite.config.ts` — `plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }), nitro(), viteReact()]`
-  with `tanstackCms` from `@tanstack/cms-ui-react/vite` and `cmsVirtualRoutes`
-  from `@tanstack/cms-ui-react/virtual-routes`.
+- `vite.config.ts` — `plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }), nitro(), viteReact()]`
+  with `tanstackCms` from `@tanstack/cms-ui-react/vite`, `createRoutes` from
+  `@tanstack/cms-ui-react/virtual-routes`, and `definition` from
+  `./src/cms.definition` (the only app module the Vite config imports).
 - `vitest.config.ts` — plain `defineConfig({ test: { environment: 'node', include: ['src/**/*.test.ts'] } })`
   from `vitest/config`.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
@@ -98,7 +99,7 @@ npm project with a large dependency tree) — see `examples/emdash-before` and t
 Write `cms.definition.ts` calling `defineCmsDefinition({ collections })`,
 importing only from `@tanstack/cms-core/definition` (`defineCollection`,
 `redirectsCollection`, …): Vite config and client code load this file, and
-`pnpm test:definitions` fails if it reaches React, Start, or server code.
+`pnpm test:definitions` fails if it reaches React, Start, server code, or the `@tanstack/cms-core` root.
 Then write `cms.config.ts` calling
 `defineCms(definition, { blockTypes, seed, theme, … })`. Hooks and access
 rules that need server code attach there by collection name

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { defineCms, defineOp } from '@tanstack/cms-core'
 import { queryDocumentSummaries } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
+import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
 import { definition } from './cms.definition'
 
 /**
@@ -15,15 +16,11 @@ import { definition } from './cms.definition'
  * 5. Per-agent MCP actors (`agent:card-assistant`) reaching the same ops and S3 governance.
  * 6. Faceted search by what-people-do (`whatTheyDo` / `specialty`).
  */
+/** The `createRoutes(definition, …)` spec: the review queue and the API only. */
 export const REVIEW_ONLY_ROUTES_CONFIG = {
-  include: {
-    public: false,
-    content: false,
-    agent: false,
-    settings: false,
-    review: true,
-  },
-} as const
+  public: false,
+  admin: ['review'],
+} as const satisfies CreateRoutesSpec
 
 export const SEED_PEOPLE = [
   {

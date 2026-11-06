@@ -26,7 +26,7 @@ TanStack CMS combines **schema-as-code**, **on-page visual + AI editing**, **rol
 | **Storage Engine** | Pluggable `StorageAdapter`: `node:sqlite` by default, libSQL / Turso via `@tanstack/cms-store-libsql`; media on local disk or S3 / R2 via `@tanstack/cms-media-s3` | MongoDB / Postgres / SQLite via Drizzle | SQLite / D1 | Files on disk | Hosted Content Lake | MySQL / MariaDB |
 | **Schema Definition** | TypeScript (`defineCms`): 20 field types, Standard Schema validation, collection hooks | TypeScript config files | JSON / TypeScript seed & SQL | Content Collections (Zod + frontmatter) | TypeScript / JS schema objects | PHP / MySQL post types + plugins (ACF) |
 | **Rich Text Storage** | GitHub-Flavored Markdown (incl. GFM tables & alerts) + typed `blocks` array | Lexical JSON AST | Portable Text JSON AST | `.md` / `.mdx` files on disk | Portable Text JSON AST | HTML + Gutenberg `<!-- wp:* -->` comments |
-| **Routes Shipped from Package** | Yes (`cmsVirtualRoutes()` from `@tanstack/cms-ui-react`; override or drop any route, optional admin prefix) | Installs route files into Next.js `/app/(payload)` | Astro integration routes | Astro route integration | Studio mounted at route | Built-in PHP routing |
+| **Routes Shipped from Package** | Yes (`createRoutes(definition)` from `@tanstack/cms-ui-react`; mount, replace, or drop any route by key, optional admin prefix) | Installs route files into Next.js `/app/(payload)` | Astro integration routes | Astro route integration | Studio mounted at route | Built-in PHP routing |
 | **On-Page Visual + AI Editing** | Built-in, stable (`Ctrl`/`Option` + click any block or field; inline + AI) | Live Preview (iframe) + separate admin forms | Admin UI forms | Static files (edit in IDE) | Presentation tool (visual editing) | Gutenberg block editor |
 | **Conversational Content Agent** | Built-in (`/agent` via `@tanstack/ai`, bring your own model) | Custom / plugin | External via MCP | None | AI Assist (field-level) | Third-party plugins |
 | **HTTP MCP Server** | Built-in (`/api/mcp`, authenticated with role-scoped API keys) | Community / custom | Built-in MCP server | None | Official MCP server | Community plugins |
@@ -66,11 +66,11 @@ TanStack CMS enforces governance at the store boundary:
 
 ### 4. Routes Served from a Package
 
-Consuming apps do not scaffold dozens of route files into their repository. `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes` mounts the public, admin, and API routes through TanStack Start's `virtualRouteConfig`, alongside the app's own routes. Your app stays thin:
+Consuming apps do not scaffold dozens of route files into their repository. `createRoutes(definition)` from `@tanstack/cms-ui-react/virtual-routes` mounts the public, admin, and API routes through TanStack Start's `virtualRouteConfig`, alongside the app's own routes. Your app stays thin:
 
 - `src/cms.config.ts` (your collections, blocks, seed, auth, AI adapters, storage, and media)
 - `src/router.tsx` (imports `./cms.config` and constructs the router)
-- `vite.config.ts` (adds `tanstackCms()` and `cmsVirtualRoutes()`)
+- `vite.config.ts` (adds `tanstackCms()` and `createRoutes(definition)`)
 
 `npx tanstack-cms init` writes or patches all three. Upgrading the packages upgrades every CMS route. When you need control, replace a single route with your own file, drop it, or move the admin under a prefix such as `/admin`.
 

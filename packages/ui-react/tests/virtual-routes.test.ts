@@ -1,8 +1,17 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { cmsVirtualRoutes } from '../src/virtual-routes'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  CMS_ROUTE_KEYS,
+  defineCmsDefinition,
+  defineCollection,
+  definePluginDefinition,
+} from '@tanstack/cms-core/definition'
+import type { CmsDefinitionConfig } from '@tanstack/cms-core/definition'
+import { createRoutes } from '../src/virtual-routes'
+import type { CreateRoutesSpec } from '../src/virtual-routes'
+import { tanstackCms } from '../src/vite'
 import { route } from '@tanstack/virtual-file-routes'
 import type { VirtualRouteNode } from '@tanstack/virtual-file-routes'
 
@@ -17,6 +26,25 @@ function tmp() {
   return d
 }
 
+let routesDirectory: string
+let generatedDirectory: string
+beforeEach(() => {
+  routesDirectory = tmp()
+  generatedDirectory = tmp()
+  tanstackCms({ routesDirectory, generatedDirectory })
+})
+
+const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [{ name: 'title', label: 'Title', type: 'text' }],
+})
+
+function definition(config: Partial<CmsDefinitionConfig> = {}) {
+  return defineCmsDefinition({ collections: [post], ...config })
+}
+
 function paths(children: Array<VirtualRouteNode> | undefined) {
   return (children ?? []).map((c) =>
     c.type === 'route' ? c.path : c.type === 'index' ? '/' : c.type,
@@ -28,71 +56,97 @@ function fileOf(children: Array<VirtualRouteNode> | undefined, p: string) {
   return node && 'file' in node ? node.file : undefined
 }
 
-describe('cmsVirtualRoutes', () => {
-  it('mounts every group by default', () => {
-    const root = cmsVirtualRoutes({ routesDirectory: tmp() })
-    expect(paths(root.children)).toEqual([
+const ALL = [
+  '/',
+  '/p/$id',
+  '/post/$id',
+  '/preview/$collection/$id',
+  '/sitemap.xml',
+  '/robots.txt',
+  '/$',
+  '/content',
+  '/edit/$collection/$id',
+  '/agent',
+  '/review',
+  '/settings',
+  '/api/cms',
+  '/api/cms/v1/$',
+  '/api/mcp',
+  '/api/media',
+  '/api/media/$name',
+]
+
+describe('createRoutes', () => {
+  it('mounts every surface with no spec', () => {
+    expect(paths(createRoutes(definition()).children)).toEqual(ALL)
+  })
+
+  it('mounts a surface left out of the spec', () => {
+    const root = createRoutes(definition(), {
+      custom: [route('/top', 'top.tsx')],
+    })
+    expect(paths(root.children)).toEqual([...ALL, '/top'])
+  })
+
+  it('takes true, false, a key list, or per-key overrides per surface', () => {
+    const root = createRoutes(definition(), {
+      public: { notFound: false, page: './my-page.tsx', post: true },
+      admin: ['review'],
+      api: false,
+    })
+    const p = paths(root.children)
+    expect(p).toEqual([
       '/',
       '/p/$id',
       '/post/$id',
       '/preview/$collection/$id',
       '/sitemap.xml',
       '/robots.txt',
-      '/$',
+      '/review',
+    ])
+    expect(fileOf(root.children, '/p/$id')).toBe('./my-page.tsx')
+    expect(fileOf(root.children, '/post/$id')).toMatch(/post\.\$id\.tsx$/)
+  })
+
+  it('maps PRM-style admin + API + custom routes', () => {
+    const root = createRoutes(definition(), {
+      public: false,
+      custom: [route('/', './index.tsx'), route('/people', './people.tsx')],
+    })
+    const p = paths(root.children)
+    expect(p.slice(0, 5)).toEqual([
       '/content',
       '/edit/$collection/$id',
       '/agent',
       '/review',
       '/settings',
-      '/api/cms',
-      '/api/cms/v1/$',
-      '/api/mcp',
-      '/api/media',
-      '/api/media/$name',
     ])
-  })
-
-  it('drops or replaces individual routes', () => {
-    const routesDirectory = tmp()
-    const root = cmsVirtualRoutes({
-      routesDirectory,
-      include: { api: false },
-      routes: { notFound: false, page: './my-page.tsx', settings: false },
-    })
-    const p = paths(root.children)
+    expect(p.slice(-2)).toEqual(['/', '/people'])
     expect(p).not.toContain('/$')
-    expect(p).not.toContain('/settings')
-    expect(p).not.toContain('/api/cms')
-    expect(fileOf(root.children, '/p/$id')).toBe('./my-page.tsx')
   })
 
-  it('attaches plugin routes before the app children', () => {
-    const root = cmsVirtualRoutes({
-      routesDirectory: tmp(),
-      plugins: [
-        { name: 'analytics', routes: [route('/analytics', 'analytics.tsx')] },
-        { name: 'empty' },
-      ],
-      children: [route('/pricing', 'pricing.tsx')],
+  it('resolves an absolute replacement and rootFile against the routes directory', () => {
+    const file = path.join(routesDirectory, 'nested', 'agent.tsx')
+    const root = createRoutes(definition(), {
+      admin: { agent: file },
+      rootFile: path.join(routesDirectory, '__root.tsx'),
     })
-    const p = paths(root.children)
-    expect(fileOf(root.children, '/analytics')).toBe('analytics.tsx')
-    expect(p.indexOf('/analytics')).toBeLessThan(p.indexOf('/pricing'))
+    expect(fileOf(root.children, '/agent')).toBe(
+      path.join('nested', 'agent.tsx'),
+    )
+    expect(root.file).toBe('__root.tsx')
   })
 
-  it('prefixes admin routes and generates their files', () => {
-    const routesDirectory = tmp()
-    const generatedDirectory = tmp()
-    const root = cmsVirtualRoutes({
-      routesDirectory,
-      generatedDirectory,
-      adminBasePath: 'admin/',
+  it('reads the admin base path from the definition and generates prefixed copies', () => {
+    const root = createRoutes(definition({ admin: { basePath: 'admin/' } }), {
+      api: ['apiV1'],
     })
     const p = paths(root.children)
     expect(p).toContain('/admin/content')
     expect(p).toContain('/admin/edit/$collection/$id')
     expect(p).toContain('/post/$id')
     expect(p).toContain('/api/cms/v1/$')
+    expect(p).not.toContain('/api/mcp')
     expect(p).not.toContain('/content')
 
     const file = fileOf(root.children, '/admin/content')
@@ -100,38 +154,46 @@ describe('cmsVirtualRoutes', () => {
     const generated = path.resolve(routesDirectory, file ?? '')
     expect(generated.startsWith(generatedDirectory)).toBe(true)
     const source = readFileSync(generated, 'utf8')
+    expect(source).toContain('createRoutes()')
     expect(source).toContain("createFileRoute('/admin/content')")
     expect(source).not.toMatch(/from '\.\.?\//)
     expect(source).toMatch(/from '\/.*\/primitives'/)
   })
 
-  it('mounts plugin adminRoutes under the admin base path', () => {
-    const routesDirectory = tmp()
-    const generatedDirectory = tmp()
+  it('replaces a prefixed admin route with the app file as given', () => {
+    const root = createRoutes(definition({ admin: { basePath: '/cms' } }), {
+      admin: { agent: './agent.tsx' },
+    })
+    expect(fileOf(root.children, '/cms/agent')).toBe('./agent.tsx')
+  })
+
+  it("attaches the definition's plugin routes before the app's custom routes", () => {
     const pkg = tmp()
     const shipped = path.join(pkg, 'report.tsx')
     writeFileSync(
       shipped,
       "import { x } from './x'\nexport const Route = createFileRoute('/report')({})\n",
     )
-    const plugin = {
+    const analytics = definePluginDefinition({
       name: '@acme/analytics',
       routes: [route('/feed.xml', 'feed.ts')],
       adminRoutes: [
         route('/analytics', 'analytics.tsx'),
         route('/report', shipped),
       ],
-    }
-
-    const flat = cmsVirtualRoutes({ routesDirectory, plugins: [plugin] })
-    expect(fileOf(flat.children, '/analytics')).toBe('analytics.tsx')
-
-    const root = cmsVirtualRoutes({
-      routesDirectory,
-      generatedDirectory,
-      adminBasePath: '/admin',
-      plugins: [plugin],
     })
+    const empty = definePluginDefinition({ name: 'empty' })
+
+    const flat = createRoutes(definition({ plugins: [analytics, empty] }), {
+      custom: [route('/pricing', 'pricing.tsx')],
+    })
+    const fp = paths(flat.children)
+    expect(fileOf(flat.children, '/analytics')).toBe('analytics.tsx')
+    expect(fp.indexOf('/feed.xml')).toBeLessThan(fp.indexOf('/pricing'))
+
+    const root = createRoutes(
+      definition({ admin: { basePath: '/admin' }, plugins: [analytics] }),
+    )
     const p = paths(root.children)
     expect(p).toContain('/feed.xml')
     expect(fileOf(root.children, '/admin/analytics')).toBe('analytics.tsx')
@@ -139,12 +201,83 @@ describe('cmsVirtualRoutes', () => {
       routesDirectory,
       fileOf(root.children, '/admin/report') ?? '',
     )
-    expect(copy.startsWith(generatedDirectory)).toBe(true)
+    expect(copy.startsWith(path.join(generatedDirectory, 'plugins'))).toBe(true)
     const source = readFileSync(copy, 'utf8')
     expect(source).toContain("createFileRoute('/admin/report')")
     expect(source).toContain(`from '${pkg.split(path.sep).join('/')}/x'`)
     expect(readFileSync(shipped, 'utf8')).toContain(
       "createFileRoute('/report')",
     )
+  })
+
+  it('covers every route key in core', () => {
+    const keys = [
+      ...CMS_ROUTE_KEYS.public,
+      ...CMS_ROUTE_KEYS.admin,
+      ...CMS_ROUTE_KEYS.api,
+    ]
+    expect(paths(createRoutes(definition()).children)).toHaveLength(keys.length)
+  })
+
+  it('rejects a key from another surface, an unknown key, and a bad value', () => {
+    const d = definition()
+    expect(() =>
+      createRoutes(d, { public: ['review'] } as unknown as CreateRoutesSpec),
+    ).toThrow(/"review" is an admin route; set it under `admin`/)
+    expect(() =>
+      createRoutes(d, {
+        admin: { nope: false },
+      } as unknown as CreateRoutesSpec),
+    ).toThrow(/"nope" is not a route key. `admin` takes: content, edit/)
+    expect(() =>
+      createRoutes(d, { api: { apiMcp: 1 } } as unknown as CreateRoutesSpec),
+    ).toThrow(/`api.apiMcp` must be true, false, or a route file path/)
+    expect(() =>
+      createRoutes(d, { admin: 'review' } as unknown as CreateRoutesSpec),
+    ).toThrow(/`admin` must be true, false, an array/)
+  })
+
+  it('names the replacement for each removed option', () => {
+    const d = definition()
+    const spec = (s: object) => s as unknown as CreateRoutesSpec
+    expect(() => createRoutes(d, spec({ include: { public: false } }))).toThrow(
+      /`include` is no longer an option; set each surface/,
+    )
+    expect(() => createRoutes(d, spec({ adminBasePath: '/admin' }))).toThrow(
+      /admin: \{ basePath \}/,
+    )
+    expect(() => createRoutes(d, spec({ children: [] }))).toThrow(/`custom`/)
+    expect(() => createRoutes(d, spec({ routesDirectory: 'x' }))).toThrow(
+      /tanstackCms\(\{ routesDirectory \}\)/,
+    )
+    expect(() => createRoutes(d, spec({ extra: [] }))).toThrow(
+      /unknown option `extra`/,
+    )
+  })
+
+  it('rejects something other than a definition', () => {
+    expect(() =>
+      createRoutes({ admin: { basePath: '/admin' } } as never),
+    ).toThrow(/pass the `defineCmsDefinition` result/)
+  })
+})
+
+describe('tanstackCms route build options', () => {
+  it('defaults the routes directory to <cwd>/src/routes', () => {
+    tanstackCms()
+    const root = createRoutes(definition())
+    expect(path.resolve(process.cwd(), 'src/routes', root.file)).toMatch(
+      /src[\\/]routes[\\/]__root\.tsx$/,
+    )
+  })
+
+  it('throws when createRoutes read the defaults before tanstackCms set directories', () => {
+    const g = globalThis as Record<symbol, unknown>
+    delete g[Symbol.for('@tanstack/cms-ui-react/route-build')]
+    createRoutes(definition())
+    expect(() => tanstackCms({ routesDirectory })).toThrow(
+      /must run before createRoutes\(\)/,
+    )
+    tanstackCms()
   })
 })

@@ -2,6 +2,7 @@ import {
   defineCmsDefinition,
   defineCollection,
 } from '@tanstack/cms-core/definition'
+import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
 
 /**
  * Class #3 Starter: Existing App Adds CMS Later (`existing-app`).
@@ -10,21 +11,20 @@ import {
  * 1. Host application already owns its route tree (`/`, `/dashboard`), its
  *    session cookie (`host_saas_session`), and its own database tables
  *    (`host_accounts`).
- * 2. CMS mounts its admin under `/cms-admin` (`adminBasePath: '/cms-admin'`)
- *    with `include: { public: false }` so host routes are never shadowed.
+ * 2. CMS mounts its admin under `/cms-admin` (`admin: { basePath }` below)
+ *    with `createRoutes(definition, { public: false })` so host routes are
+ *    never shadowed.
  * 3. CMS reuses the host session cookie via `defineCms({ auth })`.
  * 4. CMS `redirect` collection preserves legacy URLs during cutover.
  */
+/** The spec the host passes to `createRoutes(definition, …)`: admin and API only. */
 export const HOST_EMBEDDED_CMS_ROUTES = {
-  adminBasePath: '/cms-admin',
-  include: {
-    public: false,
-  },
-} as const
+  public: false,
+} as const satisfies CreateRoutesSpec
 
 export const definition = defineCmsDefinition({
   admin: {
-    basePath: HOST_EMBEDDED_CMS_ROUTES.adminBasePath,
+    basePath: '/cms-admin',
   },
   collections: [
     defineCollection({

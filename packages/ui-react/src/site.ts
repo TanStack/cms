@@ -1,7 +1,7 @@
 /**
  * `@tanstack/cms-ui-react/site` — building blocks for a public site: the site
  * and docs shells, block rendering, and the on-page editor. The built-in
- * public routes (`cmsVirtualRoutes({ include: { public: true } })`) are a
+ * public routes (`createRoutes(definition, { public: true })`) are a
  * starter site made from these; your own routes can use them too.
  */
 export { BlockView, BlocksView } from './components/blocks-view'

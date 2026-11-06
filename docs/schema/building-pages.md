@@ -2,12 +2,12 @@
 title: Building Pages & Custom Routes
 id: building-pages
 order: 3
-description: "Render CMS content in TanStack Start: the built-in public routes, loading documents with @tanstack/cms-api/start server functions or @tanstack/cms-core/server queries, adding custom routes next to cmsVirtualRoutes(), overriding or dropping package routes, SEO with cmsHead, and moving the admin under a base path."
+description: "Render CMS content in TanStack Start: the built-in public routes, loading documents with @tanstack/cms-api/start server functions or @tanstack/cms-core/server queries, adding custom routes next to createRoutes(), overriding or dropping package routes, SEO with cmsHead, and moving the admin under a base path."
 keywords:
   - tanstack cms
   - building pages
   - custom routes
-  - cmsVirtualRoutes
+  - createRoutes
   - BlocksView
   - cmsHead
   - cmsJsonLd
@@ -16,20 +16,21 @@ keywords:
   - queryDocuments
   - readDocumentBySlug
   - readSingleton
-  - adminBasePath
+  - admin basePath
 ---
 
 TanStack CMS runs inside your TanStack Start app. You can use the public routes it ships, replace any of them, and add your own routes that read CMS content.
 
 ## The built-in public routes
 
-`cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes` mounts these public routes (the full list, including admin and API routes, is in [Routes & HTTP Endpoints](../api/routes-and-endpoints)):
+`createRoutes(definition)` from `@tanstack/cms-ui-react/virtual-routes` mounts these public routes (the full list, including admin and API routes, is in [Routes & HTTP Endpoints](../api/routes-and-endpoints)):
 
 | Key | Path | Renders |
 | --- | --- | --- |
 | `index` | `/` | Home page for the theme variant: published documents (`default`), a post grid (`blog`), or the page with slug `/` in the docs layout (`docs`). |
 | `page` | `/p/$id` | A document by id or slug, preferring the `page` collection, rendered with its blocks. |
 | `post` | `/post/$id` | A document by id or slug, preferring the `post` collection, rendered as an article. |
+| `preview` | `/preview/$collection/$id` | A draft, behind a preview token. |
 | `sitemap` | `/sitemap.xml` | Published documents of collections that define `path`. |
 | `robots` | `/robots.txt` | Allows everything except admin and API paths; links the sitemap. |
 | `notFound` | `/$` | Follows the redirects collection, else renders a 404. |
@@ -116,7 +117,7 @@ const { items } = await cms.collection('post').published({ limit: 10 })
 
 ## Adding custom routes
 
-`cmsVirtualRoutes()` produces the whole virtual route tree, so route files in `src/routes` are not discovered on their own. Add your routes with `children`, using the builders from `@tanstack/virtual-file-routes` (paths are relative to `src/routes`):
+`createRoutes()` produces the whole virtual route tree, so route files in `src/routes` are not discovered on their own. Add your routes with `custom`, using the builders from `@tanstack/virtual-file-routes` (paths are relative to `src/routes`):
 
 ```ts validate=type
 // vite.config.ts
@@ -126,8 +127,9 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { physical, route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -135,8 +137,8 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes({
-          children: [
+        virtualRouteConfig: createRoutes(definition, {
+          custom: [
             route('/pricing', './pricing.tsx'),
             route('/blog/$slug', './blog.$slug.tsx'),
             physical('/shop', 'shop'), // every file in src/routes/shop
@@ -191,32 +193,27 @@ function BlogPost() {
 
 ## Overriding or dropping package routes
 
-Replace any built-in route with your own file, or leave it out, with `routes`. Keys are listed in [Routes & HTTP Endpoints](../api/routes-and-endpoints#route-table). A replacement path is relative to `src/routes` (or absolute), and the file must call `createFileRoute` with the same path:
+Replace any built-in route with your own file, or leave it out, under its surface (`public`, `admin`, or `api`). Keys are listed in [Routes & HTTP Endpoints](../api/routes-and-endpoints#route-table). A replacement path is relative to `src/routes` (or absolute), and the file must call `createFileRoute` with the same path:
 
 ```ts validate=type
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { definition } from './src/cms.definition'
 
-export const routeConfig = cmsVirtualRoutes({
-  routes: {
-    index: './home.tsx', // your own home page at '/'
-    post: './my-post.tsx', // must be createFileRoute('/post/$id')
-    agent: false, // no content agent page
-  },
+export const routeConfig = createRoutes(definition, {
+  public: { index: './home.tsx', post: './my-post.tsx' },
+  admin: { agent: false },
 })
 ```
 
-To leave out a whole group, use `include`: `cmsVirtualRoutes({ include: { public: false } })` mounts only the admin and API routes, for example when your site has its own public routes.
+A surface also takes `false` or a list of keys. `createRoutes(definition, { public: false })` mounts only the admin and API routes, for example when your site has its own public routes, and `admin: ['content', 'edit']` mounts just those two admin routes.
 
 ## Moving the admin under a base path
 
-Mount the admin at `/admin/content`, `/admin/edit/…`, and so on by setting the same prefix in both places:
+Mount the admin at `/admin/content`, `/admin/edit/…`, and so on by setting the prefix in the definition. `createRoutes(definition)` reads it from there:
 
 ```ts
-// vite.config.ts
-cmsVirtualRoutes({ adminBasePath: '/admin' })
-
-// src/cms.config.ts
-defineCms({ collections, blockTypes, admin: { basePath: '/admin' } })
+// src/cms.definition.ts
+defineCmsDefinition({ collections, admin: { basePath: '/admin' } })
 ```
 
 Package components build admin links with `adminPath('/content')`, which reads `admin.basePath` (and is typed from it when you register your config). `/robots.txt` disallows the prefix. Public and API routes do not move.

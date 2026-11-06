@@ -39,9 +39,9 @@ describe('verifyDefinition', { timeout: 30_000 }, () => {
     expect(result.accessors?.collections).toBe('2 collection(s)')
   })
 
-  it('loads that definition with type stripping alone, as Vite config loading does', () => {
-    const url = pathToFileURL(resolve(fixture('definition-only'))).href
-    const child = spawnSync(
+  const loadStripped = (name: string) => {
+    const url = pathToFileURL(resolve(fixture(name))).href
+    return spawnSync(
       process.execPath,
       [
         '--experimental-strip-types',
@@ -53,14 +53,33 @@ describe('verifyDefinition', { timeout: 30_000 }, () => {
       ],
       { encoding: 'utf8' },
     )
+  }
+
+  it('loads that definition with type stripping alone, as Vite config loading does', () => {
+    const child = loadStripped('definition-only')
     expect(child.stderr).toBe('')
     expect(child.stdout.trim()).toBe('page,redirect')
+  })
+
+  it('reports the core root reached through its workspace source, which type stripping alone cannot load', () => {
+    const result = verifyDefinition(fixture('core-root-source'))
+    expect(result.error).toBeUndefined()
+    expect(result.violations).toHaveLength(1)
+    expect(result.violations[0]).toMatchObject({ rule: 'the CMS core root' })
+    expect(result.violations[0]?.specifier).toContain('packages/core/src/index')
+    expect(result.violations[0]?.importer).toContain(
+      `${FIXTURES}/core-root-source/collections.ts`,
+    )
+    expect(loadStripped('core-root-source').stderr).toContain(
+      'ERR_MODULE_NOT_FOUND',
+    )
   })
 
   it.each([
     ['react', 'React', 'react'],
     ['start', 'TanStack Start', '@tanstack/react-start'],
     ['ui-react-root', 'the React UI package root', '@tanstack/cms-ui-react'],
+    ['core-root', 'the CMS core root', '@tanstack/cms-core'],
     ['server-file', 'a *.server.* module', 'access.server'],
     ['tsx-file', 'a .tsx/.jsx module', 'hero'],
   ])('reports a definition importing %s', (name, rule, specifier) => {

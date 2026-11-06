@@ -49,7 +49,7 @@ A brochure site for a local business. It has block-based pages, a services colle
 ## Not used, or left to the app
 
 - **No public intake endpoint.** The test posts the inquiry as `x-cms-role: editor`. A real contact form needs a `defineOp({ access: 'public' })`, or a server function that commits on the visitor's behalf, plus spam protection.
-- No route mount (`cmsVirtualRoutes`), preview route, or `resolveRedirect` call. The redirects collection exists but nothing reads it.
+- No route mount (`createRoutes`), preview route, or `resolveRedirect` call. The redirects collection exists but nothing reads it.
 - No media or image fields, theme config (`defineCms({ theme })`), hooks, search, AI, or import/export.
 - Missing `x-cms-role` means admin, which is a demo-only default.
 

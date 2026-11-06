@@ -116,7 +116,7 @@ Change the lighting to golden hour sunset and add soft fog
 
 ## 5. Use the editor in your own routes
 
-If you replace a CMS route (for example `cmsVirtualRoutes({ routes: { page: './my-page.tsx' } })`), render the editor yourself:
+If you replace a CMS route (for example `createRoutes(definition, { public: { page: './my-page.tsx' } })`), render the editor yourself:
 
 ```tsx validate=type
 import { unstable_InteractivePageContent as InteractivePageContent } from '@tanstack/cms-ui-react/site'

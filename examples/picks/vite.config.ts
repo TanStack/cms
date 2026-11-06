@@ -4,8 +4,9 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -14,9 +15,9 @@ export default defineConfig({
     tanstackStart({
       router: {
         // App-owned picks catalog alongside the optional CMS admin.
-        virtualRouteConfig: cmsVirtualRoutes({
-          include: { public: false, admin: true, api: true },
-          children: [route('/', './catalog.tsx')],
+        virtualRouteConfig: createRoutes(definition, {
+          public: false,
+          custom: [route('/', './catalog.tsx')],
         }),
       },
     }),

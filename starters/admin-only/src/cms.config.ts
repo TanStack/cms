@@ -1,22 +1,18 @@
 import { defineCms } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
+import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
 import { definition } from './cms.definition'
 
 /**
  * Mode #2 Starter: Admin-only CMS (`admin-only`).
  *
  * Mounts only the canned admin (`/content`, `/review`, `/agent`, `/settings`)
- * with `include: { public: false }` over a representative relational schema.
+ * and the API with `createRoutes(definition, { public: false })` over a
+ * representative relational schema.
  */
 export const ADMIN_ONLY_ROUTES_CONFIG = {
-  include: {
-    public: false,
-    content: true,
-    review: true,
-    agent: true,
-    settings: true,
-  },
-} as const
+  public: false,
+} as const satisfies CreateRoutesSpec
 
 export function registerAdminOnlyCms(options: { dataDir?: string } = {}) {
   const auth: NonNullable<CmsConfig['auth']> = {

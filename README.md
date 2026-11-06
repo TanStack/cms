@@ -33,7 +33,7 @@ TanStack Start app, and your UI reads its content through TanStack DB.
 
 - **TanStack Start is the runtime.** The admin, the public pages, and every API
   endpoint are Start routes shipped in a package and mounted with
-  `cmsVirtualRoutes()`. Each CMS operation is a Start server function
+  `createRoutes(definition)`. Each CMS operation is a Start server function
   (`@tanstack/cms-api/start`), so the admin and your own loaders call the
   engine in-process, with no HTTP hop. The same operations are served over
   HTTP, MCP, and WebMCP for everything outside the app.
@@ -106,8 +106,8 @@ for your app's own routes and components. See
 - **SEO built in.** Sitemap, robots.txt, redirects, OpenGraph and JSON-LD
   helpers, and signed webhooks on publish, unpublish, and delete.
 - **Routes from a package.** The admin, public pages, and API endpoints mount
-  into your Start app with `cmsVirtualRoutes()`. Move the admin under a base
-  path, override any route with your own file, or drop it.
+  into your Start app with `createRoutes(definition)`. Mount only some, move
+  the admin under a base path, or replace or drop any route by its key.
 - **A CLI.** `tanstack-cms init`, `migrate`, `seed`, `export`, `import`, and
   `backup`.
 
@@ -163,7 +163,9 @@ declare module '@tanstack/cms-core' {
 }
 ```
 
-A small app can keep both halves in one `defineCms({ collections, … })` call.
+A small app can keep both halves in one `defineCms({ collections, … })` call,
+but `vite.config.ts` mounts the routes from the definition, so keep at least
+`defineCmsDefinition({})` in `src/cms.definition.ts`.
 
 ```ts
 // vite.config.ts
@@ -172,14 +174,15 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
     tanstackCms(),
     tailwindcss(),
-    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
+    tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }),
     nitro(),
     viteReact(),
   ],

@@ -14,8 +14,8 @@
  *   and priority (`high` | `medium` | `low` | `unranked`).
  * - `personSource` stores per-field provenance (`high` | `medium` | `low`).
  */
-import { defineCollection } from '@tanstack/cms-core'
-import type { AccessRule } from '@tanstack/cms-core'
+import { defineCollection } from '@tanstack/cms-core/definition'
+import type { AccessRule } from '@tanstack/cms-core/definition'
 
 export const INTEREST_OPTIONS = [
   'agent-harness',

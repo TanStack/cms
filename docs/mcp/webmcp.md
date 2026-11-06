@@ -29,7 +29,7 @@ The CMS root route renders the WebMCP badge inside `<CmsAuthProvider>`, so apps 
 3. **Tool registration.** It registers every entry of `opSchemas` (the twelve [agent tools](./operations-registry#the-agent-tool-registry-opschemas)) on the in-page server. Each tool handler sends `POST /api/cms` with `{ op, input }` and returns the result, or the error object with `isError: true`.
 4. **Status badge.** Once connected it shows a small "WebMCP · 12 tools" pill in the bottom-right corner.
 
-If you replace the root route (`cmsVirtualRoutes({ rootFile })`), render the badge yourself inside your `CmsAuthProvider`:
+If you replace the root route (`createRoutes(definition, { rootFile })`), render the badge yourself inside your `CmsAuthProvider`:
 
 ```tsx validate=type
 import type { ReactNode } from 'react'

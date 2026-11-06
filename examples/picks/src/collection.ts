@@ -1,4 +1,4 @@
-import { defineCollection } from '@tanstack/cms-core'
+import { defineCollection } from '@tanstack/cms-core/definition'
 export const picks = defineCollection({
   name: 'picks',
   label: 'Guitar picks',

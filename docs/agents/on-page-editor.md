@@ -93,7 +93,7 @@ Agents working off the page (the content agent, MCP, WebMCP) never get this dire
 
 ## Using the Components in Your Own Routes
 
-If you replace the CMS `page` or `post` route (`cmsVirtualRoutes({ routes: { post: './my-post.tsx' } })`), render the interactive components to keep on-page editing:
+If you replace the CMS `page` or `post` route (`createRoutes(definition, { public: { post: './my-post.tsx' } })`), render the interactive components to keep on-page editing:
 
 ```tsx validate=type
 import {

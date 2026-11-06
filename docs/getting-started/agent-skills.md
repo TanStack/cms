@@ -36,7 +36,7 @@ Each skill follows the same seven-step workflow:
 
 1. **Prerequisites** - Locate the source repo, seed file, or export and the target workspace directory.
 2. **Discover the source** - Inventory collections, post types, fields, blocks, rich-text formats, media references, and features that need a decision (auth, taxonomies, custom hooks).
-3. **Scaffold the target app** - Create a TanStack Start app that depends on `@tanstack/cms-core` and `@tanstack/cms-ui-react`, with a `vite.config.ts` that mounts `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`, a `tsconfig.json`, and a `src/router.tsx` that imports `./cms.config`.
+3. **Scaffold the target app** - Create a TanStack Start app that depends on `@tanstack/cms-core` and `@tanstack/cms-ui-react`, with a `vite.config.ts` that mounts `createRoutes(definition)` from `@tanstack/cms-ui-react/virtual-routes`, a `tsconfig.json`, and a `src/router.tsx` that imports `./cms.config`.
 4. **Map the schema (`src/cms.config.ts`)** - Translate source collections and fields into `defineCms({ collections, blockTypes, seed, theme })`.
 5. **Migrate the data (`src/seed-data.ts`)** - Run the skill's converter script to transform source content and rich-text trees into `seedDocuments`, which the config passes as `seed: { documents: seedDocuments }`.
 6. **Verify parity** - Run `tsc --noEmit`, boot the dev server, query `POST /api/cms/v1/ops/listDocumentSummaries` with `{"collection":"post","status":"all"}`, compare document counts and `published` flags against the source, and spot-check rendered pages at `/p/$id` and `/post/$id`.

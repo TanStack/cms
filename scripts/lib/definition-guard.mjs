@@ -20,7 +20,19 @@ const PACKAGES = [
 ]
 
 /** Packages whose root a definition can't import; subpaths are allowed. */
-const ROOTS = [['@tanstack/cms-ui-react', 'the React UI package root']]
+const ROOTS = [
+  ['@tanstack/cms-ui-react', 'the React UI package root'],
+  ['@tanstack/cms-core', 'the CMS core root'],
+]
+
+/**
+ * The core root's workspace source. Vite loads `vite.config.ts` in plain Node,
+ * which can't resolve its extensionless relative imports, so reaching it by
+ * path fails there even though `tsx` loads it.
+ */
+const CORE_ROOT_SOURCE = fileURLToPath(
+  new URL('../../packages/core/src/index.ts', import.meta.url),
+)
 
 const SERVER_FILE = /(^|[/\\])[^/\\]*\.server(\.[^/\\]*)?$/
 const JSX_FILE = /\.[jt]sx$/
@@ -34,6 +46,7 @@ export function forbiddenRule(specifier, url) {
     if (specifier === name) return label
   }
   const path = url?.startsWith('file:') ? fileURLToPath(url) : specifier
+  if (path === CORE_ROOT_SOURCE) return 'the CMS core root'
   if (JSX_FILE.test(path)) return 'a .tsx/.jsx module'
   if (SERVER_FILE.test(path) || SERVER_FILE.test(specifier)) {
     return 'a *.server.* module'
