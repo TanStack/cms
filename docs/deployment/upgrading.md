@@ -65,24 +65,29 @@ Authors' saves are now staged in the review queue rather than committed.
 
 ```diff
 -import { cmsVirtualRoutes } from '@tanstack/cms-core/virtual-routes'
-+import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
++import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 +import { tanstackCms } from '@tanstack/cms-ui-react/vite'
++import { definition } from './src/cms.definition'
 
  export default defineConfig({
    plugins: [
 +    tanstackCms(),
      tailwindcss(),
-     tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
+-    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
++    tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }),
      nitro(),
      viteReact(),
    ],
  })
 ```
 
-`cmsVirtualRoutes` is no longer exported from the `@tanstack/cms-ui-react` root
-entry. `tanstackCms()` keeps the CMS packages out of SSR externals and
-dependency pre-bundling, which the published packages need. Regenerate
-`routeTree.gen.ts` after upgrading (start the dev server once).
+The route builder is `createRoutes(definition, spec?)` from
+`@tanstack/cms-ui-react/virtual-routes` (see [section 21](#21-createroutes-replaces-cmsvirtualroutes)),
+and `definition` comes from `src/cms.definition.ts` (see
+[section 20](#20-the-content-model-moves-to-cmsdefinitionts)). `tanstackCms()`
+keeps the CMS packages out of SSR externals and dependency pre-bundling, which
+the published packages need. Regenerate `routeTree.gen.ts` after upgrading
+(start the dev server once).
 
 ### 4. The HTTP API is versioned
 
@@ -271,6 +276,41 @@ definePlugin({
 Optional, and recommended. `defineCms(config)` with one config keeps working. The recommended shape splits it: `src/cms.definition.ts` holds `defineCmsDefinition({ collections, admin, plugins })` and imports only `@tanstack/cms-core/definition`, so `vite.config.ts` and client code can load it. `src/cms.config.ts` calls `defineCms(definition, runtime)` with everything else. In the runtime config, `collections` is an object keyed by collection name that attaches the server-bound `hooks`, `access`, and `storage` to the definition's collections. `Register` points at the definition: `cms: typeof definition`.
 
 `pnpm codemod definition-split <path-to-your-app>`, run from a TanStack CMS checkout, writes `cms.definition.ts` next to each `cms.config.ts` and rewrites the config. It leaves hooks and access on the collections; move any that import server code into the runtime `collections` by hand. `tanstack-cms init` scaffolds both files. See [`defineCmsDefinition()`](../api/cms-core#the-cms-definition-definecmsdefinition).
+
+### 21. `createRoutes` replaces `cmsVirtualRoutes`
+
+`cmsVirtualRoutes(options)` is removed. `createRoutes(definition, spec?)` takes the app's definition and reads the admin base path and plugin routes from it, so they're set once instead of in both the definition and `vite.config.ts`. The spec names routes by surface (`public`, `admin`, `api`), and each surface takes `true`, `false`, a list of route keys, or an object that drops (`false`) or replaces (a file path) single keys. A surface you leave out is mounted.
+
+| `cmsVirtualRoutes` option | `createRoutes` |
+| --- | --- |
+| `include: { public: false }` | `public: false` |
+| `routes: { post: './post.tsx', agent: false }` | `public: { post: './post.tsx' }, admin: { agent: false }` |
+| `adminBasePath: '/admin'` | `defineCmsDefinition({ admin: { basePath: '/admin' } })` |
+| `plugins: [analytics]` | `defineCmsDefinition({ plugins: [analytics] })` |
+| `children: [...]` | `custom: [...]` |
+| `rootFile` | `rootFile` |
+| `routesDirectory`, `generatedDirectory` | `tanstackCms({ routesDirectory, generatedDirectory })` |
+| type `CmsVirtualRoutesOptions` | type `CreateRoutesSpec` |
+
+```ts
+// before
+cmsVirtualRoutes({
+  adminBasePath: '/admin',
+  include: { public: false },
+  routes: { agent: false },
+  children: [route('/pricing', 'pricing.tsx')],
+})
+// after
+createRoutes(definition, {
+  public: false,
+  admin: { agent: false },
+  custom: [route('/pricing', 'pricing.tsx')],
+})
+```
+
+`pnpm codemod create-routes <path-to-your-app>`, run from a TanStack CMS checkout, rewrites the calls and imports in `vite.config.ts` and Markdown code blocks, and adds `import { definition } from './src/cms.definition'`. It warns where you have to finish by hand: an `adminBasePath` or `plugins` value has to be in the definition, and options it can't read statically are left for you. Run `pnpm codemod definition-split` first if the app has no `cms.definition.ts`. A leftover old option throws with its replacement in the message.
+
+`tanstackCms()` has to come before `tanstackStart()` in `plugins`, because `createRoutes()` reads its `routesDirectory` and `generatedDirectory` when Start loads the router config. The route keys (`CmsRouteKey`, and `CMS_ROUTE_KEYS` from `@tanstack/cms-core/definition`) are stable public API.
 
 ## Versioning policy
 

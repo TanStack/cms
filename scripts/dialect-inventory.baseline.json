@@ -35,15 +35,15 @@
     },
     "collectionsRecord": {
       "nonTest": 0,
-      "test": 2
+      "test": 3
     },
     "uiReactToolsImport": {
       "nonTest": 0,
       "test": 0
     },
     "cmsVirtualRoutes": {
-      "nonTest": 150,
-      "test": 9
+      "nonTest": 0,
+      "test": 0
     },
     "staged": {
       "nonTest": 31,

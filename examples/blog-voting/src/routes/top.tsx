@@ -1,7 +1,7 @@
 /**
  * /top — top posts by vote score. The worked reference for the voting
  * skill's extension pattern: an app-owned page added via
- * `cmsVirtualRoutes({ children })`, using only core primitives plus the
+ * `createRoutes(definition, { custom })`, using only core primitives plus the
  * app's own `src/voting/` module. No core route was forked.
  */
 import { Link, createFileRoute } from '@tanstack/react-router'

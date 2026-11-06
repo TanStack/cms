@@ -26,7 +26,7 @@ The core API is being refactored before 1.0. This page fixes the words used in t
 | [Live vs working copy](#live-vs-working-copy) | Implemented; the read mode on the context is planned |
 | [Access context](#access-context) and its modes | Planned |
 | [Actor](#actor) | Partly implemented; the shape is still being reviewed |
-| [Definition vs runtime config](#definition-vs-runtime-config) | Planned |
+| [Definition vs runtime config](#definition-vs-runtime-config) | Implemented |
 
 ## API cancer
 
@@ -116,11 +116,11 @@ Planned builders: `publicContext()`, `accessContext({ session })`, `systemContex
 
 ## Definition vs runtime config
 
-**Planned.** An app's CMS setup splits into two files:
+**Implemented.** An app's CMS setup splits into two files:
 
 - **Definition** (`cms.definition.ts`, built with `defineCmsDefinition` from `@tanstack/cms-core/definition`): pure data. Collections, admin base path, plugin definitions. It imports no React, no TanStack Start and no server code, so build tools such as `createRoutes(definition, …)` and Vite can load it safely. It exposes derived accessors such as `adminBasePath()` and `collections()`.
 - **Runtime config** (`cms.config.ts`): extends the definition with auth, storage, AI, ops, event handlers and seed data: `defineCms(definition, { auth, storage, … })`. Nothing from the definition is repeated.
 
 A CI check loads every definition in plain Node to keep it light. An app whose config is already light may keep one file.
 
-**Today:** one `cms.config.ts` built with `defineCms(...)`, imported by the server, plus separate route options passed to `cmsVirtualRoutes(...)`.
+**Today:** `defineCms(config)` with one config still works, but `vite.config.ts` mounts the routes with `createRoutes(definition, spec?)`, which reads the admin base path and plugin routes from the definition, so every app has at least a minimal `cms.definition.ts`.

@@ -10,7 +10,9 @@ import {
   listPending,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { TEAM_OPS_ROUTES_CONFIG, registerTeamOpsCms } from '../src/cms.config'
+import { definition } from '../src/cms.definition'
 
 const dirs: Array<string> = []
 
@@ -26,7 +28,19 @@ describe('starter-team-ops — Class #11 (Seam S1, S3, S4, S6) acceptance suite'
     registerTeamOpsCms({ dataDir })
     const handler = createCmsApiHandler()
 
-    expect(TEAM_OPS_ROUTES_CONFIG.include.public).toBe(false)
+    const mounted = createRoutes(definition, TEAM_OPS_ROUTES_CONFIG).children
+    expect(mounted?.map((r) => (r.type === 'route' ? r.path : r.type))).toEqual(
+      [
+        '/content',
+        '/edit/$collection/$id',
+        '/review',
+        '/api/cms',
+        '/api/cms/v1/$',
+        '/api/mcp',
+        '/api/media',
+        '/api/media/$name',
+      ],
+    )
 
     // Seed a job order with sensitive `unitCostCents`
     await commitDocument('jobOrder', 'job-101', {

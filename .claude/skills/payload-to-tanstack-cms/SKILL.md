@@ -49,7 +49,7 @@ nested docs), and custom React admin components — these drive the gap report.
 
 Outside this repo, start from a TanStack Start app and run
 `npx tanstack-cms init` (from `@tanstack/cms-cli`): it creates
-`src/cms.definition.ts` and `src/cms.config.ts`, adds `tanstackCms()` and `cmsVirtualRoutes()` to
+`src/cms.definition.ts` and `src/cms.config.ts`, adds `tanstackCms()` and `createRoutes(definition)` to
 `vite.config.ts`, imports the config from `src/router.tsx`, and ignores
 `.data/`. In this repo, copy the shape of [`examples/blog`](../../../examples/blog):
 
@@ -63,11 +63,12 @@ Outside this repo, start from a TanStack Start app and run
   `test:types` (`tsc --noEmit`), `test:lib` (`vitest run`), `cms`
   (`tanstack-cms`), `migrate:data`. Pick a free dev port.
 - `vite.config.ts` — as in `examples/blog`:
-  `plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }), nitro(), viteReact()]`
-  with `tanstackCms` from `@tanstack/cms-ui-react/vite` and `cmsVirtualRoutes`
-  from `@tanstack/cms-ui-react/virtual-routes`. Payload serves its admin at
-  `/admin`; keep that URL with `cmsVirtualRoutes({ adminBasePath: '/admin' })`
-  plus `defineCmsDefinition({ admin: { basePath: '/admin' } })`.
+  `plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }), nitro(), viteReact()]`
+  with `tanstackCms` from `@tanstack/cms-ui-react/vite`, `createRoutes` from
+  `@tanstack/cms-ui-react/virtual-routes`, and `definition` from
+  `./src/cms.definition`. Payload serves its admin at `/admin`; keep that URL
+  with `defineCmsDefinition({ admin: { basePath: '/admin' } })`, which
+  `createRoutes` mounts the admin under (set it once, in the definition).
 - `vitest.config.ts` — a plain `defineConfig({ test: { environment: 'node', include: ['src/**/*.test.ts'] } })`
   from `vitest/config`, so tests don't load the Start/Nitro plugins.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
@@ -80,7 +81,7 @@ Outside this repo, start from a TanStack Start app and run
 Write `cms.definition.ts` calling `defineCmsDefinition({ collections, admin })`,
 importing only from `@tanstack/cms-core/definition` (`defineCollection`,
 `redirectsCollection`, …): Vite config and client code load this file, and
-`pnpm test:definitions` fails if it reaches React, Start, or server code.
+`pnpm test:definitions` fails if it reaches React, Start, server code, or the `@tanstack/cms-core` root.
 Then write `cms.config.ts` calling
 `defineCms(definition, { blockTypes, auth, seed, collections, … })` and
 register the definition's type

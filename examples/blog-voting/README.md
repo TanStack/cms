@@ -17,7 +17,7 @@ the worked reference for the [`voting` skill](../../.claude/skills/voting/SKILL.
 - **Indexed reads**: `getTopPosts` sorts published posts by the `score`
   number field through `queryDocuments`.
 - **Extension without forking**: the `/top` page (`src/routes/top.tsx`) is
-  added via `cmsVirtualRoutes({ children })` in `vite.config.ts`. No package
+  added via `createRoutes(definition, { custom })` in `vite.config.ts`. No package
   route was modified.
 - **Auth**: `castVote` requires authentication (`requireAuthenticated()`);
   the voter id comes from the session, never from client input. The demo uses
@@ -41,7 +41,7 @@ in order of preference:
 1. **Render `VoteButtons` in your own pages** (list cards, `/top`, custom
    pages) — no package changes needed. This is what `/top` does.
 2. **Replace the built-in post route** with
-   `cmsVirtualRoutes({ routes: { post: './post.$id.tsx' } })`. The file is
+   `createRoutes(definition, { public: { post: './post.$id.tsx' } })`. The file is
    relative to `src/routes` and must call `createFileRoute('/post/$id')`;
    start from the package's `routes/post.$id.tsx` and add the buttons.
 
@@ -71,5 +71,5 @@ Things TanStack CMS 1.0 doesn't provide, found by following the skill:
 
 Resolved since the first version of this example: field-level `unique`
 constraints, a core rate limiter (for its own buckets), route overrides
-(`cmsVirtualRoutes({ routes })`), and app-defined operations / MCP tools via
+(`createRoutes(definition, { public: { post } })`), and app-defined operations / MCP tools via
 `defineOp({ agent })` in `defineCms({ ops })`.

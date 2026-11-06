@@ -219,7 +219,7 @@ export const cms = defineCms(definition, { blockTypes: [], dataDir: '.data' })
 cms.collections.post.label // 'Posts'
 ```
 
-`pnpm test:definitions` (`scripts/verify-definitions.ts`) loads every `cms.definition.ts` under `app/`, `starters/`, and `examples/` in plain Node and reports any import of `react`, `react-dom`, a `.tsx` file, `@tanstack/react-start`, `@tanstack/react-router`, the `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, or a `*.server.*` file. It also scaffolds what `tanstack-cms init` and a code-mode `tanstack-cms skill add` write and checks those definitions. It fails CI on any violation; `tsx scripts/verify-definitions.ts` without `--strict` only reports.
+`pnpm test:definitions` (`scripts/verify-definitions.ts`) loads every `cms.definition.ts` under `app/`, `starters/`, and `examples/` in plain Node and reports any import of `react`, `react-dom`, a `.tsx` file, `@tanstack/react-start`, `@tanstack/react-router`, the `@tanstack/cms-ui-react` root, the `@tanstack/cms-core` root (Vite loads `vite.config.ts` in plain Node, which can't load it from workspace source), `@tanstack/cms-core/server`, or a `*.server.*` file. Collection modules a definition imports use `@tanstack/cms-core/definition` too. It also scaffolds what `tanstack-cms init` and a code-mode `tanstack-cms skill add` write and checks those definitions. It fails CI on any violation; `tsx scripts/verify-definitions.ts` without `--strict` only reports.
 
 ### `getCmsConfig()`
 
@@ -396,7 +396,7 @@ interface CmsWebhook {
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `basePath?` | `''` | Admin URL prefix (e.g. `/admin`). Must match `cmsVirtualRoutes({ adminBasePath })`. |
+| `basePath?` | `''` | Admin URL prefix (e.g. `/admin`). Set it in the definition: `createRoutes(definition)` mounts the admin routes under it. |
 | `locale?` | `'en'` | BCP 47 locale for admin dates and numbers. |
 | `messages?` | — | Admin string overrides keyed by message id (see `defaultAdminMessages` in `@tanstack/cms-ui-react`). `{name}` placeholders are interpolated. |
 
@@ -447,7 +447,7 @@ interface CmsPluginDefinition {
   name: string // unique within the app
   collections?: ReadonlyArray<Collection>
   adminNav?: Array<{ label: string; to: string; permission?: Permission }>
-  routes?: Array<VirtualRouteNode> // read by cmsVirtualRoutes({ plugins }), not defineCms
+  routes?: Array<VirtualRouteNode> // mounted by createRoutes(definition), not defineCms
   adminRoutes?: Array<VirtualRouteNode> // same, mounted under admin.basePath
 }
 
@@ -507,7 +507,7 @@ export const cms = defineCms({
 ```
 
 - **Admin nav** links appear after the built-in ones, for sessions with `permission` (default `content.read`). `to` is relative to the admin base path.
-- **Routes** are compiled into the router, so give the same plugin to `cmsVirtualRoutes({ plugins: [analytics] })` in `vite.config.ts` (see [Routes](./routes-and-endpoints#cmsvirtualroutesoptions)). `routes` keep their paths as written. Put admin pages in `adminRoutes` instead: they are mounted under `adminBasePath`, matching `adminNav`, so `adminRoutes: [route('/analytics', …)]` serves `/admin/analytics` when the base path is `/admin`. A route file shipped inside the plugin's package is copied with the prefixed path, like the built-in admin routes. An admin page route should render inside `AdminShell`.
+- **Routes** are compiled into the router: `createRoutes(definition)` in `vite.config.ts` mounts the routes of every plugin in `defineCmsDefinition({ plugins })` (see [Routes](./routes-and-endpoints#createroutesdefinition-spec)), so a plugin with routes must be in the definition. `routes` keep their paths as written. Put admin pages in `adminRoutes` instead: they are mounted under the definition's `admin.basePath`, matching `adminNav`, so `adminRoutes: [route('/analytics', …)]` serves `/admin/analytics` when the base path is `/admin`. A route file shipped inside the plugin's package is copied with the prefixed path, like the built-in admin routes. An admin page route should render inside `AdminShell`.
 - **`onEvent`** receives the same events as [`onCmsEvent`](./cms-core-server#oncmseventlistener), on the server only.
 
 `cms.config.ts` also runs in the browser, so keep server-only code (SDK clients, secrets) inside op `run` functions behind lazy `import()`s, as with your own ops.

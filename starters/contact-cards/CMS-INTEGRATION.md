@@ -47,12 +47,12 @@ A bespoke people-and-relationships app on the CMS database. It has custom card, 
 ### Admin UI and UI primitives
 
 - `views.tsx` uses `FieldInput` for the person form, plus `AdminShell`, `Diff` (approve/reject), and `CommentsPanel` for the review screen.
-- `REVIEW_ONLY_ROUTES_CONFIG.include` turns on only `review`.
+- `REVIEW_ONLY_ROUTES_CONFIG` (`{ public: false, admin: ['review'] }`) mounts only the `review` admin route, plus the API, through `createRoutes(definition, …)`. The test checks the mounted paths.
 
 ## Not used, or left to the app
 
 - **`/ask` uses no model.** It's a deterministic search op, and `@tanstack/ai`/`@tanstack/ai-mcp` (dev dependencies) and `@tanstack/cms-client` are never imported.
-- **No route mount or app shell.** The views are exported components, and `REVIEW_ONLY_ROUTES_CONFIG` isn't passed to `cmsVirtualRoutes`.
+- **No route mount or app shell.** The views are exported components, and no `vite.config.ts` passes `REVIEW_ONLY_ROUTES_CONFIG` to `createRoutes`.
 - The `/api/mcp` endpoint isn't called. The agent write goes through the HTTP ops endpoint.
 - No media, hooks, events, import/export, or public rendering. Enrichment and event views belong to PRM, and the test asserts they're absent.
 

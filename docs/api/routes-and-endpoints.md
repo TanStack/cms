@@ -9,26 +9,28 @@ keywords:
   - rest api
   - openapi
   - api keys
-  - cmsVirtualRoutes
+  - createRoutes
+  - route keys
   - webhooks
   - x-cms-signature
   - mcp endpoint
   - media endpoint
 ---
 
-TanStack CMS adds pages, admin screens, and API endpoints to your app through `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`. The API routes are thin wrappers over [`createCmsApiHandler()`](./cms-api#tanstackcms-apihttp), which you can also mount on any server that speaks Web `Request`/`Response`.
+TanStack CMS adds pages, admin screens, and API endpoints to your app through `createRoutes(definition, spec?)` from `@tanstack/cms-ui-react/virtual-routes`. The API routes are thin wrappers over [`createCmsApiHandler()`](./cms-api#tanstackcms-apihttp), which you can also mount on any server that speaks Web `Request`/`Response`.
 
 ---
 
 ## Route table
 
-`cmsVirtualRoutes()` returns the whole virtual route tree for the TanStack Router plugin. Each route has a key you can use to [override or drop it](../schema/building-pages).
+`createRoutes()` returns the whole virtual route tree for the TanStack Router plugin. Every route has a **route key**. The keys are stable public API (`CmsRouteKey`, with the per-surface lists in `CMS_ROUTE_KEYS` from `@tanstack/cms-core/definition`): you name them to mount only some routes, drop one, or [replace one](../schema/building-pages) with your own file. Renaming or removing a key is a breaking change.
 
-| Key | Group | Path | Package file | What it is |
+| Key | Surface | Path | Package file | What it is |
 | --- | --- | --- | --- | --- |
 | `index` | public | `/` | `index.tsx` | Home page, rendered by `theme.variant`. |
 | `page` | public | `/p/$id` | `p.$id.tsx` | Page by slug or id, with `BlocksView`. |
 | `post` | public | `/post/$id` | `post.$id.tsx` | Post by slug or id. |
+| `preview` | public | `/preview/$collection/$id` | `preview.$collection.$id.tsx` | Draft preview behind a preview token. |
 | `sitemap` | public | `/sitemap.xml` | `sitemap.xml.ts` | Generated sitemap. |
 | `robots` | public | `/robots.txt` | `robots.txt.ts` | Generated robots.txt. |
 | `notFound` | public | `/$` | `$.tsx` | Follows the redirects collection, else renders a 404. |
@@ -43,37 +45,57 @@ TanStack CMS adds pages, admin screens, and API endpoints to your app through `c
 | `apiMedia` | api | `/api/media` | `api.media.ts` | Media upload. |
 | `apiMediaFile` | api | `/api/media/$name` | `api.media.$name.ts` | Media file serving and transforms. |
 
-Admin paths move under `adminBasePath` when one is set (for example `/admin/content`); public and API paths never move.
+Admin paths move under the definition's `admin.basePath` when one is set (for example `/admin/content`); public and API paths never move.
 
-### `cmsVirtualRoutes(options?)`
+### `createRoutes(definition, spec?)`
+
+`definition` is the `defineCmsDefinition` result from `src/cms.definition.ts`, the only app module `vite.config.ts` imports. Everything derivable comes from it: the admin routes mount under its `admin.basePath`, and its plugins' `routes` and `adminRoutes` are attached after the CMS routes (`adminRoutes` under the admin base path too). Neither is repeated in the spec.
+
+`spec` says what to mount. `createRoutes(definition)` mounts everything.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `routesDirectory` | `string` | `<cwd>/src/routes` | Your router's `routesDirectory`; package and override paths are resolved against it. |
+| `public` | surface spec | `true` | The public routes. |
+| `admin` | surface spec | `true` | The admin routes. |
+| `api` | surface spec | `true` | The API routes. |
+| `custom` | `Array<VirtualRouteNode>` | none | Your app's own routes, built with `route()` / `index()` / `physical()` from `@tanstack/virtual-file-routes`, attached after the CMS and plugin routes. |
 | `rootFile` | `string` | package `__root.tsx` | Your own root route file. |
-| `include` | `{ public?: boolean; admin?: boolean; api?: boolean }` | all `true` | Drop whole route groups. |
-| `adminBasePath` | `string` | none | Mount the admin routes under a prefix such as `'/admin'`. Match `defineCms({ admin: { basePath } })`. |
-| `generatedDirectory` | `string` | `<routesDirectory>/../.tanstack-cms` | Where prefixed admin route files are generated when `adminBasePath` is set. |
-| `routes` | `Partial<Record<CmsRouteKey, string \| false>>` | none | Replace a route with your own file (relative to `routesDirectory`, or absolute; it must call `createFileRoute` with the same path) or drop it with `false`. |
-| `children` | `Array<VirtualRouteNode>` | none | Your own routes, built with `route()` / `physical()` from `@tanstack/virtual-file-routes`. |
-| `plugins` | `Array<CmsPlugin>` | none | Plugins whose `routes` and `adminRoutes` are attached after the CMS routes and before `children`; `adminRoutes` get the `adminBasePath` prefix (see [Plugins](./cms-core#plugins)). |
+
+Each surface takes the same values:
+
+| Value | Mounts |
+| --- | --- |
+| `true`, or leaving the surface out | Every route of the surface. |
+| `false` | None of them. |
+| `['review']` | Only these keys. |
+| `{ agent: false, edit: './edit.tsx' }` | Every route, except that `false` drops a key and a path replaces its file with yours. |
+
+A replacement path is relative to your routes directory (or absolute), and the file must call `createFileRoute` with the same path as the route it replaces. A key from another surface, or an unknown one, throws. So does an option of the route builder `createRoutes()` replaced (`include`, `routes`, `adminBasePath`, `plugins`, `children`, `routesDirectory`, `generatedDirectory`); the error names its replacement, and [Upgrading](../deployment/upgrading) shows the rewrite.
+
+The routes directory and the location of the generated admin route copies are build settings, so they're options of the `tanstackCms()` Vite plugin. List it before `tanstackStart()`:
+
+| `tanstackCms()` option | Default | Description |
+| --- | --- | --- |
+| `routesDirectory` | `<cwd>/src/routes` | Your router's `routesDirectory`; package and replacement paths are resolved against it. |
+| `generatedDirectory` | inside `@tanstack/cms-ui-react` | Where prefixed admin route files are generated when the definition sets `admin.basePath`. |
 
 ```ts validate=type
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { physical, route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
     tanstackCms(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes({
-          adminBasePath: '/admin',
-          routes: { post: 'blog-post.tsx', agent: false },
-          children: [route('/pricing', 'pricing.tsx'), physical('/shop', 'shop')],
+        virtualRouteConfig: createRoutes(definition, {
+          public: { post: 'blog-post.tsx' },
+          admin: { agent: false },
+          custom: [route('/pricing', 'pricing.tsx'), physical('/shop', 'shop')],
         }),
       },
     }),

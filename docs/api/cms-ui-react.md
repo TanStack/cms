@@ -11,7 +11,8 @@ keywords:
   - MarkdownEditor
   - useCan
   - createMockAuth
-  - cmsVirtualRoutes
+  - createRoutes
+  - CmsRouteKey
   - tanstackCms vite plugin
   - admin i18n
   - ui primitives
@@ -32,10 +33,10 @@ Peer dependencies: `react` and `react-dom` 19, `@tanstack/react-router`, `@tanst
 | `@tanstack/cms-ui-react` | Auth bindings, `AdminShell`, `MarkdownEditor`, `MediaImg`, admin i18n, `WebMcpBadge`. |
 | [`@tanstack/cms-ui-react/primitives`](#tanstackcms-ui-reactprimitives) | The admin's UI primitives (field editors, pickers, list, diff and review panels) for bespoke and generated admin screens. |
 | `@tanstack/cms-ui-react/site` | Public-site building blocks: `SiteShell`, `DocsLayout`, `BlocksView`/`BlockView`, and the stable on-page editor. |
-| [`@tanstack/cms-ui-react/virtual-routes`](#tanstackcms-ui-reactvirtual-routes) | `cmsVirtualRoutes()`. |
+| [`@tanstack/cms-ui-react/virtual-routes`](#tanstackcms-ui-reactvirtual-routes) | `createRoutes()` and the route key types. |
 | [`@tanstack/cms-ui-react/vite`](#tanstackcms-ui-reactvite) | `tanstackCms()` Vite plugin. |
 | [`@tanstack/cms-ui-react/styles.css`](#tanstackcms-ui-reactstylescss) | Tailwind entry with the theme token fallbacks. |
-| `@tanstack/cms-ui-react/routes/*` | The route files `cmsVirtualRoutes()` mounts. Not meant to be imported directly. |
+| `@tanstack/cms-ui-react/routes/*` | The route files `createRoutes()` mounts. Not meant to be imported directly. |
 
 ---
 
@@ -360,23 +361,47 @@ type RelationSearch = (
 ## `@tanstack/cms-ui-react/virtual-routes`
 
 ```ts
-function cmsVirtualRoutes(options?: CmsVirtualRoutesOptions): VirtualRootRoute
+function createRoutes(
+  definition: CmsDefinition, // from defineCmsDefinition()
+  spec?: CreateRoutesSpec,
+): VirtualRootRoute
+
+interface CreateRoutesSpec {
+  public?: CmsRouteSurfaceSpec<'public'>
+  admin?: CmsRouteSurfaceSpec<'admin'>
+  api?: CmsRouteSurfaceSpec<'api'>
+  custom?: ReadonlyArray<VirtualRouteNode>
+  rootFile?: string
+}
+
+// true: every route; false: none; a key list: only those;
+// an object: drop (false) or replace (a file path) single keys
+type CmsRouteSurfaceSpec<S extends CmsRouteSurface> =
+  | boolean
+  | ReadonlyArray<CmsSurfaceRouteKey<S>>
+  | { [K in CmsSurfaceRouteKey<S>]?: boolean | string }
 
 // Re-exported from @tanstack/cms-core/definition (CMS_ROUTE_KEYS)
+type CmsRouteSurface = 'public' | 'admin' | 'api'
 type CmsRouteKey =
   | 'index' | 'page' | 'post' | 'preview' | 'sitemap' | 'robots' | 'notFound'
   | 'content' | 'edit' | 'agent' | 'review' | 'settings'
   | 'apiWebMcp' | 'apiV1' | 'apiMcp' | 'apiMedia' | 'apiMediaFile'
+type CmsSurfaceRouteKey<S extends CmsRouteSurface> // the keys of one surface
 ```
 
-The virtual route tree for the TanStack Router plugin: the public pages, the admin, and the API routes, plus your own `children`. Options, keys, and paths are listed in the [route table](./routes-and-endpoints#route-table); overriding and adding routes is covered in [Building Pages](../schema/building-pages).
+The virtual route tree for the TanStack Router plugin: the public pages, the admin, and the API routes, plus your own `custom` routes. The admin base path and plugin routes come from the definition. A surface you leave out is mounted, so `createRoutes(definition)` mounts everything. Route keys are stable public API: renaming or removing one is a breaking change. Keys, paths, and options are listed in the [route table](./routes-and-endpoints#route-table); overriding and adding routes is covered in [Building Pages](../schema/building-pages).
 
 ---
 
 ## `@tanstack/cms-ui-react/vite`
 
 ```ts
-function tanstackCms(options?: { packages?: Array<string> }): CmsVitePlugin
+function tanstackCms(options?: {
+  packages?: Array<string>
+  routesDirectory?: string // default <cwd>/src/routes
+  generatedDirectory?: string // where prefixed admin route copies are written
+}): CmsVitePlugin
 
 interface CmsVitePlugin {
   name: string // 'tanstack-cms'
@@ -388,16 +413,17 @@ interface CmsVitePlugin {
 }
 ```
 
-The CMS packages ship TanStack Start server functions and route files that your app's Start compiler must transform. The plugin keeps `@tanstack/cms-core`, `@tanstack/cms-api`, `@tanstack/cms-ui-react`, and `@tanstack/cms-client` (plus any `packages` you add) out of Vite's SSR externals and dependency pre-bundling, and bundles `@tanstack/ai*` into SSR alongside them. Add it before `tanstackStart()`.
+The CMS packages ship TanStack Start server functions and route files that your app's Start compiler must transform. The plugin keeps `@tanstack/cms-core`, `@tanstack/cms-api`, `@tanstack/cms-ui-react`, and `@tanstack/cms-client` (plus any `packages` you add) out of Vite's SSR externals and dependency pre-bundling, and bundles `@tanstack/ai*` into SSR alongside them. `routesDirectory` and `generatedDirectory` are read by `createRoutes()`, which resolves route files when the config loads. Add it before `tanstackStart()`.
 
 ```ts validate=type
 import { defineConfig } from 'vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
-  plugins: [tanstackCms(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } })],
+  plugins: [tanstackCms(), tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } })],
 })
 ```
 

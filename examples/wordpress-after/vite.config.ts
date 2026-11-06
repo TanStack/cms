@@ -3,8 +3,9 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -12,7 +13,7 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes(),
+        virtualRouteConfig: createRoutes(definition),
       },
     }),
     nitro(),

@@ -1,4 +1,4 @@
-import { defineCollection } from '../../../../packages/core/src/index'
+import { defineCollection } from '../../../../packages/core/src/definition'
 
 export const post = defineCollection({
   name: 'post',

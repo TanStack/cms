@@ -2,7 +2,7 @@
 title: Build a Blog & Page CMS
 id: blog-cms
 order: 1
-description: "Build a full-featured blog and block-page CMS on TanStack Start with TanStack CMS using a single cms.config.ts file."
+description: "Build a full-featured blog and block-page CMS on TanStack Start with TanStack CMS with a cms.definition.ts content model and a cms.config.ts runtime config."
 keywords:
   - tanstack cms
   - tutorial
@@ -16,7 +16,7 @@ keywords:
 
 You want a site with block-built landing pages, Markdown blog posts, an admin editor, roles, an AI content agent, and a review queue — without writing a single route file.
 
-This tutorial builds [`examples/blog`](https://github.com/TanStack/tanstack-cms/tree/main/examples/blog): a TanStack Start app whose only app-specific CMS file is `src/cms.config.ts`. The engine comes from `@tanstack/cms-core`, the operations and API from `@tanstack/cms-api`, and the admin, public pages, and routes from `@tanstack/cms-ui-react`.
+This tutorial builds [`examples/blog`](https://github.com/TanStack/tanstack-cms/tree/main/examples/blog): a TanStack Start app whose only app-specific CMS files are `src/cms.definition.ts` and `src/cms.config.ts`. The engine comes from `@tanstack/cms-core`, the operations and API from `@tanstack/cms-api`, and the admin, public pages, and routes from `@tanstack/cms-ui-react`.
 
 ## 1. Install the dependencies
 
@@ -40,7 +40,7 @@ You can run `npx tanstack-cms init` to generate a starter config and patch the f
 
 ## 2. Configure Vite
 
-Create `vite.config.ts`. Add the `tanstackCms()` plugin and pass `cmsVirtualRoutes()` to TanStack Start's `virtualRouteConfig`:
+Create `vite.config.ts`. Add the `tanstackCms()` plugin and pass `createRoutes(definition)` to TanStack Start's `virtualRouteConfig`:
 
 ```ts validate=type
 import { defineConfig } from 'vite'
@@ -48,8 +48,9 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 export default defineConfig({
   plugins: [
@@ -57,7 +58,7 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes(),
+        virtualRouteConfig: createRoutes(definition),
       },
     }),
     nitro(),
@@ -76,79 +77,21 @@ export default defineConfig({
 })
 ```
 
-`tanstackCms()` keeps the CMS packages and `@tanstack/ai*` out of Vite's SSR externals so TanStack Start can compile the server functions they ship. `cmsVirtualRoutes()` mounts the public, admin, and API routes from `@tanstack/cms-ui-react` next to any routes in your own `src/routes`.
+`tanstackCms()` keeps the CMS packages and `@tanstack/ai*` out of Vite's SSR externals so TanStack Start can compile the server functions they ship. `createRoutes(definition)` mounts the public, admin, and API routes from `@tanstack/cms-ui-react` next to any routes in your own `src/routes`. `definition` is the content model you write in the next step.
 
-## 3. Define the block palette and collections
+## 3. Define the content model and the runtime config
 
-Create `src/cms.config.ts`. It defines six block types with `defineBlock()`, three collections with `defineCollection()` (`page`, `post`, and a `redirect` collection from `redirectsCollection()`), a first-run `seed`, AI adapters, and `createMockAuth()`:
+The CMS setup is two files. `src/cms.definition.ts` is the content model: plain data that imports only `@tanstack/cms-core/definition`, so `vite.config.ts` and client code can load it. `src/cms.config.ts` adds everything that runs: block types, seed data, AI, and auth.
+
+Create `src/cms.definition.ts` with three collections built with `defineCollection()` (`page`, `post`, and a `redirect` collection from `redirectsCollection()`):
 
 ```ts
 import {
-  defineBlock,
-  defineCms,
+  defineCmsDefinition,
   defineCollection,
   redirectsCollection,
   seoField,
-} from '@tanstack/cms-core'
-import { createMockAuth } from '@tanstack/cms-ui-react'
-import type { SeedStore } from '@tanstack/cms-core'
-
-const blockTypes = [
-  defineBlock({
-    type: 'hero',
-    label: 'Hero',
-    fields: [
-      { name: 'heading', label: 'Heading', type: 'text' },
-      { name: 'subheading', label: 'Subheading', type: 'text' },
-      { name: 'image', label: 'Background image', type: 'image' },
-    ],
-  }),
-  defineBlock({
-    type: 'richText',
-    label: 'Rich text',
-    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
-  }),
-  defineBlock({
-    type: 'image',
-    label: 'Image',
-    fields: [
-      { name: 'image', label: 'Image', type: 'image' },
-      { name: 'caption', label: 'Caption', type: 'text' },
-    ],
-  }),
-  defineBlock({
-    type: 'cta',
-    label: 'Call to action',
-    fields: [
-      { name: 'heading', label: 'Heading', type: 'text' },
-      { name: 'label', label: 'Button label', type: 'text' },
-      { name: 'href', label: 'Button link', type: 'text' },
-    ],
-  }),
-  defineBlock({
-    type: 'callout',
-    label: 'Callout',
-    fields: [
-      {
-        name: 'tone',
-        label: 'Tone',
-        type: 'select',
-        options: ['note', 'tip', 'important', 'warning', 'caution'],
-      },
-      { name: 'title', label: 'Title', type: 'text' },
-      { name: 'markdown', label: 'Body (markdown)', type: 'markdown' },
-    ],
-  }),
-  defineBlock({
-    type: 'code',
-    label: 'Code block',
-    fields: [
-      { name: 'language', label: 'Language', type: 'text' },
-      { name: 'filename', label: 'Filename', type: 'text' },
-      { name: 'code', label: 'Code', type: 'textarea' },
-    ],
-  }),
-]
+} from '@tanstack/cms-core/definition'
 
 const collections = [
   defineCollection({
@@ -206,6 +149,74 @@ const collections = [
     ],
   }),
   redirectsCollection(),
+]
+
+export const definition = defineCmsDefinition({ collections })
+```
+
+Create `src/cms.config.ts`. It extends the definition with six block types built with `defineBlock()`, a first-run `seed`, AI adapters, and `createMockAuth()`:
+
+```ts
+import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { createMockAuth } from '@tanstack/cms-ui-react'
+import type { SeedStore } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+const blockTypes = [
+  defineBlock({
+    type: 'hero',
+    label: 'Hero',
+    fields: [
+      { name: 'heading', label: 'Heading', type: 'text' },
+      { name: 'subheading', label: 'Subheading', type: 'text' },
+      { name: 'image', label: 'Background image', type: 'image' },
+    ],
+  }),
+  defineBlock({
+    type: 'richText',
+    label: 'Rich text',
+    fields: [{ name: 'markdown', label: 'Text (markdown)', type: 'markdown' }],
+  }),
+  defineBlock({
+    type: 'image',
+    label: 'Image',
+    fields: [
+      { name: 'image', label: 'Image', type: 'image' },
+      { name: 'caption', label: 'Caption', type: 'text' },
+    ],
+  }),
+  defineBlock({
+    type: 'cta',
+    label: 'Call to action',
+    fields: [
+      { name: 'heading', label: 'Heading', type: 'text' },
+      { name: 'label', label: 'Button label', type: 'text' },
+      { name: 'href', label: 'Button link', type: 'text' },
+    ],
+  }),
+  defineBlock({
+    type: 'callout',
+    label: 'Callout',
+    fields: [
+      {
+        name: 'tone',
+        label: 'Tone',
+        type: 'select',
+        options: ['note', 'tip', 'important', 'warning', 'caution'],
+      },
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'markdown', label: 'Body (markdown)', type: 'markdown' },
+    ],
+  }),
+  defineBlock({
+    type: 'code',
+    label: 'Code block',
+    fields: [
+      { name: 'language', label: 'Language', type: 'text' },
+      { name: 'filename', label: 'Filename', type: 'text' },
+      { name: 'code', label: 'Code', type: 'textarea' },
+    ],
+  }),
 ]
 
 const seed: SeedStore = {
@@ -272,8 +283,7 @@ const ai = {
   },
 }
 
-export const cms = defineCms({
-  collections,
+export const cms = defineCms(definition, {
   blockTypes,
   ai,
   seed,
@@ -282,7 +292,7 @@ export const cms = defineCms({
 
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }
 ```
@@ -295,7 +305,7 @@ A few things to notice:
 - **`admin.columns`** chooses the extra columns shown for posts in the content list.
 - **`ai`** is opt-in. The CMS never reads `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` itself; this app's factories do, and return `null` when the key is missing so the AI features stay hidden. The dynamic `import()` keeps the provider SDKs on the server.
 - **`createMockAuth()`** adds a persona switcher for trying roles in development. It signs no one in when `NODE_ENV` is `production`.
-- **`Register`** makes `RegisteredDoc<'post'>`, the typed client, and `adminPath()` aware of these collections.
+- **`Register`** points at the definition, which makes `RegisteredDoc<'post'>`, the typed client, and `adminPath()` aware of these collections.
 
 ## 4. Wire the router
 

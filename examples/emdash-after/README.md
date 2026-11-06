@@ -16,7 +16,7 @@ All the app-specific code is:
   [`scripts/migrate-emdash.mjs`](./scripts/migrate-emdash.mjs).
 - [`src/router.tsx`](./src/router.tsx) + [`vite.config.ts`](./vite.config.ts)
   — the standard wiring; routes come from `@tanstack/cms-ui-react` through
-  `cmsVirtualRoutes()`.
+  `createRoutes(definition)`.
 - [`src/migration.test.ts`](./src/migration.test.ts) — the parity test.
 
 See [`MIGRATION.md`](./MIGRATION.md) for the conversion map, the parity test,

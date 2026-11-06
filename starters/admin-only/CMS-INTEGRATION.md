@@ -4,7 +4,7 @@ Catalog row #2 (mode) · [README](./README.md) · [`starters/catalog.json`](../c
 
 ## Summary
 
-A schema meant to be run entirely from the canned admin. It defines two related collections and a route `include` map with the public site switched off. The test drives the same built-in ops and UI primitives that the admin uses: column selection, bulk publish, and list search.
+A schema meant to be run entirely from the canned admin. It defines two related collections and a `createRoutes` spec with the public site switched off. The test drives the same built-in ops and UI primitives that the admin uses: column selection, bulk publish, and list search.
 
 **CMS features it relies on:** collections with a relation, draft/published state, the built-in `bulkDocuments` op, `queryDocumentSummaries` search and filtering, and `columnFields` from `@tanstack/cms-ui-react/primitives`.
 
@@ -40,23 +40,23 @@ A schema meant to be run entirely from the canned admin. It defines two related 
 
 ### Admin UI and UI primitives
 
-- `ADMIN_ONLY_ROUTES_CONFIG.include` is `{ public: false, content, review, agent, settings: true }`. That's the shape `cmsVirtualRoutes({ include })` takes.
+- `ADMIN_ONLY_ROUTES_CONFIG` is `{ public: false }`, the spec `createRoutes(definition, …)` takes: every admin route and the API, no public site. The test checks the mounted paths.
 - The test calls `columnFields('assetRecord')` to show that the admin's list columns (`vendor`, `active`) come from the public Headless UI Primitives. That's the S1 baseline.
 
 ## Not used, or left to the app
 
-- **No route mount.** The package has no `vite.config.ts` or TanStack Start app, and `ADMIN_ONLY_ROUTES_CONFIG` isn't passed to `cmsVirtualRoutes`. Your app has to mount it.
+- **No route mount.** The package has no `vite.config.ts` or TanStack Start app, and no `vite.config.ts` passes `ADMIN_ONLY_ROUTES_CONFIG` to `createRoutes`. Your app has to mount it.
 - No media fields, `/agent` model configuration, custom ops, hooks, AI, import/export, or public rendering.
 
 ## Where the README and code disagree
 
 - The README's "Run it" (`pnpm --filter starter-admin-only dev`) runs `tsx src/cms.config.ts`. That file only exports functions, so the command exits without serving anything.
-- The catalog lists `Media` and `Agent` among the stress cells, and `/agent` in scope. The schema has no media field, and the agent surface appears only as `include.agent: true`.
+- The catalog lists `Media` and `Agent` among the stress cells, and `/agent` in scope. The schema has no media field, and the agent surface appears only as the mounted `/agent` route.
 
 ## Docs
 
 - [`docs/schema/collections-and-fields.md`](../../docs/schema/collections-and-fields.md): fields, relations.
 - [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocumentSummaries`, `commitDocument`.
-- [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `cmsVirtualRoutes({ include })`, `bulkDocuments`.
+- [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `createRoutes(definition, spec)`, `bulkDocuments`.
 - [`docs/api/cms-ui-react.md`](../../docs/api/cms-ui-react.md): Headless UI Primitives.
 - [`docs/architecture/routes-in-a-package.md`](../../docs/architecture/routes-in-a-package.md).

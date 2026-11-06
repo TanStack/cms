@@ -46,7 +46,7 @@ Port an existing Payload, Astro Starlight, EmDash, or WordPress project with a m
 
 ## One Config File Per App
 
-A consuming TanStack Start application does not copy admin components or route files into its own `src/`. It registers its content model once with `defineCms()`, mounts the CMS routes with `cmsVirtualRoutes()` in `vite.config.ts`, and imports the config from its router:
+A consuming TanStack Start application does not copy admin components or route files into its own `src/`. It registers its content model once with `defineCms()`, mounts the CMS routes with `createRoutes(definition)` in `vite.config.ts`, and imports the config from its router:
 
 ```ts validate=type
 import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
@@ -122,7 +122,7 @@ The operations registry (`ops`, `invokeOp`), the MCP server (`cmsMcp`), and AI c
 
 ### `@tanstack/cms-ui-react`
 
-The React admin and public UI: `AdminShell`, `MarkdownEditor`, `MediaImg`, auth bindings (`CmsAuthProvider`, `useCmsAuth`, `useCan`, `createMockAuth`), and `unstable_WebMcpBadge` from `@tanstack/cms-ui-react`; public site shells (`SiteShell`, `DocsLayout`), block renderers (`BlocksView`, `BlockView`), and the on-page editors (`InteractiveDocument`, `InteractivePageContent`, `InteractivePostContent`, plus their `unstable_*` aliases) from `@tanstack/cms-ui-react/site`. Mount its routes with `cmsVirtualRoutes()` from `@tanstack/cms-ui-react/virtual-routes`, and add the `tanstackCms()` Vite plugin from `@tanstack/cms-ui-react/vite`.
+The React admin and public UI: `AdminShell`, `MarkdownEditor`, `MediaImg`, auth bindings (`CmsAuthProvider`, `useCmsAuth`, `useCan`, `createMockAuth`), and `unstable_WebMcpBadge` from `@tanstack/cms-ui-react`; public site shells (`SiteShell`, `DocsLayout`), block renderers (`BlocksView`, `BlockView`), and the on-page editors (`InteractiveDocument`, `InteractivePageContent`, `InteractivePostContent`, plus their `unstable_*` aliases) from `@tanstack/cms-ui-react/site`. Mount its routes with `createRoutes(definition)` from `@tanstack/cms-ui-react/virtual-routes`, and add the `tanstackCms()` Vite plugin from `@tanstack/cms-ui-react/vite`.
 
 ### Optional packages
 

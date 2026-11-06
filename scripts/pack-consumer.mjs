@@ -151,11 +151,10 @@ writeFileSync(
 )
 
 writeFileSync(
-  join(app, 'src/cms.config.ts'),
-  `import { defineCms } from '@tanstack/cms-core'
+  join(app, 'src/cms.definition.ts'),
+  `import { defineCmsDefinition } from '@tanstack/cms-core/definition'
 
-export const cms = defineCms({
-  dataDir: typeof process === 'undefined' ? undefined : process.env.CMS_DATA_DIR,
+export const definition = defineCmsDefinition({
   collections: [
     {
       name: 'post',
@@ -169,6 +168,17 @@ export const cms = defineCms({
       ],
     },
   ],
+})
+`,
+)
+
+writeFileSync(
+  join(app, 'src/cms.config.ts'),
+  `import { defineCms } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+export const cms = defineCms(definition, {
+  dataDir: typeof process === 'undefined' ? undefined : process.env.CMS_DATA_DIR,
   blockTypes: [],
   eventHandlers: [{
     id: 'packed-automation',
@@ -208,7 +218,7 @@ import { postgresStorage } from '@tanstack/cms-store-postgres'
 import { s3Media } from '@tanstack/cms-media-s3'
 import { AdminShell, adminT } from '@tanstack/cms-ui-react'
 import { BlocksView, InteractiveDocument, SiteShell } from '@tanstack/cms-ui-react/site'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 import { main } from '@tanstack/cms-cli'
 import type { RegisteredDoc } from '@tanstack/cms-core'
@@ -241,7 +251,7 @@ export const used = [
   SiteShell,
   BlocksView,
   InteractiveDocument,
-  cmsVirtualRoutes,
+  createRoutes,
   tanstackCms,
   main,
 ]
@@ -361,9 +371,10 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import { nitro } from 'nitro/vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
-export default defineConfig({ plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }), nitro(), react()] })
+import { definition } from './src/cms.definition'
+export default defineConfig({ plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }), nitro(), react()] })
 `,
 )
 run('pnpm', ['exec', 'vite', 'build'], app, {

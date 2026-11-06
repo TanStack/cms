@@ -1,26 +1,23 @@
 import { defineCms } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
+import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
 import { definition } from './cms.definition'
 
 /**
  * Class #11 Starter: Team Ops (`team-ops`).
  *
  * Staff-only inventory + job-tracking + approvals app with zero public surface:
- * - Zero public routes (`public: false`).
+ * - Zero public routes (`public: false` in `createRoutes(definition, …)`).
  * - Field-level RBAC (Seam S4): `technician` can read/write job status and
  *   notes, but cannot read or write `unitCostCents` or `managerSignOff`.
  *   Only `ops-manager` (`admin` role) can read/write cost and sign-off fields
  *   and approve staged changes in `/review` (Seam S3).
  */
+/** The `createRoutes(definition, …)` spec: the content list, editor, and review queue, plus the API. */
 export const TEAM_OPS_ROUTES_CONFIG = {
-  include: {
-    public: false,
-    content: true,
-    review: true,
-    agent: false,
-    settings: false,
-  },
-} as const
+  public: false,
+  admin: ['content', 'edit', 'review'],
+} as const satisfies CreateRoutesSpec
 
 export function registerTeamOpsCms(options: { dataDir?: string } = {}) {
   const auth: NonNullable<CmsConfig['auth']> = {

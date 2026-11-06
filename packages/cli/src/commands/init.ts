@@ -64,13 +64,15 @@ declare module '@tanstack/cms-core' {
 }
 `
 
-const VITE_SNIPPET = `import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+const viteSnippet = (definitionImport: string) =>
+  `import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from '${definitionImport}'
 
 export default defineConfig({
   plugins: [
     tanstackCms(),
-    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } }),
+    tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }),
     // …
   ],
 })`
@@ -88,17 +90,25 @@ export interface InitResult {
   manual: Array<string>
 }
 
-/** Insert the CMS plugins into a vite config that calls `tanstackStart()` plainly. */
-export function patchViteConfig(source: string): string | null {
-  if (source.includes('cmsVirtualRoutes')) return source
+/**
+ * Insert the CMS plugins into a vite config that calls `tanstackStart()`
+ * plainly. `definitionImport` is the `cms.definition` module as the vite
+ * config imports it.
+ */
+export function patchViteConfig(
+  source: string,
+  definitionImport = './src/cms.definition',
+): string | null {
+  if (source.includes('createRoutes')) return source
   if (!/\btanstackStart\(\s*\)/.test(source)) return null
   let out = source.replace(
     /\btanstackStart\(\s*\)/,
-    'tanstackCms(),\n    tanstackStart({ router: { virtualRouteConfig: cmsVirtualRoutes() } })',
+    'tanstackCms(),\n    tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } })',
   )
   const imports =
-    "import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'\n" +
-    "import { tanstackCms } from '@tanstack/cms-ui-react/vite'\n"
+    "import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'\n" +
+    "import { tanstackCms } from '@tanstack/cms-ui-react/vite'\n" +
+    `import { definition } from '${definitionImport}'\n`
   const lastImport = [...out.matchAll(/^import .*$/gm)].pop()
   out = lastImport
     ? out.slice(0, lastImport.index + lastImport[0].length) +
@@ -160,12 +170,13 @@ export function init(options: InitOptions, io: Io): InitResult {
   const viteFile = ['vite.config.ts', 'vite.config.mts', 'vite.config.js']
     .map((f) => path.join(dir, f))
     .find((f) => existsSync(f))
+  const definitionImport = `./${srcDir ? `${srcDir}/` : ''}cms.definition`
   if (viteFile) {
     const source = readFileSync(viteFile, 'utf8')
-    const patched = patchViteConfig(source)
+    const patched = patchViteConfig(source, definitionImport)
     if (patched === null) {
       result.manual.push(
-        `Add the CMS plugins to ${rel(viteFile)}:\n\n${VITE_SNIPPET}`,
+        `Add the CMS plugins to ${rel(viteFile)}:\n\n${viteSnippet(definitionImport)}`,
       )
     } else if (patched !== source) {
       writeFileSync(viteFile, patched)
@@ -173,7 +184,7 @@ export function init(options: InitOptions, io: Io): InitResult {
     }
   } else {
     result.manual.push(
-      `No vite.config.ts found. Add the CMS plugins:\n\n${VITE_SNIPPET}`,
+      `No vite.config.ts found. Add the CMS plugins:\n\n${viteSnippet(definitionImport)}`,
     )
   }
 

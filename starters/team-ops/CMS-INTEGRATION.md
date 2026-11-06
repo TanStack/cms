@@ -36,13 +36,13 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 
 ### Admin UI and UI primitives
 
-- `TEAM_OPS_ROUTES_CONFIG.include` turns on `content` and `review` only, with `public`, `agent`, and `settings` off.
+- `TEAM_OPS_ROUTES_CONFIG` (`{ public: false, admin: ['content', 'edit', 'review'] }`) mounts the content list, editor and review queue, plus the API, with `public`, `agent`, and `settings` off. The test checks the mounted paths.
 
 ## Not used, or left to the app
 
 - **One approval step.** The catalog's "multi-step approval chain" is a single `approve()`, and the test calls it server-side without the manager's session. Extra steps would need assignment (`_assignee`) or custom ops.
 - **The audit log records review decisions.** Field-level change history lives in revisions (`listRevisions`), which the starter doesn't read.
-- No route mount (`cmsVirtualRoutes`), bespoke ops board UI, custom roles, inventory collection, search, media, hooks, AI, or import/export.
+- No route mount (`createRoutes`), bespoke ops board UI, custom roles, inventory collection, search, media, hooks, AI, or import/export.
 
 ## Where the README and code disagree
 
@@ -56,4 +56,4 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 - [`docs/agents/review-queue.md`](../../docs/agents/review-queue.md): who commits, who drafts, revisions.
 - [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `listPending`, `approve`, `listAudit`, `listRevisions`.
 - [`docs/schema/collections-and-fields.md`](../../docs/schema/collections-and-fields.md): access control.
-- [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `cmsVirtualRoutes({ include })`.
+- [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `createRoutes(definition, spec)`.

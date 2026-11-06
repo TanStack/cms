@@ -118,13 +118,14 @@ The data-layer examples mount the CMS admin and API but not the public pages, an
 ```ts
 // vite.config.ts (excerpt)
 import { route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { definition } from './src/cms.definition'
 
 tanstackStart({
   router: {
-    virtualRouteConfig: cmsVirtualRoutes({
-      include: { public: false, admin: true, api: true },
-      children: [route('/', './home.tsx')],
+    virtualRouteConfig: createRoutes(definition, {
+      public: false,
+      custom: [route('/', './home.tsx')],
     }),
   },
 })

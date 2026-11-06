@@ -10,7 +10,7 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 ## Files
 
-- [`starters/existing-app/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`) and `HOST_EMBEDDED_CMS_ROUTES`. It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/existing-app/src/cms.definition.ts`](./src/cms.definition.ts): the collections and `admin.basePath` (`definition`), and `HOST_EMBEDDED_CMS_ROUTES`, the `createRoutes` spec. It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/existing-app/src/cms.config.ts`](./src/cms.config.ts): `initHostDatabase()` and `registerExistingAppCms()`, and re-exports `HOST_EMBEDDED_CMS_ROUTES`.
 - [`starters/existing-app/tests/seam.test.ts`](./tests/seam.test.ts): the five S7 gates.
 - [`starters/existing-app/S7-CHECKLIST.md`](./S7-CHECKLIST.md): the gate list shared with the `tanstack.com` port.
@@ -39,7 +39,7 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 ### Admin UI and UI primitives
 
-- `admin: { basePath: '/cms-admin' }`, checked through `adminBasePath()`. `HOST_EMBEDDED_CMS_ROUTES` (`adminBasePath`, `include: { public: false }`) holds the matching `cmsVirtualRoutes` options.
+- `admin: { basePath: '/cms-admin' }`, checked through `adminBasePath()`. `createRoutes(definition, HOST_EMBEDDED_CMS_ROUTES)` reads the same base path from the definition, and `HOST_EMBEDDED_CMS_ROUTES` (`{ public: false }`) leaves the public routes out. The test checks the mounted paths.
 
 ### Storage
 
@@ -47,7 +47,7 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 ## Not used, or left to the app
 
-- **No host app or route tree.** The "host" is a SQLite table plus a request header. Mounting `cmsVirtualRoutes(HOST_EMBEDDED_CMS_ROUTES)` in the host's `vite.config.ts` and wiring redirects into the host router are left to you.
+- **No host app or route tree.** The "host" is a SQLite table plus a request header. Mounting `createRoutes(definition, HOST_EMBEDDED_CMS_ROUTES)` in the host's `vite.config.ts` and wiring redirects into the host router are left to you.
 - No typed client, MCP, `/ask`, `/agent`, hooks, media, search, AI, import/export, or revision reads.
 
 ## Where the README and code disagree

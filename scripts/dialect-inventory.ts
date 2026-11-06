@@ -32,6 +32,8 @@ interface Marker {
   pattern: RegExp
   /** Repo-relative files to count in, instead of every scanned file. */
   files?: ReadonlyArray<string>
+  /** Repo-relative files never counted, such as upgrade notes that name a removed API. */
+  except?: ReadonlyArray<string>
   /** Counts per file; defaults to the number of `pattern` matches. */
   count?: (text: string) => number
 }
@@ -97,6 +99,7 @@ export const MARKERS: ReadonlyArray<Marker> = [
     id: 'cmsVirtualRoutes',
     label: '`cmsVirtualRoutes` route builder',
     pattern: /\bcmsVirtualRoutes\b/g,
+    except: ['docs/deployment/upgrading.md'],
   },
   {
     id: 'staged',
@@ -192,6 +195,7 @@ export async function takeInventory(cwd: string): Promise<Inventory> {
     const surface = surfaceOf(file) as Surface
     for (const m of MARKERS) {
       if (m.files && !m.files.includes(file)) continue
+      if (m.except?.includes(file)) continue
       const n = countIn(m, text)
       if (!n) continue
       const entry = markers[m.id]!

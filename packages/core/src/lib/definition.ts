@@ -20,6 +20,11 @@ import type { CmsAdminConfig, CmsPluginDefinition } from '../config'
  * Every route the CMS UI can mount, by stable key and surface. The one source
  * of the route keys: `@tanstack/cms-ui-react/virtual-routes` maps each key to
  * its file and path, and its route table must cover exactly these keys.
+ *
+ * The keys are public API: apps name them in `createRoutes(definition, {
+ * admin: ['review'] })` and `{ public: { post: './post.tsx' } }`. Renaming or
+ * removing one is a breaking change; adding one mounts a new route in every
+ * app that leaves its surface at `true`.
  */
 export const CMS_ROUTE_KEYS = {
   public: ['index', 'page', 'post', 'preview', 'sitemap', 'robots', 'notFound'],

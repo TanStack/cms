@@ -15,7 +15,7 @@ All the app-specific code is:
   to the core document shape, Lexical → Markdown (the data half, generated).
 - [`src/router.tsx`](./src/router.tsx) + [`vite.config.ts`](./vite.config.ts)
   — the standard wiring; routes come from `@tanstack/cms-ui-react` through
-  `cmsVirtualRoutes()`.
+  `createRoutes(definition)`.
 - [`src/migration.test.ts`](./src/migration.test.ts) — the parity test.
 
 See [`MIGRATION.md`](./MIGRATION.md) for the conversion map, the parity test,
@@ -30,8 +30,8 @@ pnpm --filter payload-after test:lib  # parity test
 ```
 
 Like Payload, the admin lives under `/admin` (`http://localhost:3011/admin/content`):
-`cmsVirtualRoutes({ adminBasePath: '/admin' })` in `vite.config.ts` plus
-`defineCms({ admin: { basePath: '/admin' } })`.
+`defineCmsDefinition({ admin: { basePath: '/admin' } })` in `cms.definition.ts`,
+which `createRoutes(definition)` in `vite.config.ts` mounts the admin under.
 
 The migrated content ships as the `seed` in `cms.config.ts`, so it is written
 into `.data/cms.db` on first run — no database server, no external services.

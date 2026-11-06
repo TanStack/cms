@@ -26,7 +26,7 @@ All store functions from `@tanstack/cms-core/server` are **async** —
 ## 0. Prerequisites
 
 - A TanStack CMS app (`cms.definition.ts` + `cms.config.ts` +
-  `cmsVirtualRoutes()`), e.g. a copy of
+  `createRoutes(definition)`), e.g. a copy of
   [`examples/blog`](../../../examples/blog).
 - An `auth` config (`createMockAuth()` from `@tanstack/cms-ui-react` for
   demos, `auth: { getUser }` in production) so votes have a voter.
@@ -251,10 +251,10 @@ A small component: up arrow, score, down arrow. Requirements:
   silently); `useCmsAuth()` from `@tanstack/cms-ui-react` says who's signed in.
 - Wiring, in order of preference:
   1. Render `VoteButtons` in app-owned pages (list cards, a top-posts page)
-     added with `cmsVirtualRoutes({ children: [route('/top', './top.tsx')] })`
+     added with `createRoutes(definition, { custom: [route('/top', './top.tsx')] })`
      — child paths are relative to `src/routes`. This is what the worked
      example does.
-  2. **Replace the built-in post page**: `cmsVirtualRoutes({ routes: { post: './post.$id.tsx' } })`
+  2. **Replace the built-in post page**: `createRoutes(definition, { public: { post: './post.$id.tsx' } })`
      swaps in your own file (relative to `src/routes`); it must call
      `createFileRoute('/post/$id')`. Start from the package's
      `routes/post.$id.tsx` and add the buttons.

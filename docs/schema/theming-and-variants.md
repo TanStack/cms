@@ -129,7 +129,7 @@ export function Banner() {
 
 In Tailwind classes, reference the variables directly: `bg-[var(--cms-surface)]`, `text-[var(--cms-muted)]`, `rounded-[var(--cms-radius)]`.
 
-If you replace the root route (`cmsVirtualRoutes({ rootFile })`), keep the theme working by importing `@tanstack/cms-ui-react/styles.css` and rendering `themeCss(getTheme())` into a `<style>` tag in `<head>`, plus `getTheme().fontLinks` as stylesheet links.
+If you replace the root route (`createRoutes(definition, { rootFile })`), keep the theme working by importing `@tanstack/cms-ui-react/styles.css` and rendering `themeCss(getTheme())` into a `<style>` tag in `<head>`, plus `getTheme().fontLinks` as stylesheet links.
 
 ## Next steps
 

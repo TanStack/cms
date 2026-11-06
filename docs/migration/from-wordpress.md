@@ -24,7 +24,7 @@ WordPress is a PHP monolith whose schema lives implicitly in `wp_posts`, `wp_pos
 
 | Layer | WordPress | TanStack CMS |
 |---|---|---|
-| **Runtime** | PHP + MySQL/MariaDB, themes, and runtime plugin hooks | Node + TanStack Start; routes from `@tanstack/cms-ui-react` through `cmsVirtualRoutes()` |
+| **Runtime** | PHP + MySQL/MariaDB, themes, and runtime plugin hooks | Node + TanStack Start; routes from `@tanstack/cms-ui-react` through `createRoutes(definition)` |
 | **Storage** | `wp_posts` + key-value `wp_postmeta` | Typed JSON documents in a `StorageAdapter` (`createSqliteStorage()` by default, `createLibsqlStorage()` for Turso), with revisions |
 | **Schema** | Post types, `register_post_type()`, ACF field groups | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools |
 | **Content** | HTML with Gutenberg block comments, or classic HTML | GitHub-Flavored Markdown plus typed blocks |

@@ -4,8 +4,9 @@ import { nitro } from 'nitro/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { index, route } from '@tanstack/virtual-file-routes'
-import { cmsVirtualRoutes } from '@tanstack/cms-ui-react/virtual-routes'
+import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
+import { definition } from './src/cms.definition'
 
 const quickjsPackages = [
   'quickjs-emscripten',
@@ -22,11 +23,11 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart({
       router: {
-        virtualRouteConfig: cmsVirtualRoutes({
+        virtualRouteConfig: createRoutes(definition, {
           rootFile: './__root.tsx',
-          include: { public: false },
-          routes: { agent: './agent.tsx' },
-          children: [
+          public: false,
+          admin: { agent: './agent.tsx' },
+          custom: [
             index('./home.tsx'),
             route('/setup', './setup.tsx'),
             route('/collections', './collections.tsx'),
