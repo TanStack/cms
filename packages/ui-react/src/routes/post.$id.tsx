@@ -7,7 +7,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { cmsHead } from '@tanstack/cms-core'
 import { getPublicDocument, resolveRedirect } from '@tanstack/cms-api/start'
-import { loadNavPages } from '../lib/public-data'
+import { loadNavPages, pageHref } from '../lib/public-data'
 import { useCan } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { InteractivePostContent } from '../components/on-page-editor'
@@ -54,6 +54,7 @@ function pageNav(pages: Pages): Array<NavItem> {
     .map(([id, d]) => ({
       id,
       label: str(d.sidebarLabel) || str(d.title) || id,
+      href: pageHref(id, d),
     }))
 }
 

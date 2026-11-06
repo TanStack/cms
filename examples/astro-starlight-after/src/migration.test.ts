@@ -7,13 +7,14 @@
  * (index.mdx, start/getting-started.md, start/installation.md,
  * guides/widgets.md, guides/theming.md, reference/configuration.md), of which
  * guides/theming.md is `draft: true`. Each published non-root page also gets a
- * redirect from its Starlight URL: 6 files − index − 1 draft = 4.
+ * redirect from its Starlight URL to its locator URL under `/docs`: 6 files −
+ * index − 1 draft = 4.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineCms, schemaFor } from '@tanstack/cms-core'
+import { defineCms, documentPath, schemaFor } from '@tanstack/cms-core'
 import {
   CMS_EXPORT_FORMAT,
   CMS_EXPORT_VERSION,
@@ -177,13 +178,47 @@ describe('astro starlight → tanstack cms parity', () => {
       ).total,
     ).toBe(6)
     expect(await resolveRedirect('/start/installation/')).toEqual({
-      to: '/p/start-installation',
+      to: '/docs/start/installation',
       status: 301,
     })
     expect(await resolveRedirect('/guides/widgets')).toEqual({
-      to: '/p/guides-widgets',
+      to: '/docs/guides/widgets',
       status: 301,
     })
     expect(await resolveRedirect('/guides/theming/')).toBeNull()
+  })
+
+  it('serves each page at its Starlight path under /docs', async () => {
+    useTempStore({ seed: true })
+    await seedContent({ force: true })
+    const page = cms.collections.page
+    for (const [id, doc] of Object.entries(seedDocuments.page!)) {
+      const slug = String(doc.slug)
+      expect(documentPath(page, doc, id)).toBe(
+        slug === '/' ? '/docs' : `/docs${slug}`,
+      )
+    }
+    const found = await getAs(publicContext(), {
+      collection: 'page',
+      locator: 'start/installation',
+    })
+    expect(found).toMatchObject({ id: 'start-installation' })
+    expect(
+      await getAs(publicContext(), { collection: 'page', locator: '/' }),
+    ).toMatchObject({ id: 'home' })
+    // Drafts keep their locator but stay out of public reads.
+    expect(
+      await getAs(publicContext(), {
+        collection: 'page',
+        locator: 'guides/theming',
+      }),
+    ).toBeNull()
+    for (const redirect of Object.values(seedDocuments.redirect!)) {
+      const target = String(redirect.to).replace(/^\/docs\/?/, '')
+      expect(
+        await getAs(publicContext(), { collection: 'page', locator: target }),
+        `${String(redirect.from)} → ${String(redirect.to)}`,
+      ).not.toBeNull()
+    }
   })
 })

@@ -317,6 +317,149 @@ describe('renderers module', () => {
   })
 })
 
+describe('createRoutes collection catch-alls', () => {
+  const docs = defineCollection({
+    name: 'docs',
+    label: 'Docs',
+    titleField: 'title',
+    publicPrefix: '/docs/',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+  })
+  const page = defineCollection({
+    name: 'page',
+    label: 'Pages',
+    titleField: 'title',
+    publicPrefix: '/',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+  })
+  const shadowed = () =>
+    (globalThis as Record<symbol, unknown>)[
+      Symbol.for('@tanstack/cms-core/shadowed-locators')
+    ]
+
+  it('mounts {publicPrefix}/$ from a generated copy of the package catch-all', () => {
+    const root = createRoutes(definition({ collections: [post, docs] }))
+    expect(paths(root.children)).toContain('/docs/$')
+    const copy = path.resolve(
+      routesDirectory,
+      fileOf(root.children, '/docs/$') ?? '',
+    )
+    expect(
+      copy.startsWith(path.join(generatedDirectory, 'collections', 'docs')),
+    ).toBe(true)
+    const source = readFileSync(copy, 'utf8')
+    expect(source).toContain("createFileRoute('/docs/$')")
+    expect(source).not.toMatch(/from '\.\.?\//)
+    expect(definition({ collections: [docs] }).collections()).toEqual([
+      { name: 'docs', publicPrefix: '/docs' },
+    ])
+  })
+
+  it('takes true, false, a name list, or per-collection overrides', () => {
+    const d = definition({ collections: [post, docs] })
+    expect(paths(createRoutes(d, { public: false }).children)).not.toContain(
+      '/docs/$',
+    )
+    expect(
+      paths(createRoutes(d, { public: false, collections: true }).children),
+    ).toContain('/docs/$')
+    expect(
+      paths(createRoutes(d, { collections: false }).children),
+    ).not.toContain('/docs/$')
+    expect(
+      paths(createRoutes(d, { collections: ['docs'] }).children),
+    ).toContain('/docs/$')
+    expect(
+      fileOf(
+        createRoutes(d, { collections: { docs: './docs.$.tsx' } }).children,
+        '/docs/$',
+      ),
+    ).toBe('./docs.$.tsx')
+    expect(() => createRoutes(d, { collections: ['post'] })).toThrow(
+      /"post" has no `publicPrefix`/,
+    )
+    expect(() => createRoutes(d, { collections: { nope: false } })).toThrow(
+      /"nope" is not a collection/,
+    )
+  })
+
+  it('mounts a site-root collection in place of notFound', () => {
+    const d = definition({ collections: [page] })
+    const root = createRoutes(d)
+    const p = paths(root.children)
+    expect(p.filter((x) => x === '/$')).toHaveLength(1)
+    expect(fileOf(root.children, '/$')).toMatch(/collections[\\/]page/)
+    expect(() =>
+      createRoutes(d, { public: { notFound: './404.tsx' } }),
+    ).toThrow(/mounts at the site root \(\/\$\), where your `public.notFound`/)
+  })
+
+  it('rejects a catch-all on a taken path or inside the admin or API', () => {
+    expect(() =>
+      createRoutes(definition({ collections: [docs] }), {
+        custom: [route('/docs/$', 'mine.tsx')],
+      }),
+    ).toThrow(/"docs" mounts at \/docs\/\$, which another route already has/)
+    const api = { ...docs, name: 'api', publicPrefix: '/api' }
+    expect(() => createRoutes(definition({ collections: [api] }))).toThrow(
+      /inside the CMS admin or API routes \(\/api\)/,
+    )
+    const admin = { ...docs, name: 'admin', publicPrefix: '/admin/docs' }
+    expect(() =>
+      createRoutes(
+        definition({ collections: [admin], admin: { basePath: '/admin' } }),
+      ),
+    ).toThrow(/inside the CMS admin or API routes \(\/admin\)/)
+    expect(() =>
+      defineCmsDefinition({
+        collections: [docs, { ...docs, name: 'other', publicPrefix: 'docs' }],
+      }),
+    ).toThrow(/"docs" and "other" both have publicPrefix "\/docs"/)
+  })
+
+  it('hands the locators other routes shadow to the server and the build', () => {
+    const d = definition({
+      collections: [page, docs],
+      admin: { basePath: '/admin' },
+      plugins: [
+        definePluginDefinition({
+          name: 'feed',
+          routes: [route('/feed.xml', 'feed.ts')],
+        }),
+      ],
+    })
+    createRoutes(d, {
+      custom: [
+        route('/pricing', 'pricing.tsx'),
+        route('/docs/changelog', 'changelog.tsx'),
+      ],
+    })
+    expect(shadowed()).toEqual({
+      page: [
+        'admin',
+        'api',
+        'docs',
+        'feed.xml',
+        'p',
+        'post',
+        'preview',
+        'pricing',
+        'robots.txt',
+        'sitemap.xml',
+      ],
+      docs: ['changelog'],
+    })
+    const plugin = tanstackCms({ routesDirectory, generatedDirectory })
+    expect(plugin.config().define).toBeUndefined()
+    createRoutes(d)
+    const define = plugin.config().define
+    expect(define).toBeDefined()
+    expect(
+      JSON.parse(define?.__TANSTACK_CMS_SHADOWED_LOCATORS__ ?? ''),
+    ).toEqual({ page: expect.arrayContaining(['admin', 'docs']) })
+  })
+})
+
 describe('tanstackCms route build options', () => {
   it('defaults the routes directory to <cwd>/src/routes', () => {
     tanstackCms()

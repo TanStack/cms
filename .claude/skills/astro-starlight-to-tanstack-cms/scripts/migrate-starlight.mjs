@@ -40,8 +40,9 @@ const OUT = join(here, '..', 'src', 'seed-data.ts')
 // ===========================================================================
 // CONFIG — the target core collection and how Starlight frontmatter maps onto
 // its fields. The body is always one `richText` block (markdown). Named `page`
-// so the core's public renderer (/p/:id) and on-page agent — both wired to the
-// `page` convention — work unchanged.
+// so the docs layout and on-page agent — both wired to the `page` convention —
+// work unchanged. The slug is a nested `slug` field, so `createRoutes` serves
+// each page at its locator under the collection's publicPrefix.
 // ===========================================================================
 const TARGET = 'page'
 
@@ -58,9 +59,11 @@ const toSlug = (relPath) => {
 // with "/" → "-".
 const toId = (slug) =>
   slug === '/' ? 'home' : slug.replace(/^\//, '').replace(/\//g, '-')
-// The page's URL in the new app; the old Starlight URL (= its slug) redirects
-// here. REDIRECTS is the redirectsCollection() name (null to skip).
-const toUrl = (id) => `/p/${id}`
+// The page's URL in the new app — its slug under the collection's
+// publicPrefix — where the old Starlight URL (= its slug) redirects.
+// REDIRECTS is the redirectsCollection() name (null to skip).
+const PUBLIC_PREFIX = '/docs'
+const toUrl = (slug) => (slug === '/' ? PUBLIC_PREFIX : PUBLIC_PREFIX + slug)
 const REDIRECTS = 'redirect'
 // ===========================================================================
 
@@ -112,7 +115,7 @@ function main() {
     if (REDIRECTS && slug !== '/' && data.draft !== true) {
       documents[REDIRECTS][toId(slug)] = {
         from: slug,
-        to: toUrl(toId(slug)),
+        to: toUrl(slug),
         permanent: true,
       }
     }

@@ -523,10 +523,20 @@ export interface Collection<TDoc = Doc> {
   documentState?: AnyDocumentStateStrategy
   /**
    * Public URL path of a document (e.g. `(doc, id) => \`/post/${id}\``), or
-   * null when it has no page. Used by the sitemap; collections without it
-   * are left out.
+   * null when it has no page. Used by the sitemap, the admin's public link,
+   * and the redirect a published document gets when its URL changes.
+   * Defaults to `{publicPrefix}/{locator}` when `publicPrefix` is set;
+   * collections with neither are left out.
    */
   path?: (doc: TDoc, id: string) => string | null
+  /**
+   * Where the public site serves this collection: `'/docs'` serves the
+   * document at locator `guides/intro` at `/docs/guides/intro` (and the
+   * collection root at `/docs`), and `'/'` mounts it at the site root.
+   * `createRoutes` mounts a catch-all route for it, and `path` defaults to
+   * the locator under it. Unset: the collection has no catch-all route.
+   */
+  publicPrefix?: string
   /** Admin list-view defaults. */
   admin?: CollectionAdmin
   fields: Array<Field>

@@ -29,7 +29,7 @@ Where the [Payload migration](./from-payload) converts Lexical JSON, Starlight c
 | **Components** | MDX with compile-time JSX (`<Card>`, `<Aside>`, `<Tabs>`) | Markdown plus typed blocks; custom blocks get a React renderer from the app's renderers module |
 | **Navigation** | `sidebar` config or `autogenerate` | The docs layout builds the sidebar from the `page` collection: grouped by the first slug segment, ordered by `sidebarOrder`, labelled by `sidebarLabel` |
 | **Authoring** | A code editor and pull requests | The admin (`/content`, `/edit/page/$id`), on-page editing, and agents through MCP, all staged for review where needed |
-| **URLs** | `/start/installation/` | `/p/start-installation`, with a `redirect` document for every old URL |
+| **URLs** | `/start/installation/` | `/docs/start/installation` (the slug under the collection's `publicPrefix`), with a `redirect` document for every old URL |
 
 ## Pros & Cons of Migrating
 
@@ -54,7 +54,7 @@ Where the [Payload migration](./from-payload) converts Lexical JSON, Starlight c
 | `docs` collection | `page` collection with `blocks` | Named `page` so `/p/$id`, the docs layout, and the on-page editor work |
 | `title` | `title` (`text`, `required: true`) | `titleField: 'title'` |
 | `description` | `description` (`textarea`) | Or a `seoField()` group |
-| File path | `slug` (`text`, `unique: true`) | `index.mdx` → `/`; `start/installation.md` → `/start/installation` |
+| File path | `slug` (`slug`, `nested: true`) | `index.mdx` → `/`; `start/installation.md` → `/start/installation` |
 | `sidebar.label` / `sidebar.order` | `sidebarLabel` (`text`) / `sidebarOrder` (`number`) | Read by the docs sidebar |
 | `sidebar.badge` | `text` or `select` | Stored, not rendered by the built-in sidebar |
 | `draft: true` | `published: false` | `published = draft !== true` |
@@ -62,7 +62,7 @@ Where the [Payload migration](./from-payload) converts Lexical JSON, Starlight c
 | Extended frontmatter | `select`, `multiselect`, `date`, `url`, `json`, … | Zod `enum` → `select` |
 | Body | `blocks: [{ _type: 'richText', markdown }]` | Or typed blocks from `mdxToBlocks()` |
 | Old URL | `redirect` doc `{ from, to, permanent: true }` | `redirectsCollection()` |
-| (public URL) | `path: (doc, id) => string` | Feeds `/sitemap.xml` |
+| (public URL) | `publicPrefix: '/docs'` | The slug under the prefix; `createRoutes` mounts `/docs/$`, and the sitemap lists it |
 
 Document ids derive from the file path: root `index.{md,mdx}` becomes `home` (slug `/`), and `start/installation.md` becomes `start-installation`.
 
@@ -78,7 +78,8 @@ export const cms = defineCms({
       label: 'Docs',
       titleField: 'title',
       summaryField: 'description',
-      path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
+      // Served at /docs/<slug> by the catch-all createRoutes mounts.
+      publicPrefix: '/docs',
       admin: {
         columns: ['slug', 'sidebarOrder', 'published'],
         defaultSort: { field: 'slug' },
@@ -86,7 +87,7 @@ export const cms = defineCms({
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'description', label: 'Description', type: 'textarea' },
-        { name: 'slug', label: 'Slug', type: 'text', required: true, unique: true },
+        { name: 'slug', label: 'Slug', type: 'slug', nested: true, required: true },
         { name: 'sidebarLabel', label: 'Sidebar label', type: 'text' },
         { name: 'sidebarOrder', label: 'Sidebar order', type: 'number' },
         { name: 'blocks', label: 'Content', type: 'blocks' },
@@ -128,8 +129,8 @@ The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: see
 ## 3. Verify
 
 1. `pnpm --filter astro-starlight-after test:types` and `build`.
-2. `pnpm --filter astro-starlight-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that there are 6 pages (5 published; `guides/theming.md` is a draft) and 4 redirects, matching the 6 files in `astro-starlight-before/src/content/docs`; that frontmatter, sidebar fields, and bodies survived with the home page's Cards flattened; that `seedContent()` and `importContent()` load queryable documents; and that `resolveRedirect('/start/installation/')` returns `/p/start-installation` with status 301.
-3. Live: `pnpm --filter astro-starlight-after dev`, then compare the sidebar with Starlight's, open `/p/start-installation`, request `/start/installation/` (301), and check `/sitemap.xml`.
+2. `pnpm --filter astro-starlight-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that there are 6 pages (5 published; `guides/theming.md` is a draft) and 4 redirects, matching the 6 files in `astro-starlight-before/src/content/docs`; that frontmatter, sidebar fields, and bodies survived with the home page's Cards flattened; that `seedContent()` and `importContent()` load queryable documents; that `resolveRedirect('/start/installation/')` returns `/docs/start/installation` with status 301; and that each page's URL is its slug under `/docs`.
+3. Live: `pnpm --filter astro-starlight-after dev`, then compare the sidebar with Starlight's, open `/docs/start/installation`, request `/start/installation/` (301), and check `/sitemap.xml`.
 
 ## Remaining Gaps
 

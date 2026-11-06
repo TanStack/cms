@@ -7,12 +7,16 @@
  *
  * Server-only.
  */
-import { contentLocales, getCmsConfig } from '../config'
+import { adminBasePath, contentLocales, getCmsConfig } from '../config'
 import { isLocalizedValue } from '../i18n'
-import { locatorStrategyOf, slugOrId } from '../locator'
+import { SHADOWED_LOCATORS_KEY } from '../lib/definition'
+import { locatorStrategyOf, publicPrefixOf, slugOrId } from '../locator'
 import { getSlugField, normalizeLocator } from '../schema'
 import type { Collection, Doc } from '../schema'
 import type { DocumentLocator, StorageOps } from '../storage/types'
+import type { ShadowedLocators } from '../lib/definition'
+
+declare const __TANSTACK_CMS_SHADOWED_LOCATORS__: ShadowedLocators | undefined
 
 /** The locale a document's row is indexed under, as `denormalize` sets it. */
 export function documentLocale(doc: Doc): string {
@@ -159,10 +163,55 @@ export async function locatorMatches(
   )
 }
 
+/** What `createRoutes` found, from the build or from the same process. */
+function routedSegments(collection: string): ReadonlyArray<string> {
+  const built =
+    typeof __TANSTACK_CMS_SHADOWED_LOCATORS__ === 'undefined'
+      ? undefined
+      : __TANSTACK_CMS_SHADOWED_LOCATORS__
+  const shared = (globalThis as { [SHADOWED_LOCATORS_KEY]?: ShadowedLocators })[
+    SHADOWED_LOCATORS_KEY
+  ]
+  return (built ?? shared)?.[collection] ?? []
+}
+
+/**
+ * The first locator segments other routes take under the collection's
+ * `publicPrefix`: those `createRoutes` found (app, CMS and plugin routes),
+ * plus the ones the config shows on its own: other collections mounted
+ * under it, and `api` and the admin base path for a collection at the site
+ * root. Empty when the collection has no `publicPrefix`.
+ */
+export function shadowedSegments(collection: Collection): Set<string> {
+  const prefix = publicPrefixOf(collection)
+  if (prefix === null) return new Set()
+  const out = new Set(routedSegments(collection.name))
+  if (prefix === '') {
+    out.add('api')
+    const admin = adminBasePath().split('/')[1]
+    if (admin) out.add(admin)
+  }
+  for (const other of Object.values(getCmsConfig().collections)) {
+    if (other.name === collection.name) continue
+    const at = publicPrefixOf(other)
+    if (!at) continue
+    const rest =
+      prefix === ''
+        ? at.slice(1)
+        : at.startsWith(`${prefix}/`)
+          ? at.slice(prefix.length + 1)
+          : ''
+    const first = rest.split('/')[0]
+    if (first) out.add(first)
+  }
+  return out
+}
+
 /**
  * Collision issues for writing `doc` as `id`: each of its locators must be
- * free in its locale, and a single-segment locator may not be another
- * document's id in the same locale (ids never contain `/`).
+ * free in its locale, a single-segment locator may not be another
+ * document's id in the same locale (ids never contain `/`), and none may
+ * start with a segment another route owns (`shadowedSegments`).
  */
 export async function locatorIssues(
   storage: StorageOps,
@@ -174,11 +223,21 @@ export async function locatorIssues(
   const path = [getSlugField(collection) ?? 'slug']
   const where = (locale: string) =>
     contentLocales() ? ` in locale "${locale}"` : ''
+  const shadowed = shadowedSegments(collection)
   for (const { locale, locator } of documentLocators(
     collection.name,
     id,
     doc,
   )) {
+    const first = locator.split('/')[0]
+    if (first && shadowed.has(first)) {
+      const prefix = publicPrefixOf(collection) ?? ''
+      issues.push({
+        path,
+        message: `"${locator}" would be served at ${prefix}/${locator}, but another route owns ${prefix}/${first}; use a different slug.`,
+      })
+      continue
+    }
     const matches = await locatorMatches(
       storage,
       collection.name,

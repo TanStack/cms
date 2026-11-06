@@ -100,6 +100,7 @@ The spec says what to mount; with no spec, everything is mounted.
 | Option | Description |
 | --- | --- |
 | `public`, `admin`, `api` | Per surface: `true` or left out (every route), `false` (none), `['review']` (only these keys), or `{ agent: false, edit: './edit.tsx' }` (drop or replace single keys) |
+| `collections` | The catch-all `{publicPrefix}/$` of each collection with a `publicPrefix` ([collection routes](../api/routes-and-endpoints#collection-routes)): `true` (default unless `public` is `false`), `false`, `['docs']`, or `{ docs: false }` / `{ docs: './docs.$.tsx' }` |
 | `custom` | Your app's own routes (`route()`, `index()`, `physical()`), attached after the CMS and plugin routes |
 | `rootFile` | Your own root route instead of the package's `__root.tsx` |
 | `renderers` | Path of your renderers module (`export const renderers = defineRenderers({ blocks })`); the CMS routes render blocks with it. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers) |
@@ -159,7 +160,7 @@ Only the admin group moves; public and API routes keep their paths.
 
 The TanStack Router generator rewrites the path literal inside `createFileRoute('...')` of every route file it processes so that it matches the file's position in the tree. Mounting the package's `content.tsx` at `/admin/content` in place would therefore rewrite a file inside `node_modules`.
 
-So when `admin.basePath` is set, `createRoutes()` writes a prefixed copy of each admin route file and mounts the copies instead. Each copy has its `createFileRoute` path set to the prefixed URL, its relative imports pointed back at the package's original modules, and a `// @ts-nocheck` header. By default the copies go into a `.generated/<hash>/` directory inside `@tanstack/cms-ui-react` (the hash is derived from your routes directory and base path), so they resolve the same dependencies as the originals. Set `tanstackCms({ generatedDirectory })` to write them somewhere else. Plugin `adminRoutes` shipped inside a package get the same treatment. Copies are only rewritten when their content changes.
+So when `admin.basePath` is set, `createRoutes()` writes a prefixed copy of each admin route file and mounts the copies instead. Each copy has its `createFileRoute` path set to the prefixed URL, its relative imports pointed back at the package's original modules, and a `// @ts-nocheck` header. By default the copies go into a `.generated/<hash>/` directory inside `@tanstack/cms-ui-react` (the hash is derived from your routes directory and base path), so they resolve the same dependencies as the originals. Set `tanstackCms({ generatedDirectory })` to write them somewhere else. Plugin `adminRoutes` shipped inside a package get the same treatment, and so do the [collection catch-alls](../api/routes-and-endpoints#collection-routes): each collection with a `publicPrefix` mounts its own copy of `collection.$.tsx` at `{publicPrefix}/$`, which reads its collection from its own path. Copies are only rewritten when their content changes.
 
 ## Type-Checking Across the Package Boundary
 

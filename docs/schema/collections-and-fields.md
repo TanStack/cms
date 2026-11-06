@@ -126,7 +126,8 @@ export const cms = defineCms({
 | `label` | `string` | Plural label shown in the admin. |
 | `titleField` | `string` | Field used as the document title in lists, search, and `cmsHead`. |
 | `fields` | `Array<Field>` | Ordered field descriptors. |
-| `path?` | `(doc, id) => string \| null` | Public URL of a document. Used by `/sitemap.xml` and "View" links; collections without it are left out of the sitemap. Return `null` for documents with no page. |
+| `path?` | `(doc, id) => string \| null` | Public URL of a document. Used by `/sitemap.xml` and "View" links; collections without it (or a `publicPrefix`) are left out of the sitemap. Return `null` for documents with no page. Wins over `publicPrefix`. |
+| `publicPrefix?` | `string` | Serve the collection's documents at `{publicPrefix}/{locator}` (`'/docs'`, or `'/'` for the site root), with a [catch-all route](../api/routes-and-endpoints#collection-routes) and a default `path` (see [Public URLs](#public-urls)). Unique across collections. |
 | `isSingleton?` | `boolean` | Only one document may exist (site settings, navigation). The admin opens it directly; a second create fails with `CONFLICT`. Read it with `readSingletonAs(ctx, name)`. |
 | `readOnly?` | `boolean` | Disallow creating, updating, staging, or deleting documents in this collection (`FORBIDDEN`). Automatically `true` when `storage` is a read-only adapter such as `createMarkdownStorage()`. |
 | `storage?` | `StorageAdapter` | Per-collection storage adapter (for example `createMarkdownStorage({ dir: 'content/posts' })`), overriding the global `defineCms({ storage })` for this collection's documents. |
@@ -596,6 +597,31 @@ void product
 
 A strategy's `locate({ collection, id, doc, locale })` must be pure and return a normalized locator, `''` for the root, or `null` for no locator in that locale. Storage keeps the locators in its own index, recomputed on every write. The engine fills it from the stored documents on first start and rebuilds it when the config changes how locators are derived (a new collection, a `locatorStrategy`, a slug field made `localized` or `nested`). Documents that already share a locator are logged as a warning: the first id keeps it, and saving another fails until its slug changes.
 
+### Public URLs
+
+`publicPrefix` puts a collection's locators on the site. With `publicPrefix: '/docs'`, the document at `guides/intro` is served at `/docs/guides/intro` and the collection root at `/docs`; with `'/'`, they're served at `/guides/intro` and `/`. [`createRoutes()`](../api/routes-and-endpoints#collection-routes) mounts the catch-all route, and the prefix also gives the collection a default `path` (so the sitemap and "View" links use the same URL); an explicit `path` still wins. `documentPath(collection, doc, id)` returns that URL, or `null`.
+
+```ts validate=type
+import { defineCollection } from '@tanstack/cms-core'
+
+export const docs = defineCollection({
+  name: 'docs',
+  label: 'Docs',
+  titleField: 'title',
+  bodyField: 'body',
+  publicPrefix: '/docs',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text', required: true },
+    { name: 'slug', label: 'Slug', type: 'slug', from: 'title', nested: true },
+    { name: 'body', label: 'Body', type: 'markdown' },
+  ],
+})
+```
+
+A locator of a collection with a `publicPrefix` may not start with a segment another route owns under the prefix, because that route would win. At the site root that is `api`, the admin base path, and any app route; under `/docs`, any route like `/docs/search`. Writes fail with `VALIDATION_FAILED`, and a generated slug steps past it (`api-2`).
+
+When a published document's URL changes (its slug moved, say), the engine adds a permanent redirect from the old URL to the new one in the [redirects collection](#seo-fields-and-redirects), in the same transaction. This applies to every collection with a URL, from `path` or `publicPrefix`. Redirects that pointed at the old URL are retargeted, so chains stay one hop, and a redirect from the new URL is removed. Nothing is added when the document is a draft before or after the change, or when the CMS has no redirects collection.
+
 ## Content migrations
 
 Changing a collection's fields doesn't touch documents already stored. To reshape them, add a `migrations` step with a version and an `up(doc)` function:
@@ -705,7 +731,7 @@ type Post = RegisteredDoc<'post'> // InferDoc of your `post` collection
 
 `seoField()` returns a `group` field named `seo` with a meta title (max 70), meta description (max 160), social image, canonical URL, and a "Hide from search engines" (`noindex`) flag. `cmsHead()` and the sitemap read it when present.
 
-`redirectsCollection(name = 'redirect')` returns a collection of redirects: `from` (a path starting with `/`, unique and indexed), `to` (a path or URL), and `permanent` (301 when true, the default; 302 otherwise). Add it to `collections`; the public catch-all route, the `/p/$id` and `/post/$id` routes, and `handleRedirect()` consult it for paths with no document. Use `defineCms({ seo: { redirectsCollection } })` if you register it under another name.
+`redirectsCollection(name = 'redirect')` returns a collection of redirects: `from` (a path starting with `/`, unique and indexed), `to` (a path or URL), and `permanent` (301 when true, the default; 302 otherwise). Add it to `collections`; the public catch-all route, the [collection routes](../api/routes-and-endpoints#collection-routes), the `/p/$id` and `/post/$id` routes, and `handleRedirect()` consult it for paths with no document. The engine adds redirects itself when a published document's URL changes (see [Public URLs](#public-urls)). Use `defineCms({ seo: { redirectsCollection } })` if you register it under another name.
 
 ## Seed content
 
@@ -760,6 +786,8 @@ These client-safe helpers from `@tanstack/cms-core` read the registered config:
 | `slugify(text, { nested? })` | Lowercase kebab-case (`"Héllo, World!"` → `"hello-world"`); with `nested`, per `/` segment |
 | `normalizeLocator(text)` | A locator in canonical form (`"/guides//intro/"` → `"guides/intro"`, `"/"` → `""`) |
 | `locatorStrategyOf(collection)` | The collection's `LocatorStrategy` (`slugOrId` unless it sets one) |
+| `publicPrefixOf(collection)` / `normalizePublicPrefix(prefix)` | The collection's normalized `publicPrefix` (`'/docs'`, `''` for the site root, `null` when unset) / that normalization (`'docs/'` → `'/docs'`) |
+| `documentPath(collection, doc, id)` | The document's public URL: `path()`, else `{publicPrefix}/{locator}`, else `null` |
 | `normalizeFieldOptions(options)` | `Array<{ value, label }>` |
 
 See the [`@tanstack/cms-core` reference](../api/cms-core) for signatures.

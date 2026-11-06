@@ -93,8 +93,10 @@ rules that need server code attach there by collection name
 (`defineCms({ collections, … })`).
 
 One Starlight `docs` collection → one core collection. **Name it `page`** with
-a `blocks` field: the public renderer (`/p/$id`), the docs layout, and the
-on-page editor are wired to the `page`-with-`blocks` convention. Set
+a `blocks` field: the docs layout and the on-page editor are wired to the
+`page`-with-`blocks` convention. Give it `publicPrefix: '/docs'` (or `'/'` to
+serve the docs at the site root, where Starlight had them): `createRoutes`
+mounts a catch-all `/docs/$` that serves each page at its slug. Set
 `theme: { variant: 'docs' }`: the docs layout builds the sidebar from the
 `page` collection — grouped by the first slug segment, ordered by
 `sidebarOrder`, labelled by `sidebarLabel` (falling back to the title) — so a
@@ -106,7 +108,7 @@ Starlight `autogenerate` sidebar survives without extra code.
 | --------------------- | -------------- | ------------------------------------------------- | ------------------------------------------------------ |
 | `title`               | `title`        | `text`, `required: true`                          | `titleField: 'title'`                                  |
 | `description`         | `description`  | `textarea`                                        | `summaryField: 'description'` (the meta description)   |
-| (file path) / `slug`  | `slug`         | `text`, `unique: true`                            | derived path, e.g. `/start/installation`               |
+| (file path) / `slug`  | `slug`         | `slug`, `nested: true`, `required: true`          | derived path, e.g. `/start/installation`; `/` = root   |
 | `sidebar.label`       | `sidebarLabel` | `text`                                            | used by the docs sidebar                               |
 | `sidebar.order`       | `sidebarOrder` | `number`                                          | used by the docs sidebar                               |
 | `sidebar.badge`       | `sidebarBadge` | `text` or `select`                                | stored; the built-in sidebar doesn't render badges     |
@@ -114,13 +116,19 @@ Starlight `autogenerate` sidebar survives without extra code.
 | `lastUpdated`         | `lastUpdated`  | `date`                                            | optional                                               |
 | custom `extend` keys  | by type        | `select`, `multiselect`, `date`, `url`, `json`, … | Zod `enum` → `select`, arrays of enums → `multiselect` |
 | body (Markdown)       | `blocks`       | `blocks`                                          | one `richText` block, `markdown` = the body            |
-| (old URL)             | `redirect` doc | `redirectsCollection()`                           | `/start/installation/` → `/p/start-installation`       |
+| (old URL)             | `redirect` doc | `redirectsCollection()`                           | `/start/installation/` → `/docs/start/installation`    |
 
 Declare `summaryField: 'description'` on the collection: `cmsHead` reads the
-meta description from the summary role. Add a `path` that returns `/` for the root page and `/p/<id>` otherwise, so the
-sitemap lists every published page, and add `redirectsCollection()` to `collections` so
-the old Starlight URLs (and the cross-page links inside the Markdown) 301 to
-the new ones — the catch-all route follows the redirects collection.
+meta description from the summary role. The nested slug is the page's
+locator (unique per locale; `/` is the collection root), so with
+`publicPrefix` each page's URL — in the sidebar, the sitemap, and the admin's
+public link — is its slug under the prefix, with no `path` to write. Add
+`redirectsCollection()` to `collections` so the old Starlight URLs (and the
+cross-page links inside the Markdown) 301 to the new ones — the catch-all
+routes follow the redirects collection — and so moving a published page
+later leaves a redirect behind. With `publicPrefix: '/'` the old URLs need no
+redirects, but a slug can't start with a segment another route owns (`api`,
+`content`, `edit`, `p`, …; the engine rejects it).
 
 `template: splash`, `hero`, `banner`, `prev`/`next`, `tableOfContents`, and
 i18n `locales` have no direct field mapping → gap report (a `hero` can become
@@ -138,8 +146,8 @@ renderers module (`defineRenderers({ blocks })`, named by
 Copy `scripts/read-frontmatter.mjs`, `scripts/mdx-to-markdown.mjs`, and
 `scripts/migrate-starlight.mjs` from this skill into the target app's
 `scripts/`. Edit the `CONFIG` block in `migrate-starlight.mjs` if your
-collection name, slug, or URL rules differ (`toSlug`, `toId`, `toUrl`,
-`REDIRECTS`). Then, pointing at the Starlight source directory:
+collection name, slug, or URL rules differ (`toSlug`, `toId`,
+`PUBLIC_PREFIX`, `REDIRECTS`). Then, pointing at the Starlight source directory:
 
 ```bash
 node scripts/migrate-starlight.mjs ../<name>-before --export cms-export.json
@@ -191,9 +199,10 @@ components themselves are the gap. Self-test: `node scripts/mdx-to-markdown.mjs`
   works (`seedContent({ force: true })` or `parseCmsExport` +
   `importContent`, then `listAs`/`getAs`); and
   `resolveRedirect('/start/installation/')` from `@tanstack/cms-core/server`
-  returns the new URL. `closeStore()` after each test.
+  returns the new URL, and `get({ collection: 'page', locator })` finds each
+  redirect's target. `closeStore()` after each test.
 - Live check: `pnpm --filter <app> dev`; the sidebar matches Starlight's,
-  `/p/home` and `/p/start-installation` render, `curl -I localhost:<port>/start/installation/`
+  `/docs` and `/docs/start/installation` render, `curl -I localhost:<port>/start/installation/`
   answers 301, and `/sitemap.xml` lists the published pages.
 - Report counts, not just "done".
 

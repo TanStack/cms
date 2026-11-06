@@ -106,6 +106,8 @@ export interface DocPage {
   sidebarLabel: string
   sidebarOrder: number
   published: boolean
+  /** The page's public URL; default `/p/{id}`. */
+  href?: string
 }
 
 export interface DocsSidebarGroup {

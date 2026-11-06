@@ -7,6 +7,7 @@
  * Client-safe.
  */
 import { isLocalizedValue } from './i18n'
+import { normalizePublicPrefix } from './lib/public-prefix'
 import { getSlugField, normalizeLocator } from './schema'
 import type { Collection, Doc } from './schema'
 
@@ -54,4 +55,45 @@ export const slugOrId: LocatorStrategy = {
 /** The collection's strategy, `slugOrId` unless it sets `locatorStrategy`. */
 export function locatorStrategyOf(collection: Collection): LocatorStrategy {
   return collection.locatorStrategy ?? slugOrId
+}
+
+/** The collection's normalized `publicPrefix`, or `null` when unset. */
+export function publicPrefixOf(collection: Collection): string | null {
+  return collection.publicPrefix === undefined
+    ? null
+    : normalizePublicPrefix(collection.publicPrefix)
+}
+
+/** The public URL of `locator` under `prefix` (both normalized). */
+function locatorUrl(prefix: string, locator: string): string {
+  if (locator === '') return prefix || '/'
+  return `${prefix}/${locator}`
+}
+
+/**
+ * A document's public URL: the collection's `path`, else the locator under
+ * its `publicPrefix` (in the document's own locale), else `null`.
+ */
+export function documentPath(
+  collection: Collection,
+  doc: Doc,
+  id: string,
+): string | null {
+  if (collection.path) return collection.path(doc, id)
+  const prefix = publicPrefixOf(collection)
+  if (prefix === null) return null
+  const locale =
+    typeof doc.locale === 'string' && doc.locale ? doc.locale : 'en'
+  const locator = locatorStrategyOf(collection).locate({
+    collection,
+    id,
+    doc,
+    locale,
+  })
+  return locator === null ? null : locatorUrl(prefix, normalizeLocator(locator))
+}
+
+/** Whether `documentPath` can give the collection's documents a URL. */
+export function hasDocumentPath(collection: Collection): boolean {
+  return Boolean(collection.path) || collection.publicPrefix !== undefined
 }

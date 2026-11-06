@@ -43,7 +43,7 @@ export function DocsLayout({
                       {/* Plain anchor: this chrome is shared by apps that may not
                           mount the public routes, where a typed Link would not compile. */}
                       <a
-                        href={`/p/${p.id}`}
+                        href={p.href ?? `/p/${p.id}`}
                         className={`-ml-px block border-l px-3 py-1 ${
                           active
                             ? 'border-[var(--cms-accent)] font-medium text-[var(--cms-accent)]'

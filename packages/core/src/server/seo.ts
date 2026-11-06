@@ -3,6 +3,7 @@
  */
 import { adminBasePath, getCmsConfig } from '../config'
 import { collections } from '../schema'
+import { documentPath, hasDocumentPath } from '../locator'
 import { isSafeRedirectTarget, seoOverrides } from '../lib/seo'
 import { publicContext, systemContext } from './access-context'
 import { queryDocumentsAs } from './store'
@@ -33,7 +34,8 @@ export interface SitemapEntry {
 }
 
 /**
- * Every published document of collections that define `path`, minus
+ * Every published document of collections with a URL (`path` or
+ * `publicPrefix`), minus
  * `seo.noindex` documents and those with a canonical URL elsewhere.
  */
 export async function listSitemapEntries(
@@ -41,7 +43,7 @@ export async function listSitemapEntries(
 ): Promise<Array<SitemapEntry>> {
   const out: Array<SitemapEntry> = []
   for (const collection of Object.values(collections())) {
-    if (!collection.path) continue
+    if (!hasDocumentPath(collection)) continue
     for (let offset = 0; ; offset += PAGE) {
       const page = await queryDocumentsAs(publicContext(), {
         collection: collection.name,
@@ -51,7 +53,7 @@ export async function listSitemapEntries(
       for (const item of page.items) {
         const seo = seoOverrides(item.doc)
         if (seo.noindex) continue
-        const path = collection.path(item.doc, item.id)
+        const path = documentPath(collection, item.doc, item.id)
         if (!path) continue
         const loc = /^https?:\/\//.test(path) ? path : `${siteUrl}${path}`
         if (seo.canonical && seo.canonical !== loc) continue

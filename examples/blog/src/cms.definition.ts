@@ -74,6 +74,28 @@ const collections = [
       seoField(),
     ],
   }),
+  // Served by the catch-all createRoutes mounts at /docs/$: the slug nests
+  // (`guides/getting-started`), and a published doc that moves leaves a
+  // redirect behind.
+  defineCollection({
+    name: 'docs',
+    label: 'Docs',
+    titleField: 'title',
+    bodyField: 'body',
+    publicPrefix: '/docs',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text', required: true },
+      {
+        name: 'slug',
+        label: 'Slug',
+        type: 'slug',
+        from: 'title',
+        nested: true,
+      },
+      { name: 'body', label: 'Body', type: 'markdown' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+  }),
   redirectsCollection(),
 ]
 

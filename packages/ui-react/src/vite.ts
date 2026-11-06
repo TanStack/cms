@@ -6,7 +6,9 @@
  *
  * It also holds the route build's directories for `createRoutes()`, and
  * hands the CMS routes the renderers module `createRoutes(definition,
- * { renderers })` names, so list it before `tanstackStart()`:
+ * { renderers })` names. It passes the locators `createRoutes()` found
+ * shadowed by other routes into the build (as
+ * `__TANSTACK_CMS_SHADOWED_LOCATORS__`). List it before `tanstackStart()`:
  *
  * ```ts
  * // vite.config.ts
@@ -26,7 +28,11 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 // Named with its extension: Vite's config loader leaves this package to Node,
 // which strips types but doesn't resolve extensionless relative imports.
-import { rendererModule, setRouteBuildOptions } from './virtual-routes.ts'
+import {
+  readShadowedLocators,
+  rendererModule,
+  setRouteBuildOptions,
+} from './virtual-routes.ts'
 
 const CMS_PACKAGES = [
   '@tanstack/cms-core',
@@ -117,6 +123,7 @@ export interface CmsVitePlugin {
   config: () => {
     ssr: { noExternal: Array<string | RegExp> }
     optimizeDeps: { exclude: Array<string> }
+    define?: Record<string, string>
   }
   resolveId: (
     id: string,
@@ -177,10 +184,21 @@ export function tanstackCms(options: TanstackCmsOptions = {}): CmsVitePlugin {
   return {
     name: 'tanstack-cms',
     enforce: 'pre',
-    config: () => ({
-      ssr: { noExternal: [...packages, ...SSR_BUNDLED] },
-      optimizeDeps: { exclude: packages },
-    }),
+    config: () => {
+      // `createRoutes()` ran while the Vite config was evaluated, before this hook.
+      const shadowed = readShadowedLocators()
+      return {
+        ssr: { noExternal: [...packages, ...SSR_BUNDLED] },
+        optimizeDeps: { exclude: packages },
+        ...(shadowed
+          ? {
+              define: {
+                __TANSTACK_CMS_SHADOWED_LOCATORS__: JSON.stringify(shadowed),
+              },
+            }
+          : {}),
+      }
+    },
     resolveId: (id, _importer, resolveOptions) => {
       if (!resolveOptions?.ssr) return undefined
       if (WITH_SELECTOR.test(id)) return WITH_SELECTOR_ID

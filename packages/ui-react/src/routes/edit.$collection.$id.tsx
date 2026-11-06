@@ -14,6 +14,7 @@ import {
   collections,
   contentLocales,
   createDocEditorStore,
+  documentPath,
   emptyDoc,
   isCollectionReadOnly,
   isFieldVisible,
@@ -141,10 +142,10 @@ function EditorRoute() {
   return <Editor key={`${collection}/${id}`} />
 }
 
-/** The document's public URL from `collection.path`, if the app defines one. */
+/** The document's public URL (`collection.path` or its `publicPrefix`), if any. */
 function safeSitePath(collection: Collection, doc: Doc, id: string) {
   try {
-    return collection.path?.(doc, id) ?? null
+    return documentPath(collection, doc, id)
   } catch {
     return null
   }
