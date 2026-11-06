@@ -1,35 +1,44 @@
 /**
  * Metadata-generated forms and views for Class #12 (`runtime-tables`).
  *
- * Seam S1 + S6: Uses `@tanstack/cms-ui-react/primitives` (`FieldInput`,
+ * Seam S1 + S6: Uses `@tanstack/cms-ui-react/primitives` (`DocForm`,
  * `columnFields`) to generate forms and table/kanban views dynamically from
  * runtime collection metadata, with zero imports from themed public rendering
  * or bespoke domain views.
  */
-import { FieldInput, columnFields } from '@tanstack/cms-ui-react/primitives'
+import { collections } from '@tanstack/cms-core'
+import { DocForm, columnFields } from '@tanstack/cms-ui-react/primitives'
 import type { Collection, Doc } from '@tanstack/cms-core'
 
+/**
+ * A form for one row of a runtime table, generated from the approved
+ * collection. `onSubmit` receives only the fields the user changed.
+ */
 export function GeneratedRuntimeForm({
   collection,
-  values,
-  onChange,
+  value,
+  onSubmit,
 }: {
-  collection: Collection
-  values: Doc
-  onChange: (field: string, value: unknown) => void
+  /** The runtime table's collection name. */
+  collection: string
+  /** The stored row; omit it for a new row. */
+  value?: Doc
+  onSubmit: (patch: Doc, doc: Doc) => void | Promise<void>
 }) {
+  const label = collections()[collection]?.label ?? collection
   return (
-    <form aria-label={`Generated form for ${collection.label}`}>
-      {collection.fields.map((field) => (
-        <FieldInput
-          key={field.name}
-          field={field}
-          value={values[field.name] ?? ''}
-          changed={false}
-          onChange={(val) => onChange(field.name, val)}
-        />
-      ))}
-    </form>
+    <DocForm
+      collection={collection}
+      defaultValue={value}
+      aria-label={`Generated form for ${label}`}
+      onSubmit={(patch, { doc }) => onSubmit(patch, doc)}
+    >
+      {({ submitting }) => (
+        <button type="submit" disabled={submitting}>
+          Save
+        </button>
+      )}
+    </DocForm>
   )
 }
 

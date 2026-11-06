@@ -1,6 +1,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { collections, schemaFor } from '@tanstack/cms-core'
 import {
@@ -121,8 +123,25 @@ describe('starter-runtime-tables — Class #12 (Seam S1, S2, S3, S6) acceptance 
     expect(search.total).toBe(1)
     expect(search.items[0]?.values?.dealSize).toBe(120000)
 
+    // S1: The generated form is the schema-driven DocForm primitive over the runtime fields
+    const formHtml = renderToStaticMarkup(
+      createElement(GeneratedRuntimeForm, {
+        collection: 'dealTrack',
+        value: {
+          company: 'Acme Robotics',
+          stage: 'qualified',
+          dealSize: 45000,
+        },
+        onSubmit: () => {},
+      }),
+    )
+    expect(formHtml).toContain('aria-label="Generated form for Deal Tracker"')
+    for (const name of ['company', 'stage', 'dealSize']) {
+      expect(formHtml).toContain(`data-doc-form-field="${name}"`)
+    }
+    expect(formHtml).toContain('value="Acme Robotics"')
+
     // S6: Generated views use only Headless UI Primitives
-    expect(GeneratedRuntimeForm).toBeTypeOf('function')
     expect(GeneratedRuntimeTableView).toBeTypeOf('function')
   })
 })

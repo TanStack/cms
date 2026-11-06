@@ -40,6 +40,18 @@ export type {
   FieldInputComponentProps,
 } from './components/editor/field-input'
 
+export { DocForm, docPatch, useDocForm } from './components/editor/doc-form'
+export type {
+  DocFormApi,
+  DocFormFieldRenderer,
+  DocFormFieldRenderers,
+  DocFormInstance,
+  DocFormProps,
+  DocFormState,
+  DocFormSubmitContext,
+  UseDocFormOptions,
+} from './components/editor/doc-form'
+
 export {
   RELATION_PAGE_SIZE,
   RelationPicker,
