@@ -144,6 +144,7 @@ TanStack CMS uses TanStack AI primitives across its authoring and agent surfaces
 ## Next Steps
 
 - [Quick Start](./quick-start) - Add TanStack CMS to a TanStack Start app
+- [The Core API, by Task](./core-api-tour) - The cookbook tour: for each job (model, mount, read, write, render, customize, react, authenticate, connect agents, search), the API you reach for and the seam it exercises
 - [Collections & Fields](../schema/collections-and-fields) - Model your collections, singletons, relations, and field types
 - [Building Pages & Custom Routes](../schema/building-pages) - Build custom TanStack Router routes with `BlocksView`, `cmsHead`, and server loaders
 - [Authentication & Authorization](../architecture/authentication) - Plug in real auth, roles, and API keys

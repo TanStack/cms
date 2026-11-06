@@ -1856,8 +1856,8 @@ async function executeAgentChat(
   const extraToolsRaw = (
     namedCfg?.tools ? await namedCfg.tools(ctx) : []
   ) as Array<Record<string, unknown>>
+  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- each mapped tool is shape-validated below before use; the trailing cast only re-narrows to the builtInTools tuple type.
   const extraTools = extraToolsRaw.map((tool) => {
-    // oxlint-disable-line eslint-js/no-restricted-syntax -- each mapped tool is shape-validated below before use; the trailing cast only re-narrows to the builtInTools tuple type.
     if (
       !tool ||
       typeof tool !== 'object' ||

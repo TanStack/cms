@@ -1,7 +1,7 @@
 ---
 title: Choosing a Starter
 id: choosing-a-starter
-order: 4
+order: 5
 description: "Use the decision flowchart and starter catalog to select the right TanStack CMS starter app for any build request."
 keywords:
   - tanstack cms

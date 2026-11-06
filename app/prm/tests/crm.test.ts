@@ -584,6 +584,8 @@ describe('CRM acceptance criteria (§11)', () => {
     search.dispose()
   })
 
+  // 30s timeout: createEnrichmentWebTools cold-loads @tanstack/ai via dynamic
+  // import, which can exceed the 5s default when nx runs tasks in parallel.
   it('§11.9 & §14: search bake-off scores Exa vs Tavily across 10 people (Sunil Pai #1) and Kody helper builds mcpServerAdd payload', async () => {
     expect(BAKEOFF_SUBJECTS).toHaveLength(10)
     expect(BAKEOFF_SUBJECTS[0]?.name).toBe('Sunil Pai')
@@ -606,7 +608,7 @@ describe('CRM acceptance criteria (§11)', () => {
       url: 'https://crm.jack.example.ts.net/api/mcp',
       bearerToken: 'crm-read-only-dev-key',
     })
-  })
+  }, 30_000)
 
   it('§11.12 & §13: /api/mcp refuses unauthenticated calls, scopes read-only key to read tools, and attributes writes to mcp:<agent>', async () => {
     setupCrmTest()

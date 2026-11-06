@@ -23,6 +23,11 @@
           "updatedAt": "2026-10-08"
         },
         {
+          "label": "The Core API, by Task",
+          "to": "getting-started/core-api-tour",
+          "addedAt": "2026-11-05"
+        },
+        {
           "label": "Agent Skills (Migrations)",
           "to": "getting-started/agent-skills",
           "addedAt": "2026-10-05",
@@ -75,6 +80,16 @@
           "label": "Faceted Search",
           "to": "tutorials/faceted-search",
           "addedAt": "2026-10-10"
+        },
+        {
+          "label": "Build a Bespoke Domain App",
+          "to": "tutorials/bespoke-app",
+          "addedAt": "2026-11-05"
+        },
+        {
+          "label": "Use TanStack CMS Headlessly",
+          "to": "tutorials/headless",
+          "addedAt": "2026-11-05"
         }
       ]
     },
@@ -239,6 +254,11 @@
           "label": "Architecture Overview",
           "to": "architecture/overview",
           "addedAt": "2026-10-29"
+        },
+        {
+          "label": "The Eight Seams (S1–S8)",
+          "to": "architecture/seams",
+          "addedAt": "2026-11-05"
         },
         {
           "label": "Routes in a Package",

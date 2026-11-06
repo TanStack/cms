@@ -16,6 +16,17 @@ Its packages are optional and usable outside a CMS or React application.
 | `@tanstack/cms-core` (`resolveFlags`) | Server-side policies and resolved booleans |
 | `@tanstack/search-ai` | Optional provider-injected translation and summarization |
 
+## You need search: do these four things first
+
+The rest of this page is the exact semantics. To get search working, the recipe is only this:
+
+1. **Declare a field registry.** For each field, say whether it is `searchable` (matched by text queries) and/or a `facet` (counted for refinement — a plain facet, a `hierarchy` facet with a separator, or a `range` facet with buckets). In a CMS app, don't write this by hand: `@tanstack/search-cms` generates it from your collection definitions, so a new field becomes searchable the same way it appears everywhere else (Seam S2 in [The Eight Seams](../architecture/seams)).
+2. **Create an engine over a queryable adapter.** `createSearchEngine({ fields, queryable })` from `@tanstack/search-core`. Standalone, start with `createMemoryQueryable(documents, fields)` (below); in production, the adapter is your store (SQLite FTS5 or Postgres trigram in the CMS), implementing `search(plan, signal)` and `groupBy(field, plan, signal)`.
+3. **Run one search call.** Pass the text, a structured `filter`, the `facets` you want counted, and paging (`limit` / `offset`) in a single `engine.search({ ... })` — the response carries the page of hits, the unpaged `total`, and every facet's counts together. Never fetch each facet separately.
+4. **Render the counts as given.** Facet counts already exclude that facet's own selection (see [Refinement semantics](#refinement-semantics)), so selecting `vendor = Dunlop` still shows the other vendors available under the current selections. On the client, `@tanstack/search-headless` holds the query state (debounce, cancellation, pagination) and `@tanstack/search-ui-react` renders it unstyled — or render the state with your own components.
+
+Then read on for the parts that matter once it's working: the filter language, how text terms match, and exactly how refinement counts are computed.
+
 ## Standalone search
 
 ```ts

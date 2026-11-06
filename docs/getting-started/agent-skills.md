@@ -1,7 +1,7 @@
 ---
 title: Agent Skills (Migrations)
 id: agent-skills
-order: 3
+order: 4
 description: "Use the built-in Claude Code skills to migrate Payload CMS, Astro Starlight, EmDash, and WordPress projects to TanStack CMS."
 keywords:
   - tanstack cms
