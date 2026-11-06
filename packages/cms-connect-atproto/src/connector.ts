@@ -11,7 +11,11 @@
  * factory (and building a config with it) never pulls the optional peer into
  * the type graph or the bundle.
  */
-import { definePlugin, defineEventHandler } from '@tanstack/cms-core'
+import {
+  defineEventHandler,
+  definePlugin,
+  definePluginDefinition,
+} from '@tanstack/cms-core'
 import { createAtpClient } from './client'
 import { isPublishEnabled, publishMappingFor } from './config'
 import { publishDocument } from './publish/publisher'
@@ -57,9 +61,11 @@ export function createAtprotoConnector(
     eventHandlers.push(syncHandler(config))
   }
 
+  // No collections or routes, so apps list it in the runtime config's
+  // `plugins` only; `cms.definition.ts` doesn't need it.
   return definePlugin({
-    name: config.name ?? 'atproto',
-    eventHandlers,
+    definition: definePluginDefinition({ name: config.name ?? 'atproto' }),
+    runtime: { eventHandlers },
   })
 }
 

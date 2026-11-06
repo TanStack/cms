@@ -10,13 +10,15 @@
  * ## Recommended: one-call setup
  *
  * Pass `createAtprotoConnector(config)` as a plugin and the publish/sync event
- * handlers are wired for you — no `defineEventHandler` by hand:
+ * handlers are wired for you — no `defineEventHandler` by hand. It has no
+ * collections or routes, so it goes in the runtime config only:
  *
  * ```ts
  * import { defineCms } from '@tanstack/cms-core'
  * import { createAtprotoConnector } from '@tanstack/cms-connect-atproto'
+ * import { definition } from './cms.definition'
  *
- * export default defineCms({
+ * export const cms = defineCms(definition, {
  *   plugins: [
  *     createAtprotoConnector({
  *       publish: { post: { enabled: true, linkBase: 'https://site.com/blog' } },

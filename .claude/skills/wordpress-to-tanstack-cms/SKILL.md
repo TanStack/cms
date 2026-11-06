@@ -6,8 +6,9 @@ description: Migrate a WordPress site to TanStack CMS 1.0 (@tanstack/cms-core + 
 # WordPress → TanStack CMS migration
 
 Port a [WordPress](https://wordpress.org) site onto TanStack CMS: the target is
-a TanStack Start app whose app-specific code is a `cms.config.ts` (the mapped
-schema) plus the migrated content. The admin UI, block editor, public renderer,
+a TanStack Start app whose app-specific code is a `cms.definition.ts` (the
+mapped schema) and a `cms.config.ts` (blocks, seed, theme) plus the migrated
+content. The admin UI, block editor, public renderer,
 drafts, revisions, review queue, redirects, sitemap, HTTP API, and MCP/WebMCP
 come from `@tanstack/cms-core`, `@tanstack/cms-api`, and
 `@tanstack/cms-ui-react`.
@@ -85,9 +86,17 @@ migration skills' §2):
 The WXR source (`<name>-before`) is just the export file + a README — not a
 workspace app.
 
-## 3. Map the schema → `src/cms.config.ts`
+## 3. Map the schema → `src/cms.definition.ts`
 
-Write `cms.config.ts` calling `defineCms({ collections, blockTypes, … })`.
+Write `cms.definition.ts` calling `defineCmsDefinition({ collections })`,
+importing only from `@tanstack/cms-core/definition` (`defineCollection`,
+`redirectsCollection`, …): Vite config and client code load this file, and
+`pnpm test:definitions` fails if it reaches React, Start, or server code.
+Then write `cms.config.ts` calling
+`defineCms(definition, { blockTypes, seed, theme, … })`. Hooks and access
+rules that need server code attach there by collection name
+(`collections: { post: { hooks, access } }`). A small app may keep one file
+(`defineCms({ collections, … })`).
 
 **Post types → collections.** Map the `page` post type to a core collection
 **named `page` with a `blocks` field** and `post` to a core **`post`**

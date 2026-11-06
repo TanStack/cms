@@ -10,6 +10,7 @@ A moderated directory. Strangers submit listings and claims through public ops, 
 
 ## Files
 
+- [`starters/directory-listings/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/directory-listings/src/cms.config.ts`](./src/cms.config.ts): `registerDirectoryListingsCms()` and the `submitPublicListing`, `claimListing`, and `searchDirectoryListings` ops.
 - [`starters/directory-listings/tests/seam.test.ts`](./tests/seam.test.ts): the S3/S4/S6 suite.
 

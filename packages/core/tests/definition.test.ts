@@ -12,9 +12,16 @@ import {
 import {
   CMS_ROUTE_KEYS,
   defineCmsDefinition,
+  definePluginDefinition,
   isCmsDefinition,
 } from '../src/definition'
-import type { CmsConfig, CmsRuntimeConfig } from '../src/index'
+import type {
+  CmsConfig,
+  Collection,
+  CmsRuntimeConfig,
+  ResolvedCmsConfig,
+} from '../src/index'
+import type { StorageAdapter } from '../src/storage'
 import type { CmsRouteKey } from '../src/definition'
 import * as rootEntry from '../src/index'
 import * as definitionEntry from '../src/definition'
@@ -52,7 +59,7 @@ const dashboardRoute = {
   file: 'analytics.tsx',
 }
 
-const analytics = definePlugin({
+const analytics = definePluginDefinition({
   name: 'analytics',
   collections: [pageview],
   routes: [statsRoute],
@@ -101,7 +108,9 @@ describe('defineCmsDefinition', () => {
     expect(() =>
       defineCmsDefinition({
         collections: [post],
-        plugins: [definePlugin({ name: 'clash', collections: [post] })],
+        plugins: [
+          definePluginDefinition({ name: 'clash', collections: [post] }),
+        ],
       }),
     ).toThrow('Plugin "clash": collection "post" is already defined.')
     expect(() =>
@@ -140,9 +149,9 @@ describe('the definition entry source', { timeout: 30_000 }, () => {
            ],
          })
          const d = m.defineCmsDefinition({
-           collections: [page, m.redirectsCollection()],
+           collections: [page, m.redirectsCollection(), m.defineInterfaceCollection()],
            admin: { basePath: '/cms' },
-           plugins: [m.definePlugin({ name: 'p' })],
+           plugins: [m.definePluginDefinition({ name: 'p' })],
          })
          process.stdout.write([d.adminBasePath(), d.routeKeys().length, d.collections().map((c) => c.name).join()].join(' '))`,
       ],
@@ -150,7 +159,7 @@ describe('the definition entry source', { timeout: 30_000 }, () => {
     )
     expect(child.stderr).toBe('')
     expect(child.stdout.trim()).toBe(
-      `/cms ${expectedRouteKeyCount} page,redirect`,
+      `/cms ${expectedRouteKeyCount} page,redirect,interfaces`,
     )
   })
 
@@ -160,7 +169,8 @@ describe('the definition entry source', { timeout: 30_000 }, () => {
       'defineBlock',
       'defineCollection',
       'defineFieldType',
-      'definePlugin',
+      'defineInterfaceCollection',
+      'definePluginDefinition',
       'isBuiltInFieldType',
       'isSafeRedirectTarget',
       'redirectsCollection',
@@ -208,16 +218,20 @@ describe('defineCms(definition, runtime)', () => {
       input: z.object({}),
       run: async () => 'pong',
     })
-    const withOp = definePlugin({ name: 'ops', ops: [op] })
+    const opsDefinition = definePluginDefinition({ name: 'ops' })
+    const withOp = definePlugin({
+      definition: opsDefinition,
+      runtime: { ops: [op] },
+    })
     const definition = defineCmsDefinition({
       collections: [post],
-      plugins: [withOp],
+      plugins: [opsDefinition],
     })
-    defineCms(definition, { blockTypes: [] })
+    defineCms(definition, { blockTypes: [], plugins: [withOp] })
     expect(getCmsConfig().ops?.map((o) => o.name)).toEqual(['ping'])
-    expect(() => defineCms(definition, { blockTypes: [], ops: [op] })).toThrow(
-      'Plugin "ops": op "ping" is already defined.',
-    )
+    expect(() =>
+      defineCms(definition, { blockTypes: [], plugins: [withOp], ops: [op] }),
+    ).toThrow('Plugin "ops": op "ping" is already defined.')
   })
 
   it('validates i18n like the single-argument form', () => {
@@ -233,9 +247,9 @@ describe('defineCms(definition, runtime)', () => {
   it('rejects a runtime config that repeats a definition key', () => {
     const definition = defineCmsDefinition({ collections: [post] })
     expect(() =>
-      // @ts-expect-error `collections` belongs to the definition
+      // @ts-expect-error the collections themselves belong to the definition
       defineCms(definition, { blockTypes: [], collections: [author] }),
-    ).toThrow(/`collections` belongs to the definition/)
+    ).toThrow(/the collections themselves belong to the definition/)
     expect(() =>
       // @ts-expect-error `admin` belongs to the definition
       defineCms(definition, { blockTypes: [], admin: { basePath: '/x' } }),
@@ -291,9 +305,224 @@ describe('definition types', () => {
   })
 
   it('keeps definition keys out of the runtime config', () => {
-    expectTypeOf<CmsRuntimeConfig['collections']>().toEqualTypeOf<undefined>()
+    expectTypeOf<CmsRuntimeConfig['admin']>().toEqualTypeOf<undefined>()
     expectTypeOf<CmsRuntimeConfig['blockTypes']>().toEqualTypeOf<
       CmsConfig['blockTypes']
     >()
+  })
+})
+
+describe('runtime collections: { name: { hooks, access } }', () => {
+  const audit = async () => {}
+  const stamp = () => {}
+  const auditedPost = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+    hooks: { preValidate: stamp },
+    access: { read: ['admin', 'editor'] },
+  })
+
+  it('attaches server-bound hooks and access to the named collection', () => {
+    const definition = defineCmsDefinition({ collections: [auditedPost] })
+    const reportRead = () => true
+    const cms = defineCms(definition, {
+      blockTypes: [],
+      collections: {
+        post: {
+          hooks: { afterChange: audit },
+          access: { publish: reportRead },
+        },
+      },
+    })
+    expect(cms.collections.post.hooks).toEqual({
+      preValidate: stamp,
+      afterChange: audit,
+    })
+    expect(cms.collections.post.access).toEqual({
+      read: ['admin', 'editor'],
+      publish: reportRead,
+    })
+    expect(auditedPost.hooks).toEqual({ preValidate: stamp })
+    expect(definition.config.collections[0]).toBe(auditedPost)
+  })
+
+  it('reaches plugin collections, leaving untouched plugins as they are', () => {
+    const other = definePluginDefinition({ name: 'other' })
+    const definition = defineCmsDefinition({
+      collections: [post],
+      plugins: [analytics, other],
+    })
+    const cms = defineCms(definition, {
+      blockTypes: [],
+      collections: { pageview: { hooks: { afterDelete: audit } } },
+    })
+    expect(cms.collections.pageview.hooks).toEqual({ afterDelete: audit })
+    expect(cms.collections.post).toBe(post)
+    expect(cms.plugins?.[1]).toBe(other)
+    expect(pageview.hooks).toBeUndefined()
+  })
+
+  it('throws when a hook or access action is set in both places', () => {
+    const definition = defineCmsDefinition({ collections: [auditedPost] })
+    expect(() =>
+      defineCms(definition, {
+        blockTypes: [],
+        collections: { post: { hooks: { preValidate: stamp } } },
+      }),
+    ).toThrow(
+      '`collections.post.hooks.preValidate` is already set on the collection in the definition.',
+    )
+    expect(() =>
+      defineCms(definition, {
+        blockTypes: [],
+        collections: { post: { access: { read: ['admin'] } } },
+      }),
+    ).toThrow('`collections.post.access.read` is already set')
+  })
+
+  it('throws on an unknown name or a key other than hooks and access', () => {
+    const definition = defineCmsDefinition({ collections: [post] })
+    expect(() =>
+      defineCms(definition, {
+        blockTypes: [],
+        // @ts-expect-error not a collection of the definition
+        collections: { nope: { hooks: {} } },
+      }),
+    ).toThrow('`collections.nope` is not a collection in the definition.')
+    expect(() =>
+      defineCms(definition, {
+        blockTypes: [],
+        // @ts-expect-error only hooks and access are runtime
+        collections: { post: { fields: [] } },
+      }),
+    ).toThrow('`collections.post.fields` belongs to the definition')
+  })
+
+  it('attaches a storage adapter, once', () => {
+    const storage = { readOnly: true } as unknown as StorageAdapter
+    const definition = defineCmsDefinition({ collections: [post] })
+    const cms = defineCms(definition, {
+      blockTypes: [],
+      collections: { post: { storage } },
+    })
+    expect((cms.collections.post as Collection).storage).toBe(storage)
+    const stored = defineCmsDefinition({
+      collections: [{ ...pageview, storage }],
+    })
+    expect(() =>
+      defineCms(stored, {
+        blockTypes: [],
+        collections: { pageview: { storage } },
+      }),
+    ).toThrow('`collections.pageview.storage` is already set')
+  })
+
+  it('types hooks against the definition collection', () => {
+    expectTypeOf(() => {
+      const definition = defineCmsDefinition({ collections: [post] })
+      defineCms(definition, {
+        blockTypes: [],
+        collections: {
+          post: {
+            hooks: {
+              preValidate: ({ doc }) => {
+                expectTypeOf(doc.views).toEqualTypeOf<number>()
+                expectTypeOf(doc.title).toEqualTypeOf<string>()
+              },
+            },
+          },
+        },
+      })
+    }).toBeFunction()
+  })
+})
+
+describe('runtime plugins', () => {
+  const trackDefinition = definePluginDefinition({
+    name: 'track',
+    collections: [pageview],
+  })
+  const ping = defineOp({
+    name: 'trackPing',
+    access: 'public',
+    description: 'Ping.',
+    input: z.object({}),
+    run: async () => 'pong',
+  })
+  const track = definePlugin({
+    definition: trackDefinition,
+    runtime: { ops: [ping] },
+  })
+  const opNames = (config: object) =>
+    (config as ResolvedCmsConfig).ops?.map((o) => o.name)
+
+  it('matches each runtime plugin to its definition by name', () => {
+    const definition = defineCmsDefinition({
+      collections: [post],
+      plugins: [trackDefinition],
+    })
+    const withoutRuntime = createCms(definition, { blockTypes: [] })
+    expect(opNames(withoutRuntime.config)).toEqual([])
+    const cms = createCms(definition, { blockTypes: [], plugins: [track] })
+    expect(opNames(cms.config)).toEqual(['trackPing'])
+    expect(cms.config.plugins).toEqual([track])
+    expect(Object.keys(cms.config.collections)).toEqual([
+      'post',
+      'asset',
+      'pageview',
+    ])
+  })
+
+  it('takes a plugin without collections or routes at runtime alone', () => {
+    const notify = definePlugin({
+      definition: definePluginDefinition({ name: 'notify' }),
+      runtime: { ops: [ping] },
+    })
+    const definition = defineCmsDefinition({
+      collections: [post],
+      plugins: [trackDefinition],
+    })
+    const cms = createCms(definition, { blockTypes: [], plugins: [notify] })
+    expect(cms.config.plugins?.map((p) => p.name)).toEqual(['track', 'notify'])
+    expect(opNames(cms.config)).toEqual(['trackPing'])
+    const bare = createCms(defineCmsDefinition({ collections: [post] }), {
+      blockTypes: [],
+      plugins: [notify],
+    })
+    expect((bare.config as ResolvedCmsConfig).plugins).toEqual([notify])
+  })
+
+  it('accepts the combined plugin in the definition too', () => {
+    const definition = defineCmsDefinition({
+      collections: [post],
+      plugins: [track],
+    })
+    const cms = createCms(definition, { blockTypes: [], plugins: [track] })
+    expect(opNames(cms.config)).toEqual(['trackPing'])
+  })
+
+  it('throws on a runtime plugin the definition lacks or defines differently', () => {
+    const definition = defineCmsDefinition({ collections: [post] })
+    expect(() =>
+      createCms(definition, { blockTypes: [], plugins: [track] }),
+    ).toThrow(
+      'plugin "track" has collections or routes but is not in the definition',
+    )
+    const lookalike = defineCmsDefinition({
+      collections: [post],
+      plugins: [definePluginDefinition({ name: 'track' })],
+    })
+    expect(() =>
+      createCms(lookalike, { blockTypes: [], plugins: [track] }),
+    ).toThrow('plugin "track" was built from a different definition')
+    const listed = defineCmsDefinition({
+      collections: [post],
+      plugins: [trackDefinition],
+    })
+    expect(() =>
+      createCms(listed, { blockTypes: [], plugins: [track, track] }),
+    ).toThrow('Plugin "track" is registered twice.')
   })
 })

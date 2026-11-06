@@ -10,10 +10,11 @@ keywords:
   - "@tanstack/cms-ui-react"
   - tanstack-cms init
   - defineCms
+  - defineCmsDefinition
   - tanstack start
 ---
 
-You want a schema-driven, agent-native CMS in your TanStack Start app. The TanStack CMS packages ship the store, the admin UI, the review queue, the HTTP and MCP APIs, and the routes. Your app supplies `cms.config.ts`.
+You want a schema-driven, agent-native CMS in your TanStack Start app. The TanStack CMS packages ship the store, the admin UI, the review queue, the HTTP and MCP APIs, and the routes. Your app supplies its content model in `cms.definition.ts` and the runtime config in `cms.config.ts`.
 
 For a full walkthrough of the blog example, open [Build a Blog & Page CMS](../tutorials/blog-cms).
 
@@ -55,7 +56,7 @@ npx tanstack-cms init
 
 `init` makes four changes and prints what it did:
 
-1. **Creates `src/cms.config.ts`** (or `cms.config.ts` when there is no `src/` directory) with a starter `post` collection, one seeded `hello-world` post, and the `Register` declaration that types the rest of the CMS. An existing config is left alone unless you pass `--force`.
+1. **Creates `src/cms.definition.ts` and `src/cms.config.ts`** (in the app root when there is no `src/` directory): the definition holds a starter `post` collection, and the config adds one seeded `hello-world` post and the `Register` declaration that types the rest of the CMS. If either file exists, both are left alone unless you pass `--force`.
 2. **Patches `vite.config.ts`** (also `.mts` / `.js`). If the file calls `tanstackStart()` with no arguments, `init` adds the `tanstackCms()` plugin and `cmsVirtualRoutes()`. If `tanstackStart` already has options, it prints the snippet for you to add by hand.
 3. **Patches `src/router.tsx`** (or `router.ts`) to import `./cms.config` for its side effect. If there is no router module, it prints the import line instead.
 4. **Adds `.data/` to `.gitignore`**, where the database and uploads live in development.
@@ -97,8 +98,8 @@ export default defineConfig({
 // vite.config.ts
 virtualRouteConfig: cmsVirtualRoutes({ adminBasePath: '/admin' })
 
-// src/cms.config.ts
-defineCms({ /* ... */ admin: { basePath: '/admin' } })
+// src/cms.definition.ts
+defineCmsDefinition({ /* ... */ admin: { basePath: '/admin' } })
 ```
 
 See [Routes in a Package](../architecture/routes-in-a-package) for every route key and option.
@@ -125,14 +126,17 @@ Because the router runs on both the client and the server, `cms.config.ts` is pa
 
 ## 5. Look at the content model
 
-This is the starter config `init` writes:
+`init` splits the CMS into two files. `src/cms.definition.ts` is the content model: collections, the admin base path, and plugin definitions. It imports only `@tanstack/cms-core/definition`, so `vite.config.ts` and client code can load it without pulling in the server:
 
 ```ts
-import { defineCms } from '@tanstack/cms-core'
+import {
+  defineCmsDefinition,
+  defineCollection,
+} from '@tanstack/cms-core/definition'
 
-export const cms = defineCms({
+export const definition = defineCmsDefinition({
   collections: [
-    {
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -148,8 +152,18 @@ export const cms = defineCms({
         { name: 'excerpt', label: 'Excerpt', type: 'textarea', required: false },
         { name: 'body', label: 'Body', type: 'markdown', required: false },
       ],
-    },
+    }),
   ],
+})
+```
+
+`src/cms.config.ts` registers the CMS with everything else: block types, seed data, auth, storage, AI, ops, and the server-bound hooks and access rules of each collection, keyed by collection name (`collections: { post: { hooks, access } }`):
+
+```ts
+import { defineCms } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+export const cms = defineCms(definition, {
   blockTypes: [],
   seed: {
     documents: {
@@ -167,7 +181,7 @@ export const cms = defineCms({
 
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }
 ```
@@ -178,6 +192,8 @@ declare module '@tanstack/cms-core' {
 - The `Register` declaration types `RegisteredDoc<'post'>`, the typed client, and `adminPath()` across your app.
 
 Add collections with `defineCollection()` and block types with `defineBlock()`; see [Collections & Fields](../schema/collections-and-fields).
+
+The two-file split is recommended. A small app can keep everything in one `cms.config.ts` with `defineCms({ collections, blockTypes, … })`; that form keeps working. To split it later, run `pnpm codemod definition-split <path-to-your-app>` from a TanStack CMS checkout.
 
 ## 6. Run the dev server
 
@@ -203,12 +219,13 @@ In development there is nothing to log in to. With no `auth` in `defineCms()`, e
 
 To try the other roles (`viewer`, `author`, `editor`, `admin`) before wiring real auth, add `createMockAuth()`. It renders a persona switcher in the header, backed by a `cms_mock_role` cookie:
 
-```ts validate=type
+```ts
+// src/cms.config.ts
 import { defineCms } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
+import { definition } from './cms.definition'
 
-export const cms = defineCms({
-  collections: [],
+export const cms = defineCms(definition, {
   blockTypes: [],
   auth: createMockAuth(),
 })
@@ -224,7 +241,7 @@ TanStack CMS is fully functional without AI. AI features are opt-in: setting an 
 
 ```ts
 // src/cms.config.ts
-export const cms = defineCms({
+export const cms = defineCms(definition, {
   // ...
   ai: {
     textAdapter: async () => {

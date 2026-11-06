@@ -166,6 +166,10 @@ export interface ApplySkillToCodeResult {
   skillId: string
   skillSlug: string
   filesWritten: Array<string>
+  /**
+   * The skill's collections were added to the content model:
+   * `cms.definition.ts`, or `cms.config.ts` in a one-file app.
+   */
   cmsConfigUpdated: boolean
   operationsUpdated: boolean
   blockComponentsWritten: Array<string>

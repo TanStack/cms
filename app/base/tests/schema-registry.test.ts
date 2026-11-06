@@ -14,7 +14,8 @@ import {
   approve,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp, ops } from '@tanstack/cms-api'
-import { collections } from '../src/model'
+import { definition as cmsDefinition } from '../src/cms.definition'
+import { collectionRuntimes } from '../src/collection-runtime'
 import { seed } from '../src/seed'
 import { baseOps } from '../src/operations'
 import { SCHEMA_META_KEY } from '../src/schema-registry'
@@ -75,8 +76,8 @@ async function call(name: string, input: unknown, role = 'admin') {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'base-schema-test-'))
   process.env.CMS_DATA_DIR = dir
-  defineCms({
-    collections,
+  defineCms(cmsDefinition, {
+    collections: collectionRuntimes,
     blockTypes: [],
     seed,
     ops: baseOps,

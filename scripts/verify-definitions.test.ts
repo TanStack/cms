@@ -1,10 +1,20 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
-import { findDefinitions, verifyDefinition } from './verify-definitions'
+import {
+  findDefinitions,
+  scaffoldGenerated,
+  verifyDefinition,
+} from './verify-definitions'
 
 const FIXTURES = 'scripts/__fixtures__/definitions'
 const fixture = (name: string) => `${FIXTURES}/${name}/cms.definition.ts`
@@ -92,6 +102,27 @@ describe('verify-definitions CLI', { timeout: 30_000 }, () => {
       run([fixture('react')], { CMS_VERIFY_DEFINITIONS_STRICT: '1' }).status,
     ).toBe(1)
     expect(run(['--strict', fixture('clean')]).status).toBe(0)
+  })
+})
+
+describe('scaffoldGenerated', { timeout: 60_000 }, () => {
+  it('checks the definitions tanstack-cms init and a code-mode skill write', async () => {
+    const generated = await scaffoldGenerated()
+    try {
+      expect(generated.files.map((g) => g.label)).toEqual([
+        'tanstack-cms init',
+        'tanstack-cms skill add forms-lead-capture --target code',
+      ])
+      const results = generated.files.map(({ file }) => verifyDefinition(file))
+      for (const result of results) {
+        expect(result.error).toBeUndefined()
+        expect(result.violations).toEqual([])
+      }
+      expect(results[0]?.accessors?.collections).toBe('1 collection(s)')
+    } finally {
+      generated.dispose()
+    }
+    for (const { file } of generated.files) expect(existsSync(file)).toBe(false)
   })
 })
 

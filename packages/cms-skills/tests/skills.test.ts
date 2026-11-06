@@ -1,4 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -137,9 +144,16 @@ describe('@tanstack/cms-skills engine & registry', () => {
     expect(codeResult.operationsUpdated).toBe(true)
     expect(codeResult.blockComponentsWritten).toHaveLength(1)
 
-    const configContent = readFileSync(path.join(root, 'cms.config.ts'), 'utf8')
-    expect(configContent).toContain('@tanstack/skill-forms-lead-capture')
-    expect(configContent).toContain('form_submissionsCollection')
+    const definitionContent = readFileSync(
+      path.join(root, 'cms.definition.ts'),
+      'utf8',
+    )
+    expect(definitionContent).toContain('defineCmsDefinition(')
+    expect(definitionContent).toContain('@tanstack/skill-forms-lead-capture')
+    expect(definitionContent).toContain('form_submissionsCollection')
+    expect(readFileSync(path.join(root, 'cms.config.ts'), 'utf8')).toContain(
+      'defineCms(definition, {})',
+    )
 
     const opsContent = readFileSync(path.join(root, 'operations.ts'), 'utf8')
     expect(opsContent).toContain('skill.forms_lead_capture.afterCreate')
@@ -158,6 +172,34 @@ describe('@tanstack/cms-skills engine & registry', () => {
       'skill.manifest.json',
     )
     expect(existsSync(manifestFile)).toBe(true)
+  })
+
+  it('adds code-mode collections to cms.definition.ts beside an existing config, or to a one-file cms.config.ts', async () => {
+    const split = mkdtempSync(path.join(tmpdir(), 'cms-skill-split-'))
+    tempDirs.push(split)
+    mkdirSync(path.join(split, 'src'))
+    const runtime = "import { defineCms } from '@tanstack/cms-core'\n"
+    writeFileSync(path.join(split, 'src/cms.config.ts'), runtime)
+    writeFileSync(
+      path.join(split, 'src/cms.definition.ts'),
+      'export const definition = {}\n',
+    )
+    await applySkillToCode('forms-lead-capture', split)
+    expect(
+      readFileSync(path.join(split, 'src/cms.definition.ts'), 'utf8'),
+    ).toContain('form_submissionsCollection')
+    expect(readFileSync(path.join(split, 'src/cms.config.ts'), 'utf8')).toBe(
+      runtime,
+    )
+
+    const oneFile = mkdtempSync(path.join(tmpdir(), 'cms-skill-one-file-'))
+    tempDirs.push(oneFile)
+    writeFileSync(path.join(oneFile, 'cms.config.ts'), runtime)
+    await applySkillToCode('forms-lead-capture', oneFile)
+    expect(readFileSync(path.join(oneFile, 'cms.config.ts'), 'utf8')).toContain(
+      'form_submissionsCollection',
+    )
+    expect(existsSync(path.join(oneFile, 'cms.definition.ts'))).toBe(false)
   })
 
   it('exposes listSkills and proposeSkillInstall tools from @tanstack/cms-core/server', async () => {

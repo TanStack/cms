@@ -17,6 +17,19 @@ import type { JsonValue } from '@tanstack/cms-core'
 
 const PROTECTED_COLLECTIONS = new Set(['shop', 'reports', 'interfaces'])
 
+const DEFINITION_SCAFFOLD = `import { defineCmsDefinition } from '@tanstack/cms-core/definition'
+
+export const definition = defineCmsDefinition({
+  collections: [],
+})
+`
+
+const RUNTIME_SCAFFOLD = `import { defineCms } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+export const cms = defineCms(definition, {})
+`
+
 export class SkillEngine {
   private readonly skills: Map<string, CmsSkillManifest> = new Map()
 
@@ -289,10 +302,16 @@ export class SkillEngine {
       ? path.join(projectRoot, 'src')
       : projectRoot
 
-    // 1. Update cms.config.ts
-    const configPath = existsSync(path.join(srcDir, 'cms.config.ts'))
-      ? path.join(srcDir, 'cms.config.ts')
-      : path.join(projectRoot, 'cms.config.ts')
+    // 1. Add the collections to the content model: `cms.definition.ts`, or
+    // `cms.config.ts` in a one-file app. A new app gets both files.
+    const hasModel = (dir: string) =>
+      existsSync(path.join(dir, 'cms.definition.ts')) ||
+      existsSync(path.join(dir, 'cms.config.ts'))
+    const modelDir = [srcDir, projectRoot].find(hasModel) ?? srcDir
+    const definitionPath = path.join(modelDir, 'cms.definition.ts')
+    const runtimePath = path.join(modelDir, 'cms.config.ts')
+    const oneFile = existsSync(runtimePath) && !existsSync(definitionPath)
+    const configPath = oneFile ? runtimePath : definitionPath
 
     const collectionSnippets = skill.collections
       .map((col) => {
@@ -328,7 +347,11 @@ export const ${colName}Collection = ${JSON.stringify(
       mkdirSync(path.dirname(configPath), { recursive: true })
       const existingConfig = existsSync(configPath)
         ? readFileSync(configPath, 'utf8')
-        : `import { defineCms } from '@tanstack/cms-core'\n\nexport const cms = defineCms({\n  collections: [],\n})\n`
+        : DEFINITION_SCAFFOLD
+      if (!existsSync(runtimePath)) {
+        writeFileSync(runtimePath, RUNTIME_SCAFFOLD, 'utf8')
+        filesWritten.push(runtimePath)
+      }
       if (!existingConfig.includes(skill.id)) {
         const appended = [
           existingConfig.trimEnd(),
@@ -345,6 +368,7 @@ export const ${colName}Collection = ${JSON.stringify(
       }
     } else {
       cmsConfigUpdated = true
+      if (!existsSync(runtimePath)) filesWritten.push(runtimePath)
       filesWritten.push(configPath)
     }
 

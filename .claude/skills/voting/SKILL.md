@@ -8,7 +8,7 @@ description: Build a native upvote/downvote (voting) feature on a TanStack CMS 1
 Add Reddit/HN-style upvote/downvote voting to a TanStack CMS app. The worked
 reference for everything below is
 [`examples/blog-voting`](../../../examples/blog-voting): the blog example plus
-`src/cms.config.ts` (the `vote` collection + count fields), `src/voting/`
+`src/cms.definition.ts` (the `vote` collection + count fields), `src/voting/`
 (the write/read paths, component, and tests), and `src/routes/top.tsx`. When
 in doubt, read that.
 
@@ -25,7 +25,8 @@ All store functions from `@tanstack/cms-core/server` are **async** —
 
 ## 0. Prerequisites
 
-- A TanStack CMS app (`cms.config.ts` + `cmsVirtualRoutes()`), e.g. a copy of
+- A TanStack CMS app (`cms.definition.ts` + `cms.config.ts` +
+  `cmsVirtualRoutes()`), e.g. a copy of
   [`examples/blog`](../../../examples/blog).
 - An `auth` config (`createMockAuth()` from `@tanstack/cms-ui-react` for
   demos, `auth: { getUser }` in production) so votes have a voter.
@@ -44,9 +45,11 @@ All store functions from `@tanstack/cms-core/server` are **async** —
 | Review queue?     | **No.** Votes commit directly                                         | The review queue is for _content_ awaiting human approval. Votes are user interactions; the vote documents themselves are the audit trail (revisions give you who-voted-what-when) |
 | Anonymous votes   | Not by default                                                        | Anonymous voting invites brigading and can't do one-vote-per-user. If the product needs it, say so explicitly and accept the tradeoffs (§4)                                        |
 
-## 2. Model the schema → `src/cms.config.ts`
+## 2. Model the schema → `src/cms.definition.ts`
 
-Add a `vote` collection to the `collections` array and count fields on the votable collection:
+Add a `vote` collection to the definition's `collections` array (in a one-file
+app, `defineCms({ collections })` in `cms.config.ts`) and count fields on the
+votable collection:
 
 ```ts
 defineCollection({
@@ -267,7 +270,7 @@ A small component: up arrow, score, down arrow. Requirements:
 Agents can read `post` scores through the standard tools, and you can expose
 voting as a first-class operation and MCP/WebMCP/content-agent tool with
 `defineOp({ name: 'cast_vote', access: 'content.write', agent: { kind: 'write' }, input, run })`
-in `defineCms({ ops })` (where `ctx.session.user?.id` provides the authenticated
+in `defineCms(definition, { ops })` (where `ctx.session.user?.id` provides the authenticated
 voter id). Alternatively, keep `castVote` as a Start server function for the UI
 only, or serve a custom MCP endpoint that checks `verifyMcpAccess(request)` from
 `@tanstack/cms-core/server` and calls `castVoteForVoter` with the resolved

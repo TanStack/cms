@@ -1,5 +1,6 @@
-import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { defineCms } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
 
 /**
  * Mode #2 Starter: Admin-only CMS (`admin-only`).
@@ -22,50 +23,8 @@ export function registerAdminOnlyCms(options: { dataDir?: string } = {}) {
     getUser: () => ({ id: 'ops-1', name: 'Ops Editor', role: 'admin' }),
   }
 
-  return defineCms({
+  return defineCms(definition, {
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: [
-      defineCollection({
-        name: 'vendor',
-        label: 'Vendors',
-        titleField: 'name',
-        fields: [
-          { name: 'name', label: 'Vendor Name', type: 'text', required: true },
-          {
-            name: 'tier',
-            label: 'Vendor Tier',
-            type: 'select',
-            options: ['preferred', 'standard'],
-            defaultValue: 'standard',
-          },
-        ],
-      }),
-      defineCollection({
-        name: 'assetRecord',
-        label: 'Equipment Records',
-        titleField: 'serialNumber',
-        fields: [
-          {
-            name: 'serialNumber',
-            label: 'Serial Number',
-            type: 'text',
-            required: true,
-          },
-          {
-            name: 'vendor',
-            label: 'Vendor',
-            type: 'relation',
-            collection: 'vendor',
-          },
-          {
-            name: 'active',
-            label: 'Active',
-            type: 'boolean',
-            defaultValue: true,
-          },
-        ],
-      }),
-    ],
     blockTypes: [],
     auth,
   })

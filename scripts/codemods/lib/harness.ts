@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { extname, isAbsolute, relative, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, extname, isAbsolute, relative, resolve } from 'node:path'
 import { Project, ts } from 'ts-morph'
 import type { Node, SourceFile } from 'ts-morph'
 import { SURFACES, listWorkspaceFiles } from '../../lib/workspace-files'
@@ -7,6 +7,11 @@ import { SURFACES, listWorkspaceFiles } from '../../lib/workspace-files'
 export interface CodemodContext {
   /** Flag something the codemod saw but could not rewrite safely. */
   warn: (message: string, node?: Node) => void
+  /**
+   * Create a new file at `path` (absolute, usually beside the file being
+   * transformed). Returns false, with a warning, when it already exists.
+   */
+  createFile: (path: string, text: string) => boolean
 }
 
 export interface Codemod {
@@ -87,9 +92,25 @@ function contextFor(
   file: SourceFile,
   label: string,
   warnings: Array<string>,
+  created: Map<string, string>,
   options: { cwd?: string; lineOffset?: number } = {},
 ): CodemodContext {
   return {
+    createFile: (path, text) => {
+      const project = file.getProject()
+      if (
+        created.has(path) ||
+        project.getSourceFile(path) ||
+        (options.cwd !== undefined && existsSync(path))
+      ) {
+        const where = options.cwd ? relative(options.cwd, path) : path
+        warnings.push(`${label}: ${where} already exists; not overwritten`)
+        return false
+      }
+      project.createSourceFile(path, text)
+      created.set(path, text)
+      return true
+    },
     warn: (message, node) => {
       if (!node) {
         warnings.push(`${label}: ${message}`)
@@ -107,21 +128,39 @@ function contextFor(
   }
 }
 
+export interface TransformResult {
+  text: string
+  warnings: Array<string>
+  /** Files the transform created, by path relative to the input's directory. */
+  created: Record<string, string>
+}
+
 /** Run a codemod over one in-memory source text (tests, Markdown code blocks). */
 export function transformSource(
   codemod: Codemod,
   text: string,
   fileName = 'input.tsx',
   lineOffset = 0,
-): { text: string; warnings: Array<string> } {
+): TransformResult {
   const warnings: Array<string> = []
+  const created = new Map<string, string>()
   if (codemod.mightApply && !codemod.mightApply(text)) {
-    return { text, warnings }
+    return { text, warnings, created: {} }
   }
   const project = createProject(true)
   const file = project.createSourceFile(fileName, text, { overwrite: true })
-  codemod.transform(file, contextFor(file, fileName, warnings, { lineOffset }))
-  return { text: file.getFullText(), warnings }
+  codemod.transform(
+    file,
+    contextFor(file, fileName, warnings, created, { lineOffset }),
+  )
+  const dir = dirname(file.getFilePath())
+  return {
+    text: file.getFullText(),
+    warnings,
+    created: Object.fromEntries(
+      [...created].map(([path, body]) => [relative(dir, path), body]),
+    ),
+  }
 }
 
 const FENCE =
@@ -221,6 +260,7 @@ export async function runCodemod(
   const changed = new Map<string, string>()
 
   const project = createProject(false)
+  const created = new Map<string, string>()
   const original = new Map<string, string>()
   const targets: Array<SourceFile> = []
   for (const rel of files) {
@@ -241,7 +281,7 @@ export async function runCodemod(
 
   for (const file of targets) {
     const rel = relative(cwd, file.getFilePath())
-    codemod.transform(file, contextFor(file, rel, warnings, { cwd }))
+    codemod.transform(file, contextFor(file, rel, warnings, created, { cwd }))
   }
 
   // A transform that follows an import edits a file ts-morph loaded on demand,
@@ -254,8 +294,13 @@ export async function runCodemod(
     }
   }
 
+  for (const [abs, text] of created) changed.set(relative(cwd, abs), text)
+
   if (!options.dry) {
-    for (const [rel, text] of changed) writeFileSync(resolve(cwd, rel), text)
+    for (const [rel, text] of changed) {
+      mkdirSync(dirname(resolve(cwd, rel)), { recursive: true })
+      writeFileSync(resolve(cwd, rel), text)
+    }
   }
   return { changed: [...changed.keys()].sort(), warnings }
 }

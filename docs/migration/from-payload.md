@@ -46,7 +46,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 - **No GraphQL and no deep `depth` joins.** Relations are ids resolved one level with `populate: true` / `populateRelations`.
 - **Field-level localization.** TanStack CMS localizes whole documents (`locale`, `translationOf`), not individual fields.
 - **Access rules return booleans.** Payload access functions that return `Where` queries need rewriting, and rules can only narrow a role's permissions.
-- **Custom admin components don't carry over automatically.** Rebuild custom field inputs with `field.input` or `defineFieldType()`, and custom admin views or hooks with routes or `definePlugin()`.
+- **Custom admin components don't carry over automatically.** Rebuild custom field inputs with `field.input` or `defineFieldType()`, and custom admin views or hooks with routes or `definePlugin({ definition, runtime })`.
 - **Fewer databases.** Postgres and MongoDB adapters have no built-in equivalent.
 
 ## The 1.0 Mapping

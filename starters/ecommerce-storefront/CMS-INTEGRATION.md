@@ -10,7 +10,8 @@ Native commerce built on CMS collections: products, variants with prices and inv
 
 ## Files
 
-- [`starters/ecommerce-storefront/src/cms.config.ts`](./src/cms.config.ts): `registerEcommerceStorefrontCms()`, the schema, the ops, and `PaymentAdapter`/`defaultPaymentAdapter`.
+- [`starters/ecommerce-storefront/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/ecommerce-storefront/src/cms.config.ts`](./src/cms.config.ts): `registerEcommerceStorefrontCms()`, the ops, and `PaymentAdapter`/`defaultPaymentAdapter`.
 - [`starters/ecommerce-storefront/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S4/S5/S6 suite.
 
 ## Features used

@@ -28,12 +28,13 @@ export {
   defineBlock,
   defineCollection,
   defineFieldType,
-  definePlugin,
+  definePluginDefinition,
   isBuiltInFieldType,
   isSafeRedirectTarget,
   redirectsCollection,
   seoField,
 } from './lib/authoring.ts'
+export { defineInterfaceCollection } from './interfaces.ts'
 export type {
   AssetMediaKind,
   Block,
@@ -74,4 +75,8 @@ export type {
   FieldAccess,
   Permission,
 } from './lib/access.ts'
-export type { CmsAdminConfig, CmsAdminNavItem, CmsPlugin } from './config.ts'
+export type {
+  CmsAdminConfig,
+  CmsAdminNavItem,
+  CmsPluginDefinition,
+} from './config.ts'

@@ -174,6 +174,44 @@ describe('runCodemod', () => {
     expect(result.changed).toEqual(['docs/page.md'])
   })
 
+  const createSibling: Codemod = {
+    name: 'create-sibling',
+    description: '',
+    mightApply: (text) => text.includes('sibling'),
+    transform(file, ctx) {
+      ctx.createFile(
+        join(dirname(file.getFilePath()), 'sibling.ts'),
+        'export const sibling = 1\n',
+      )
+    },
+  }
+
+  it('writes files a transform creates, and never overwrites one', async () => {
+    const cwd = repo({
+      'app/a/src/main.ts': '// sibling\n',
+      'app/b/src/main.ts': '// sibling\n',
+      'app/b/src/sibling.ts': 'keep\n',
+    })
+    const dry = await runCodemod(createSibling, { cwd, dry: true })
+    expect(dry.changed).toEqual(['app/a/src/sibling.ts'])
+    expect(dry.warnings).toEqual([
+      'app/b/src/main.ts: app/b/src/sibling.ts already exists; not overwritten',
+    ])
+    await runCodemod(createSibling, { cwd })
+    expect(readFileSync(join(cwd, 'app/a/src/sibling.ts'), 'utf8')).toBe(
+      'export const sibling = 1\n',
+    )
+    expect(readFileSync(join(cwd, 'app/b/src/sibling.ts'), 'utf8')).toBe(
+      'keep\n',
+    )
+  })
+
+  it('returns created files from transformSource, relative to the input', () => {
+    expect(
+      transformSource(createSibling, '// sibling\n', 'main.ts').created,
+    ).toEqual({ 'sibling.ts': 'export const sibling = 1\n' })
+  })
+
   it('writes files a transform reaches through an import', async () => {
     const followImport: Codemod = {
       name: 'follow-import',

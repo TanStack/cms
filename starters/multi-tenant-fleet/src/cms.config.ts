@@ -1,10 +1,5 @@
 import { z } from 'zod'
-import {
-  CmsError,
-  defineCms,
-  defineCollection,
-  defineOp,
-} from '@tanstack/cms-core'
+import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
   queryDocumentSummaries,
@@ -12,6 +7,7 @@ import {
   readDocument,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
 
 export interface TenantActor {
   actorId: string
@@ -98,57 +94,8 @@ export function registerMultiTenantFleetCms(
     },
   }
 
-  return defineCms({
+  return defineCms(definition, {
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: [
-      defineCollection({
-        name: 'tenantSite',
-        label: 'Tenant Sites',
-        titleField: 'domain',
-        fields: [
-          {
-            name: 'tenantId',
-            label: 'Tenant ID',
-            type: 'text',
-            required: true,
-          },
-          { name: 'domain', label: 'Domain', type: 'text', required: true },
-          { name: 'theme', label: 'Theme', type: 'text', required: true },
-        ],
-      }),
-      defineCollection({
-        name: 'tenantPage',
-        label: 'Tenant Pages',
-        titleField: 'title',
-        bodyField: 'body',
-        fields: [
-          {
-            name: 'tenantId',
-            label: 'Tenant ID',
-            type: 'text',
-            required: true,
-          },
-          { name: 'title', label: 'Page Title', type: 'text', required: true },
-          { name: 'slug', label: 'Slug', type: 'text', required: true },
-          { name: 'body', label: 'Body', type: 'richtext' },
-        ],
-      }),
-      defineCollection({
-        name: 'tenantAsset',
-        label: 'Tenant Media Assets',
-        titleField: 'filename',
-        fields: [
-          {
-            name: 'tenantId',
-            label: 'Tenant ID',
-            type: 'text',
-            required: true,
-          },
-          { name: 'filename', label: 'Filename', type: 'text', required: true },
-          { name: 'url', label: 'Asset URL', type: 'url', required: true },
-        ],
-      }),
-    ],
     ops: [
       defineOp({
         name: 'provisionTenantFromTemplate',

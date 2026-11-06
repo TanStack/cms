@@ -145,7 +145,43 @@ function defineCms<const TDefinition, const TRuntime extends CmsRuntimeConfig>(
 ): WithPlugins<DefinedCmsConfig<TDefinition, TRuntime>>
 ```
 
-`defineCmsDefinition` throws on the same collection and plugin name clashes as `defineCms`. The runtime config is every `CmsConfig` option except `collections`, `admin`, and `plugins`; repeating one of those is a type error and throws. `defineCms(definition, runtime)` resolves exactly the config `defineCms({ ...definitionConfig, ...runtime })` would, and `createCms(definition, runtime)` builds an instance the same way. `defineCms(config)` with one config keeps working, and is fine for an app whose config is already light.
+`defineCmsDefinition` throws on the same collection and plugin name clashes as `defineCms`. The runtime config is every `CmsConfig` option except `admin`, plus two keys that attach to the definition rather than repeat it:
+
+- **`collections`** is an object keyed by collection name, not an array. Each entry attaches the collection's server-bound half — `hooks`, `access`, and `storage` — to the collection the definition (or one of its plugins) declares. Hooks are typed from that collection's fields. An unknown name, any other key (`fields`, `label`, …), or a hook or rule the definition already sets throws. Collections the runtime doesn't name are used as declared.
+- **`plugins`** lists the plugins with runtimes (`definePlugin({ definition, runtime })`). Each one replaces the definition's plugin of the same name. A plugin without collections or routes may appear only here; one that has them must also be in the definition.
+
+`defineCms(definition, runtime)` otherwise resolves exactly the config `defineCms({ ...definitionConfig, ...runtime })` would, and `createCms(definition, runtime)` builds an instance the same way. `defineCms(config)` with one config keeps working, and is fine for an app whose config is already light.
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { defineCmsDefinition } from '@tanstack/cms-core/definition'
+
+const definition = defineCmsDefinition({
+  collections: [
+    {
+      name: 'report',
+      label: 'Reports',
+      titleField: 'title',
+      fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+    },
+  ],
+})
+
+export const cms = defineCms(definition, {
+  blockTypes: [],
+  collections: {
+    report: {
+      // Server-only code (a database, secrets) belongs here, not in the definition.
+      access: { read: ({ session }) => session.isAuthenticated },
+      hooks: {
+        afterChange: ({ doc }) => {
+          console.log(`saved ${doc.title}`)
+        },
+      },
+    },
+  },
+})
+```
 
 The definition's accessors are derived from it, never written by hand, and return the same frozen values on every call:
 
@@ -158,7 +194,7 @@ The definition's accessors are derived from it, never written by hand, and retur
 
 `definition.config` is the config as written. `isCmsDefinition(value)` tells a definition apart from a config.
 
-`@tanstack/cms-core/definition` also exports the pure authoring helpers, so collection modules never need the package root: `defineCollection`, `defineBlock`, `defineFieldType`, `definePlugin`, `seoField`, `assetField`, `redirectsCollection`, `isSafeRedirectTarget`, and `isBuiltInFieldType`. These are the same functions the root exports. The entry also exports the types collections use, including `Collection`, `Field`, `BlockType`, `InferDoc`, `CollectionAccess`, `FieldAccess`, and `CmsPlugin`. `defineInterfaceCollection` stays root-only, because its validators need the interface schemas.
+`@tanstack/cms-core/definition` also exports the pure authoring helpers, so collection modules never need the package root: `defineCollection`, `defineInterfaceCollection`, `defineBlock`, `defineFieldType`, `definePluginDefinition`, `seoField`, `assetField`, `redirectsCollection`, `isSafeRedirectTarget`, and `isBuiltInFieldType`. These are the same functions the root exports. The entry also exports the types collections use, including `Collection`, `Field`, `BlockType`, `InferDoc`, `CollectionAccess`, `FieldAccess`, and `CmsPluginDefinition`. `definePlugin` stays root-only, because a plugin's runtime half carries ops and event handlers.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -183,7 +219,7 @@ export const cms = defineCms(definition, { blockTypes: [], dataDir: '.data' })
 cms.collections.post.label // 'Posts'
 ```
 
-`pnpm test:definitions` (`scripts/verify-definitions.ts`) loads every `cms.definition.ts` under `app/`, `starters/`, and `examples/` in plain Node and reports any import of `react`, `react-dom`, a `.tsx` file, `@tanstack/react-start`, `@tanstack/react-router`, the `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, or a `*.server.*` file. It runs report-only for now; `--strict` makes it fail.
+`pnpm test:definitions` (`scripts/verify-definitions.ts`) loads every `cms.definition.ts` under `app/`, `starters/`, and `examples/` in plain Node and reports any import of `react`, `react-dom`, a `.tsx` file, `@tanstack/react-start`, `@tanstack/react-router`, the `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, or a `*.server.*` file. It also scaffolds what `tanstack-cms init` and a code-mode `tanstack-cms skill add` write and checks those definitions. It fails CI on any violation; `tsx scripts/verify-definitions.ts` without `--strict` only reports.
 
 ### `getCmsConfig()`
 
@@ -401,49 +437,65 @@ Without `i18n`, the admin hides the locale controls and `locale` is free-form, a
 ### Plugins
 
 ```ts
-function definePlugin(plugin: CmsPlugin): CmsPlugin
+function definePluginDefinition(definition: CmsPluginDefinition): CmsPluginDefinition // also in /definition
+function definePlugin(plugin: {
+  definition: CmsPluginDefinition
+  runtime?: CmsPluginRuntime
+}): CmsPlugin
 
-interface CmsPlugin {
+interface CmsPluginDefinition {
   name: string // unique within the app
   collections?: ReadonlyArray<Collection>
-  blockTypes?: Array<BlockType>
-  fieldTypes?: Array<FieldTypeDefinition> // defineFieldType(), with admin input and cell
-  ops?: Array<CmsOpDefinition> // defineOp(); served over HTTP, Start, OpenAPI, and as agent tools
   adminNav?: Array<{ label: string; to: string; permission?: Permission }>
   routes?: Array<VirtualRouteNode> // read by cmsVirtualRoutes({ plugins }), not defineCms
   adminRoutes?: Array<VirtualRouteNode> // same, mounted under admin.basePath
+}
+
+interface CmsPluginRuntime {
+  blockTypes?: Array<BlockType>
+  fieldTypes?: Array<FieldTypeDefinition> // defineFieldType(), with admin input and cell
+  ops?: Array<CmsOpDefinition> // defineOp(); served over HTTP, Start, OpenAPI, and as agent tools
+  eventHandlers?: Array<EventHandlerDefinition>
   onEvent?: (event: CmsEvent) => void // server-side, after every content change
 }
 ```
 
-A plugin packages a feature so an app adds it with one line. `defineCms` merges each plugin's collections, block types, field types, and ops into the config, so they behave exactly like the app's own; a name that's already taken (by the app or another plugin) throws. The returned config's type includes plugin collections, so `Register` picks them up.
+A plugin packages a feature so an app adds it with one line. Like the app config, it has two halves: the **definition** (name, collections, admin nav, routes) is pure data that `cms.definition.ts` and `vite.config.ts` can load, and the **runtime** (ops, event handlers, block and field types) is server-bound. `definePlugin` throws if a key is on the wrong side, or if it gets the old flat `definePlugin({ name, … })` form; `pnpm codemod definition-split <path-to-your-app>`, run from a TanStack CMS checkout, rewrites that form.
+
+`defineCms` merges each plugin's collections, block types, field types, and ops into the config, so they behave exactly like the app's own; a name that's already taken (by the app or another plugin) throws. The returned config's type includes plugin collections, so `Register` picks them up.
+
+In a two-file app, list `analytics.definition` (or the plugin itself) in `defineCmsDefinition({ plugins })` and the plugin in the runtime config's `plugins`; the runtime entry replaces the definition's entry of the same name. A plugin with only a runtime half — no collections, routes, or admin routes, like the AT Protocol connector — can sit in the runtime config alone. A one-file app lists the plugin once in `defineCms({ plugins })`.
 
 ```ts validate=type
 import { z } from 'zod'
-import { defineCms, defineOp, definePlugin } from '@tanstack/cms-core'
+import { defineCms, defineOp, definePlugin, definePluginDefinition } from '@tanstack/cms-core'
 
 export const analytics = definePlugin({
-  name: 'analytics',
-  collections: [
-    {
-      name: 'pageview',
-      label: 'Page views',
-      titleField: 'path',
-      fields: [{ name: 'path', label: 'Path', type: 'text', required: true }],
+  definition: definePluginDefinition({
+    name: 'analytics',
+    collections: [
+      {
+        name: 'pageview',
+        label: 'Page views',
+        titleField: 'path',
+        fields: [{ name: 'path', label: 'Path', type: 'text', required: true }],
+      },
+    ],
+    adminNav: [{ label: 'Analytics', to: '/analytics' }],
+  }),
+  runtime: {
+    ops: [
+      defineOp({
+        name: 'topPages',
+        access: 'content.read',
+        description: 'The most viewed paths.',
+        input: z.object({ limit: z.number().int().max(50).default(10) }),
+        run: async () => [],
+      }),
+    ],
+    onEvent: (e) => {
+      if (e.event === 'publish') console.log(`published ${e.collection}/${e.id}`)
     },
-  ],
-  ops: [
-    defineOp({
-      name: 'topPages',
-      access: 'content.read',
-      description: 'The most viewed paths.',
-      input: z.object({ limit: z.number().int().max(50).default(10) }),
-      run: async () => [],
-    }),
-  ],
-  adminNav: [{ label: 'Analytics', to: '/analytics' }],
-  onEvent: (e) => {
-    if (e.event === 'publish') console.log(`published ${e.collection}/${e.id}`)
   },
 })
 

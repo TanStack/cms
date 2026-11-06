@@ -1,16 +1,12 @@
 import { z } from 'zod'
-import {
-  CmsError,
-  defineCms,
-  defineCollection,
-  defineOp,
-} from '@tanstack/cms-core'
+import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   queryDocumentSummaries,
   readDocument,
   stageWrite,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
 
 export function registerDirectoryListingsCms(
   options: { dataDir?: string } = {},
@@ -30,43 +26,8 @@ export function registerDirectoryListingsCms(
     },
   }
 
-  return defineCms({
+  return defineCms(definition, {
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: [
-      defineCollection({
-        name: 'listing',
-        label: 'Directory Listings',
-        titleField: 'businessName',
-        summaryField: 'description',
-        fields: [
-          {
-            name: 'businessName',
-            label: 'Business Name',
-            type: 'text',
-            required: true,
-          },
-          {
-            name: 'category',
-            label: 'Category Facet',
-            type: 'select',
-            options: ['bakery', 'plumber', 'clinic', 'roaster'],
-            defaultValue: 'roaster',
-          },
-          {
-            name: 'city',
-            label: 'City / Location',
-            type: 'text',
-            required: true,
-          },
-          {
-            name: 'claimedByEmail',
-            label: 'Claimed By Email',
-            type: 'email',
-          },
-          { name: 'description', label: 'Description', type: 'textarea' },
-        ],
-      }),
-    ],
     ops: [
       defineOp({
         name: 'submitPublicListing',

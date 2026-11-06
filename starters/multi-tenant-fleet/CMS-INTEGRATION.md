@@ -10,6 +10,7 @@ Many tenant sites run on one instance. Every document carries a `tenantId` field
 
 ## Files
 
+- [`starters/multi-tenant-fleet/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/multi-tenant-fleet/src/cms.config.ts`](./src/cms.config.ts): `resolveTenantActor()`, `effectiveTenantId()`, `registerMultiTenantFleetCms()`, the ops, and the in-memory `crossTenantAuditLog`.
 - [`starters/multi-tenant-fleet/tests/seam.test.ts`](./tests/seam.test.ts): the S4/S8 leak suite.
 

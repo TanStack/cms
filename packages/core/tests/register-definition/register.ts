@@ -4,7 +4,11 @@
  * program and the other core tests run unregistered.
  */
 import { expectTypeOf } from 'vitest'
-import { adminPath, defineCollection, definePlugin } from '../../src/index'
+import {
+  adminPath,
+  defineCollection,
+  definePluginDefinition,
+} from '../../src/index'
 import { defineCmsDefinition } from '../../src/definition'
 import type {
   RegisteredAdminBasePath,
@@ -24,7 +28,7 @@ const post = defineCollection({
   ],
 })
 
-const analytics = definePlugin({
+const analytics = definePluginDefinition({
   name: 'analytics',
   collections: [
     defineCollection({

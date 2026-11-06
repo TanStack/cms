@@ -13,12 +13,12 @@
  */
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, PERMISSIONS } from '@tanstack/cms-core'
-import { crmCollections } from './collections'
 import { seed } from './seed'
 import { importPeopleOp } from './ops/import-people'
 import { enrichAgentConfig, ENRICHMENT_SKILL_PROMPT } from './agents/enrich'
 import { askAgentConfig } from './agents/ask'
 import { crmEventHandlers } from './events'
+import { definition } from './cms.definition'
 
 const resolveServerDataDir = createServerOnlyFn(async () => {
   const { resolvePrmDataDir } = await import('./instance.server')
@@ -35,9 +35,8 @@ if (typeof process !== 'undefined' && process.versions?.node) {
   }
 }
 
-export const cms = defineCms({
+export const cms = defineCms(definition, {
   ...(initialDataDir ? { dataDir: initialDataDir } : {}),
-  collections: crmCollections,
   blockTypes: [],
   ops: [importPeopleOp],
   eventHandlers: crmEventHandlers,

@@ -10,7 +10,8 @@ A brochure site for a local business. It has block-based pages, a services colle
 
 ## Files
 
-- [`starters/themed-smb-site/src/cms.config.ts`](./src/cms.config.ts): `registerThemedSmbCms()`, with the schema, blocks, and SEO config.
+- [`starters/themed-smb-site/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/themed-smb-site/src/cms.config.ts`](./src/cms.config.ts): `registerThemedSmbCms()`, with the blocks and SEO config.
 - [`starters/themed-smb-site/src/theme.tsx`](./src/theme.tsx): `SmbBrochurePage`, built on `SiteShell` and `BlocksView`.
 - [`starters/themed-smb-site/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S6 suite.
 

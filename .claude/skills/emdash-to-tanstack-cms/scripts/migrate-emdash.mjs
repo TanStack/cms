@@ -16,7 +16,7 @@
  * seed. With `--export <file>` it also writes a CMS export
  * (`tanstack-cms-export` v1) to load with `tanstack-cms import <file>`.
  *
- * This is the data half. The schema half is the hand-written src/cms.config.ts
+ * This is the data half. The schema half is the hand-written src/cms.definition.ts
  * (see SKILL.md's field/collection mapping tables).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -183,7 +183,7 @@ function main() {
     )
   }
 
-  // multiselect options for cms.config.ts: every taxonomy's terms
+  // multiselect options for cms.definition.ts: every taxonomy's terms
   for (const tax of seed.taxonomies ?? []) {
     const terms = (tax.terms ?? []).map((t) => `${t.slug} (${t.label})`)
     console.log(`  taxonomy ${tax.name} options: ${terms.join(', ')}`)

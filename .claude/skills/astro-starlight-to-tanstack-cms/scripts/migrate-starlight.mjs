@@ -16,7 +16,7 @@
  * block — there is no Lexical step. With `--export <file>` it also writes a
  * CMS export (`tanstack-cms-export` v1) to load with `tanstack-cms import`.
  *
- * This is the data half. The schema half is the hand-written src/cms.config.ts
+ * This is the data half. The schema half is the hand-written src/cms.definition.ts
  * (see SKILL.md's frontmatter → field mapping table).
  */
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs'

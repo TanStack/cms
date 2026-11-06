@@ -10,7 +10,8 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 ## Files
 
-- [`starters/existing-app/src/cms.config.ts`](./src/cms.config.ts): `initHostDatabase()`, `registerExistingAppCms()`, and `HOST_EMBEDDED_CMS_ROUTES`.
+- [`starters/existing-app/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`) and `HOST_EMBEDDED_CMS_ROUTES`. It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/existing-app/src/cms.config.ts`](./src/cms.config.ts): `initHostDatabase()` and `registerExistingAppCms()`, and re-exports `HOST_EMBEDDED_CMS_ROUTES`.
 - [`starters/existing-app/tests/seam.test.ts`](./tests/seam.test.ts): the five S7 gates.
 - [`starters/existing-app/S7-CHECKLIST.md`](./S7-CHECKLIST.md): the gate list shared with the `tanstack.com` port.
 

@@ -10,6 +10,7 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 
 ## Files
 
+- [`starters/team-ops/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/team-ops/src/cms.config.ts`](./src/cms.config.ts): `registerTeamOpsCms()` and `TEAM_OPS_ROUTES_CONFIG`.
 - [`starters/team-ops/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S3/S4/S6 suite.
 

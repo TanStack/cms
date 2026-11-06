@@ -7,8 +7,10 @@ ported to a TanStack Start app on TanStack CMS 1.0 — the same shape as
 
 All the app-specific code is:
 
-- [`src/cms.config.ts`](./src/cms.config.ts) — the collections and blocks
-  mapped from the Payload config (the schema half of the migration).
+- [`src/cms.definition.ts`](./src/cms.definition.ts) — the collections mapped
+  from the Payload config (the schema half of the migration).
+- [`src/cms.config.ts`](./src/cms.config.ts) — `defineCms(definition, …)`
+  with the blocks, AI adapters, seed, and theme.
 - [`src/seed-data.ts`](./src/seed-data.ts) — the Payload documents converted
   to the core document shape, Lexical → Markdown (the data half, generated).
 - [`src/router.tsx`](./src/router.tsx) + [`vite.config.ts`](./vite.config.ts)

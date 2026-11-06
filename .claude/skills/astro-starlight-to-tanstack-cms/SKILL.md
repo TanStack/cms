@@ -7,7 +7,8 @@ description: Migrate an Astro Starlight docs site to TanStack CMS 1.0 (@tanstack
 
 Port an [Astro Starlight](https://starlight.astro.build) docs site onto
 TanStack CMS: the target is a TanStack Start app whose app-specific code is a
-`cms.config.ts` (the mapped schema and theme) plus the migrated content. The
+`cms.definition.ts` (the mapped schema) and a `cms.config.ts` (blocks, seed,
+theme) plus the migrated content. The
 admin UI, docs layout with sidebar, block editor, drafts and review queue,
 redirects, sitemap, HTTP API, and MCP come from `@tanstack/cms-core`,
 `@tanstack/cms-api`, and `@tanstack/cms-ui-react`.
@@ -78,7 +79,17 @@ shape of [`examples/blog`](../../../examples/blog) (same as the Payload skill
 - `src/router.tsx` — `import './cms.config'` then build the router from
   `./routeTree.gen` (generated on first `dev`/`build`).
 
-## 3. Map the schema → `src/cms.config.ts`
+## 3. Map the schema → `src/cms.definition.ts`
+
+Write `cms.definition.ts` calling `defineCmsDefinition({ collections })`,
+importing only from `@tanstack/cms-core/definition` (`defineCollection`,
+`redirectsCollection`, …): Vite config and client code load this file, and
+`pnpm test:definitions` fails if it reaches React, Start, or server code.
+Then write `cms.config.ts` calling
+`defineCms(definition, { blockTypes, seed, theme, … })`. Hooks and access
+rules that need server code attach there by collection name
+(`collections: { post: { hooks, access } }`). A small app may keep one file
+(`defineCms({ collections, … })`).
 
 One Starlight `docs` collection → one core collection. **Name it `page`** with
 a `blocks` field: the public renderer (`/p/$id`), the docs layout, and the

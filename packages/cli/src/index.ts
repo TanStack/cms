@@ -41,7 +41,7 @@ export type { Io } from './io'
 const HELP = `tanstack-cms <command> [options]
 
 Commands:
-  init                     Add TanStack CMS to this TanStack Start app (--dir <app>, --force to overwrite cms.config.ts)
+  init                     Add TanStack CMS to this TanStack Start app (--dir <app>, --force to overwrite cms.definition.ts and cms.config.ts)
   migrate                  Apply storage and content migrations (--status, --dry-run, --collections)
   migrate-wp               Evacuate a WordPress site via live REST API (--url) or WXR archive (--wxr, --uploads, --target code|base, --install-skills)
   skill                    List or install TanStack CMS Integration Skills (skill list, skill add <id>)

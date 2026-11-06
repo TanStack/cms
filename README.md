@@ -128,8 +128,11 @@ for your app's own routes and components. See
 ## A minimal app
 
 ```ts
-// src/cms.config.ts
-import { defineCms, defineCollection } from '@tanstack/cms-core'
+// src/cms.definition.ts — the content model; safe to load anywhere
+import {
+  defineCmsDefinition,
+  defineCollection,
+} from '@tanstack/cms-core/definition'
 
 const post = defineCollection({
   name: 'post',
@@ -143,14 +146,24 @@ const post = defineCollection({
   ],
 })
 
-export const cms = defineCms({ collections: [post], blockTypes: [] })
+export const definition = defineCmsDefinition({ collections: [post] })
+```
+
+```ts
+// src/cms.config.ts — the runtime: storage, auth, AI, ops, server-bound hooks
+import { defineCms } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+export const cms = defineCms(definition, { blockTypes: [] })
 
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }
 ```
+
+A small app can keep both halves in one `defineCms({ collections, … })` call.
 
 ```ts
 // vite.config.ts
