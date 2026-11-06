@@ -5,7 +5,11 @@
   },
   "ignoreDependencies": ["sharp", "@tanstack/router-core"],
   "ignoreWorkspaces": ["examples/**", "starters/**"],
-  "ignore": ["kiira.config.ts", ".claude/skills/**"],
+  "ignore": [
+    "kiira.config.ts",
+    ".claude/skills/**",
+    "scripts/codemods/__fixtures__/**"
+  ],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
     "onboarding/packages/react": {
