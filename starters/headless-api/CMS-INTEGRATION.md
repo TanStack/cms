@@ -24,18 +24,18 @@ A backend-only package. It registers one schema and serves it through `createCms
 
 ### Writes, review, and revisions
 
-- Writes made through the agent tool `create_document`, whether from the typed client or from MCP, are always staged with `stageWrite`. The test asserts that both writes sit in `listPending()`, that `readDocumentAs(ctx, …)` returns `null` for them, and that they become visible only after `approve()`.
+- Writes made through the agent tool `save_document` (with `create: true`), whether from the typed client or from MCP, are always staged with `stageWrite`. The test asserts that both writes sit in `listPending()`, that `getAs(ctx, { …, staged: false })` returns `null` for them, and that they become visible only after `approve()`.
 
 ### Auth, roles, and access
 
 - `auth.getUser` maps an `x-cms-role` request header to a session. That header exists only to bootstrap keys: the test mints `editor` and `viewer` keys through the built-in `createApiKey` op.
 - Real callers send `Authorization: Bearer <key>`. The CMS resolves the key's role itself, so `getUser` returns `null` for those requests.
-- The `viewer` key gets `403` on `create_document`, because the built-in `viewer` role has no `content.write`.
+- The `viewer` key gets `403` on `save_document`, because the built-in `viewer` role has no `content.write`.
 
 ### Transports
 
 - **HTTP:** `POST /api/cms/v1/ops/:name` through `createCmsApiHandler()`.
-- **Typed client:** `createCmsClient({ baseUrl, fetch, getAuthHeader })` with `client.call('create_document', …)`, where `fetch` is wired straight to the handler.
+- **Typed client:** `createCmsClient({ baseUrl, fetch, getAuthHeader })` with `client.call('save_document', …)`, where `fetch` is wired straight to the handler.
 - **MCP:** JSON-RPC `tools/call` posted to `/api/mcp` on the same handler, with the same bearer key.
 
 ## Not used, or left to the app

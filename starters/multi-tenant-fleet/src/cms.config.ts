@@ -4,7 +4,7 @@ import {
   commitDocument,
   listAs,
   queryDocumentSummariesAs,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -180,11 +180,15 @@ export function registerMultiTenantFleetCms(
         run: async (input, ctx) => {
           const actor = resolveTenantActor(ctx.request)
           const tenantId = effectiveTenantId(actor, input.targetTenantId)
-          const doc = await readDocumentAs(
-            ctx.access,
-            'tenantPage',
-            input.pageId,
-          )
+          const doc =
+            (
+              await getAs(ctx.access, {
+                collection: 'tenantPage',
+                id: input.pageId,
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null
           if (!doc || doc.tenantId !== tenantId) {
             throw new CmsError('Page not found in tenant.', 'NOT_FOUND')
           }

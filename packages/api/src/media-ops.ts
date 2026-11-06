@@ -16,13 +16,13 @@ import {
   canReadDocument,
   deleteMediaItem,
   findMediaUsage,
+  getAs,
   getMediaItem,
   listMediaItems,
   loadTanstackAi,
   rateLimit,
   readMedia,
   readDocumentWithPendingAs,
-  readDocumentAs,
   redactFor,
   requirePermission,
   saveMedia,
@@ -56,11 +56,15 @@ async function readableMediaUsage(
       usage
         .filter((item) => canReadCollection(access, item.collection))
         .map(async (item) => {
-          const live = await readDocumentAs(
-            USAGE_READ,
-            item.collection,
-            item.id,
-          )
+          const live =
+            (
+              await getAs(USAGE_READ, {
+                collection: item.collection,
+                id: item.id,
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null
           const pending = await readDocumentWithPendingAs(
             USAGE_READ,
             item.collection,

@@ -594,40 +594,6 @@ export const opSchemas: Array<OpSchema> = [
     }),
   },
   {
-    name: 'create_document',
-    kind: 'write',
-    description:
-      'Deprecated: use save_document with create: true. Propose creating a new document. The write is STAGED for human approval and is not published until a person approves it in the review queue. Provide a url-safe id (lowercase, hyphenated) and every field for the collection.',
-    inputSchema: z.object({
-      collection: z.string(),
-      id: z.string().describe('url-safe id, lowercase and hyphenated'),
-      doc: docFields.describe('All fields for the new document.'),
-      instruction: z
-        .string()
-        .optional()
-        .describe(
-          'Short note on what was requested, shown in the review queue.',
-        ),
-    }),
-  },
-  {
-    name: 'update_document',
-    kind: 'write',
-    description:
-      'Deprecated: use save_document, which takes only the changed fields. Propose updating an existing document. Read it first, then send the COMPLETE updated document (every field, not just the changed ones). The write is STAGED for human approval.',
-    inputSchema: z.object({
-      collection: z.string(),
-      id: z.string(),
-      doc: docFields.describe('The complete updated document.'),
-      instruction: z
-        .string()
-        .optional()
-        .describe(
-          'Short note on what was requested, shown in the review queue.',
-        ),
-    }),
-  },
-  {
     name: 'list_revisions',
     kind: 'read',
     description:

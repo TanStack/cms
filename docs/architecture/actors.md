@@ -24,7 +24,7 @@ Staff run the CMS (`/content`, `/review`, `/agent`, `/settings`). Site members (
 
 Every actor type is explicitly allowed or denied on each surface. Non-staff tokens (`member`, `customer`, `submitter`, and `agent`) **fail closed** against the canned admin UI while succeeding at their designated surfaces.
 
-| Actor Type | Canned Admin (`/content`, `/review`, `/settings`) | Admin Write API (`saveDoc`, `approveChange`) | Staged Agent / Submission API (`proposeEdit`, `create_document`) | HTTP MCP (`/api/mcp`) | Public / Site Member / Store Surface |
+| Actor Type | Canned Admin (`/content`, `/review`, `/settings`) | Admin Write API (`save`, `approveChange`) | Staged Agent / Submission API (`proposeEdit`, `save_document`) | HTTP MCP (`/api/mcp`) | Public / Site Member / Store Surface |
 | --- | --- | --- | --- | --- | --- |
 | **`staff:admin`** | **ALLOW** (full admin + settings) | **ALLOW** (commit & approve) | **ALLOW** | **ALLOW** | **ALLOW** |
 | **`staff:editor`** | **ALLOW** (`/content`, `/review`, `/agent`) | **ALLOW** (draft/publish; no settings) | **ALLOW** | **ALLOW** | **ALLOW** |

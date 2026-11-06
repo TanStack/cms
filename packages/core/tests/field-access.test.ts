@@ -12,10 +12,11 @@ import {
   runOp,
   accessContext,
   systemContext,
-  queryDocumentsAs,
   listRevisionsAs,
   populateRelationsAs,
   queryDocumentSummariesAs,
+  listAs,
+  searchAs,
 } from '../src/server'
 import type { BlockType, Collection } from '../src/index'
 
@@ -211,19 +212,20 @@ describe('nested and document-aware field access', () => {
   it('rejects filters and sorts on hidden nested fields', async () => {
     setup()
     await expect(
-      queryDocumentsAs(accessContext({ session: as('editor'), mode: 'edit' }), {
+      searchAs(accessContext({ session: as('editor'), mode: 'edit' }), {
         collection: 'product',
         where: [{ field: 'pricing.cost', op: 'gt', value: 1 }],
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(
-      queryDocumentsAs(accessContext({ session: as('editor'), mode: 'edit' }), {
+      listAs(accessContext({ session: as('editor'), mode: 'edit' }), {
         collection: 'product',
         sort: { field: 'variants.supplier' },
+        populate: false,
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(
-      queryDocumentsAs(accessContext({ session: as('editor'), mode: 'edit' }), {
+      searchAs(accessContext({ session: as('editor'), mode: 'edit' }), {
         collection: 'product',
         where: [{ field: 'pricing.list', op: 'gt', value: 1 }],
       }),
@@ -394,13 +396,14 @@ describe('nested and document-aware field access', () => {
       (restored as { pricing: { list: number; cost: number } }).pricing,
     ).toEqual({ list: 10, cost: 9 })
 
-    // Agent tools (create_document, update_document, restore_revision) redact resultingDocument
+    // Agent tools (save_document, restore_revision) redact the document they return
     const editorSession = as('editor')
     const created = (await runOp(
-      'create_document',
+      'save_document',
       {
         collection: 'product',
         id: 'w2',
+        create: true,
         doc: {
           name: 'W2',
           owner: 'u-admin',
@@ -409,12 +412,12 @@ describe('nested and document-aware field access', () => {
       },
       'agent',
       accessContext({ session: editorSession, mode: 'edit' }),
-    )) as { resultingDocument: Record<string, unknown> }
-    expect(created.resultingDocument.notes).toBeUndefined()
-    expect(created.resultingDocument.pricing).toEqual({ list: 0 })
+    )) as { doc: Record<string, unknown> }
+    expect(created.doc.notes).toBeUndefined()
+    expect(created.doc.pricing).toEqual({ list: 0 })
 
     const updated = (await runOp(
-      'update_document',
+      'save_document',
       {
         collection: 'product',
         id: 'w1',
@@ -426,9 +429,9 @@ describe('nested and document-aware field access', () => {
       },
       'agent',
       accessContext({ session: editorSession, mode: 'edit' }),
-    )) as { resultingDocument: Record<string, unknown> }
-    expect(updated.resultingDocument.pricing).toEqual({ list: 30 })
-    expect(updated.resultingDocument.notes).toBeUndefined()
+    )) as { doc: Record<string, unknown> }
+    expect(updated.doc.pricing).toEqual({ list: 30 })
+    expect(updated.doc.notes).toBeUndefined()
 
     const restoredViaOp = (await runOp(
       'restore_revision',

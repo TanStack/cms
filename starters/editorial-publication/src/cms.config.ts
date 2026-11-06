@@ -5,7 +5,6 @@ import {
   getAs,
   listAs,
   publicContext,
-  readDocumentAs,
   systemContext,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
@@ -111,7 +110,15 @@ export function registerEditorialPublicationCms(
           'Send a published editorial issue by email to all active paid/free subscribers.',
         input: z.object({ issueId: z.string() }),
         run: async (input, ctx) => {
-          const doc = await readDocumentAs(ctx.access, 'issue', input.issueId)
+          const doc =
+            (
+              await getAs(ctx.access, {
+                collection: 'issue',
+                id: input.issueId,
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null
           if (!doc || !doc.published) {
             throw new CmsError(
               'Only published issues can be sent as newsletters.',

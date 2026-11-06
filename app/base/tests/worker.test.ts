@@ -20,7 +20,7 @@ import {
   setDbUserDisabled,
   setUserRole,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { definition as cmsDefinition } from '../src/cms.definition'
 import { collectionRuntimes } from '../src/collection-runtime'
@@ -127,11 +127,14 @@ describe('Base background interface worker', () => {
       .poll(
         async () =>
           (
-            await readDocumentAs(
-              systemContext('test'),
-              'interfaces',
-              'scheduled',
-            )
+            (
+              await getAs(systemContext('test'), {
+                collection: 'interfaces',
+                id: 'scheduled',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null
           )?._revision,
         { timeout: 5000, interval: 100 },
       )

@@ -1,3 +1,0 @@
-[
-  "dynamic.ts:6:26: TODO: unless this context is live, get returns the working copy (staged changes overlaid), not the stored row"
-]

@@ -330,8 +330,7 @@ describe('AI operations with a configured adapter', () => {
     const toolNames = (lastCall.tools ?? []).map((t) => t.name)
     expect(toolNames).toContain('list_documents')
     expect(toolNames).toContain('search_documents')
-    expect(toolNames).not.toContain('create_document')
-    expect(toolNames).not.toContain('update_document')
+    expect(toolNames).not.toContain('save_document')
     expect(toolNames).not.toContain('delete_document')
 
     const unknown = await call('agentChat', {

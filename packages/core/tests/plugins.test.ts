@@ -20,8 +20,8 @@ import {
   closeStore,
   commitDocument,
   onCmsEvent,
-  readDocumentAs,
   systemContext,
+  getAs,
 } from '../src/server'
 import type { CmsEventName } from '../src/server'
 import type { BlockType, CmsEvent, Collection } from '../src/index'
@@ -178,7 +178,14 @@ describe('defineCms({ plugins })', () => {
     })
     await commitDocument('pageview', 'p1', { path: '/', published: true })
     expect(
-      await readDocumentAs(systemContext('test'), 'pageview', 'p1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'pageview',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({ path: '/' })
     expect(events.map((e) => [e.event, e.collection, e.id])).toEqual([
       ['document.created', 'pageview', 'p1'],
@@ -186,7 +193,7 @@ describe('defineCms({ plugins })', () => {
     ])
   })
 
-  it('onCmsEvent filters by document.* name or deprecated alias', async () => {
+  it('onCmsEvent filters by document.* name and refuses the removed short names', async () => {
     defineCms({ dataDir: dataDir(), collections: [post], blockTypes: [] })
     const seen: Record<string, Array<string>> = {}
     const listen = (
@@ -196,11 +203,18 @@ describe('defineCms({ plugins })', () => {
       onCmsEvent(names, (event) => {
         ;(seen[key] ??= []).push(event.event)
       })
+    expect(() => onCmsEvent('publish' as CmsEventName, () => {})).toThrow(
+      /'publish' was removed; use 'document.published'/,
+    )
+    expect(() =>
+      onCmsEvent(
+        ['document.created', 'change'] as Array<CmsEventName>,
+        () => {},
+      ),
+    ).toThrow(/pnpm codemod event-names/)
     const stops = [
       listen('published', 'document.published'),
-      listen('publish', 'publish'),
-      listen('update', ['update']),
-      listen('change', ['change', 'delete']),
+      listen('change', ['document.created', 'document.updated']),
     ]
     try {
       await commitDocument('post', 'p', { title: 'A', published: true })
@@ -211,8 +225,6 @@ describe('defineCms({ plugins })', () => {
     }
     expect(seen).toEqual({
       published: ['document.published'],
-      publish: ['document.published'],
-      update: ['document.updated'],
       change: ['document.created', 'document.updated', 'document.updated'],
     })
   })

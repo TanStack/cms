@@ -64,7 +64,7 @@ const products = createCollection(
   createCmsCollectionOptions<Product>(cms, queryClient, 'product'),
 )
 
-// In a component: a live query, and an optimistic write that runs saveDoc
+// In a component: a live query, and an optimistic write that runs save
 const { data } = useLiveQuery({
   query: (q) => q.from({ p: products }).where(({ p }) => gt(p.stock, 0)),
 })

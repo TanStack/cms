@@ -1,7 +1,11 @@
 /**
- * The older read verbs → the canonical `get` / `list` (phase 3d):
+ * The older read verbs → the canonical `get` / `list` / `search`:
  *
- * - `queryDocumentsAs(ctx, bag)` → `listAs(ctx, bag)`;
+ * - `queryDocumentsAs(ctx, bag)` → `listAs(ctx, bag)`, or `searchAs(ctx, bag)`
+ *   with the bag unchanged when it uses what `list` doesn't have (`query`,
+ *   `textQuery`, `relevance`, `collections` with more than one name, the
+ *   array form of `where`, a `limit` literal above 500) or is passed by
+ *   reference;
  * - `await readDocumentAs(ctx, c, id)` →
  *   `(await getAs(ctx, { collection: c, id, populate: false }))?.doc ?? null`;
  * - `await readDocumentBySlugAs(ctx, c, slug, { populate })` →
@@ -11,32 +15,31 @@
  *   id only of a document without one;
  * - the deprecated forms without a context (`queryDocuments`, …) the same,
  *   as `publicContext()`;
- * - the same three methods on a `cmsAs(cms, ctx)` handle → `.list` / `.get`.
+ * - the same three methods on a `cmsAs(cms, ctx)` handle → `.list` / `.search`
+ *   / `.get`.
  *
  * The rewrite keeps each read's result: `populate: false` is written out
  * wherever the old call didn't populate, because the new verbs populate by
- * default. Where the result or a default still differs, the statement gets
- * a `// TODO(read-verbs): …` marker (and a warning):
+ * default, and a `get` in a context that isn't provably `live`
+ * (`publicContext()`, `{ mode: 'live' }`, `accessContext` without a mode)
+ * gets `staged: false`, because the old verbs read the stored row and `get`
+ * otherwise overlays staged changes. Where the result or a default still
+ * differs, the statement gets a `// TODO(read-verbs): …` marker (and a
+ * warning):
  *
  * - a list without `limit` now stops at 100 items, and a non-literal
  *   `limit` must stay at or under 500;
  * - list items are `{ id, collection, doc, relations? }`, without `title` and
  *   `published`, flagged where the items are used other than through those
  *   keys;
- * - in an edit or preview context, `get` returns the working copy (staged
- *   changes overlaid), not the stored row. Contexts that are provably `live`
- *   (`publicContext()`, `{ mode: 'live' }`, `accessContext` without a mode)
- *   get no marker;
  * - a slug read whose key, context or handle can't be evaluated twice (or
  *   that isn't awaited) becomes a single `locator` read, which no longer
  *   finds a slugged document by its id.
  *
- * Left alone, with a warning: options the new bags don't have (`collections`
- * with more than one name, `query`, `textQuery`, `relevance`,
- * `includeDeleted`), a `limit` literal above 500, options passed by
- * reference, reads that aren't awaited, aliased and namespace imports, and
- * `findDocumentBySlug(As)` (its cross-collection `preferred` lookup has no
- * `get` equivalent).
+ * Left alone, with a warning: `includeDeleted`, reads that aren't awaited,
+ * aliased and namespace imports, and `findDocumentBySlug(As)` (its
+ * cross-collection `preferred` lookup has no `get` equivalent; step 31 of
+ * `docs/deployment/upgrading.md` has the recipe).
  */
 import { Node, SyntaxKind } from 'ts-morph'
 import type {
@@ -86,8 +89,6 @@ const ITERATORS = new Set(['map', 'forEach', 'some', 'every', 'flatMap'])
 const MAX_LIMIT = 500
 
 export const TODO = {
-  overlay:
-    'unless this context is live, get returns the working copy (staged changes overlaid), not the stored row',
   limit:
     'list returns at most 100 items unless `limit` is set (the old verb returned every match); page with nextCursor',
   dynamicLimit: 'list rejects a `limit` above 500; page with nextCursor',
@@ -442,7 +443,7 @@ function listKeysUsed(node: Node): Set<string> | null {
   return ok ? keys : null
 }
 
-/** Written twice without a second side effect: names, member reads, literals, `publicContext()`. */
+/** Written twice without a second side effect: names, member reads, literals, `publicContext()`, `systemContext('…')`. */
 function isRepeatable(expr: Node): boolean {
   if (
     Node.isIdentifier(expr) ||
@@ -458,11 +459,17 @@ function isRepeatable(expr: Node): boolean {
     const arg = expr.getArgumentExpression()
     return !!arg && isRepeatable(expr.getExpression()) && isRepeatable(arg)
   }
-  if (Node.isCallExpression(expr))
+  if (Node.isCallExpression(expr)) {
+    const callee = expr.getExpression().getText()
+    const args = expr.getArguments()
+    if (callee === 'publicContext') return !args.length
     return (
-      expr.getExpression().getText() === 'publicContext' &&
-      !expr.getArguments().length
+      callee === 'systemContext' &&
+      args.length === 1 &&
+      (Node.isStringLiteral(args[0]) ||
+        Node.isNoSubstitutionTemplateLiteral(args[0]))
     )
+  }
   return false
 }
 
@@ -485,6 +492,8 @@ function needsParens(node: Node): boolean {
 interface Rewrite {
   edit: TextEdit
   todos: Array<Todo>
+  /** The verb the rewrite calls, to import. */
+  verb: 'getAs' | 'listAs' | 'searchAs'
 }
 
 /** The new list bag, as edits to `bag`, or a reason to leave the call alone. */
@@ -505,7 +514,7 @@ function listBag(
         value.getElements().length !== 1 ||
         Node.isSpreadElement(value.getElements()[0])
       )
-        return '`collections` with more than one name has no list equivalent: kept'
+        return '`collections` with more than one name has no list equivalent'
       edits.push({
         start: prop.getStart(),
         end: prop.getEnd(),
@@ -513,14 +522,16 @@ function listBag(
       })
       continue
     }
-    if (!LIST_KEYS.has(name)) return `\`${name}\` has no list equivalent: kept`
+    if (!LIST_KEYS.has(name)) return `\`${name}\` has no list equivalent`
+    if (name === 'where' && Node.isArrayLiteralExpression(propertyValue(prop)))
+      return 'the array form of `where` has no list equivalent'
     if (name === 'populate') hasPopulate = true
     if (name === 'limit') {
       hasLimit = true
       const value = propertyValue(prop)
       if (Node.isNumericLiteral(value)) {
         if (value.getLiteralValue() > MAX_LIMIT)
-          return `limit ${value.getText()} is above list’s maximum of ${MAX_LIMIT}: kept`
+          return `limit ${value.getText()} is above list’s maximum of ${MAX_LIMIT}`
       } else {
         todos.push('dynamicLimit')
       }
@@ -556,11 +567,13 @@ function getBag(
   key: 'id' | 'locator',
   value: string,
   populate: string | undefined,
+  committed: boolean,
 ): string {
   const parts = [
     collection === 'collection' ? 'collection' : `collection: ${collection}`,
     value === key ? key : `${key}: ${value}`,
   ]
+  if (committed) parts.push('staged: false')
   if (populate !== undefined) parts.push(`populate: ${populate}`)
   return `{ ${parts.join(', ')} }`
 }
@@ -610,12 +623,23 @@ function rewriteCall(
   if (kind === 'list') {
     const [bag, ...extra] = args
     if (extra.length) return void warn('unexpected arguments: rewrite by hand')
+    const search = (): Rewrite => ({
+      edit: {
+        start: call.getStart(),
+        end: call.getEnd(),
+        text:
+          form.type === 'verb'
+            ? `searchAs(${[ctxText, ...args.map((a) => a.getText())].join(', ')})`
+            : `${form.handle.getText()}.search(${args.map((a) => a.getText()).join(', ')})`,
+      },
+      todos: [],
+      verb: 'searchAs',
+    })
     let bagText = '{ populate: false }'
     if (bag) {
-      if (!Node.isObjectLiteralExpression(bag))
-        return void warn('options passed by reference: rewrite by hand')
+      if (!Node.isObjectLiteralExpression(bag)) return search()
       const edits = listBag(bag, todos)
-      if (typeof edits === 'string') return void warn(edits)
+      if (typeof edits === 'string') return search()
       bagText = rewrite(bag, edits)
     } else {
       todos.push('limit')
@@ -636,10 +660,10 @@ function rewriteCall(
         text: `${callee}${bagText})`,
       },
       todos,
+      verb: 'listAs',
     }
   }
 
-  if (!live) todos.push('overlay')
   const [collection, key, options, ...extra] = args
   if (!collection || !key || extra.length)
     return void warn('unexpected arguments: rewrite by hand')
@@ -651,7 +675,7 @@ function rewriteCall(
         'options other than a literal `populate`: rewrite by hand',
       )
     const bag = (by: 'id' | 'locator') =>
-      `${callee}${getBag(collection.getText(), by, key.getText(), populate)})`
+      `${callee}${getBag(collection.getText(), by, key.getText(), populate, !live)})`
     const awaited = call.getParent()
     const repeatable =
       isRepeatable(key) &&
@@ -667,6 +691,7 @@ function rewriteCall(
           text: needsParens(awaited) ? `(${text})` : text,
         },
         todos,
+        verb: 'getAs',
       }
     }
     todos.push('locator')
@@ -677,6 +702,7 @@ function rewriteCall(
         text: bag('locator'),
       },
       todos,
+      verb: 'getAs',
     }
   }
 
@@ -687,7 +713,10 @@ function rewriteCall(
   const awaited = call.getParent()
   if (!Node.isAwaitExpression(awaited))
     return void warn('read is not awaited: rewrite by hand')
-  const text = `(await ${callee}${getBag(collection.getText(), 'id', key.getText(), 'false')}))?.doc ?? null`
+  const read = `await ${callee}${getBag(collection.getText(), 'id', key.getText(), 'false', !live)})`
+  const text = Node.isExpressionStatement(awaited.getParent())
+    ? read
+    : `(${read})?.doc ?? null`
   return {
     edit: {
       start: awaited.getStart(),
@@ -695,6 +724,7 @@ function rewriteCall(
       text: needsParens(awaited) ? `(${text})` : text,
     },
     todos,
+    verb: 'getAs',
   }
 }
 
@@ -742,7 +772,7 @@ function transform(file: SourceFile, ctx: CodemodContext): void {
       const name = callee.getText()
       if (NO_EQUIVALENT.has(name) && bindingAt(bindings, name, call)) {
         ctx.warn(
-          `${name}: its cross-collection \`preferred\` lookup has no get equivalent: kept`,
+          `${name}: removed, and its cross-collection \`preferred\` lookup has no get equivalent; see step 31 of docs/deployment/upgrading.md`,
           call,
         )
         continue
@@ -767,7 +797,7 @@ function transform(file: SourceFile, ctx: CodemodContext): void {
       done.add(name)
       rewritten.set(binding, done)
       const add = needed.get(binding) ?? new Set<string>()
-      add.add(verb.kind === 'list' ? 'listAs' : 'getAs')
+      add.add(result.verb)
       if (!verb.ctx) add.add('publicContext')
       needed.set(binding, add)
     } else if (Node.isPropertyAccessExpression(callee)) {
@@ -851,7 +881,7 @@ function transform(file: SourceFile, ctx: CodemodContext): void {
 export const readVerbsCodemod: Codemod = {
   name: 'read-verbs',
   description:
-    'Older read verbs (`queryDocuments(As)`, `readDocument(As)`, `readDocumentBySlug(As)`, and the same `cmsAs` methods) → `list` / `get`, with TODO markers where the result or a default differs.',
+    'Older read verbs (`queryDocuments(As)`, `readDocument(As)`, `readDocumentBySlug(As)`, and the same `cmsAs` methods) → `list` / `search` / `get`, with TODO markers where the result or a default differs.',
   mightApply: (text) =>
     [...Object.keys(VERBS), ...NO_EQUIVALENT].some((verb) =>
       text.includes(`${verb}(`),

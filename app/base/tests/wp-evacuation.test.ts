@@ -7,7 +7,7 @@ import {
   closeStore,
   listPending,
   systemContext,
-  queryDocumentsAs,
+  listAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsSearch } from '@tanstack/search-cms'
@@ -237,9 +237,10 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
 
     // 4. Verify documents are queryable and de-souped
     const caseStudies = await withSchemaRegistry(true, () =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'case_study',
         limit: 50,
+        populate: false,
       }),
     )
     expect(caseStudies.total).toBe(20)
@@ -285,9 +286,10 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
     // 6. Verify 1:1 SEO 301 Redirects are persisted in the `redirects` collection
     expect(result.redirectsCreated).toBe(100)
     const redirects = await withSchemaRegistry(true, () =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'redirects',
         limit: 100,
+        populate: false,
       }),
     )
     expect(redirects.total).toBe(100)
@@ -357,33 +359,37 @@ describe('SMB Agency 50-Page WordPress Evacuation into app/base', () => {
 
     // Verify coffee_bean, store_location, 10 brewing posts, and menu_item are queryable in app/base
     const beans = await withSchemaRegistry(true, () =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'coffee_bean',
         limit: 10,
+        populate: false,
       }),
     )
     expect(beans.total).toBe(2)
 
     const locations = await withSchemaRegistry(true, () =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'store_location',
         limit: 10,
+        populate: false,
       }),
     )
     expect(locations.total).toBe(2)
 
     const posts = await withSchemaRegistry(true, () =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'posts',
         limit: 20,
+        populate: false,
       }),
     )
     expect(posts.total).toBe(10)
 
     const menuItems = await withSchemaRegistry(true, () =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'menu_item',
         limit: 10,
+        populate: false,
       }),
     )
     expect(menuItems.total).toBe(5)

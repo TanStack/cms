@@ -1,0 +1,5 @@
+[
+  "start.ts:2:3: actOnChange: removed; call act with the change set’s document ({ collection, id: <document id>, action, … }), not the change set id; see step 31 of docs/deployment/upgrading.md",
+  "start.ts:16:24: TODO: save returns { id, collection, doc, state, availableActions }: `staged` is state.changeSet?.source === \"review\", `draft` is source === \"draft\", `pendingId` is state.changeSet?.id, `resultingDocument` is doc",
+  "start.ts:38:27: TODO: list reads `locale` as the document locale; the old listing resolved localized fields for it (use localizeDoc on each item)"
+]

@@ -12,7 +12,7 @@ keywords:
   - systemContext
   - getAs
   - listAs
-  - queryDocuments
+  - searchAs
   - commitDocument
   - stageWrite
   - runScheduledPublishing
@@ -78,7 +78,7 @@ Contexts are frozen and come from the builders. A copied object is not a context
 function cmsAs(cms: Cms | CmsConfig, ctx: AccessContext): CmsAs // CmsReads & CmsWrites
 ```
 
-The read and write verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned). `get` and `list` are the canonical reads (see [`getAs` and `listAs`](#getasctx-options-and-listasctx-options)), and `save` and `act` the canonical writes (see [`saveAs` and `actAs`](#saveasctx-options-and-actasctx-options)). The older vocabulary is bound too: `queryDocuments`, `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocument`, `readDocumentWithPending`, `readSingleton`, `readDocumentBySlug`, `findDocumentBySlug`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`. They take the same arguments as the `…As` functions below, without the context. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
+The read and write verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned). `get` and `list` are the canonical reads (see [`getAs` and `listAs`](#getasctx-options-and-listasctx-options)), and `save` and `act` the canonical writes (see [`saveAs` and `actAs`](#saveasctx-options-and-actasctx-options)). `search` is full-text and multi-collection search (see [`searchAs`](#searchasctx-options)). The other read verbs are bound too: `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocumentWithPending`, `readSingleton`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`; so are the deprecated `queryDocuments` and `readDocument`, removed in the next alpha. They take the same arguments as the `…As` functions below, without the context. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -112,7 +112,7 @@ export async function sitemapIds() {
 }
 ```
 
-Each verb also has an argument form taking the context first: `getAs(ctx, options)`, `listAs(ctx, options)`, `saveAs(ctx, options)`, `actAs(ctx, options)`, `queryDocumentsAs(ctx, options)`, `readDocumentAs(ctx, collection, id)`, `readDocumentBySlugAs`, `findDocumentBySlugAs`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`. These run against the registered CMS.
+Each verb also has an argument form taking the context first: `getAs(ctx, options)`, `listAs(ctx, options)`, `searchAs(ctx, options)`, `saveAs(ctx, options)`, `actAs(ctx, options)`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`, and the deprecated `queryDocumentsAs` and `readDocumentAs`. These run against the registered CMS.
 
 ### Checks
 
@@ -127,7 +127,7 @@ Use these for reads the verbs don't cover. A system context passes every check.
 
 In a host, build one context per request. `@tanstack/cms-api` provides `requestAccessContext(request)` for any host, and `getCmsAccessContext()` in `@tanstack/cms-api/start`. Hooks and event handlers receive the context they run with. Nothing reads with an ambient session: a read without a context is a public read.
 
-The plain read functions below (`queryDocuments`, `readDocument`, …) are deprecated. They take no context and read as `publicContext()`: published documents only, redacted for an anonymous visitor. `pnpm codemod access-context` rewrites calls to the `…As(ctx, …)` form, and they are removed in a later alpha.
+The read functions without a context were removed, except `queryDocuments` and `readDocument`, which read as `publicContext()` (published documents only, redacted for an anonymous visitor) and are removed in the next alpha. `pnpm codemod access-context` rewrites calls to the `…As(ctx, …)` form, and `pnpm codemod read-verbs` moves those onto `get`, `list` and `search`.
 
 ---
 
@@ -201,7 +201,7 @@ A `locator` is the document's lookup key within its collection, from the collect
 
 Both verbs populate relations by default. The related documents come back beside the document, under `relations`, keyed by relation field path (`author`, `seo.image`, `blocks.2.author`); `doc` keeps the ids. Population is one level deep: a related document's own relation fields stay ids, so cycles and self-references can't recurse. A related document is read and redacted as `ctx` reads it. A missing, trashed or hidden target is `null`, or dropped from a `many` array, whether the document or its whole collection is hidden, so a reader can't tell hidden from missing. `list` batches the reads: one storage read per target collection for the whole page, not one per row. Pass `populate: false` for ids only, or an array of paths to populate just those (and the relations under them). `related(result, path)` from `@tanstack/cms-core` reads one relation back, typed from `Register`: a registered relation field gives the target's document type, or an array for `many: true`.
 
-Full-text search stays its own verb, `queryDocumentsAs` with `query`, and `search_documents` for agents. The older read verbs below keep their behaviour, populating only when asked.
+Full-text search stays its own verb: `searchAs` on the server, `search_documents` for agents. The other read verbs below keep their behaviour, populating only when asked.
 
 ```ts validate=type
 import { related } from '@tanstack/cms-core'
@@ -224,11 +224,12 @@ export async function allPosts() {
 }
 ```
 
-### `queryDocumentsAs(ctx, options?)`
+### `searchAs(ctx, options?)`
 
 ```ts
-function queryDocumentsAs(ctx: AccessContext, options?: QueryDocumentsOptions): Promise<QueryDocumentsResult>
-function queryDocuments(options?: QueryDocumentsOptions): Promise<QueryDocumentsResult> // deprecated: reads as publicContext()
+function searchAs(ctx: AccessContext, options?: QueryDocumentsOptions): Promise<QueryDocumentsResult>
+function queryDocumentsAs(ctx: AccessContext, options?: QueryDocumentsOptions): Promise<QueryDocumentsResult> // deprecated, removed in the next alpha: searchAs
+function queryDocuments(options?: QueryDocumentsOptions): Promise<QueryDocumentsResult> // deprecated, removed in the next alpha: searchAs(publicContext(), …)
 
 interface QueryDocumentsOptions {
   collection?: string
@@ -257,7 +258,7 @@ interface QueryDocumentsResult {
 }
 ```
 
-Prefer `listAs` for listing and filtering. `queryDocumentsAs` stays for what `list` doesn't do: full-text `query`, a `collections` list, and `title` and `published` on each item. Without `limit` it returns every match.
+Prefer `listAs` for listing and filtering. `searchAs` is for what `list` doesn't do: full-text `query`, `textQuery` and `relevance`, a `collections` list, and `title` and `published` on each item. Without `limit` it returns every match. It is the server form of the `search_documents` agent tool.
 
 The general-purpose query over committed documents, as `ctx` sees them. A `live`
 context sees published documents only. Documents, titles, and populated relations
@@ -268,9 +269,9 @@ scanning matching rows. Trusted server code that needs complete documents reads
 with a named `systemContext(reason)`.
 
 ```ts validate=type
-import { publicContext, queryDocumentsAs } from '@tanstack/cms-core/server'
+import { publicContext, searchAs } from '@tanstack/cms-core/server'
 
-const { items, total, nextCursor } = await queryDocumentsAs(publicContext(), { collection: 'post', where: { category: 'engineering', rank: { gte: 3 } }, sort: { field: 'updatedAt', dir: 'desc' }, limit: 20, populate: true })
+const { items, total, nextCursor } = await searchAs(publicContext(), { collection: 'post', query: 'sqlite', where: { category: 'engineering', rank: { gte: 3 } }, sort: { field: 'updatedAt', dir: 'desc' }, limit: 20, populate: true })
 ```
 
 #### Filters
@@ -295,7 +296,7 @@ The operators:
 - `startsWith`, a case-sensitive prefix match.
 - `exists`, which takes `true` or `false`.
 
-An unknown operator, a malformed field path, or a bad value is rejected with `BAD_REQUEST` rather than ignored. `listAs` takes the same filters. So does HTTP: pass `where`, `sort`, and `cursor` to the `list` operation (or the older `listPublishedDocuments`) and the agent `search_documents` tool. Over HTTP, filtering or sorting on a field the caller can't read is `FORBIDDEN`.
+An unknown operator, a malformed field path, or a bad value is rejected with `BAD_REQUEST` rather than ignored. `listAs` takes the same filters. So does HTTP: pass `where`, `sort`, and `cursor` to the `list` operation and the agent `search_documents` tool. Over HTTP, filtering or sorting on a field the caller can't read is `FORBIDDEN`.
 
 #### Paging
 
@@ -318,7 +319,6 @@ do {
 
 ```ts
 function queryDocumentSummariesAs(ctx: AccessContext, q: DocumentSummaryQuery): Promise<{ items: Array<DocSummary>; total: number }>
-function queryDocumentSummaries(q: DocumentSummaryQuery): Promise<{ items: Array<DocSummary>; total: number }> // deprecated: reads as publicContext()
 
 interface DocumentSummaryQuery {
   collection: string
@@ -354,10 +354,10 @@ Paginated summaries for one collection, as `ctx` sees them: the admin list view.
 
 ```ts
 function readDocumentAs(ctx: AccessContext, collectionName: string, id: string): Promise<Doc | null>
-function readDocument(collectionName: string, id: string): Promise<Doc | null> // deprecated: reads as publicContext()
+function readDocument(collectionName: string, id: string): Promise<Doc | null> // deprecated, removed in the next alpha: reads as publicContext()
 ```
 
-The committed document, after `postRead` hooks, redacted for `ctx`. `null` when it doesn't exist or `ctx` can't read it. For a page read, prefer `getAs(ctx, { collection, id })`. Unlike `getAs`, `readDocumentAs` returns the committed row in an `edit` or `preview` context too, with no staged changes overlaid. A read that feeds `commitDocument` wants exactly that.
+Deprecated, and removed in the next alpha: use `(await getAs(ctx, { collection, id, staged: false, populate: false }))?.doc ?? null`, which `pnpm codemod read-verbs` writes. The committed document, after `postRead` hooks, redacted for `ctx`. `null` when it doesn't exist or `ctx` can't read it. It returns the committed row in an `edit` or `preview` context too, with no staged changes overlaid, as `get` does with `staged: false`.
 
 ### `readDocumentWithPendingAs(ctx, collection, id)`
 
@@ -371,38 +371,12 @@ function readDocumentWithPendingAs(ctx: AccessContext, collectionName: string, i
 }>
 ```
 
-The latest version including any staged change or draft, as the editor and agents see it. A `live` context gets the published version only. The deprecated `readDocumentWithPending(collection, id)` reads as `publicContext()`.
-
-### `readDocumentBySlugAs(ctx, collection, slugOrId, options?)`
-
-```ts
-function readDocumentBySlugAs(
-  ctx: AccessContext,
-  collectionName: string,
-  slugOrId: string,
-  options?: { populate?: boolean },
-): Promise<{ id: string; doc: Doc; relations?: Record<string, Doc | Array<Doc> | null> } | null>
-```
-
-Reads by id, else by the collection's slug field (leading slashes ignored). An id match wins. Access is checked on the matched document, so a draft `ctx` can't read is `null` like a missing one. With `get` it's `getAs(ctx, { collection, id })`, then `getAs(ctx, { collection, locator })` when that is `null`. The deprecated `readDocumentBySlug(collection, slugOrId, options?)` reads as `publicContext()`.
-
-### `findDocumentBySlugAs(ctx, slugOrId, options?)`
-
-```ts
-function findDocumentBySlugAs(
-  ctx: AccessContext,
-  slugOrId: string,
-  options?: { preferred?: Array<string>; populate?: boolean },
-): Promise<{ collection: string; id: string; doc: Doc } | null>
-```
-
-`readDocumentBySlugAs` across every collection `ctx` can read, trying `preferred` collections first. The public `/p/$id` and `/post/$id` routes use it. `getAs` takes one collection, so this cross-collection lookup has no `get` form. The deprecated `findDocumentBySlug(slugOrId, options?)` reads as `publicContext()`.
+The latest version including any staged change or draft, as the editor and agents see it. A `live` context gets the published version only.
 
 ### `readSingletonAs(ctx, collection)`
 
 ```ts
 function readSingletonAs(ctx: AccessContext, collectionName: string): Promise<{ id: string; doc: Doc } | null>
-function readSingleton(collectionName: string): Promise<{ id: string; doc: Doc } | null> // deprecated: reads as publicContext()
 ```
 
 The single document of an `isSingleton` collection.
@@ -411,7 +385,6 @@ The single document of an `isSingleton` collection.
 
 ```ts
 function populateRelationsAs(ctx: AccessContext, collectionName: string, doc: Doc): Promise<Record<string, Doc | Array<Doc> | null>>
-function populateRelations(collectionName: string, doc: Doc): Promise<Record<string, Doc | Array<Doc> | null>> // deprecated: reads as publicContext()
 ```
 
 Resolves every `relation` field of `doc` to the target document(s) `ctx` can read, keyed by field name. A missing, trashed or hidden target is `null` (dropped from a `many` array), including one in a collection `ctx` can't read. A `publicRead` context sees published targets the way it sees published sources.
@@ -426,7 +399,7 @@ function listDocumentsAs(
 ): Promise<Array<DocSummary>>
 ```
 
-Summaries across one or all collections `ctx` can read, including pending creates for an `edit` context. The deprecated `listDocuments(collection?, options?)` reads as `publicContext()`.
+Summaries across one or all collections `ctx` can read, including pending creates for an `edit` context.
 
 ### `listPublicDocuments(collection?)`
 
@@ -440,7 +413,6 @@ Every published document grouped by collection and id. Loads whole collections; 
 
 ```ts
 function findReferencesAs(ctx: AccessContext, collectionName: string, id: string): Promise<Array<DocumentReference>>
-function findReferences(collectionName: string, id: string): Promise<Array<DocumentReference>> // deprecated: reads as publicContext()
 
 interface DocumentReference {
   collection: string
@@ -456,7 +428,6 @@ Documents `ctx` can read whose `relation` fields point at `collection/id`.
 
 ```ts
 function listTranslationsAs(ctx: AccessContext, collectionName: string, docId: string): Promise<Array<TranslationSummary>>
-function listTranslations(collectionName: string, docId: string): Promise<Array<TranslationSummary>> // deprecated: reads as publicContext()
 
 interface TranslationSummary {
   locale: string
@@ -592,9 +563,16 @@ interface CommitOptions {
 Validates, runs hooks, and commits directly, bypassing the review queue. A pending draft of the document is folded in, so committing is how a draft gets published. Returns the committed document with its new `_revision`.
 
 ```ts validate=type
-import { commitDocument, systemContext, readDocumentAs } from '@tanstack/cms-core/server'
+import { commitDocument, getAs, systemContext } from '@tanstack/cms-core/server'
 
-const current = await readDocumentAs(systemContext('import script'), 'post', 'hello-world')
+const current = (
+  await getAs(systemContext('import script'), {
+    collection: 'post',
+    id: 'hello-world',
+    staged: false,
+    populate: false,
+  })
+)?.doc
 await commitDocument(
   'post',
   'hello-world',
@@ -757,11 +735,10 @@ function unpublishDocument(
 
 Sets `published: false` and clears `publishAt`, immediately or staged.
 
-### `listRevisions(collection, id)` and `restoreRevision(collection, id, revision, options?)`
+### `listRevisionsAs(ctx, collection, id)` and `restoreRevision(collection, id, revision, options?)`
 
 ```ts
 function listRevisionsAs(ctx: AccessContext, collectionName: string, docId: string): Promise<Array<Revision>> // newest first
-function listRevisions(collectionName: string, docId: string): Promise<Array<Revision>> // deprecated: reads as publicContext()
 
 function restoreRevision(
   collectionName: string,
@@ -818,7 +795,7 @@ type CmsContentEvent =
   | 'document.published'
   | 'document.unpublished'
   | 'document.deleted'
-type CmsEventName = CmsContentEvent | CmsEventAlias // deprecated: 'publish' | 'unpublish' | 'delete' | 'change' | 'update'
+type CmsEventName = CmsContentEvent
 
 interface CmsEvent {
   event: CmsContentEvent
@@ -832,7 +809,7 @@ interface CmsEvent {
 
 The in-process content event bus, emitted after commits in this process, with the same names and order as the durable [events](../architecture/events-and-hooks): every commit emits `document.created` or `document.updated`, then `document.published` when the document went live or `document.unpublished` when it came down; a delete emits `document.deleted`. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
 
-The short names are deprecated aliases until phase 6: subscribing by one still works (`publish` = `document.published`, `unpublish` = `document.unpublished`, `delete` = `document.deleted`, `change` = `document.created` or `document.updated`, `update` = `document.updated` of a document that stayed live), but the delivered event carries the `document.*` name.
+The short names (`publish`, `unpublish`, `delete`, `change`, `update`) were removed: `onCmsEvent` and a webhook's `events` throw for one, naming its `document.*` replacement. `pnpm codemod event-names` rewrites them.
 
 Transport implementations can use `cmsEventDocument(event)` to authorize a
 document event against its complete snapshot. For deletions that snapshot is
@@ -895,7 +872,7 @@ Drains the outbox once — the cron tick, then claims and delivers due events in
 function runOp(name: string, input: any, actor: string, access: AccessContext): Promise<unknown>
 ```
 
-Runs one of the agent tools from `opSchemas` (`list_documents`, `create_document`, …) as `access`, usually the agent's context: `accessContext({ session, agent: 'content-agent', mode: 'edit' })`. Every agent surface funnels through it: the content agent, the MCP server, and the WebMCP endpoint. Write tools always stage their changes for review, recorded with `actor`. With a session-bearing context, the tool's permission and collection access are enforced and field access rules apply. A system context bypasses them, and a preview context is refused. A call without an access context throws `UNAUTHORIZED`.
+Runs one of the agent tools from `opSchemas` (`list_documents`, `save_document`, …) as `access`, usually the agent's context: `accessContext({ session, agent: 'content-agent', mode: 'edit' })`. Every agent surface funnels through it: the content agent, the MCP server, and the WebMCP endpoint. Write tools always stage their changes for review, recorded with `actor`. With a session-bearing context, the tool's permission and collection access are enforced and field access rules apply. A system context bypasses them, and a preview context is refused. A call without an access context throws `UNAUTHORIZED`.
 
 ### `cmsTools(actor)`
 

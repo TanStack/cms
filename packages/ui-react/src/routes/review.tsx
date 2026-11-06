@@ -2,7 +2,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { collections, hasPermission } from '@tanstack/cms-core'
 import {
-  actOnChange,
+  act as actOn,
   approveChange,
   rejectChange,
   reviewSnapshot,
@@ -129,10 +129,13 @@ function ReviewPage() {
   }
 
   function runAction(id: string, action: string, publishAt?: string | null) {
+    const proposal = pending.find((p) => p.id === id)
+    if (!proposal) return Promise.resolve()
     return run(id, () =>
-      actOnChange({
+      actOn({
         data: {
-          id,
+          collection: proposal.collection,
+          id: proposal.docId,
           action,
           expectedVersion: versionOf(id),
           ...(publishAt !== undefined ? { publishAt } : {}),

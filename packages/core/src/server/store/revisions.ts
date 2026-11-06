@@ -8,7 +8,6 @@ import { protectWrite } from '../access'
 import {
   bypassesRules,
   canReadDocument,
-  publicContext,
   redactFor,
   systemContext,
   withoutPublicRead,
@@ -25,18 +24,6 @@ import type { Doc } from '../../schema'
 import type { Pending, Revision } from './internal'
 
 const RESTORE = systemContext('revision restore')
-
-/**
- * `listRevisionsAs` as `publicContext()`.
- *
- * @deprecated Use `listRevisionsAs(ctx, collectionName, docId)`.
- */
-export function listRevisions(
-  collectionName: string,
-  docId: string,
-): Promise<Array<Revision>> {
-  return listRevisionsAs(publicContext(), collectionName, docId)
-}
 
 /**
  * Revision history, newest first: the revisions `ctx` may read, redacted.

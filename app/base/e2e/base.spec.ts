@@ -58,10 +58,9 @@ test('first-run owner setup, sign-out, and API protection', async ({
   await expect(page).toHaveURL(/\/login/)
   await page.goto('/setup')
   await expect(page).toHaveURL(/\/login/)
-  const denied = await page.request.post(
-    '/api/cms/v1/ops/listPublishedDocuments',
-    { data: { collection: 'products' } },
-  )
+  const denied = await page.request.post('/api/cms/v1/ops/list', {
+    data: { collection: 'products', populate: false },
+  })
   expect(denied.status()).toBe(401)
   const deniedList = await page.request.get('/api/cms/v1/ops/list', {
     params: { input: JSON.stringify({ collection: 'products' }) },
@@ -630,10 +629,11 @@ test('saved report snapshots stay fixed while live pages refresh; revisions requ
     kind: 'report',
   })
   expect(initial.result.nodes[0].props.value).toBe(1)
-  await op(page, 'createDoc', {
+  await op(page, 'save', {
     collection: 'recipes',
     id: 'soup',
     doc: { title: 'Soup', instructions: '## Simmer\nCook slowly.' },
+    create: true,
   })
   const after = await op(page, 'readInterface', {
     id: 'recipe-count',
@@ -747,10 +747,11 @@ test('collection events refresh affected interface components without waiting fo
     const body = request.postData()
     if (body?.includes('"componentIds"')) refreshes.push(body)
   })
-  await op(page, 'createDoc', {
+  await op(page, 'save', {
     collection: 'recipes',
     id: 'pasta',
     doc: { title: 'Pasta', instructions: '## Boil\nCook pasta.' },
+    create: true,
   })
   await expect(
     page.getByRole('cell', { name: 'Pasta', exact: true }),
@@ -827,10 +828,11 @@ test('admins enable a reviewed snapshot schedule, pause/resume it, and run the a
     report.getByText('Scheduled recipe count', { exact: true }),
   ).toBeVisible()
   await expect(report.locator('.cms-interface-metric')).toHaveText('2')
-  await op(page, 'createDoc', {
+  await op(page, 'save', {
     collection: 'recipes',
     id: 'toast',
     doc: { title: 'Toast' },
+    create: true,
   })
   await expect(report.locator('.cms-interface-metric')).toHaveText('2')
   await page

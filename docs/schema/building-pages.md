@@ -51,7 +51,7 @@ There are three ways to read content from a route loader. All of them respect dr
 - `list({ data: { collection?, where?, sort?, limit?, offset?, cursor?, locale?, populate? } })` → `{ items: Array<{ id, collection, doc, relations? }>, total, nextCursor? }`: one page of documents (`limit` default 100, max 500).
 - `resolveRedirect({ data: { path } })` → `{ to, status } | null`.
 
-Visitors read published documents; sessions that may read drafts get the working copy. Both reads populate relations by default (see below); pass `populate: false` for ids only. `getPublicDocument({ data: { slugOrId, preferred? } })` still finds a document across every collection, trying `preferred` collections first, which `get` doesn't do. `listPublishedDocuments` is the older `list`, without relations.
+Visitors read published documents; sessions that may read drafts get the working copy. Both reads populate relations by default (see below); pass `populate: false` for ids only. `get` reads one collection; to look a key up in several, call it once per collection.
 
 ```ts validate=type
 import { get, list } from '@tanstack/cms-api/start'
@@ -76,7 +76,7 @@ See [`@tanstack/cms-api`](../api/cms-api#tanstackcms-apistart) for every server 
 
 ### 2. Your own server function over the store
 
-For singletons, cross-collection lookups, or anything the built-in operations don't cover, write your own `createServerFn` that reads through `cmsAs(cms, ctx)` from `@tanstack/cms-core/server`. It binds the store's read verbs (`get`, `list`, `readSingleton`, `findDocumentBySlug`, `populateRelations`, …) to an **access context**: who is reading, and in which mode. Every read returns only what that context may see. Documents it can't read come back as missing, and fields it can't read are removed. All reads are async.
+For singletons, full-text search, or anything the built-in operations don't cover, write your own `createServerFn` that reads through `cmsAs(cms, ctx)` from `@tanstack/cms-core/server`. It binds the store's read verbs (`get`, `list`, `search`, `readSingleton`, `populateRelations`, …) to an **access context**: who is reading, and in which mode. Every read returns only what that context may see. Documents it can't read come back as missing, and fields it can't read are removed. All reads are async.
 
 ```ts validate=type
 import { createServerFn } from '@tanstack/react-start'
@@ -116,7 +116,7 @@ Pick the context that matches the reader:
 
 In `edit` and `preview` mode, `get` returns the working copy, with staged changes overlaid; `list` returns the stored documents.
 
-Each verb also exists in argument form (`getAs(ctx, …)`, `listAs(ctx, …)`, `readSingletonAs(ctx, …)`) for code that passes the context along. The older verbs (`queryDocuments`, `readDocument`, `readDocumentBySlug`, and their `…As` forms) keep their old defaults (no relations, no default `limit`) and are deprecated.
+Each verb also exists in argument form (`getAs(ctx, …)`, `listAs(ctx, …)`, `readSingletonAs(ctx, …)`) for code that passes the context along. `queryDocuments` and `readDocument` (and their `…As` forms) are deprecated and removed in the next alpha; `pnpm codemod read-verbs` moves them onto `get`, `list` and `search`.
 
 `get` and `list` populate relations by default: each result carries `relations`, keyed by relation field path (`author`, `blocks.2.author`), holding the target document (or an array for `many: true`). The stored ids stay in `doc`, and a target the reader can't see is `null`. Read them with `related(result, 'author')` from `@tanstack/cms-core`. Pass `populate: false` for ids only, or a list of paths (`['author']`). `db.populateRelations(collection, doc)` does the same for a document you already have.
 

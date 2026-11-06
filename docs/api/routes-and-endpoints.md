@@ -222,7 +222,7 @@ An OpenAPI 3.1 document describing every operation, generated from the operation
 Runs any operation. Send the input as a JSON body with `Content-Type: application/json` (other content types are treated as empty input).
 
 ```bash
-curl -X POST https://example.com/api/cms/v1/ops/saveDoc \
+curl -X POST https://example.com/api/cms/v1/ops/save \
   -H "Authorization: Bearer $CMS_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"collection":"post","id":"hello","doc":{"title":"Hello"},"publish":true}'
@@ -251,19 +251,15 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `listDocumentSummaries` | GET | `content.read` | `{ collection, search?, status?: 'all' \| 'published' \| 'draft' \| 'scheduled', locale?, ids? (≤ 500), sort?: { field, dir? }, limit? (1–500, default 50), offset?, columns? (≤ 20) }` | `{ items: DocSummary[], total }` |
 | `getDocument` | GET | `content.read` | `{ collection, id }` | `{ doc, isPending, pendingId?, pendingSource?, livePublished }`, including any staged change. |
 | `resolveRedirect` | GET | public | `{ path }` | `{ to, status }` or `null` |
-| `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Published only, except for callers with `content.read`. A slug-or-id lookup across collections, trying `preferred` first; `get` reads one collection. |
-| `listPublishedDocuments` | GET | public | `{ collection, where?, sort?: { field, dir? }, limit? (≤ 500, default 100), offset?, cursor? }` | `{ items: [{ id, doc }], total, nextCursor? }`. The older form of `list`; it never populates. |
+| `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Deprecated, removed in the next alpha: use `get`, once per collection. Published only, except for callers with `content.read`. A lookup by id, then locator, across collections, trying `preferred` first. |
 | `getDocEditorMeta` | GET | `content.read` | `{ collection, id }` | `{ state, availableActions, revisions, translations, references }`. `state` and `availableActions` are the caller's, as `save` returns them. |
 | `restoreDocRevision` | POST | `content.publish` | `{ collection, id, revisionId }` | `{ ok, doc }` |
-| `saveDoc` | POST | `content.write` | `{ collection, id, doc, expectedRevision?, publish? }` | `{ ok, staged, draft?, pendingId?, doc }`. Deprecated: use `save`. Staged for review without publish rights; a draft when the document is published and `publish` is not set. |
-| `createDoc` | POST | `content.write` | `{ collection, id, doc? }` | As `saveDoc`. Deprecated: use `save` with `create: true`. `CONFLICT` when the id exists. |
 | `discardDraft` | POST | `content.write` | `{ collection, id }` | `{ ok }`. Also needs publish rights. |
 | `deleteDoc` | POST | `content.delete` | `{ collection, id, force? }` | `{ ok }` |
 | `bulkDocuments` | POST | `content.write` | `{ collection, ids (1–100), action: 'publish' \| 'unpublish' \| 'delete' }` | `{ ok, results: [{ id, ok, error?: { code, message } }] }`. `delete` also needs `content.delete`; `publish` and `unpublish` need publish rights. One failed item doesn't stop the rest. |
 | `reviewSnapshot` | GET | `content.read` | `{}` | `{ pending, audit }`. Each pending change carries `review: { label, actions, stranded? }` from its strategy, for the caller. Drafts are excluded unless stranded. |
 | `approveChange` | POST | `review.decide` | `{ id, publish?, force? }` | The approved pending change. A reviewer without `content.publish` moves it to **Approved** for a publisher to publish. `CONFLICT` when the document changed since the proposal was staged, unless `force` is set. |
 | `rejectChange` | POST | `review.decide` | `{ id }` | The rejected pending change. |
-| `actOnChange` | POST | `content.read` | `{ id, action, publishAt?: string \| null, reason?, expectedVersion? }` | `{ ok, effects, label }`. Deprecated: use `act`. Runs only an action the change set's strategy offers the caller now (`FORBIDDEN` otherwise); actions that carry a document (`edit`, `submit`, `draft`, `import`) are `BAD_REQUEST`. `CONFLICT` when `expectedVersion` is stale. |
 | `proposeEdit` | POST | `agent.use` | `{ collection, id, instruction, current }` | The AI-proposed document (not saved). |
 | `agentChat` | POST | `agent.use` | `{ messages: [{ role: 'user' \| 'assistant', content }], includeToolResults? }` | `{ reply, toolResults? }`. Actual tool receipts are opt-in; record writes are staged. |
 | `editPageBlocks` | POST | `agent.use` | `{ id, collection?, blocksField?, instruction }` | `{ blocks }` (not saved) |
@@ -351,11 +347,11 @@ All URLs use `seo.siteUrl`, or the request origin when it isn't set.
 
 ## Webhooks
 
-`defineCms({ webhooks })` POSTs a JSON payload to each hook after commits (`document.created`, `document.updated`, `document.published`, `document.unpublished`, `document.deleted`), filtered by the hook's `events` and `collections`. The short names (`publish`, `change`, …) still match as deprecated aliases.
+`defineCms({ webhooks })` POSTs a JSON payload to each hook after commits (`document.created`, `document.updated`, `document.published`, `document.unpublished`, `document.deleted`), filtered by the hook's `events` and `collections`. The short names (`publish`, `change`, …) were removed and throw at `defineCms`; `pnpm codemod event-names` rewrites them.
 
 ```json
 {
-  "event": "publish",
+  "event": "document.published",
   "collection": "post",
   "id": "hello-world",
   "actor": "editor@example.com",

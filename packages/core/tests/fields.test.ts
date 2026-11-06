@@ -19,8 +19,8 @@ import {
   dbFile,
   stageWrite,
   systemContext,
-  queryDocumentsAs,
-  readDocumentAs,
+  listAs,
+  getAs,
 } from '../src/server'
 import type { Collection, InferDoc } from '../src/index'
 
@@ -265,9 +265,10 @@ describe('server-side field rules', () => {
     expect((rejected as PromiseRejectedResult).reason).toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    const { items } = await queryDocumentsAs(systemContext('test'), {
+    const { items } = await listAs(systemContext('test'), {
       collection: 'product',
       where: { sku: 'RACE' },
+      populate: false,
     })
     expect(items).toHaveLength(1)
   })
@@ -276,9 +277,10 @@ describe('server-side field rules', () => {
     setup()
     await commitDocument('product', 'p1', base)
     await commitDocument('product', 'p2', { ...base, name: 'B', sku: 'L-2' })
-    const { items } = await queryDocumentsAs(systemContext('test'), {
+    const { items } = await listAs(systemContext('test'), {
       collection: 'product',
       where: { sku: 'L-2' },
+      populate: false,
     })
     expect(items.map((i) => i.id)).toEqual(['p2'])
     await closeStore()
@@ -312,7 +314,15 @@ describe('server-side field rules', () => {
       },
     })
     await commitDocument('product', 'p1', { ...base, name: '  Spaced  ' })
-    const doc = await readDocumentAs(systemContext('test'), 'product', 'p1')
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'product',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.name).toBe('Spaced')
     expect(doc?.readAt).toBe('now')
   })

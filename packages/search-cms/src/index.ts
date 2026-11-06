@@ -9,7 +9,7 @@ import {
 import {
   groupDocumentsAs,
   publicContext,
-  queryDocumentsAs,
+  searchAs,
 } from '@tanstack/cms-core/server'
 import type { AccessContext } from '@tanstack/cms-core/server'
 import type { Collection, Doc, Field } from '@tanstack/cms-core'
@@ -194,7 +194,7 @@ export function createCmsSearch(options: CmsSearchOptions) {
   const queryable: Queryable<CmsSearchHit> = {
     async search(plan, signal) {
       signal?.throwIfAborted()
-      const result = await queryDocumentsAs(access, {
+      const result = await searchAs(access, {
         ...base,
         where: where(plan),
         textQuery: textQuery(plan),

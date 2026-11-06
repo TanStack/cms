@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { commit, defineCms, discard, publish, stage } from '@tanstack/cms-core'
-import {
-  closeStore,
-  readDocumentAs,
-  systemContext,
-} from '@tanstack/cms-core/server'
+import { closeStore, systemContext, getAs } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, cookieAuth, req, setupCms } from './helpers'
 import type { DocumentStateStrategy } from '@tanstack/cms-core'
@@ -67,8 +63,8 @@ const post = {
 
 async function stagePitch() {
   await call(
-    'createDoc',
-    { collection: 'post', id: 'pitch', doc: { title: 'Pitch' } },
+    'save',
+    { collection: 'post', id: 'pitch', create: true, doc: { title: 'Pitch' } },
     'author',
   )
   const snapshot = await call('reviewSnapshot', {}, 'editor')
@@ -79,7 +75,7 @@ async function stagePitch() {
   }
 }
 
-describe('the review queue and actOnChange', () => {
+describe('the review queue and act', () => {
   it("shows each change set's strategy label and the caller's actions", async () => {
     setupCms()
     const pitch = await stagePitch()
@@ -116,7 +112,14 @@ describe('the review queue and actOnChange', () => {
       ),
     ).toMatchObject({ status: 200 })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'pitch',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     const [approved] = (await call('reviewSnapshot', {}, 'editor')).result
       .pending
@@ -130,17 +133,31 @@ describe('the review queue and actOnChange', () => {
     expect(
       (
         await call(
-          'actOnChange',
-          { id: pitch.id, action: 'publish' },
+          'act',
+          { collection: 'post', id: 'pitch', action: 'publish' },
           'reviewer',
         )
       ).code,
     ).toBe('FORBIDDEN')
     expect(
-      await call('actOnChange', { id: pitch.id, action: 'publish' }, 'editor'),
-    ).toMatchObject({ status: 200, result: { label: 'Published' } })
+      await call(
+        'act',
+        { collection: 'post', id: 'pitch', action: 'publish' },
+        'editor',
+      ),
+    ).toMatchObject({
+      status: 200,
+      result: { state: { label: 'Published' } },
+    })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'pitch',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Pitch',
       published: true,
@@ -156,37 +173,74 @@ describe('the review queue and actOnChange', () => {
     })
 
     expect(
-      (await call('actOnChange', { id: pitch.id, action: 'sign' }, 'author'))
-        .code,
+      (
+        await call(
+          'act',
+          { collection: 'post', id: 'pitch', action: 'sign' },
+          'author',
+        )
+      ).code,
     ).toBe('FORBIDDEN')
     expect(
-      (await call('actOnChange', { id: pitch.id, action: 'edit' }, 'editor'))
-        .code,
+      (
+        await call(
+          'act',
+          { collection: 'post', id: 'pitch', action: 'edit' },
+          'editor',
+        )
+      ).code,
     ).toBe('BAD_REQUEST')
     expect(
       (
         await call(
-          'actOnChange',
-          { id: pitch.id, action: 'sign', expectedVersion: pitch.version + 1 },
+          'act',
+          {
+            collection: 'post',
+            id: 'pitch',
+            action: 'sign',
+            expectedVersion: pitch.version + 1,
+          },
           'editor',
         )
       ).code,
     ).toBe('CONFLICT')
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'pitch',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     const signed = await call(
-      'actOnChange',
-      { id: pitch.id, action: 'sign', expectedVersion: pitch.version },
+      'act',
+      {
+        collection: 'post',
+        id: 'pitch',
+        action: 'sign',
+        expectedVersion: pitch.version,
+      },
       'editor',
     )
     expect(signed).toMatchObject({
       status: 200,
-      result: { ok: true, effects: ['commit', 'publish'], label: 'Live' },
+      result: {
+        state: { label: 'Live', published: true, changeSet: null },
+        doc: { title: 'Pitch', published: true },
+      },
     })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'pitch',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Pitch',
       published: true,
@@ -197,7 +251,7 @@ describe('the review queue and actOnChange', () => {
     const dataDir = setupCms({
       collections: [{ ...post, documentState: signoff(1) }],
     })
-    const pitch = await stagePitch()
+    await stagePitch()
     await closeStore()
     defineCms({
       dataDir,
@@ -214,12 +268,22 @@ describe('the review queue and actOnChange', () => {
       stranded: expect.stringContaining('signoff@1'),
     })
     expect(
-      (await call('actOnChange', { id: pitch.id, action: 'sign' }, 'editor'))
-        .code,
+      (
+        await call(
+          'act',
+          { collection: 'post', id: 'pitch', action: 'sign' },
+          'editor',
+        )
+      ).code,
     ).toBe('FORBIDDEN')
     expect(
-      (await call('actOnChange', { id: pitch.id, action: 'discard' }, 'editor'))
-        .status,
+      (
+        await call(
+          'act',
+          { collection: 'post', id: 'pitch', action: 'discard' },
+          'editor',
+        )
+      ).status,
     ).toBe(200)
     expect((await call('reviewSnapshot', {}, 'editor')).result.pending).toEqual(
       [],

@@ -2,11 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PERMISSIONS } from '@tanstack/cms-core'
-import {
-  commitDocument,
-  systemContext,
-  readDocumentAs,
-} from '@tanstack/cms-core/server'
+import { commitDocument, systemContext, getAs } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { ops } from '../src/ops'
 import { cleanup, cookieAuth, req, setupCms } from './helpers'
@@ -115,7 +111,7 @@ describe('secure by default', () => {
     ).toBe(401)
     expect(
       (
-        await call('saveDoc', {
+        await call('save', {
           collection: 'post',
           id: 'hello',
           doc: { title: 'x' },
@@ -128,8 +124,9 @@ describe('secure by default', () => {
     expect(
       (await call('getPublicDocument', { slugOrId: 'draft' })).result,
     ).toBeFalsy()
-    const published = await call('listPublishedDocuments', {
+    const published = await call('list', {
       collection: 'post',
+      populate: false,
     })
     expect(published.status).toBe(200)
     expect(JSON.stringify(published.result)).not.toContain('Draft')
@@ -195,7 +192,7 @@ describe('roles', () => {
       ).status,
     ).toBe(200)
     const save = await call(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'hello', doc: { title: 'Nope' } },
       { role: 'viewer' },
     )
@@ -216,7 +213,7 @@ describe('roles', () => {
     setupCms(twoCollections)
     await seed()
     const authored = await call(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'hello',
@@ -225,9 +222,21 @@ describe('roles', () => {
       { role: 'author' },
     )
     expect(authored.status).toBe(200)
-    expect((authored.result as { staged: boolean }).staged).toBe(true)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+      (authored.result as { state: { changeSet: { source: string } | null } })
+        .state.changeSet?.source,
+    ).toBe('review')
+    expect(
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'hello',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Hello')
     expect(
       (
@@ -240,7 +249,7 @@ describe('roles', () => {
     ).toBe(403)
 
     const edited = await call(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'hello',
@@ -249,9 +258,20 @@ describe('roles', () => {
       },
       { role: 'editor' },
     )
-    expect((edited.result as { staged: boolean }).staged).toBe(false)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+      (edited.result as { state: { changeSet: unknown } }).state.changeSet,
+    ).toBeNull()
+    expect(
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'hello',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('By editor')
   })
 
@@ -317,7 +337,7 @@ describe('collection and field access', () => {
     expect(JSON.stringify(asEditor.result)).toContain('secret')
 
     await call(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'hello',
@@ -326,13 +346,21 @@ describe('collection and field access', () => {
       },
       { role: 'editor' },
     )
-    const stored = await readDocumentAs(systemContext('test'), 'post', 'hello')
+    const stored =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'hello',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(stored?.title).toBe('Edited')
     expect(stored?.internalNotes).toBe('secret')
 
     const pub = await call('getPublicDocument', { slugOrId: 'hello' })
     expect(JSON.stringify(pub.result)).not.toContain('secret')
-    const list = await call('listPublishedDocuments', { collection: 'post' })
+    const list = await call('list', { collection: 'post', populate: false })
     expect(JSON.stringify(list.result)).not.toContain('secret')
   })
 
@@ -363,7 +391,7 @@ describe('collection and field access', () => {
 
     // Author staged save redacts adminOnly from response
     const stagedSave = await call(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'p1',
@@ -373,7 +401,9 @@ describe('collection and field access', () => {
     )
     expect(stagedSave.status).toBe(200)
     expect(JSON.stringify(stagedSave.result)).not.toContain('secret-v1')
-    const pendingId = (stagedSave.result as { pendingId: string }).pendingId
+    const pendingId = (
+      stagedSave.result as { state: { changeSet: { id: string } } }
+    ).state.changeSet.id
 
     // Editor approving the change gets redacted before/after
     const approved = await call(
@@ -408,7 +438,16 @@ describe('collection and field access', () => {
     expect(restored.status).toBe(200)
     expect(JSON.stringify(restored.result)).not.toContain('secret-v')
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.adminOnly,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.adminOnly,
     ).toBe('secret-v2')
   })
 
@@ -511,7 +550,7 @@ describe('collection and field access', () => {
     expect(hiddenSort.code).toBe('FORBIDDEN')
   })
 
-  it('rejects duplicate createDoc when a pending create exists and preserves pending draft fields in savePageBlocks', async () => {
+  it('rejects a duplicate create when a pending create exists and preserves pending draft fields in savePageBlocks', async () => {
     setupCms({
       blockTypes: [
         {
@@ -535,16 +574,26 @@ describe('collection and field access', () => {
 
     // Author creates a staged new document
     const firstCreate = await call(
-      'createDoc',
-      { collection: 'page', id: 'new-page', doc: { title: 'Staged Page' } },
+      'save',
+      {
+        collection: 'page',
+        id: 'new-page',
+        create: true,
+        doc: { title: 'Staged Page' },
+      },
       { role: 'author' },
     )
     expect(firstCreate.status).toBe(200)
 
-    // Second createDoc with the same id fails with CONFLICT even before approval
+    // A second create with the same id fails with CONFLICT even before approval
     const duplicateCreate = await call(
-      'createDoc',
-      { collection: 'page', id: 'new-page', doc: { title: 'Collide' } },
+      'save',
+      {
+        collection: 'page',
+        id: 'new-page',
+        create: true,
+        doc: { title: 'Collide' },
+      },
       { role: 'editor' },
     )
     expect(duplicateCreate.status).toBe(409)
@@ -557,7 +606,7 @@ describe('collection and field access', () => {
       published: true,
     })
     await call(
-      'saveDoc',
+      'save',
       {
         collection: 'page',
         id: 'home',
@@ -576,11 +625,15 @@ describe('collection and field access', () => {
       { role: 'editor' },
     )
     expect(savedBlocks.status).toBe(200)
-    const afterSave = await readDocumentAs(
-      systemContext('test'),
-      'page',
-      'home',
-    )
+    const afterSave =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'page',
+          id: 'home',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(afterSave?.title).toBe('Draft Title')
   })
 })
@@ -730,11 +783,25 @@ describe('MCP', () => {
     expect(list.text).not.toContain('"page"')
 
     const write = await mcp(key, 'tools/call', {
-      name: 'create_document',
-      arguments: { collection: 'post', id: 'x', doc: { title: 'X' } },
+      name: 'save_document',
+      arguments: {
+        collection: 'post',
+        id: 'x',
+        create: true,
+        doc: { title: 'X' },
+      },
     })
     expect(write.text).toMatch(/content\.write|Forbidden|not found/)
-    expect(await readDocumentAs(systemContext('test'), 'post', 'x')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'x',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
   })
 
   it('proposing a delete or unpublish needs delete / publish rights', async () => {
@@ -754,10 +821,10 @@ describe('MCP', () => {
       })
 
     const update = await mcp(author, 'tools/call', {
-      name: 'update_document',
+      name: 'save_document',
       arguments: { collection: 'post', id: 'hello', doc: { title: 'T' } },
     })
-    expect(update.text).toContain('Staged')
+    expect(update.text).toMatch(/"source":\s*"agent"/)
     expect((await tool(author, 'delete_document')).text).toMatch(
       /content\.delete|Forbidden|not found/,
     )
@@ -788,8 +855,7 @@ describe('MCP', () => {
     const listTools = await mcp('read-key-123', 'tools/list', {})
     expect(listTools.status).toBe(200)
     expect(listTools.text).toContain('list_documents')
-    expect(listTools.text).not.toContain('create_document')
-    expect(listTools.text).not.toContain('update_document')
+    expect(listTools.text).not.toContain('save_document')
 
     const staged = await handler(
       req('/api/mcp', {
@@ -805,7 +871,7 @@ describe('MCP', () => {
           id: 1,
           method: 'tools/call',
           params: {
-            name: 'update_document',
+            name: 'save_document',
             arguments: {
               collection: 'post',
               id: 'hello',
@@ -816,7 +882,7 @@ describe('MCP', () => {
       }),
     )
     expect(staged.status).toBe(200)
-    expect(await staged.text()).toContain('Staged')
+    expect(await staged.text()).toMatch(/"source":\s*"agent"/)
     const { listPending } = await import('@tanstack/cms-core/server')
     const pending = await listPending()
     expect(pending[0]?.actor).toBe('mcp:cursor-agent')

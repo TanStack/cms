@@ -11,9 +11,9 @@ import { canReadCollection, isLiveRead } from '../access-context'
 import { locatorMatches, locatorOf } from '../locators'
 import { getStorage } from '../storage'
 import { collections } from './internal'
-import { queryDocumentsAs } from './query'
+import { searchAs } from './query'
 import {
-  readDocumentAs,
+  readCommittedAs,
   readDocumentWithPendingAs,
   resolveRelationsAs,
   wantsRelations,
@@ -54,7 +54,7 @@ export async function getAs(
     tried.add(id)
     const doc =
       isLiveRead(ctx) || bag.staged === false
-        ? await readDocumentAs(ctx, collection, id)
+        ? await readCommittedAs(ctx, collection, id)
         : (await readDocumentWithPendingAs(ctx, collection, id)).doc
     if (!doc) continue
     const locator = locatorOf(collection, id, doc, locale)
@@ -82,7 +82,7 @@ export async function listAs(
   options: ListOptions = {},
 ): Promise<ListResult> {
   const bag = await validateWithStandardSchema(listInput, options)
-  const result = await queryDocumentsAs(ctx, {
+  const result = await searchAs(ctx, {
     collection: bag.collection,
     locale: bag.locale,
     where: bag.where,

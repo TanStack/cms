@@ -20,7 +20,9 @@ import {
   getAs,
   listAs,
   queryDocuments,
-  readDocumentBySlug,
+  queryDocumentsAs,
+  readDocument,
+  readDocumentAs,
   runOp,
   stageWrite,
 } from '../src/server'
@@ -451,9 +453,16 @@ describe('the old verbs keep their defaults', () => {
           (i) => !('relations' in i),
         ),
       ).toBe(true)
-      expect(await readDocumentBySlug('post', 'hello')).not.toHaveProperty(
-        'relations',
-      )
+      const ctx = publicContext()
+      expect(
+        (await queryDocumentsAs(ctx, { collection: 'post' })).items.map(
+          (i) => i.id,
+        ),
+      ).toEqual(['hello', 'hola'])
+      expect(await readDocument('post', 'hello')).toMatchObject({
+        author: 'ada',
+      })
+      expect(await readDocumentAs(ctx, 'post', 'draft')).toBeNull()
     })
   })
 })

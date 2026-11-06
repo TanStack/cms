@@ -12,8 +12,8 @@ import {
   stageWrite,
   systemContext,
   findReferencesAs,
-  readDocumentAs,
   queryDocumentSummariesAs,
+  getAs,
 } from '../src/server'
 
 const dirs: Array<string> = []
@@ -127,7 +127,14 @@ describe('referential integrity', () => {
       })
     }
     expect(
-      await readDocumentAs(systemContext('test'), 'author', 'dee'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'author',
+          id: 'dee',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).not.toBeNull()
   })
 

@@ -1,0 +1,5 @@
+[
+  "http.ts:28:14: actOnChange: removed; call act with the change set’s document ({ collection, id: <document id>, action, … }), not the change set id; see step 31 of docs/deployment/upgrading.md",
+  "http.ts:23:14: list populates relations by default: send `populate: false` (in `?input=<json>` for a GET) to keep ids",
+  "http.ts: save and save_document return { id, collection, doc, state, availableActions }; check code that reads the old result ({ staged, pendingId, resultingDocument, … })"
+]

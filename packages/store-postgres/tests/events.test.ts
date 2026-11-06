@@ -11,7 +11,7 @@ import {
   runEventDispatch,
   signWebhook,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createPostgresStorage } from '../src'
 import { newPrefix, pool, url } from './helpers'
@@ -241,7 +241,14 @@ describe.skipIf(!url)('async events over Postgres', () => {
     }
     expect(created).toEqual(['root'])
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'child'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'child',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).not.toBeNull()
   })
 

@@ -1,0 +1,5 @@
+[
+  "search.ts:29:25: readDocumentAs: read options (`includeDeleted`) have no get equivalent: kept",
+  "search.ts:32:19: readDocumentAs: read is not awaited: rewrite by hand",
+  "search.ts:33:23: findDocumentBySlugAs: removed, and its cross-collection `preferred` lookup has no get equivalent; see step 31 of docs/deployment/upgrading.md"
+]

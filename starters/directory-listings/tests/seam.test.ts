@@ -7,7 +7,7 @@ import {
   closeStore,
   listPending,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -87,11 +87,15 @@ describe('starter-directory-listings — Class #13 (Seam S3, S4, S6) acceptance 
     expect(await listPending()).toHaveLength(1)
 
     await approve(claim.pendingId)
-    const updated = await readDocumentAs(
-      systemContext('test'),
-      'listing',
-      'roaster-olympia',
-    )
+    const updated =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'listing',
+          id: 'roaster-olympia',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(updated?.claimedByEmail).toBe('owner@cascadia-espresso.example.com')
   })
 })

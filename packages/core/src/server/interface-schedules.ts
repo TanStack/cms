@@ -10,7 +10,8 @@ import { CmsError } from '../errors'
 import { nextCronRun } from '../lib/cron'
 import { interfaceCollectionName, executeInterface } from './interfaces'
 import { getStorage } from './storage'
-import { commitDocument, readDocumentAs, queryDocumentsAs } from './store'
+import { commitDocument, searchAs } from './store'
+import { readCommittedAs } from './store/read'
 import { systemContext, withMode } from './access-context'
 import { assertCollectionAccess, recordAdminAudit } from './auth'
 
@@ -105,7 +106,11 @@ export async function getInterfaceScheduleStatus(
   ctx: InterfaceOpContext,
 ) {
   admin(ctx)
-  const doc = await readDocumentAs(SCHEDULE_READ, interfaceCollectionName(), id)
+  const doc = await readCommittedAs(
+    SCHEDULE_READ,
+    interfaceCollectionName(),
+    id,
+  )
   if (!doc) throw new CmsError('Interface not found.', 'NOT_FOUND')
   assertCollectionAccess(ctx.session, interfaceCollectionName(), 'read', doc)
   return {
@@ -119,7 +124,7 @@ export async function setInterfaceSchedulePaused(
   ctx: InterfaceOpContext,
 ) {
   admin(ctx)
-  const doc = await readDocumentAs(
+  const doc = await readCommittedAs(
     SCHEDULE_READ,
     interfaceCollectionName(),
     input.id,
@@ -199,7 +204,11 @@ export async function refreshInterfaceSnapshot(
   ctx: InterfaceOpContext,
 ) {
   admin(ctx)
-  const doc = await readDocumentAs(SCHEDULE_READ, interfaceCollectionName(), id)
+  const doc = await readCommittedAs(
+    SCHEDULE_READ,
+    interfaceCollectionName(),
+    id,
+  )
   if (
     !doc ||
     !doc.published ||
@@ -235,7 +244,7 @@ export async function runInterfaceSchedules(options?: { now?: string }) {
   const resolver = getCmsConfig().interfaces?.scheduleSession
   const result = { refreshed: 0, waiting: 0, failed: 0 }
   for (let offset = 0; ; offset += 200) {
-    const page = await queryDocumentsAs(withMode(SCHEDULE_READ, 'live'), {
+    const page = await searchAs(withMode(SCHEDULE_READ, 'live'), {
       collection,
       limit: 200,
       offset,
@@ -322,7 +331,7 @@ export async function handleInterfaceScheduleEvent({
     return
   await sync(
     event.documentId,
-    await readDocumentAs(
+    await readCommittedAs(
       SCHEDULE_READ,
       interfaceCollectionName(),
       event.documentId,

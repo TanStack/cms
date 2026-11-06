@@ -1,9 +1,0 @@
-[
-  "untouched.ts:9:22: queryDocumentsAs: `collections` with more than one name has no list equivalent: kept",
-  "untouched.ts:13:22: queryDocumentsAs: `query` has no list equivalent: kept",
-  "untouched.ts:18:21: queryDocumentsAs: limit 1000 is above list’s maximum of 500: kept",
-  "untouched.ts:22:23: queryDocumentsAs: options passed by reference: rewrite by hand",
-  "untouched.ts:23:25: readDocumentAs: read options (`includeDeleted`) have no get equivalent: kept",
-  "untouched.ts:26:19: readDocumentAs: read is not awaited: rewrite by hand",
-  "untouched.ts:27:23: findDocumentBySlugAs: its cross-collection `preferred` lookup has no get equivalent: kept"
-]

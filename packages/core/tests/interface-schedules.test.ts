@@ -28,7 +28,7 @@ import {
   submitInterface,
   accessContext,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '../src/server'
 
 let dir: string
@@ -155,11 +155,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     expect(await value()).toBe(2)
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(2)
     // Simulate a crash after the atomic revision/run receipt, before status advanced.
@@ -172,22 +175,28 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     await runInterfaceSchedules({ now: '2026-10-11T09:01:00Z' })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(2)
     await closeStore()
     await runEventDispatch({ now: time('2026-10-11T12:00:00Z') })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(3)
     expect(
@@ -205,11 +214,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     await runEventDispatch({ now: time('2026-10-11T09:01:00Z') })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(1)
     expect(
@@ -234,11 +246,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     await runInterfaceSchedules()
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(2)
   })
@@ -248,11 +263,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     await runEventDispatch({ now: time('2026-10-11T09:01:00Z') })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(1)
     expect(
@@ -276,11 +294,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     await runEventDispatch({ now: time('2026-10-11T09:02:00Z') })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?.title,
     ).toBe('Recipe count')
     expect(
@@ -294,11 +315,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     await runEventDispatch({ now: time('2026-10-11T09:03:00Z') })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(2)
   })
@@ -321,11 +345,14 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     ).toBe('failure')
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'interfaces',
-          'recipe-count',
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'interfaces',
+            id: 'recipe-count',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?._revision,
     ).toBe(1)
   })

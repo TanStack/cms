@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { cmsHead, getTheme } from '@tanstack/cms-core'
-import { getPublicDocument, resolveRedirect } from '@tanstack/cms-api/start'
-import { loadNavPages, pageHref } from '../lib/public-data'
+import { resolveRedirect } from '@tanstack/cms-api/start'
+import { loadNavPages, loadRouteDocument, pageHref } from '../lib/public-data'
 import { useCan } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
@@ -14,9 +14,7 @@ import '../app-renderers'
 export const Route = createFileRoute('/p/$id')({
   loader: async ({ params, location }) => {
     const [found, pages] = await Promise.all([
-      getPublicDocument({
-        data: { slugOrId: params.id, preferred: ['page'] },
-      }),
+      loadRouteDocument('page', params.id),
       loadNavPages(),
     ])
     if (!found) {

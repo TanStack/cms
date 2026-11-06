@@ -8,8 +8,8 @@ import {
   stageWrite,
   saveMedia,
   systemContext,
-  readDocumentAs,
   listRevisionsAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { invokeAnyOp } from '../src/ops'
@@ -48,7 +48,7 @@ describe('1.0 request invariants', () => {
       'deleteDoc',
       'restoreDocRevision',
       'read_document',
-      'update_document',
+      'save_document',
       'delete_document',
     ]) {
       await expect(
@@ -207,7 +207,7 @@ describe('1.0 request invariants', () => {
       },
     )
     const response = await createCmsApiHandler()(
-      req('/api/cms/v1/ops/saveDoc', {
+      req('/api/cms/v1/ops/save', {
         method: 'POST',
         role: 'author',
         headers: { 'content-type': 'application/json' },
@@ -373,8 +373,8 @@ describe('1.0 request invariants', () => {
     const context = { request: req('/', { role: 'viewer' }) }
     await expect(
       invokeAnyOp(
-        'listPublishedDocuments',
-        { collection: 'post', where: { secret: 'canary' } },
+        'list',
+        { collection: 'post', where: { secret: 'canary' }, populate: false },
         context,
       ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
@@ -431,12 +431,12 @@ describe('1.0 request invariants', () => {
     })
     const context = { request: req('/', { role: 'editor' }) }
     await invokeAnyOp(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'one', doc: { owner: 'Draft owner' } },
       context,
     )
     await invokeAnyOp(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'one',
@@ -446,7 +446,14 @@ describe('1.0 request invariants', () => {
       context,
     )
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'one'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'one',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Partial',
       owner: 'Draft owner',
@@ -478,21 +485,28 @@ describe('1.0 request invariants', () => {
       published: true,
     })
     const staged = (await invokeAnyOp(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'one', doc: { title: 'Author proposal' } },
       { request: req('/', { role: 'author' }) },
-    )) as { pendingId: string }
+    )) as { state: { changeSet: { id: string } } }
     await moveLiveUnder('post', 'one', {
       title: 'Admin edit',
       secret: 'second',
     })
     await invokeAnyOp(
       'approveChange',
-      { id: staged.pendingId, force: true, publish: true },
+      { id: staged.state.changeSet.id, force: true, publish: true },
       { request: req('/', { role: 'editor' }) },
     )
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'one'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'one',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Author proposal',
       secret: 'second',
@@ -515,7 +529,14 @@ describe('1.0 request invariants', () => {
       context,
     )
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'mine'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'mine',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Mine',
       owner: 'u-editor',
@@ -543,7 +564,16 @@ describe('1.0 request invariants', () => {
       ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Now mine')
   })
 
@@ -556,7 +586,7 @@ describe('1.0 request invariants', () => {
     })
     expect(body.length).toBeLessThan(100)
     const response = await createCmsApiHandler()(
-      req('/api/cms/v1/ops/createDoc', {
+      req('/api/cms/v1/ops/save', {
         method: 'POST',
         role: 'editor',
         headers: { 'content-type': 'application/json' },
@@ -592,7 +622,7 @@ describe('1.0 request invariants', () => {
         cancelled = true
       },
     })
-    const request = new Request('http://localhost/api/cms/v1/ops/createDoc', {
+    const request = new Request('http://localhost/api/cms/v1/ops/save', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,

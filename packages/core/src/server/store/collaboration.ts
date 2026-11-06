@@ -27,7 +27,7 @@ import { getStorage } from '../storage'
 import { enqueueEvent } from '../outbox'
 import { queueNotification } from '../notifications'
 import { commitDocument } from './write'
-import { readDocumentAs, readDocumentWithPendingAs } from './read'
+import { readCommittedAs, readDocumentWithPendingAs } from './read'
 import type { CmsSession } from '../../lib/auth'
 import type { CommentRecord, StorageOps } from '../../storage/types'
 import type { Doc } from '../../schema'
@@ -62,7 +62,7 @@ async function assertCanReadDoc(
 ): Promise<void> {
   if (!session) return
   const live =
-    (await readDocumentAs(COLLABORATION, collection, docId)) ??
+    (await readCommittedAs(COLLABORATION, collection, docId)) ??
     (await readDocumentWithPendingAs(COLLABORATION, collection, docId)).doc
   assertCollectionAccess(session, collection, 'read', live ?? undefined)
 }
@@ -229,7 +229,7 @@ export interface AssignArgs {
  */
 export async function assignDocument(args: AssignArgs): Promise<Doc> {
   const session = args.session
-  const existing = await readDocumentAs(
+  const existing = await readCommittedAs(
     COLLABORATION,
     args.collection,
     args.docId,

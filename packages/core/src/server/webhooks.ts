@@ -12,7 +12,6 @@
  * manual replays.
  */
 import { getCmsConfig } from '../config'
-import { cmsEventMatches } from './events'
 import type { CmsEvent, CmsWebhook } from '../config'
 
 /** The JSON body of a delivery: the content event that triggered it. */
@@ -154,7 +153,7 @@ export function webhookMatches(
   stayedLive = false,
 ): boolean {
   const subscribed = hook.events
-    ? hook.events.some((name) => cmsEventMatches(name, event.event, stayedLive))
+    ? hook.events.includes(event.event)
     : event.event !== 'document.created' &&
       (event.event !== 'document.updated' || stayedLive)
   if (!subscribed) return false

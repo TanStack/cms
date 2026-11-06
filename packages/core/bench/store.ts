@@ -21,10 +21,9 @@ import {
   importContent,
   publicContext,
   systemContext,
-  readDocumentAs,
   queryDocumentSummariesAs,
-  queryDocumentsAs,
-  findDocumentBySlugAs,
+  getAs,
+  listAs,
 } from '../src/server'
 import type { CmsExportDocument } from '../src/server'
 
@@ -159,7 +158,12 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'read by id',
       await time(1000, (i) =>
-        readDocumentAs(systemContext('test'), 'post', `post-${pick(i)}`),
+        getAs(systemContext('test'), {
+          collection: 'post',
+          id: `post-${pick(i)}`,
+          staged: false,
+          populate: false,
+        }),
       ),
     )
     record(
@@ -219,18 +223,21 @@ async function run(size: number): Promise<Array<Row>> {
     record(
       'public query (published)',
       await time(50, () =>
-        queryDocumentsAs(publicContext(), {
+        listAs(publicContext(), {
           collection: 'post',
           limit: 20,
           offset: 0,
+          populate: false,
         }),
       ),
     )
     record(
       'find by slug',
       await time(500, (i) =>
-        findDocumentBySlugAs(systemContext('test'), `post-${pick(i)}`, {
-          preferred: ['post'],
+        getAs(systemContext('test'), {
+          collection: 'post',
+          locator: `post-${pick(i)}`,
+          populate: false,
         }),
       ),
     )

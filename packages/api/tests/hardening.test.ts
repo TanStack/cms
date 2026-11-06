@@ -8,7 +8,7 @@ const handler = createCmsApiHandler()
 
 function save(headers: Record<string, string>, role = 'admin') {
   return handler(
-    req('/api/cms/v1/ops/saveDoc', {
+    req('/api/cms/v1/ops/save', {
       method: 'POST',
       role,
       headers: { 'content-type': 'application/json', ...headers },

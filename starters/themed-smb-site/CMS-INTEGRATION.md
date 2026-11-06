@@ -31,7 +31,7 @@ A brochure site for a local business. It has block-based pages, a services colle
 
 ### Writes, review, and revisions
 
-- Pages are seeded with `commitDocument`. Inquiries are created through the built-in `createDoc` op as drafts (`published: false`), so they stay out of public reads.
+- Pages are seeded with `commitDocument`. Inquiries are created through the built-in `save` op with `create: true` as drafts (`published: false`), so they stay out of public reads.
 
 ### Auth, roles, and access
 

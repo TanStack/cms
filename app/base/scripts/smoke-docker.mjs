@@ -155,13 +155,8 @@ try {
   await start(volumes[0])
   await healthy()
   assert.equal(
-    (
-      await request(
-        '/api/cms/v1/ops/listPublishedDocuments',
-        { collection: 'products' },
-        '',
-      )
-    ).status,
+    (await request('/api/cms/v1/ops/list', { collection: 'products' }, ''))
+      .status,
     401,
   )
   const setup = await request('/api/base-auth/setup', {
@@ -213,10 +208,11 @@ try {
   }
   assert((await op('baseValidateSchemaDraft', schemaRef)).canPublish)
   await op('basePublishSchemaDraft', schemaRef)
-  await op('createDoc', {
+  await op('save', {
     collection: 'customers',
     id: 'ada',
     doc: { title: 'Ada', published: true },
+    create: true,
   })
   assert.equal(
     (await op('getDocument', { collection: 'customers', id: 'ada' })).doc
@@ -286,7 +282,7 @@ try {
     name: 'recipes',
     draftVersion: recipeDraft.draft.version,
   })
-  await op('createDoc', {
+  await op('save', {
     collection: 'recipes',
     id: 'cake',
     doc: {
@@ -298,6 +294,7 @@ try {
         { name: 'Eggs', quantity: 2, unit: 'each' },
       ],
     },
+    create: true,
   })
   const recipeNext = structuredClone(recipeDraft.draft.definition)
   recipeNext.fields
@@ -376,7 +373,7 @@ try {
   assert.equal(
     (
       await request(
-        '/api/cms/v1/ops/listPublishedDocuments',
+        '/api/cms/v1/ops/list',
         { collection: 'reports' },
         viewerCookie,
       )
@@ -504,10 +501,11 @@ try {
     }
   }
   await readUntil((text) => text.includes('event: connected'))
-  await op('createDoc', {
+  await op('save', {
     collection: 'recipes',
     id: 'temporary-live-recipe',
     doc: { title: 'Temporary live recipe' },
+    create: true,
   })
   await readUntil((text) => text.includes('"id":"temporary-live-recipe"'))
   await op('deleteDoc', { collection: 'recipes', id: 'temporary-live-recipe' })

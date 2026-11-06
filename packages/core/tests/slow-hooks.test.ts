@@ -2,12 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  closeStore,
-  commitDocument,
-  systemContext,
-  readDocumentAs,
-} from '../src/server'
+import { closeStore, commitDocument, systemContext, getAs } from '../src/server'
 import { defineCms } from '../src/config'
 import {
   SLOW_HOOK_MS,
@@ -79,8 +74,18 @@ describe('dev-mode slow-hook warning', () => {
       },
     })
     await commitDocument('post', 'a', { title: 'A' })
-    await readDocumentAs(systemContext('test'), 'post', 'a')
-    await readDocumentAs(systemContext('test'), 'post', 'a')
+    await getAs(systemContext('test'), {
+      collection: 'post',
+      id: 'a',
+      staged: false,
+      populate: false,
+    })
+    await getAs(systemContext('test'), {
+      collection: 'post',
+      id: 'a',
+      staged: false,
+      populate: false,
+    })
     const stages = hookWarnings().map((w) => /Hook (\S+) took/.exec(w)?.[1])
     expect(stages.sort()).toEqual(['post.afterChange', 'post.postRead'])
   })
@@ -92,7 +97,16 @@ describe('dev-mode slow-hook warning', () => {
     })
     await commitDocument('post', 'a', { title: ' A ' })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('A')
     expect(hookWarnings()).toEqual([])
   })

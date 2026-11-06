@@ -15,8 +15,8 @@ import {
   closeStore,
   commitDocument,
   systemContext,
-  readDocumentAs,
-  queryDocumentsAs,
+  getAs,
+  searchAs,
 } from '../src/server'
 import type { Field, InferDoc } from '../src/index'
 
@@ -287,11 +287,15 @@ describe('field-level localization', () => {
         },
         { actor: 'test' },
       )
-      const stored = await readDocumentAs(
-        systemContext('test'),
-        'article',
-        'post-1',
-      )
+      const stored =
+        (
+          await getAs(systemContext('test'), {
+            collection: 'article',
+            id: 'post-1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       expect(stored).toBeTruthy()
       // The raw stored shape is the tagged map (editor reads this to edit all
       // locales); public read paths resolve it per locale.
@@ -326,7 +330,7 @@ describe('field-level localization', () => {
         },
         { actor: 'test' },
       )
-      const { items } = await queryDocumentsAs(systemContext('test'), {
+      const { items } = await searchAs(systemContext('test'), {
         collection: 'article',
       })
       const row = items.find((i) => i.id === 'post-2')

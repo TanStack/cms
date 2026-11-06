@@ -93,7 +93,7 @@ describe('starter-team-ops — Class #11 (Seam S1, S3, S4, S6) acceptance suite'
 
     // 3. S3 Approval chain: Technician save stages into `/review` (author role lacks `content.publish`)
     const techSaveRes = await handler(
-      new Request('http://localhost/api/cms/v1/ops/saveDoc', {
+      new Request('http://localhost/api/cms/v1/ops/save', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

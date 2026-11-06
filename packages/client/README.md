@@ -19,12 +19,17 @@ const cms = createCmsClient({
   getAuthHeader: () => `Bearer ${process.env.CMS_API_KEY}`,
 })
 
-const posts = cms.collection('post')
-const { items } = await posts.published({ limit: 10 })
-await posts.save('hello', { title: 'Hello' }, { publish: true })
+const { items } = await cms.list({ collection: 'post', limit: 10 })
+const hello = await cms.get({ collection: 'post', locator: 'hello' })
+await cms.save({
+  collection: 'post',
+  id: 'hello',
+  doc: { title: 'Hello' },
+  publish: true,
+})
 
 // Any operation, by name:
-const found = await cms.op('getPublicDocument', { slugOrId: 'hello' })
+const summaries = await cms.op('listDocumentSummaries', { collection: 'post' })
 ```
 
 Every operation's input and output types are inferred from the server's `ops`
@@ -60,13 +65,13 @@ const products = createCollection(
   createCmsCollectionOptions(cms, new QueryClient(), 'product'),
 )
 // useLiveQuery({ query: (q) => q.from({ p: products }) }) in React
-// products.update('anvil', (d) => { d.stock -= 1 }) runs saveDoc
+// products.update('anvil', (d) => { d.stock -= 1 }) runs save
 ```
 
-Reads page through `listPublishedDocuments` (drafts included for content
-readers). `insert`, `update`, and `delete` run `createDoc`, `saveDoc` (with
-`publish: true`), and `deleteDoc`, so validation, revisions, and the review
-queue still apply. See
+Reads page through `list` (drafts included for content readers). `insert`,
+`update`, and `delete` run `save` (with `create: true` for an insert and
+`publish: true` for an update) and `deleteDoc`, so validation, revisions, and
+the review queue still apply. See
 [Data Layer with TanStack DB](https://tanstack.com/cms/latest/docs/architecture/data-layer).
 
 ## License

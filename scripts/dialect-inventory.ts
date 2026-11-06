@@ -63,13 +63,21 @@ export const MARKERS: ReadonlyArray<Marker> = [
   },
   {
     id: 'readDocumentBySlug',
-    label: '`readDocumentBySlug` read verb',
-    pattern: /\breadDocumentBySlug\b/g,
+    label: '`readDocumentBySlug(As)` read verb (removed)',
+    pattern: /\breadDocumentBySlug(?:As)?\b/g,
+    except: [
+      'docs/deployment/upgrading.md',
+      'docs/architecture/terminology.md',
+    ],
   },
   {
     id: 'findDocumentBySlug',
-    label: '`findDocumentBySlug` read verb',
-    pattern: /\bfindDocumentBySlug\b/g,
+    label: '`findDocumentBySlug(As)` read verb (removed)',
+    pattern: /\bfindDocumentBySlug(?:As)?\b/g,
+    except: [
+      'docs/deployment/upgrading.md',
+      'docs/architecture/terminology.md',
+    ],
   },
   {
     id: 'getPublicDocument',
@@ -78,8 +86,12 @@ export const MARKERS: ReadonlyArray<Marker> = [
   },
   {
     id: 'listPublishedDocuments',
-    label: '`listPublishedDocuments` read verb',
+    label: '`listPublishedDocuments` read verb (removed)',
     pattern: /\blistPublishedDocuments\b/g,
+    except: [
+      'docs/deployment/upgrading.md',
+      'docs/architecture/terminology.md',
+    ],
   },
   {
     id: 'collectionsRecord',
@@ -104,7 +116,9 @@ export const MARKERS: ReadonlyArray<Marker> = [
   {
     id: 'staged',
     label: '`staged` result/option property',
-    pattern: /\.staged\b|\bstaged\??\s*:|[{,]\s*staged\s*(?=[,}])/g,
+    // `staged: false` is the canonical committed read (`get({ staged: false })`).
+    pattern:
+      /\.staged\b|\bstaged\??\s*:(?!\s*false\b)|[{,]\s*staged\s*(?=[,}])/g,
   },
   {
     id: 'pendingId',
@@ -149,10 +163,32 @@ export const MARKERS: ReadonlyArray<Marker> = [
   {
     id: 'shortEventNames',
     label:
-      'short content-event aliases (`publish`, `change`, …) for `document.*`',
+      'short content-event aliases (`publish`, `change`, …) for `document.*` (removed)',
     // The alias type, and subscriptions or comparisons by a short name.
     pattern:
       /\bCmsEventAlias\b|(?:\bevents:\s*\[\s*|\.event\s*===?\s*|\bonCmsEvent\(\s*\[?\s*)['"](?:publish|unpublish|delete|change|update)['"]/g,
+    except: [
+      'docs/deployment/upgrading.md',
+      'docs/architecture/terminology.md',
+    ],
+  },
+  {
+    id: 'removedWriteOps',
+    label: '`saveDoc` / `createDoc` / `actOnChange` write operations (removed)',
+    pattern: /\b(?:saveDoc|createDoc|actOnChange)\b/g,
+    except: [
+      'docs/deployment/upgrading.md',
+      'docs/architecture/terminology.md',
+    ],
+  },
+  {
+    id: 'removedAgentTools',
+    label: '`create_document` / `update_document` agent tools (removed)',
+    pattern: /\b(?:create_document|update_document)\b/g,
+    except: [
+      'docs/deployment/upgrading.md',
+      'docs/architecture/terminology.md',
+    ],
   },
   {
     id: 'seoCascadeFields',

@@ -61,7 +61,7 @@ Generating drafts with an LLM is easy; trusting an agent not to overwrite produc
 TanStack CMS enforces governance at the store boundary:
 
 - Human saves by users with publish rights commit directly (or, on a published document, save a draft until **Publish changes**), recording a numbered revision. Optimistic concurrency rejects stale saves with `CONFLICT`.
-- Saves by users without publish rights (authors) and every agent write tool (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) are staged as pending changes with `before`, `after`, `actor`, and `instruction`.
+- Saves by users without publish rights (authors) and every agent write tool (`save_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) are staged as pending changes with `before`, `after`, `actor`, and `instruction`.
 - Nothing staged touches live content until a user with `review.decide` approves it in `/review`, which commits the document, records a revision, and appends to the audit trail.
 
 ### 4. Routes Served from a Package

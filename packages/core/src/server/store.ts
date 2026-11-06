@@ -31,26 +31,15 @@ export type { Pending, AuditEntry, Revision } from './store/internal'
 export { dbFile, closeStore } from './store/connection'
 export {
   listCollectionsMeta,
-  queryDocumentSummaries,
-  listDocuments,
   readDocument,
   readTrashedDocument,
-  readDocumentWithPending,
-  populateRelations,
-  readSingleton,
-  readDocumentBySlug,
-  findDocumentBySlug,
   listPublicDocuments,
-  findReferences,
-  listTranslations,
   queryDocumentSummariesAs,
   listDocumentsAs,
   readDocumentAs,
   readDocumentWithPendingAs,
   populateRelationsAs,
   readSingletonAs,
-  readDocumentBySlugAs,
-  findDocumentBySlugAs,
   findReferencesAs,
   listTranslationsAs,
 } from './store/read'
@@ -68,8 +57,8 @@ export {
   queryDocuments,
   queryDocumentsAs,
   reindexDocuments,
-  groupDocuments,
   groupDocumentsAs,
+  searchAs,
 } from './store/query'
 export type {
   QueryDocumentsOptions,
@@ -85,7 +74,6 @@ export type {
 } from './store/write-verbs'
 export {
   stageWrite,
-  stagedPending,
   submitWrite,
   listPending,
   getPending,
@@ -130,10 +118,6 @@ export {
   unpublishDocument,
 } from './store/write'
 export type { CommitOptions, DeleteOptions } from './store/write'
-export {
-  listRevisions,
-  listRevisionsAs,
-  restoreRevision,
-} from './store/revisions'
+export { listRevisionsAs, restoreRevision } from './store/revisions'
 export { runScheduledPublishing, scheduleDocument } from './store/scheduling'
 export type { ScheduledPublishResult } from './store/scheduling'

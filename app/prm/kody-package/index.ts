@@ -27,17 +27,16 @@ export interface KodyMcpCrmClient {
     collection: string
     limit?: number
   }) => Promise<unknown>
-  read_document: (input: { collection: string; id: string }) => Promise<unknown>
-  create_document: (input: {
+  get_document: (input: {
     collection: string
     id: string
-    doc: Record<string, unknown>
-    instruction?: string
+    populate?: boolean
   }) => Promise<unknown>
-  update_document: (input: {
+  save_document: (input: {
     collection: string
     id: string
     doc: Record<string, unknown>
+    create?: boolean
     instruction?: string
   }) => Promise<unknown>
 }

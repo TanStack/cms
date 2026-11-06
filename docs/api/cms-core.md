@@ -385,9 +385,7 @@ type CmsContentEvent =
   | 'document.published'
   | 'document.unpublished'
   | 'document.deleted'
-/** @deprecated aliases, removed in phase 6 */
-type CmsEventAlias = 'publish' | 'unpublish' | 'delete' | 'change' | 'update'
-type CmsWebhookEvent = CmsContentEvent | CmsEventAlias
+type CmsWebhookEvent = CmsContentEvent
 
 interface CmsWebhook {
   url: string | (() => string | undefined)
@@ -398,7 +396,7 @@ interface CmsWebhook {
 }
 ```
 
-The names match the durable [events](../architecture/events-and-hooks): `document.created` or `document.updated` fires on every commit, `document.published` when a document goes live, `document.unpublished` when a live document is taken down, and `document.deleted` on deletion. Without `events`, a hook gets `document.published`, `document.unpublished`, `document.deleted`, and `document.updated` only while the document stays live. The short names (`publish`, `unpublish`, `delete`, `change` for created or updated, `update` for an update that stays live) are deprecated aliases: a list that uses them still matches, and deliveries carry the `document.*` name. Deliveries are JSON `POST`s signed with `x-cms-signature`; they are durable (enqueued in the commit transaction on the transactional outbox and delivered by the dispatcher with retries + dead-lettering). See [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and [`/server`](./cms-core-server#webhooks) for delivery semantics.
+The names match the durable [events](../architecture/events-and-hooks): `document.created` or `document.updated` fires on every commit, `document.published` when a document goes live, `document.unpublished` when a live document is taken down, and `document.deleted` on deletion. Without `events`, a hook gets `document.published`, `document.unpublished`, `document.deleted`, and `document.updated` only while the document stays live. The short names (`publish`, `unpublish`, `delete`, `change`, `update`) were removed: `defineCms` throws on them in a webhook's `events`, `onCmsEvent` throws on them in its filter, and `pnpm codemod event-names` rewrites them to the `document.*` names. Deliveries are JSON `POST`s signed with `x-cms-signature`; they are durable (enqueued in the commit transaction on the transactional outbox and delivered by the dispatcher with retries + dead-lettering). See [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and [`/server`](./cms-core-server#webhooks) for delivery semantics.
 
 ### `CmsAdminConfig`
 
@@ -832,9 +830,9 @@ interface OpSchema {
 const opSchemas: Array<OpSchema>
 ```
 
-The agent tool set, shared by the content agent, the HTTP MCP server, and WebMCP: `list_collections`, `list_documents`, `get_document`, `read_document` (deprecated), `search_documents`, `list_revisions`, `list_translations` (read), and `save_document`, `create_document` (deprecated), `update_document` (deprecated), `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document` (write, always staged for review). The server runs them with `runOp()` from `@tanstack/cms-core/server`. See [Shared Operation Registry](../mcp/operations-registry).
+The agent tool set, shared by the content agent, the HTTP MCP server, and WebMCP: `list_collections`, `list_documents`, `get_document`, `read_document` (deprecated), `search_documents`, `list_revisions`, `list_translations` (read), and `save_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document` (write, always staged for review). The server runs them with `runOp()` from `@tanstack/cms-core/server`. See [Shared Operation Registry](../mcp/operations-registry).
 
-These agent tools are separate from the HTTP API operations (`saveDoc`, `get`, `list`, …) in [`@tanstack/cms-api`](./cms-api).
+These agent tools are separate from the HTTP API operations (`get`, `list`, `save`, …) in [`@tanstack/cms-api`](./cms-api).
 
 ### `related(result, path)`
 

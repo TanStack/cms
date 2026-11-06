@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineCms } from '../src/config'
 import type {
   CmsConfig,
+  CmsContentEvent,
   CmsWebhook,
   EventHandlerDefinition,
 } from '../src/index'
@@ -211,15 +212,34 @@ describe('webhooks via the durable outbox', () => {
     expect(byUrl('https://c.test')).toEqual([])
   })
 
-  it('matches the deprecated short names as aliases and delivers document.* names', async () => {
+  it('refuses the removed short event names, naming the replacement', () => {
+    expect(() =>
+      setup({
+        dataDir: makeTempDir(),
+        webhooks: [
+          {
+            url: 'https://publish.test',
+            events: ['publish'] as unknown as Array<CmsContentEvent>,
+          },
+        ],
+      }),
+    ).toThrow(/'publish' was removed; use 'document.published'/)
+  })
+
+  it('matches document.* names and delivers them', async () => {
     const calls = captureFetch()
     setup({
       dataDir: makeTempDir(),
       webhooks: [
-        { url: 'https://publish.test', events: ['publish'] },
-        { url: 'https://update.test', events: ['update'] },
-        { url: 'https://change.test', events: ['change'] },
-        { url: 'https://unpublish.test', events: ['unpublish', 'delete'] },
+        { url: 'https://publish.test', events: ['document.published'] },
+        {
+          url: 'https://change.test',
+          events: ['document.created', 'document.updated'],
+        },
+        {
+          url: 'https://unpublish.test',
+          events: ['document.unpublished', 'document.deleted'],
+        },
         { url: 'https://default.test' },
       ],
     })
@@ -236,9 +256,7 @@ describe('webhooks via the durable outbox', () => {
     const byUrl = (u: string) =>
       calls.filter((c) => c.url === u).map((c) => c.headers['x-cms-event'])
     expect(byUrl('https://publish.test')).toEqual(['document.published'])
-    // `update` is an update of a document that stayed live.
-    expect(byUrl('https://update.test')).toEqual(['document.updated'])
-    // `change` is every create or update commit.
+    // Every create or update commit.
     expect(byUrl('https://change.test')).toEqual([
       'document.created',
       'document.updated',

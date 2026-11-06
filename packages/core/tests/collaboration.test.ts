@@ -14,8 +14,8 @@ import {
   listComments,
   resolveComment,
   systemContext,
-  readDocumentAs,
   queryDocumentSummariesAs,
+  getAs,
 } from '../src/server'
 import { normalizeSession } from '../src/index'
 import type { CmsSessionInput } from '../src/index'
@@ -241,7 +241,16 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     expect(assigned._assignee).toBe('ada')
     // Persisted on the document (and revisioned via the commit path).
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?._assignee,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?._assignee,
     ).toBe('ada')
 
     const mine = await queryDocumentSummariesAs(systemContext('test'), {
@@ -277,7 +286,16 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     })
     await commitDocument('post', 'p1', { title: 'One edited' })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?._assignee,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?._assignee,
     ).toBe('ada')
   })
 

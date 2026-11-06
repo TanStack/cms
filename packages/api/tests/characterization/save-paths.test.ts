@@ -1,10 +1,11 @@
 /**
- * Characterization of today's human save paths over HTTP: `saveAsHuman`
- * (behind `saveDoc`, `createDoc` and `bulkDocuments`) picks stage, draft or
- * commit from the caller's `content.publish` permission and the live
- * document's published flag, and answers with `writeOutput`
- * (`{ ok, staged, draft?, pendingId?, doc }`). The review decisions
+ * Characterization of the human save paths over HTTP: `save` (and
+ * `bulkDocuments`) picks stage, draft or commit from the caller's
+ * `content.publish` permission and the live document's published flag. `save`
+ * answers with `writeResultOutput`; `write` below reads its `state` back as the
+ * table's `{ ok, staged, draft?, pendingId?, doc }`. The review decisions
  * (`approveChange`, `rejectChange`) record the session user as the approver.
+ * Over HTTP the writer is recorded as `api`, the transport's actor.
  *
  * Each test is one row of the behaviour table. Phase 4a of the core API
  * refactor must keep every row green with its `review` and `direct` document
@@ -27,14 +28,13 @@ import {
   commitDocument,
   listAudit,
   listPending,
+  getAs,
   publicContext,
   systemContext,
-  readDocumentBySlugAs,
   listRevisionsAs,
-  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../../src/http'
-import { writeOutput } from '../../src/outputs'
+import { writeResultOutput } from '../../src/outputs'
 import { cleanup, req, setupCms } from '../helpers'
 import type { CmsConfig } from '@tanstack/cms-core'
 
@@ -64,18 +64,31 @@ async function call(name: string, input: unknown, role: string) {
   }
 }
 
-/** A write op's result, checked against the published `writeOutput` schema. */
-async function write(name: string, input: unknown, role: string) {
+/**
+ * A `save`, checked against the published `writeResultOutput` schema, read
+ * back as the table's result: an open draft is `{ staged: false, draft: true,
+ * pendingId }`, an open review change set is `{ staged: true, pendingId }`,
+ * and no open change set is `{ staged: false }`.
+ */
+async function write(name: 'save', input: unknown, role: string) {
   const res = await call(name, input, role)
   expect(res.status).toBe(200)
-  expect(writeOutput.safeParse(res.result).success).toBe(true)
-  return res.result as {
+  expect(writeResultOutput.safeParse(res.result).success).toBe(true)
+  const result = res.result as {
+    doc: Record<string, unknown>
+    state: { changeSet: { id: string; source: string } | null }
+  }
+  const changeSet = result.state.changeSet
+  const out: {
     ok: true
     staged: boolean
     draft?: boolean
     pendingId?: string
     doc: Record<string, unknown>
-  }
+  } = { ok: true, staged: changeSet?.source === 'review', doc: result.doc }
+  if (changeSet?.source === 'draft') out.draft = true
+  if (changeSet) out.pendingId = changeSet.id
+  return out
 }
 
 async function seed(extra: Partial<CmsConfig> = {}) {
@@ -85,14 +98,25 @@ async function seed(extra: Partial<CmsConfig> = {}) {
 }
 
 const liveTitle = async (id: string) =>
-  (await readDocumentBySlugAs(publicContext(), 'post', id))?.doc.title
+  (await getAs(publicContext(), { collection: 'post', id, populate: false }))
+    ?.doc.title
 
-describe('saveAsHuman: publisher (editor holds content.publish)', () => {
-  it('createDoc commits: { ok, staged: false, doc } with no pendingId; revision "Created document"', async () => {
+const committed = async (id: string) =>
+  (
+    await getAs(systemContext('test'), {
+      collection: 'post',
+      id,
+      staged: false,
+      populate: false,
+    })
+  )?.doc ?? null
+
+describe('save: publisher (editor holds content.publish)', () => {
+  it('save({ create: true }) commits: { ok, staged: false, doc } with no pendingId; revision "Created document"', async () => {
     await seed()
     const out = await write(
-      'createDoc',
-      { collection: 'post', id: 'new', doc: { title: 'New' } },
+      'save',
+      { collection: 'post', id: 'new', doc: { title: 'New' }, create: true },
       'editor',
     )
     expect(Object.keys(out).sort()).toEqual(['doc', 'ok', 'staged'])
@@ -101,16 +125,16 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect(
       (await listRevisionsAs(systemContext('test'), 'post', 'new'))[0],
     ).toMatchObject({
-      actor: 'human',
+      actor: 'api',
       summary: 'Created document',
     })
     expect(await listPending()).toEqual([])
   })
 
-  it('saveDoc on an unpublished doc commits directly', async () => {
+  it('save on an unpublished doc commits directly', async () => {
     await seed()
     const out = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'WIP 2' } },
       'editor',
     )
@@ -118,10 +142,10 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect(out.doc).toMatchObject({ title: 'WIP 2', _revision: 2 })
   })
 
-  it('saveDoc on a published doc saves a draft: { staged: false, draft: true, pendingId }; live unchanged', async () => {
+  it('save on a published doc saves a draft: { staged: false, draft: true, pendingId }; live unchanged', async () => {
     await seed()
     const out = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Live v2' } },
       'editor',
     )
@@ -135,7 +159,7 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
       expect.objectContaining({
         id: out.pendingId,
         source: 'draft',
-        actor: 'human',
+        actor: 'api',
         baseRevision: 1,
       }),
     ])
@@ -145,7 +169,7 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
   it('a second draft save builds on the draft, not the live doc, and coalesces', async () => {
     await seed()
     const first = await write(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'live',
@@ -154,7 +178,7 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
       'editor',
     )
     const second = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Draft 2' } },
       'editor',
     )
@@ -163,15 +187,15 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect((await listPending())[0]?.version).toBe(2)
   })
 
-  it('saveDoc({ publish: true }) on a published doc commits and folds the draft in', async () => {
+  it('save({ publish: true }) on a published doc commits and folds the draft in', async () => {
     await seed()
     await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Draft' } },
       'editor',
     )
     const out = await write(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'live',
@@ -183,15 +207,13 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
     expect(Object.keys(out).sort()).toEqual(['doc', 'ok', 'staged'])
     expect(await listPending()).toEqual([])
     expect(await liveTitle('live')).toBe('Final')
-    expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'live'))?._revision,
-    ).toBe(2)
+    expect((await committed('live'))?._revision).toBe(2)
   })
 
-  it('saveDoc with published: false on a published doc commits the unpublish immediately', async () => {
+  it('save with published: false on a published doc commits the unpublish immediately', async () => {
     await seed()
     const out = await write(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'live',
@@ -216,25 +238,23 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
       ],
     })
     const out = await write(
-      'createDoc',
-      { collection: 'post', id: 'new', doc: { title: 'New' } },
+      'save',
+      { collection: 'post', id: 'new', doc: { title: 'New' }, create: true },
       'editor',
     )
     expect(out).toMatchObject({ staged: true, pendingId: expect.any(String) })
-    expect(
-      await readDocumentAs(systemContext('test'), 'post', 'new'),
-    ).toBeNull()
+    expect(await committed('new')).toBeNull()
   })
 
   it('bulkDocuments publish commits the latest draft; unpublish keeps the live content', async () => {
     await seed()
     await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Drafted' } },
       'editor',
     )
     await write(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'wip',
@@ -259,9 +279,7 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
       { collection: 'post', ids: ['live'], action: 'unpublish' },
       'editor',
     )
-    expect(
-      await readDocumentAs(systemContext('test'), 'post', 'live'),
-    ).toMatchObject({
+    expect(await committed('live')).toMatchObject({
       title: 'Drafted',
       published: false,
     })
@@ -278,12 +296,12 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
   })
 })
 
-describe('saveAsHuman: author (no content.publish) stages for review', () => {
-  it('createDoc stages: { ok, staged: true, pendingId, doc }; pending source review, actor human, instruction "Created document"', async () => {
+describe('save: author (no content.publish) stages for review', () => {
+  it('save({ create: true }) stages: { ok, staged: true, pendingId, doc }; pending source review, actor api, no instruction', async () => {
     await seed()
     const out = await write(
-      'createDoc',
-      { collection: 'post', id: 'new', doc: { title: 'New' } },
+      'save',
+      { collection: 'post', id: 'new', doc: { title: 'New' }, create: true },
       'author',
     )
     expect(Object.keys(out).sort()).toEqual([
@@ -298,19 +316,16 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
         id: out.pendingId,
         type: 'create',
         source: 'review',
-        actor: 'human',
-        instruction: 'Created document',
+        actor: 'api',
       }),
     ])
-    expect(
-      await readDocumentAs(systemContext('test'), 'post', 'new'),
-    ).toBeNull()
+    expect(await committed('new')).toBeNull()
   })
 
-  it('saveDoc on a published doc stages (not a draft); live unchanged; the review queue shows it', async () => {
+  it('save on a published doc stages (not a draft); live unchanged; the review queue shows it', async () => {
     await seed()
     const out = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Author edit' } },
       'author',
     )
@@ -323,23 +338,21 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     ])
   })
 
-  it('saveDoc on an unpublished doc stages too', async () => {
+  it('save on an unpublished doc stages too', async () => {
     await seed()
     const out = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'Author edit' } },
       'author',
     )
     expect(out.staged).toBe(true)
-    expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
-    ).toBe('WIP')
+    expect((await committed('wip'))?.title).toBe('WIP')
   })
 
   it('a second author save coalesces into the same pendingId, merged onto the open proposal', async () => {
     await seed()
     const first = await write(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'wip',
@@ -348,7 +361,7 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
       'author',
     )
     const second = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'Two' } },
       'author',
     )
@@ -365,12 +378,12 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
   it('a stale expectedPendingVersion is a 409', async () => {
     await seed()
     await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'One' } },
       'author',
     )
     const res = await call(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'wip',
@@ -385,7 +398,7 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
   it('review.autoApprove: the save is live at once, and the result reports it as live', async () => {
     await seed({ review: { autoApprove: true } })
     const out = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'Auto' } },
       'author',
     )
@@ -397,11 +410,9 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     })
     expect(out.pendingId).toBeUndefined()
     expect(await listPending()).toEqual([])
-    expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
-    ).toBe('Auto')
+    expect((await committed('wip'))?.title).toBe('Auto')
     expect((await listAudit())[0]).toMatchObject({
-      actor: 'human (approved by auto-approve)',
+      actor: 'api (approved by auto-approve)',
       decision: 'approved',
     })
   })
@@ -411,7 +422,7 @@ describe('mixed actors on one document', () => {
   it('an editor save on a published doc with an open author proposal is a 409 naming it; the proposal stays in review', async () => {
     await seed()
     const proposal = await write(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'live',
@@ -420,7 +431,7 @@ describe('mixed actors on one document', () => {
       'author',
     )
     const res = await call(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Editor edit' } },
       'editor',
     )
@@ -448,12 +459,12 @@ describe('mixed actors on one document', () => {
   it('an editor commit on an unpublished doc that changes the proposed field invalidates the author proposal; approving it is then a 404', async () => {
     await seed()
     const proposal = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'Author edit' } },
       'author',
     )
     await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'wip', doc: { title: 'Editor edit' } },
       'editor',
     )
@@ -476,7 +487,7 @@ describe('review decisions over HTTP', () => {
   it('approveChange commits and records "<proposer> (approved by <session user>)"', async () => {
     await seed()
     const proposal = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Author edit' } },
       'author',
     )
@@ -493,7 +504,7 @@ describe('review decisions over HTTP', () => {
     expect(await liveTitle('live')).toBe('Author edit')
     expect((await listAudit())[0]).toMatchObject({
       id: proposal.pendingId,
-      actor: 'human (approved by editor)',
+      actor: 'api (approved by editor)',
       decision: 'approved',
     })
   })
@@ -501,7 +512,7 @@ describe('review decisions over HTTP', () => {
   it('approveChange({ publish: false }) commits the proposal unpublished', async () => {
     await seed()
     const proposal = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Author edit' } },
       'author',
     )
@@ -510,9 +521,7 @@ describe('review decisions over HTTP', () => {
       { id: proposal.pendingId, publish: false },
       'editor',
     )
-    expect(
-      await readDocumentAs(systemContext('test'), 'post', 'live'),
-    ).toMatchObject({
+    expect(await committed('live')).toMatchObject({
       title: 'Author edit',
       published: false,
     })
@@ -521,7 +530,7 @@ describe('review decisions over HTTP', () => {
   it('rejectChange records "<proposer> (rejected by <session user>)"; live unchanged', async () => {
     await seed()
     const proposal = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Author edit' } },
       'author',
     )
@@ -529,7 +538,7 @@ describe('review decisions over HTTP', () => {
     expect(res.status).toBe(200)
     expect(await liveTitle('live')).toBe('Live')
     expect((await listAudit())[0]).toMatchObject({
-      actor: 'human (rejected by editor)',
+      actor: 'api (rejected by editor)',
       decision: 'rejected',
     })
   })
@@ -537,7 +546,7 @@ describe('review decisions over HTTP', () => {
   it('deciding needs review.decide: an author gets 403 for both', async () => {
     await seed()
     const proposal = await write(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'live', doc: { title: 'Author edit' } },
       'author',
     )

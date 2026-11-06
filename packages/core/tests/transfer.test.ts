@@ -24,8 +24,8 @@ import {
   listApiKeys,
   resolveSession,
   systemContext,
-  readDocumentAs,
   listRevisionsAs,
+  getAs,
 } from '../src/server'
 import { createSqliteStorage } from '../src/storage'
 import type { CmsConfig } from '../src/index'
@@ -86,10 +86,28 @@ describe('export / import', () => {
     )
     expect(result).toMatchObject({ created: 2, updated: 0, revisions: 3 })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('A2')
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?._revision,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?._revision,
     ).toBe(2)
     expect(
       (await listRevisionsAs(systemContext('test'), 'post', 'a')).map(
@@ -111,18 +129,54 @@ describe('export / import', () => {
     const skip = await importContent(file, { mode: 'skip-existing' })
     expect(skip).toMatchObject({ skipped: 1, created: 0 })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Stored')
 
     const replace = await importContent(file, { mode: 'replace' })
     expect(replace).toMatchObject({ updated: 1, deleted: 1 })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('From file')
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?._revision,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?._revision,
     ).toBe(2)
-    expect(await readDocumentAs(systemContext('test'), 'post', 'b')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'b',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
   })
 
   it('replace deletes every missing document past the first page', async () => {
@@ -201,7 +255,16 @@ describe('seed, migrate, backup', () => {
     setup()
     await importContent(snapshot)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'live',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
     expect(
       (await listPending()).map((pending) => pending.source).sort(),
@@ -243,14 +306,32 @@ describe('seed, migrate, backup', () => {
     await commitDocument('post', 'hello', { title: 'Edited', published: true })
     expect(await seedContent()).toEqual({ seeded: 0, skipped: true })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'hello',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Edited')
     expect(await seedContent({ force: true })).toEqual({
       seeded: 1,
       skipped: false,
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'hello',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Hello')
   })
 
@@ -328,7 +409,16 @@ describe('seed, migrate, backup', () => {
       skipped: false,
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Seeded Post')
 
     const imported = await importContent(

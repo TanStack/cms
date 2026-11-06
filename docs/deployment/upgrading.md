@@ -123,7 +123,7 @@ the access context to read as (see [step 25](#25-reads-take-an-access-context)):
 | `listDocs('post')` | `queryDocumentSummariesAs(ctx, { collection: 'post', status, search, limit, offset })` |
 | `getStore().documents.post[id]` | `getAs(ctx, { collection: 'post', id })` |
 | find by slug in one collection | `getAs(publicContext(), { collection: 'post', locator: slug })` |
-| find by slug across collections | `findDocumentBySlugAs(ctx, slug, { preferred: ['page', 'post'] })` |
+| find by slug across collections | `getAs` per collection, by `id` then by `locator` (see [step 31](#31-the-deprecated-verbs-are-removed)) |
 
 All of them return promises, and the list queries return a page plus a
 `total`. `getAs` and `listAs` resolve to `{ id, collection, doc, relations }`
@@ -360,7 +360,7 @@ The admin routes use the module named in `createRoutes(definition, { renderers }
 ### 24. Content events, pending changes and scheduling
 
 - **One event vocabulary.** The bus (`onCmsEvent`, plugin `onEvent`), webhooks and the event stream use the durable event names: `document.created` or `document.updated` on every commit, `document.published` only when a document goes from unpublished to published, `document.unpublished`, and `document.deleted`. Payloads, `x-cms-event` and the stream's `event` carry the new name. A save of a live document is `document.updated`; it no longer fires `publish`.
-  - The short names (`publish`, `unpublish`, `delete`, `change`, `update`) are deprecated aliases until phase 6. A webhook `events` list or an `onCmsEvent(names, listener)` filter that uses them still matches (`change` = created or updated, `update` = an update of a document that stays live).
+  - The short names (`publish`, `unpublish`, `delete`, `change`, `update`) were deprecated aliases in this release and are now removed; see [step 31](#31-the-deprecated-verbs-are-removed).
   - Default webhooks (no `events`) still fire for what a public site shows changing: publishes, unpublishes, deletes, and updates of a live document.
   - Code that compares `event.event` with a short name, and webhook receivers that read `payload.event` or `x-cms-event`, must switch to the new names:
 
@@ -436,10 +436,10 @@ const post = await cmsAs(cms, ctx).get({ collection: 'post', locator: 'hello' })
 const { items, nextCursor } = await cmsAs(cms, ctx).list({ collection: 'post', limit: 20 })
 ```
 
-The older verbs (`queryDocumentsAs`, `readDocumentBySlugAs`,
-`listPublishedDocuments`, `getPublicDocument`, …) keep working as they did,
-and a later alpha removes them. The starters, examples and docs read with
-`get` and `list`.
+The older verbs were deprecated in this release. Most are now removed, and
+`queryDocumentsAs`, `readDocumentAs` and `getPublicDocument` are removed in
+the next alpha; see [step 31](#31-the-deprecated-verbs-are-removed). The
+starters, examples and docs read with `get` and `list`.
 
 `pnpm codemod read-verbs` rewrites `queryDocumentsAs`, `readDocumentAs` and
 `readDocumentBySlugAs` (their `cmsAs` methods, and the deprecated forms without
@@ -453,14 +453,17 @@ by `locator` when that is `null`, the same id-first lookup. It pins
 - `list` items are `{ id, collection, doc, relations? }`, without `title` or
   `published`.
 - In a `preview` or `edit` context, `get` returns the working copy, with staged
-  changes overlaid. `readDocumentAs` returns the committed row. Keep
-  `readDocumentAs` for a read that feeds `commitDocument` or `stageWrite`.
+  changes overlaid. `readDocumentAs` returns the committed row. A read that
+  feeds `commitDocument` or `stageWrite` reads with `get({ staged: false })`
+  (see [step 27](#27-one-write-vocabulary-save-and-act)).
 - A slug read whose key isn't a plain name, member or literal (or that isn't
   awaited) becomes one `locator` read, which isn't sure to find a slugged
   document by its id.
 
-It leaves `findDocumentBySlugAs` (a cross-collection lookup), full-text `query`
-and multi-collection `collections` reads as they are, with a warning.
+It leaves full-text `query` reads (use `searchAs`) and multi-collection
+`collections` reads as they are, with a warning. `findDocumentBySlugAs` (a
+cross-collection lookup) is removed; the codemod warns on it, and
+[step 31](#31-the-deprecated-verbs-are-removed) has the recipe.
 
 - **`list_documents` is the canonical `list`.** It takes the `list` bag
   (`where`, `sort`, `cursor` and `populate` are new; `limit` defaults to 100)
@@ -469,7 +472,7 @@ and multi-collection `collections` reads as they are, with a warning.
   `get_document` still reads them.
 - **`read_document` is deprecated** in favour of `get_document`, which takes
   `id` or `locator` and returns `{ id, collection, doc }` or `null`.
-  `read_document` still returns the bare document and is removed in a later
+  `read_document` still returns the bare document and is removed in the next
   alpha.
 - **`get` and `list` are reserved operation names**: an app op with either
   name now fails as a duplicate.
@@ -493,14 +496,13 @@ const { doc, state } = await cmsAs(cms, ctx).save({
 })
 ```
 
-The older writes keep working as they did and are removed in a later alpha:
+The older writes were deprecated in this release and are now removed (see
+[step 31](#31-the-deprecated-verbs-are-removed)):
 
-- **`saveDoc`, `createDoc` and `actOnChange`** are deprecated in favour of
-  `save`, `save` with `create: true`, and `act`. They keep their bags and
-  results. `client.collection(name).save/create` call them.
-- **`create_document` and `update_document`** are deprecated in favour of
-  `save_document`, which takes only the changed fields and returns the
-  document's state. They keep their bags and results.
+- **`saveDoc`, `createDoc` and `actOnChange`** give way to `save`, `save`
+  with `create: true`, and `act`, as do `client.collection(name).save/create`.
+- **`create_document` and `update_document`** give way to `save_document`,
+  which takes only the changed fields and returns the document's state.
 - **`save`, `act` and `save_document` are reserved operation names**: an app
   op with one of these names now fails as a duplicate.
 
@@ -617,6 +619,111 @@ a catch-all route for it, and the prefix gives the collection a default
   old Starlight URLs redirect to `/docs/<slug>`. Re-run the migration script
   on a project migrated with the older skill, or set the same `publicPrefix`
   and slug field yourself.
+
+### 31. The deprecated verbs are removed
+
+The names deprecated in steps 24 to 27 are removed. Run the codemods in this
+order (the first one moves plain reads to their `…As` form, which the second
+one then rewrites), and review each warning they print:
+
+```bash
+pnpm codemod access-context src
+pnpm codemod read-verbs src
+pnpm codemod write-verbs src
+pnpm codemod event-names src
+```
+
+Four wrappers stay for one more alpha and are removed in the next alpha:
+`queryDocumentsAs` (and `queryDocuments`, `cmsAs(cms, ctx).queryDocuments`),
+`readDocumentAs` (and `readDocument`, `cmsAs(cms, ctx).readDocument`), the
+`getPublicDocument` operation and Start function, and the `read_document`
+agent tool. `pnpm codemod read-verbs` already rewrites the first two to
+`listAs`, `searchAs` and `getAs`.
+
+**Reads**, from `@tanstack/cms-core/server`:
+
+| Removed | Replacement | Codemod |
+| --- | --- | --- |
+| `readSingleton`, `populateRelations`, `listDocuments`, `queryDocumentSummaries`, `groupDocuments`, `findReferences`, `listTranslations`, `listRevisions`, `readDocumentWithPending` (the forms without a context) | The `…As(ctx, …)` form: `readSingletonAs`, `populateRelationsAs`, … | `access-context` |
+| `readDocumentBySlug`, `readDocumentBySlugAs`, `cmsAs(cms, ctx).readDocumentBySlug` | `getAs(ctx, { collection, id })`, then `getAs(ctx, { collection, locator })` when that is `null` | `access-context`, then `read-verbs` |
+| `findDocumentBySlug`, `findDocumentBySlugAs`, `cmsAs(cms, ctx).findDocumentBySlug` | `getAs` per collection, as below | None: `read-verbs` warns |
+
+`findDocumentBySlugAs` looked a key up across collections. Read each
+collection you mean, in your order of preference:
+
+```ts validate=type
+import { getAs } from '@tanstack/cms-core/server'
+import type { AccessContext } from '@tanstack/cms-core/server'
+
+export async function findBySlug(
+  ctx: AccessContext,
+  key: string,
+  collections: Array<string>,
+) {
+  for (const collection of collections) {
+    const hit =
+      (await getAs(ctx, { collection, id: key, populate: false })) ??
+      (await getAs(ctx, { collection, locator: key, populate: false }))
+    if (hit) return hit
+  }
+  return null
+}
+```
+
+**Writes**, as operations (`/api/cms/v1/ops/<name>`), Start functions from
+`@tanstack/cms-api/start`, client helpers and agent tools:
+
+| Removed | Replacement | Codemod |
+| --- | --- | --- |
+| `listPublishedDocuments` | `list` with `populate: false` | `write-verbs` (a `locale` gets a `TODO`) |
+| `saveDoc` | `save` | `write-verbs` |
+| `createDoc` | `save` with `create: true` | `write-verbs` |
+| `actOnChange({ id, action, … })` | `act({ collection, id, action, … })`, where `id` is the document's id, not the pending change's | None: `write-verbs` warns |
+| `client.collection(name).published(options)` | `client.list({ collection: name, ...options })` | `write-verbs` |
+| `client.collection(name).save(id, doc, options)` | `client.save({ collection: name, id, doc, ...options })` | `write-verbs` |
+| `client.collection(name).create(id, doc)` | `client.save({ collection: name, id, doc, create: true })` | `write-verbs` |
+| `create_document` agent tool | `save_document` with `create: true` | `write-verbs` |
+| `update_document` agent tool | `save_document` | `write-verbs` |
+
+`save` and `save_document` return `{ id, collection, doc, state,
+availableActions }`. Code that read `staged` or `pendingId` from the old
+result reads `state.changeSet` instead: a staged write has a change set whose
+`source` is `review` or `agent`, and `state.changeSet.id` is the pending id.
+`write-verbs` leaves a `TODO(write-verbs)` where a result is used. A pending
+change from `reviewSnapshot` carries the `collection` and `docId` that `act`
+needs.
+
+**Events**:
+
+| Removed | Replacement | Codemod |
+| --- | --- | --- |
+| `publish` | `document.published` | `event-names` |
+| `unpublish` | `document.unpublished` | `event-names` |
+| `delete` | `document.deleted` | `event-names` |
+| `change` | `document.created` and `document.updated` | `event-names` |
+| `update` | `document.updated`, which also fires for a document that isn't live: check `event.doc?.published` if only live updates matter | `event-names` (warns) |
+| `CmsEventAlias` type | `CmsContentEvent` | `event-names` |
+
+A webhook `events` list or an `onCmsEvent` filter that still uses a short
+name now throws, naming the replacement.
+
+These behave differently from the verbs they replace:
+
+- **The `save` operation records the operation's actor** in revisions and
+  the review queue (for example `api` over HTTP), where `saveDoc` recorded
+  `human`.
+- **`save` with `create: true` refuses an existing id** with `CONFLICT`.
+  `create_document` replaced the document.
+- **A staged create has no instruction.** `createDoc` recorded "Created
+  document" on the pending change.
+- **`list` filters by document locale.** `listPublishedDocuments` with a
+  `locale` resolved localized fields on every document instead.
+- **The canned `/p/$id` and `/post/$id` routes read only their own
+  collection**, by id and then by locator. They used to fall back to any
+  collection.
+- **`cmsDocumentQueryOptions` (`@tanstack/cms-client/query`) reads only its
+  collection**, by id and then by locator. It used to resolve the key across
+  collections. `cmsCollectionQueryOptions` reads with `list`.
 
 ## Versioning policy
 

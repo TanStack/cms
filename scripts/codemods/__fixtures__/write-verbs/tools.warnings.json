@@ -1,0 +1,3 @@
+[
+  "tools.ts: save and save_document return { id, collection, doc, state, availableActions }; check code that reads the old result ({ staged, pendingId, resultingDocument, … })"
+]

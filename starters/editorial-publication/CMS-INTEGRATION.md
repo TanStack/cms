@@ -24,11 +24,11 @@ A multi-author publication with paid tiers. Author submissions are staged for re
 ### Read paths and search
 
 - `readPublicationIssue` loads the issue with `getAs(publicContext(), …)`. For paid issues it looks up the reader with `listAs(systemContext('…'), { collection: 'memberSubscription', where: { email }, limit: 1 })`, and returns `body: null, paywalled: true` unless that reader's tier is `paid`.
-- `sendNewsletterIssue` reads the stored issue as the publisher (`readDocumentAs(ctx.access, …)`, because it writes the issue back) and loads active subscribers with `listAs(systemContext('…', { mode: 'live' }), { limit: 200 })`.
+- `sendNewsletterIssue` reads the stored issue as the publisher (`getAs(ctx.access, { …, staged: false })`, because it writes the issue back) and loads active subscribers with `listAs(systemContext('…', { mode: 'live' }), { limit: 200 })`.
 
 ### Writes, review, and revisions
 
-- An author's `create_document`, invoked with the `staff:author` actor, is staged. The test then publishes it with `listPending()` and `approve()`, which is the draft-to-review step.
+- An author's `save_document` with `create: true`, invoked with the `staff:author` actor, is staged. The test then publishes it with `listPending()` and `approve()`, which is the draft-to-review step.
 - `sendNewsletterIssue` writes `emailSent: true` straight back with `commitDocument`.
 
 ### Auth, roles, and access
@@ -43,7 +43,7 @@ A multi-author publication with paid tiers. Author submissions are staged for re
 ## Not used, or left to the app
 
 - **Member identity.** `readPublicationIssue` trusts the `memberEmail` it's given, and no member session exists. Real member auth, through your own provider or a separate `createDbAuth` table, is left to the app.
-- **Paywall is per-op only.** `body` has no `field.access` rule, so the public `get` and `list` ops (and the older `listPublishedDocuments`) return paid bodies to anonymous callers. Subscriber emails are exposed the same way, because subscriptions are committed with `published: true`. Add `field.access`/`collection.access`, or keep these documents unpublished.
+- **Paywall is per-op only.** `body` has no `field.access` rule, so the public `get` and `list` ops return paid bodies to anonymous callers. Subscriber emails are exposed the same way, because subscriptions are committed with `published: true`. Add `field.access`/`collection.access`, or keep these documents unpublished.
 - **Scheduling.** `scheduledAt` is a plain text field. The CMS scheduler (`publishAt`) isn't used.
 - **No email or payment.** The "email delivery provider" and "payment adapter" in `requires` are an in-memory array and a hand-set `tier`.
 - No media, search, AI, hooks, import/export, admin UI wiring, or public rendering.
@@ -60,4 +60,4 @@ A multi-author publication with paid tiers. Author submissions are staged for re
 - [`docs/agents/review-queue.md`](../../docs/agents/review-queue.md): staging, approval, scheduling.
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): roles, field access rules, optional database auth.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): adding your own operations.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `getAs`, `listAs`, `readDocumentAs`, `commitDocument`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `getAs`, `listAs`, `commitDocument`.

@@ -1,6 +1,7 @@
 import {
   findDocumentBySlugAs,
   publicContext,
+  queryDocuments,
   queryDocumentsAs,
   readDocumentAs,
 } from '@tanstack/cms-core/server'
@@ -20,6 +21,11 @@ export async function search(slug: string, options: { collection: string }) {
     limit: 1000,
   })
   const byRef = await queryDocumentsAs(publicContext(), options)
+  const clauses = await queryDocumentsAs(publicContext(), {
+    collection: 'post',
+    where: [{ field: 'rank', op: 'gt', value: 1 }],
+  })
+  const ranked = await queryDocuments({ textQuery: slug, relevance: true })
   const trashed = await readDocumentAs(publicContext(), 'post', 'p1', {
     includeDeleted: true,
   })
@@ -27,5 +33,5 @@ export async function search(slug: string, options: { collection: string }) {
   const found = await findDocumentBySlugAs(publicContext(), slug, {
     preferred: ['page'],
   })
-  return { many, text, big, byRef, trashed, pending, found }
+  return { many, text, big, byRef, clauses, ranked, trashed, pending, found }
 }

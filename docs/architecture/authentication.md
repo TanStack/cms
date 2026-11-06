@@ -187,7 +187,7 @@ Function-valued `read` rules are evaluated against each stored document. Collect
 
 Filtering and sorting on a field with a function-valued `access.read` rule is conservatively forbidden: the database cannot evaluate that predicate before querying, and a predicate that allows an absent document must not enable probes of hidden values. Use a role allow-list for queryable protected fields, or filter on unrestricted fields.
 
-`read` governs admin and API reads (including drafts, the review queue, and revisions). Published documents are still served to anonymous visitors by the public read operations (`get`, `list`, and the older `getPublicDocument` and `listPublishedDocuments`); use field `access.read` to keep data out of public responses.
+`read` governs admin and API reads (including drafts, the review queue, and revisions). Published documents are still served to anonymous visitors by the public read operations (`get` and `list`, plus the deprecated `getPublicDocument`); use field `access.read` to keep data out of public responses.
 
 ## Field Access Rules
 

@@ -109,7 +109,7 @@ function requestAccessContext(request?: Request, options?: { mode?: ReadMode; de
 const READ_MODE_HEADER = 'x-cms-read-mode'
 ```
 
-Builds the access context for one request: `accessContext({ session: await resolveSession(request), mode })` from [`@tanstack/cms-core/server`](./cms-core-server#access-contexts). `mode` is `options.mode`, else the `x-cms-read-mode` header, else `options.defaultMode` (`edit`). Every HTTP handler builds its context this way. Use it in hosts other than TanStack Start, and pass the result as `ctx.access` or to `cmsAs`. An `edit` request context is the widest the caller may read. The public read operations (`get`, `list`, and the older `getPublicDocument` and `listPublishedDocuments`) serve drafts only to callers who may read them, and a `live` header narrows them to published documents.
+Builds the access context for one request: `accessContext({ session: await resolveSession(request), mode })` from [`@tanstack/cms-core/server`](./cms-core-server#access-contexts). `mode` is `options.mode`, else the `x-cms-read-mode` header, else `options.defaultMode` (`edit`). Every HTTP handler builds its context this way. Use it in hosts other than TanStack Start, and pass the result as `ctx.access` or to `cmsAs`. An `edit` request context is the widest the caller may read. The public read operations (`get`, `list`, and the deprecated `getPublicDocument`) serve drafts only to callers who may read them, and a `live` header narrows them to published documents.
 
 `agentActorName(surface, session?)` names the agent actor for a surface (`mcp`, `webmcp`, `content-agent`). It appends the session's `x-cms-agent` name, as in `mcp:claude`.
 
@@ -173,20 +173,18 @@ function Blog() {
 | `getDocument` | GET | `content.read` |
 | `get` | GET | public |
 | `list` | GET | public |
-| `getPublicDocument` | GET | public |
-| `listPublishedDocuments` | GET | public |
+| `getPublicDocument` | GET | public (deprecated, removed in the next alpha: `get`) |
 | `resolveRedirect` | GET | public |
 | `getDocEditorMeta` | GET | `content.read` |
 | `restoreDocRevision` | POST | `content.publish` |
-| `saveDoc` | POST | `content.write` |
-| `createDoc` | POST | `content.write` |
+| `save` | POST | `content.write` |
+| `act` | POST | `content.read` |
 | `discardDraft` | POST | `content.write` |
 | `deleteDoc` | POST | `content.delete` |
 | `bulkDocuments` | POST | `content.write` |
 | `reviewSnapshot` | GET | `content.read` |
 | `approveChange` | POST | `review.decide` |
 | `rejectChange` | POST | `review.decide` |
-| `actOnChange` | POST | `content.read` |
 | `proposeEdit` | POST | `agent.use` |
 | `agentChat` | POST | `agent.use` |
 | `editPageBlocks` | POST | `agent.use` |

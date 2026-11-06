@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  commitDocument,
-  systemContext,
-  readDocumentAs,
-} from '@tanstack/cms-core/server'
+import { commitDocument, systemContext, getAs } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
 
@@ -149,13 +145,17 @@ describe('reading', () => {
     )
     expect(preview.result.doc.title).toBe('Draft')
 
-    const listed = await call('listPublishedDocuments', { collection: 'post' })
+    const listed = await call('list', { collection: 'post', populate: false })
     expect(listed.result.items.map((i: { id: string }) => i.id)).toEqual([
       'live',
     ])
     const all = await call(
-      'listPublishedDocuments',
-      { collection: 'post', sort: { field: 'title', dir: 'asc' } },
+      'list',
+      {
+        collection: 'post',
+        sort: { field: 'title', dir: 'asc' },
+        populate: false,
+      },
       'editor',
     )
     expect(all.result.items.map((i: { id: string }) => i.id)).toEqual([
@@ -240,8 +240,13 @@ describe('writing', () => {
   it('creates documents with defaults and rejects duplicates', async () => {
     await seed()
     const created = await call(
-      'createDoc',
-      { collection: 'post', id: 'new', doc: { title: 'New one' } },
+      'save',
+      {
+        collection: 'post',
+        id: 'new',
+        create: true,
+        doc: { title: 'New one' },
+      },
       'editor',
     )
     expect(created.status).toBe(200)
@@ -250,31 +255,56 @@ describe('writing', () => {
       slug: 'new-one',
     })
     expect(
-      (await call('createDoc', { collection: 'post', id: 'new' }, 'editor'))
-        .code,
+      (
+        await call(
+          'save',
+          { collection: 'post', id: 'new', create: true, doc: {} },
+          'editor',
+        )
+      ).code,
     ).toBe('CONFLICT')
     expect(
-      (await call('createDoc', { collection: 'nope', id: 'x' }, 'editor')).code,
+      (
+        await call(
+          'save',
+          { collection: 'nope', id: 'x', create: true, doc: {} },
+          'editor',
+        )
+      ).code,
     ).toBe('NOT_FOUND')
   })
 
   it('authors stage creates for review', async () => {
     await seed()
     const res = await call(
-      'createDoc',
-      { collection: 'post', id: 'pitch', doc: { title: 'Pitch' } },
+      'save',
+      {
+        collection: 'post',
+        id: 'pitch',
+        create: true,
+        doc: { title: 'Pitch' },
+      },
       'author',
     )
-    expect(res.result).toMatchObject({ ok: true, staged: true })
+    expect(res.result).toMatchObject({
+      state: { changeSet: { source: 'review' } },
+    })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'pitch',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
   })
 
   it('restores an earlier revision', async () => {
     await seed()
     await call(
-      'saveDoc',
+      'save',
       {
         collection: 'post',
         id: 'draft',
@@ -320,7 +350,14 @@ describe('writing', () => {
     )
     expect(forced.status).toBe(200)
     expect(
-      await readDocumentAs(systemContext('test'), 'author', 'ada'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'author',
+          id: 'ada',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect(
       (await call('deleteDoc', { collection: 'post', id: 'live' }, 'author'))
@@ -337,7 +374,16 @@ describe('writing', () => {
     )
     expect(res.result).toEqual({ ok: true, staged: false })
     expect(
-      (await readDocumentAs(systemContext('test'), 'page', 'home'))?.blocks,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'page',
+            id: 'home',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.blocks,
     ).toEqual([{ _type: 'hero', heading: 'Hello' }])
     expect(
       (await call('savePageBlocks', { id: 'missing', blocks: [] }, 'editor'))
@@ -350,13 +396,18 @@ describe('review queue', () => {
   it('lists, approves, and rejects staged changes', async () => {
     await seed()
     await call(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'draft', doc: { title: 'Author edit' } },
       'author',
     )
     await call(
-      'createDoc',
-      { collection: 'post', id: 'pitch', doc: { title: 'Pitch' } },
+      'save',
+      {
+        collection: 'post',
+        id: 'pitch',
+        create: true,
+        doc: { title: 'Pitch' },
+      },
       'author',
     )
     const snapshot = await call('reviewSnapshot', {}, 'editor')
@@ -376,13 +427,29 @@ describe('review queue', () => {
       (await call('approveChange', { id: edit.id }, 'editor')).status,
     ).toBe(200)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'draft'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'draft',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Author edit')
     expect(
       (await call('rejectChange', { id: create.id }, 'editor')).status,
     ).toBe(200)
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'pitch'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'pitch',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect((await call('rejectChange', { id: 'nope' }, 'editor')).code).toBe(
       'NOT_FOUND',
@@ -501,11 +568,15 @@ describe('activity log', () => {
     // Stage a change as an author, then reject it to write a review-decision
     // audit entry alongside the admin-action entries.
     const staged = await call(
-      'saveDoc',
+      'save',
       { collection: 'post', id: 'draft', doc: { title: 'Edited' } },
       'author',
     )
-    await call('rejectChange', { id: staged.result.pendingId }, 'admin')
+    await call(
+      'rejectChange',
+      { id: staged.result.state.changeSet.id },
+      'admin',
+    )
     const log = await call('listActivityLog', {}, 'admin')
     const review = log.result.entries.find(
       (e: { collection?: string; decision?: string }) =>

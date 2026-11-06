@@ -60,7 +60,7 @@ describe('app-defined operations', () => {
     expect(all.wordCount?.source).toBe('app')
     expect(all.suggest_title?.agent).toEqual({ kind: 'write' })
     expect(all.list_documents?.source).toBe('agent')
-    expect(all.saveDoc?.source).toBe('builtin')
+    expect(all.save?.source).toBe('builtin')
     expect(all.uploadImage?.source).toBe('builtin')
 
     const doc = buildOpenApiDocument() as { paths: Record<string, unknown> }
@@ -100,7 +100,7 @@ describe('app-defined operations', () => {
   })
 
   it('rejects names that collide with built-ins', () => {
-    setupCms({ ops: [{ ...wordCount, name: 'saveDoc' }] })
+    setupCms({ ops: [{ ...wordCount, name: 'save' }] })
     expect(() => allOps()).toThrow(/Duplicate/)
   })
 
@@ -161,8 +161,7 @@ describe('app-defined operations', () => {
     expect(names).toContain('read_document')
     expect(names).toContain('search_documents')
     expect(names).toContain('list_revisions')
-    expect(names).not.toContain('create_document')
-    expect(names).not.toContain('update_document')
+    expect(names).not.toContain('save_document')
     expect(names).not.toContain('delete_document')
     expect(names).not.toContain('suggest_title')
 

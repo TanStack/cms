@@ -16,7 +16,7 @@ import {
   aiImage,
   editFieldWithAi,
   proposeEdit,
-  saveDoc,
+  save,
 } from '@tanstack/cms-api/start'
 import { MediaImg } from '../../lib/media-img'
 import { Markdown } from '../../lib/markdown'
@@ -118,7 +118,7 @@ export function InteractivePostContent({
     setError(null)
     try {
       const nextDoc = { ...activeDoc, [field]: value }
-      await saveDoc({
+      await save({
         data: { collection, id, doc: nextDoc, publish: shouldPublish },
       })
       setProposedDoc(null)
@@ -192,7 +192,7 @@ export function InteractivePostContent({
     setBusy('save')
     setError(null)
     try {
-      await saveDoc({
+      await save({
         data: { collection, id, doc: proposedDoc, publish: shouldPublish },
       })
       setProposedDoc(null)

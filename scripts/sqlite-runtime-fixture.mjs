@@ -4,9 +4,14 @@ import { sqliteStorage } from '../packages/core/dist/storage.js'
 import {
   closeStore,
   commitDocument,
-  queryDocuments,
-  readDocument,
+  getAs,
+  publicContext,
+  searchAs,
 } from '../packages/core/dist/server.js'
+
+const read = async (id) =>
+  (await getAs(publicContext(), { collection: 'post', id, populate: false }))
+    ?.doc
 
 const [mode, path] = process.argv.slice(2)
 if (!path || !['write', 'verify'].includes(mode))
@@ -34,19 +39,21 @@ try {
       published: true,
     })
   } else {
-    assert.equal(
-      (await readDocument('post', 'runtime'))?.title,
-      'Modern runtime',
-    )
+    assert.equal((await read('runtime'))?.title, 'Modern runtime')
     await commitDocument('post', 'runtime', {
       title: 'Minimum runtime',
       published: true,
     })
     assert.equal(
-      (await queryDocuments({ collection: 'post', query: 'Minimum' })).total,
+      (
+        await searchAs(publicContext(), {
+          collection: 'post',
+          query: 'Minimum',
+        })
+      ).total,
       1,
     )
-    assert.equal((await readDocument('post', 'runtime'))?._revision, 2)
+    assert.equal((await read('runtime'))?._revision, 2)
   }
   console.log(
     `SQLite runtime compatibility fixture: ${mode} passed on ${process.version}`,

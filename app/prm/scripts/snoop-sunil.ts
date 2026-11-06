@@ -6,7 +6,7 @@ import {
   listPending,
   seedContent,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { runAgent } from '@tanstack/cms-api'
 
@@ -78,11 +78,15 @@ async function main() {
     }
   }
 
-  const liveDoc = await readDocumentAs(
-    systemContext('prm script: local maintenance'),
-    'person',
-    'sunil-pai',
-  )
+  const liveDoc =
+    (
+      await getAs(systemContext('prm script: local maintenance'), {
+        collection: 'person',
+        id: 'sunil-pai',
+        staged: false,
+        populate: false,
+      })
+    )?.doc ?? null
   console.log(
     `\nLive person.enrichmentStatus before /review approval: "${String(liveDoc?.enrichmentStatus)}"`,
   )

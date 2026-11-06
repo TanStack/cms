@@ -48,7 +48,6 @@ export type {
   CmsWebhook,
   CmsWebhookEvent,
   CmsContentEvent,
-  CmsEventAlias,
   CmsEvent,
   CmsPlugin,
   CmsPluginDefinition,

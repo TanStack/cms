@@ -26,7 +26,7 @@ import {
   registerDispatchKick,
   registerDispatchStop,
 } from './storage'
-import { readDocumentAs } from './store/read'
+import { readCommittedAs } from './store/read'
 import { queryReadableDocuments, systemContext } from './access-context'
 import {
   commitDocument,
@@ -219,7 +219,7 @@ function scopedClient(def: ResolvedHandler): ScopedCmsClient {
   return {
     actor: SYSTEM_ACTOR,
     access,
-    readDocument: (collection, id) => readDocumentAs(access, collection, id),
+    readDocument: (collection, id) => readCommittedAs(access, collection, id),
     async listDocuments(collection, options) {
       const storage = await getStorage()
       const { items } = await queryReadableDocuments(
@@ -240,7 +240,7 @@ function scopedClient(def: ResolvedHandler): ScopedCmsClient {
     },
     async updateDocument(collection, id, patch) {
       assertWrite(collection)
-      const existing = await readDocumentAs(access, collection, id)
+      const existing = await readCommittedAs(access, collection, id)
       return commitDocument(
         collection,
         id,

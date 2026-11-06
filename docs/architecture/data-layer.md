@@ -109,8 +109,8 @@ function Products() {
 
 How reads and writes map to the CMS:
 
-- **Reads** page through `listPublishedDocuments`. Callers who can read the collection get drafts too, and anonymous callers get only published documents.
-- **`insert`** runs `createDoc`, **`update`** runs `saveDoc` with `publish: true`, and **`delete`** runs `deleteDoc`. Updates publish immediately instead of saving a draft, so the live query shows the change.
+- **Reads** page through `list` (with `populate: false`). Callers who can read the collection get drafts too, and anonymous callers get only published documents.
+- **`insert`** runs `save` with `create: true`, **`update`** runs `save` with `publish: true`, and **`delete`** runs `deleteDoc`. Updates publish immediately instead of saving a draft, so the live query shows the change.
 - **Permissions still apply.** A caller without publish rights gets their write staged in the [review queue](../agents/review-queue), and the live row keeps its old value until the change is approved. Validation errors and access failures reject the mutation, and TanStack DB rolls back the optimistic change.
 
 The data-layer examples mount the CMS admin and API but not the public pages, and own `/` themselves:

@@ -3,7 +3,7 @@
  *
  * Distinct from `/agent`:
  * - `toolset: 'read'` — only `list_collections`, `list_documents`,
- *   `read_document`, `search_documents`, `list_revisions`, `list_translations`,
+ *   `get_document`, `search_documents`, `list_revisions`, `list_translations`,
  *   `list_comments`. Zero write operations exist in its toolset.
  * - `actor: 'crm-chat'`
  * - No web access — answers strictly from PRM documents and says so.
@@ -15,7 +15,7 @@ import { z } from 'zod'
 import type { CmsAgentConfig } from '@tanstack/cms-core'
 
 export const ASK_CRM_PROMPT = `You are the Ask-the-PRM assistant for this Personal Relationship Manager (PRM).
-You answer questions strictly from the data stored in the PRM using your read-only tools (\`search_documents\`, \`list_documents\`, \`read_document\`, \`list_revisions\`).
+You answer questions strictly from the data stored in the PRM using your read-only tools (\`search_documents\`, \`list_documents\`, \`get_document\`, \`list_revisions\`).
 You have NO write tools and NO web access.
 
 Non-negotiable rules (§6.1):

@@ -23,6 +23,7 @@ export async function page(session: CmsSession, slug: string, id: string) {
     await listAs(publicContext(), { collection: 'tag', limit: 1, populate: false })
   ).items[0]?.doc
   const post = (await getAs(publicContext(), { collection: 'post', id, populate: false }))?.doc ?? null
+  await getAs(publicContext(), { collection: 'post', id: 'warm', populate: false })
   if (!((await getAs(systemContext('audit', { mode: 'live' }), { collection: 'post', id, populate: false }))?.doc ?? null))
     return null
   const bySlug = (await getAs(publicContext(), { collection: 'post', id: slug })) ?? (await getAs(publicContext(), { collection: 'post', locator: slug }))

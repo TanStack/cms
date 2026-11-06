@@ -26,7 +26,7 @@ This starter shows the CMS added to an existing app without taking it over (seam
 
 ### Writes, review, and revisions
 
-- A host staff session writes through the built-in `saveDoc` op with `publish: true`. The `admin` role commits directly. The redirect seed uses `commitDocument`.
+- A host staff session writes through the built-in `save` op with `publish: true`. The `admin` role commits directly. The redirect seed uses `commitDocument`.
 
 ### Auth, roles, and access
 

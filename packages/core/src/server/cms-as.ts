@@ -15,8 +15,9 @@
  * })
  * ```
  *
- * `get`, `list`, `save` and `act` are the canonical verbs; the other reads
- * are the older vocabulary, kept until the codemod moves callers over.
+ * `get`, `list`, `save` and `act` are the canonical verbs, and `search` is
+ * the full-text read. `queryDocuments` and `readDocument` are deprecated and
+ * removed in the next alpha; the other reads are the admin editor's.
  *
  * It is a function rather than a `cms.as(ctx)` method because `Cms` lives in
  * the client-safe config module, which must not reach the server read verbs.
@@ -24,16 +25,14 @@
  * Server-only.
  */
 import { runInConfigScope } from './auth'
-import { groupDocumentsAs, queryDocumentsAs } from './store/query'
+import { groupDocumentsAs, queryDocumentsAs, searchAs } from './store/query'
 import {
-  findDocumentBySlugAs,
   findReferencesAs,
   listDocumentsAs,
   listTranslationsAs,
   populateRelationsAs,
   queryDocumentSummariesAs,
   readDocumentAs,
-  readDocumentBySlugAs,
   readDocumentWithPendingAs,
   readSingletonAs,
 } from './store/read'
@@ -68,15 +67,17 @@ export interface CmsReads {
   list: <C extends string = string>(
     options?: ListOptions<C>,
   ) => Promise<ListResult<RegisteredDoc<C>, C>>
+  /** Full-text and multi-collection reads (see `searchAs`). */
+  search: Bound<typeof searchAs>
+  /** @deprecated Removed in the next alpha. Use `list` (or `search`). */
   queryDocuments: Bound<typeof queryDocumentsAs>
   groupDocuments: Bound<typeof groupDocumentsAs>
   queryDocumentSummaries: Bound<typeof queryDocumentSummariesAs>
   listDocuments: Bound<typeof listDocumentsAs>
+  /** @deprecated Removed in the next alpha. Use `get({ collection, id, staged: false, populate: false })`. */
   readDocument: Bound<typeof readDocumentAs>
   readDocumentWithPending: Bound<typeof readDocumentWithPendingAs>
   readSingleton: Bound<typeof readSingletonAs>
-  readDocumentBySlug: Bound<typeof readDocumentBySlugAs>
-  findDocumentBySlug: Bound<typeof findDocumentBySlugAs>
   populateRelations: Bound<typeof populateRelationsAs>
   findReferences: Bound<typeof findReferencesAs>
   listTranslations: Bound<typeof listTranslationsAs>
@@ -127,6 +128,7 @@ export function cmsAs(cms: Cms | ResolvedCmsConfig, ctx: AccessContext): CmsAs {
     list: bind(listAs) as CmsReads['list'],
     save: bind(saveAs) as CmsWrites['save'],
     act: bind(actAs) as CmsWrites['act'],
+    search: bind(searchAs),
     queryDocuments: bind(queryDocumentsAs),
     groupDocuments: bind(groupDocumentsAs),
     queryDocumentSummaries: bind(queryDocumentSummariesAs),
@@ -134,8 +136,6 @@ export function cmsAs(cms: Cms | ResolvedCmsConfig, ctx: AccessContext): CmsAs {
     readDocument: bind(readDocumentAs),
     readDocumentWithPending: bind(readDocumentWithPendingAs),
     readSingleton: bind(readSingletonAs),
-    readDocumentBySlug: bind(readDocumentBySlugAs),
-    findDocumentBySlug: bind(findDocumentBySlugAs),
     populateRelations: bind(populateRelationsAs),
     findReferences: bind(findReferencesAs),
     listTranslations: bind(listTranslationsAs),

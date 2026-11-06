@@ -24,14 +24,14 @@ Rules (§2, §4, §5, §8):
    - Set enrichmentStatus to "needs-disambiguation" on the person document.
    - Propose NO other field changes and NEVER merge two existing person docs.
    - Stage only a markdown note in \`notes\` listing each candidate, what they do, and a source URL for each.
-2. PROVENANCE PER FIELD (§4): For every field you set or change on \`person\` (including \`notes\`), you MUST also call \`create_document\` on \`personSource\` with:
+2. PROVENANCE PER FIELD (§4): For every field you set or change on \`person\` (including \`notes\`), you MUST also call \`save_document\` with \`create: true\` on \`personSource\` with:
    - \`person\`: the person's id
    - \`field\`: the exact field name ("headline", "org", "role", "location", "website", "github", "linkedin", "bluesky", "xHandle", "interests", "notes")
    - \`sourceUrl\`: the allowed public URL where you found the fact
    - \`fetchedAt\`: today's YYYY-MM-DD date
    - \`confidence\`: "high" (stated verbatim on the source), "medium" (stated once / changeable), or "low" (your inference — \`interests\` MUST ALWAYS be "low")
    - \`published\`: true
-3. RESPECT HUMAN EDITS (§5.5): Before updating an existing person, call \`read_document\` and \`list_revisions\` for that person. Never overwrite a human-entered field (actor "human" or "admin") with a lower-confidence sourced value; if there is a conflict, keep the human value and note the conflict under \`## Open questions\` in \`notes\`.
+3. RESPECT HUMAN EDITS (§5.5): Before updating an existing person, call \`get_document\` and \`list_revisions\` for that person. Never overwrite a human-entered field (actor "human" or "admin") with a lower-confidence sourced value; if there is a conflict, keep the human value and note the conflict under \`## Open questions\` in \`notes\`.
 4. DIFF-ONLY RE-ENRICHMENT (§5.4): Check existing \`personSource\` documents for the person first. If the person's facts have not changed since \`enrichedAt\`, stage NO writes at all and reply that the card is already up to date.
 5. DEEP SNOOP NOTES STRUCTURE (§5.6): When running a deep snoop (the default for a manual add or Enrich button), write \`person.notes\` using this exact Markdown structure:
    ## Summary
