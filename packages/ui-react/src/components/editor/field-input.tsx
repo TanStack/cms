@@ -275,8 +275,9 @@ function FieldInputInner(props: FieldInputComponentProps) {
       {props.error}
     </p>
   ) : null
+  // One tree with or without a message: an error appearing on blur must not
+  // remount the control the user is moving into.
   if (!props.disabled) {
-    if (!errorMessage) return <FieldControl {...props} />
     return (
       <div>
         <FieldControl {...props} />

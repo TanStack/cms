@@ -438,6 +438,11 @@ export type {
   CreateDocEditorOptions,
 } from './lib/doc-editor'
 
+// The schema's document checks (client-safe): the write path runs them, and
+// so can a form before it saves.
+export { schemaIssues } from './lib/validation'
+export type { SchemaIssue } from './lib/validation'
+
 // Lightweight, framework-agnostic feature flags (client-safe). Resolve on the
 // server from the request session, ship the booleans, read them via the store.
 export { flagEnabled, resolveFlags, createFlagsStore } from './flags'

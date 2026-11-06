@@ -333,6 +333,9 @@ function DocumentEditor({ collection }: { collection: Collection }) {
   const [proposed, setProposed] = useState<Doc | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [previewShared, setPreviewShared] = useState(false)
+  /** The last save stopped at the form's own checks. */
+  const [blocked, setBlocked] = useState(false)
+  const invalid = blocked && Object.keys(form.fieldErrors).length > 0
 
   const offers = (type: string) => actions.some((a) => a.type === type)
   /** Edits to a live document are drafts until explicitly published. */
@@ -373,7 +376,8 @@ function DocumentEditor({ collection }: { collection: Collection }) {
 
   /** Every save goes through the form, so its validators gate it. */
   async function onSave(meta: SaveMeta = {}) {
-    await form.submit(meta)
+    const saved = await form.submit(meta)
+    setBlocked(!saved && !form.form.state.isFieldsValid)
   }
 
   async function onReloadLatest() {
@@ -747,6 +751,14 @@ function DocumentEditor({ collection }: { collection: Collection }) {
                   {adminT('editor.dismiss')}
                 </button>
               </div>
+            </div>
+          )}
+          {!error && invalid && (
+            <div
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+            >
+              {adminT('editor.fieldErrors')}
             </div>
           )}
           <DocForm

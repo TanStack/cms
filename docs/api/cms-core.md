@@ -729,6 +729,29 @@ const result = schemaFor(post).safeParse({ ...emptyDoc(post), title: 'Hello', ta
 if (!result.success) console.log(result.error.issues)
 ```
 
+### `schemaIssues(collection, doc)`
+
+```ts
+function schemaIssues(collection: Collection, doc: Record<string, unknown>): Array<SchemaIssue>
+interface SchemaIssue { path: Array<string>; message: string }
+```
+
+What a write would report from the schema, without saving. It fills derived fields as a write does, parses with `schemaFor`, and adds `required` on the fields that `showWhen` shows. The write path runs the same functions, so the issues match a save's `VALIDATION_FAILED` details. Custom `validate`, relation targets, `unique`, hooks and access aren't included: only the server runs them. Client-safe; `DocForm` uses it to validate before a save.
+
+```ts validate=type
+import { defineCollection, emptyDoc, schemaIssues } from '@tanstack/cms-core'
+
+const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+})
+
+schemaIssues(post, { ...emptyDoc(post), title: '' })
+// → [{ path: ['title'], message: 'Title is required' }]
+```
+
 ### `blocksSchema()`, `aiBlocksSchema()`, `normalizeBlocks(raw)`
 
 ```ts

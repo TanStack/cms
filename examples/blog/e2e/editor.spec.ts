@@ -117,6 +117,55 @@ test('validation errors appear next to the field', async ({
   )
 })
 
+test('a save the schema rejects stays in the browser until it is fixed', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'admin')
+  const id = 'e2e-client-check'
+  const created = await page.request.post('/api/cms/v1/ops/createDoc', {
+    data: {
+      collection: 'redirect',
+      id,
+      doc: { from: '/e2e-client', to: '/post/hello-world', permanent: true },
+    },
+  })
+  expect(created.status()).toBe(200)
+
+  await open(page, `/edit/redirect/${id}`)
+  const sent: Array<string> = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.postData()?.includes(id)) {
+      sent.push(request.url())
+    }
+  })
+  const to = page.getByRole('textbox', { name: /^To \(path or URL\)/ })
+  const error = page.locator('[data-field-error="to"]')
+
+  await to.fill('')
+  await to.blur()
+  await expect(error).toHaveText('To (path or URL) is required')
+
+  await page.getByRole('button', { name: SAVE }).click()
+  await expect(page.getByRole('alert')).toContainText(
+    'Fix the highlighted fields',
+  )
+  await expect(error).toHaveText('To (path or URL) is required')
+  expect(sent).toEqual([])
+  expect((await getDoc(page.request, 'redirect', id)).to).toBe(
+    '/post/hello-world',
+  )
+
+  await to.fill('/post/fixed')
+  await to.blur()
+  await expect(error).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByRole('button', { name: SAVE }).click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+  expect(sent.length).toBeGreaterThan(0)
+  expect((await getDoc(page.request, 'redirect', id)).to).toBe('/post/fixed')
+})
+
 test('scheduling stores the local time as UTC', async ({ page, context }) => {
   await signInAs(context, 'admin')
   await createDocument(page, 'post', 'E2E scheduled')

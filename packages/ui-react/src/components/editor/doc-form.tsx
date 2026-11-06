@@ -11,8 +11,10 @@ import {
   docPatch,
   emptyDoc,
   isFieldVisible,
+  schemaIssues,
 } from '@tanstack/cms-core'
 import { requireCollection } from '../../lib/collection'
+import { fieldErrorsFromIssues } from '../../lib/editor-errors'
 import { FieldInput } from './field-input'
 import type {
   FieldAccessContext,
@@ -47,6 +49,30 @@ export interface DocFormSubmitContext<TMeta = unknown> {
   meta: TMeta | undefined
 }
 
+/** What a `fieldValidators` entry receives. */
+export interface DocFormFieldValidatorArgs {
+  value: JsonValue | undefined
+  /** The whole document being validated. */
+  doc: Doc
+  field: Field
+  /**
+   * The schema check's message for this field, or `undefined` when it passes
+   * or `validate` is `false`.
+   */
+  schemaError: string | undefined
+}
+
+/** Returns the field's message, or nothing when the value is fine. */
+export type DocFormFieldValidator = (
+  args: DocFormFieldValidatorArgs,
+) => string | null | undefined
+
+/** The validators `useDocForm` gives a top-level field's `form.Field`. */
+export interface DocFormFieldValidators {
+  /** TanStack Form also runs `onBlur` validators on submit. */
+  onBlur: (props: { value: unknown }) => string | undefined
+}
+
 export interface UseDocFormOptions<TMeta = unknown> {
   /** The collection's name, as for every primitive. */
   collection: string
@@ -70,6 +96,18 @@ export interface UseDocFormOptions<TMeta = unknown> {
    * bound through `createRoutes(definition, { renderers })`.
    */
   renderers?: CmsRenderers
+  /**
+   * Check each field against the collection schema on blur and on submit,
+   * with the rules the server applies (`schemaIssues` from core). A submit
+   * that fails them doesn't call `onSubmit`. `false` turns the schema checks
+   * off; `fieldValidators` still run. Default `true`.
+   */
+  validate?: boolean
+  /**
+   * Checks by top-level field name, run instead of the schema check, whose
+   * message they receive as `schemaError`. `false` turns a field's checks off.
+   */
+  fieldValidators?: Readonly<Record<string, DocFormFieldValidator | false>>
   /**
    * Receives the changed top-level fields. A throw or rejection marks the
    * submit failed and keeps the baseline; otherwise the submitted document
@@ -115,8 +153,20 @@ export interface DocFormApi<TMeta = unknown> {
   submitting: boolean
   /** What the last failed submit threw, or `null`. */
   error: unknown
-  /** Calls `onSubmit` with the patch. Resolves `true` when it succeeded. */
+  /** The fields' validation messages, by top-level field name. */
+  fieldErrors: Record<string, string>
+  /**
+   * Validates the fields, then calls `onSubmit` with the patch. Resolves
+   * `true` when it succeeded, and `false` when validation or `onSubmit`
+   * failed.
+   */
   submit: (meta?: TMeta) => Promise<boolean>
+  /**
+   * The `validators` for a top-level field's `form.Field`, or `undefined`
+   * when it has none. `DocForm` attaches them; pass them yourself when you
+   * render `api.form.Field`.
+   */
+  validatorsFor: (name: string) => DocFormFieldValidators | undefined
   /** Back to the baseline, or to `doc`, which also becomes the baseline. */
   reset: (doc?: Doc) => void
   setValue: (name: string, value: JsonValue) => void
@@ -199,7 +249,54 @@ export function useDocForm<TMeta = unknown>(
 
   const values = useStore(form.store, (s) => s.values) as Doc
   const submitting = useStore(form.store, (s) => s.isSubmitting)
+  const fieldMeta = useStore(form.store, (s) => s.fieldMeta)
   const patch = useMemo(() => docPatch(baseline, values), [baseline, values])
+  const fieldErrors = useMemo(() => {
+    const out: Record<string, string> = {}
+    for (const [name, meta] of Object.entries(fieldMeta)) {
+      const message = firstError(meta?.errors ?? [])
+      if (message) out[name] = message
+    }
+    return out
+  }, [fieldMeta])
+
+  // Every field's validator checks the same values on submit: parse once.
+  const checked = useRef<{
+    values: unknown
+    collection: Collection
+    errors: Record<string, string>
+  } | null>(null)
+  const schemaErrors = (doc: Doc) => {
+    const last = checked.current
+    if (last && last.values === doc && last.collection === collection) {
+      return last.errors
+    }
+    const errors = fieldErrorsFromIssues(schemaIssues(collection, doc))
+    checked.current = { values: doc, collection, errors }
+    return errors
+  }
+
+  const validatorsFor = (name: string): DocFormFieldValidators | undefined => {
+    const { validate = true, fieldValidators } = optionsRef.current
+    const custom = fieldValidators?.[name]
+    const field = collection.fields.find((f) => f.name === name)
+    if (!field || custom === false || (!validate && !custom)) return undefined
+    return {
+      onBlur: ({ value }) => {
+        const doc = form.state.values as Doc
+        const schemaError = validate ? schemaErrors(doc)[name] : undefined
+        if (!custom) return schemaError
+        return (
+          custom({
+            value: value as JsonValue | undefined,
+            doc,
+            field,
+            schemaError,
+          }) || undefined
+        )
+      },
+    }
+  }
 
   return {
     form,
@@ -211,10 +308,16 @@ export function useDocForm<TMeta = unknown>(
     dirty: !isEmpty(patch),
     submitting,
     error,
+    fieldErrors,
+    validatorsFor,
     submit: async (meta) => {
       metaRef.current = meta
       setError(null)
       try {
+        // Re-check first: a value set without a blur may have fixed (or
+        // broken) a field, and a form already marked invalid would skip its
+        // first submit's validation.
+        await form.validateAllFields('blur')
         await form.handleSubmit()
         return form.state.isSubmitSuccessful
       } catch (e) {
@@ -245,6 +348,7 @@ export type DocFormState<TMeta = unknown> = Pick<
   | 'dirty'
   | 'submitting'
   | 'error'
+  | 'fieldErrors'
   | 'submit'
   | 'reset'
   | 'setValue'
@@ -344,6 +448,7 @@ function DocFormView<TMeta>({
     dirty: api.dirty,
     submitting: api.submitting,
     error: api.error,
+    fieldErrors: api.fieldErrors,
     submit: api.submit,
     reset: api.reset,
     setValue: api.setValue,
@@ -369,9 +474,24 @@ function DocFormView<TMeta>({
           const writable =
             !access || canWriteField(f, access.session, accessDoc)
           return (
-            <form.Field key={f.name} name={f.name}>
+            <form.Field
+              key={f.name}
+              name={f.name}
+              // A field the user can't change can't fix its own error.
+              validators={
+                writable && !disabled ? api.validatorsFor(f.name) : undefined
+              }
+            >
               {(field) => (
-                <div data-doc-form-field={f.name} onBlur={field.handleBlur}>
+                <div
+                  data-doc-form-field={f.name}
+                  // Moving between the inputs of one array or group isn't
+                  // leaving the field.
+                  onBlur={(e) => {
+                    const next = e.relatedTarget as Node | null
+                    if (!e.currentTarget.contains(next)) field.handleBlur()
+                  }}
+                >
                   <Renderer
                     field={f}
                     value={(field.state.value as JsonValue | undefined) ?? null}

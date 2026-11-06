@@ -41,6 +41,24 @@ function issuesFromMessage(message: string): Array<Issue> {
   })
 }
 
+/** Issues keyed by top-level field name, nested paths folded into the message. */
+export function fieldErrorsFromIssues(
+  issues: ReadonlyArray<Issue>,
+): Record<string, string> {
+  const fieldErrors: Record<string, string> = {}
+  for (const issue of issues) {
+    const [name, ...rest] = issue.path
+    if (!name) continue
+    const text = rest.length
+      ? `${rest.join('.')}: ${issue.message}`
+      : issue.message
+    fieldErrors[name] = fieldErrors[name]
+      ? `${fieldErrors[name]}; ${text}`
+      : text
+  }
+  return fieldErrors
+}
+
 export function editorError(e: unknown, fallback: string): EditorError {
   const message = e instanceof Error && e.message ? e.message : fallback
   const raw = e as { code?: unknown; details?: unknown } | null
@@ -53,16 +71,5 @@ export function editorError(e: unknown, fallback: string): EditorError {
   const issues = isIssueList(raw?.details)
     ? raw.details
     : issuesFromMessage(message)
-  const fieldErrors: Record<string, string> = {}
-  for (const issue of issues) {
-    const [name, ...rest] = issue.path
-    if (!name) continue
-    const text = rest.length
-      ? `${rest.join('.')}: ${issue.message}`
-      : issue.message
-    fieldErrors[name] = fieldErrors[name]
-      ? `${fieldErrors[name]}; ${text}`
-      : text
-  }
-  return { message, code, fieldErrors }
+  return { message, code, fieldErrors: fieldErrorsFromIssues(issues) }
 }

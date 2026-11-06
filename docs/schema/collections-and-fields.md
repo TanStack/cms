@@ -374,6 +374,8 @@ export const event = defineCollection({
 
 Failures throw a `CmsError` with code `VALIDATION_FAILED` (HTTP 422) and `details: Array<{ path: Array<string>, message: string }>`, which the admin maps back onto the fields.
 
+`schemaIssues(collection, doc)` runs the schema layer without saving, plus `required` on the fields that `showWhen` shows. It returns the same `{ path, message }` issues a write would. The admin's edit form and [`DocForm`](../api/cms-ui-react#validation) run it on blur and before every save, so the user sees schema errors on the fields they can edit before anything is sent. `validate` runs only on the server: a function may use server-only code, and it gets the document's `id`. To check a rule in the browser too, pass it to `DocForm`'s `fieldValidators`.
+
 ## Conditional fields
 
 A field can declare `showWhen` to appear only when a *sibling* field matches. The condition is declarative (and serializable), so it works the same in the admin form and on the server:
@@ -451,7 +453,7 @@ export const invoice = defineCollection({
 
 ## Editing documents in your own UI
 
-The admin's edit screen is generated from these definitions, and a bespoke app can generate the same form. `DocForm` from `@tanstack/cms-ui-react/primitives` takes a collection name, renders a control for each field in schema order, and applies the rules above: fields hidden by `showWhen` aren't shown, and with `access` the session's field rules hide or lock fields. The draft lives in a TanStack Form instance. On submit, your handler gets a patch of the fields that changed, and you decide where it goes:
+The admin's edit screen is generated from these definitions, and a bespoke app can generate the same form. `DocForm` from `@tanstack/cms-ui-react/primitives` takes a collection name, renders a control for each field in schema order, and applies the rules above: fields hidden by `showWhen` aren't shown, with `access` the session's field rules hide or lock fields, and the schema's checks run on blur and before each submit. The draft lives in a TanStack Form instance. On submit, your handler gets a patch of the fields that changed, and you decide where it goes:
 
 ```tsx validate=type
 import { DocForm } from '@tanstack/cms-ui-react/primitives'
@@ -781,6 +783,7 @@ These client-safe helpers from `@tanstack/cms-core` read the registered config:
 | `blockTypes()` / `blockTypeMap()` | The block palette as an array / keyed by `type` |
 | `schemaFor(collection)` | Zod object for a full document, including system metadata |
 | `scalarSchemaFor(collection)` | Zod object without `blocks` fields (for AI structured output) |
+| `schemaIssues(collection, doc)` | The `{ path, message }` issues a write would report from the schema (see [Validation](#validation)) |
 | `emptyDoc(collection)` / `emptyBlock(type)` / `emptyArrayItem(field)` | New values with every field defaulted |
 | `fillDerivedFields(collection, doc)` | Fills empty `slug` fields from their source |
 | `slugify(text, { nested? })` | Lowercase kebab-case (`"Héllo, World!"` → `"hello-world"`); with `nested`, per `/` segment |
