@@ -4,7 +4,9 @@ This app is [`../payload-before`](../payload-before) (Payload v3 + SQLite)
 ported to TanStack CMS 1.0 (`@tanstack/cms-core` + `@tanstack/cms-ui-react`).
 The migration has two halves:
 
-- **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
+- **Schema** — hand-mapped in [`src/cms.definition.ts`](./src/cms.definition.ts)
+  (the collections) and [`src/cms.config.ts`](./src/cms.config.ts) (the block
+  palette).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
   [`scripts/migrate-from-payload.mjs`](./scripts/migrate-from-payload.mjs),
   which reads the running Payload app's REST API and converts Lexical with
@@ -33,7 +35,7 @@ Imports skip hooks and validation, which is what the parity test below covers.
 
 ### Collections
 
-| Payload (`payload-before`) | TanStack CMS (`cms.config.ts`)       | Notes                                                       |
+| Payload (`payload-before`) | TanStack CMS (`cms.definition.ts`)   | Notes                                                       |
 | -------------------------- | ------------------------------------ | ----------------------------------------------------------- |
 | `pages`                    | `page`                               | `useAsTitle` → `titleField`; `path` → `/` or `/p/<id>`      |
 | `posts`                    | `post`                               | `path` → `/post/<id>`                                       |

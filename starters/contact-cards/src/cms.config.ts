@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { defineCms, defineCollection, defineOp } from '@tanstack/cms-core'
+import { defineCms, defineOp } from '@tanstack/cms-core'
 import { queryDocumentSummaries } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
 
 /**
  * Class #10 Starter: Contact Cards (`contact-cards`).
@@ -72,55 +73,11 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
     },
   }
 
-  return defineCms({
+  return defineCms(definition, {
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     roles: {
       'agent-actor': ['content.read', 'content.write', 'agent.use'],
     },
-    collections: [
-      defineCollection({
-        name: 'person',
-        label: 'People',
-        titleField: 'name',
-        fields: [
-          { name: 'name', label: 'Full Name', type: 'text', required: true },
-          {
-            name: 'whatTheyDo',
-            label: 'What They Do',
-            type: 'text',
-            required: true,
-          },
-          {
-            name: 'specialty',
-            label: 'Specialty Facet',
-            type: 'select',
-            options: ['compilers', 'systems', 'design', 'product'],
-            defaultValue: 'systems',
-          },
-          { name: 'organization', label: 'Organization', type: 'text' },
-        ],
-      }),
-      defineCollection({
-        name: 'relationship',
-        label: 'Relationships & Interactions',
-        titleField: 'summary',
-        summaryField: 'summary',
-        fields: [
-          { name: 'summary', label: 'Summary', type: 'text', required: true },
-          {
-            name: 'person',
-            label: 'Person',
-            type: 'relation',
-            collection: 'person',
-          },
-          {
-            name: 'occurredAt',
-            label: 'Occurred At',
-            type: 'date',
-          },
-        ],
-      }),
-    ],
     ops: [
       // Read-only `/ask` contract: answers over the data with citations; can never write.
       defineOp({

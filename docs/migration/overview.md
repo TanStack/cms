@@ -20,7 +20,7 @@ Migrating off an existing CMS usually stalls for one of two reasons: importers c
 
 TanStack CMS keeps the app-specific part of a migration small:
 
-- **The target is a TanStack Start app** whose app-specific code is `src/cms.config.ts` (the mapped collections, blocks, access rules, hooks, and theme). The admin, block editor, public renderer, drafts, revisions, review queue, redirects, sitemap, HTTP API, and MCP come from `@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`.
+- **The target is a TanStack Start app** whose app-specific code is `src/cms.definition.ts` (the mapped collections) and `src/cms.config.ts` (blocks, theme, and the access rules and hooks that need server code). The admin, block editor, public renderer, drafts, revisions, review queue, redirects, sitemap, HTTP API, and MCP come from `@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`.
 - **Content moves as a CMS export** loaded with `tanstack-cms import`, so it goes straight into the configured storage.
 - **Each migration is an agent skill** (`.claude/skills/*-to-tanstack-cms`) with zero-dependency converter scripts, plus a worked `examples/*-before` → `examples/*-after` pair whose `MIGRATION.md` lists the mapping and the remaining gaps, and whose parity test proves the content survived.
 
@@ -54,7 +54,9 @@ Every converter exports a `*ToMarkdown` function and a `*ToBlocks` function that
 
 Run `npx tanstack-cms init` in a TanStack Start app (from `@tanstack/cms-cli`), or copy [`examples/blog`](https://github.com/TanStack/tanstack-cms/blob/main/examples/blog). Dependencies are `@tanstack/cms-core` and `@tanstack/cms-ui-react` (which brings `@tanstack/cms-api`); `vite.config.ts` adds `tanstackCms()` from `@tanstack/cms-ui-react/vite` and passes `cmsVirtualRoutes()` to `tanstackStart({ router: { virtualRouteConfig } })`.
 
-### 2. Map the schema (`src/cms.config.ts`)
+### 2. Map the schema (`src/cms.definition.ts`)
+
+Write the collections in `src/cms.definition.ts` with `defineCmsDefinition`, importing only `@tanstack/cms-core/definition`, and the rest in `src/cms.config.ts` with `defineCms(definition, { blockTypes, theme, … })`. The per-CMS guides show one `defineCms({ … })` config for brevity; that form works too.
 
 - Map block-based or docs pages to a **`page`** collection with a `blocks` field, so `/p/$id`, the docs layout, and the on-page editor work.
 - Map articles to a **`post`** collection, so `/post/$id` and the blog home work.
@@ -86,7 +88,7 @@ The migrators also write `src/seed-data.ts`. Passing it as `defineCms({ seed: { 
 - **Users and passwords** don't migrate. Configure `auth: { getUser }` against your identity provider and map roles; without `auth`, the admin only works in development.
 - **Media bytes** migrate as URLs to the old host until they are uploaded into the media library and references are rewritten.
 - **Revision history** starts at the import.
-- **Custom admin UI** (Payload components, Sanity inputs, WordPress plugins) doesn't carry over automatically; custom field inputs (`field.input`) and custom field types (`defineFieldType()`) are supported, while full view/layout overrides are rebuilt in routes or plugins (`definePlugin()`).
+- **Custom admin UI** (Payload components, Sanity inputs, WordPress plugins) doesn't carry over automatically; custom field inputs (`field.input`) and custom field types (`defineFieldType()`) are supported, while full view/layout overrides are rebuilt in routes or plugins (`definePlugin({ definition, runtime })`).
 
 ## Next Steps
 

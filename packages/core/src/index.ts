@@ -23,6 +23,7 @@ export {
   pluginAdminNav,
   runWithCmsConfig,
 } from './config'
+export { definePluginDefinition } from './lib/authoring'
 export type {
   Cms,
   CmsConfig,
@@ -48,10 +49,14 @@ export type {
   CmsWebhookEvent,
   CmsEvent,
   CmsPlugin,
+  CmsPluginDefinition,
+  CmsPluginRuntime,
   CmsAdminNavItem,
   WithPlugins,
   ResolvedCmsConfig,
   CmsRuntimeConfig,
+  CmsRuntimeCollections,
+  CmsCollectionRuntime,
   DefinedCmsConfig,
   CollectionsByName,
   CmsRateLimit,

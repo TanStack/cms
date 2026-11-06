@@ -10,6 +10,7 @@ A bespoke people-and-relationships app on the CMS database. It has custom card, 
 
 ## Files
 
+- [`starters/contact-cards/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/contact-cards/src/cms.config.ts`](./src/cms.config.ts): `registerContactCardsCms()`, the `askContacts` op, `REVIEW_ONLY_ROUTES_CONFIG`, and `SEED_PEOPLE`.
 - [`starters/contact-cards/src/views.tsx`](./src/views.tsx): `PersonCardView`, `RelationshipTimelineView`, and `ContactCardsReviewScreen`.
 - [`starters/contact-cards/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S3/S5/S6 suite, which also checks that `views.tsx` imports only `/primitives`.

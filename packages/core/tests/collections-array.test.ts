@@ -3,6 +3,7 @@ import {
   defineCms,
   defineCollection,
   definePlugin,
+  definePluginDefinition,
   getCmsConfig,
   runWithCmsConfig,
 } from '../src/index'
@@ -61,7 +62,10 @@ describe('defineCms({ collections: [...] })', () => {
         collections: [],
         blockTypes: [],
         plugins: [
-          definePlugin({ name: 'twice', collections: [pageview, pageview] }),
+          definePluginDefinition({
+            name: 'twice',
+            collections: [pageview, pageview],
+          }),
         ],
       }),
     ).toThrow('Plugin "twice": collection "pageview" is defined twice.')
@@ -72,7 +76,9 @@ describe('defineCms({ collections: [...] })', () => {
       defineCms({
         collections: [post],
         blockTypes: [],
-        plugins: [definePlugin({ name: 'clash', collections: [post] })],
+        plugins: [
+          definePluginDefinition({ name: 'clash', collections: [post] }),
+        ],
       }),
     ).toThrow('Plugin "clash": collection "post" is already defined.')
   })
@@ -132,8 +138,10 @@ describe('collection types', () => {
 
   it('types defineCms results by name, including plugin collections', () => {
     const analytics = definePlugin({
-      name: 'analytics',
-      collections: [pageview],
+      definition: definePluginDefinition({
+        name: 'analytics',
+        collections: [pageview],
+      }),
     })
     expectTypeOf(() => {
       const cms = defineCms({

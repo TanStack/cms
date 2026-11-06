@@ -10,7 +10,8 @@ import {
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsSearch } from '@tanstack/search-cms'
-import { collections } from '../src/model'
+import { definition as cmsDefinition } from '../src/cms.definition'
+import { collectionRuntimes } from '../src/collection-runtime'
 import { baseOps } from '../src/operations'
 import { readRegistry, withSchemaRegistry } from '../src/schema-registry.server'
 
@@ -161,9 +162,9 @@ function build50PageSmbAgencyWxr(): string {
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'base-wp-evacuate-'))
-  defineCms({
+  defineCms(cmsDefinition, {
     dataDir: directory,
-    collections,
+    collections: collectionRuntimes,
     blockTypes: [],
     ops: baseOps,
     events: { dispatch: 'manual' },

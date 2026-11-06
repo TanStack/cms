@@ -16,7 +16,7 @@ import type {
   FieldTypeDefinition,
 } from '../schema'
 import type { AssetFieldOptions } from '../assets'
-import type { CmsPlugin } from '../config'
+import type { CmsPluginDefinition } from '../config'
 
 /** Type-safe identity helper for a custom field type. */
 export function defineFieldType<const TName extends string>(
@@ -226,9 +226,53 @@ export function assetField(options: AssetFieldOptions): Field {
   }
 }
 
-/** Type-safe identity helper for a plugin (`defineCms({ plugins })`). */
-export function definePlugin<
+/** The keys of a plugin's definition part. */
+export const PLUGIN_DEFINITION_KEYS = [
+  'name',
+  'collections',
+  'adminNav',
+  'routes',
+  'adminRoutes',
+] as const
+
+/** The keys of a plugin's runtime part. */
+export const PLUGIN_RUNTIME_KEYS = [
+  'blockTypes',
+  'fieldTypes',
+  'ops',
+  'eventHandlers',
+  'onEvent',
+] as const
+
+/**
+ * The definition part of a plugin: its name, collections, admin nav, and
+ * routes. Pure data, so it can sit in `cms.definition.ts`
+ * (`defineCmsDefinition({ plugins })`). Pair it with its ops and event
+ * handlers in `definePlugin({ definition, runtime })`.
+ *
+ * ```ts
+ * // analytics.definition.ts
+ * export const analyticsDefinition = definePluginDefinition({
+ *   name: 'analytics',
+ *   collections: [pageView],
+ *   adminNav: [{ label: 'Analytics', to: '/analytics' }],
+ * })
+ * ```
+ */
+export function definePluginDefinition<
   const TCollections extends ReadonlyArray<Collection> = readonly [],
->(plugin: CmsPlugin<TCollections>): CmsPlugin<TCollections> {
-  return plugin
+>(
+  definition: CmsPluginDefinition<TCollections>,
+): CmsPluginDefinition<TCollections> {
+  for (const key of PLUGIN_RUNTIME_KEYS) {
+    if (Reflect.get(definition, key) !== undefined) {
+      throw new TypeError(
+        `definePluginDefinition: \`${key}\` belongs to the plugin's runtime; ` +
+          'pass it as `definePlugin({ definition, runtime: { ' +
+          key +
+          ' } })`.',
+      )
+    }
+  }
+  return definition
 }

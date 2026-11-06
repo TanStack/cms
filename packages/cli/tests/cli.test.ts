@@ -189,8 +189,11 @@ describe('tanstack-cms init', () => {
     const io = capture()
     expect(await main(['init', '--cwd', dir], io)).toBe(0)
     expect(readFileSync(path.join(dir, 'src/cms.config.ts'), 'utf8')).toMatch(
-      /defineCms\(/,
+      /defineCms\(definition, \{/,
     )
+    expect(
+      readFileSync(path.join(dir, 'src/cms.definition.ts'), 'utf8'),
+    ).toMatch(/from '@tanstack\/cms-core\/definition'/)
     const vite = readFileSync(path.join(dir, 'vite.config.ts'), 'utf8')
     expect(vite).toMatch(/tanstackCms\(\),/)
     expect(vite).toMatch(/virtualRouteConfig: cmsVirtualRoutes\(\)/)
@@ -203,6 +206,18 @@ describe('tanstack-cms init', () => {
     const again = capture()
     await main(['init', '--cwd', dir], again)
     expect(again.out.join('\n')).toMatch(/already exists/)
+
+    rmSync(path.join(dir, 'src/cms.config.ts'))
+    const partial = capture()
+    await main(['init', '--cwd', dir], partial)
+    expect(partial.out.join('\n')).toMatch(
+      /src\/cms\.definition\.ts already exists/,
+    )
+    expect(existsSync(path.join(dir, 'src/cms.config.ts'))).toBe(false)
+
+    const forced = capture()
+    await main(['init', '--cwd', dir, '--force'], forced)
+    expect(forced.out.join('\n')).toMatch(/created src\/cms\.config\.ts/)
   })
 
   it('leaves vite configs it cannot patch for manual edits', () => {

@@ -15,15 +15,20 @@
  */
 import { DEFAULT_ASSET_COLLECTION, buildAssetCollection } from './assets'
 import {
-  DEFINITION_KEYS,
   collectionsByName,
   isCmsDefinition,
   normalizeAdminBasePath,
 } from './lib/definition'
-import type { CmsDefinition, CmsDefinitionConfig } from './lib/definition'
+import type {
+  CmsDefinition,
+  CmsDefinitionConfig,
+  DEFINITION_KEYS,
+} from './lib/definition'
+import { PLUGIN_DEFINITION_KEYS, PLUGIN_RUNTIME_KEYS } from './lib/authoring'
 import type {
   BlockType,
   Collection,
+  CollectionHooks,
   Doc,
   FieldTypeDefinition,
   InferDoc,
@@ -33,7 +38,7 @@ import type { CmsAuthConfig, CmsSession } from './lib/auth'
 import type { StorageAdapter } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { MediaKind } from './media/sniff'
-import type { Permission } from './lib/access'
+import type { CollectionAccess, Permission } from './lib/access'
 import type {
   CmsOpDefinition,
   CmsOpContext,
@@ -41,8 +46,6 @@ import type {
   OpOutputOf,
 } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
-
-export { definePlugin } from './lib/authoring'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -360,20 +363,15 @@ export interface CmsAdminNavItem {
 }
 
 /**
- * A reusable slice of CMS configuration. Everything is optional; contribute
- * only what the plugin needs.
+ * The definition part of a plugin (`definePluginDefinition`): pure data that
+ * routing and the admin read. Everything but `name` is optional.
  */
-export interface CmsPlugin<
+export interface CmsPluginDefinition<
   TCollections extends ReadonlyArray<Collection> = ReadonlyArray<Collection>,
 > {
   /** Unique within the app; shown in error messages. */
   name: string
   collections?: TCollections
-  blockTypes?: ReadonlyArray<BlockType>
-  fieldTypes?: ReadonlyArray<FieldTypeDefinition>
-  ops?: ReadonlyArray<CmsOpDefinition>
-  /** Durable async event handlers contributed by the plugin. */
-  eventHandlers?: ReadonlyArray<EventHandlerDefinition>
   adminNav?: ReadonlyArray<CmsAdminNavItem>
   /**
    * Route nodes from `@tanstack/virtual-file-routes` (`route()`,
@@ -388,8 +386,77 @@ export interface CmsPlugin<
    * when `admin.basePath` is `/admin`.
    */
   adminRoutes?: ReadonlyArray<object>
+}
+
+/** The runtime part of a plugin: what runs on the server or renders. */
+export interface CmsPluginRuntime {
+  blockTypes?: ReadonlyArray<BlockType>
+  fieldTypes?: ReadonlyArray<FieldTypeDefinition>
+  ops?: ReadonlyArray<CmsOpDefinition>
+  /** Durable async event handlers contributed by the plugin. */
+  eventHandlers?: ReadonlyArray<EventHandlerDefinition>
   /** Called on the server for every content event (see `onCmsEvent`). Errors are ignored. */
   onEvent?: (event: CmsEvent) => void
+}
+
+/**
+ * A reusable slice of CMS configuration: a plugin definition plus its
+ * runtime (see `definePlugin`).
+ */
+export interface CmsPlugin<
+  TCollections extends ReadonlyArray<Collection> = ReadonlyArray<Collection>,
+>
+  extends CmsPluginDefinition<TCollections>, CmsPluginRuntime {
+  /** The definition `definePlugin` was given; set by `definePlugin`. */
+  readonly definition?: CmsPluginDefinition<TCollections>
+}
+
+/**
+ * A plugin: its definition (`definePluginDefinition`, pure data that
+ * `cms.definition.ts` lists) and its runtime (ops, event handlers, block and
+ * field types). Register the definition with `defineCmsDefinition({ plugins })`
+ * and the plugin with the runtime config's `plugins`; a single
+ * `defineCms(config)` takes the plugin alone.
+ *
+ * ```ts
+ * export const analytics = definePlugin({
+ *   definition: analyticsDefinition,
+ *   runtime: { ops: [trackOp], eventHandlers: [rollup] },
+ * })
+ * ```
+ */
+export function definePlugin<
+  const TCollections extends ReadonlyArray<Collection> = readonly [],
+>(plugin: {
+  definition: CmsPluginDefinition<TCollections>
+  runtime?: CmsPluginRuntime
+}): CmsPlugin<TCollections> {
+  const { definition, runtime = {} } = (plugin ?? {}) as Partial<typeof plugin>
+  if (typeof definition !== 'object' || definition === null) {
+    throw new TypeError(
+      'definePlugin({ definition, runtime }): move `name`, `collections`, ' +
+        '`adminNav`, `routes`, and `adminRoutes` into ' +
+        '`definition: definePluginDefinition({ … })` and the rest into ' +
+        '`runtime` (`pnpm codemod definition-split` does this).',
+    )
+  }
+  for (const key of PLUGIN_DEFINITION_KEYS) {
+    if (Reflect.get(runtime, key) !== undefined) {
+      throw new TypeError(
+        `Plugin "${definition.name}": \`${key}\` belongs to the plugin's ` +
+          'definition, not its runtime.',
+      )
+    }
+  }
+  for (const key of PLUGIN_RUNTIME_KEYS) {
+    if (Reflect.get(definition, key) !== undefined) {
+      throw new TypeError(
+        `Plugin "${definition.name}": \`${key}\` belongs to the plugin's ` +
+          'runtime, not its definition.',
+      )
+    }
+  }
+  return { ...definition, ...runtime, definition }
 }
 
 export interface CmsAdminConfig {
@@ -991,9 +1058,7 @@ function setCurrentCmsConfig<TConfig extends ResolvedCmsConfig>(
  * `createStore`); `defineCms` is a thin convenience layer that constructs one
  * and registers it as the global.
  */
-export interface Cms<
-  TConfigResolved extends ResolvedCmsConfig = ResolvedCmsConfig,
-> {
+export interface Cms<TConfigResolved = ResolvedCmsConfig> {
   /** The resolved config (plugins applied, i18n validated). */
   readonly config: TConfigResolved
   /**
@@ -1025,7 +1090,7 @@ export interface Cms<
  */
 export function createCms<
   const TDefinition extends CmsDefinitionConfig,
-  const TRuntime extends CmsRuntimeConfig,
+  const TRuntime extends CmsRuntimeConfig<TDefinition>,
 >(
   definition: CmsDefinition<TDefinition>,
   runtime: TRuntime,
@@ -1064,12 +1129,21 @@ export function defineCmsConfig<const TConfig extends CmsConfig>(
  *
  * Takes a light definition (`defineCmsDefinition`) and the runtime config
  * that extends it. The runtime config holds everything the definition doesn't
- * (`auth`, `storage`, `ai`, `ops`, `eventHandlers`, `seed`, …) and can't
- * repeat `collections`, `admin`, or `plugins`.
+ * (`auth`, `storage`, `ai`, `ops`, `eventHandlers`, `seed`, …), plus the
+ * server-bound hooks and access of its collections, keyed by name, and the
+ * runtime of its plugins:
+ *
+ * ```ts
+ * defineCms(definition, {
+ *   auth,
+ *   collections: { post: { hooks: { afterChange: audit } } },
+ *   plugins: [analytics],
+ * })
+ * ```
  */
 export function defineCms<
   const TDefinition extends CmsDefinitionConfig,
-  const TRuntime extends CmsRuntimeConfig,
+  const TRuntime extends CmsRuntimeConfig<TDefinition>,
 >(
   definition: CmsDefinition<TDefinition>,
   runtime: TRuntime,
@@ -1091,18 +1165,52 @@ export function defineCms(
 type DefinitionKey = (typeof DEFINITION_KEYS)[number]
 
 /**
- * The runtime part of a CMS config, passed next to a definition to
- * `defineCms(definition, runtime)`: everything but the keys the definition
- * owns (`collections`, `admin`, `plugins`).
+ * The server-bound half of a collection, attached by name in the runtime
+ * config: hooks, access rules, and a storage adapter that import server
+ * code, so they can't sit in `cms.definition.ts`. Pure hooks and role lists
+ * can stay on the collection; a hook, access action, or `storage` set in
+ * both places throws.
  */
-export type CmsRuntimeConfig = Omit<CmsConfig, DefinitionKey> & {
-  [K in DefinitionKey]?: never
+export interface CmsCollectionRuntime<TDoc = Doc> {
+  hooks?: CollectionHooks<TDoc>
+  access?: CollectionAccess
+  /** Per-collection storage (see `Collection.storage`). */
+  storage?: StorageAdapter
+}
+
+/** The runtime `collections` map for a definition: its collection names to their runtime halves. */
+export type CmsRuntimeCollections<
+  TDefinition extends CmsDefinitionConfig = CmsDefinitionConfig,
+> = {
+  [
+    K in keyof ResolvedDefinitionConfig<TDefinition>['collections']
+  ]?: CmsCollectionRuntime<
+    ResolvedDefinitionConfig<TDefinition>['collections'][K] extends Collection
+      ? InferDoc<ResolvedDefinitionConfig<TDefinition>['collections'][K]>
+      : Doc
+  >
+}
+
+/**
+ * The runtime part of a CMS config, passed next to a definition to
+ * `defineCms(definition, runtime)`: everything the definition doesn't hold.
+ * `collections` attaches server-bound hooks and access by collection name.
+ * `plugins` takes `definePlugin` results: each replaces the definition's
+ * plugin of the same name, and a plugin without collections or routes may
+ * appear here alone. `admin` stays in the definition.
+ */
+export type CmsRuntimeConfig<
+  TDefinition extends CmsDefinitionConfig = CmsDefinitionConfig,
+> = Omit<CmsConfig, DefinitionKey> & {
+  admin?: never
+  collections?: CmsRuntimeCollections<TDefinition>
+  plugins?: ReadonlyArray<CmsPlugin>
 }
 
 /** The full config `defineCms(definition, runtime)` builds from its two halves. */
 export type DefinedCmsConfig<
   TDefinition extends CmsDefinitionConfig,
-  TRuntime extends CmsRuntimeConfig,
+  TRuntime extends object,
 > = Extract<TDefinition & Omit<TRuntime, DefinitionKey>, CmsConfig>
 
 /** The single config behind `defineCms(config)` or `defineCms(definition, runtime)`. */
@@ -1126,15 +1234,184 @@ function extendDefinition(
         '`storage`, `blockTypes`, …) as the second argument.',
     )
   }
-  for (const key of DEFINITION_KEYS) {
-    if ((runtime as Record<string, unknown>)[key] !== undefined) {
+  const {
+    admin,
+    collections: collectionRuntimes,
+    plugins: pluginRuntimes,
+    ...rest
+  } = runtime as CmsRuntimeConfig & { admin?: unknown }
+  const where = `${owner}(definition, runtime)`
+  if (admin !== undefined) {
+    throw new TypeError(
+      `${where}: \`admin\` belongs to the definition; set it in ` +
+        '`defineCmsDefinition`, not the runtime config.',
+    )
+  }
+  const plugins = withPluginRuntimes(
+    input.config.plugins ?? [],
+    pluginRuntimes,
+    where,
+  )
+  const { collections, plugins: withRuntimes } = withCollectionRuntimes(
+    input.config.collections,
+    plugins,
+    collectionRuntimes,
+    where,
+  )
+  return {
+    ...rest,
+    ...input.config,
+    collections,
+    ...(input.config.plugins || pluginRuntimes
+      ? { plugins: withRuntimes }
+      : {}),
+  } as CmsConfig
+}
+
+/** The definition's plugins, each replaced by its runtime plugin when given. */
+function withPluginRuntimes(
+  definitions: ReadonlyArray<CmsPluginDefinition>,
+  runtimes: unknown,
+  where: string,
+): Array<CmsPlugin> {
+  if (runtimes === undefined) return [...definitions]
+  if (!Array.isArray(runtimes)) {
+    throw new TypeError(
+      `${where}: \`plugins\` must be an array of \`definePlugin\` results.`,
+    )
+  }
+  const byName = new Map<string, CmsPlugin>()
+  const runtimeOnly: Array<CmsPlugin> = []
+  for (const plugin of runtimes as ReadonlyArray<CmsPlugin>) {
+    const name = plugin?.name
+    if (byName.has(name) || runtimeOnly.some((p) => p.name === name)) {
+      throw new Error(`Plugin "${name}" is registered twice.`)
+    }
+    const declared = definitions.find((d) => d.name === name)
+    if (!declared) {
+      // Routing reads only collections and routes, so a plugin without them
+      // needs no definition entry.
+      if (
+        plugin.collections?.length ||
+        plugin.routes?.length ||
+        plugin.adminRoutes?.length
+      ) {
+        throw new Error(
+          `${where}: plugin "${name}" has collections or routes but is not ` +
+            'in the definition; add its definition to ' +
+            '`defineCmsDefinition({ plugins })`.',
+        )
+      }
+      runtimeOnly.push(plugin)
+      continue
+    }
+    const own = (p: CmsPluginDefinition) => (p as CmsPlugin).definition ?? p
+    if (own(plugin) !== own(declared)) {
+      throw new Error(
+        `${where}: plugin "${name}" was built from a different definition ` +
+          'than the one in `defineCmsDefinition({ plugins })`.',
+      )
+    }
+    byName.set(name, plugin)
+  }
+  return [...definitions.map((d) => byName.get(d.name) ?? d), ...runtimeOnly]
+}
+
+const COLLECTION_RUNTIME_KEYS = ['hooks', 'access', 'storage'] as const
+
+/**
+ * Attach the runtime config's `collections` (hooks and access by name) to the
+ * definition's and its plugins' collections. Untouched collections and
+ * plugins keep their identity.
+ */
+function withCollectionRuntimes(
+  collections: ReadonlyArray<Collection>,
+  plugins: Array<CmsPlugin>,
+  runtimes: unknown,
+  where: string,
+): { collections: ReadonlyArray<Collection>; plugins: Array<CmsPlugin> } {
+  if (runtimes === undefined) return { collections, plugins }
+  if (typeof runtimes !== 'object' || runtimes === null) {
+    throw new TypeError(
+      `${where}: \`collections\` must map collection names to ` +
+        '`{ hooks, access, storage }`.',
+    )
+  }
+  if (Array.isArray(runtimes)) {
+    throw new TypeError(
+      `${where}: the collections themselves belong to the definition; the ` +
+        "runtime config's `collections` maps a collection name to its " +
+        'server-bound `{ hooks, access }`, e.g. `collections: { post: { hooks } }`.',
+    )
+  }
+  const pending = new Map(
+    Object.entries(runtimes as Record<string, CmsCollectionRuntime>),
+  )
+  const attach = (collection: Collection): Collection => {
+    const extra = pending.get(collection.name)
+    if (extra === undefined) return collection
+    pending.delete(collection.name)
+    return attachCollectionRuntime(collection, extra, where)
+  }
+  const outCollections = collections.map(attach)
+  const outPlugins = plugins.map((plugin) => {
+    if (!plugin.collections?.some((c) => pending.has(c.name))) return plugin
+    return { ...plugin, collections: plugin.collections.map(attach) }
+  })
+  const [unknown] = pending.keys()
+  if (unknown !== undefined) {
+    throw new Error(
+      `${where}: \`collections.${unknown}\` is not a collection in the definition.`,
+    )
+  }
+  return { collections: outCollections, plugins: outPlugins }
+}
+
+function attachCollectionRuntime(
+  collection: Collection,
+  extra: CmsCollectionRuntime,
+  where: string,
+): Collection {
+  if (typeof extra !== 'object' || extra === null) {
+    throw new TypeError(
+      `${where}: \`collections.${collection.name}\` must be ` +
+        '`{ hooks, access, storage }`.',
+    )
+  }
+  for (const key of Object.keys(extra)) {
+    if (!(COLLECTION_RUNTIME_KEYS as ReadonlyArray<string>).includes(key)) {
       throw new TypeError(
-        `${owner}(definition, runtime): \`${key}\` belongs to the ` +
-          'definition; set it in `defineCmsDefinition`, not the runtime config.',
+        `${where}: \`collections.${collection.name}.${key}\` belongs to the ` +
+          'definition; only `hooks`, `access`, and `storage` can be attached ' +
+          'at runtime.',
       )
     }
   }
-  return { ...runtime, ...input.config } as CmsConfig
+  const out: Collection = { ...collection }
+  if (extra.storage !== undefined) {
+    if (collection.storage !== undefined) {
+      throw new Error(
+        `${where}: \`collections.${collection.name}.storage\` is already ` +
+          'set on the collection in the definition.',
+      )
+    }
+    out.storage = extra.storage
+  }
+  for (const key of ['hooks', 'access'] as const) {
+    const add = extra[key] as Record<string, unknown> | undefined
+    if (add === undefined) continue
+    const base = (collection[key] ?? {}) as Record<string, unknown>
+    for (const name of Object.keys(add)) {
+      if (add[name] !== undefined && base[name] !== undefined) {
+        throw new Error(
+          `${where}: \`collections.${collection.name}.${key}.${name}\` is ` +
+            'already set on the collection in the definition.',
+        )
+      }
+    }
+    Object.assign(out, { [key]: { ...base, ...add } })
+  }
+  return out
 }
 
 /** Normalized admin base path: `''` or `/segment(s)` without a trailing slash. */

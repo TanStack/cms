@@ -1,0 +1,3 @@
+[
+  "cms.config.ts:6:18: `options` is local to the code around defineCms, so the definition can't import it; split the config by hand"
+]

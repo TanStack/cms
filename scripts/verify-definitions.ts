@@ -7,15 +7,20 @@
  * `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, and `*.server.*`
  * files (see `lib/definition-guard.mjs`). Then it checks that the accessors
  * (`adminBasePath()`, `collections()`, `pluginRoutes()`, `routeKeys()`)
- * return values.
+ * return values. It also scaffolds what the generators write — the
+ * `tanstack-cms init` template and a code-mode Integration Skill — and checks
+ * those definitions the same way. (The migration skills' generated apps are
+ * the `examples/*-after` apps, which the glob already covers.)
  *
- *   pnpm test:definitions                      report only: print, exit 0
- *   pnpm test:definitions --strict             exit 1 on any violation
+ *   pnpm test:definitions                      CI: exit 1 on any violation
+ *   tsx scripts/verify-definitions.ts          report only: print, exit 0
+ *   tsx scripts/verify-definitions.ts --strict exit 1 on any violation
  *   CMS_VERIFY_DEFINITIONS_STRICT=1 pnpm …     same as --strict
  *   pnpm test:definitions path/to/cms.definition.ts …   check these files only
  */
 import { spawnSync } from 'node:child_process'
-import { relative, resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { glob } from 'tinyglobby'
 import { IGNORE } from './lib/workspace-files'
@@ -49,6 +54,47 @@ export interface DefinitionResult {
 export async function findDefinitions(cwd = ROOT): Promise<Array<string>> {
   const files = await glob(DEFINITION_GLOBS, { cwd, ignore: IGNORE })
   return files.sort()
+}
+
+/**
+ * The scratch app lives under `packages/cli` so `@tanstack/cms-core` resolves
+ * from the generated files the way it does in a real app.
+ */
+const SCRATCH_PARENT = join(ROOT, 'packages/cli')
+
+export interface GeneratedDefinitions {
+  /** Label → repo-relative path of the generated `cms.definition.ts`. */
+  files: Array<{ label: string; file: string }>
+  dispose: () => void
+}
+
+/** Run the generators into scratch apps and return their definitions. */
+export async function scaffoldGenerated(): Promise<GeneratedDefinitions> {
+  const { init } = await import('../packages/cli/src/commands/init')
+  const { applySkillToCode } = await import('../packages/cms-skills/src/index')
+  const scratch = mkdtempSync(join(SCRATCH_PARENT, '.verify-definitions-'))
+  const quiet = { log: () => {}, error: () => {} }
+  const app = (name: string) => {
+    const dir = join(scratch, name)
+    mkdirSync(join(dir, 'src'), { recursive: true })
+    return dir
+  }
+  const initApp = app('init')
+  init({ dir: initApp }, quiet)
+  const skillApp = app('skill')
+  await applySkillToCode('forms-lead-capture', skillApp)
+  const file = (dir: string) =>
+    relative(ROOT, join(dir, 'src/cms.definition.ts'))
+  return {
+    files: [
+      { label: 'tanstack-cms init', file: file(initApp) },
+      {
+        label: 'tanstack-cms skill add forms-lead-capture --target code',
+        file: file(skillApp),
+      },
+    ],
+    dispose: () => rmSync(scratch, { recursive: true, force: true }),
+  }
 }
 
 /** Load one definition in its own Node process and report what it broke. */
@@ -115,6 +161,16 @@ async function main(): Promise<void> {
     return
   }
   const results = files.map((file) => verifyDefinition(file))
+  if (!explicit.length) {
+    const generated = await scaffoldGenerated()
+    try {
+      for (const { label, file } of generated.files) {
+        results.push({ ...verifyDefinition(file), file: `${label} → ${file}` })
+      }
+    } finally {
+      generated.dispose()
+    }
+  }
   for (const result of results) console.log(report(result, ROOT))
   const bad = results.filter(failed)
   console.log(

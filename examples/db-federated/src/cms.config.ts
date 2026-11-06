@@ -6,29 +6,10 @@
  * parameterized live query congeals them into one coherent product model
  * keyed by (locale, region).
  */
-import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { defineCms } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
-
-const collections = [
-  defineCollection({
-    name: 'productCopy',
-    label: 'Product copy',
-    titleField: 'title',
-    summaryField: 'description',
-    fields: [
-      { name: 'productId', label: 'Product ID', type: 'text' },
-      {
-        name: 'locale',
-        label: 'Locale',
-        type: 'select',
-        options: ['en', 'fr', 'de'],
-      },
-      { name: 'title', label: 'Title', type: 'text' },
-      { name: 'description', label: 'Description', type: 'textarea' },
-    ],
-  }),
-]
+import { definition } from './cms.definition'
 
 const copy = (
   productId: string,
@@ -98,8 +79,7 @@ const seed: SeedStore = {
   },
 }
 
-export const cms = defineCms({
-  collections,
+export const cms = defineCms(definition, {
   blockTypes: [],
   seed,
   auth: createMockAuth(),
@@ -107,6 +87,6 @@ export const cms = defineCms({
 
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }

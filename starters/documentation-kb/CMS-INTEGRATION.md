@@ -10,7 +10,8 @@ Two product versions of one small docs set. Version, section, and order are fiel
 
 ## Files
 
-- [`starters/documentation-kb/src/cms.config.ts`](./src/cms.config.ts): `registerDocumentationKbCms()`, the schema, and the `getDocsNavTree` and `searchVersionedDocs` ops.
+- [`starters/documentation-kb/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/documentation-kb/src/cms.config.ts`](./src/cms.config.ts): `registerDocumentationKbCms()` and the `getDocsNavTree` and `searchVersionedDocs` ops.
 - [`starters/documentation-kb/tests/seam.test.ts`](./tests/seam.test.ts): the S2/S6 suite.
 
 ## Features used

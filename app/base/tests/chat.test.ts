@@ -10,7 +10,8 @@ import {
   listPending,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
-import { collections } from '../src/model'
+import { definition as cmsDefinition } from '../src/cms.definition'
+import { collectionRuntimes } from '../src/collection-runtime'
 import { baseOps } from '../src/operations'
 import { instructions } from '../src/chat.server'
 import { readRegistry, withSchemaRegistry } from '../src/schema-registry.server'
@@ -51,9 +52,9 @@ async function call(name: string, input: unknown, role = 'admin') {
 }
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'base-chat-'))
-  defineCms({
+  defineCms(cmsDefinition, {
     dataDir: directory,
-    collections,
+    collections: collectionRuntimes,
     blockTypes: [],
     ops: baseOps,
     events: { dispatch: 'manual' },

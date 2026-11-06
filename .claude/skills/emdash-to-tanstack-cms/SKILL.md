@@ -6,8 +6,9 @@ description: Migrate an EmDash CMS site to TanStack CMS 1.0 (@tanstack/cms-core 
 # EmDash → TanStack CMS migration
 
 Port an [EmDash](https://emdashcms.com) site onto TanStack CMS: the target is a
-TanStack Start app whose app-specific code is a `cms.config.ts` (the mapped
-schema) plus the migrated content. The admin UI, block editor, public renderer,
+TanStack Start app whose app-specific code is a `cms.definition.ts` (the
+mapped schema) and a `cms.config.ts` (blocks, seed, theme) plus the migrated
+content. The admin UI, block editor, public renderer,
 drafts, revisions, scheduling, review queue, search, HTTP API, and MCP/WebMCP
 come from `@tanstack/cms-core`, `@tanstack/cms-api`, and
 `@tanstack/cms-ui-react`.
@@ -92,9 +93,17 @@ Keep the real EmDash source app **out of the pnpm workspace** (it's an external
 npm project with a large dependency tree) — see `examples/emdash-before` and the
 `!examples/emdash-before` line in the root `pnpm-workspace.yaml`.
 
-## 3. Map the schema → `src/cms.config.ts`
+## 3. Map the schema → `src/cms.definition.ts`
 
-Write `cms.config.ts` calling `defineCms({ collections, blockTypes, … })`.
+Write `cms.definition.ts` calling `defineCmsDefinition({ collections })`,
+importing only from `@tanstack/cms-core/definition` (`defineCollection`,
+`redirectsCollection`, …): Vite config and client code load this file, and
+`pnpm test:definitions` fails if it reaches React, Start, or server code.
+Then write `cms.config.ts` calling
+`defineCms(definition, { blockTypes, seed, theme, … })`. Hooks and access
+rules that need server code attach there by collection name
+(`collections: { post: { hooks, access } }`). A small app may keep one file
+(`defineCms({ collections, … })`).
 
 **Collections.** Each EmDash collection → a core `Collection`. Name the
 public page collection **`page` with a `blocks` field** and the blog

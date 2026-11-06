@@ -16,7 +16,7 @@
  * `--export <file>` it also writes a CMS export (`tanstack-cms-export` v1) to
  * load with `tanstack-cms import <file>`.
  *
- * This is the data half. The schema half is the hand-written src/cms.config.ts
+ * This is the data half. The schema half is the hand-written src/cms.definition.ts
  * (see SKILL.md's field/collection mapping tables).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -71,7 +71,7 @@ const CONFIG = {
     }),
   },
 }
-const REDIRECTS = 'redirect' // the redirectsCollection() name in cms.config.ts
+const REDIRECTS = 'redirect' // the redirectsCollection() name in cms.definition.ts
 // ===========================================================================
 
 /** Path of a WordPress permalink (`https://site/a-post/` → `/a-post/`), or null. */

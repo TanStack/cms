@@ -1,9 +1,15 @@
-import { createServerOnlyFn } from '@tanstack/react-start'
-import { defineCollection, defineInterfaceCollection } from '@tanstack/cms-core'
-import { reportReadAccess } from './report-access'
-import type { ChangeHookArgs, Collection, Doc, Field } from '@tanstack/cms-core'
+import {
+  defineCollection,
+  defineInterfaceCollection,
+} from '@tanstack/cms-core/definition'
+import type { Collection, Field } from '@tanstack/cms-core/definition'
 
 const readRoles = ['admin', 'editor', 'viewer']
+/**
+ * A Base collection's pure half. Its audit hooks and server-side read checks
+ * are attached at runtime (`collection-runtime.ts`), so the definition loads
+ * without server code.
+ */
 export function baseCollection(
   name: string,
   label: string,
@@ -19,45 +25,6 @@ export function baseCollection(
       ...fields,
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
-    // The CMS public-site query path intentionally serves published records.
-    // Base applies its authenticated collection rules on every returned document.
-    hooks: {
-      afterChange: createServerOnlyFn(
-        async ({ id, operation }: ChangeHookArgs) => {
-          const { currentSession, recordAdminAudit } =
-            await import('@tanstack/cms-core/server')
-          const session = currentSession()
-          if (session?.user)
-            await recordAdminAudit({
-              action: `base.document.${operation}`,
-              target: `${name}/${id}`,
-              actor: session.user.id,
-            })
-        },
-      ),
-      afterDelete: createServerOnlyFn(
-        async ({ id }: { id: string; actor: string }) => {
-          const { currentSession, recordAdminAudit } =
-            await import('@tanstack/cms-core/server')
-          const session = currentSession()
-          if (session?.user)
-            await recordAdminAudit({
-              action: 'base.document.delete',
-              target: `${name}/${id}`,
-              actor: session.user.id,
-            })
-        },
-      ),
-      postRead: createServerOnlyFn(
-        async ({ doc }: { doc: Doc; id: string }) => {
-          const { currentSession, assertCollectionAccess } =
-            await import('@tanstack/cms-core/server')
-          const session = currentSession()
-          if (session) assertCollectionAccess(session, name, 'read', doc)
-          return doc
-        },
-      ),
-    },
     access: {
       read: readRoles,
       write: ['admin', 'editor'],
@@ -171,8 +138,8 @@ export const collections = [
       { name: 'result', label: 'Snapshot', type: 'json' },
     ],
     {
+      // `read` is `reportReadAccess`, attached at runtime.
       access: {
-        read: reportReadAccess,
         write: ['admin', 'editor'],
         publish: ['admin', 'editor'],
         delete: ['admin', 'editor'],

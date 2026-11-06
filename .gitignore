@@ -73,3 +73,6 @@ docs/superpowers
 .claude/worktrees/*
 /worktrees/
 .claude/scheduled_tasks.lock
+
+# Scratch apps scripts/verify-definitions.ts scaffolds
+packages/cli/.verify-definitions-*/

@@ -1,68 +1,23 @@
 import { z } from 'zod'
-import { defineCms, defineCollection, defineOp } from '@tanstack/cms-core'
+import { defineCms, defineOp } from '@tanstack/cms-core'
 import {
   queryDocumentSummaries,
   queryDocuments,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
 
 export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
   const auth: NonNullable<CmsConfig['auth']> = {
     getUser: () => ({ id: 'docs-editor', name: 'Docs Editor', role: 'admin' }),
   }
 
-  return defineCms({
+  return defineCms(definition, {
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     theme: {
       name: 'Acme SDK Docs',
       variant: 'docs',
     },
-    collections: [
-      defineCollection({
-        name: 'docPage',
-        label: 'Documentation Pages',
-        titleField: 'title',
-        bodyField: 'body',
-        path: (doc, id) =>
-          `/docs/${String(doc.version ?? 'v2')}/${String(doc.slug ?? id)}`,
-        fields: [
-          { name: 'title', label: 'Page Title', type: 'text', required: true },
-          { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
-          {
-            name: 'version',
-            label: 'Product Release Version',
-            type: 'select',
-            options: ['v1', 'v2'],
-            defaultValue: 'v2',
-          },
-          {
-            name: 'section',
-            label: 'Sidebar Section',
-            type: 'select',
-            options: ['getting-started', 'guides', 'api-reference'],
-            defaultValue: 'getting-started',
-          },
-          {
-            name: 'order',
-            label: 'Sidebar Order',
-            type: 'number',
-            defaultValue: 1,
-          },
-          {
-            name: 'deprecatedInV2',
-            label: 'Deprecated in v2',
-            type: 'boolean',
-            defaultValue: false,
-          },
-          {
-            name: 'body',
-            label: 'Markdown Body',
-            type: 'richtext',
-            required: true,
-          },
-        ],
-      }),
-    ],
     ops: [
       defineOp({
         name: 'getDocsNavTree',

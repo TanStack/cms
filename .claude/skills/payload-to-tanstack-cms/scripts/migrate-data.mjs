@@ -15,7 +15,7 @@
  * `--export <file>` it also writes a CMS export (`tanstack-cms-export` v1) to
  * load with `tanstack-cms import <file>`.
  *
- * This is the data half. The schema half is the hand-written src/cms.config.ts
+ * This is the data half. The schema half is the hand-written src/cms.definition.ts
  * (see SKILL.md's field/block mapping tables).
  */
 import { writeFileSync } from 'node:fs'
@@ -54,7 +54,7 @@ const OUT = join(here, '..', 'src', 'seed-data.ts')
 const CONFIG = [
   {
     source: 'pages', // Payload collection slug
-    target: 'page', // core collection name (must match cms.config.ts)
+    target: 'page', // core collection name (must match cms.definition.ts)
     id: (doc) => (doc.slug ?? '').replace(/^\//, '') || 'home',
     fields: [
       { name: 'title', kind: 'scalar' },

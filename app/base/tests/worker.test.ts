@@ -20,7 +20,8 @@ import {
   setDbUserDisabled,
   setUserRole,
 } from '@tanstack/cms-core/server'
-import { collections } from '../src/model'
+import { definition as cmsDefinition } from '../src/cms.definition'
+import { collectionRuntimes } from '../src/collection-runtime'
 import { seed } from '../src/seed'
 import {
   saveSchemaDraft,
@@ -44,8 +45,8 @@ describe('Base background interface worker', () => {
     vi.setSystemTime(new Date('2026-10-11T09:00:00Z'))
     dir = mkdtempSync(join(tmpdir(), 'base-worker-'))
     process.env.CMS_DATA_DIR = dir
-    defineCms({
-      collections,
+    defineCms(cmsDefinition, {
+      collections: collectionRuntimes,
       seed,
       blockTypes: [],
       dataDir: dir,

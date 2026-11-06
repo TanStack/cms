@@ -24,6 +24,8 @@ import {
 import type { CmsOpContext, Field } from '@tanstack/cms-core'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { collections } from '../src/model'
+import { definition as cmsDefinition } from '../src/cms.definition'
+import { collectionRuntimes } from '../src/collection-runtime'
 import { seed, DEMO_END_DATE } from '../src/seed'
 import { baseOps } from '../src/operations'
 import { calculateTrends, trendsInput } from '../src/trends'
@@ -74,8 +76,8 @@ beforeEach(() => {
   process.env.CMS_DATA_DIR = dir
   delete process.env.CMS_AUTH_SECRET
   delete process.env.BASE_ORIGIN
-  defineCms({
-    collections,
+  defineCms(cmsDefinition, {
+    collections: collectionRuntimes,
     blockTypes: [],
     seed,
     ops: baseOps,

@@ -97,13 +97,20 @@ describe('markers', () => {
     ).toBe(3)
   })
 
-  it('count Record-form collections, not CLI option specs', () => {
+  it('count Record-form collections, not CLI option specs or runtime collections', () => {
     expect(
       count(
         'collectionsRecord',
-        "defineCms({ collections: { post } })\nparseArgs({ options: { collections: { type: 'string' } } })",
+        [
+          'defineCms({ collections: { post } })',
+          "defineCms({ collections: { post: { name: 'post', fields: [] } } })",
+          "parseArgs({ options: { collections: { type: 'string' } } })",
+          'defineCms(definition, { collections: { post: { hooks } } })',
+          "defineCms(definition, { collections: { 'my-post': { access } } })",
+          'defineCms(definition, {\n  collections: {\n    post: {\n      // why\n      storage,\n    },\n  },\n})',
+        ].join('\n'),
       ),
-    ).toBe(1)
+    ).toBe(2)
   })
 
   it('count the field names in the SEO cascade lists', () => {

@@ -30,7 +30,7 @@
     "test:docs": "tsx scripts/verify-links.ts",
     "test:starters": "tsx scripts/verify-starters.ts",
     "test:dialects": "tsx scripts/dialect-inventory.ts --check",
-    "test:definitions": "tsx scripts/verify-definitions.ts",
+    "test:definitions": "tsx scripts/verify-definitions.ts --strict",
     "test:scripts": "vitest run scripts/codemods scripts/dialect-inventory.test.ts scripts/seo-snapshots scripts/verify-definitions.test.ts",
     "test:dts": "node scripts/scan-dangling-dts.mjs",
     "test:kiira": "kiira check",

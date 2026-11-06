@@ -1,5 +1,6 @@
-import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { defineCms } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
 
 export function registerHeadlessCms(options: { dataDir?: string } = {}) {
   const auth: NonNullable<CmsConfig['auth']> = {
@@ -12,34 +13,8 @@ export function registerHeadlessCms(options: { dataDir?: string } = {}) {
     },
   }
 
-  return defineCms({
+  return defineCms(definition, {
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: [
-      defineCollection({
-        name: 'contentItem',
-        label: 'Content Items',
-        titleField: 'title',
-        bodyField: 'body',
-        fields: [
-          { name: 'title', label: 'Title', type: 'text', required: true },
-          { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
-          {
-            name: 'channel',
-            label: 'Channel',
-            type: 'select',
-            options: ['web', 'ios', 'android', 'agent'],
-            defaultValue: 'web',
-          },
-          {
-            name: 'priority',
-            label: 'Priority',
-            type: 'number',
-            defaultValue: 1,
-          },
-          { name: 'body', label: 'Body', type: 'richtext' },
-        ],
-      }),
-    ],
     blockTypes: [],
     auth,
   })

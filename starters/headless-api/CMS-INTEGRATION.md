@@ -10,7 +10,8 @@ A backend-only package. It registers one schema and serves it through `createCms
 
 ## Files
 
-- [`starters/headless-api/src/cms.config.ts`](./src/cms.config.ts): `registerHeadlessCms()`, the schema, and a bootstrap `auth.getUser`.
+- [`starters/headless-api/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/headless-api/src/cms.config.ts`](./src/cms.config.ts): `registerHeadlessCms()` and a bootstrap `auth.getUser`.
 - [`starters/headless-api/src/server.ts`](./src/server.ts): `createHeadlessHandler()` wraps `createCmsApiHandler()` in `node:http`. It is the only starter whose `dev` script starts a server (port `3031`).
 - [`starters/headless-api/tests/contract.test.ts`](./tests/contract.test.ts): the S3/S5 contract suite.
 

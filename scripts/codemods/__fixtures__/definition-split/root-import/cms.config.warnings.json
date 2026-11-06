@@ -1,0 +1,3 @@
+[
+  "cms.config.ts:1:39: `slugify` comes from the @tanstack/cms-core root, which cms.definition.ts shouldn't load; move what uses it to the runtime config"
+]

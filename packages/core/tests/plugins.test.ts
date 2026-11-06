@@ -9,6 +9,7 @@ import {
   defineFieldType,
   defineOp,
   definePlugin,
+  definePluginDefinition,
   fieldTypeDefinitions,
   getCmsConfig,
   pluginAdminNav,
@@ -39,7 +40,7 @@ const post: Collection = {
 
 const events: Array<CmsEvent> = []
 
-const analytics = definePlugin({
+const analyticsDefinition = definePluginDefinition({
   name: 'analytics',
   collections: [
     {
@@ -49,6 +50,10 @@ const analytics = definePlugin({
       fields: [{ name: 'path', label: 'Path', type: 'text' }],
     },
   ],
+  adminNav: [{ label: 'Analytics', to: '/analytics' }],
+})
+
+const analyticsRuntime = {
   blockTypes: [
     {
       type: 'chart',
@@ -71,8 +76,12 @@ const analytics = definePlugin({
       run: async () => [],
     }),
   ],
-  adminNav: [{ label: 'Analytics', to: '/analytics' }],
-  onEvent: (e) => events.push(e),
+  onEvent: (e: CmsEvent) => events.push(e),
+}
+
+const analytics = definePlugin({
+  definition: analyticsDefinition,
+  runtime: analyticsRuntime,
 })
 
 describe('defineCms({ plugins })', () => {
@@ -115,7 +124,10 @@ describe('defineCms({ plugins })', () => {
         blockTypes: [],
         plugins: [
           analytics,
-          definePlugin({ name: 'other', ops: analytics.ops }),
+          definePlugin({
+            definition: definePluginDefinition({ name: 'other' }),
+            runtime: { ops: analytics.ops },
+          }),
         ],
       }),
     ).toThrow(/op "topPages"/)
@@ -143,5 +155,47 @@ describe('defineCms({ plugins })', () => {
     // The built-in `asset` collection is injected ahead of plugin collections.
     expect(Object.keys(seen.collections)).toEqual(['asset', 'pageview'])
     expect(runWithCmsConfig(raw, () => getCmsConfig())).toBe(seen)
+  })
+})
+
+describe('definePlugin({ definition, runtime })', () => {
+  it('flattens both halves and keeps the definition', () => {
+    expect(analytics.name).toBe('analytics')
+    expect(analytics.collections).toBe(analyticsDefinition.collections)
+    expect(analytics.ops).toBe(analyticsRuntime.ops)
+    expect(analytics.definition).toBe(analyticsDefinition)
+    expectTypeOf(analytics.collections).toEqualTypeOf(
+      analyticsDefinition.collections,
+    )
+  })
+
+  it('takes a definition alone', () => {
+    const plugin = definePlugin({ definition: analyticsDefinition })
+    expect(plugin.ops).toBeUndefined()
+    expect(plugin.adminNav).toEqual(analyticsDefinition.adminNav)
+  })
+
+  it('rejects the flat form and keys on the wrong side', () => {
+    expect(() =>
+      // @ts-expect-error the flat form was split into definition and runtime
+      definePlugin({ name: 'flat', ops: [] }),
+    ).toThrow(/definePlugin\(\{ definition, runtime \}\)/)
+    expect(() =>
+      definePlugin({
+        definition: analyticsDefinition,
+        // @ts-expect-error collections belong to the definition
+        runtime: { collections: [] },
+      }),
+    ).toThrow(/`collections` belongs to the plugin's definition/)
+    expect(() =>
+      definePlugin({
+        // @ts-expect-error ops belong to the runtime
+        definition: { name: 'x', ops: [] },
+      }),
+    ).toThrow(/`ops` belongs to the plugin's runtime/)
+    expect(() =>
+      // @ts-expect-error ops belong to the runtime
+      definePluginDefinition({ name: 'x', ops: [] }),
+    ).toThrow(/definePluginDefinition: `ops` belongs to the plugin's runtime/)
   })
 })

@@ -6,8 +6,9 @@ description: Migrate a Payload CMS (v3) project to TanStack CMS 1.0 (@tanstack/c
 # Payload → TanStack CMS migration
 
 Port a [Payload v3](https://payloadcms.com) project onto TanStack CMS: the
-target is a TanStack Start app whose app-specific code is a `cms.config.ts`
-(the mapped schema, access rules, and hooks) plus the migrated content.
+target is a TanStack Start app whose app-specific code is a
+`cms.definition.ts` (the mapped schema) and a `cms.config.ts` (the runtime:
+blocks, auth, server-bound access rules and hooks) plus the migrated content.
 The admin UI, block editor, public renderer, drafts and review queue, media
 library, HTTP API, and MCP come from `@tanstack/cms-core`,
 `@tanstack/cms-api`, and `@tanstack/cms-ui-react`.
@@ -48,7 +49,7 @@ nested docs), and custom React admin components — these drive the gap report.
 
 Outside this repo, start from a TanStack Start app and run
 `npx tanstack-cms init` (from `@tanstack/cms-cli`): it creates
-`src/cms.config.ts`, adds `tanstackCms()` and `cmsVirtualRoutes()` to
+`src/cms.definition.ts` and `src/cms.config.ts`, adds `tanstackCms()` and `cmsVirtualRoutes()` to
 `vite.config.ts`, imports the config from `src/router.tsx`, and ignores
 `.data/`. In this repo, copy the shape of [`examples/blog`](../../../examples/blog):
 
@@ -66,7 +67,7 @@ Outside this repo, start from a TanStack Start app and run
   with `tanstackCms` from `@tanstack/cms-ui-react/vite` and `cmsVirtualRoutes`
   from `@tanstack/cms-ui-react/virtual-routes`. Payload serves its admin at
   `/admin`; keep that URL with `cmsVirtualRoutes({ adminBasePath: '/admin' })`
-  plus `defineCms({ admin: { basePath: '/admin' } })`.
+  plus `defineCmsDefinition({ admin: { basePath: '/admin' } })`.
 - `vitest.config.ts` — a plain `defineConfig({ test: { environment: 'node', include: ['src/**/*.test.ts'] } })`
   from `vitest/config`, so tests don't load the Start/Nitro plugins.
 - `tsconfig.json` — `{ "extends": "../../tsconfig.base.json", "include": ["src/**/*.ts","src/**/*.tsx"] }`.
@@ -74,10 +75,22 @@ Outside this repo, start from a TanStack Start app and run
   model) then build the router from `./routeTree.gen` (generated on first
   `dev`/`build`).
 
-## 3. Map the schema → `src/cms.config.ts`
+## 3. Map the schema → `src/cms.definition.ts`
 
-Write `cms.config.ts` calling `defineCms({ collections, blockTypes, … })` and
-register its type (`declare module '@tanstack/cms-core' { interface Register { cms: typeof cms } }`).
+Write `cms.definition.ts` calling `defineCmsDefinition({ collections, admin })`,
+importing only from `@tanstack/cms-core/definition` (`defineCollection`,
+`redirectsCollection`, …): Vite config and client code load this file, and
+`pnpm test:definitions` fails if it reaches React, Start, or server code.
+Then write `cms.config.ts` calling
+`defineCms(definition, { blockTypes, auth, seed, collections, … })` and
+register the definition's type
+(`declare module '@tanstack/cms-core' { interface Register { cms: typeof definition } }`).
+The runtime `collections` is an object keyed by collection name that attaches
+`hooks`, `access`, and `storage` to the definition's collections:
+`collections: { post: { hooks: { afterChange }, access: { read } } }`. Put a
+hook or access predicate there when it needs server code (store reads,
+a database, secrets); role arrays and pure predicates can stay on the
+collection. A small app may keep one file (`defineCms({ collections, … })`).
 `cms.config.ts` is imported on the client too: read secrets lazily inside
 functions (AI adapter factories, `webhooks[].secret: () => process.env.X`).
 
@@ -162,7 +175,9 @@ Payload `{ data, originalDoc, req, operation }` → core
 `{ doc, id }` (`postRead`), `{ id, actor }` (`preDelete`). Return the
 transformed doc from `preValidate` / `postValidate` / `postRead`; throw to
 abort a write. Keep hooks under about 50ms. Replace `req.payload.find(…)` with
-`queryDocuments`/`readDocument` from `@tanstack/cms-core/server`. Hooks that
+`queryDocuments`/`readDocument` from `@tanstack/cms-core/server`, and attach
+those hooks in the runtime config
+(`defineCms(definition, { collections: { post: { hooks } } })`). Hooks that
 only fan out to other systems (cache purges, search indexing) usually become
 `defineCms({ webhooks })` instead. No equivalent: `beforeOperation`,
 `afterOperation`, `beforeRead`, `afterError`, auth hooks.
@@ -288,7 +303,9 @@ judgment. Check at least:
 - **Richer Lexical** — node types not converted.
 - **Custom admin components** — Payload React field/view overrides don't
   carry over automatically; rebuild custom field inputs with `field.input` or
-  `defineFieldType()`, and custom views or hooks with routes or `definePlugin()`.
+  `defineFieldType()`, and custom views or hooks with routes or
+  `definePlugin({ definition, runtime })` (collections and routes in
+  `definition`, ops and event handlers in `runtime`).
 - **Databases** — Postgres/MongoDB adapters have no built-in equivalent
   (SQLite and libSQL/Turso ship; custom `StorageAdapter`s are possible).
 

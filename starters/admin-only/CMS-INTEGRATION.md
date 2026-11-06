@@ -10,6 +10,7 @@ A schema meant to be run entirely from the canned admin. It defines two related 
 
 ## Files
 
+- [`starters/admin-only/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/admin-only/src/cms.config.ts`](./src/cms.config.ts): `registerAdminOnlyCms()` and `ADMIN_ONLY_ROUTES_CONFIG`.
 - [`starters/admin-only/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S2/S3 suite.
 

@@ -1,17 +1,22 @@
 /**
  * `tanstack-cms init` — add TanStack CMS to an existing TanStack Start app:
- * a starter `src/cms.config.ts`, the Vite plugins, the router import, and
+ * a starter `src/cms.definition.ts` (the content model, safe to import from
+ * client code) and `src/cms.config.ts` (`defineCms(definition, runtime)`),
+ * the Vite plugins, the router import, and
  * `.gitignore` entries. Files it can't patch safely get printed instructions.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Io } from '../io'
 
-export const CONFIG_TEMPLATE = `import { defineCms } from '@tanstack/cms-core'
+export const DEFINITION_TEMPLATE = `import {
+  defineCmsDefinition,
+  defineCollection,
+} from '@tanstack/cms-core/definition'
 
-export const cms = defineCms({
+export const definition = defineCmsDefinition({
   collections: [
-    {
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -28,8 +33,15 @@ export const cms = defineCms({
         { name: 'excerpt', label: 'Excerpt', type: 'textarea', required: false },
         { name: 'body', label: 'Body', type: 'markdown', required: false },
       ],
-    },
+    }),
   ],
+})
+`
+
+export const CONFIG_TEMPLATE = `import { defineCms } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+export const cms = defineCms(definition, {
   blockTypes: [],
   seed: {
     documents: {
@@ -47,7 +59,7 @@ export const cms = defineCms({
 
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }
 `
@@ -129,13 +141,20 @@ export function init(options: InitOptions, io: Io): InitResult {
   const rel = (f: string) => path.relative(dir, f) || f
 
   const srcDir = existsSync(path.join(dir, 'src')) ? 'src' : ''
-  const configFile = path.join(dir, srcDir, 'cms.config.ts')
-  if (existsSync(configFile) && !options.force) {
-    io.log(`• ${rel(configFile)} already exists (use --force to overwrite)`)
+  const scaffold = [
+    [path.join(dir, srcDir, 'cms.definition.ts'), DEFINITION_TEMPLATE],
+    [path.join(dir, srcDir, 'cms.config.ts'), CONFIG_TEMPLATE],
+  ] as const
+  const existing = scaffold.filter(([file]) => existsSync(file))
+  if (existing.length && !options.force) {
+    for (const [file] of existing)
+      io.log(`• ${rel(file)} already exists (use --force to overwrite)`)
   } else {
-    mkdirSync(path.dirname(configFile), { recursive: true })
-    writeFileSync(configFile, CONFIG_TEMPLATE)
-    result.created.push(rel(configFile))
+    mkdirSync(path.join(dir, srcDir), { recursive: true })
+    for (const [file, template] of scaffold) {
+      writeFileSync(file, template)
+      result.created.push(rel(file))
+    }
   }
 
   const viteFile = ['vite.config.ts', 'vite.config.mts', 'vite.config.js']

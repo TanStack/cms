@@ -1,11 +1,12 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, interfaceScheduleHandlers } from '@tanstack/cms-core'
-import { collections } from './model'
 import { seed } from './seed'
 import { baseOps } from './operations'
+import { definition } from './cms.definition'
+import { collectionRuntimes } from './collection-runtime'
 
-export const cms = defineCms({
-  collections,
+export const cms = defineCms(definition, {
+  collections: collectionRuntimes,
   blockTypes: [],
   seed,
   ops: baseOps,
@@ -44,6 +45,6 @@ export const cms = defineCms({
 })
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }

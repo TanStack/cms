@@ -4,7 +4,7 @@
  * Reads content from a running payload-before instance over its REST API and
  * writes it as a TanStack CMS seed (`src/seed-data.ts`) in the core store shape.
  * This is the data half of the migration "skill"; the schema half is the
- * hand-mapped `src/cms.config.ts`. See MIGRATION.md for the full conversion map.
+ * hand-mapped `src/cms.definition.ts`. See MIGRATION.md for the full conversion map.
  *
  * Usage (with payload-before running on :3010):
  *   node scripts/migrate-from-payload.mjs [http://localhost:3010]

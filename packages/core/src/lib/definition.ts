@@ -14,7 +14,7 @@
  * re-exported from `@tanstack/cms-core/definition` (`src/definition.ts`).
  */
 import type { Collection } from '../schema'
-import type { CmsAdminConfig, CmsPlugin } from '../config'
+import type { CmsAdminConfig, CmsPluginDefinition } from '../config'
 
 /**
  * Every route the CMS UI can mount, by stable key and surface. The one source
@@ -44,11 +44,15 @@ export interface CmsDefinitionConfig {
   collections: ReadonlyArray<Collection>
   /** Admin mount point and translations. */
   admin?: CmsAdminConfig
-  /** Plugins; their collections and routes are part of the definition. */
-  plugins?: ReadonlyArray<CmsPlugin>
+  /**
+   * Plugin definitions (`definePluginDefinition`): their collections, admin
+   * nav, and routes. The runtime config's `plugins` adds their ops and event
+   * handlers.
+   */
+  plugins?: ReadonlyArray<CmsPluginDefinition>
 }
 
-/** The keys a definition owns; a runtime config passed next to it can't repeat them. */
+/** The keys a definition owns. */
 export const DEFINITION_KEYS = ['collections', 'admin', 'plugins'] as const
 
 /** A collection as routing sees it. */

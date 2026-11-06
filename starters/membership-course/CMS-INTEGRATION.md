@@ -10,6 +10,7 @@ One course with ordered lessons and a per-member progress state machine. A singl
 
 ## Files
 
+- [`starters/membership-course/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
 - [`starters/membership-course/src/cms.config.ts`](./src/cms.config.ts): `registerMembershipCourseCms()` and `completeLessonAndQuiz`.
 - [`starters/membership-course/tests/seam.test.ts`](./tests/seam.test.ts): the S4/S6 suite.
 

@@ -4,7 +4,9 @@ This app is [`../wordpress-before/export.wxr.xml`](../wordpress-before/export.wx
 (a WordPress WXR export) ported to TanStack CMS 1.0 (`@tanstack/cms-core` +
 `@tanstack/cms-ui-react`). The migration has two halves:
 
-- **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
+- **Schema** — hand-mapped in [`src/cms.definition.ts`](./src/cms.definition.ts)
+  (the collections) and [`src/cms.config.ts`](./src/cms.config.ts) (the block
+  palette).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
   [`scripts/migrate-wordpress.mjs`](./scripts/migrate-wordpress.mjs), which
   parses the WXR (no running WordPress needed).
@@ -38,7 +40,7 @@ handles both Gutenberg and classic-editor bodies.
 
 ### Post types → collections
 
-| WordPress (`export.wxr.xml`) | TanStack CMS (`cms.config.ts`)       | Notes                                                                                        |
+| WordPress (`export.wxr.xml`) | TanStack CMS (`cms.definition.ts`)   | Notes                                                                                        |
 | ---------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
 | `page` post type             | `page`                               | Body → one `richText` block; `path` → `/p/<id>`                                              |
 | `post` post type             | `post`                               | Body → `body`; `path` → `/post/<id>`; `admin.columns: ['author', 'categories', 'published']` |

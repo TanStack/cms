@@ -242,7 +242,19 @@ onCmsEvent(({ event, collection, id }) => purge(event, collection, id))
 
 ### 18. Plugins
 
-New: `defineCms({ plugins: [definePlugin({ … })] })` bundles collections, block types, field types, ops, admin nav links, routes, and an `onEvent` hook. Nothing changes for apps that don't use it. See [Plugins](../api/cms-core#plugins).
+New: `definePlugin({ definition, runtime })` bundles collections, admin nav links, and routes (the `definition`, built with `definePluginDefinition`) with block types, field types, ops, event handlers, and an `onEvent` hook (the `runtime`). Nothing changes for apps that don't use it. A plugin written in the flat 0.x alpha form, `definePlugin({ name, collections, ops, … })`, now throws; `pnpm codemod definition-split <path-to-your-app>`, run from a TanStack CMS checkout, splits it:
+
+```ts
+// before
+definePlugin({ name: 'analytics', collections: [pageview], ops: [topPages] })
+// after
+definePlugin({
+  definition: definePluginDefinition({ name: 'analytics', collections: [pageview] }),
+  runtime: { ops: [topPages] },
+})
+```
+
+`@tanstack/cms-core/definition` exports `definePluginDefinition` instead of `definePlugin`. See [Plugins](../api/cms-core#plugins).
 
 ### 19. Request hardening
 
@@ -253,6 +265,12 @@ New: `defineCms({ plugins: [definePlugin({ … })] })` bundles collections, bloc
 - **Caching.** Operation responses send `Cache-Control: private, no-store`.
 - **Unique fields.** SQL stores enforce `unique: true` with database indexes. `tanstack-cms migrate` fails if existing documents already share a value; fix them and rerun.
 - **Redirects.** `redirect.to` must be a site path (`/…`) or an `http(s)` URL; other stored values are ignored.
+
+### 20. The content model moves to `cms.definition.ts`
+
+Optional, and recommended. `defineCms(config)` with one config keeps working. The recommended shape splits it: `src/cms.definition.ts` holds `defineCmsDefinition({ collections, admin, plugins })` and imports only `@tanstack/cms-core/definition`, so `vite.config.ts` and client code can load it. `src/cms.config.ts` calls `defineCms(definition, runtime)` with everything else. In the runtime config, `collections` is an object keyed by collection name that attaches the server-bound `hooks`, `access`, and `storage` to the definition's collections. `Register` points at the definition: `cms: typeof definition`.
+
+`pnpm codemod definition-split <path-to-your-app>`, run from a TanStack CMS checkout, writes `cms.definition.ts` next to each `cms.config.ts` and rewrites the config. It leaves hooks and access on the collections; move any that import server code into the runtime `collections` by hand. `tanstack-cms init` scaffolds both files. See [`defineCmsDefinition()`](../api/cms-core#the-cms-definition-definecmsdefinition).
 
 ## Versioning policy
 

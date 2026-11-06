@@ -4,7 +4,9 @@ This app is [`../emdash-before`](../emdash-before) (a real EmDash blog on
 Astro + SQLite) ported to TanStack CMS 1.0 (`@tanstack/cms-core` +
 `@tanstack/cms-ui-react`). The migration has two halves:
 
-- **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
+- **Schema** — hand-mapped in [`src/cms.definition.ts`](./src/cms.definition.ts)
+  (the collections) and [`src/cms.config.ts`](./src/cms.config.ts) (the block
+  palette).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
   [`scripts/migrate-emdash.mjs`](./scripts/migrate-emdash.mjs), which reads
   EmDash's `seed/seed.json` (no running EmDash needed).
@@ -38,15 +40,15 @@ covers.
 
 ### Collections
 
-| EmDash (`seed.json`)                              | TanStack CMS (`cms.config.ts`) | Notes                                                                                                              |
-| ------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `pages`                                           | `page`                         | `content` → one `richText` block; `path` → `/p/<id>`                                                               |
-| `posts`                                           | `post`                         | `content` → `body`; `featured_image` → `hero`; `path` → `/post/<id>`; `admin.columns: ['categories', 'published']` |
-| `bylines`                                         | `author`                       | `{ name, slug, guest }`, keyed by byline slug                                                                      |
-| `taxonomies.category`                             | `post.categories`              | `multiselect`; term slugs as values, labels as option labels                                                       |
-| `taxonomies.tag`                                  | `post.tags`                    | `multiselect`                                                                                                      |
-| `supports: drafts, revisions, scheduling, search` | built in                       | `publishAt`/`unpublishAt` for scheduling                                                                           |
-| `menus`, `widgetAreas`, `sections`, `settings`    | —                              | Gap report                                                                                                         |
+| EmDash (`seed.json`)                              | TanStack CMS (`cms.definition.ts`) | Notes                                                                                                              |
+| ------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `pages`                                           | `page`                             | `content` → one `richText` block; `path` → `/p/<id>`                                                               |
+| `posts`                                           | `post`                             | `content` → `body`; `featured_image` → `hero`; `path` → `/post/<id>`; `admin.columns: ['categories', 'published']` |
+| `bylines`                                         | `author`                           | `{ name, slug, guest }`, keyed by byline slug                                                                      |
+| `taxonomies.category`                             | `post.categories`                  | `multiselect`; term slugs as values, labels as option labels                                                       |
+| `taxonomies.tag`                                  | `post.tags`                        | `multiselect`                                                                                                      |
+| `supports: drafts, revisions, scheduling, search` | built in                           | `publishAt`/`unpublishAt` for scheduling                                                                           |
+| `menus`, `widgetAreas`, `sections`, `settings`    | —                                  | Gap report                                                                                                         |
 
 ### Fields
 

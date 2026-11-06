@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { defineCollection } from './schema'
+import { defineCollection } from './lib/authoring.ts'
 import type { JsonValue } from './schema'
-import { parseCron } from './lib/cron'
+import { parseCron } from './lib/cron.ts'
 import type { EventHandlerContext, EventHandlerDefinition } from './events'
 
 export const interfaceScheduleSchema = z

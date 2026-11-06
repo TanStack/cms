@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { createCms } from '@tanstack/cms-core'
+import { defineCmsDefinition } from '@tanstack/cms-core/definition'
 import { createAtprotoConnector } from '../src/connector'
-import type { EventHandlerDefinition } from '@tanstack/cms-core'
+import type {
+  EventHandlerDefinition,
+  ResolvedCmsConfig,
+} from '@tanstack/cms-core'
 
 function handlerById(
   handlers: ReadonlyArray<EventHandlerDefinition> | undefined,
@@ -14,6 +19,18 @@ describe('createAtprotoConnector', () => {
     const plugin = createAtprotoConnector()
     expect(plugin.name).toBe('atproto')
     expect(plugin.eventHandlers ?? []).toHaveLength(0)
+  })
+
+  it('goes in the runtime config without a definition entry', () => {
+    const plugin = createAtprotoConnector({
+      publish: { post: { enabled: true } },
+    })
+    const cms = createCms(defineCmsDefinition({ collections: [] }), {
+      blockTypes: [],
+      plugins: [plugin],
+    })
+    const { eventHandlers } = cms.config as ResolvedCmsConfig
+    expect(eventHandlers?.map((h) => h.id)).toEqual(['atproto:publish:post'])
   })
 
   it('honors a custom plugin name', () => {

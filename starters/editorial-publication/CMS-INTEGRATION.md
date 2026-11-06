@@ -10,7 +10,8 @@ A multi-author publication with paid tiers. Author submissions are staged for re
 
 ## Files
 
-- [`starters/editorial-publication/src/cms.config.ts`](./src/cms.config.ts): `registerEditorialPublicationCms()`, the schema, the `readPublicationIssue` and `sendNewsletterIssue` ops, and the in-memory `sentIssuesOutbox`.
+- [`starters/editorial-publication/src/cms.definition.ts`](./src/cms.definition.ts): the collections (`definition`). It imports only `@tanstack/cms-core/definition`, so client code and Vite config can load it.
+- [`starters/editorial-publication/src/cms.config.ts`](./src/cms.config.ts): `registerEditorialPublicationCms()`, the `readPublicationIssue` and `sendNewsletterIssue` ops, and the in-memory `sentIssuesOutbox`.
 - [`starters/editorial-publication/tests/seam.test.ts`](./tests/seam.test.ts): the S1/S3/S4/S6 suite.
 
 ## Features used

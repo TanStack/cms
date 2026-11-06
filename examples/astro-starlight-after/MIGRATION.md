@@ -5,7 +5,9 @@ This app is [`../astro-starlight-before`](../astro-starlight-before) (an Astro
 1.0 (`@tanstack/cms-core` + `@tanstack/cms-ui-react`). The migration has two
 halves:
 
-- **Schema** — hand-mapped in [`src/cms.config.ts`](./src/cms.config.ts).
+- **Schema** — hand-mapped in [`src/cms.definition.ts`](./src/cms.definition.ts)
+  (the collections) and [`src/cms.config.ts`](./src/cms.config.ts) (the block
+  palette).
 - **Data** — generated into [`src/seed-data.ts`](./src/seed-data.ts) by
   [`scripts/migrate-starlight.mjs`](./scripts/migrate-starlight.mjs), which
   reads the Starlight content **files off disk** (no server needed).

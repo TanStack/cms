@@ -6,6 +6,7 @@ import {
 } from '@tanstack/cms-core'
 import type { Collection, DataField } from '@tanstack/cms-core'
 import { baseCollection, collections as templateCollections } from './model'
+import { withCollectionRuntime } from './collection-runtime'
 
 export const SCHEMA_META_KEY = 'base:schema-registry:v1'
 export const fieldTypes = dataFieldTypes
@@ -141,13 +142,15 @@ export function runtimeCollection(
     (c) => c.name === entry.name,
   )
   return {
-    ...(template ??
-      baseCollection(
-        definition.name,
-        definition.label,
-        definition.titleField,
-        [],
-      )),
+    ...withCollectionRuntime(
+      template ??
+        baseCollection(
+          definition.name,
+          definition.label,
+          definition.titleField,
+          [],
+        ),
+    ),
     ...definition,
     // Executable access/validation rules come from the protected CMS template,
     // never its serializable metadata copy.
