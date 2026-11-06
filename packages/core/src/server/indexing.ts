@@ -8,6 +8,7 @@
 import { contentLocales, getCmsConfig } from '../config'
 import { getSlugField } from '../schema'
 import { isLocalizedValue, primaryLocaleValue } from '../i18n'
+import { documentLocators } from './locators'
 import type { Doc } from '../schema'
 import type { DocumentIndex } from '../storage/types'
 
@@ -40,5 +41,6 @@ export function denormalize(
     unpublishAt:
       typeof unpublishAt === 'string' && unpublishAt ? unpublishAt : null,
     deletedAt: typeof deletedAt === 'string' && deletedAt ? deletedAt : null,
+    locators: documentLocators(collectionName, id, doc),
   }
 }

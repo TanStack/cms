@@ -1001,6 +1001,63 @@ export function runStorageConformance(
         ).rejects.toMatchObject({ code: 'CONFLICT' })
       }))
 
+    it('stores locators unique per collection and locale', () =>
+      withStorage(async (s) => {
+        const find = s.findDocumentsByLocator
+        if (!find) return
+        const put = (
+          ops: StorageOps,
+          collection: string,
+          id: string,
+          locators: Array<{ locale: string; locator: string }> | undefined,
+        ) =>
+          ops.putDocument(
+            { collection, id, doc: { title: id } as never, updatedAt: now },
+            { ...index(id), locators },
+          )
+        const ids = async (
+          collection: string,
+          locator: string,
+          locale?: string,
+        ) =>
+          (await find(collection, locator, locale))
+            .map((m) => `${m.id}@${m.locale}`)
+            .sort()
+        await put(s, 'post', 'a', [
+          { locale: 'en', locator: 'guides/intro' },
+          { locale: 'fr', locator: 'guides/intro' },
+        ])
+        await put(s, 'post', 'home', [{ locale: 'en', locator: '' }])
+        await put(s, 'page', 'p', [{ locale: 'en', locator: 'guides/intro' }])
+        expect(await ids('post', 'guides/intro')).toEqual(['a@en', 'a@fr'])
+        expect(await ids('post', 'guides/intro', 'fr')).toEqual(['a@fr'])
+        expect(await ids('post', '')).toEqual(['home@en'])
+        expect(await ids('post', 'nope')).toEqual([])
+
+        await expect(
+          put(s, 'post', 'b', [{ locale: 'en', locator: 'guides/intro' }]),
+        ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+        await expect(
+          s.transaction((tx) =>
+            put(tx, 'post', 'c', [{ locale: 'en', locator: '' }]),
+          ),
+        ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+        expect(await s.getDocument('post', 'c')).toBeNull()
+
+        // Absent locators leave the stored ones; an empty list clears them.
+        await put(s, 'post', 'a', undefined)
+        expect(await ids('post', 'guides/intro', 'en')).toEqual(['a@en'])
+        await put(s, 'post', 'a', [{ locale: 'en', locator: 'moved' }])
+        expect(await ids('post', 'guides/intro')).toEqual([])
+        expect(await ids('post', 'moved')).toEqual(['a@en'])
+        await put(s, 'post', 'a', [])
+        expect(await ids('post', 'moved')).toEqual([])
+        await put(s, 'post', 'b', [{ locale: 'en', locator: 'guides/intro' }])
+
+        await s.deleteDocument('post', 'home')
+        expect(await ids('post', '')).toEqual([])
+      }))
+
     it('stores API keys by hash', () =>
       withStorage(async (s) => {
         // API-key ops are an optional capability; skip adapters without them.

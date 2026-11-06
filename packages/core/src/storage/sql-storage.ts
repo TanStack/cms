@@ -683,6 +683,16 @@ function opsFor(db: SqlExecutor): StorageOps {
       return rows.map(toDocRecord)
     },
 
+    async findDocumentsByLocator(collection, locator, locale) {
+      return db.all<{ id: string; locale: string }>(
+        `SELECT doc_id AS id, locale FROM locators
+         WHERE collection = ? AND locator = ?${locale === undefined ? '' : ' AND locale = ?'}`,
+        locale === undefined
+          ? [collection, locator]
+          : [collection, locator, locale],
+      )
+    },
+
     async queryDocuments(q) {
       if (q.collections.length === 0) return { items: [], total: 0 }
       const indexed =
@@ -800,10 +810,25 @@ function opsFor(db: SqlExecutor): StorageOps {
           index.deletedAt,
         ],
       )
+      if (!index.locators) return
+      await db.run(`DELETE FROM locators WHERE collection = ? AND doc_id = ?`, [
+        record.collection,
+        record.id,
+      ])
+      for (const { locale, locator } of index.locators) {
+        await db.run(
+          `INSERT INTO locators (collection, locale, locator, doc_id) VALUES (?, ?, ?, ?)`,
+          [record.collection, locale, locator, record.id],
+        )
+      }
     },
 
     async deleteDocument(collection, id) {
       await db.run(`DELETE FROM documents WHERE collection = ? AND id = ?`, [
+        collection,
+        id,
+      ])
+      await db.run(`DELETE FROM locators WHERE collection = ? AND doc_id = ?`, [
         collection,
         id,
       ])
@@ -1408,9 +1433,19 @@ function uniqueIndexName(collection: string, field: string): string {
   return `${UNIQUE_INDEX_PREFIX}${collection.replace(/[^A-Za-z0-9_]/g, '_')}__${field}`
 }
 
-/** A violated `ensureUniqueIndexes` index becomes `VALIDATION_FAILED`. */
+/**
+ * A violated `ensureUniqueIndexes` index, or a taken locator, becomes
+ * `VALIDATION_FAILED`.
+ */
 function mapUniqueViolation(err: unknown, names: Map<string, UniqueSpec>) {
   const message = err instanceof Error ? err.message : ''
+  if (/UNIQUE constraint failed: locators\./.test(message)) {
+    return new CmsError(
+      'Another document already has this locator (its slug, or its id) in this collection and locale.',
+      'VALIDATION_FAILED',
+      [{ path: ['locator'], message: 'Must be unique.' }],
+    )
+  }
   const match = /UNIQUE constraint failed: index '([^']+)'/.exec(message)
   const spec = match?.[1] ? names.get(match[1]) : undefined
   if (!spec) return err

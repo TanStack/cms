@@ -29,6 +29,7 @@ import {
 } from '../src/server'
 import { createSqliteStorage } from '../src/storage'
 import type { CmsConfig } from '../src/index'
+import { SQL_MIGRATIONS } from '../src/storage/migrations'
 
 const dirs: Array<string> = []
 
@@ -259,7 +260,7 @@ describe('seed, migrate, backup', () => {
     expect(before).toMatchObject({ storage: 'sqlite', current: 0 })
     const migrated = await migrateStorage()
     expect(migrated.current).toBe(migrated.latest)
-    expect(migrated.applied.length).toBe(migrated.latest)
+    expect(migrated.applied).toEqual(SQL_MIGRATIONS.map((m) => m.version))
     expect((await migrateStorage()).applied).toEqual([])
   })
 

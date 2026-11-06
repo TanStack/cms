@@ -9,6 +9,7 @@ import { deleteAssetBlob } from '../media-store'
 import { CmsError } from '../../errors'
 import { assetCollectionName, emptyDoc } from '../../schema'
 import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
+import { suffixGeneratedSlug } from '../locators'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
   assertExpectedRevision,
@@ -92,9 +93,13 @@ export async function commitDocument(
   }
   const actor = options?.actor ?? 'human'
   const operation: 'create' | 'update' = existing ? 'update' : 'create'
-  const parsed = validate(
+  const input = await runPreValidate(collection, merged, id, operation, actor)
+  const parsed = await suffixGeneratedSlug(
+    storage,
     collection,
-    await runPreValidate(collection, merged, id, operation, actor),
+    id,
+    input,
+    validate(collection, input),
   )
   await checkFieldRules(storage, collection, id, parsed)
   let next: Doc = await runPostValidate(

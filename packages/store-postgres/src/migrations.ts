@@ -386,6 +386,29 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       `)
     },
   },
+  {
+    // Version 8 is 4b's change-set state (#29); this one is numbered after it.
+    version: 9,
+    name: 'locators: one per collection, locale and locator',
+    async up({ client, table: t }) {
+      // Empty on purpose: the engine fills it on first use
+      // (`ensureLocatorIndex`), with each collection's locatorStrategy.
+      await client.query(`
+        CREATE TABLE ${t('locators')} (
+          collection TEXT NOT NULL,
+          locale TEXT NOT NULL,
+          locator TEXT NOT NULL,
+          doc_id TEXT NOT NULL,
+          CONSTRAINT ${t('locators_unique')} PRIMARY KEY (collection, locale, locator),
+          FOREIGN KEY (collection, doc_id) REFERENCES ${t('documents')}(collection, id) ON DELETE CASCADE
+        );
+        CREATE INDEX ${t('idx_locators_doc')} ON ${t('locators')}(collection, doc_id);
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`DROP TABLE ${t('locators')}`)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

@@ -131,6 +131,7 @@ export const cms = defineCms({
 | `readOnly?` | `boolean` | Disallow creating, updating, staging, or deleting documents in this collection (`FORBIDDEN`). Automatically `true` when `storage` is a read-only adapter such as `createMarkdownStorage()`. |
 | `storage?` | `StorageAdapter` | Per-collection storage adapter (for example `createMarkdownStorage({ dir: 'content/posts' })`), overriding the global `defineCms({ storage })` for this collection's documents. |
 | `slugField?` | `string` | Field used for slug lookups. Defaults to a field named `slug` (`getSlugField()`). |
+| `locatorStrategy?` | `LocatorStrategy` | How a document's locator is derived (see [Locators](#locators)). Defaults to `slugOrId`. |
 | `blocksField?` | `string` | Field holding the page body. Defaults to the first `blocks` field (`getBlocksField()`). |
 | `imageField?` | `string` | Featured image for thumbnails, the on-page editor, `cmsHead`, and JSON-LD. Defaults to the first `image` field (`getImageField()`). |
 | `summaryField?` | `string` | Short summary for cards, meta descriptions, and the on-page editor (`getSummaryField()`). No default. |
@@ -163,7 +164,7 @@ export const cms = defineCms({
 | `date` | `string` | `''` | ISO date `YYYY-MM-DD`. |
 | `datetime` | `string` | `''` | ISO datetime. |
 | `json` | `JsonValue` | `{}` | Any JSON value, edited as validated JSON text. |
-| `slug` | `string` | `''` | Lowercase kebab-case. When empty on save, generated from `from` (default: the collection's `titleField`). |
+| `slug` | `string` | `''` | Lowercase kebab-case. When empty on save, generated from `from` (default: the collection's `titleField`). With `nested: true`, `/`-separated kebab-case segments (`guides/intro`), or `/` for the collection root. The slug is the document's [locator](#locators). |
 | `email` | `string` | `''` | Format-checked email address. |
 | `url` | `string` | `''` | `http(s):`, `mailto:`, `tel:`, or a path starting with `/`. |
 | `color` | `string` | `''` | Hex color (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`). |
@@ -232,6 +233,7 @@ atomically and to upgrade older revisions when restored.
 | `many?` | `boolean` | `relation` stores an array of IDs. |
 | `fields?` | `Array<Field>` | Sub-fields of a `group` or `array`. |
 | `from?` | `string` | Source field for a `slug` (default: `titleField`). |
+| `nested?` | `boolean` | `slug` only: allow `/` between segments. Each segment is validated and slugified on its own, and `/` alone is the collection root. |
 | `min?` / `max?` | `number` | The value for `number`, the length for text types, the item count for `multiselect`, `array`, and `relation` with `many`. |
 | `unique?` | `boolean` | Reject a value another document in the collection already has (top-level fields). Uniqueness spans every locale, so translations need distinct values. Empty values are ignored. |
 | `index?` | `boolean` | Create a database index on this top-level field for fast `where` filters and sorting. |
@@ -544,6 +546,56 @@ Every document can carry these fields in addition to its own (`SystemMetadata`):
 
 Scheduled publishing and unpublishing run as the store is used and from `runScheduledPublishing()` (call it from a cron job for exact timing on idle sites). See [Drafts & workflow](../api/cms-core-server#workflow-drafts-review-queue-revisions-scheduling).
 
+## Locators
+
+A document's locator is its lookup key within the collection, what `get({ collection, locator })` finds it by. It is not a document field: results carry it as `locator` next to `id`, so a field named `locator` never collides.
+
+By default (`slugOrId`) the locator is the slug, or the id when the document has no slug. Locators are normalized: leading, trailing and doubled `/` are dropped. Writes enforce three rules, failing with `VALIDATION_FAILED` on the slug field:
+
+- A locator is unique per collection and locale. Two documents in different locales may share one, and a `localized` slug gives a document one locator per locale.
+- A single-segment slug may not be another document's id in the same locale. Ids never contain `/`, so nested slugs are never checked against ids.
+- One document per collection and locale may be the collection root, the explicit `/` of a `nested: true` slug (locator `''`).
+
+A slug the engine generates (the field was empty on save) never fails these rules for being taken: it gets `-2`, `-3`, … on its last segment instead, checked against committed documents. A staged create keeps that slug when approved. A slug you give is never changed.
+
+A document at `guides` may sit next to documents at `guides/intro`. A trashed document gives up its locator, so restoring it fails while another document holds it.
+
+```ts validate=type
+import { defineCollection } from '@tanstack/cms-core'
+import type { LocatorStrategy } from '@tanstack/cms-core'
+
+const page = defineCollection({
+  name: 'page',
+  label: 'Pages',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text' },
+    // 'guides/intro', or '/' for the home page
+    { name: 'slug', label: 'Slug', type: 'slug', nested: true },
+  ],
+})
+
+// Products located by SKU: `get({ collection: 'product', locator: 'sku/ab-12' })`.
+const bySku: LocatorStrategy = {
+  name: 'bySku',
+  locate: ({ doc }) => (typeof doc.sku === 'string' && doc.sku ? `sku/${doc.sku}` : null),
+}
+const product = defineCollection({
+  name: 'product',
+  label: 'Products',
+  titleField: 'title',
+  locatorStrategy: bySku,
+  fields: [
+    { name: 'title', label: 'Title', type: 'text' },
+    { name: 'sku', label: 'SKU', type: 'text' },
+  ],
+})
+void page
+void product
+```
+
+A strategy's `locate({ collection, id, doc, locale })` must be pure and return a normalized locator, `''` for the root, or `null` for no locator in that locale. Storage keeps the locators in its own index, recomputed on every write. The engine fills it from the stored documents on first start and rebuilds it when the config changes how locators are derived (a new collection, a `locatorStrategy`, a slug field made `localized` or `nested`). Documents that already share a locator are logged as a warning: the first id keeps it, and saving another fails until its slug changes.
+
 ## Content migrations
 
 Changing a collection's fields doesn't touch documents already stored. To reshape them, add a `migrations` step with a version and an `up(doc)` function:
@@ -705,7 +757,9 @@ These client-safe helpers from `@tanstack/cms-core` read the registered config:
 | `scalarSchemaFor(collection)` | Zod object without `blocks` fields (for AI structured output) |
 | `emptyDoc(collection)` / `emptyBlock(type)` / `emptyArrayItem(field)` | New values with every field defaulted |
 | `fillDerivedFields(collection, doc)` | Fills empty `slug` fields from their source |
-| `slugify(text)` | Lowercase kebab-case (`"Héllo, World!"` → `"hello-world"`) |
+| `slugify(text, { nested? })` | Lowercase kebab-case (`"Héllo, World!"` → `"hello-world"`); with `nested`, per `/` segment |
+| `normalizeLocator(text)` | A locator in canonical form (`"/guides//intro/"` → `"guides/intro"`, `"/"` → `""`) |
+| `locatorStrategyOf(collection)` | The collection's `LocatorStrategy` (`slugOrId` unless it sets one) |
 | `normalizeFieldOptions(options)` | `Array<{ value, label }>` |
 
 See the [`@tanstack/cms-core` reference](../api/cms-core) for signatures.

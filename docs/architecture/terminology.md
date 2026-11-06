@@ -19,7 +19,7 @@ The core API is being refactored before 1.0. This page fixes the words used in t
 | Term | Status |
 | --- | --- |
 | [API cancer](#api-cancer) | A name for the problem, not code |
-| [Locator](#locator) and [nested slugs](#nested-slugs) | Planned |
+| [Locator](#locator) and [nested slugs](#nested-slugs) | Implemented; the default public path is planned |
 | [Document state strategy](#document-state-strategy) | Planned |
 | [Change set](#change-set) | Implemented as the pending row; strategy state planned |
 | [Effect](#effect) | Planned |
@@ -36,17 +36,17 @@ Examples (before the refactor): five read verbs (`getPublicDocument`, `readDocum
 
 ## Locator
 
-**Planned.** A document's canonical public lookup key, generated for every document. By default it is the slug when there is one, otherwise the id (the default `slugOrId` strategy). A collection can replace that rule with a `locatorStrategy`, for example products located by SKU. The default public path derives from the locator, and `path()` becomes an override for custom cases.
+**Implemented**, except the public path. A document's canonical public lookup key, generated for every document. By default it is the slug when there is one, otherwise the id (the default `slugOrId` strategy). A collection can replace that rule with a `locatorStrategy`, for example products located by SKU. The default public path derives from the locator, and `path()` becomes an override for custom cases.
 
 The locator lives in the system namespace next to `id`, so a user field named `locator` never collides. It is unique per collection and locale. Lookup by `id` stays available next to lookup by locator.
 
-**Today:** a `slug` field plus `getPublicDocument({ slugOrId })`, which tries the id first and then the slug. Public URLs come from each collection's `path()`, which mostly uses the id.
+**Today:** `get({ collection, locator })` resolves through the locator index, and results carry `locator` next to `id`. See [Locators](../schema/collections-and-fields#locators). The default public path and catch-all routes are still planned; public URLs come from each collection's `path()`. The older `getPublicDocument({ slugOrId })` keeps trying the id first and then the slug.
 
 ### Nested slugs
 
-**Planned.** A slug field with `nested: true` may contain slashes (`guides/widgets`). Each segment is validated and slugified on its own. The full locator must be unique, so `guides/intro` and `intro` are different documents. A doc at `guides` may sit next to docs at `guides/intro`. A collection's home page has an explicit empty locator.
+**Implemented.** A slug field with `nested: true` may contain slashes (`guides/widgets`). Each segment is validated and slugified on its own. The full locator must be unique, so `guides/intro` and `intro` are different documents. A doc at `guides` may sit next to docs at `guides/intro`. A collection's home page has an explicit empty locator, the slug `/`.
 
-**Today:** the `slug` field type rejects `/`. Hierarchy lives in `path()` or in plain text fields.
+**Today:** without `nested: true`, the `slug` field type still rejects `/`.
 
 ## Document state strategy
 

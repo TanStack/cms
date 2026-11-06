@@ -67,6 +67,7 @@ export type {
   SystemMetadata,
 } from './schema.ts'
 export type { AssetFieldOptions } from './assets.ts'
+export type { LocatorInput, LocatorStrategy } from './locator.ts'
 export type {
   AccessRule,
   AccessRuleContext,

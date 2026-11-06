@@ -765,6 +765,87 @@ describe.skipIf(!url)('Postgres migrations', () => {
     })
   })
 
+  it('numbers migrations in order and upgrades a v7 database through every later one', async () => {
+    expect(versions).toEqual(versions.map((_, i) => i + 1))
+    const s = createStorage(newPrefix())
+    expect(await s.migrateTo(7)).toEqual(versions.filter((v) => v <= 7))
+    expect(await s.migrate()).toEqual(versions.filter((v) => v > 7))
+    expect(await s.schemaStatus()).toEqual({ current: LATEST, latest: LATEST })
+  })
+
+  it('adds an empty locator index that the engine fills on first use', async () => {
+    const locatorVersion = POSTGRES_MIGRATIONS.find((m) =>
+      m.name.startsWith('locators'),
+    )!.version
+    const before = Math.max(
+      ...versions.filter((version) => version < locatorVersion),
+    )
+    const prefix = newPrefix()
+    const s = createStorage(prefix)
+    await s.migrateTo(before)
+    const put = (
+      id: string,
+      extra: { slug?: string | null; locale?: string },
+    ) =>
+      s.putDocument(
+        {
+          collection: 'post',
+          id,
+          doc: {
+            headline: id,
+            locale: extra.locale ?? 'en',
+            ...(extra.slug ? { slug: extra.slug } : {}),
+          },
+          updatedAt: now,
+        },
+        index(id, extra),
+      )
+    await put('a', { slug: 'hello' })
+    await put('b', { slug: 'hello' })
+    await put('c', { slug: null })
+    await put('f', { slug: 'hello', locale: 'fr' })
+    await s.setMeta('seeded', '1')
+    expect(await s.migrate()).toEqual([locatorVersion])
+    const located = async (locator: string, locale?: string) =>
+      (await s.findDocumentsByLocator!('post', locator, locale))
+        .map((m) => `${m.id}@${m.locale}`)
+        .sort()
+    expect(await located('hello')).toEqual([])
+
+    const warnings: Array<string> = []
+    const cms = defineCms({
+      storage: s,
+      collections: [
+        {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'headline',
+          fields: [
+            { name: 'headline', label: 'Headline', type: 'text' },
+            { name: 'slug', label: 'Slug', type: 'slug' },
+          ],
+        },
+      ],
+      blockTypes: [],
+      i18n: { locales: [{ code: 'en' }, { code: 'fr' }], defaultLocale: 'en' },
+      logger: { warn: (m: string) => warnings.push(m), error: () => {} },
+    })
+    await runWithCmsConfig(cms, async () => {
+      expect(
+        (await readDocumentAs(systemContext('test'), 'post', 'a'))?.headline,
+      ).toBe('a')
+      expect(await located('hello')).toEqual(['a@en', 'f@fr'])
+      expect(await located('c')).toEqual(['c@en'])
+      expect(warnings.join('\n')).toContain('post (en) "hello": a, b')
+      await expect(
+        commitDocument('post', 'b', { headline: 'b', slug: 'hello' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+      await deleteDocument('post', 'a', { purge: true })
+      expect(await located('hello')).toEqual(['f@fr'])
+    })
+    expect(await s.migrateTo(before)).toEqual([locatorVersion])
+  })
+
   it('times out on a held migration lock and recovers after release', async () => {
     const prefix = newPrefix()
     const client = await pool?.connect()

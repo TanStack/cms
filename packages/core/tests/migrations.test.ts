@@ -34,6 +34,39 @@ describe('sql migrations', () => {
       await driver.close()
     }
   })
+  it('applies every migration once and in order, fresh or from v15', async () => {
+    const versions = SQL_MIGRATIONS.map((migration) => migration.version)
+    expect(versions).toEqual(versions.map((_, i) => i + 1))
+    const fresh = createNodeSqliteDriver(':memory:')
+    try {
+      expect(await runSqlMigrations(fresh)).toEqual(versions)
+      expect(await runSqlMigrations(fresh)).toEqual([])
+    } finally {
+      await fresh.close()
+    }
+    const old = createNodeSqliteDriver(':memory:')
+    try {
+      await runSqlMigrations(
+        old,
+        SQL_MIGRATIONS.filter((migration) => migration.version <= 15),
+      )
+      expect(await runSqlMigrations(old)).toEqual(
+        versions.filter((version) => version > 15),
+      )
+      const pending = await old.all<{ name: string }>(
+        `SELECT name FROM pragma_table_info('pending')`,
+      )
+      expect(pending.map((c) => c.name)).toContain('workflow_state')
+      expect(
+        await old.all(
+          `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'locators'`,
+        ),
+      ).toHaveLength(1)
+    } finally {
+      await old.close()
+    }
+  })
+
   it('enforces unique revision numbers per document', async () => {
     const driver = createNodeSqliteDriver(':memory:')
     try {

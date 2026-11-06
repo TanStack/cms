@@ -103,6 +103,7 @@ describe('get and list over HTTP', () => {
     expect(got.status).toBe(200)
     expect(got.result).toEqual({
       id: 'hello',
+      locator: 'hello-world',
       collection: 'post',
       doc: expect.objectContaining({ title: 'Hello' }),
       relations: { page: expect.objectContaining({ title: 'About' }) },

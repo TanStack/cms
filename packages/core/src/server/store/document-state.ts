@@ -38,6 +38,7 @@ import { emitCmsEvent } from '../events'
 import { deleteAssetBlob } from '../media-store'
 import { queueNotification } from '../notifications'
 import { changedFields, enqueueDocumentChange, enqueueEvent } from '../outbox'
+import { suffixGeneratedSlug } from '../locators'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
   applyPostRead,
@@ -1535,15 +1536,19 @@ export async function prepareStagedChange(
   if (!before) await assertSingletonSlot(storage, collection, docId)
   const type: WriteType = before ? 'update' : 'create'
   const incoming = await upgradeIncomingDoc(collection.name, docId, doc as Doc)
-  let after = validate(
+  const input = await runPreValidate(
     collection,
-    await runPreValidate(
-      collection,
-      { ...emptyDoc(collection), ...incoming },
-      docId,
-      type,
-      options.actor,
-    ),
+    { ...emptyDoc(collection), ...incoming },
+    docId,
+    type,
+    options.actor,
+  )
+  let after = await suffixGeneratedSlug(
+    storage,
+    collection,
+    docId,
+    input,
+    validate(collection, input),
   )
   await checkFieldRules(storage, collection, docId, after)
   after = stampContentVersion(collection.name, after)

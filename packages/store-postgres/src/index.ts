@@ -267,6 +267,18 @@ export function createPostgresStorage(
     if (!error || typeof error !== 'object') return error
     const pg = error as { code?: string; constraint?: string; message?: string }
     if (pg.code === '23505') {
+      if (pg.constraint === prefix + 'locators_unique')
+        return new CmsError(
+          'Another document already has this locator (its slug, or its id) in this collection and locale.',
+          'VALIDATION_FAILED',
+          [
+            {
+              path: ['locator'],
+              message: 'Must be unique.',
+              reason: 'unique_violation',
+            },
+          ],
+        )
       const spec = uniqueIndexes.get(pg.constraint ?? '')
       if (spec)
         return new CmsError(
@@ -431,6 +443,14 @@ export function createPostgresStorage(
           )
         ).map(toDocument)
       },
+      async findDocumentsByLocator(collection, locator, locale) {
+        return q<{ id: string; locale: string }>(
+          `SELECT doc_id AS id, locale FROM ${t('locators')} WHERE collection = $1 AND locator = $2${locale === undefined ? '' : ' AND locale = $3'}`,
+          locale === undefined
+            ? [collection, locator]
+            : [collection, locator, locale],
+        )
+      },
       async queryDocuments(filter) {
         if (!filter.collections.length) return { items: [], total: 0 }
         const p = new Parameters()
@@ -487,13 +507,29 @@ export function createPostgresStorage(
             record.collection,
             record.id,
             JSON.stringify(record.doc),
-            JSON.stringify(index),
+            JSON.stringify({ ...index, locators: undefined }),
             record.updatedAt,
             index.publishAt,
             index.unpublishAt,
             parent ? record.collection : null,
             parent,
             index.deletedAt ?? null,
+          ],
+        )
+        if (!index.locators) return
+        await q(
+          `DELETE FROM ${t('locators')} WHERE collection = $1 AND doc_id = $2`,
+          [record.collection, record.id],
+        )
+        if (index.locators.length === 0) return
+        await q(
+          `INSERT INTO ${t('locators')}(collection, locale, locator, doc_id)
+          SELECT $1, locale, locator, $2 FROM unnest($3::text[], $4::text[]) AS l(locale, locator)`,
+          [
+            record.collection,
+            record.id,
+            index.locators.map((l) => l.locale),
+            index.locators.map((l) => l.locator),
           ],
         )
       },

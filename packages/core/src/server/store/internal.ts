@@ -19,6 +19,7 @@ import { isLocalizedValue, primaryLocaleValue } from '../../i18n'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { commitEvents, emitCmsEvent, stayedLive } from '../events'
+import { locatorIssues } from '../locators'
 import { collectRelations } from './relations'
 import type {
   ChangeHookArgs,
@@ -338,6 +339,7 @@ export async function checkFieldRules(
   await walk(collection.fields, doc, [])
   issues.push(...(await relationIssues(storage, collection, doc)))
   issues.push(...(await uniqueIssues(storage, collection, id, doc)))
+  issues.push(...(await locatorIssues(storage, collection, id, doc)))
   throwIssues(collection, issues)
 }
 
