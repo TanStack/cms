@@ -81,6 +81,10 @@
       "nonTest": 0,
       "test": 2
     },
+    "shortEventNames": {
+      "nonTest": 6,
+      "test": 5
+    },
     "seoCascadeFields": {
       "nonTest": 0,
       "test": 0

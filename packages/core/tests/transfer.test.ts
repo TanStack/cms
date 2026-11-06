@@ -190,17 +190,20 @@ describe('seed, migrate, backup', () => {
     expect(
       (await listPending()).map((pending) => pending.source).sort(),
     ).toEqual(['agent', 'draft'])
-    // The direct commit, the rejection and the API-key creation survive a
-    // backup/restore round-trip; the restore audits its own import.
+    // The direct commit, the stages, the rejection and the API-key creation
+    // survive a backup/restore round-trip; the restore audits its own import.
     expect(
       (await listAudit())
         .map((entry) => `${entry.action ?? '-'} ${entry.decision ?? '-'}`)
         .sort(),
     ).toEqual([
       'apikey.create -',
+      'draft transitioned',
       'edit approved',
       'import approved',
       'reject rejected',
+      'submit transitioned',
+      'submit transitioned',
     ])
     expect(await listApiKeys()).toHaveLength(1)
     expect(

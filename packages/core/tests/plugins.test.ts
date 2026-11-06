@@ -16,7 +16,13 @@ import {
   pluginAdminNav,
   runWithCmsConfig,
 } from '../src/index'
-import { closeStore, commitDocument, readDocument } from '../src/server'
+import {
+  closeStore,
+  commitDocument,
+  onCmsEvent,
+  readDocument,
+} from '../src/server'
+import type { CmsEventName } from '../src/server'
 import type { BlockType, CmsEvent, Collection } from '../src/index'
 
 const dirs: Array<string> = []
@@ -172,9 +178,40 @@ describe('defineCms({ plugins })', () => {
     await commitDocument('pageview', 'p1', { path: '/', published: true })
     expect(await readDocument('pageview', 'p1')).toMatchObject({ path: '/' })
     expect(events.map((e) => [e.event, e.collection, e.id])).toEqual([
-      ['change', 'pageview', 'p1'],
-      ['publish', 'pageview', 'p1'],
+      ['document.created', 'pageview', 'p1'],
+      ['document.published', 'pageview', 'p1'],
     ])
+  })
+
+  it('onCmsEvent filters by document.* name or deprecated alias', async () => {
+    defineCms({ dataDir: dataDir(), collections: [post], blockTypes: [] })
+    const seen: Record<string, Array<string>> = {}
+    const listen = (
+      key: string,
+      names: CmsEventName | ReadonlyArray<CmsEventName>,
+    ) =>
+      onCmsEvent(names, (event) => {
+        ;(seen[key] ??= []).push(event.event)
+      })
+    const stops = [
+      listen('published', 'document.published'),
+      listen('publish', 'publish'),
+      listen('update', ['update']),
+      listen('change', ['change', 'delete']),
+    ]
+    try {
+      await commitDocument('post', 'p', { title: 'A', published: true })
+      await commitDocument('post', 'p', { title: 'B', published: true })
+      await commitDocument('post', 'p', { title: 'B', published: false })
+    } finally {
+      for (const stop of stops) stop()
+    }
+    expect(seen).toEqual({
+      published: ['document.published'],
+      publish: ['document.published'],
+      update: ['document.updated'],
+      change: ['document.created', 'document.updated', 'document.updated'],
+    })
   })
 
   it('applies plugins for scoped configs, with a stable identity', () => {

@@ -74,7 +74,9 @@ If validation fails, `stageWrite` throws a `CmsError` with code `VALIDATION_FAIL
 
 ### Coalescing and Refinement
 
-An agent often makes several edits to the same document before anyone reviews them. `stageWrite` keeps **one pending change per document**: later writes replace the proposed `after` state but keep the original `before` snapshot, so the reviewer sees a single net diff.
+An agent often makes several edits to the same document before anyone reviews them. `stageWrite` keeps **one pending change per document**: later writes replace the proposed `after` state but keep the original `before` snapshot, so the reviewer sees a single net diff. An author's re-save merges onto their open proposal the same way.
+
+The pending change belongs to the door that opened it: an agent proposal (`agent`), an author's save (`review`) or a publisher's draft (`draft`). While it is open, a write through another door fails with `CONFLICT` and `details: { pendingId, source }` naming it. Approve, reject or discard it first.
 
 Agents can read their own staged work. `read_document` and `update_document` fall back to the pending version when a document hasn't been committed yet, and `list_documents` includes pending creates. An agent can create a document, read it back, and refine it before anyone approves.
 
@@ -91,7 +93,12 @@ Anyone with `content.read` can view the queue (limited to collections they may r
 
 The audit entry records both parties, for example `mcp (approved by Jane Doe)`. The underlying operations are `approveChange({ id, publish?, force? })` and `rejectChange({ id })`.
 
-A pending change remembers the revision of the live document it was proposed against. If the live document changed after that (someone saved it, or it was created or deleted), approving fails with `CONFLICT` and `details: { baseRevision, actualRevision }` rather than silently overwriting the newer version. The review page explains the conflict and offers **Approve anyway**, which passes `force: true`.
+A pending change remembers the revision of the live document it was proposed against. When someone commits a new live revision while it is open:
+
+- If they changed different fields, the proposal moves onto the new revision: its own changes are re-applied over it, its `version` goes up, and approving it keeps both.
+- If they changed a field the proposal also changed (or the proposal deletes the document), the proposal is invalidated. It leaves the queue with an audit entry `discarded`, reason `stale`, and a `review.discarded` event (payload `{ reason: 'stale' }`, the proposer as `author`) so the proposer can be told.
+
+If the live revision still moved on underneath a proposal (for example, the database was written directly), approving fails with `CONFLICT` and `details: { baseRevision, actualRevision }` rather than silently overwriting the newer version. The review page explains the conflict and offers **Approve anyway**, which passes `force: true`.
 
 ## Choosing the Flow: Document State Strategies
 
@@ -110,7 +117,9 @@ defineCms({
 })
 ```
 
-Core refuses (with `FORBIDDEN`, audited as `refused`) a decision that drops an incoming change, emits a `document.*` event, changes a published document's content without `publish`, or lets an agent publish when the strategy doesn't grant `publish` to agents. With `review.autoApprove` set, the review strategy grants it, because an auto-approved agent write goes live. See [Document state strategy](../architecture/terminology#document-state-strategy).
+Core refuses (with `FORBIDDEN`, audited as `refused`) a decision that drops an incoming change, emits a `document.*` event, changes a published document's content without `publish`, or lets an agent publish (or schedule a publish) when the strategy doesn't grant `publish` to agents. With `review.autoApprove` set, the review strategy grants it, because an auto-approved agent write goes live. See [Document state strategy](../architecture/terminology#document-state-strategy).
+
+A decision can return a `state` as well as effects. Core stores it on the change set with the strategy's `id@version` and hands it back on the next decision, so a custom strategy can track steps such as a legal sign-off; a decision that only changes the state, or stages an edit with a new state, is audited as `transitioned`, with the state before (`from`) and after (`to`). A stage that stores no state is audited as `staged`; the built-ins store `pending_review` or `draft`, so their stages are `transitioned`. When a strategy's `version` goes up, its `migrate({ version, state })` upgrades change sets written by the older version. A change set it can't read (another strategy wrote it, there is no `migrate`, or `migrate` returns `{ stranded }`) is **stranded**: core refuses every decision on it except discarding it. `listStrandedChangeSets()` from `@tanstack/cms-core/server` lists them.
 
 ## Optimistic Concurrency
 
@@ -145,6 +154,8 @@ Every commit stores a full snapshot of the document as a numbered revision: dire
 
 Documents carry `publishAt` and `unpublishAt` system fields. When a time passes, the scheduler publishes (or unpublishes) the document, records a revision, and logs an audit entry with actor `scheduler`. The sweep runs automatically as the store is used (at most once per second); on idle sites, call `runScheduledPublishing()` from `@tanstack/cms-core/server` in a cron job for exact timing. An agent's `schedule_document` is staged for review.
 
+Scheduling a future publish of a **published** document schedules its open draft or proposal instead: the live version stays up, the pending change carries `publishAt`, and at that time the scheduler commits and publishes it (actor `scheduler`, the proposer as `author`). A published document with nothing pending has nothing to schedule, so `scheduleDocument` fails with `BAD_REQUEST`; save a draft first.
+
 ## Deleting Referenced Documents
 
 Deleting a document that other documents reference through a `relation` field fails with `CONFLICT` and lists the references, unless the delete passes `force: true`. Relations inside `group`, `array`, and `blocks` fields count too; their `field` is the dotted path, such as `body.2.author`. The editor shows inbound references before you delete.
@@ -170,6 +181,12 @@ interface Pending {
   source: 'agent' | 'draft' | 'review'
   /** The document's `_revision` when the change was staged. */
   baseRevision?: number
+  /** Bumped by every write to the change set. */
+  version?: number
+  /** When the scheduler publishes this change set (a published document's scheduled update). */
+  publishAt?: string
+  /** The strategy state, with the `id@version` that wrote it. */
+  workflow?: { strategy: string; state: unknown }
 }
 
 interface AuditEntry {
@@ -178,7 +195,19 @@ interface AuditEntry {
   docId: string
   type: WriteType
   actor: string
-  decision: 'approved' | 'rejected'
+  action?: string // the strategy action: 'edit', 'approve', 'discard', …
+  decision:
+    | 'approved'
+    | 'rejected'
+    | 'discarded'
+    | 'refused'
+    | 'transitioned'
+    | 'staged'
+  changeSet?: string // the change set the decision acted on
+  from?: unknown // its strategy state before the decision
+  to?: unknown // and after it (null once closed)
+  effects?: Array<unknown> // the effects the decision ran
+  reason?: string // a refusal's reason, or 'stale'
   at: string
 }
 ```

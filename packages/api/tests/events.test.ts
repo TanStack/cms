@@ -132,7 +132,7 @@ describe('GET /api/cms/v1/events', () => {
     await deleteDocument('post', 'mine')
     const text = await readUntil(stream, (body) => body.includes('"mine"'))
     expect(text).not.toContain('"hidden"')
-    expect(text).toContain('"event":"delete"')
+    expect(text).toContain('"event":"document.deleted"')
   })
   it('requires content.read', async () => {
     setupCms({ collections })

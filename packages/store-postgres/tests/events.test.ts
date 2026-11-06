@@ -296,7 +296,7 @@ describe.skipIf(!url)('async events over Postgres', () => {
     expect(r.delivered).toBe(1)
     expect(calls).toHaveLength(1)
     const call = calls[0]!
-    expect(call.headers['x-cms-event']).toBe('publish')
+    expect(call.headers['x-cms-event']).toBe('document.published')
     expect(call.headers['x-cms-signature']).toBe(
       await signWebhook(
         'pg-secret',

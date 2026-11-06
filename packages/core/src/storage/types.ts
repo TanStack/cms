@@ -86,6 +86,16 @@ export interface PendingRecord {
   source: PendingSource
   /** `_revision` of the committed document when the change was staged. */
   baseRevision?: number
+  /**
+   * The document state strategy's state for this change set, with the
+   * `id@version` of the strategy that wrote it.
+   */
+  workflow?: { strategy: string; state: JsonValue }
+  /**
+   * When the scheduler publishes this change set: a scheduled update of a
+   * live document, which stays up until then.
+   */
+  publishAt?: string
 }
 
 /**
@@ -97,14 +107,21 @@ export interface PendingRecord {
  * such entries set `action` and `target` and omit the doc-centric fields.
  *
  * Document entries are written by the document state strategy executor for
- * every decision that commits, discards or is refused: `action` names the
- * strategy action (`edit`, `approve`, `reject`, `discard`, `publish`,
- * `import`, …) and `decision` its outcome. Older document entries carry only
+ * every decision that stages, commits, discards, changes the change set's
+ * state or is refused: `action` names the strategy action (`edit`, `approve`,
+ * `reject`, `discard`, `publish`, `import`, …), `decision` its outcome, and
+ * `from` / `to` / `effects` the transition. Older document entries carry only
  * `decision`. An entry without `collection`/`docId` is an admin action. Never
  * store secrets here — log identifiers/prefixes only (e.g. an API-key prefix,
  * never its hash).
  */
-export type AuditDecision = 'approved' | 'rejected' | 'discarded' | 'refused'
+export type AuditDecision =
+  | 'approved'
+  | 'rejected'
+  | 'discarded'
+  | 'refused'
+  | 'transitioned'
+  | 'staged'
 
 export interface AuditRecord {
   id: string
@@ -129,9 +146,22 @@ export interface AuditRecord {
    * `approved`: the change was committed (or the live document published,
    * unpublished or rescheduled). `rejected`: a reviewer rejected it.
    * `discarded`: the change set was dropped. `refused`: core or the strategy
-   * refused the action, and nothing changed.
+   * refused the action, and nothing changed. `transitioned`: the change set
+   * stayed open in a new state (or with a new publish time), including a
+   * stage that stores strategy state. `staged`: the change was staged into
+   * the change set without strategy state.
    */
   decision?: AuditDecision
+  /** The change set the decision acted on. */
+  changeSet?: string
+  /** The change set's strategy state before the decision (`null`: none). */
+  from?: JsonValue
+  /** The change set's strategy state after it (`null`: closed or none). */
+  to?: JsonValue
+  /** The effects the decision ran, in order (none when refused). */
+  effects?: Array<JsonValue>
+  /** Why: a refusal's reason, or `stale` for an invalidated proposal. */
+  reason?: string
 }
 
 export interface RevisionRecord {
@@ -572,6 +602,11 @@ export interface StorageOps
     locale?: string,
   ) => Promise<Array<PendingRecord>>
   putPending: (record: PendingRecord) => Promise<void>
+  /**
+   * Change sets whose `publishAt` has passed, oldest first. Optional: the
+   * scheduler falls back to scanning `listPending`.
+   */
+  findDuePendingPublish?: (nowIso: string) => Promise<Array<PendingRecord>>
   deletePending: (id: string) => Promise<void>
   deletePendingFor: (collection: string, docId: string) => Promise<void>
 

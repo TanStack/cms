@@ -568,11 +568,40 @@ export interface CmsSeoConfig {
   redirectsCollection?: string
 }
 
-export type CmsWebhookEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+/**
+ * A committed content change, named like the durable `document.*` events.
+ * `document.created` / `document.updated`: every create or update commit,
+ * live or not. `document.published`: a document went live.
+ * `document.unpublished`: it came down. `document.deleted`: it was deleted.
+ */
+export type CmsContentEvent =
+  | 'document.created'
+  | 'document.updated'
+  | 'document.published'
+  | 'document.unpublished'
+  | 'document.deleted'
+
+/**
+ * @deprecated The short event names, still accepted where events are
+ * subscribed to by name (webhook `events`, `onCmsEvent(names, listener)`) and
+ * removed in phase 6. `publish` = `document.published`, `unpublish` =
+ * `document.unpublished`, `delete` = `document.deleted`, `change` =
+ * `document.created` or `document.updated`, `update` = `document.updated` of
+ * a document that stayed live. Delivered events carry the `document.*` name.
+ */
+export type CmsEventAlias =
+  | 'publish'
+  | 'unpublish'
+  | 'delete'
+  | 'change'
+  | 'update'
+
+/** An event name a webhook `events` list or an `onCmsEvent` filter accepts. */
+export type CmsWebhookEvent = CmsContentEvent | CmsEventAlias
 
 /** A content change, as delivered to `onCmsEvent` listeners, plugins, and webhooks. */
 export interface CmsEvent {
-  event: CmsWebhookEvent
+  event: CmsContentEvent
   collection: string
   id: string
   actor: string
@@ -588,7 +617,11 @@ type ServerValue = string | (() => string | undefined)
 export interface CmsWebhook {
   /** Endpoint to POST to. */
   url: ServerValue
-  /** Events to send. Default `['publish', 'unpublish', 'delete']`. */
+  /**
+   * Events to send. Default: what a public site shows changing —
+   * `document.published`, `document.unpublished`, `document.deleted`, and
+   * `document.updated` while the document stays live.
+   */
   events?: Array<CmsWebhookEvent>
   /** Only these collections. Default all. */
   collections?: Array<string>

@@ -83,7 +83,7 @@ await storage.transact(async (tx) => {
   )
   await tx.insertOutboxEvent({
     id: crypto.randomUUID(),
-    event: 'publish',
+    event: 'document.published',
     collection: 'post',
     docId: 'hello',
     payload: { id: 'hello' },

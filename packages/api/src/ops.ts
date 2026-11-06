@@ -412,8 +412,13 @@ async function saveAsHuman(
     existing ? 'update' : 'create',
     existing ?? doc,
   )
-  const draft = existing ? await readDocumentWithPending(collection, id) : null
-  const base = draft?.pendingSource === 'draft' ? draft.doc : existing
+  const open = existing ? await readDocumentWithPending(collection, id) : null
+  // A re-save merges onto this door's own open change set; another door's is
+  // refused by the strategy executor until it's resolved.
+  const ownSource = canPublish(session, collection, existing ?? (doc as Doc))
+    ? 'draft'
+    : 'review'
+  const base = open?.pendingSource === ownSource ? open.doc : existing
   const safe = protectWrite(
     collection,
     { ...base, ...doc } as Doc,

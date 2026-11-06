@@ -94,10 +94,12 @@ export {
   availableDocumentActions,
   documentStateLabel,
   documentStateStrategy,
+  listStrandedChangeSets,
 } from './store/document-state'
 export type {
   IncomingChange,
   RefusalRule,
+  StrandedChangeSet,
   StrategyOutcome,
 } from './store/document-state'
 export {

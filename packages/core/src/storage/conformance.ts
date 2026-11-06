@@ -585,6 +585,135 @@ export function runStorageConformance(
         ])
       }))
 
+    it('round-trips change-set workflow state and schedule, and finds due change sets', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        const base = {
+          collection: 'post',
+          type: 'update' as const,
+          before: { title: 'Hello world' },
+          after: { title: 'Hello again' },
+          actor: 'editor',
+          createdAt: now,
+          source: 'review' as const,
+        }
+        const state = { legal: 'approved', editorial: 'pending' }
+        await s.putPending({
+          ...base,
+          id: 'w1',
+          docId: 'a',
+          version: 2,
+          workflow: { strategy: 'legal-review@1', state },
+          publishAt: '2026-02-01T00:00:00.000Z',
+        })
+        await s.putPending({
+          ...base,
+          id: 'w2',
+          docId: 'b',
+          workflow: { strategy: 'review@1', state: 'pending_review' },
+          publishAt: '2026-03-01T00:00:00.000Z',
+        })
+        await s.putPending({ ...base, id: 'w3', docId: 'c' })
+        expect(await s.getPending('w1')).toMatchObject({
+          version: 2,
+          workflow: { strategy: 'legal-review@1', state },
+          publishAt: '2026-02-01T00:00:00.000Z',
+        })
+        expect((await s.getPendingFor('post', 'b'))?.workflow).toEqual({
+          strategy: 'review@1',
+          state: 'pending_review',
+        })
+        const plain = await s.getPending('w3')
+        expect(plain?.workflow).toBeUndefined()
+        expect(plain?.publishAt).toBeUndefined()
+
+        if (s.findDuePendingPublish) {
+          expect(
+            await s.findDuePendingPublish('2026-01-31T00:00:00.000Z'),
+          ).toEqual([])
+          expect(
+            (await s.findDuePendingPublish('2026-03-02T00:00:00.000Z')).map(
+              (p) => p.id,
+            ),
+          ).toEqual(['w1', 'w2'])
+        }
+        // Clearing the schedule and state on a re-put.
+        const w1 = await s.getPending('w1')
+        if (!w1) throw new Error('pending w1 missing')
+        const { publishAt: _cleared, workflow: _gone, ...rest } = w1
+        await s.putPending({ ...rest, version: 3 })
+        expect(await s.getPending('w1')).toMatchObject({ version: 3 })
+        expect((await s.getPending('w1'))?.publishAt).toBeUndefined()
+        expect((await s.getPending('w1'))?.workflow).toBeUndefined()
+        if (s.findDuePendingPublish) {
+          expect(
+            (await s.findDuePendingPublish('2026-03-02T00:00:00.000Z')).map(
+              (p) => p.id,
+            ),
+          ).toEqual(['w2'])
+        }
+      }))
+
+    it('round-trips audit transition fields', () =>
+      withStorage(async (s) => {
+        await s.insertAudit({
+          id: 't1',
+          collection: 'post',
+          docId: 'a',
+          type: 'update',
+          actor: 'user:lee',
+          action: 'approve:legal',
+          decision: 'transitioned',
+          changeSet: 'chg_9',
+          from: { legal: 'pending', editorial: 'pending' },
+          to: { legal: 'approved', editorial: 'pending' },
+          effects: [],
+          at: '2026-01-01T00:00:00.000Z',
+        })
+        await s.insertAudit({
+          id: 't2',
+          collection: 'post',
+          docId: 'a',
+          actor: 'agent',
+          action: 'publish',
+          decision: 'refused',
+          from: null,
+          reason: "Agents can't publish.",
+          at: '2026-01-02T00:00:00.000Z',
+        })
+        await s.insertAudit({
+          id: 't3',
+          collection: 'post',
+          docId: 'a',
+          actor: 'human',
+          action: 'discard',
+          decision: 'discarded',
+          changeSet: 'chg_9',
+          effects: [{ type: 'discard' }, { type: 'emit', event: 'x' }],
+          reason: 'stale',
+          at: '2026-01-03T00:00:00.000Z',
+        })
+        const [discarded, refused, transitioned] = await s.listAudit()
+        expect(transitioned).toMatchObject({
+          changeSet: 'chg_9',
+          from: { legal: 'pending', editorial: 'pending' },
+          to: { legal: 'approved', editorial: 'pending' },
+          effects: [],
+        })
+        expect(transitioned?.reason).toBeUndefined()
+        expect(refused).toMatchObject({
+          decision: 'refused',
+          from: null,
+          reason: "Agents can't publish.",
+        })
+        expect(refused?.to).toBeUndefined()
+        expect(refused?.effects).toBeUndefined()
+        expect(discarded).toMatchObject({
+          reason: 'stale',
+          effects: [{ type: 'discard' }, { type: 'emit', event: 'x' }],
+        })
+      }))
+
     it('stores threaded editorial comments with open counts', () =>
       withStorage(async (s) => {
         // Comment ops are an optional capability; skip adapters without them.

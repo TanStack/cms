@@ -54,6 +54,18 @@ export function registerScheduledSweep(
   scheduledSweep = fn
 }
 
+/** Change sets due for their scheduled publish, for adapters without the query. */
+export async function duePendingPublishes(
+  storage: Pick<StorageOps, 'findDuePendingPublish' | 'listPending'>,
+  nowIso: string,
+): Promise<Array<PendingRecord>> {
+  if (storage.findDuePendingPublish)
+    return storage.findDuePendingPublish(nowIso)
+  return (await storage.listPending())
+    .filter((p) => p.publishAt !== undefined && p.publishAt <= nowIso)
+    .sort((a, b) => ((a.publishAt ?? '') < (b.publishAt ?? '') ? -1 : 1))
+}
+
 let dispatchKick: (() => void) | null = null
 let dispatchStop: (() => Promise<void>) | null = null
 const dispatchLoading = new Map<ResolvedCmsConfig, Promise<void>>()
@@ -238,6 +250,13 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
       const out: Array<IndexedDocumentRecord> = []
       for (const a of writableAdapters()) {
         out.push(...(await a.findDueUnpublish(nowIso)))
+      }
+      return out
+    },
+    async findDuePendingPublish(nowIso) {
+      const out: Array<PendingRecord> = []
+      for (const a of writableAdapters()) {
+        out.push(...(await duePendingPublishes(a, nowIso)))
       }
       return out
     },

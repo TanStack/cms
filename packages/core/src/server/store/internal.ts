@@ -18,7 +18,7 @@ import {
 import { isLocalizedValue, primaryLocaleValue } from '../../i18n'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
-import { emitCmsEvent } from '../events'
+import { commitEvents, emitCmsEvent, stayedLive } from '../events'
 import { collectRelations } from './relations'
 import type {
   Collection,
@@ -497,19 +497,16 @@ export function emitCommit(
   before: Doc | null,
   after: Doc,
 ): void {
-  emitCmsEvent('change', {
-    collection,
-    id,
-    actor,
-    doc: after,
-    previous: before,
-  })
-  const wasPublished = Boolean(before?.published)
-  const isPublished = Boolean(after.published)
-  if (isPublished) {
-    emitCmsEvent('publish', { collection, id, actor, doc: after })
-  } else if (wasPublished) {
-    emitCmsEvent('unpublish', { collection, id, actor, doc: after })
+  const live = stayedLive(before, after)
+  for (const event of commitEvents(before, after)) {
+    emitCmsEvent(event, {
+      collection,
+      id,
+      actor,
+      doc: after,
+      previous: before,
+      stayedLive: live,
+    })
   }
 }
 

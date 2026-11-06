@@ -359,6 +359,8 @@ export const defaultAdminMessages = {
   'review.decision.rejected': 'rejected',
   'review.decision.discarded': 'discarded',
   'review.decision.refused': 'refused',
+  'review.decision.transitioned': 'advanced',
+  'review.decision.staged': 'submitted',
   'review.blockCount': '{count} block(s)',
   'review.imageRemoved': '(image removed)',
   'review.imageUpdated': '(image updated)',

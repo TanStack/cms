@@ -218,10 +218,13 @@ describe.skipIf(!url)(
           }),
         )
       const approving = runWithCmsConfig(b, () => approve(proposal.id))
+      const refused = expect(approving).rejects.toMatchObject({
+        code: 'CONFLICT',
+      })
       await reading.promise
       resume.resolve()
       await blocker
-      await expect(approving).rejects.toMatchObject({ code: 'CONFLICT' })
+      await refused
       expect((await first.getPending(proposal.id))?.after.title).toBe(
         'Replacement',
       )
@@ -380,6 +383,8 @@ describe.skipIf(!url)(
         'import approved',
         'import approved',
         'reject rejected',
+        'submit transitioned',
+        'submit transitioned',
       ])
       expect(await second.listApiKeys?.()).toHaveLength(1)
       expect(

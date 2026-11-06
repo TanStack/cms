@@ -52,6 +52,7 @@ function view(state?: LegalReviewState): DocView<LegalReviewState> {
           actor: 'user:ada',
           after: { title: 'Hello, world' },
           baseRevision: 3,
+          publishAt: null,
           workflow: { strategy: strategyKey(legalReview), state },
         }
       : null,

@@ -180,15 +180,17 @@ describe('logger', () => {
       logger: log,
       // Webhooks ride the durable outbox; drain it explicitly to deliver.
       events: { dispatch: 'manual' },
-      webhooks: [{ url: 'https://hooks.test/cms', events: ['change'] }],
+      webhooks: [
+        { url: 'https://hooks.test/cms', events: ['document.created'] },
+      ],
     })
     await commitDocument('post', 'a', { title: 'A' })
     await runEventDispatch()
     expect(log.warn).toHaveBeenCalledWith(
       expect.stringMatching(
-        /webhook change → https:\/\/hooks.test\/cms failed/,
+        /webhook document.created → https:\/\/hooks.test\/cms failed/,
       ),
-      { event: 'change', collection: 'post', id: 'a' },
+      { event: 'document.created', collection: 'post', id: 'a' },
     )
   })
 })

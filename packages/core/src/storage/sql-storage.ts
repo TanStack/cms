@@ -79,7 +79,30 @@ interface PendingRow {
   source: PendingSource | null
   base_revision: number | null
   proposal_version: number
+  workflow_strategy: string | null
+  workflow_state: string | null
+  publish_at: string | null
 }
+
+interface AuditRow {
+  id: string
+  collection: string | null
+  doc_id: string | null
+  type: WriteType | null
+  actor: string
+  decision: AuditDecision | null
+  action: string | null
+  target: string | null
+  at: string
+  change_set: string | null
+  from_state: string | null
+  to_state: string | null
+  effects: string | null
+  reason: string | null
+}
+
+const jsonOrNull = (value: JsonValue | undefined): string | null =>
+  value === undefined ? null : JSON.stringify(value)
 
 interface MediaRow {
   id: string
@@ -147,7 +170,35 @@ function toPending(r: PendingRow): PendingRecord {
     ...(typeof r.base_revision === 'number'
       ? { baseRevision: Number(r.base_revision) }
       : {}),
+    ...(r.workflow_strategy
+      ? {
+          workflow: {
+            strategy: r.workflow_strategy,
+            state: (r.workflow_state === null
+              ? null
+              : JSON.parse(r.workflow_state)) as JsonValue,
+          },
+        }
+      : {}),
+    ...(r.publish_at ? { publishAt: r.publish_at } : {}),
   }
+}
+
+function toAudit(r: AuditRow): AuditRecord {
+  const record: AuditRecord = { id: r.id, actor: r.actor, at: r.at }
+  if (r.action != null) record.action = r.action
+  if (r.target != null) record.target = r.target
+  if (r.collection != null) record.collection = r.collection
+  if (r.doc_id != null) record.docId = r.doc_id
+  if (r.type != null) record.type = r.type
+  if (r.decision != null) record.decision = r.decision
+  if (r.change_set != null) record.changeSet = r.change_set
+  if (r.from_state != null) record.from = JSON.parse(r.from_state) as JsonValue
+  if (r.to_state != null) record.to = JSON.parse(r.to_state) as JsonValue
+  if (r.effects != null)
+    record.effects = JSON.parse(r.effects) as Array<JsonValue>
+  if (r.reason != null) record.reason = r.reason
+  return record
 }
 
 function parseTags(raw: string | null): Array<string> | undefined {
@@ -804,14 +855,17 @@ function opsFor(db: SqlExecutor): StorageOps {
     async putPending(p: PendingRecord) {
       await db.run(
         `INSERT INTO pending
-           (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at, source, base_revision, proposal_version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, collection, doc_id, type, before_doc, after_doc, actor, instruction, created_at, source, base_revision, proposal_version, workflow_strategy, workflow_state, publish_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            type = excluded.type, before_doc = excluded.before_doc,
            after_doc = excluded.after_doc, actor = excluded.actor,
            instruction = excluded.instruction, created_at = excluded.created_at,
            source = excluded.source, base_revision = excluded.base_revision,
-           proposal_version = excluded.proposal_version`,
+           proposal_version = excluded.proposal_version,
+           workflow_strategy = excluded.workflow_strategy,
+           workflow_state = excluded.workflow_state,
+           publish_at = excluded.publish_at`,
         [
           p.id,
           p.collection,
@@ -825,8 +879,20 @@ function opsFor(db: SqlExecutor): StorageOps {
           p.source,
           p.baseRevision ?? null,
           p.version ?? 0,
+          p.workflow?.strategy ?? null,
+          p.workflow ? jsonOrNull(p.workflow.state) : null,
+          p.publishAt ?? null,
         ],
       )
+    },
+
+    async findDuePendingPublish(nowIso) {
+      const rows = await db.all<PendingRow>(
+        `SELECT * FROM pending WHERE publish_at IS NOT NULL AND publish_at <= ?
+         ORDER BY publish_at, rowid`,
+        [nowIso],
+      )
+      return rows.map(toPending)
     },
 
     async deletePending(id) {
@@ -893,36 +959,17 @@ function opsFor(db: SqlExecutor): StorageOps {
 
     async listAudit(page) {
       const params: Array<SqlValue> = []
-      const rows = await db.all<{
-        id: string
-        collection: string | null
-        doc_id: string | null
-        type: WriteType | null
-        actor: string
-        decision: AuditDecision | null
-        action: string | null
-        target: string | null
-        at: string
-      }>(
+      const rows = await db.all<AuditRow>(
         `SELECT * FROM audit ORDER BY at DESC, rowid DESC${pageClause(page, params)}`,
         params,
       )
-      return rows.map((r): AuditRecord => {
-        const record: AuditRecord = { id: r.id, actor: r.actor, at: r.at }
-        if (r.action != null) record.action = r.action
-        if (r.target != null) record.target = r.target
-        if (r.collection != null) record.collection = r.collection
-        if (r.doc_id != null) record.docId = r.doc_id
-        if (r.type != null) record.type = r.type
-        if (r.decision != null) record.decision = r.decision
-        return record
-      })
+      return rows.map(toAudit)
     },
 
     async insertAudit(a: AuditRecord) {
       await db.run(
-        `INSERT OR REPLACE INTO audit (id, collection, doc_id, type, actor, decision, action, target, at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO audit (id, collection, doc_id, type, actor, decision, action, target, at, change_set, from_state, to_state, effects, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           a.id,
           a.collection ?? null,
@@ -933,6 +980,11 @@ function opsFor(db: SqlExecutor): StorageOps {
           a.action ?? null,
           a.target ?? null,
           a.at,
+          a.changeSet ?? null,
+          jsonOrNull(a.from),
+          jsonOrNull(a.to),
+          a.effects ? JSON.stringify(a.effects) : null,
+          a.reason ?? null,
         ],
       )
     },

@@ -77,7 +77,7 @@ export const cms = defineCms({
   webhooks: [
     {
       url: 'https://api.example.com/hooks/cms',
-      events: ['publish', 'unpublish', 'delete'],
+      events: ['document.published', 'document.updated', 'document.unpublished', 'document.deleted'],
       collections: ['post'],
       secret: () => process.env.CMS_WEBHOOK_SECRET,
     },
@@ -379,18 +379,26 @@ interface RateLimitStore {
 ### `CmsWebhook` and `CmsWebhookEvent`
 
 ```ts
-type CmsWebhookEvent = 'publish' | 'unpublish' | 'delete' | 'change'
+type CmsContentEvent =
+  | 'document.created'
+  | 'document.updated'
+  | 'document.published'
+  | 'document.unpublished'
+  | 'document.deleted'
+/** @deprecated aliases, removed in phase 6 */
+type CmsEventAlias = 'publish' | 'unpublish' | 'delete' | 'change' | 'update'
+type CmsWebhookEvent = CmsContentEvent | CmsEventAlias
 
 interface CmsWebhook {
   url: string | (() => string | undefined)
-  events?: Array<CmsWebhookEvent> // default ['publish', 'unpublish', 'delete']
+  events?: Array<CmsWebhookEvent> // default: what a public site shows changing (below)
   collections?: Array<string> // default: all
   secret?: string | (() => string | undefined) // HMAC-SHA256 signing secret
   headers?: Record<string, string>
 }
 ```
 
-`publish` fires whenever a published version is committed (including edits to live content), `unpublish` when a live document is taken down, `delete` on deletion, and `change` on every commit. Deliveries are JSON `POST`s signed with `x-cms-signature`; they are durable (enqueued in the commit transaction on the transactional outbox and delivered by the dispatcher with retries + dead-lettering). See [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and [`/server`](./cms-core-server#webhooks) for delivery semantics.
+The names match the durable [events](../architecture/events-and-hooks): `document.created` or `document.updated` fires on every commit, `document.published` when a document goes live, `document.unpublished` when a live document is taken down, and `document.deleted` on deletion. Without `events`, a hook gets `document.published`, `document.unpublished`, `document.deleted`, and `document.updated` only while the document stays live. The short names (`publish`, `unpublish`, `delete`, `change` for created or updated, `update` for an update that stays live) are deprecated aliases: a list that uses them still matches, and deliveries carry the `document.*` name. Deliveries are JSON `POST`s signed with `x-cms-signature`; they are durable (enqueued in the commit transaction on the transactional outbox and delivered by the dispatcher with retries + dead-lettering). See [Webhooks](./routes-and-endpoints#webhooks) for the payload and verification, and [`/server`](./cms-core-server#webhooks) for delivery semantics.
 
 ### `CmsAdminConfig`
 
@@ -494,7 +502,7 @@ export const analytics = definePlugin({
       }),
     ],
     onEvent: (e) => {
-      if (e.event === 'publish') console.log(`published ${e.collection}/${e.id}`)
+      if (e.event === 'document.published') console.log(`published ${e.collection}/${e.id}`)
     },
   },
 })
