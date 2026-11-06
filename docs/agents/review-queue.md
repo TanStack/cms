@@ -28,7 +28,7 @@ Every commit records a **revision**, and every decision (a direct save, an appro
 
 Pending proposals have a monotonically increasing `version`. Send the version shown to the reviewer as `expectedVersion` when calling `approveChange` or `rejectChange`; the built-in review screen does this automatically. A rejected, replaced or already decided proposal conflicts even with `force: true`. `force` overrides a stale live revision, while `forceDelete` separately opts into deleting referenced content and records a forced deletion in revision history.
 
-Editing reads expose `pendingVersion`. Pass it as `expectedPendingVersion` to `saveDoc` (use `0` when there is no pending copy) to detect another editor changing a draft/proposal; the built-in editor does this alongside `expectedRevision`.
+Editing reads expose `pendingVersion`. Pass it as `expectedPendingVersion` to `saveDoc` (use `0` when there is no pending copy) to detect another editor changing a draft/proposal. The built-in editor reads both versions from `getDocEditorMeta`'s `state` and sends them with `save` as `expectedRevision` and `expectedPendingVersion`.
 
 ## Who Commits, Who Drafts, Who Is Reviewed
 
@@ -41,7 +41,8 @@ When someone saves in the editor (the `saveDoc` operation), the outcome depends 
 | Cannot publish (`author`) | **Staged** for review | **Staged** for review |
 | Any agent (content agent, MCP, WebMCP) | **Staged** for review | **Staged** for review |
 
-- **Drafts** are private working copies of a published document. They don't appear in the review queue. The editor shows the draft over the live version; **Publish changes** commits it, and **Discard draft** (`discardDraft`, publishers only) throws it away.
+- **Drafts** are private working copies of a published document. They don't appear in the review queue. The editor shows the draft over the live version; **Publish changes** commits it, and **Discard draft** (the strategy's `discard` action, for publishers) throws it away.
+- **The editor's header** shows the strategy's label for the document (**Published**, **Draft**, **Pending Review**, …) and the actions the strategy offers the user. A reviewer can **Approve** or **Reject** a pending change from the document itself. Scheduling a change set stays in `/review`.
 - **Staged changes** appear in `/review`, attributed to their author: `human` for an author's save, or `content-agent`, `mcp`, or `webmcp` for agent writes.
 
 The rules come from the session's role, so custom roles and collection `access` rules change them too. See [Authentication & Access Control](../architecture/authentication).

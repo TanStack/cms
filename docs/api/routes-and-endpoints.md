@@ -253,7 +253,7 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `resolveRedirect` | GET | public | `{ path }` | `{ to, status }` or `null` |
 | `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Published only, except for callers with `content.read`. A slug-or-id lookup across collections, trying `preferred` first; `get` reads one collection. |
 | `listPublishedDocuments` | GET | public | `{ collection, where?, sort?: { field, dir? }, limit? (≤ 500, default 100), offset?, cursor? }` | `{ items: [{ id, doc }], total, nextCursor? }`. The older form of `list`; it never populates. |
-| `getDocEditorMeta` | GET | `content.read` | `{ collection, id }` | `{ revisions, translations, references }` |
+| `getDocEditorMeta` | GET | `content.read` | `{ collection, id }` | `{ state, availableActions, revisions, translations, references }`. `state` and `availableActions` are the caller's, as `save` returns them. |
 | `restoreDocRevision` | POST | `content.publish` | `{ collection, id, revisionId }` | `{ ok, doc }` |
 | `saveDoc` | POST | `content.write` | `{ collection, id, doc, expectedRevision?, publish? }` | `{ ok, staged, draft?, pendingId?, doc }`. Deprecated: use `save`. Staged for review without publish rights; a draft when the document is published and `publish` is not set. |
 | `createDoc` | POST | `content.write` | `{ collection, id, doc? }` | As `saveDoc`. Deprecated: use `save` with `create: true`. `CONFLICT` when the id exists. |

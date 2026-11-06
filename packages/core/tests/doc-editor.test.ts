@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createDocEditorStore } from '../src/lib/doc-editor'
+import { createDocEditorStore, docPatch } from '../src/lib/doc-editor'
 import type { DocEditorTransport } from '../src/lib/doc-editor'
-import type { Doc } from '../src/index'
+import type { Doc, WriteState } from '../src/index'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -158,6 +158,7 @@ describe('save() – success', () => {
     await ed.save({ publish: true })
     expect(transport.save).toHaveBeenCalledWith({
       doc: BASE_DOC,
+      patch: {},
       expectedRevision: 3,
       expectedPendingVersion: 9,
       publish: true,
@@ -177,6 +178,7 @@ describe('save() – success', () => {
     await ed.save({ overwrite: true, publish: false })
     expect(transport.save).toHaveBeenCalledWith({
       doc: BASE_DOC,
+      patch: {},
       expectedRevision: undefined,
       expectedPendingVersion: undefined,
       publish: false,
@@ -473,5 +475,249 @@ describe('subscribe()', () => {
     ed.setField('body', 'new body') // triggers status=idle (same value, so status 'idle' again)
     unsub()
     expect(statuses.length).toBeGreaterThanOrEqual(1)
+  })
+})
+
+// ─── 5a: save / act results ──────────────────────────────────────────────────
+
+const LIVE: WriteState = {
+  label: 'Published',
+  published: true,
+  revision: 4,
+  changeSet: null,
+}
+
+function writeState(
+  changeSet: WriteState['changeSet'],
+  extra: Partial<WriteState> = {},
+): WriteState {
+  return { ...LIVE, changeSet, ...extra }
+}
+
+const cs = (
+  source: 'agent' | 'review' | 'draft',
+  version = 1,
+  id = 'cs1',
+): NonNullable<WriteState['changeSet']> => ({
+  id,
+  version,
+  source,
+  publishAt: null,
+})
+
+describe('docPatch', () => {
+  it('holds the changed top-level fields, with removed ones as null', () => {
+    expect(
+      docPatch(
+        { title: 'a', tags: ['x'], gone: 1 },
+        { title: 'b', tags: ['x'] },
+      ),
+    ).toEqual({ title: 'b', gone: null })
+  })
+})
+
+describe('with a write state', () => {
+  it('takes the versions from the state', () => {
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: writeState(cs('draft', 6)),
+      availableActions: [{ type: 'edit', label: 'Save' }],
+      transport: makeTransport(),
+    })
+    const s = ed.getState()
+    expect(s.baseRevision).toBe(4)
+    expect(s.pendingVersion).toBe(6)
+    expect(s.availableActions.map((a) => a.type)).toEqual(['edit'])
+  })
+
+  it('saves the patch against the baseline and adopts the result', async () => {
+    const transport = makeTransport()
+    transport.save.mockResolvedValueOnce({
+      doc: { title: 'Changed', body: 'World', _revision: 4, slug: 'changed' },
+      state: writeState(cs('draft', 1)),
+      availableActions: [{ type: 'discard', label: 'Discard draft' }],
+    })
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: LIVE,
+      transport,
+    })
+    ed.change({ ...BASE_DOC, title: 'Changed' })
+    await ed.save({ publish: false })
+
+    expect(transport.save.mock.calls[0]![0]).toMatchObject({
+      patch: { title: 'Changed' },
+      expectedRevision: 4,
+      expectedPendingVersion: 0,
+      publish: false,
+    })
+    const s = ed.getState()
+    expect(s.status).toBe('draft')
+    expect(s.baseline.slug).toBe('changed')
+    expect(s.doc).toBe(s.baseline)
+    expect(s.pendingVersion).toBe(1)
+    expect(s.writeState?.changeSet?.source).toBe('draft')
+    expect(s.availableActions.map((a) => a.type)).toEqual(['discard'])
+    expect(ed.isDirty()).toBe(false)
+  })
+
+  it('prefers the caller’s patch', async () => {
+    const transport = makeTransport()
+    transport.save.mockResolvedValueOnce({ doc: BASE_DOC, state: LIVE })
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: LIVE,
+      transport,
+    })
+    await ed.save({ patch: { body: 'From the form' } })
+    expect(transport.save.mock.calls[0]![0].patch).toEqual({
+      body: 'From the form',
+    })
+  })
+
+  it('sends the whole document while nothing is stored', async () => {
+    const transport = makeTransport()
+    transport.save.mockResolvedValueOnce({ doc: BASE_DOC, state: LIVE })
+    const ed = createDocEditorStore({
+      initialDoc: { ...BASE_DOC, locale: 'es' },
+      state: { label: 'New', published: false, revision: 0, changeSet: null },
+      transport,
+    })
+    await ed.save({ patch: {} })
+    expect(transport.save.mock.calls[0]![0].patch).toEqual({
+      ...BASE_DOC,
+      locale: 'es',
+    })
+  })
+
+  it.each([
+    ['nothing open', null, null, 'saved'],
+    ['an open draft', null, cs('draft'), 'draft'],
+    ['a new review change set', null, cs('review'), 'staged'],
+    [
+      'a review change set it moved',
+      cs('review', 1),
+      cs('review', 2),
+      'staged',
+    ],
+    ['someone else’s change set, untouched', cs('agent'), cs('agent'), 'saved'],
+  ] as const)('reports %s as %s', async (_, before, after, status) => {
+    const transport = makeTransport()
+    transport.save.mockResolvedValueOnce({
+      doc: BASE_DOC,
+      state: writeState(after),
+    })
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: writeState(before),
+      transport,
+    })
+    await ed.save()
+    expect(ed.getState().status).toBe(status)
+  })
+
+  it('keeps edits made while the save was in flight', async () => {
+    let resolve!: (r: unknown) => void
+    const transport = makeTransport()
+    transport.save.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: LIVE,
+      transport,
+    })
+    ed.change({ ...BASE_DOC, title: 'Saved' })
+    const saving = ed.save()
+    ed.change({ ...BASE_DOC, title: 'Typed after' })
+    resolve({ doc: { ...BASE_DOC, title: 'Saved' }, state: LIVE })
+    await saving
+    const s = ed.getState()
+    expect(s.doc.title).toBe('Typed after')
+    expect(s.baseline.title).toBe('Saved')
+    expect(ed.isDirty()).toBe(true)
+  })
+})
+
+describe('act()', () => {
+  it('runs the action with the open change set’s version and adopts the result', async () => {
+    const act = vi.fn().mockResolvedValueOnce({
+      doc: { title: 'Approved' },
+      state: writeState(null, { revision: 5 }),
+      availableActions: [{ type: 'edit', label: 'Save' }],
+    })
+    const onSettled = vi.fn()
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: writeState(cs('review', 3)),
+      transport: { ...makeTransport(), act },
+      onSettled,
+    })
+    const result = await ed.act('approve')
+    expect(act).toHaveBeenCalledWith({ action: 'approve', expectedVersion: 3 })
+    expect(result?.doc).toEqual({ title: 'Approved' })
+    const s = ed.getState()
+    expect(s.doc).toEqual({ title: 'Approved' })
+    expect(s.baseRevision).toBe(5)
+    expect(s.pendingVersion).toBe(0)
+    expect(s.status).toBe('idle')
+    expect(onSettled).toHaveBeenCalled()
+  })
+
+  it('keeps the doc when the document is gone', async () => {
+    const act = vi.fn().mockResolvedValueOnce({
+      doc: null,
+      state: { label: 'New', published: false, revision: 0, changeSet: null },
+      availableActions: [],
+    })
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: writeState(cs('review')),
+      transport: { ...makeTransport(), act },
+    })
+    const result = await ed.act('reject', { reason: 'No' })
+    expect(act).toHaveBeenCalledWith({
+      action: 'reject',
+      reason: 'No',
+      expectedVersion: 1,
+    })
+    expect(result?.doc).toBeNull()
+    expect(ed.getState().doc).toEqual(BASE_DOC)
+    expect(ed.getState().writeState?.label).toBe('New')
+  })
+
+  it('records the failed action', async () => {
+    const err = new Error('CONFLICT')
+    const act = vi.fn().mockRejectedValueOnce(err)
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      transport: { ...makeTransport(), act },
+    })
+    expect(await ed.act('discard')).toBeNull()
+    expect(ed.getState().error).toEqual({ cause: err, action: 'discard' })
+    expect(ed.getState().busy).toBe(false)
+  })
+})
+
+describe('load', () => {
+  it('reloadLatest prefers load and adopts its state', async () => {
+    const load = vi.fn().mockResolvedValueOnce({
+      doc: { title: 'Latest' },
+      state: writeState(cs('draft', 2), { revision: 7 }),
+      availableActions: [{ type: 'discard', label: 'Discard draft' }],
+    })
+    const transport = makeTransport()
+    const ed = createDocEditorStore({
+      initialDoc: BASE_DOC,
+      state: LIVE,
+      transport: { ...transport, load },
+      normalize: (d) => ({ body: '', ...d }),
+    })
+    await ed.reloadLatest()
+    expect(transport.reload).not.toHaveBeenCalled()
+    const s = ed.getState()
+    expect(s.doc).toEqual({ body: '', title: 'Latest' })
+    expect(s.baseline).toBe(s.doc)
+    expect(s.baseRevision).toBe(7)
+    expect(s.pendingVersion).toBe(2)
+    expect(s.availableActions.map((a) => a.type)).toEqual(['discard'])
   })
 })

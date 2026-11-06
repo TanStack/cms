@@ -50,7 +50,7 @@ interface CmsOperation<TInput, TOutput> {
 | `resolveRedirect` | GET | public | Look up a path in the redirects collection |
 | `listDocumentSummaries` | GET | `content.read` | Admin list with search, status filter, sort, and pagination |
 | `getDocument` | GET | `content.read` | One document for editing, with any pending version overlaid |
-| `getDocEditorMeta` | GET | `content.read` | Revisions, translations, and inbound references |
+| `getDocEditorMeta` | GET | `content.read` | Revisions, translations, inbound references, and the document's state and actions |
 | `reviewSnapshot` | GET | `content.read` | Pending changes (with their strategy label and the caller's actions) and audit trail |
 | `saveDoc` | POST | `content.write` | Save a document (commit, draft, or stage for review) |
 | `createDoc` | POST | `content.write` | Create a document |

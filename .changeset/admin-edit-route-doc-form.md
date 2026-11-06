@@ -1,0 +1,5 @@
+---
+'@tanstack/cms-ui-react': minor
+---
+
+The admin edit route is rebuilt on `DocForm` and core's `createDocEditorStore`. The form owns field state, and the store owns the baseline, the versions a save sends, and where the document stands. Saves go through `save` with a patch of the changed fields: the whole document only when nothing is stored yet. Every save runs through the form's submit, so form validators gate it. The header shows the strategy's state label (`data-testid="editor-state"`), and it offers the workflow actions the document's strategy gives the user (approve, reject, discard, publish an approved change, a custom step), run with `act`. `schedule` stays in the review queue. The save buttons follow `availableActions`: `edit` and `submit` choose between Save and Submit for review, and `draft` adds Save draft for publishers. A server-side change after a save (computed fields, `_revision`) now shows in the editor without a reload. `docPatch` is now core's, re-exported unchanged.

@@ -455,7 +455,99 @@ export function PostEditor({ post, save }: { post: Doc; save: (patch: Doc, publi
 }
 ```
 
-`useDocForm` returns `{ form, collection, values, baseline, patch, dirty, submitting, error, submit, reset, setValue }`. `form` is the TanStack Form instance, for `form.Field` and `form.Subscribe`. `submit(meta?)` resolves `true` when `onSubmit` succeeded. `reset()` goes back to the baseline, and `reset(doc)` loads `doc` and makes it the baseline. `docPatch(baseline, doc)` is the patch computation on its own.
+`useDocForm` returns `{ form, collection, values, baseline, patch, dirty, submitting, error, submit, reset, setValue }`. `form` is the TanStack Form instance, for `form.Field` and `form.Subscribe`. `submit(meta?)` resolves `true` when `onSubmit` succeeded. `reset()` goes back to the baseline, and `reset(doc)` loads `doc` and makes it the baseline. `docPatch(baseline, doc)` is the patch computation on its own (also exported from `@tanstack/cms-core`).
+
+#### With the core editor store
+
+The admin's edit route is built this way. `DocForm` owns the fields' state, and `createDocEditorStore` from `@tanstack/cms-core` owns the rest:
+
+- the baseline;
+- the versions the next save sends (optimistic concurrency);
+- where the document stands;
+- the actions its workflow offers.
+
+The store's transport calls `save` and `act` (from `@tanstack/cms-api/start` or the client). Their results set the next baseline, `state` and `availableActions`:
+
+```tsx
+import { createDocEditorStore } from '@tanstack/cms-core'
+import { act, save } from '@tanstack/cms-api/start'
+import { DocForm, useDocForm } from '@tanstack/cms-ui-react/primitives'
+import { useStore } from '@tanstack/react-store'
+import { useState } from 'react'
+import type { ActionDescriptor, Doc, WriteState } from '@tanstack/cms-core'
+
+export function PostEditor(props: {
+  id: string
+  post: Doc
+  state: WriteState
+  availableActions: Array<ActionDescriptor>
+}) {
+  const ref = { collection: 'post', id: props.id }
+  const [ed] = useState(() =>
+    createDocEditorStore({
+      initialDoc: props.post,
+      state: props.state,
+      availableActions: props.availableActions,
+      transport: {
+        // `patch` is the changed fields; the store sends both versions.
+        save: (args) =>
+          save({
+            data: {
+              ...ref,
+              doc: args.patch,
+              expectedRevision: args.expectedRevision,
+              expectedPendingVersion: args.expectedPendingVersion,
+              publish: args.publish,
+            },
+          }),
+        act: (args) => act({ data: { ...ref, ...args } }),
+      },
+    }),
+  )
+  const doc = useStore(ed.store, (s) => s.doc)
+  const baseline = useStore(ed.store, (s) => s.baseline)
+  const state = useStore(ed.store, (s) => s.writeState)
+  const actions = useStore(ed.store, (s) => s.availableActions)
+  const form = useDocForm<{ publish?: boolean }>({
+    collection: 'post',
+    value: doc,
+    baseline,
+    onChange: (next) => ed.change(next),
+    onSubmit: (patch, { meta }) => ed.save({ patch, publish: meta?.publish }),
+  })
+  return (
+    <>
+      <header>
+        <span>{state?.label}</span>
+        {actions
+          .filter((a) => a.type === 'approve' || a.type === 'discard')
+          .map((a) => (
+            <button key={a.type} type="button" onClick={() => void ed.act(a.type)}>
+              {a.label}
+            </button>
+          ))}
+        <button type="button" onClick={() => void form.submit()}>
+          Save
+        </button>
+      </header>
+      <DocForm form={form} />
+    </>
+  )
+}
+```
+
+Saving through `form.submit` lets the form's validators gate every save. The store keeps edits made while a save is in flight, and gives `act` the open change set's version.
+
+The editor loads `state` and `availableActions` with `getDocEditorMeta`. The store's state includes:
+
+| Field | What it holds |
+| --- | --- |
+| `doc` | The document being edited. |
+| `baseline` | The stored document that `doc` is edited from. |
+| `writeState` | Where the document stands. |
+| `availableActions` | The actions its workflow offers. |
+| `status` | `'saved'`, `'draft'` or `'staged'` after a save. A change set the save didn't touch counts as someone else's, so the save went live. |
+| `error` | The last failure, with `action` set when `act` failed. |
 
 ---
 

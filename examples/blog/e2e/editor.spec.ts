@@ -158,6 +158,49 @@ test('an editor restores an earlier revision', async ({ page, context }) => {
   )
 })
 
+test('the editor shows where a document stands and runs its workflow actions', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'admin')
+  await createDocument(page, 'post', 'E2E workflow')
+  const state = page.getByTestId('editor-state')
+  const title = page.getByRole('textbox', { name: /^Title/ })
+  await expect(state).toHaveText('Unpublished')
+  await page.getByRole('checkbox', { name: /Published/ }).check()
+  await page.getByRole('button', { name: SAVE }).click()
+  await expect(page.getByText(/(Saved|Published) ✓/).first()).toBeVisible()
+  await expect(state).toHaveText('Published')
+
+  // A publisher's edit to a live post is a draft; discarding it is an action.
+  await title.fill('E2E workflow, draft')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByText('Draft saved ✓').first()).toBeVisible()
+  await expect(state).toHaveText('Draft')
+  await page.getByRole('button', { name: 'Discard draft' }).click()
+  await expect(state).toHaveText('Published')
+  await expect(title).toHaveValue('E2E workflow')
+
+  // An author's edit waits for review, and a reviewer approves it in place.
+  await signInAs(context, 'author')
+  await open(page, '/edit/post/e2e-workflow')
+  await title.fill('E2E workflow, reviewed')
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByText('Submitted for review ✓').first()).toBeVisible()
+  await expect(state).toHaveText('Pending Review')
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+
+  await signInAs(context, 'editor')
+  await open(page, '/edit/post/e2e-workflow')
+  await expect(state).toHaveText('Pending Review')
+  await page.getByRole('button', { name: 'Approve', exact: true }).click()
+  await expect(state).toHaveText('Published')
+  await expect(title).toHaveValue('E2E workflow, reviewed')
+  expect((await getDoc(page.request, 'post', 'e2e-workflow')).title).toBe(
+    'E2E workflow, reviewed',
+  )
+})
+
 test('a block is edited in place on the page', async ({ page, context }) => {
   await signInAs(context, 'admin')
   await open(page, '/p/home')
