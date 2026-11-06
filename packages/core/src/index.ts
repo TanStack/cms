@@ -244,6 +244,7 @@ export type {
   OpInputOf,
   OpOutputOf,
   OpSchema,
+  PopulateSelection,
   ReadResult,
   ReadVerbName,
   Relations,
@@ -252,6 +253,8 @@ export type {
   WriteState,
   WriteVerbName,
 } from './ops'
+export { related } from './related'
+export type { RelatedAt, RelationPath } from './related'
 
 // Async events: the post-commit, durable half of the eventing design. The
 // catalog, the typed envelope, and `defineEventHandler` are client-safe (the

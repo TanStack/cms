@@ -333,7 +333,7 @@ describe('derivation', () => {
       cms,
       accessContext({ session: as('viewer') }),
     ).populateRelations('post', { title: 'x', author: 'm-live' })
-    expect(ruled).toEqual({})
+    expect(ruled).toEqual({ author: null })
 
     const admin = cmsAs(cms, accessContext({ session: as('admin') }))
     const [live] = (

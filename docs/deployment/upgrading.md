@@ -487,6 +487,35 @@ copy. `get` takes `staged: false` for that, so
 `readDocumentAs(ctx, collection, id)` in an `edit` or system context becomes
 `(await getAs(ctx, { collection, id, staged: false, populate: false }))?.doc ?? null`.
 
+### 28. `get` and `list` populate relations by default
+
+`get` and `list` (on the server, over HTTP and Start, on the client, and the
+`get_document` tool) return the related documents beside each document,
+under `relations`, keyed by relation field path. `doc` keeps the ids.
+Population is one level deep and batched per target collection. Read a
+relation with `related(result, path)`, typed from `Register`:
+
+```ts
+import { related } from '@tanstack/cms-core'
+
+const post = await cmsAs(cms, ctx).get({ collection: 'post', locator: 'hello' })
+const author = post && related(post, 'author')
+const ids = await cmsAs(cms, ctx).list({ collection: 'post', populate: false })
+```
+
+Pass `populate: false` for ids only, or a list of paths
+(`populate: ['author']`). The agent tools `list_documents` and
+`search_documents` stay ids-only unless the agent passes `populate`. The
+older verbs still populate only when asked.
+
+- **Populated relations skip trashed targets.** A relation to a trashed
+  document is `null` (dropped from a `many` array), like a missing one; it
+  used to come back with its `deletedAt` stamp.
+- **A relation into a collection the reader can't read is `null`** (or
+  `[]`) instead of being left out of `relations`.
+- **`populate` takes a list of paths** as well as a boolean, on every verb
+  that accepts it.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

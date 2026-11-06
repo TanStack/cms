@@ -49,6 +49,7 @@ const collections: Partial<CmsConfig> = {
           type: 'text',
           access: { read: ['editor', 'admin'] },
         },
+        { name: 'page', label: 'Page', type: 'relation', collection: 'page' },
       ],
     },
     {
@@ -62,14 +63,15 @@ const collections: Partial<CmsConfig> = {
 }
 
 async function seed() {
+  await commitDocument('page', 'about', { title: 'About', published: true })
   await commitDocument('post', 'hello', {
     title: 'Hello',
     slug: 'hello-world',
     internalNotes: 'secret',
+    page: 'about',
     published: true,
   })
   await commitDocument('post', 'draft', { title: 'Draft' })
-  await commitDocument('page', 'about', { title: 'About', published: true })
   await stageWrite({
     collection: 'post',
     docId: 'hello',
@@ -86,7 +88,7 @@ describe('get and list over HTTP', () => {
     const all = allOps()
     for (const verb of readVerbs) {
       expect(all[verb.name]?.description).toContain(verb.description)
-      expect(all[`${verb.name}_${verb.noun}`]?.input).toBe(verb.input)
+      expect(all[`${verb.name}_${verb.noun}`]?.input).toBe(verb.agentInput)
     }
   })
 
@@ -103,13 +105,26 @@ describe('get and list over HTTP', () => {
       id: 'hello',
       collection: 'post',
       doc: expect.objectContaining({ title: 'Hello' }),
+      relations: { page: expect.objectContaining({ title: 'About' }) },
     })
     expect(JSON.stringify(got.result)).not.toContain('secret')
+    expect(
+      (
+        await call(
+          'get',
+          { collection: 'post', id: 'hello', populate: false },
+          { get: true },
+        )
+      ).result,
+    ).not.toHaveProperty('relations')
     expect(
       (await call('get', { collection: 'post', id: 'draft' })).result,
     ).toBeNull()
     const listed = await call('list', { collection: 'post' })
-    expect(listed.result).toMatchObject({ total: 1, items: [{ id: 'hello' }] })
+    expect(listed.result).toMatchObject({
+      total: 1,
+      items: [{ id: 'hello', relations: { page: { title: 'About' } } }],
+    })
     // Published pages read as the public site reads them, as before.
     expect((await call('list', { collection: 'page' })).result).toMatchObject({
       total: 1,

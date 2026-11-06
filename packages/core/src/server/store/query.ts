@@ -25,7 +25,8 @@ import {
 import { denormalize } from '../indexing'
 import { getStorage } from '../storage'
 import { applyPostRead, collections, isScalarField } from './internal'
-import { populateRelationsAs } from './read'
+import { resolveRelationsAs, wantsRelations } from './read'
+import type { PopulateSelection } from '../../ops'
 import type { AccessContext } from '../access-context'
 import type { Doc } from '../../schema'
 import type {
@@ -43,7 +44,11 @@ export interface QueryDocumentsOptions {
   query?: string
   textQuery?: { fields: ReadonlyArray<string>; terms: ReadonlyArray<string> }
   locale?: string
-  populate?: boolean
+  /**
+   * Related documents under each item's `relations`: every relation path
+   * (`true`), or these paths and the ones under them. Default `false`.
+   */
+  populate?: PopulateSelection
   /**
    * Filters. An object maps field paths to a value (`eq`), an array (`in`),
    * `null` (missing), or an operator object (`{ gte: 3, lt: 10 }`); `and`,
@@ -294,11 +299,13 @@ export async function queryDocumentsAs(
           : row.id,
       doc: visible,
       published: row.published,
-      ...(options?.populate
-        ? {
-            relations: await populateRelationsAs(ctx, row.collection, doc),
-          }
-        : {}),
+    })
+  }
+  const populate = options?.populate
+  if (wantsRelations(populate)) {
+    const relations = await resolveRelationsAs(ctx, page, populate)
+    page.forEach((item, i) => {
+      item.relations = relations[i]
     })
   }
   const total = result.total

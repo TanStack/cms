@@ -813,6 +813,17 @@ The agent tool set, shared by the content agent, the HTTP MCP server, and WebMCP
 
 These agent tools are separate from the HTTP API operations (`saveDoc`, `getPublicDocument`, …) in [`@tanstack/cms-api`](./cms-api).
 
+### `related(result, path)`
+
+```ts
+function related<C extends string, P extends RelationPath<C>>(
+  result: { collection: C; relations?: Relations },
+  path: P,
+): RelatedAt<C, P>
+```
+
+The related document(s) at `path` of a populated `get`/`list` result (see [`getAs` and `listAs`](./cms-core-server#getasctx-options-and-listasctx-options)). Paths are relation field paths as `relations` keys them (`author`, `seo.image`, `blocks.2.author`). For a top-level relation field of a registered collection, the result is typed as the target's document (an array for `many: true`). It is `null` when the path wasn't populated, or the target is missing or hidden. `@tanstack/cms-client` exports the same function.
+
 ---
 
 ## Events

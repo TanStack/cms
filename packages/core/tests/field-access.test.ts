@@ -552,7 +552,7 @@ describe('nested and document-aware field access', () => {
       articleDoc,
     )
     // secretCol is not readable by viewer
-    expect(viewerRels.secretRef).toBeUndefined()
+    expect(viewerRels.secretRef).toBeNull()
     // nested relations in group, array, and blocks are populated and redacted
     expect(viewerRels['meta.editor']).toMatchObject({
       name: 'Alice',

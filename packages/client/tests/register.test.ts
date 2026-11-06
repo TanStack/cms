@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from 'vitest'
 import { defineCms, defineCollection, defineOp } from '@tanstack/cms-core'
-import { createCmsClient } from '../src/index'
-import type { StandardSchemaV1 } from '@tanstack/cms-core'
+import { createCmsClient, related } from '../src/index'
+import type { Doc, StandardSchemaV1 } from '@tanstack/cms-core'
 
 // A minimal Standard Schema whose inferred input/output is `T`, so the test
 // needs no validator library (zod isn't a client dependency).
@@ -42,7 +42,26 @@ const typedCms = {
       fields: [
         { name: 'title', label: 'Title', type: 'text' },
         { name: 'views', label: 'Views', type: 'number' },
+        {
+          name: 'author',
+          label: 'Author',
+          type: 'relation',
+          collection: 'author',
+        },
+        {
+          name: 'coauthors',
+          label: 'Co-authors',
+          type: 'relation',
+          collection: 'author',
+          many: true,
+        },
       ],
+    }),
+    defineCollection({
+      name: 'author',
+      label: 'Authors',
+      titleField: 'name',
+      fields: [{ name: 'name', label: 'Name', type: 'text' }],
     }),
   ],
   blockTypes: [],
@@ -82,6 +101,27 @@ describe('Register augmentation', () => {
 
       // @ts-expect-error `name` is required by the op schema
       cms.call('greet', {})
+    }).toBeFunction()
+  })
+
+  it('types get/list results and related() from the relation fields', () => {
+    const cms = createCmsClient({ baseUrl: 'http://x' })
+    expectTypeOf(async () => {
+      const post = await cms.get({ collection: 'post', id: 'a' })
+      if (!post) return
+      expectTypeOf(post.collection).toEqualTypeOf<'post'>()
+      expectTypeOf(post.doc.title).toEqualTypeOf<string>()
+      const author = related(post, 'author')
+      expectTypeOf(author?.name).toEqualTypeOf<string | undefined>()
+      const coauthors = related(post, 'coauthors')
+      expectTypeOf(coauthors?.[0]?.name).toEqualTypeOf<string | undefined>()
+      expectTypeOf(related(post, 'blocks.0.author')).toEqualTypeOf<
+        Doc | Array<Doc> | null
+      >()
+      const page = await cms.list({ collection: 'post' })
+      expectTypeOf(related(page.items[0]!, 'author')?.name).toEqualTypeOf<
+        string | undefined
+      >()
     }).toBeFunction()
   })
 

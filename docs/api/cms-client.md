@@ -70,19 +70,22 @@ console.log(`${items.length} of ${total} posts`)
 The canonical reads, the `get` and `list` operations. They take the same bags as [`getAs` and `listAs`](./cms-core-server#getasctx-options-and-listasctx-options) on the server, and their document types come from `Register`.
 
 ```ts validate=type
-import { createCmsClient } from '@tanstack/cms-client'
+import { createCmsClient, related } from '@tanstack/cms-client'
 
 const cms = createCmsClient({ baseUrl: 'https://cms.example.com', mode: 'live' })
 
 const about = await cms.get({ collection: 'page', locator: 'about' })
+const author = about && related(about, 'author')
 const first = await cms.list({ collection: 'post', sort: { field: 'title' }, limit: 20 })
 const next = first.nextCursor
   ? await cms.list({ collection: 'post', sort: { field: 'title' }, limit: 20, cursor: first.nextCursor })
   : undefined
-console.log(about?.doc, first.items.length, next?.total)
+console.log(about?.doc, author, first.items.length, next?.total)
 ```
 
-`get` resolves to `{ id, collection, doc }`, or `null` when the document is missing or the caller can't see it. `list` resolves to `{ items: [{ id, collection, doc }], total, nextCursor? }`. Both are public: anonymous callers read published documents, and callers who may read drafts see the working copy unless the client's `mode` is `live`.
+`get` resolves to `{ id, collection, doc, relations }`, or `null` when the document is missing or the caller can't see it. `list` resolves to `{ items: [{ id, collection, doc, relations }], total, nextCursor? }`. Both are public: anonymous callers read published documents, and callers who may read drafts see the working copy unless the client's `mode` is `live`.
+
+Relations are populated by default, one level deep, under `relations` keyed by field path; `doc` keeps the ids. `related(result, path)` reads one back, typed from `Register` (the target's document type, an array for `many: true`, `null` when missing or hidden). Pass `populate: false` for ids only, or an array of paths (`populate: ['author']`) to populate just those.
 
 ### `save(options)` and `act(options)`
 

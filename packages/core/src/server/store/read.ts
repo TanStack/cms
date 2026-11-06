@@ -27,6 +27,7 @@ import { getStorage } from '../storage'
 import { applyPostRead, collections, requireCollection } from './internal'
 import { collectRelations, nestedRelationTargets } from './relations'
 import type { AccessContext } from '../access-context'
+import type { PopulateSelection, Relations } from '../../ops'
 import type { Collection, Doc, Field, JsonValue } from '../../schema'
 import type {
   IndexedDocumentRecord,
@@ -530,10 +531,146 @@ export function populateRelations(
   return populateRelationsAs(publicContext(), collectionName, doc)
 }
 
+/** Whether `select` asks for any relations at all. @internal */
+export function wantsRelations(
+  select: PopulateSelection | undefined,
+): select is true | ReadonlyArray<string> {
+  return select === true || (Array.isArray(select) && select.length > 0)
+}
+
+interface RelationSlot {
+  path: string
+  target: string
+  ids: Array<string>
+  many: boolean
+}
+
+function relationSlots(
+  fields: ReadonlyArray<Field>,
+  value: Record<string, unknown> | undefined,
+  prefix: Array<string>,
+  out: Array<RelationSlot>,
+): void {
+  if (!value) return
+  for (const f of fields) {
+    if (!(f.name in value) && prefix.length > 0) continue
+    const v = value[f.name]
+    const at = [...prefix, f.name]
+    const target = relationTarget(f)
+    if (target) {
+      const ids = f.many
+        ? (Array.isArray(v) ? v.map(String) : []).filter(Boolean)
+        : typeof v === 'string' && v
+          ? [v]
+          : []
+      if (prefix.length > 0 && ids.length === 0) continue
+      out.push({ path: at.join('.'), target, ids, many: Boolean(f.many) })
+    } else if (f.type === 'group' && f.fields && isRecord(v)) {
+      relationSlots(f.fields, v, at, out)
+    } else if (f.type === 'array' && f.fields && Array.isArray(v)) {
+      for (const [i, item] of v.entries()) {
+        if (isRecord(item))
+          relationSlots(f.fields, item, [...at, String(i)], out)
+      }
+    } else if (f.type === 'blocks' && Array.isArray(v)) {
+      const types = blockTypeMap()
+      for (const [i, block] of v.entries()) {
+        if (!isRecord(block)) continue
+        const typeName =
+          typeof block._type === 'string'
+            ? block._type
+            : typeof block.type === 'string'
+              ? block.type
+              : undefined
+        const bt = typeName ? types[typeName] : undefined
+        if (bt) relationSlots(bt.fields, block, [...at, String(i)], out)
+      }
+    }
+  }
+}
+
+function isSelected(path: string, select: PopulateSelection): boolean {
+  if (typeof select === 'boolean') return select
+  return select.some((s) => path === s || path.startsWith(`${s}.`))
+}
+
+/** Ids per storage read, well under SQLite's bound-parameter limit. */
+const RELATION_BATCH = 500
+
+/**
+ * The related documents of many documents at once, one `Relations` map per
+ * item. Ids are batched per target collection across every item, so a list
+ * costs one storage read per target collection, not one per row and field.
+ * Depth 1: related documents come back as stored, their own relation fields
+ * left as ids, so cycles can't recurse. A target that is missing, trashed,
+ * or not visible to `ctx` (its collection included) is `null`, dropped from
+ * a `many` array, so a reader can't tell hidden from missing. Every related
+ * document is redacted for `ctx`.
+ *
+ * @internal
+ */
+export async function resolveRelationsAs(
+  ctx: AccessContext,
+  items: ReadonlyArray<{ collection: string; doc: Doc }>,
+  select: PopulateSelection = true,
+): Promise<Array<Relations>> {
+  const live = isLiveRead(ctx)
+  const slotsPerItem = items.map(({ collection, doc }) => {
+    const schema = collections()[collection]
+    if (!schema) return []
+    const slots: Array<RelationSlot> = []
+    relationSlots(schema.fields, redactFor(ctx, collection, doc), [], slots)
+    return slots.filter((slot) => isSelected(slot.path, select))
+  })
+  const wanted = new Map<string, Set<string>>()
+  for (const slot of slotsPerItem.flat()) {
+    if (!canReadCollection(ctx, slot.target)) continue
+    const ids = wanted.get(slot.target) ?? new Set<string>()
+    for (const id of slot.ids) ids.add(id)
+    wanted.set(slot.target, ids)
+  }
+  const storage = await getStorage()
+  const found = new Map<string, Map<string, Doc>>()
+  await Promise.all(
+    [...wanted].map(async ([target, idSet]) => {
+      const visible = new Map<string, Doc>()
+      found.set(target, visible)
+      const ids = [...idSet]
+      for (let i = 0; i < ids.length; i += RELATION_BATCH) {
+        const rows = await storage.getDocuments(
+          target,
+          ids.slice(i, i + RELATION_BATCH),
+        )
+        for (const row of rows) {
+          if (row.deletedAt) continue
+          if (live && !row.published) continue
+          const doc = await applyPostRead(target, row.id, row.doc, ctx)
+          if (live && !doc.published) continue
+          if (!canReadDocument(ctx, target, row)) continue
+          visible.set(row.id, redactFor(ctx, target, doc))
+        }
+      }
+    }),
+  )
+  return slotsPerItem.map((slots) => {
+    const out: Relations = {}
+    for (const slot of slots) {
+      const visible = found.get(slot.target)
+      const docs = slot.ids.flatMap((id) => {
+        const doc = visible?.get(id)
+        return doc ? [doc] : []
+      })
+      out[slot.path] = slot.many ? docs : (docs[0] ?? null)
+    }
+    return out
+  })
+}
+
 /**
  * Resolve every `relation` field on a document (including inside `group`,
  * `array`, and `blocks`) into the target `Doc`s `ctx` may read (an
  * `Array<Doc>` for `many: true`), keyed by field name or dotted path. A
+ * missing, trashed or hidden target is `null` (dropped from an array), and a
  * `publicRead` context sees published targets the way it sees the source.
  */
 export async function populateRelationsAs(
@@ -541,82 +678,10 @@ export async function populateRelationsAs(
   collectionName: string,
   doc: Doc,
 ): Promise<Record<string, Doc | Array<Doc> | null>> {
-  const collection = collections()[collectionName]
-  if (!collection) return {}
-  const live = isLiveRead(ctx)
-  const sourceDoc = redactFor(ctx, collectionName, doc)
-  const storage = await getStorage()
-  const resolved: Record<string, Doc | Array<Doc> | null> = {}
-
-  const resolveField = async (
-    field: Field,
-    raw: unknown,
-    path: string,
-    isNested: boolean,
-  ) => {
-    const targetName = relationTarget(field)
-    if (!targetName) return
-    if (!canReadCollection(ctx, targetName)) return
-    const ids = field.many
-      ? (Array.isArray(raw) ? raw.map(String) : []).filter(Boolean)
-      : typeof raw === 'string' && raw
-        ? [raw]
-        : []
-    if (isNested && ids.length === 0) return
-    const rows = await storage.getDocuments(targetName, ids)
-    const docs: Array<Doc> = []
-    for (const row of rows) {
-      if (live && !row.published) continue
-      const targetDoc = await applyPostRead(targetName, row.id, row.doc, ctx)
-      if (live && !targetDoc.published) continue
-      if (!canReadDocument(ctx, targetName, row)) continue
-      docs.push(redactFor(ctx, targetName, targetDoc))
-    }
-    resolved[path] = field.many ? docs : (docs[0] ?? null)
-  }
-
-  const walk = async (
-    fields: ReadonlyArray<Field>,
-    value: Record<string, unknown> | undefined,
-    prefix: Array<string>,
-  ): Promise<void> => {
-    if (!value) return
-    for (const f of fields) {
-      if (!(f.name in value) && prefix.length > 0) continue
-      const v = value[f.name]
-      const at = [...prefix, f.name]
-      const path = at.join('.')
-      if (relationTarget(f)) {
-        await resolveField(f, v, path, prefix.length > 0)
-      } else if (f.type === 'group' && f.fields && isRecord(v)) {
-        await walk(f.fields, v, at)
-      } else if (f.type === 'array' && f.fields && Array.isArray(v)) {
-        for (const [i, item] of v.entries()) {
-          if (isRecord(item)) {
-            await walk(f.fields, item, [...at, String(i)])
-          }
-        }
-      } else if (f.type === 'blocks' && Array.isArray(v)) {
-        const types = blockTypeMap()
-        for (const [i, block] of v.entries()) {
-          if (!isRecord(block)) continue
-          const typeName =
-            typeof block._type === 'string'
-              ? block._type
-              : typeof block.type === 'string'
-                ? block.type
-                : undefined
-          const bt = typeName ? types[typeName] : undefined
-          if (bt) {
-            await walk(bt.fields, block, [...at, String(i)])
-          }
-        }
-      }
-    }
-  }
-
-  await walk(collection.fields, sourceDoc, [])
-  return resolved
+  const [relations] = await resolveRelationsAs(ctx, [
+    { collection: collectionName, doc },
+  ])
+  return relations ?? {}
 }
 
 /**
@@ -656,8 +721,6 @@ export async function readSingletonAs(
   if (live && !doc.published) return null
   return { id: row.id, doc: redactFor(ctx, collectionName, doc) }
 }
-
-type Relations = Record<string, Doc | Array<Doc> | null>
 
 /**
  * `readDocumentBySlugAs` as `publicContext()`.
