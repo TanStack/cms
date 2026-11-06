@@ -304,8 +304,9 @@ judgment. Check at least:
 - **Media bytes** — uploads migrate as URLs until re-homed.
 - **Richer Lexical** — node types not converted.
 - **Custom admin components** — Payload React field/view overrides don't
-  carry over automatically; rebuild custom field inputs with `field.input` or
-  `defineFieldType()`, and custom views or hooks with routes or
+  carry over automatically; rebuild custom field inputs in the app's renderers
+  module (`defineRenderers({ inputs, fieldTypes })`, a field picks one with
+  `input: '<name>'`), and custom views or hooks with routes or
   `definePlugin({ definition, runtime })` (collections and routes in
   `definition`, ops and event handlers in `runtime`).
 - **Databases** — Postgres/MongoDB adapters have no built-in equivalent

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import {
   defineBlock,
+  defineCms,
   defineCollection,
   defineFieldType,
+  definePlugin,
+  definePluginDefinition,
   emptyBlock,
   emptyDoc,
   getFieldTypeDefinition,
@@ -117,5 +120,74 @@ describe('custom field types', () => {
     runWithCmsConfig({ ...config, fieldTypes: [] }, () => {
       expect(() => schemaFor(review)).toThrow(/defineFieldType/)
     })
+  })
+})
+
+describe('field components stay out of the config', () => {
+  const component = () => null
+
+  it('rejects a field type with an input or cell', () => {
+    expect(() =>
+      defineFieldType({ ...rating, input: component } as never),
+    ).toThrow(
+      /defineFieldType: field type "rating" has an `input`.*defineRenderers\(\{ fieldTypes: \{ rating: \{ input: Component \} \} \}\)/,
+    )
+    expect(() =>
+      defineCms({
+        collections: [],
+        blockTypes: [],
+        fieldTypes: [{ ...rating, cell: component } as never],
+      }),
+    ).toThrow(/defineCms: field type "rating" has a `cell`/)
+    expect(() =>
+      defineCms({
+        collections: [],
+        blockTypes: [],
+        plugins: [
+          definePlugin({
+            definition: definePluginDefinition({ name: 'stars' }),
+            runtime: { fieldTypes: [{ ...rating, cell: component } as never] },
+          }),
+        ],
+      }),
+    ).toThrow(/Plugin "stars": field type "rating" has a `cell`/)
+  })
+
+  it('rejects a field input component, nested ones included, and keeps a name', () => {
+    const nested = {
+      name: 'listing',
+      label: 'Listings',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text', input: 'title' },
+        {
+          name: 'seo',
+          label: 'SEO',
+          type: 'group',
+          fields: [{ name: 'og', label: 'OG', type: 'text', input: component }],
+        },
+      ],
+    } as never as Parameters<typeof defineCollection>[0]
+    expect(() => defineCollection(nested)).toThrow(
+      /defineCollection: collection "listing": field "seo.og" has an `input` component.*input: 'og'.*defineRenderers\(\{ inputs: \{ og: Component \} \}\)/,
+    )
+    expect(() =>
+      defineCms({ collections: [nested as never], blockTypes: [] }),
+    ).toThrow(/defineCms: collection "listing": field "seo.og"/)
+    expect(() =>
+      defineBlock({
+        type: 'card',
+        label: 'Card',
+        fields: [{ name: 'x', label: 'X', type: 'text', input: component }],
+      } as never),
+    ).toThrow(/defineBlock: block type "card": field "x" has an `input`/)
+    expect(
+      defineCollection({
+        name: 'ok',
+        label: 'Ok',
+        titleField: 'title',
+        fields: [{ name: 'title', label: 'Title', type: 'text', input: 'x' }],
+      }).fields[0]?.input,
+    ).toBe('x')
   })
 })

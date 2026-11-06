@@ -453,7 +453,7 @@ interface CmsPluginDefinition {
 
 interface CmsPluginRuntime {
   blockTypes?: Array<BlockType>
-  fieldTypes?: Array<FieldTypeDefinition> // defineFieldType(), with admin input and cell
+  fieldTypes?: Array<FieldTypeDefinition> // defineFieldType(); admin input and cell come from the renderers module
   ops?: Array<CmsOpDefinition> // defineOp(); served over HTTP, Start, OpenAPI, and as agent tools
   eventHandlers?: Array<EventHandlerDefinition>
   onEvent?: (event: CmsEvent) => void // server-side, after every content change
@@ -764,6 +764,8 @@ function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undef
 | --- | --- |
 | `FieldType` | The 20 field type names (`'text'`, `'textarea'`, `'markdown'`, `'richtext'`, `'number'`, `'boolean'`, `'image'`, `'blocks'`, `'select'`, `'multiselect'`, `'relation'`, `'date'`, `'datetime'`, `'json'`, `'slug'`, `'email'`, `'url'`, `'color'`, `'group'`, `'array'`). |
 | `Field` | A field descriptor. See [Field properties](../schema/collections-and-fields#field-properties). |
+| `FieldTypeDefinition` | `{ name, schema, defaultValue?, hint? }` from `defineFieldType`. Data only: its admin input and list cell come from `defineRenderers({ fieldTypes })` in `@tanstack/cms-ui-react`, and one with `input` or `cell` throws. |
+| `FieldInputProps`, `FieldCellProps` | What a custom admin input (`{ field, value, onChange, changed, disabled? }`) and list cell (`{ field, value }`) receive. |
 | `FieldOption` / `NormalizedFieldOption` | `string \| { value, label }` / `{ value, label }`. |
 | `FieldCondition` | `{ field, equals?, oneOf? }` — a field's `showWhen` visibility rule. See [Conditional fields](../schema/collections-and-fields#conditional-fields). |
 | `FieldValidator` | `StandardSchemaV1Like \| FieldValidatorFn`. |

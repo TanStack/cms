@@ -6,7 +6,7 @@
 import { blockTypeMap } from '@tanstack/cms-core'
 import { MediaImg } from '../lib/media-img'
 import { Markdown } from '../lib/markdown'
-import { boundRenderers } from '../lib/renderers'
+import { boundRenderers, own } from '../lib/renderers'
 import type { BlockRendererProps, CmsRenderers } from '../lib/renderers'
 import type { ComponentType, MouseEvent } from 'react'
 import type { Block, BlockType, Field } from '@tanstack/cms-core'
@@ -75,13 +75,6 @@ export function BlockView({ block, onSelectField, renderers }: BlockViewProps) {
       onSelectField={onSelectField}
     />
   )
-}
-
-function own<T>(
-  map: { readonly [key: string]: T } | undefined,
-  key: string,
-): T | undefined {
-  return map && Object.hasOwn(map, key) ? map[key] : undefined
 }
 
 const BUILT_IN_BLOCK_RENDERERS: Readonly<

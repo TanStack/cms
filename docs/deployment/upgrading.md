@@ -333,6 +333,28 @@ createRoutes(definition, { renderers: '../cms.renderers.tsx' })
 
 There's no codemod: the components usually sit inline in the config and need their imports moved with them. The built-in renderers (`hero`, `richText`, …) are unchanged, and a `renderers.blocks` entry with the same `_type` replaces one. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers).
 
+### 23. Field inputs and cells move out of the config
+
+Field components move to the same renderers module. `Field.input` is now a string, the name of an input in `defineRenderers({ inputs })`. `defineFieldType` no longer takes `input` or `cell`; they go under `defineRenderers({ fieldTypes: { <type>: { input, cell } } })`. `defineCollection`, `defineBlock`, `defineFieldType`, `defineCms`, and plugins throw on the old forms, naming the replacement.
+
+```tsx
+// before
+defineFieldType({ name: 'rating', schema, input: RatingInput, cell: RatingCell })
+{ name: 'sku', label: 'SKU', type: 'text', input: SkuInput }
+
+// after: the config
+defineFieldType({ name: 'rating', schema })
+{ name: 'sku', label: 'SKU', type: 'text', input: 'sku' }
+
+// after: src/cms.renderers.tsx
+export const renderers = defineRenderers({
+  fieldTypes: { rating: { input: RatingInput, cell: RatingCell } },
+  inputs: { sku: SkuInput },
+})
+```
+
+The admin routes use the module named in `createRoutes(definition, { renderers })`. A bespoke admin passes the same object to `FieldInput`, `CollectionSection`, and `columnFields(collection, session, renderers)`. A custom field type is offered as a list column only when a cell is bound for it, as before. See [Custom inputs and cells](../schema/collections-and-fields#custom-inputs-and-cells).
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

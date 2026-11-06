@@ -73,7 +73,11 @@ export type FieldType =
   | Extract<keyof CustomFieldTypes, string>
   | (string & {})
 
-/** Props a field input component receives in the admin editor. */
+/**
+ * Props a custom field input receives in the admin editor. The components are
+ * bound per framework (`defineRenderers({ inputs, fieldTypes })` in
+ * `@tanstack/cms-ui-react`).
+ */
 export interface FieldInputProps {
   field: Field
   value: JsonValue
@@ -92,9 +96,10 @@ export interface FieldCellProps {
 
 /**
  * A custom field type: how values are validated and defaulted on the server,
- * how agents are told to fill it, and (optionally) how the admin edits and
- * lists it. UI components are typed loosely so core stays framework-free;
- * the React admin renders them as components.
+ * and how agents are told to fill it. Data only: its admin input and list
+ * cell are bound per framework (`defineRenderers({ fieldTypes: { [name]:
+ * { input, cell } } })` in `@tanstack/cms-ui-react`). Without an input the
+ * admin shows a JSON editor; without a cell, the value as text.
  */
 export interface FieldTypeDefinition<TName extends string = string> {
   name: TName
@@ -104,10 +109,6 @@ export interface FieldTypeDefinition<TName extends string = string> {
   defaultValue?: JsonValue | ((field: Field) => JsonValue)
   /** Appended to the field's description for forms and agent tool schemas. */
   hint?: string
-  /** Admin editor input. Without one, the admin falls back to a JSON editor. */
-  input?: (props: FieldInputProps) => unknown
-  /** Admin list cell. Without one, the value is shown as text. */
-  cell?: (props: FieldCellProps) => unknown
 }
 
 /** Custom field types registered on the CMS, keyed by name. */
@@ -237,8 +238,13 @@ export interface Field {
    * (or nothing when the value is fine).
    */
   validate?: FieldValidator
-  /** Admin editor input for this one field, overriding its type's input. */
-  input?: (props: FieldInputProps) => unknown
+  /**
+   * Name of the admin editor input for this one field, overriding its type's
+   * input: a key of `inputs` in the app's renderers
+   * (`defineRenderers({ inputs: { [name]: Component } })` in
+   * `@tanstack/cms-ui-react`).
+   */
+  input?: string
   /**
    * `markdown` / `textarea` / `richtext` fields: show an "Insert media" control
    * in the editor to upload or pick images and videos and embed them in the

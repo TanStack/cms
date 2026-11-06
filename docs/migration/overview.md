@@ -88,7 +88,7 @@ The migrators also write `src/seed-data.ts`. Passing it as `defineCms({ seed: { 
 - **Users and passwords** don't migrate. Configure `auth: { getUser }` against your identity provider and map roles; without `auth`, the admin only works in development.
 - **Media bytes** migrate as URLs to the old host until they are uploaded into the media library and references are rewritten.
 - **Revision history** starts at the import.
-- **Custom admin UI** (Payload components, Sanity inputs, WordPress plugins) doesn't carry over automatically; custom field inputs (`field.input`) and custom field types (`defineFieldType()`) are supported, while full view/layout overrides are rebuilt in routes or plugins (`definePlugin({ definition, runtime })`).
+- **Custom admin UI** (Payload components, Sanity inputs, WordPress plugins) doesn't carry over automatically; custom field inputs (a field's `input`, bound with `defineRenderers({ inputs })`) and custom field types (`defineFieldType()`, with `defineRenderers({ fieldTypes })`) are supported, while full view/layout overrides are rebuilt in routes or plugins (`definePlugin({ definition, runtime })`).
 
 ## Next Steps
 

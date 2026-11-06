@@ -12,7 +12,6 @@ import {
   contentLocales,
   emptyArrayItem,
   emptyBlock,
-  getFieldTypeDefinition,
   isBuiltInFieldType,
   isFieldVisible,
   isLocalizedValue,
@@ -25,15 +24,15 @@ import {
   fromDatetimeLocalValue,
   toDatetimeLocalValue,
 } from '../../lib/datetime'
+import { fieldInputFor } from '../../lib/renderers'
+import type { CmsRenderers } from '../../lib/renderers'
 import { RelationPicker } from './relation-picker'
 import type { RelationSearch } from './relation-picker'
-import type { ComponentType } from 'react'
 import type {
   Block,
   CmsSession,
   Doc,
   Field,
-  FieldInputProps,
   JsonValue,
 } from '@tanstack/cms-core'
 import { ImageField } from './image-field'
@@ -163,6 +162,11 @@ export interface FieldInputComponentProps {
    * block fields. Default: `listDocumentSummaries`.
    */
   relationSearch?: RelationSearch
+  /**
+   * Custom inputs (`inputs`, `fieldTypes`) to use over the ones bound through
+   * `createRoutes(definition, { renderers })`, here and in nested fields.
+   */
+  renderers?: CmsRenderers
 }
 
 /**
@@ -300,6 +304,7 @@ function FieldControl({
   disabled,
   access,
   relationSearch,
+  renderers,
 }: FieldInputComponentProps) {
   const labelId = useId()
   const ring = changed
@@ -308,10 +313,7 @@ function FieldControl({
 
   const fieldType = field.type as string
 
-  const custom = getFieldTypeDefinition(fieldType)
-  const Input = (field.input ?? custom?.input) as
-    | ComponentType<FieldInputProps>
-    | undefined
+  const Input = fieldInputFor(field, renderers)
   if (Input) {
     return (
       <div role="group" aria-labelledby={labelId} className="block">
@@ -345,6 +347,7 @@ function FieldControl({
           disabled={disabled}
           access={access}
           relationSearch={relationSearch}
+          renderers={renderers}
           onChange={onChange}
         />
       </div>
@@ -383,6 +386,7 @@ function FieldControl({
               disabled={!disabled && !writable}
               access={access}
               relationSearch={relationSearch}
+              renderers={renderers}
               onChange={(v) => onChange({ ...obj, [sub.name]: v })}
             />
           ),
@@ -401,6 +405,7 @@ function FieldControl({
         disabled={disabled}
         access={access}
         relationSearch={relationSearch}
+        renderers={renderers}
         onChange={onChange}
       />
     )
@@ -654,6 +659,7 @@ function ArrayFieldInput({
   disabled,
   access,
   relationSearch,
+  renderers,
   onChange,
 }: {
   field: Field
@@ -663,6 +669,7 @@ function ArrayFieldInput({
   disabled?: boolean
   access?: FieldAccessContext
   relationSearch?: RelationSearch
+  renderers?: CmsRenderers
   onChange: (v: JsonValue) => void
 }) {
   const labelId = useId()
@@ -731,6 +738,7 @@ function ArrayFieldInput({
                   disabled={!disabled && !writable}
                   access={access}
                   relationSearch={relationSearch}
+                  renderers={renderers}
                   onChange={(v) => update(i, { ...item, [sub.name]: v })}
                 />
               ),
@@ -758,6 +766,7 @@ function BlockEditor({
   disabled,
   access,
   relationSearch,
+  renderers,
   onChange,
 }: {
   value: Array<Block>
@@ -765,6 +774,7 @@ function BlockEditor({
   disabled?: boolean
   access?: FieldAccessContext
   relationSearch?: RelationSearch
+  renderers?: CmsRenderers
   onChange: (v: Array<Block>) => void
 }) {
   const [adding, setAdding] = useState(false)
@@ -799,6 +809,7 @@ function BlockEditor({
           disabled={disabled}
           access={access}
           relationSearch={relationSearch}
+          renderers={renderers}
           onChange={(b) => update(i, b)}
           onRemove={() => remove(i)}
           onMove={(d) => move(i, d)}
@@ -842,6 +853,7 @@ function BlockCard({
   disabled,
   access,
   relationSearch,
+  renderers,
   onChange,
   onRemove,
   onMove,
@@ -853,6 +865,7 @@ function BlockCard({
   disabled?: boolean
   access?: FieldAccessContext
   relationSearch?: RelationSearch
+  renderers?: CmsRenderers
   onChange: (b: Block) => void
   onRemove: () => void
   onMove: (dir: -1 | 1) => void
@@ -912,6 +925,7 @@ function BlockCard({
             disabled={!disabled && !writable}
             access={access}
             relationSearch={relationSearch}
+            renderers={renderers}
             onChange={(v) => onChange({ ...block, [f.name]: v })}
           />
         ))}

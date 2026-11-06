@@ -8,8 +8,13 @@
  *
  * A `collection` parameter is always the collection's name. Pickers take their
  * search backend as a prop (`FieldInput` `relationSearch`, `RelationPicker`
- * `search`, `CommandPalette` `search`, `AdminShell` `paletteSearch`).
+ * `search`, `CommandPalette` `search`, `AdminShell` `paletteSearch`), and
+ * custom inputs and list cells as `renderers` (`FieldInput`,
+ * `CollectionSection`, `columnFields`).
  */
+
+export { defineRenderers } from './lib/renderers'
+export type { CmsRenderers, FieldTypeRenderers } from './lib/renderers'
 
 export { AdminShell } from './components/admin-shell'
 export { CommandPalette } from './components/command-palette'
