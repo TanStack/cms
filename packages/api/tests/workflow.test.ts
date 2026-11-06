@@ -7,7 +7,7 @@ import {
   stageWrite,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
-import { cleanup, req, setupCms } from './helpers'
+import { cleanup, moveLiveUnder, req, setupCms } from './helpers'
 
 afterEach(cleanup)
 
@@ -157,7 +157,7 @@ describe('approving stale proposals', () => {
       doc: { title: 'Agent', published: false },
       actor: 'mcp',
     })
-    await commitDocument('post', 'wip', { title: 'Human', published: false })
+    await moveLiveUnder('post', 'wip', { title: 'Human' })
 
     const stale = await call('approveChange', { id: pending.id })
     expect(stale.status).toBe(409)
@@ -171,7 +171,7 @@ describe('approving stale proposals', () => {
 })
 
 describe('scheduled unpublish', () => {
-  it('runScheduledPublishing unpublishes past unpublishAt and emits unpublish', async () => {
+  it('runScheduledPublishing unpublishes past unpublishAt and emits document.unpublished', async () => {
     await seed()
     await commitDocument('post', 'expiring', {
       title: 'Expiring',
@@ -185,7 +185,7 @@ describe('scheduled unpublish', () => {
     })
     const events: Array<string> = []
     const off = onCmsEvent((e) => {
-      if (e.event === 'unpublish') events.push(e.id)
+      if (e.event === 'document.unpublished') events.push(e.id)
     })
     await runScheduledPublishing()
     off()

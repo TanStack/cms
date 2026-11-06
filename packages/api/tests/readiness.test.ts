@@ -12,7 +12,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { invokeAnyOp } from '../src/ops'
-import { cleanup, req, setupCms, PNG } from './helpers'
+import { cleanup, moveLiveUnder, req, setupCms, PNG } from './helpers'
 
 afterEach(cleanup)
 
@@ -479,10 +479,9 @@ describe('1.0 request invariants', () => {
       { collection: 'post', id: 'one', doc: { title: 'Author proposal' } },
       { request: req('/', { role: 'author' }) },
     )) as { pendingId: string }
-    await commitDocument('post', 'one', {
+    await moveLiveUnder('post', 'one', {
       title: 'Admin edit',
       secret: 'second',
-      published: true,
     })
     await invokeAnyOp(
       'approveChange',

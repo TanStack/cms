@@ -160,7 +160,10 @@ describe('1.0 workflow invariants', () => {
     release.resolve()
     await failed
     expect(await readDocument('post', 'one')).toBeNull()
-    expect(await listAudit()).toHaveLength(1)
+    expect((await listAudit()).map((entry) => entry.action)).toEqual([
+      'reject',
+      'submit',
+    ])
   })
 
   it('does not commit an old proposal after it was replaced during approval', async () => {
@@ -253,7 +256,7 @@ describe('1.0 workflow invariants', () => {
     expect((await readDocument('post', 'one'))?.title).toBe('Live')
   })
 
-  it('lets agents edit the latest draft while keeping their changes in review', async () => {
+  it('lets agents read the latest draft but not edit over it while it is open', async () => {
     await setup({
       collections: [
         {
@@ -270,7 +273,7 @@ describe('1.0 workflow invariants', () => {
       body: 'Live body',
       published: true,
     })
-    await saveDraft('post', 'one', {
+    const draft = await saveDraft('post', 'one', {
       title: 'Human draft',
       body: 'Draft body',
       published: true,
@@ -278,17 +281,23 @@ describe('1.0 workflow invariants', () => {
     expect(
       await runOp('read_document', { collection: 'post', id: 'one' }, 'agent'),
     ).toMatchObject({ title: 'Human draft' })
-    await runOp(
-      'update_document',
-      { collection: 'post', id: 'one', doc: { body: 'Agent body' } },
-      'agent',
-    )
-    const pending = (await listPending())[0]!
-    expect(pending.source).toBe('agent')
-    expect(pending.after).toMatchObject({
-      title: 'Human draft',
-      body: 'Agent body',
+    await expect(
+      runOp(
+        'update_document',
+        { collection: 'post', id: 'one', doc: { body: 'Agent body' } },
+        'agent',
+      ),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      details: { pendingId: draft.id, source: 'draft' },
     })
+    expect(await listPending()).toEqual([
+      expect.objectContaining({
+        id: draft.id,
+        source: 'draft',
+        after: expect.objectContaining({ body: 'Draft body' }),
+      }),
+    ])
     expect((await readDocument('post', 'one'))?.body).toBe('Live body')
   })
 
@@ -331,9 +340,16 @@ describe('1.0 workflow invariants', () => {
       code: 'FORBIDDEN',
     })
     await entered.promise
-    await commitDocument('post', 'one', {
-      title: 'Changed owner',
-      owner: 'bob',
+    // A direct commit would rebase or invalidate the proposal; change the
+    // owner underneath it so only the ownership recheck can refuse.
+    const storage = await getStorage()
+    await storage.transaction(async (tx) => {
+      const live = (await tx.getDocument('post', 'one'))!
+      const { collection, id, doc, updatedAt, ...index } = live
+      await tx.putDocument(
+        { collection, id, doc: { ...doc, owner: 'bob' }, updatedAt },
+        index,
+      )
     })
     release.resolve()
     await failed
@@ -470,7 +486,7 @@ describe('1.0 workflow invariants', () => {
       ])
       expect(results.flat()).toHaveLength(1)
       expect((await readDocument('post', 'one'))?._revision).toBe(2)
-      expect(events).toEqual(['change', 'publish'])
+      expect(events).toEqual(['document.updated', 'document.published'])
     } finally {
       stop()
     }

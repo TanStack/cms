@@ -482,6 +482,7 @@ export async function importContent(
           change: existing.has(k) ? 'update' : 'create',
           rule: 'strategy',
           reason: `The "${decision.strategy.id}" strategy did not commit an imported document; import with { stage: true } to stage it.`,
+          from: null,
         }
         return
       }

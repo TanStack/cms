@@ -147,6 +147,14 @@ export const MARKERS: ReadonlyArray<Marker> = [
     pattern: /\b(?:RelationSearchContext|PaletteSearchContext)\b/g,
   },
   {
+    id: 'shortEventNames',
+    label:
+      'short content-event aliases (`publish`, `change`, …) for `document.*`',
+    // The alias type, and subscriptions or comparisons by a short name.
+    pattern:
+      /\bCmsEventAlias\b|(?:\bevents:\s*\[\s*|\.event\s*===?\s*|\bonCmsEvent\(\s*\[?\s*)['"](?:publish|unpublish|delete|change|update)['"]/g,
+  },
+  {
     id: 'seoCascadeFields',
     label: 'field names in `lib/seo.ts` cascade lists',
     pattern: SEO_CASCADE_LIST,

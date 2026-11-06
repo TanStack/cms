@@ -138,8 +138,13 @@ export type Decision<S> =
  * - `draft`: save `patch` as a private draft of a published document.
  * - `approve` / `reject`: decide the open change set. `approve` takes
  *   `input.publish` to override the proposed published flag.
- * - `discard`: drop the open draft.
- * - `publish` / `unpublish`: take the live revision up or down (the scheduler).
+ * - `discard`: drop the open change set. Core asks for it with
+ *   `input.reason: 'stale'` when a direct commit overlaps a proposal.
+ * - `schedule`: set (`input.publishAt`) or clear (`null`) when the open change
+ *   set of a published document goes live.
+ * - `publish` / `unpublish`: take the live revision up or down (the
+ *   scheduler). A change set's scheduled publish arrives as `publish` with
+ *   `input.changeSet` set to its id.
  * - `import`: restore `patch` from an export (actor `import`).
  */
 export type BuiltInActionType =
@@ -149,6 +154,7 @@ export type BuiltInActionType =
   | 'approve'
   | 'reject'
   | 'discard'
+  | 'schedule'
   | 'publish'
   | 'unpublish'
   | 'import'
@@ -204,12 +210,20 @@ export interface ChangeSetView<S> {
   after: Doc
   baseRevision: number | null
   instruction?: string
+  /** When the scheduler publishes this change set (a live document's scheduled update). */
+  publishAt: string | null
   /**
    * The strategy state stored with the change set, with the `id@version` of
-   * the strategy that wrote it. `null` while change sets carry no stored
-   * state; the built-in strategies derive theirs from `source`.
+   * the strategy that wrote it (already upgraded by `migrate`). `null` when
+   * no decision stored a state.
    */
   workflow: { strategy: string; state: S } | null
+  /**
+   * Set when the change set was written by another strategy, or by an older
+   * version this one can't `migrate`: core then refuses every decision on it
+   * except discarding it.
+   */
+  stranded?: string
 }
 
 export interface DocView<S> {
@@ -321,11 +335,48 @@ function approvedPublished(action: Action, after: Doc): boolean {
   return typeof override === 'boolean' ? override : proposedPublished(after)
 }
 
-function scheduledActions(action: Action): Decision<never> | null {
-  if (action.type === 'publish') return { effects: [publish()] }
-  if (action.type === 'unpublish')
-    return { effects: [unpublish(), schedule({ unpublishAt: null })] }
-  return null
+function scheduledActions(
+  doc: DocView<ReviewState>,
+  action: Action,
+): Decision<never> | null {
+  switch (action.type) {
+    case 'publish': {
+      const cs = doc.changeSet
+      if (cs && action.input?.changeSet === cs.id) {
+        return {
+          effects: [
+            ...commitChange(doc.live, cs.type, cs.after, true),
+            ...(cs.source === 'draft' ? [] : [emit('review.approved')]),
+          ],
+        }
+      }
+      return { effects: [publish()] }
+    }
+    case 'unpublish':
+      return { effects: [unpublish(), schedule({ unpublishAt: null })] }
+    case 'schedule': {
+      if (!doc.changeSet) return { reject: 'There is no change to schedule.' }
+      const at = action.input?.publishAt
+      return {
+        effects: [schedule({ publishAt: typeof at === 'string' ? at : null })],
+      }
+    }
+    default:
+      return null
+  }
+}
+
+/** Discard the open change set; a stale proposal tells its proposer. */
+function discardChangeSet(
+  doc: DocView<ReviewState>,
+  action: Action,
+): Decision<never> {
+  const cs = doc.changeSet
+  if (!cs) return { reject: `There is no change to ${action.type}.` }
+  const reason = action.input?.reason
+  if (typeof reason === 'string' && cs.source !== 'draft')
+    return { effects: [discard(), emit('review.discarded', { reason })] }
+  return { effects: [discard()] }
 }
 
 function liveLabel(live: LiveView | null): string {
@@ -344,6 +395,7 @@ const ACTIONS: Record<BuiltInActionType, ActionDescriptor> = {
   approve: { type: 'approve', label: 'Approve', tone: 'primary' },
   reject: { type: 'reject', label: 'Reject', tone: 'danger' },
   discard: { type: 'discard', label: 'Discard draft', tone: 'danger' },
+  schedule: { type: 'schedule', label: 'Schedule' },
   publish: { type: 'publish', label: 'Publish' },
   unpublish: { type: 'unpublish', label: 'Unpublish' },
   import: { type: 'import', label: 'Import' },
@@ -504,11 +556,10 @@ export function reviewStrategy(
           if (!doc.changeSet) return { reject: 'There is no change to reject.' }
           return { effects: [discard(), emit('review.rejected')] }
         case 'discard':
-          if (!doc.changeSet) return { reject: 'There is no draft to discard.' }
-          return { effects: [discard()] }
+          return discardChangeSet(doc, action)
         default:
           return (
-            scheduledActions(action) ?? {
+            scheduledActions(doc, action) ?? {
               reject: `The review strategy has no "${action.type}" action.`,
             }
           )
@@ -524,6 +575,7 @@ export function reviewStrategy(
         out.push(ACTIONS.edit)
         if (doc.live?.published) out.push(ACTIONS.draft)
         if (state === 'draft') out.push(ACTIONS.discard)
+        if (state && doc.live?.published) out.push(ACTIONS.schedule)
       } else if (can(ctx, 'content.write') || agent) {
         out.push(ACTIONS.submit)
       }
@@ -582,7 +634,7 @@ export function directStrategy(
           return { effects: [discard()] }
         default:
           return (
-            scheduledActions(action) ?? {
+            scheduledActions(doc, action) ?? {
               reject: `The direct strategy has no "${action.type}" action.`,
             }
           )
@@ -597,6 +649,7 @@ export function directStrategy(
       if (state === 'draft') out.push(ACTIONS.discard)
       if (state === 'pending_review' && can(ctx, 'review.decide'))
         out.push(ACTIONS.approve, ACTIONS.reject)
+      if (state && doc.live?.published) out.push(ACTIONS.schedule)
       return out
     },
     label: builtInLabel,

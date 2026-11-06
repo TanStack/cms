@@ -16,8 +16,9 @@
  * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
  * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
  * phase 4 fixes the bug and updates the row in the same diff; rows marked
- * `fixed in phase 4a (#N)` pin the fix. N is the decision number (phase 4a
- * fixed #1, #3, #6, #8, #9 and #10):
+ * `fixed in phase 4a (#N)` or `fixed in phase 4b (#N)` pin the fix. N is the
+ * decision number (phase 4a fixed #1, #3, #6, #8, #9 and #10; phase 4b fixed
+ * #2, #4, #5 and #7):
  *   #1 direct commits write no audit row
  *   #2 bus/webhook `publish` fires on every save of a published doc
  *   #3 discarding a draft is logged and emitted as a rejection
@@ -28,6 +29,13 @@
  *   #8 import emits no import.* events or audit
  *   #9 events after approve carry the proposer, not the approver
  *   #10 a coalesced stage without an instruction drops the earlier one
+ *
+ * Rows labelled `decided in phase 4 (2026-11-06): one event vocabulary`
+ * changed with the coordinator's ruling that the in-process bus, webhooks and
+ * the SSE stream use the durable `document.*` names (the short names stay as
+ * deprecated subscription aliases). Rows labelled `decided in phase 4
+ * (2026-11-06): stage decisions are audited` changed with the coordinator's ruling that 4a's mandatory-audit
+ * rule covers stage-only decisions: they used to pin "no audit" for a stage.
  *
  * Shared by the storage adapters: core runs it on the built-in SQLite
  * storage, `@tanstack/cms-store-libsql` on libsql and
@@ -74,6 +82,7 @@ const DURABLE_EVENTS = [
   'review.submitted',
   'review.approved',
   'review.rejected',
+  'review.discarded',
   'document.created',
   'document.updated',
   'document.published',
@@ -182,6 +191,27 @@ export function runWorkflowCharacterization(
           decision: 'approved',
         })
 
+      /**
+       * The audit row of a stage-only decision. The review built-in stores
+       * `pending_review` for a submission and `draft` for a draft, so it is
+       * `transitioned` from no change set.
+       */
+      const stageAudit = (
+        actor: string,
+        action: 'submit' | 'draft',
+        fields: Record<string, unknown> = {},
+      ) =>
+        expect.objectContaining({
+          type: 'update',
+          actor,
+          action,
+          decision: 'transitioned',
+          from: null,
+          to: action === 'submit' ? 'pending_review' : 'draft',
+          effects: expect.arrayContaining([{ type: 'stage' }]),
+          ...fields,
+        })
+
       async function publicTitle(): Promise<unknown> {
         const found = await readDocumentBySlug('post', 'p1', {
           publishedOnly: true,
@@ -190,7 +220,7 @@ export function runWorkflowCharacterization(
       }
 
       describe('stageWrite', () => {
-        it('stage create: one pending entry (version 1, source agent); nothing live, no revision, no audit; emits review.submitted only', async () => {
+        it('stage create: one pending entry (version 1, source agent); nothing live, no revision, audit staged; emits review.submitted only', async () => {
           setup()
           const pending = await stageWrite({
             collection: 'post',
@@ -216,7 +246,13 @@ export function runWorkflowCharacterization(
           expect(await readDocument('post', 'p1')).toBeNull()
           expect(await publicTitle()).toBeUndefined()
           expect(await listRevisions('post', 'p1')).toEqual([])
-          expect(await auditFor('p1')).toEqual([])
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
+          expect(await auditFor('p1')).toEqual([
+            stageAudit('agent', 'submit', {
+              type: 'create',
+              changeSet: pending.id,
+            }),
+          ])
           expect(await drainDurable()).toEqual(['review.submitted by agent'])
           expect(takeBus()).toEqual([])
         })
@@ -377,7 +413,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('approve (commits; there is no "approved" state)', () => {
-        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id; events name the approver [known bug, fixed in phase 4 (#2)]', async () => {
+        it('approve update: live doc replaced, revision +1, pending row deleted, audit approved under the pending id; events name the approver; the bus says document.updated, not a publish', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -411,6 +447,7 @@ export function runWorkflowCharacterization(
           })
           // fixed in phase 4a (#1: direct commit audit) — seedLive's commit is
           // audited too.
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: pending.id,
@@ -421,6 +458,7 @@ export function runWorkflowCharacterization(
               action: 'approve',
               decision: 'approved',
             }),
+            stageAudit('agent', 'submit', { changeSet: pending.id }),
             seedAudit(),
           ])
           // fixed in phase 4a (#9: approver as event actor) — events carry the
@@ -429,13 +467,12 @@ export function runWorkflowCharacterization(
             'document.updated by reviewer (author agent)',
             'review.approved by reviewer (author agent)',
           ])
-          // known bug, fixed in phase 4 (#2: publish event on every save) —
-          // the bus fires `publish` on every commit of a published doc, not
-          // only on the unpublished → published transition the outbox uses.
-          expect(takeBus()).toEqual([
-            'change by reviewer',
-            'publish by reviewer',
-          ])
+          // fixed in phase 4b (#2: publish event on every save) — the doc was
+          // already live, so the bus fires no publish event; that is kept for
+          // the unpublished → published transition.
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.updated by reviewer'])
         })
 
         it('approve create of a published proposal: document.created + document.published; default summary names the proposer', async () => {
@@ -466,7 +503,12 @@ export function runWorkflowCharacterization(
             'document.published by agent',
             'review.approved by agent',
           ])
-          expect(takeBus()).toEqual(['change by agent', 'publish by agent'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual([
+            'document.created by agent',
+            'document.published by agent',
+          ])
         })
 
         it('approve({ publish }) overrides the proposed published flag', async () => {
@@ -483,7 +525,7 @@ export function runWorkflowCharacterization(
           expect(await publicTitle()).toBe('New')
         })
 
-        it('stale approve: CONFLICT while the live revision moved past baseRevision; force overwrites [known bug, fixed in phase 4 (#5)]', async () => {
+        it('stale approve: a direct commit of the same field invalidates the proposal (audited discard, reason stale); approve is NOT_FOUND', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -498,17 +540,30 @@ export function runWorkflowCharacterization(
             slug: 'p1',
             published: true,
           })
-          // known bug, fixed in phase 4 (#5: stale proposal after direct
-          // commit) — the direct commit above leaves the proposal stale.
+          // fixed in phase 4b (#5: stale proposal after direct commit) — both
+          // changed the title, so the commit invalidates the proposal and the
+          // proposer is told why.
           await expect(approve(pending.id)).rejects.toMatchObject({
-            code: 'CONFLICT',
-            details: { baseRevision: 1, actualRevision: 2 },
+            code: 'NOT_FOUND',
           })
-          await approve(pending.id, { force: true })
+          expect(await listPending()).toEqual([])
           expect(await readDocument('post', 'p1')).toMatchObject({
-            title: 'Agent',
-            _revision: 3,
+            title: 'Human',
+            _revision: 2,
           })
+          expect(
+            (await auditFor('p1')).find((a) => a.decision === 'discarded'),
+          ).toMatchObject({
+            id: pending.id,
+            changeSet: pending.id,
+            action: 'discard',
+            reason: 'stale',
+          })
+          expect(await drainDurable()).toEqual([
+            'document.updated by human',
+            'review.discarded by human (author agent)',
+            'review.submitted by agent',
+          ])
         })
 
         it('approve guards: unknown id is NOT_FOUND; a stale expectedVersion is CONFLICT', async () => {
@@ -529,7 +584,7 @@ export function runWorkflowCharacterization(
           expect(await getPending(pending.id)).not.toBeNull()
         })
 
-        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved by the approver, bus delete', async () => {
+        it('approve delete: soft delete (revision +1, deletedAt), audit approved type delete, document.deleted + review.approved by the approver, bus document.deleted', async () => {
           setup()
           await seedLive()
           const pending = await stageWrite({
@@ -548,12 +603,17 @@ export function runWorkflowCharacterization(
           ).toMatchObject({ _revision: 2, deletedAt: expect.any(String) })
           // fixed in phase 4a (#1: direct commit audit) — seedLive's commit is
           // audited too.
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: pending.id,
               type: 'delete',
               decision: 'approved',
               actor: 'agent (approved by reviewer)',
+            }),
+            stageAudit('agent', 'submit', {
+              type: 'delete',
+              changeSet: pending.id,
             }),
             seedAudit(),
           ])
@@ -563,7 +623,9 @@ export function runWorkflowCharacterization(
             'document.deleted by reviewer (author agent)',
             'review.approved by reviewer (author agent)',
           ])
-          expect(takeBus()).toEqual(['delete by reviewer'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.deleted by reviewer'])
         })
       })
 
@@ -589,6 +651,7 @@ export function runWorkflowCharacterization(
           expect(await listRevisions('post', 'p1')).toHaveLength(1)
           // fixed in phase 4a (#1: direct commit audit) — seedLive's commit is
           // audited too.
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: pending.id,
@@ -597,6 +660,7 @@ export function runWorkflowCharacterization(
               decision: 'rejected',
               actor: 'agent (rejected by reviewer)',
             }),
+            stageAudit('agent', 'submit', { changeSet: pending.id }),
             seedAudit(),
           ])
           expect(await drainDurable()).toEqual([
@@ -610,7 +674,7 @@ export function runWorkflowCharacterization(
       })
 
       describe('drafts (pending source "draft")', () => {
-        it('saveDraft of a live doc: pending source draft, live unchanged, no review.submitted, no audit for the draft', async () => {
+        it('saveDraft of a live doc: pending source draft, live unchanged, no review.submitted, audit staged', async () => {
           setup()
           await seedLive()
           const draft = await saveDraft(
@@ -626,17 +690,21 @@ export function runWorkflowCharacterization(
             baseRevision: 1,
           })
           expect(await publicTitle()).toBe('Hello')
-          // fixed in phase 4a (#1: direct commit audit) — only seedLive's
-          // commit is audited; staging a draft is not a decision.
-          expect(await auditFor('p1')).toEqual([seedAudit()])
+          // fixed in phase 4a (#1: direct commit audit) — seedLive's commit is
+          // audited too.
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
+          expect(await auditFor('p1')).toEqual([
+            stageAudit('human', 'draft', { changeSet: draft.id }),
+            seedAudit(),
+          ])
           expect(await drainDurable()).toEqual([])
           expect(takeBus()).toEqual([])
         })
 
-        it('commitDocument publishes a draft: folds it in (pending deleted), revision +1, audit approved [known bug, fixed in phase 4 (#2)]', async () => {
+        it('commitDocument publishes a draft: folds it in (pending deleted), revision +1, audit approved; the bus says document.updated', async () => {
           setup()
           await seedLive()
-          await saveDraft('post', 'p1', {
+          const draft = await saveDraft('post', 'p1', {
             title: 'Draft edit',
             slug: 'p1',
             published: true,
@@ -651,6 +719,7 @@ export function runWorkflowCharacterization(
           expect(await publicTitle()).toBe('Draft edit')
           // fixed in phase 4a (#1: direct commit audit) — direct commits are
           // audited.
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               type: 'update',
@@ -658,12 +727,15 @@ export function runWorkflowCharacterization(
               action: 'edit',
               decision: 'approved',
             }),
+            stageAudit('human', 'draft', { changeSet: draft.id }),
             seedAudit(),
           ])
           expect(await drainDurable()).toEqual(['document.updated by human'])
-          // known bug, fixed in phase 4 (#2: publish event on every save) —
-          // the doc was already live, yet the bus fires `publish` again.
-          expect(takeBus()).toEqual(['change by human', 'publish by human'])
+          // fixed in phase 4b (#2: publish event on every save) — the doc was
+          // already live, so the bus fires an update, not a publish.
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.updated by human'])
         })
 
         it('discardDraft: deletes the draft — audit discarded, no review.rejected', async () => {
@@ -686,6 +758,7 @@ export function runWorkflowCharacterization(
           // logged as a discard and emits nothing.
           // fixed in phase 4a (#1: direct commit audit) — seedLive's commit is
           // audited too.
+          // decided in phase 4 (2026-11-06): stage decisions are audited.
           expect(await auditFor('p1')).toEqual([
             expect.objectContaining({
               id: draft.id,
@@ -693,6 +766,7 @@ export function runWorkflowCharacterization(
               decision: 'discarded',
               actor: 'human (discarded by editor)',
             }),
+            stageAudit('human', 'draft', { changeSet: draft.id }),
             seedAudit(),
           ])
           expect(await drainDurable()).toEqual([])
@@ -713,7 +787,7 @@ export function runWorkflowCharacterization(
           expect(await listPending()).toHaveLength(1)
         })
 
-        it('one pending entry per doc across sources: a draft save absorbs an agent proposal (source becomes draft) [known bug, fixed in phase 4 (#4)]', async () => {
+        it('one pending entry per doc across sources: a draft save over an open agent proposal is a CONFLICT naming it; the proposal stays in review', async () => {
           setup()
           await seedLive()
           const proposal = await stageWrite({
@@ -723,25 +797,29 @@ export function runWorkflowCharacterization(
             doc: { title: 'Agent', slug: 'p1', published: true },
             actor: 'agent',
           })
-          const draft = await saveDraft('post', 'p1', {
-            title: 'Human draft',
-            slug: 'p1',
-            published: true,
+          // fixed in phase 4b (#4: pending mixes sources) — another source's
+          // open change set refuses the write until it's resolved.
+          await expect(
+            saveDraft('post', 'p1', {
+              title: 'Human draft',
+              slug: 'p1',
+              published: true,
+            }),
+          ).rejects.toMatchObject({
+            code: 'CONFLICT',
+            details: { pendingId: proposal.id, source: 'agent' },
           })
-          // known bug, fixed in phase 4 (#4: pending mixes sources) — the
-          // agent's proposal silently becomes the human's draft and leaves
-          // review.
-          expect(draft).toMatchObject({
-            id: proposal.id,
-            version: 2,
-            source: 'draft',
-            actor: 'human',
-            after: { title: 'Human draft' },
-          })
-          expect(await listPending()).toHaveLength(1)
+          expect(await listPending()).toEqual([
+            expect.objectContaining({
+              id: proposal.id,
+              version: 1,
+              source: 'agent',
+              after: expect.objectContaining({ title: 'Agent' }),
+            }),
+          ])
         })
 
-        it('one pending entry per doc across sources: an agent stage over a draft turns it into a proposal without review.submitted [known bug, fixed in phase 4 (#4)]', async () => {
+        it('one pending entry per doc across sources: an agent stage over an open draft is a CONFLICT naming it; the draft is kept', async () => {
           setup()
           await seedLive()
           const draft = await saveDraft('post', 'p1', {
@@ -749,25 +827,29 @@ export function runWorkflowCharacterization(
             slug: 'p1',
             published: true,
           })
-          const proposal = await stageWrite({
-            collection: 'post',
-            docId: 'p1',
-            type: 'update',
-            doc: { title: 'Agent', slug: 'p1', published: true },
-            actor: 'agent',
+          // fixed in phase 4b (#4: pending mixes sources) — another source's
+          // open change set refuses the write until it's resolved.
+          await expect(
+            stageWrite({
+              collection: 'post',
+              docId: 'p1',
+              type: 'update',
+              doc: { title: 'Agent', slug: 'p1', published: true },
+              actor: 'agent',
+            }),
+          ).rejects.toMatchObject({
+            code: 'CONFLICT',
+            details: { pendingId: draft.id, source: 'draft' },
           })
-          expect(proposal).toMatchObject({
-            id: draft.id,
-            version: 2,
-            source: 'agent',
+          expect(await getPending(draft.id)).toMatchObject({
+            version: 1,
+            source: 'draft',
+            after: { title: 'Human draft' },
           })
-          // known bug, fixed in phase 4 (#4: pending mixes sources) — the
-          // entry enters review but review.submitted only fires for a new
-          // entry.
           expect(await drainDurable()).toEqual([])
         })
 
-        it('commitDocument leaves a non-draft proposal in place, which then goes stale [known bug, fixed in phase 4 (#5)]', async () => {
+        it('commitDocument of other fields rebases a non-draft proposal onto the new revision; approving it keeps both changes', async () => {
           setup()
           await seedLive()
           const proposal = await stageWrite({
@@ -778,18 +860,24 @@ export function runWorkflowCharacterization(
             actor: 'agent',
           })
           await commitDocument('post', 'p1', {
-            title: 'Human',
-            slug: 'p1',
+            title: 'Hello',
+            slug: 'p1-moved',
             published: true,
           })
-          // known bug, fixed in phase 4 (#5: stale proposal after direct
-          // commit) — the proposal survives the commit and can't be approved.
+          // fixed in phase 4b (#5: stale proposal after direct commit) — the
+          // commit changed a field the proposal didn't, so the proposal moves
+          // onto the new revision instead of going stale.
           expect(await getPending(proposal.id)).toMatchObject({
             source: 'agent',
-            baseRevision: 1,
+            version: 2,
+            baseRevision: 2,
+            after: { title: 'Agent', slug: 'p1-moved' },
           })
-          await expect(approve(proposal.id)).rejects.toMatchObject({
-            code: 'CONFLICT',
+          await approve(proposal.id)
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Agent',
+            slug: 'p1-moved',
+            _revision: 3,
           })
         })
       })
@@ -810,18 +898,22 @@ export function runWorkflowCharacterization(
           expect((await readDocument('post', 'p2'))?._revision).toBe(1)
         })
 
-        it('create unpublished: document.created only, bus change only; edit: document.updated, bus change', async () => {
+        it('create unpublished: document.created only, on the outbox and the bus; edit: document.updated', async () => {
           setup()
           await commitDocument('post', 'p1', { title: 'v1', slug: 'p1' })
           expect(await drainDurable()).toEqual(['document.created by human'])
-          expect(takeBus()).toEqual(['change by human'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.created by human'])
           await commitDocument('post', 'p1', { title: 'v2', slug: 'p1' })
           expect(await drainDurable()).toEqual(['document.updated by human'])
-          expect(takeBus()).toEqual(['change by human'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.updated by human'])
           expect(await publicTitle()).toBeUndefined()
         })
 
-        it('publish transition: document.updated + document.published; editing while published: document.updated only on the outbox, publish again on the bus [known bug, fixed in phase 4 (#2)]', async () => {
+        it('publish transition: document.updated + document.published; editing while published: document.updated only', async () => {
           setup()
           await commitDocument('post', 'p1', { title: 'v1', slug: 'p1' })
           await drainDurable()
@@ -835,19 +927,26 @@ export function runWorkflowCharacterization(
             'document.published by human',
             'document.updated by human',
           ])
-          expect(takeBus()).toEqual(['change by human', 'publish by human'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual([
+            'document.updated by human',
+            'document.published by human',
+          ])
           await commitDocument('post', 'p1', {
             title: 'v2',
             slug: 'p1',
             published: true,
           })
           expect(await drainDurable()).toEqual(['document.updated by human'])
-          // known bug, fixed in phase 4 (#2: publish event on every save) —
-          // an edit of a live doc fires `publish` again on the bus.
-          expect(takeBus()).toEqual(['change by human', 'publish by human'])
+          // fixed in phase 4b (#2: publish event on every save) — an edit of a
+          // live doc fires an update, not a publish.
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.updated by human'])
         })
 
-        it('unpublishDocument: commits published false with publishAt cleared; document.unpublished, bus unpublish', async () => {
+        it('unpublishDocument: commits published false with publishAt cleared; document.updated + document.unpublished on the outbox and the bus', async () => {
           setup()
           await seedLive()
           const doc = await unpublishDocument('post', 'p1')
@@ -860,7 +959,12 @@ export function runWorkflowCharacterization(
             'document.unpublished by human',
             'document.updated by human',
           ])
-          expect(takeBus()).toEqual(['change by human', 'unpublish by human'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual([
+            'document.updated by human',
+            'document.unpublished by human',
+          ])
         })
 
         it('expectedRevision mismatch is a CONFLICT and writes nothing', async () => {
@@ -900,7 +1004,9 @@ export function runWorkflowCharacterization(
             seedAudit(),
           ])
           expect(await drainDurable()).toEqual(['document.deleted by human'])
-          expect(takeBus()).toEqual(['delete by human'])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.deleted by human'])
         })
       })
 
@@ -962,9 +1068,11 @@ export function runWorkflowCharacterization(
             'document.published by scheduler',
             'document.updated by scheduler',
           ])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
           expect(takeBus()).toEqual([
-            'change by scheduler',
-            'publish by scheduler',
+            'document.updated by scheduler',
+            'document.published by scheduler',
           ])
           expect(await runScheduledPublishing(AFTER_LATER)).toEqual([])
         })
@@ -996,27 +1104,61 @@ export function runWorkflowCharacterization(
             'document.unpublished by scheduler',
             'document.updated by scheduler',
           ])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
           expect(takeBus()).toEqual([
-            'change by scheduler',
-            'unpublish by scheduler',
+            'document.updated by scheduler',
+            'document.unpublished by scheduler',
           ])
         })
 
-        it('scheduling a future publish on a live doc takes it offline now [known bug, fixed in phase 4 (#7)]', async () => {
+        it('scheduling a future publish on a live doc schedules its change set: live stays up until the sweep publishes it as scheduler', async () => {
           setup()
           await seedLive()
-          await scheduleDocument('post', 'p1', LATER)
-          // known bug, fixed in phase 4 (#7: schedule unpublishes live doc) —
-          // the live version should stay up until publishAt.
-          expect(await readDocument('post', 'p1')).toMatchObject({
-            published: false,
+          // fixed in phase 4b (#7: schedule unpublishes live doc) — a live doc
+          // with nothing pending has nothing to schedule.
+          await expect(
+            scheduleDocument('post', 'p1', LATER),
+          ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
+          const draft = await saveDraft('post', 'p1', {
+            title: 'Next',
+            slug: 'p1',
+            published: true,
+          })
+          const scheduled = await scheduleDocument('post', 'p1', LATER)
+          // fixed in phase 4b (#7) — the schedule lands on the change set and
+          // the live version stays up until publishAt.
+          expect(scheduled).toMatchObject({
+            id: draft.id,
+            version: 2,
             publishAt: LATER,
           })
-          expect(await publicTitle()).toBeUndefined()
-          expect(await drainDurable()).toEqual([
-            'document.unpublished by human',
-            'document.updated by human',
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Hello',
+            published: true,
+            _revision: 1,
+          })
+          expect(await publicTitle()).toBe('Hello')
+          expect(await drainDurable()).toEqual([])
+          takeBus()
+
+          expect(await runScheduledPublishing(AFTER_LATER)).toEqual([
+            expect.objectContaining({ collection: 'post', id: 'p1' }),
           ])
+          expect(await listPending()).toEqual([])
+          expect(await readDocument('post', 'p1')).toMatchObject({
+            title: 'Next',
+            published: true,
+            _revision: 2,
+          })
+          expect(await publicTitle()).toBe('Next')
+          expect(await drainDurable()).toEqual([
+            'document.updated by scheduler (author human)',
+          ])
+          // decided in phase 4 (2026-11-06): one event vocabulary — the bus
+          // uses the durable document.* names.
+          expect(takeBus()).toEqual(['document.updated by scheduler'])
+          expect(await runScheduledPublishing(AFTER_LATER)).toEqual([])
         })
 
         it('scheduleDocument({ stage: true }) stages the schedule change as the agent', async () => {

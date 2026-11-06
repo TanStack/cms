@@ -8,7 +8,7 @@
  * 2. A published document's content changes only together with `publish`
  *    (or comes down with `unpublish`).
  * 3. Audit is not an effect: core writes the audit row (actor, action,
- *    outcome), refusals included.
+ *    outcome, from / to state, effects), refusals included.
  * 4. Collection hooks run when a change is staged or committed; core emits
  *    `document.*` events from the commit and the publish / unpublish effects.
  * 5. Agents can't cause `publish` / `unpublish` unless the strategy grants it.
@@ -32,7 +32,7 @@ import {
 import { emitCmsEvent } from '../events'
 import { deleteAssetBlob } from '../media-store'
 import { queueNotification } from '../notifications'
-import { enqueueDocumentChange, enqueueEvent } from '../outbox'
+import { changedFields, enqueueDocumentChange, enqueueEvent } from '../outbox'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
   applyPostRead,
@@ -108,9 +108,63 @@ interface LoadedView {
   view: DocView<unknown>
   liveRow: IndexedDocumentRecord | null
   pending: Pending | null
+  /** The change set's state was upgraded by `migrate`; store it with the decision. */
+  migrated: boolean
 }
 
-function changeSetView(pending: Pending): ChangeSetView<unknown> {
+interface ResolvedWorkflow {
+  workflow: { strategy: string; state: unknown } | null
+  stranded?: string
+  migrated: boolean
+}
+
+function parseStrategyKey(key: string): { id: string; version: number } {
+  const at = key.lastIndexOf('@')
+  return at < 0
+    ? { id: key, version: 0 }
+    : { id: key.slice(0, at), version: Number(key.slice(at + 1)) || 0 }
+}
+
+/**
+ * The change set's stored state as `strategy` sees it: as stored when the
+ * same version wrote it, upgraded by `migrate` when an older version did,
+ * else stranded.
+ */
+function resolveWorkflow(
+  strategy: AnyDocumentStateStrategy,
+  pending: Pending,
+): ResolvedWorkflow {
+  const stored = pending.workflow
+  if (!stored) return { workflow: null, migrated: false }
+  const key = strategyKey(strategy)
+  if (stored.strategy === key) return { workflow: stored, migrated: false }
+  const from = parseStrategyKey(stored.strategy)
+  const stranded = (reason: string): ResolvedWorkflow => ({
+    workflow: stored,
+    stranded: `Change set ${pending.id} was written by ${stored.strategy}; ${reason}`,
+    migrated: false,
+  })
+  if (from.id !== strategy.id || from.version > strategy.version)
+    return stranded(`the collection now uses ${key}.`)
+  if (!strategy.migrate) return stranded(`${key} has no migrate().`)
+  try {
+    const result = strategy.migrate({
+      version: from.version,
+      state: stored.state,
+    })
+    if ('stranded' in result) return stranded(result.stranded)
+    return { workflow: { strategy: key, state: result.state }, migrated: true }
+  } catch (err) {
+    return stranded(
+      `${key}'s migrate() threw: ${err instanceof Error ? err.message : String(err)}`,
+    )
+  }
+}
+
+function changeSetView(
+  pending: Pending,
+  resolved: ResolvedWorkflow,
+): ChangeSetView<unknown> {
   return {
     id: pending.id,
     version: pending.version ?? 1,
@@ -120,12 +174,15 @@ function changeSetView(pending: Pending): ChangeSetView<unknown> {
     after: pending.after,
     baseRevision: pending.baseRevision ?? null,
     ...(pending.instruction ? { instruction: pending.instruction } : {}),
-    workflow: null,
+    publishAt: pending.publishAt ?? null,
+    workflow: resolved.workflow,
+    ...(resolved.stranded ? { stranded: resolved.stranded } : {}),
   }
 }
 
 async function loadView(
   storage: StorageOps,
+  strategy: AnyDocumentStateStrategy,
   collection: string,
   docId: string,
   pendingOverride?: Pending | null,
@@ -136,9 +193,11 @@ async function loadView(
       ? await storage.getPendingFor(collection, docId)
       : pendingOverride
   const revision = liveRow?.doc._revision
+  const resolved = pending ? resolveWorkflow(strategy, pending) : null
   return {
     liveRow,
     pending,
+    migrated: resolved?.migrated ?? false,
     view: {
       collection,
       id: docId,
@@ -151,7 +210,7 @@ async function loadView(
             unpublishAt: liveRow.unpublishAt,
           }
         : null,
-      changeSet: pending ? changeSetView(pending) : null,
+      changeSet: pending && resolved ? changeSetView(pending, resolved) : null,
     },
   }
 }
@@ -163,8 +222,9 @@ export async function availableDocumentActions(
   docId: string,
 ): Promise<ReadonlyArray<ActionDescriptor>> {
   const storage = await getStorage()
-  const { view } = await loadView(storage, collection, docId)
-  return documentStateStrategy(collection).availableActions(ctx, view)
+  const strategy = documentStateStrategy(collection)
+  const { view } = await loadView(storage, strategy, collection, docId)
+  return strategy.availableActions(ctx, view)
 }
 
 /** The strategy's label for a document's current state. */
@@ -173,8 +233,36 @@ export async function documentStateLabel(
   docId: string,
 ): Promise<string> {
   const storage = await getStorage()
-  const { view } = await loadView(storage, collection, docId)
-  return documentStateStrategy(collection).label(undefined, view)
+  const strategy = documentStateStrategy(collection)
+  const { view } = await loadView(storage, strategy, collection, docId)
+  return strategy.label(view.changeSet?.workflow?.state, view)
+}
+
+export interface StrandedChangeSet {
+  pending: Pending
+  reason: string
+}
+
+/**
+ * Change sets whose stored state their collection's strategy can't read:
+ * written by another strategy, or by an older version without a `migrate`
+ * that upgrades it. Decisions on them are refused until they're discarded.
+ */
+export async function listStrandedChangeSets(): Promise<
+  Array<StrandedChangeSet>
+> {
+  const storage = await getStorage()
+  const out: Array<StrandedChangeSet> = []
+  for (const pending of await storage.listPending()) {
+    if (!pending.workflow || !getCmsConfig().collections[pending.collection])
+      continue
+    const { stranded } = resolveWorkflow(
+      documentStateStrategy(pending.collection),
+      pending,
+    )
+    if (stranded) out.push({ pending, reason: stranded })
+  }
+  return out
 }
 
 // ---------------------------------------------------------------------------
@@ -189,6 +277,29 @@ export type RefusalRule =
   | 'agent-floor'
   | 'drops-change'
   | 'core-event'
+  | 'stranded'
+
+/**
+ * Whether the decision's `schedule` lands on the change set: a published
+ * document with an open (or just staged) change set keeps its live version
+ * up, and the scheduler publishes the change set when it's due. Anything
+ * else schedules the document itself.
+ */
+function schedulesChangeSet(
+  loaded: LoadedView,
+  effects: ReadonlyArray<Effect>,
+  change: WriteType | null,
+): boolean {
+  const has = (type: EffectType) => effects.some((e) => e.type === type)
+  return (
+    has('schedule') &&
+    !has('commit') &&
+    !has('publish') &&
+    !has('unpublish') &&
+    Boolean(loaded.view.live?.published) &&
+    (loaded.pending !== null || (has('stage') && change !== null))
+  )
+}
 
 const EFFECT_TYPES = new Set<EffectType>([
   'stage',
@@ -212,6 +323,7 @@ function checkDecision(
   action: Action,
   effects: ReadonlyArray<Effect>,
   change: WriteType | null,
+  storesState: boolean,
 ): Refusal | null {
   for (const effect of effects) {
     if (!EFFECT_TYPES.has(effect.type)) {
@@ -228,6 +340,17 @@ function checkDecision(
     }
   }
   const has = (type: EffectType) => effects.some((e) => e.type === type)
+  const stranded = loaded.view.changeSet?.stranded
+  if (
+    stranded &&
+    (storesState ||
+      effects.some((e) => e.type !== 'discard' && e.type !== 'emit'))
+  ) {
+    return {
+      rule: 'stranded',
+      reason: `${stranded} Discard it before deciding anything else.`,
+    }
+  }
   if (change !== null && !has('stage') && !has('commit')) {
     return {
       rule: 'drops-change',
@@ -235,9 +358,12 @@ function checkDecision(
     }
   }
   const actor = actorOf(ctx)
+  const schedulesPublish = effects.some(
+    (e) => e.type === 'schedule' && typeof e.publishAt === 'string',
+  )
   if (
     actor.type === 'agent' &&
-    (has('publish') || has('unpublish')) &&
+    (has('publish') || has('unpublish') || schedulesPublish) &&
     !strategy.grants?.publish?.includes('agent')
   ) {
     return {
@@ -272,9 +398,20 @@ function checkDecision(
         }
         discarded = true
         break
+      case 'schedule':
+        if (
+          effect.unpublishAt !== undefined &&
+          schedulesChangeSet(loaded, effects, change)
+        ) {
+          return {
+            rule: 'effects',
+            reason:
+              'A change set can only be scheduled to publish: unpublishAt belongs to the document.',
+          }
+        }
+        break
       case 'publish':
       case 'unpublish':
-      case 'schedule':
       case 'emit':
         break
     }
@@ -296,6 +433,11 @@ function checkDecision(
   return null
 }
 
+/** The open change set's strategy state, as audited (`null`: none). */
+function stateOf(loaded: LoadedView): JsonValue {
+  return (loaded.view.changeSet?.workflow?.state ?? null) as JsonValue
+}
+
 /** The type of change the decision's `commit` applies, if any. */
 function committedChange(
   loaded: LoadedView,
@@ -314,6 +456,10 @@ export interface RefusedDecision {
   change: WriteType | null
   rule: RefusalRule
   reason: string
+  /** The open change set the action targeted, if any. */
+  changeSet?: string
+  /** Its strategy state (`null`: none). */
+  from: JsonValue
 }
 
 /** Audit a refused decision (nothing else changes) and throw it as `FORBIDDEN`. */
@@ -327,6 +473,9 @@ export async function refuseDecision(refused: RefusedDecision): Promise<never> {
       actor: refused.by,
       action: refused.action.type,
       decision: 'refused',
+      ...(refused.changeSet ? { changeSet: refused.changeSet } : {}),
+      from: refused.from,
+      reason: refused.reason,
       at: new Date().toISOString(),
     })
   })
@@ -374,6 +523,7 @@ export async function decideStrategyWrite(
   const strategy = documentStateStrategy(args.collection)
   const loaded = await loadView(
     storage,
+    strategy,
     args.collection,
     args.docId,
     args.pending,
@@ -402,6 +552,8 @@ export async function decideStrategyWrite(
       change: change ?? loaded.pending?.type ?? null,
       rule,
       reason,
+      ...(loaded.pending ? { changeSet: loaded.pending.id } : {}),
+      from: stateOf(loaded),
     },
   })
   const decision = await strategy.decide(args.ctx, loaded.view, action)
@@ -414,6 +566,7 @@ export async function decideStrategyWrite(
     action,
     effects,
     change,
+    decision.state !== undefined,
   )
   if (refusal) return refused(refusal.rule, refusal.reason)
   return { ok: true, strategy, loaded, action, state: decision.state, effects }
@@ -573,17 +726,157 @@ async function prepareCommit(
   return doc
 }
 
+/** The audited outcome of a decision; `null` only for a pure `emit`. */
 function auditDecision(
   action: Action,
   effects: ReadonlyArray<Effect>,
+  schedulesOnChangeSet: boolean,
+  storesState: boolean,
 ): AuditRecord['decision'] | null {
   if (action.type === 'reject') return 'rejected'
   const has = (type: EffectType) => effects.some((e) => e.type === type)
-  if (has('commit') || has('publish') || has('unpublish') || has('schedule'))
+  if (
+    has('commit') ||
+    has('publish') ||
+    has('unpublish') ||
+    (has('schedule') && !schedulesOnChangeSet)
+  )
     return 'approved'
   if (has('discard')) return 'discarded'
+  if (has('stage')) return storesState ? 'transitioned' : 'staged'
+  if (storesState || has('schedule')) return 'transitioned'
   return null
 }
+
+/**
+ * Whether a change set overlaps a commit of `content`: both changed the same
+ * field, relative to the live versions they were based on, to different
+ * values. A staged delete overlaps any change.
+ */
+function overlaps(
+  pending: Pending,
+  changed: ReadonlySet<string>,
+  content: Doc,
+): boolean {
+  if (pending.type === 'delete') return changed.size > 0
+  return changedFields(pending.before ?? {}, pending.after).some(
+    (field) =>
+      changed.has(field) &&
+      JSON.stringify(pending.after[field]) !== JSON.stringify(content[field]),
+  )
+}
+
+/**
+ * `open` moved onto the new live version `live`: its own fields re-applied
+ * over it, based on that revision.
+ */
+function rebaseChangeSet(
+  open: Pending,
+  live: Doc,
+  touched: ReadonlyArray<string>,
+): Pending {
+  const { _revision: revision, _updatedAt: _stamp, ...base } = live
+  const after: Doc = { ...base }
+  for (const field of touched) {
+    if (field in open.after) after[field] = open.after[field] as JsonValue
+    else delete after[field]
+  }
+  return {
+    ...open,
+    version: (open.version ?? 0) + 1,
+    type: open.type === 'delete' ? 'delete' : 'update',
+    before: live,
+    after,
+    ...(typeof revision === 'number' ? { baseRevision: revision } : {}),
+  }
+}
+
+/** What a new live revision does to the document's open change set (#5). */
+interface StalePlan {
+  pending: Pending
+  /** Rebase: the change set's fields, re-applied over the new live version. */
+  touched: ReadonlyArray<string>
+  /** Invalidate instead: the strategy's `discard` (reason `stale`) effects. */
+  invalidate: ReadonlyArray<Effect> | null
+  from: JsonValue
+}
+
+/**
+ * Ask the strategy how to discard a proposal a direct commit made stale.
+ * Anything but discard (and emits) falls back to a plain discard: core
+ * won't leave a stale change set behind.
+ */
+async function staleDiscard(
+  storage: StorageOps,
+  write: StrategyWrite,
+  pending: Pending,
+): Promise<ReadonlyArray<Effect>> {
+  const decided = await decideStrategyWrite(storage, {
+    ctx: write.ctx,
+    by: write.by,
+    collection: write.collection,
+    docId: write.docId,
+    action: { type: 'discard', input: { reason: 'stale' } },
+    pending,
+  })
+  if (
+    decided.ok &&
+    decided.effects.some((e) => e.type === 'discard') &&
+    decided.effects.every((e) => e.type === 'discard' || e.type === 'emit')
+  )
+    return decided.effects
+  return [{ type: 'discard' }]
+}
+
+/**
+ * A stage that would mix sources: the open change set came through another
+ * door (an agent's proposal, an author's review request, a draft), so it is
+ * refused until that change set is approved, rejected or discarded.
+ */
+function assertSameSource(open: Pending | null, source: PendingSource): void {
+  if (!open || open.source === source) return
+  throw new CmsError(
+    `${open.collection}/${open.docId} has an open ${open.source} change set (${open.id}). Approve, reject or discard it first.`,
+    'CONFLICT',
+    { pendingId: open.id, source: open.source },
+  )
+}
+
+interface EmitTarget {
+  collection: string
+  docId: string
+  actor: string
+  author?: string
+  at: string
+}
+
+async function enqueueEmit(
+  tx: StorageOps,
+  effect: Extract<Effect, { type: 'emit' }>,
+  changeSet: Pending | null,
+  target: EmitTarget,
+): Promise<void> {
+  const extra =
+    effect.payload && typeof effect.payload === 'object'
+      ? (effect.payload as Record<string, JsonValue>)
+      : effect.payload === undefined
+        ? {}
+        : { value: effect.payload as JsonValue }
+  await enqueueEvent(tx, {
+    type: effect.event,
+    collection: target.collection,
+    documentId: target.docId,
+    actor: target.actor,
+    occurredAt: target.at,
+    ...(target.author ? { author: target.author } : {}),
+    payload: changeSet
+      ? { pendingId: changeSet.id, type: changeSet.type, ...extra }
+      : extra,
+  })
+}
+
+const asJson = (effects: ReadonlyArray<Effect>): Array<JsonValue> =>
+  effects.map((e) => ({ ...e }) as JsonValue)
 
 /**
  * Ask the collection's strategy what `write.action` does, check the decision
@@ -606,8 +899,26 @@ export async function executeStrategyWrite(
     effects.findIndex((e) => e.type === 'stage') <
       effects.findIndex((e) => e.type === 'commit')
   const commitType = committedChange(loaded, effects, change)
+  const onChangeSet = schedulesChangeSet(loaded, effects, change)
   const writesLive =
-    has('commit') || has('publish') || has('unpublish') || has('schedule')
+    has('commit') ||
+    has('publish') ||
+    has('unpublish') ||
+    (has('schedule') && !onChangeSet)
+  const stagedSource =
+    has('stage') && write.incoming ? (write.source ?? stageSource(write)) : null
+  if (stagedSource) assertSameSource(loaded.pending, stagedSource)
+  const key = strategyKey(strategy)
+  const storesState = decided.state !== undefined
+  const workflow: Pending['workflow'] = storesState
+    ? { strategy: key, state: decided.state as JsonValue }
+    : ((loaded.view.changeSet?.workflow as Pending['workflow'] | null) ??
+      undefined)
+  const scheduled = onChangeSet
+    ? effects.find((e) => e.type === 'schedule')
+    : undefined
+  const changeSetPublishAt =
+    scheduled?.type === 'schedule' ? scheduled.publishAt : undefined
   const { liveRow } = loaded
   const operation: 'create' | 'update' = liveRow ? 'update' : 'create'
   const author = write.author ?? write.by
@@ -620,8 +931,16 @@ export async function executeStrategyWrite(
     : (write.auditActor ?? write.by)
   const proposer = write.author ?? (autoApproved ? write.by : undefined)
   const eventAuthor = proposer !== eventActor ? proposer : undefined
-  const actsOnChangeSet =
+  /** The decision commits or discards the open (or just staged) change set. */
+  const closesChangeSet =
     (has('commit') && (!write.incoming || stagesFirst)) || has('discard')
+  /** It keeps the open change set and changes its state or publish time. */
+  const updatesChangeSet =
+    !closesChangeSet &&
+    !has('stage') &&
+    loaded.pending !== null &&
+    (storesState || loaded.migrated || onChangeSet)
+  const actsOnChangeSet = closesChangeSet || updatesChangeSet
   const now = write.at ?? new Date().toISOString()
 
   // Prepare what the transaction writes: hooks and validation run outside it.
@@ -691,9 +1010,33 @@ export async function executeStrategyWrite(
   if (commitType === 'delete')
     await runPreDelete(collection, write.docId, author)
 
+  // A new live revision that leaves the open change set in place moves it
+  // onto that revision, or invalidates it when they changed the same field.
+  let stale: StalePlan | null = null
+  const foldsDraft = has('commit') && loaded.pending?.source === 'draft'
+  if (
+    content &&
+    loaded.pending &&
+    !closesChangeSet &&
+    !has('stage') &&
+    !foldsDraft
+  ) {
+    const changed = new Set(changedFields(liveRow?.doc ?? {}, content))
+    stale = {
+      pending: loaded.pending,
+      touched: changedFields(loaded.pending.before ?? {}, loaded.pending.after),
+      invalidate: overlaps(loaded.pending, changed, content)
+        ? await staleDiscard(storage, write, loaded.pending)
+        : null,
+      from: stateOf(loaded),
+    }
+  }
+
   let staged: Pending | null = null
+  let updated: Pending | null = null
   let committed: Doc | null = null
   let deleted: Doc | null | undefined
+  let invalidated: Pending | null = null
   let notifySubmitted = false
   const outcome = await storage.transaction(async (tx) => {
     let liveRead: Promise<IndexedDocumentRecord | null> | undefined
@@ -724,6 +1067,12 @@ export async function executeStrategyWrite(
           const incoming = write.incoming
           if (!incoming) break
           const latest = await tx.getPendingFor(write.collection, write.docId)
+          const source = stagedSource ?? stageSource(write)
+          assertSameSource(latest, source)
+          const publishAt =
+            changeSetPublishAt === undefined
+              ? latest?.publishAt
+              : changeSetPublishAt || undefined
           staged = {
             id: latest?.id ?? randomUUID(),
             version: (latest?.version ?? 0) + 1,
@@ -737,12 +1086,14 @@ export async function executeStrategyWrite(
             actor: write.by,
             instruction: write.instruction ?? latest?.instruction,
             createdAt: now,
-            source: write.source ?? stageSource(write),
+            source,
             baseRevision:
               latest?.baseRevision ??
               (typeof live?.doc._revision === 'number'
                 ? live.doc._revision
                 : undefined),
+            ...(workflow ? { workflow } : {}),
+            ...(publishAt ? { publishAt } : {}),
           }
           await tx.putPending(staged)
           changeSet = staged
@@ -764,6 +1115,12 @@ export async function executeStrategyWrite(
                 ...(changeSet ? { auditId: changeSet.id } : {}),
                 auditActor,
                 auditAction: action.type,
+                auditTransition: {
+                  ...(changeSet ? { changeSet: changeSet.id } : {}),
+                  from: stateOf(loaded),
+                  to: null,
+                  effects: asJson(effects),
+                },
                 eventActor,
                 ...(eventAuthor ? { eventAuthor } : {}),
                 session: write.session,
@@ -780,6 +1137,7 @@ export async function executeStrategyWrite(
         case 'publish':
         case 'unpublish':
         case 'schedule':
+          if (onChangeSet) break
           if (!has('commit') && !committed)
             committed = await writeLive(tx, live, content, {
               fromChangeSet: false,
@@ -791,41 +1149,106 @@ export async function executeStrategyWrite(
           if (target) await tx.deletePending(target.id)
           break
         }
-        case 'emit': {
-          const target = changeSet ?? loaded.pending
-          const extra =
-            effect.payload && typeof effect.payload === 'object'
-              ? (effect.payload as Record<string, JsonValue>)
-              : effect.payload === undefined
-                ? {}
-                : { value: effect.payload as JsonValue }
-          await enqueueEvent(tx, {
-            type: effect.event,
+        case 'emit':
+          await enqueueEmit(tx, effect, changeSet ?? loaded.pending, {
             collection: write.collection,
-            documentId: write.docId,
+            docId: write.docId,
             actor: eventActor,
-            occurredAt: now,
             ...(eventAuthor ? { author: eventAuthor } : {}),
-            payload: target
-              ? { pendingId: target.id, type: target.type, ...extra }
-              : extra,
+            at: now,
           })
           if (effect.event === 'review.submitted') notifySubmitted = true
           break
-        }
       }
     }
-    const decisionValue = auditDecision(action, effects)
+    if (updatesChangeSet && loaded.pending) {
+      const current = await tx.getPending(loaded.pending.id)
+      if (!current || (current.version ?? 0) !== (loaded.pending.version ?? 0))
+        throw new CmsError(
+          'This change set was decided or changed. Reload it and try again.',
+          'CONFLICT',
+        )
+      const { workflow: _old, publishAt: _at, ...rest } = current
+      const publishAt =
+        changeSetPublishAt === undefined
+          ? current.publishAt
+          : changeSetPublishAt || undefined
+      updated = {
+        ...rest,
+        version: (current.version ?? 0) + 1,
+        ...(workflow ? { workflow } : {}),
+        ...(publishAt ? { publishAt } : {}),
+      }
+      await tx.putPending(updated)
+      changeSet = updated
+    }
+    if (stale) {
+      const open = await tx.getPendingFor(write.collection, write.docId)
+      if (
+        open?.id !== stale.pending.id ||
+        (open.version ?? 0) !== (stale.pending.version ?? 0)
+      )
+        throw new CmsError(
+          "The document's change set changed while this was saved. Try again.",
+          'CONFLICT',
+          { pendingId: stale.pending.id },
+        )
+      if (!stale.invalidate) {
+        if (committed) {
+          await tx.putPending(rebaseChangeSet(open, committed, stale.touched))
+        }
+      } else {
+        await tx.deletePending(open.id)
+        for (const effect of stale.invalidate) {
+          if (effect.type !== 'emit') continue
+          await enqueueEmit(tx, effect, open, {
+            collection: write.collection,
+            docId: write.docId,
+            actor: eventActor,
+            author: open.actor,
+            at: now,
+          })
+        }
+        await recordAudit(tx, {
+          id: open.id,
+          collection: write.collection,
+          docId: write.docId,
+          type: open.type,
+          actor: auditActor,
+          action: 'discard',
+          decision: 'discarded',
+          changeSet: open.id,
+          from: stale.from,
+          to: null,
+          effects: asJson(stale.invalidate),
+          reason: 'stale',
+          at: now,
+        })
+        invalidated = open
+      }
+    }
+    const decisionValue = auditDecision(
+      action,
+      effects,
+      onChangeSet,
+      storesState,
+    )
     if (decisionValue && commitType !== 'delete') {
-      const target = actsOnChangeSet ? (changeSet ?? loaded.pending) : null
+      const target =
+        actsOnChangeSet || has('stage') ? (changeSet ?? loaded.pending) : null
+      const survives = target !== null && !closesChangeSet
       await recordAudit(tx, {
-        ...(target ? { id: target.id } : {}),
+        ...(target && closesChangeSet ? { id: target.id } : {}),
         collection: write.collection,
         docId: write.docId,
         type: commitType ?? target?.type ?? 'update',
         actor: auditActor,
         action: action.type,
         decision: decisionValue,
+        ...(target ? { changeSet: target.id } : {}),
+        from: stateOf(loaded),
+        to: (survives ? (workflow?.state ?? null) : null) as JsonValue,
+        effects: asJson(effects),
         at: now,
       })
     }
@@ -887,7 +1310,6 @@ export async function executeStrategyWrite(
     return final
   }
 
-  const key = strategyKey(strategy)
   if (!outcome) {
     return {
       strategy: key,
@@ -901,7 +1323,8 @@ export async function executeStrategyWrite(
   }
   notifyStorageCommit()
   const decidedPending: Pending | null =
-    staged ?? (actsOnChangeSet ? loaded.pending : null)
+    staged ?? updated ?? (actsOnChangeSet ? loaded.pending : null)
+  if (invalidated) await cleanupDiscarded(invalidated)
   if (committed) {
     const doc: Doc = committed
     await runAfterChange(collection, {
@@ -920,7 +1343,7 @@ export async function executeStrategyWrite(
   }
   if (deleted !== undefined) {
     await runAfterDelete(collection, { id: write.docId, actor: author })
-    emitCmsEvent('delete', {
+    emitCmsEvent('document.deleted', {
       collection: write.collection,
       id: write.docId,
       actor: eventActor,

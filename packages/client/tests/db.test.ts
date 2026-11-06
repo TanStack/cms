@@ -273,6 +273,7 @@ describe('createCmsCollectionOptions', () => {
 
     expect(received.length).toBeGreaterThanOrEqual(1)
     expect(received[0]).toMatchObject({
+      event: 'document.created',
       collection: 'post',
       id: 'live-1',
     })

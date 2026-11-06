@@ -242,7 +242,12 @@ function subscribeCmsCollectionEvents(
 ): () => void
 
 interface CmsLiveEvent {
-  event: 'publish' | 'unpublish' | 'delete' | 'change'
+  event:
+    | 'document.created'
+    | 'document.updated'
+    | 'document.published'
+    | 'document.unpublished'
+    | 'document.deleted'
   collection: string
   id: string
   at: string

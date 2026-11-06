@@ -435,7 +435,14 @@ describe('createMarkdownStorage & read-only collections', () => {
     expect(await listPending()).toEqual([])
     expect((await readDocument('auditCol', 'c1'))?.title).toBe('Custom Doc')
     const audits = await listAudit()
-    expect(audits.map((a) => a.collection).sort()).toEqual(['auditCol', 'post'])
+    expect(
+      audits.map((a) => `${a.collection} ${a.action} ${a.decision}`).sort(),
+    ).toEqual([
+      'auditCol approve approved',
+      'auditCol submit transitioned',
+      'post reject rejected',
+      'post submit transitioned',
+    ])
 
     const backupDir = join(dir, 'backup-out')
     const backup = await backupCms(backupDir)

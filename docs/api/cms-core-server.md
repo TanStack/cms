@@ -509,6 +509,14 @@ await actOnDocument(systemContext('nightly legal sign-off'), {
 })
 ```
 
+### `listStrandedChangeSets()`
+
+```ts
+function listStrandedChangeSets(): Promise<Array<{ pending: Pending; reason: string }>>
+```
+
+Change sets whose stored strategy state their collection's strategy can't read: written by another strategy, or by an older version without a `migrate` that upgrades it. Core refuses every decision on them except discarding them.
+
 ### `listPending(options?)`, `getPending(id)`
 
 ```ts
@@ -594,7 +602,7 @@ Restoring commits the old content as a new revision (or stages it).
 function listAudit(options?: { limit?: number; offset?: number }): Promise<Array<AuditEntry>> // default limit 50
 ```
 
-Approve/reject decisions and direct deletes, newest first.
+Every decision on a document, newest first: stages, commits, approvals, rejections, discards (with `reason: 'stale'` for a proposal a commit invalidated), refusals, `transitioned` state changes, and imports. A stage is `transitioned` when the strategy stores a state for the change set (the built-ins do) and `staged` otherwise. Document entries carry the `action`, the `changeSet` acted on, its strategy state before and after (`from` / `to`), and the `effects` that ran.
 
 ### Scheduling
 
@@ -615,27 +623,39 @@ interface ScheduledPublishResult {
 }
 ```
 
-`scheduleDocument` sets `publishAt` (a future time also sets `published: false`). `runScheduledPublishing` publishes every document whose `publishAt` has passed and unpublishes every live document whose `unpublishAt` has passed, recording revisions and emitting `publish` / `unpublish`. It also runs automatically, throttled to once per second, as the store is used; call it from a cron job for exact timing on idle sites.
+`scheduleDocument` sets `publishAt` on an unpublished document (a future time also sets `published: false`). On a published document it schedules the open draft or proposal instead and returns that `Pending`: the live version stays up until then. A published document with nothing pending fails with `BAD_REQUEST`. `runScheduledPublishing` publishes every document whose `publishAt` has passed, publishes every change set whose `publishAt` has passed, and unpublishes every live document whose `unpublishAt` has passed, recording revisions and emitting `document.updated` with `document.published` / `document.unpublished`. It also runs automatically, throttled to once per second, as the store is used; call it from a cron job for exact timing on idle sites.
 
 ### `onCmsEvent(listener)`
 
 ```ts
 function onCmsEvent(listener: (event: CmsEvent) => void): () => void // returns unsubscribe
+function onCmsEvent(
+  events: CmsEventName | ReadonlyArray<CmsEventName>,
+  listener: (event: CmsEvent) => void,
+): () => void // only the named events
 function cmsEventDocument(event: CmsEvent): Doc | undefined // trusted server-only authorization snapshot
 
-type CmsEventName = 'publish' | 'unpublish' | 'delete' | 'change'
+type CmsContentEvent =
+  | 'document.created'
+  | 'document.updated'
+  | 'document.published'
+  | 'document.unpublished'
+  | 'document.deleted'
+type CmsEventName = CmsContentEvent | CmsEventAlias // deprecated: 'publish' | 'unpublish' | 'delete' | 'change' | 'update'
 
 interface CmsEvent {
-  event: CmsEventName
+  event: CmsContentEvent
   collection: string
   id: string
   actor: string
   at: string // ISO timestamp
-  doc?: Doc // the document after the change; omitted for 'delete'
+  doc?: Doc // the document after the change; omitted for 'document.deleted'
 }
 ```
 
-The in-process content event bus, emitted after commits in this process. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
+The in-process content event bus, emitted after commits in this process, with the same names and order as the durable [events](../architecture/events-and-hooks): every commit emits `document.created` or `document.updated`, then `document.published` when the document went live or `document.unpublished` when it came down; a delete emits `document.deleted`. The same events drive webhooks (`WebhookPayload` is a `CmsEvent`) and the `/api/cms/v1/events` stream. Use it for cache invalidation in long-running servers. Listener errors are swallowed so they never break a write.
+
+The short names are deprecated aliases until phase 6: subscribing by one still works (`publish` = `document.published`, `unpublish` = `document.unpublished`, `delete` = `document.deleted`, `change` = `document.created` or `document.updated`, `update` = `document.updated` of a document that stayed live), but the delivered event carries the `document.*` name.
 
 Transport implementations can use `cmsEventDocument(event)` to authorize a
 document event against its complete snapshot. For deletions that snapshot is
@@ -646,9 +666,10 @@ document data to a client.
 ```ts validate=type
 import { onCmsEvent } from '@tanstack/cms-core/server'
 
-const stop = onCmsEvent(({ event, collection, id }) => {
-  if (event === 'publish' || event === 'unpublish') console.log(`purge /${collection}/${id}`)
-})
+const stop = onCmsEvent(
+  ['document.published', 'document.updated', 'document.unpublished', 'document.deleted'],
+  ({ collection, id }) => console.log(`purge /${collection}/${id}`),
+)
 ```
 
 For **durable, retried** delivery to app-defined handlers (as opposed to this best-effort in-process bus), use the async event system below.

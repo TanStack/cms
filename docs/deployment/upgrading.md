@@ -355,6 +355,30 @@ export const renderers = defineRenderers({
 
 The admin routes use the module named in `createRoutes(definition, { renderers })`. A bespoke admin passes the same object to `FieldInput`, `CollectionSection`, and `columnFields(collection, session, renderers)`. A custom field type is offered as a list column only when a cell is bound for it, as before. See [Custom inputs and cells](../schema/collections-and-fields#custom-inputs-and-cells).
 
+### 24. Content events, pending changes and scheduling
+
+- **One event vocabulary.** The bus (`onCmsEvent`, plugin `onEvent`), webhooks and the event stream use the durable event names: `document.created` or `document.updated` on every commit, `document.published` only when a document goes from unpublished to published, `document.unpublished`, and `document.deleted`. Payloads, `x-cms-event` and the stream's `event` carry the new name. A save of a live document is `document.updated`; it no longer fires `publish`.
+  - The short names (`publish`, `unpublish`, `delete`, `change`, `update`) are deprecated aliases until phase 6. A webhook `events` list or an `onCmsEvent(names, listener)` filter that uses them still matches (`change` = created or updated, `update` = an update of a document that stays live).
+  - Default webhooks (no `events`) still fire for what a public site shows changing: publishes, unpublishes, deletes, and updates of a live document.
+  - Code that compares `event.event` with a short name, and webhook receivers that read `payload.event` or `x-cms-event`, must switch to the new names:
+
+  ```ts
+  // before
+  onCmsEvent(({ event, collection, id }) => {
+    if (event === 'publish' || event === 'unpublish') purge(collection, id)
+  })
+  // after
+  onCmsEvent(
+    ['document.published', 'document.updated', 'document.unpublished', 'document.deleted'],
+    ({ collection, id }) => purge(collection, id),
+  )
+  ```
+
+- **One source per pending change.** While an agent proposal, an author's save or a publisher's draft is open, a write through another of those doors fails with `CONFLICT` (`details: { pendingId, source }`) instead of taking it over. Resolve the open change first.
+- **Commits update open proposals.** A commit that changes other fields moves an open proposal onto the new revision; one that changes the same field invalidates it (audited `discarded` with reason `stale`, and a `review.discarded` event). Approving such a proposal no longer returns `CONFLICT`.
+- **Scheduling a published document** schedules its open draft or proposal and keeps the live version up, instead of unpublishing it until `publishAt`. With nothing pending it fails with `BAD_REQUEST`.
+- **Storage.** Migrations add change-set workflow and schedule columns and audit transition columns (SQLite/libsql v16, Postgres v8); run `tanstack-cms migrate`. Custom `StorageAdapter`s should persist the new `PendingRecord` (`workflow`, `publishAt`) and `AuditRecord` (`changeSet`, `from`, `to`, `effects`, `reason`) fields and may implement `findDuePendingPublish`.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

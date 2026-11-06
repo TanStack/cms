@@ -348,6 +348,44 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       `)
     },
   },
+  {
+    version: 8,
+    name: 'document state: workflow state and schedule on change sets, transitions on audit',
+    async up({ client, table: t }) {
+      // The full records stay in `record`; these columns are the lookups
+      // (stranded change sets, the change-set publish sweep, an audit trail
+      // per change set). publish_at is written on each put, like documents.
+      await client.query(`
+        ALTER TABLE ${t('pending')}
+          ADD COLUMN workflow_strategy TEXT,
+          ADD COLUMN workflow_state JSONB,
+          ADD COLUMN publish_at TIMESTAMPTZ;
+        UPDATE ${t('pending')} SET
+          workflow_strategy = record->'workflow'->>'strategy',
+          workflow_state = record->'workflow'->'state',
+          publish_at = (record->>'publishAt')::timestamptz
+          WHERE record ? 'workflow' OR record ? 'publishAt';
+        CREATE INDEX ${t('idx_pending_publish_at')}
+          ON ${t('pending')}(publish_at) WHERE publish_at IS NOT NULL;
+        ALTER TABLE ${t('audit')} ADD COLUMN change_set TEXT;
+        UPDATE ${t('audit')} SET change_set = record->>'changeSet'
+          WHERE record ? 'changeSet';
+        CREATE INDEX ${t('idx_audit_change_set')}
+          ON ${t('audit')}(change_set) WHERE change_set IS NOT NULL;
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`
+        DROP INDEX ${t('idx_audit_change_set')};
+        ALTER TABLE ${t('audit')} DROP COLUMN change_set;
+        DROP INDEX ${t('idx_pending_publish_at')};
+        ALTER TABLE ${t('pending')}
+          DROP COLUMN publish_at,
+          DROP COLUMN workflow_state,
+          DROP COLUMN workflow_strategy;
+      `)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

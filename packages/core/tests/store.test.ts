@@ -16,6 +16,7 @@ import {
   commitDocument,
   dbFile,
   deleteDocument,
+  getPending,
   listAudit,
   listDocuments,
   listPending,
@@ -197,7 +198,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect((await listAudit())[0]?.decision).toBe('rejected')
   })
 
-  it('refuses to approve a proposal whose document changed since staging', async () => {
+  it('a direct commit that changes a field a proposal changed invalidates the proposal', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, { post: { hello: { title: 'v1', published: true } } })
 
@@ -214,18 +215,56 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       published: true,
     })
 
+    expect(await listPending()).toEqual([])
     await expect(approve(staged.id)).rejects.toMatchObject({
-      code: 'CONFLICT',
-      details: { baseRevision: 1, actualRevision: 2 },
+      code: 'NOT_FOUND',
     })
     expect((await readDocument('post', 'hello'))?.title).toBe('Human edit')
-    expect(await listPending()).toHaveLength(1)
-
-    await approve(staged.id, { force: true })
-    expect((await readDocument('post', 'hello'))?.title).toBe('Agent edit')
+    expect(
+      (await listAudit()).find((a) => a.decision === 'discarded'),
+    ).toMatchObject({
+      id: staged.id,
+      changeSet: staged.id,
+      action: 'discard',
+      decision: 'discarded',
+      reason: 'stale',
+    })
   })
 
-  it('refuses a stale delete or a create whose id was taken meanwhile', async () => {
+  it('a direct commit that changes other fields rebases a proposal onto the new revision', async () => {
+    const dir = makeTempDir()
+    setupTestCms(dir, {
+      post: { hello: { title: 'v1', tags: [], published: true } },
+    })
+
+    const staged = await stageWrite({
+      collection: 'post',
+      docId: 'hello',
+      type: 'update',
+      doc: { title: 'Agent edit', tags: [], published: true },
+      actor: 'mcp',
+    })
+    await commitDocument('post', 'hello', {
+      title: 'v1',
+      tags: ['news'],
+      published: true,
+    })
+
+    const rebased = await getPending(staged.id)
+    expect(rebased).toMatchObject({
+      version: 2,
+      baseRevision: 2,
+      after: { title: 'Agent edit', tags: ['news'] },
+    })
+    await approve(staged.id)
+    expect(await readDocument('post', 'hello')).toMatchObject({
+      title: 'Agent edit',
+      tags: ['news'],
+      _revision: 3,
+    })
+  })
+
+  it('a direct commit invalidates a staged delete, and a create whose id was taken meanwhile', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, { post: { hello: { title: 'v1', published: true } } })
 
@@ -237,9 +276,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       actor: 'mcp',
     })
     await commitDocument('post', 'hello', { title: 'v2', published: true })
-    await expect(approve(del.id)).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(approve(del.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
     expect(await readDocument('post', 'hello')).not.toBeNull()
-    await reject(del.id)
 
     const create = await stageWrite({
       collection: 'post',
@@ -249,7 +287,10 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       actor: 'mcp',
     })
     await commitDocument('post', 'fresh', { title: 'Human', published: false })
-    await expect(approve(create.id)).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(approve(create.id)).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    expect((await readDocument('post', 'fresh'))?.title).toBe('Human')
   })
 
   it('supports scheduled publishing and auto-publishes when publishAt is reached', async () => {
@@ -1044,10 +1085,10 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect((await readDocument('post', 'unsched-1'))?.published).toBe(false)
     expect(emitted.every((e) => e.hasDoc)).toBe(true)
     expect(emitted.map((e) => `${e.event}:${e.id}`)).toEqual([
-      'change:sched-1',
-      'publish:sched-1',
-      'change:unsched-1',
-      'unpublish:unsched-1',
+      'document.updated:sched-1',
+      'document.published:sched-1',
+      'document.updated:unsched-1',
+      'document.unpublished:unsched-1',
     ])
     expect(
       (await readDocument('post', 'unsched-1'))?.unpublishAt,

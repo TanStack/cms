@@ -65,6 +65,7 @@ export {
   availableDocumentActions,
   documentStateLabel,
   documentStateStrategy,
+  listStrandedChangeSets,
 } from './server/store'
 // Optional storage-capability narrowing (auth users / api keys / user roles).
 export { requireStorageCapability } from './storage/capabilities'
@@ -104,6 +105,7 @@ export type {
   ScheduledPublishResult,
   IncomingChange,
   RefusalRule,
+  StrandedChangeSet,
   StrategyOutcome,
 } from './server/store'
 export {

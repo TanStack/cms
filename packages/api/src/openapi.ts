@@ -354,7 +354,13 @@ function endpointPaths(): Record<string, unknown> {
                   properties: {
                     event: {
                       type: 'string',
-                      enum: ['publish', 'unpublish', 'delete', 'change'],
+                      enum: [
+                        'document.created',
+                        'document.updated',
+                        'document.published',
+                        'document.unpublished',
+                        'document.deleted',
+                      ],
                     },
                     collection: { type: 'string' },
                     id: { type: 'string' },

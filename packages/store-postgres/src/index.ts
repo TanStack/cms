@@ -549,9 +549,10 @@ export function createPostgresStorage(
           explicit,
         )
         await q(
-          `INSERT INTO ${t('pending')}(id, collection, doc_id, document_id, record, created_at)
-          VALUES ($1, $2, $3, CASE WHEN EXISTS(SELECT 1 FROM ${t('documents')} WHERE collection = $2 AND id = $3) OR $5 <> 'create' THEN $3 ELSE NULL END, $4::jsonb, $6)
-          ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, document_id = excluded.document_id, record = excluded.record, created_at = excluded.created_at`,
+          `INSERT INTO ${t('pending')}(id, collection, doc_id, document_id, record, created_at, workflow_strategy, workflow_state, publish_at)
+          VALUES ($1, $2, $3, CASE WHEN EXISTS(SELECT 1 FROM ${t('documents')} WHERE collection = $2 AND id = $3) OR $5 <> 'create' THEN $3 ELSE NULL END, $4::jsonb, $6, $7, $8::jsonb, $9)
+          ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, document_id = excluded.document_id, record = excluded.record, created_at = excluded.created_at,
+            workflow_strategy = excluded.workflow_strategy, workflow_state = excluded.workflow_state, publish_at = excluded.publish_at`,
           [
             record.id,
             record.collection,
@@ -559,9 +560,17 @@ export function createPostgresStorage(
             JSON.stringify(record),
             record.type,
             record.createdAt,
+            record.workflow?.strategy ?? null,
+            record.workflow ? JSON.stringify(record.workflow.state) : null,
+            record.publishAt ?? null,
           ],
         )
       },
+      findDuePendingPublish: (nowIso) =>
+        records<PendingRecord>(
+          `SELECT record FROM ${t('pending')} WHERE publish_at <= $1 ORDER BY publish_at, sequence`,
+          [nowIso],
+        ),
       async deletePending(id) {
         const pending = await one<PendingRecord>('pending', id)
         if (pending) {
@@ -624,14 +633,15 @@ export function createPostgresStorage(
       },
       async insertAudit(record) {
         await q(
-          `INSERT INTO ${t('audit')}(id, collection, doc_id, record, at) VALUES ($1, $2, $3, $4::jsonb, $5)
-          ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, record = excluded.record, at = excluded.at`,
+          `INSERT INTO ${t('audit')}(id, collection, doc_id, record, at, change_set) VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+          ON CONFLICT(id) DO UPDATE SET collection = excluded.collection, doc_id = excluded.doc_id, record = excluded.record, at = excluded.at, change_set = excluded.change_set`,
           [
             record.id,
             record.collection ?? null,
             record.docId ?? null,
             JSON.stringify(record),
             record.at,
+            record.changeSet ?? null,
           ],
         )
       },

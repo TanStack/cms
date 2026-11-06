@@ -133,14 +133,18 @@ describe('webhooks via the durable outbox', () => {
     await deliver()
 
     const events = calls.map((c) => c.headers['x-cms-event'])
-    expect(events).toEqual(['publish', 'unpublish', 'delete'])
+    expect(events).toEqual([
+      'document.published',
+      'document.unpublished',
+      'document.deleted',
+    ])
 
     // Wire contract: HMAC-SHA256 over `<timestamp>.<body>`, x-cms-* headers.
     const publish = calls[0]!
     expect(publish.headers['x-cms-delivery']).toBeTruthy()
     expect(publish.headers['x-cms-timestamp']).toBeTruthy()
     expect(JSON.parse(publish.body)).toMatchObject({
-      event: 'publish',
+      event: 'document.published',
       collection: 'post',
       id: 'p',
       doc: { title: 'Hello' },
@@ -177,7 +181,7 @@ describe('webhooks via the durable outbox', () => {
     await deliver()
     await deliver()
     expect(
-      calls.filter((c) => c.headers['x-cms-event'] === 'publish'),
+      calls.filter((c) => c.headers['x-cms-event'] === 'document.published'),
     ).toHaveLength(1)
   })
 
@@ -188,8 +192,8 @@ describe('webhooks via the durable outbox', () => {
       webhooks: [
         // All events, only `post`.
         { url: 'https://a.test', collections: ['post'] },
-        // Only `change`, all collections.
-        { url: 'https://b.test', events: ['change'] },
+        // Only `document.created`, all collections.
+        { url: 'https://b.test', events: ['document.created'] },
         // Only `note`.
         { url: 'https://c.test', collections: ['note'] },
       ],
@@ -199,12 +203,60 @@ describe('webhooks via the durable outbox', () => {
 
     const byUrl = (u: string) =>
       calls.filter((c) => c.url === u).map((c) => c.headers['x-cms-event'])
-    // Hook A: default events (publish/unpublish/delete) on post → publish only.
-    expect(byUrl('https://a.test')).toEqual(['publish'])
-    // Hook B: change on any collection → change.
-    expect(byUrl('https://b.test')).toEqual(['change'])
+    // Hook A: default events on post → the publish only, not the create.
+    expect(byUrl('https://a.test')).toEqual(['document.published'])
+    // Hook B: creates on any collection.
+    expect(byUrl('https://b.test')).toEqual(['document.created'])
     // Hook C: scoped to `note`, saw nothing.
     expect(byUrl('https://c.test')).toEqual([])
+  })
+
+  it('matches the deprecated short names as aliases and delivers document.* names', async () => {
+    const calls = captureFetch()
+    setup({
+      dataDir: makeTempDir(),
+      webhooks: [
+        { url: 'https://publish.test', events: ['publish'] },
+        { url: 'https://update.test', events: ['update'] },
+        { url: 'https://change.test', events: ['change'] },
+        { url: 'https://unpublish.test', events: ['unpublish', 'delete'] },
+        { url: 'https://default.test' },
+      ],
+    })
+    // Created unpublished, edited unpublished, published, edited live,
+    // unpublished, deleted.
+    await commitDocument('post', 'p', { title: 'A', published: false })
+    await commitDocument('post', 'p', { title: 'B', published: false })
+    await commitDocument('post', 'p', { title: 'B', published: true })
+    await commitDocument('post', 'p', { title: 'C', published: true })
+    await unpublishDocument('post', 'p', { actor: 'human' })
+    await deleteDocument('post', 'p')
+    await deliver()
+
+    const byUrl = (u: string) =>
+      calls.filter((c) => c.url === u).map((c) => c.headers['x-cms-event'])
+    expect(byUrl('https://publish.test')).toEqual(['document.published'])
+    // `update` is an update of a document that stayed live.
+    expect(byUrl('https://update.test')).toEqual(['document.updated'])
+    // `change` is every create or update commit.
+    expect(byUrl('https://change.test')).toEqual([
+      'document.created',
+      'document.updated',
+      'document.updated',
+      'document.updated',
+      'document.updated',
+    ])
+    expect(byUrl('https://unpublish.test')).toEqual([
+      'document.unpublished',
+      'document.deleted',
+    ])
+    // The default: what a public site shows changing.
+    expect(byUrl('https://default.test')).toEqual([
+      'document.published',
+      'document.updated',
+      'document.unpublished',
+      'document.deleted',
+    ])
   })
 
   it('retries then dead-letters a persistently failing webhook', async () => {
@@ -253,7 +305,12 @@ describe('webhooks via the durable outbox', () => {
     const calls = captureFetch()
     setup({
       dataDir: makeTempDir(),
-      webhooks: [{ url: 'https://hooks.test', events: ['change'] }],
+      webhooks: [
+        {
+          url: 'https://hooks.test',
+          events: ['document.created', 'document.updated'],
+        },
+      ],
       eventHandlers: [
         // On any post create, the handler writes a note. That cascaded write
         // is depth 1 and must NOT enqueue a webhook.

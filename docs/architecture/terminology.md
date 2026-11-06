@@ -56,13 +56,13 @@ A strategy is a small object. Given the [access context](#access-context), the d
 
 Planned built-ins: **review** (Draft → Pending Review → Approved → Published) and **direct** (an edit publishes immediately, for personal apps). Complex flows, such as legal and editorial approval running in parallel, can be written with XState. XState is a documented option, not the engine.
 
-**Today:** the interface, the effects and core's rules exist, with two built-ins that reproduce the one flow from before: `reviewStrategy()` (the default; writes either commit for publishers or stage into the review queue, approving a staged change commits it, and `review.autoApprove` loosens it) and `directStrategy()` (agent and author writes commit at once). Set one with `defineCms({ documentState })` or a collection's `documentState`. Every write door goes through it: saves, staging, approve, reject, drafts, the scheduler and `tanstack-cms import`. **Planned:** the strategy's state stored with the change set, available actions and labels in the admin UI, and the new default-flow naming.
+**Today:** the interface, the effects and core's rules exist, with two built-ins that reproduce the one flow from before: `reviewStrategy()` (the default; writes either commit for publishers or stage into the review queue, approving a staged change commits it, and `review.autoApprove` loosens it) and `directStrategy()` (agent and author writes commit at once). Set one with `defineCms({ documentState })` or a collection's `documentState`. Every write door goes through it: saves, staging, approve, reject, drafts, the scheduler and `tanstack-cms import`. A decision's state is stored with the change set and upgraded with `migrate`; a change set no strategy version can read is stranded and can only be discarded (`listStrandedChangeSets()`). **Planned:** available actions and labels in the admin UI, and the new default-flow naming.
 
 ## Change set
 
 **Implemented, extended later.** The pending edits to one document that aren't live yet. There is exactly one change set per document: new edits coalesce into it. While a published doc has a change set, readers keep seeing the live version.
 
-**Today:** the `pending` row (`UNIQUE (collection, doc_id)`), with a source of `agent`, `draft` or `review`. **Planned:** the change set also carries the strategy's state and `strategy@version`. Parallel approvals are one compound state on that one change set, not several pending rows.
+**Today:** the `pending` row (`UNIQUE (collection, doc_id)`), with a source of `agent`, `draft` or `review`, the strategy's state with its `strategy@version`, and an optional scheduled `publishAt`. Same-source edits coalesce into it; a write from another source is refused with `CONFLICT` while it's open. A commit that changes other fields rebases it onto the new revision, and one that changes the same field invalidates it (audited as a discard with reason `stale`). Parallel approvals are one compound state on that one change set, not several pending rows.
 
 ## Effect
 
@@ -74,7 +74,7 @@ Planned built-ins: **review** (Draft → Pending Review → Approved → Publish
 | `commit()` | Apply the change set as a new revision |
 | `publish(revision?)` | Make a revision live (default: the one just committed) |
 | `unpublish()` | Take the document down |
-| `schedule({ publishAt, unpublishAt })` | Do it later; the scheduler acts as actor `scheduler` |
+| `schedule({ publishAt, unpublishAt })` | Do it later; the scheduler acts as actor `scheduler`. On a live document with a change set, `publishAt` schedules the change set and the live version stays up |
 | `discard()` | Drop the change set |
 | `emit(event, payload?)` | Send a strategy-named event through the outbox |
 
@@ -82,10 +82,10 @@ Rules core enforces on every decision, whatever the strategy:
 
 - A decision's effects and new state apply together in one transaction, or not at all.
 - A live document's visible content changes only through `publish`. A `commit` on a live doc without `publish` is rejected.
-- Audit isn't an effect. Core records the actor, action, from/to state and effects for every decision, including refused ones. (Today: the actor, the action and the outcome; from/to state and effects are planned.)
+- Audit isn't an effect. Core records the actor, action, from/to state and effects for every decision, including refused ones (with the reason). A stage is audited too: as `transitioned` when it stores strategy state, otherwise as `staged`.
 - A decision that receives an incoming change must stage or commit it.
 - Strategies can't emit `document.*` events; those are core's.
-- Core emits `document.published` and `document.unpublished` from the `publish` and `unpublish` effects, so search, webhooks and connectors work with any strategy.
+- Core emits `document.published` and `document.unpublished` from the `publish` and `unpublish` effects, so search, webhooks and connectors work with any strategy. The bus, webhooks and the event stream use the same `document.*` names: `document.published` only when a document goes live, and `document.updated` on every update commit, including a live document's content changing.
 - Agents can't cause a publish unless the strategy grants it to agents.
 
 ## Live vs working copy

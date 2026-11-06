@@ -47,6 +47,8 @@ export type {
   CmsSeoConfig,
   CmsWebhook,
   CmsWebhookEvent,
+  CmsContentEvent,
+  CmsEventAlias,
   CmsEvent,
   CmsPlugin,
   CmsPluginDefinition,

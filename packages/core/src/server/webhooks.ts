@@ -12,7 +12,8 @@
  * manual replays.
  */
 import { getCmsConfig } from '../config'
-import type { CmsEvent, CmsWebhook, CmsWebhookEvent } from '../config'
+import { cmsEventMatches } from './events'
+import type { CmsEvent, CmsWebhook } from '../config'
 
 /** The JSON body of a delivery: the content event that triggered it. */
 export type WebhookPayload = CmsEvent
@@ -34,11 +35,6 @@ export interface WebhookAttempt {
   error?: string
 }
 
-const DEFAULT_EVENTS: ReadonlyArray<CmsWebhookEvent> = [
-  'publish',
-  'unpublish',
-  'delete',
-]
 const RETRY_DELAYS_MS = [500, 2000]
 const TIMEOUT_MS = 10_000
 
@@ -146,9 +142,22 @@ export async function deliverWebhook(
   return last
 }
 
-/** Whether `hook` subscribes to this event + collection (per-hook scoping). */
-export function webhookMatches(hook: CmsWebhook, event: CmsEvent): boolean {
-  if (!(hook.events ?? DEFAULT_EVENTS).includes(event.event)) return false
+/**
+ * Whether `hook` subscribes to this event + collection (per-hook scoping).
+ * `stayedLive`: the document was live before and after the commit. Without
+ * an `events` list a hook gets what a public site shows changing:
+ * publishes, unpublishes, deletes, and updates of a live document.
+ */
+export function webhookMatches(
+  hook: CmsWebhook,
+  event: CmsEvent,
+  stayedLive = false,
+): boolean {
+  const subscribed = hook.events
+    ? hook.events.some((name) => cmsEventMatches(name, event.event, stayedLive))
+    : event.event !== 'document.created' &&
+      (event.event !== 'document.updated' || stayedLive)
+  if (!subscribed) return false
   if (hook.collections && !hook.collections.includes(event.collection)) {
     return false
   }
@@ -156,7 +165,10 @@ export function webhookMatches(hook: CmsWebhook, event: CmsEvent): boolean {
 }
 
 /** The configured webhooks subscribed to `event` (empty when none / no config). */
-export function matchingWebhooks(event: CmsEvent): Array<CmsWebhook> {
+export function matchingWebhooks(
+  event: CmsEvent,
+  stayedLive = false,
+): Array<CmsWebhook> {
   let hooks: Array<CmsWebhook> | undefined
   try {
     hooks = getCmsConfig().webhooks
@@ -164,7 +176,7 @@ export function matchingWebhooks(event: CmsEvent): Array<CmsWebhook> {
     return []
   }
   if (!hooks?.length) return []
-  return hooks.filter((hook) => webhookMatches(hook, event))
+  return hooks.filter((hook) => webhookMatches(hook, event, stayedLive))
 }
 
 /**

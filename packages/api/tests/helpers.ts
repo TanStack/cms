@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineCms } from '@tanstack/cms-core'
-import { closeStore } from '@tanstack/cms-core/server'
+import { closeStore, getStorage } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 
 const dirs: Array<string> = []
@@ -60,3 +60,41 @@ export const PNG = new Uint8Array([
   0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x08, 0x06,
   0x00, 0x00, 0x00,
 ])
+
+/**
+ * Write a new live revision straight to storage, so an open proposal is left
+ * stale. Commits through the engine rebase or invalidate it instead.
+ */
+export async function moveLiveUnder(
+  collection: string,
+  id: string,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const storage = await getStorage()
+  await storage.transaction(async (tx) => {
+    const live = await tx.getDocument(collection, id)
+    if (!live) throw new Error(`${collection}/${id} is not live`)
+    const { doc, updatedAt, ...index } = live
+    await tx.putDocument(
+      {
+        collection,
+        id,
+        doc: {
+          ...doc,
+          ...patch,
+          _revision: (doc._revision as number) + 1,
+        } as typeof doc,
+        updatedAt,
+      },
+      {
+        published: index.published,
+        locale: index.locale,
+        slug: index.slug,
+        title: index.title,
+        publishAt: index.publishAt,
+        unpublishAt: index.unpublishAt,
+        deletedAt: index.deletedAt,
+      },
+    )
+  })
+}

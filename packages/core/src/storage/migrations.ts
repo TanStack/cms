@@ -534,6 +534,31 @@ export const SQL_MIGRATIONS: Array<SqlMigration> = [
       `)
     },
   },
+  {
+    version: 16,
+    name: 'document state: workflow state and schedule on change sets, transitions on audit',
+    up: async (db) => {
+      if ((await columnNames(db, 'pending')).size) {
+        await addColumns(db, 'pending', [
+          ['workflow_strategy', 'TEXT'],
+          ['workflow_state', 'TEXT'],
+          ['publish_at', 'TEXT'],
+        ])
+        await db.exec(
+          `CREATE INDEX IF NOT EXISTS idx_pending_publish_at ON pending(publish_at) WHERE publish_at IS NOT NULL`,
+        )
+      }
+      if ((await columnNames(db, 'audit')).size) {
+        await addColumns(db, 'audit', [
+          ['change_set', 'TEXT'],
+          ['from_state', 'TEXT'],
+          ['to_state', 'TEXT'],
+          ['effects', 'TEXT'],
+          ['reason', 'TEXT'],
+        ])
+      }
+    },
+  },
 ]
 
 export const LATEST_SCHEMA_VERSION =

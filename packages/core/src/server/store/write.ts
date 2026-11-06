@@ -33,7 +33,7 @@ import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending } from './internal'
-import type { StorageOps } from '../../storage/types'
+import type { AuditRecord, StorageOps } from '../../storage/types'
 
 export interface CommitOptions {
   actor?: string
@@ -201,7 +201,7 @@ export async function deleteDocument(
   })
   notifyStorageCommit()
   await runAfterDelete(collection, { id, actor })
-  emitCmsEvent('delete', {
+  emitCmsEvent('document.deleted', {
     collection: collectionName,
     id,
     actor,
@@ -269,6 +269,8 @@ export async function commitDeletion(
     auditActor?: string
     /** The strategy action audited with the deletion. */
     auditAction?: string
+    /** The decision's change set, from / to state and effects, for the audit row. */
+    auditTransition?: Pick<AuditRecord, 'changeSet' | 'from' | 'to' | 'effects'>
     /** The `document.deleted` event's actor (default `actor`). */
     eventActor?: string
     /** Who proposed the deletion, when `eventActor` decided it. */
@@ -340,6 +342,7 @@ export async function commitDeletion(
       actor: options.auditActor ?? actor,
       ...(options.auditAction ? { action: options.auditAction } : {}),
       decision: 'approved',
+      ...options.auditTransition,
       at: now,
     })
     await enqueueDocumentDelete(tx, {
@@ -397,6 +400,7 @@ export async function commitDeletion(
     actor: options.auditActor ?? actor,
     ...(options.auditAction ? { action: options.auditAction } : {}),
     decision: 'approved',
+    ...options.auditTransition,
     at: now,
   })
   await enqueueDocumentDelete(tx, {

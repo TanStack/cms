@@ -16,9 +16,10 @@
  * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
  * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
  * phase 4 fixes the bug and updates the row in the same diff; rows marked
- * `fixed in phase 4a (#N)` pin the fix. N matches the decision list (#1–#10)
- * in workflow-suite.ts; this table covers #4 (one pending change mixes
- * sources), #5 (a direct commit leaves a stale proposal behind) and #6
+ * `fixed in phase 4a (#N)` or `fixed in phase 4b (#N)` pin the fix. N
+ * matches the decision list (#1–#10) in workflow-suite.ts; this table covers
+ * #4 (one pending change mixes sources, fixed in phase 4b), #5 (a direct
+ * commit leaves a stale proposal behind, fixed in phase 4b) and #6
  * (autoApprove saves report `staged: true`, fixed in phase 4a).
  */
 import { afterEach, describe, expect, it } from 'vitest'
@@ -49,8 +50,16 @@ async function call(name: string, input: unknown, role: string) {
     }),
   )
   // oxlint-disable-next-line typescript/no-explicit-any -- assertions probe op-specific result shapes
-  const body = (await res.json()) as { result?: any; error?: { code: string } }
-  return { status: res.status, result: body.result, code: body.error?.code }
+  const body = (await res.json()) as {
+    result?: any
+    error?: { code: string; details?: unknown }
+  }
+  return {
+    status: res.status,
+    result: body.result,
+    code: body.error?.code,
+    details: body.error?.details,
+  }
 }
 
 /** A write op's result, checked against the published `writeOutput` schema. */
@@ -313,7 +322,7 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     expect((await readDocument('post', 'wip'))?.title).toBe('WIP')
   })
 
-  it('a second author save coalesces into the same pendingId, rebuilt from the live doc [known bug, fixed in phase 4 (#4)]', async () => {
+  it('a second author save coalesces into the same pendingId, merged onto the open proposal', async () => {
     await seed()
     const first = await write(
       'saveDoc',
@@ -330,11 +339,13 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
       'author',
     )
     expect(second.pendingId).toBe(first.pendingId)
-    // known bug, fixed in phase 4 (#4: pending mixes sources) — only drafts
-    // are used as the merge base, so a re-save drops the earlier staged edits.
-    expect(second.doc.cover).toBe((await readDocument('post', 'wip'))?.cover)
-    expect(second.doc.cover).not.toBe('/a.png')
-    expect((await listPending())[0]?.version).toBe(2)
+    // fixed in phase 4b (#4: pending mixes sources) — a same-source re-save
+    // merges onto the open proposal, keeping its earlier edits.
+    expect(second.doc).toMatchObject({ title: 'Two', cover: '/a.png' })
+    expect((await listPending())[0]).toMatchObject({
+      version: 2,
+      after: { title: 'Two', cover: '/a.png' },
+    })
   })
 
   it('a stale expectedPendingVersion is a 409', async () => {
@@ -381,7 +392,7 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
 })
 
 describe('mixed actors on one document', () => {
-  it('an editor save on a published doc absorbs a pending author proposal into the editor draft [known bug, fixed in phase 4 (#4)]', async () => {
+  it('an editor save on a published doc with an open author proposal is a 409 naming it; the proposal stays in review', async () => {
     await seed()
     const proposal = await write(
       'saveDoc',
@@ -392,24 +403,33 @@ describe('mixed actors on one document', () => {
       },
       'author',
     )
-    const draft = await write(
+    const res = await call(
       'saveDoc',
       { collection: 'post', id: 'live', doc: { title: 'Editor edit' } },
       'editor',
     )
-    // known bug, fixed in phase 4 (#4: pending mixes sources) — the author's
-    // proposal leaves the review queue and its other edits are dropped.
-    expect(draft).toMatchObject({ draft: true, pendingId: proposal.pendingId })
-    expect(draft.doc.cover).toBe((await readDocument('post', 'live'))?.cover)
-    expect(draft.doc.cover).not.toBe('/author.png')
+    // fixed in phase 4b (#4: pending mixes sources) — another source's open
+    // change set refuses the save until it's resolved.
+    expect(res).toMatchObject({
+      status: 409,
+      code: 'CONFLICT',
+      details: { pendingId: proposal.pendingId, source: 'review' },
+    })
     expect(await listPending()).toEqual([
-      expect.objectContaining({ source: 'draft', version: 2 }),
+      expect.objectContaining({
+        id: proposal.pendingId,
+        source: 'review',
+        version: 1,
+        after: expect.objectContaining({ cover: '/author.png' }),
+      }),
     ])
     const review = await call('reviewSnapshot', {}, 'editor')
-    expect(review.result.pending).toEqual([])
+    expect(review.result.pending.map((p: { id: string }) => p.id)).toEqual([
+      proposal.pendingId,
+    ])
   })
 
-  it('an editor commit on an unpublished doc leaves the author proposal pending, and approving it is then a 409 [known bug, fixed in phase 4 (#5)]', async () => {
+  it('an editor commit on an unpublished doc that changes the proposed field invalidates the author proposal; approving it is then a 404', async () => {
     await seed()
     const proposal = await write(
       'saveDoc',
@@ -421,17 +441,18 @@ describe('mixed actors on one document', () => {
       { collection: 'post', id: 'wip', doc: { title: 'Editor edit' } },
       'editor',
     )
-    // known bug, fixed in phase 4 (#5: stale proposal after direct commit) —
-    // the editor's commit leaves the author's proposal stale.
-    expect(await listPending()).toEqual([
-      expect.objectContaining({ id: proposal.pendingId, source: 'review' }),
-    ])
+    // fixed in phase 4b (#5: stale proposal after direct commit) — both
+    // changed the title, so the commit invalidates the proposal.
+    expect(await listPending()).toEqual([])
+    expect(
+      (await listAudit()).find((a) => a.decision === 'discarded'),
+    ).toMatchObject({ id: proposal.pendingId, reason: 'stale' })
     const res = await call(
       'approveChange',
       { id: proposal.pendingId },
       'editor',
     )
-    expect(res.status).toBe(409)
+    expect(res.status).toBe(404)
   })
 })
 

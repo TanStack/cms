@@ -283,13 +283,18 @@ describe('webhooks', () => {
     const events = calls.map(
       (c) => (c.init.headers as Record<string, string>)['x-cms-event'],
     )
-    // Updating live content is a new publish (caches must revalidate).
-    expect(events).toEqual(['publish', 'publish', 'delete'])
+    // Updating live content is an update; publish is the transition. The
+    // unpublished redirect's create isn't in the default events.
+    expect(events).toEqual([
+      'document.published',
+      'document.updated',
+      'document.deleted',
+    ])
     const first = calls[0]!
     const headers = first.init.headers as Record<string, string>
     const body = first.init.body as string
     expect(JSON.parse(body)).toMatchObject({
-      event: 'publish',
+      event: 'document.published',
       collection: 'post',
       id: 'a',
       doc: { title: 'A' },
@@ -327,14 +332,14 @@ describe('webhooks', () => {
     await deliver()
     expect(calls).toHaveLength(1)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('HTTP 400'), {
-      event: 'publish',
+      event: 'document.published',
       collection: 'post',
       id: 'a',
     })
     warn.mockRestore()
   })
 
-  it('opts into change events', async () => {
+  it('opts into every commit with the deprecated change alias', async () => {
     const calls = captureFetch()
     setup({
       events: { dispatch: 'manual' },

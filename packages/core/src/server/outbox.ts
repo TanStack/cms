@@ -15,6 +15,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { getCmsConfig } from '../config'
+import { commitEvents, stayedLive } from './events'
 import { matchingWebhooks } from './webhooks'
 import type { CmsEvent } from '../config'
 import type { CmsEventTypeInput } from '../events'
@@ -157,6 +158,7 @@ export async function enqueueEvent(
 export async function enqueueWebhooks(
   tx: StorageOps,
   event: CmsEvent,
+  live = false,
 ): Promise<void> {
   if (!tx.insertEvent) return
   // Handler write-backs (depth > 0) never fan out to webhooks: this is the
@@ -166,7 +168,7 @@ export async function enqueueWebhooks(
   const config = getCmsConfig()
   const hooks = config.webhooks ?? []
   if (!hooks.length) return
-  const matching = matchingWebhooks(event)
+  const matching = matchingWebhooks(event, live)
   if (!matching.length) return
   for (const hook of matching) {
     const hookIndex = hooks.indexOf(hook)
@@ -193,8 +195,9 @@ export async function enqueueWebhooks(
 
 /**
  * Build the `CmsEvent` wire payloads a create/update commit emits
- * (`change`, then `publish`/`unpublish` on a publish-state transition), exactly
- * as the in-process bus (`emitCommit`) did. The webhook contract is defined by
+ * (`document.created` / `document.updated`, then `document.published` /
+ * `document.unpublished` on a publish-state transition), exactly as the
+ * in-process bus (`emitCommit`) does. The webhook contract is defined by
  * these payloads, so enqueue and in-process delivery stay byte-identical.
  */
 function commitWebhookEvents(args: {
@@ -212,15 +215,10 @@ function commitWebhookEvents(args: {
     at: args.occurredAt,
     doc: args.after,
   }
-  const events: Array<CmsEvent> = [{ event: 'change', ...base }]
-  const wasPublished = Boolean(args.before?.published)
-  const isPublished = Boolean(args.after.published)
-  if (isPublished) {
-    events.push({ event: 'publish', ...base })
-  } else if (wasPublished) {
-    events.push({ event: 'unpublish', ...base })
-  }
-  return events
+  return commitEvents(args.before, args.after).map((event) => ({
+    event,
+    ...base,
+  }))
 }
 
 const INTERNAL_FIELDS = new Set(['_revision', '_updatedAt', '_contentVersion'])
@@ -291,8 +289,9 @@ export async function enqueueDocumentChange(
       payload: args.after,
     })
   }
+  const live = stayedLive(args.before, args.after)
   for (const event of commitWebhookEvents(args)) {
-    await enqueueWebhooks(tx, event)
+    await enqueueWebhooks(tx, event, live)
   }
 }
 
@@ -318,9 +317,10 @@ export async function enqueueDocumentDelete(
     payload: { id: args.id },
     ...(args.last ? { previous: args.last } : {}),
   })
-  // The webhook `delete` payload carries no `doc` (matching the in-process bus).
+  // The webhook `document.deleted` payload carries no `doc` (matching the
+  // in-process bus).
   await enqueueWebhooks(tx, {
-    event: 'delete',
+    event: 'document.deleted',
     collection: args.collection,
     id: args.id,
     actor: args.actor,

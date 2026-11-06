@@ -573,7 +573,7 @@ async function canSeeEvent(
     const previous = cmsEventPreviousDocument(payload)
     return (
       readable(doc) ||
-      (payload.event === 'change' && !!previous && readable(previous))
+      (payload.event === 'document.updated' && !!previous && readable(previous))
     )
   } catch {
     return false
@@ -582,7 +582,8 @@ async function canSeeEvent(
 
 /**
  * `GET /api/cms/v1/events` — Server-Sent Events stream of CMS content
- * lifecycle changes (`publish`, `unpublish`, `delete`, `change`).
+ * lifecycle changes (`document.created`, `document.updated`,
+ * `document.published`, `document.unpublished`, `document.deleted`).
  * Supports `?collection=<name>` filtering. Requires `content.read`; events
  * are limited to collections (and documents) the session may read, and open
  * streams are capped (`security.eventStreams`).

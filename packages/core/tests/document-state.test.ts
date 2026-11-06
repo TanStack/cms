@@ -2,6 +2,9 @@
  * The document state strategy executor: core's rules on every decision, the
  * built-in `review` and `direct` strategies, and per-collection overrides.
  */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   actorOf,
@@ -10,6 +13,7 @@ import {
   defineDocumentStateStrategy,
   defineEventHandler,
   directStrategy,
+  discard,
   emit,
   normalizeSession,
   publish,
@@ -25,11 +29,13 @@ import {
   commitDocument,
   documentStateLabel,
   documentStateStrategy,
+  getPending,
   getStorage,
   importContent,
   listAudit,
   listPending,
   listRevisions,
+  listStrandedChangeSets,
   readDocument,
   runEventDispatch,
   saveDraft,
@@ -244,7 +250,7 @@ describe('review strategy', () => {
     })
     expect(
       (await availableDocumentActions(ctx, 'post', 'p1')).map((a) => a.type),
-    ).toEqual(['approve', 'reject', 'edit', 'draft'])
+    ).toEqual(['approve', 'reject', 'edit', 'draft', 'schedule'])
     expect(await documentStateLabel('post', 'p1')).toBe('Pending review')
     expect(
       await availableDocumentActions(publicContext(), 'post', 'p1'),
@@ -385,6 +391,30 @@ describe('core rules', () => {
     ])
   })
 
+  it('audits a stage without strategy state as staged', async () => {
+    await setup({ postState: fixed([stage()]) })
+    const pending = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Staged' },
+      actor: 'agent',
+    })
+    expect(await listAudit()).toEqual([
+      expect.objectContaining({
+        docId: 'p1',
+        type: 'create',
+        action: 'submit',
+        actor: 'agent',
+        decision: 'staged',
+        changeSet: pending.id,
+        from: null,
+        to: null,
+        effects: [{ type: 'stage' }],
+      }),
+    ])
+  })
+
   it('publish(revision) restores an older revision as a new live revision', async () => {
     await setup({
       postState: defineDocumentStateStrategy({
@@ -444,6 +474,190 @@ describe('core rules', () => {
         decision: 'refused',
       }),
     ])
+  })
+})
+
+describe('change-set state', () => {
+  interface Legal {
+    legal: boolean
+    migrated?: boolean
+  }
+
+  /** Stages agent changes; `approve:legal` clears them; `approve` needs that. */
+  function steps(
+    version: number,
+    extra: Partial<DocumentStateStrategy<Legal>> = {},
+  ): DocumentStateStrategy<Legal> {
+    return defineDocumentStateStrategy<Legal>({
+      id: 'steps',
+      version,
+      decide: (_ctx, doc, action) => {
+        const state = doc.changeSet?.workflow?.state
+        if (action.type === 'approve:legal')
+          return { effects: [], state: { ...state, legal: true } }
+        if (action.type === 'approve')
+          return state?.legal
+            ? { effects: [commit(), publish()] }
+            : { reject: 'Legal has not cleared this.' }
+        if (action.type === 'discard') return { effects: [discard()] }
+        if (action.type === 'edit') return { effects: [commit(), publish()] }
+        return { effects: [stage()], state: { legal: false } }
+      },
+      availableActions: () => [],
+      label: (state) => (state?.legal ? 'Cleared' : 'Needs legal'),
+      ...extra,
+    })
+  }
+
+  const dirs: Array<string> = []
+  afterEach(() => {
+    for (const dir of dirs.splice(0))
+      rmSync(dir, { recursive: true, force: true })
+  })
+  function fileStorage() {
+    const dir = mkdtempSync(join(tmpdir(), 'cms-state-'))
+    dirs.push(dir)
+    const path = join(dir, 'cms.db')
+    return () => createSqliteStorage({ path })
+  }
+
+  async function stageProposal(): Promise<string> {
+    await commitDocument('post', 'p1', { title: 'Live', published: true })
+    const pending = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'update',
+      doc: { title: 'Proposal', published: true },
+      actor: 'agent',
+    })
+    return pending.id
+  }
+
+  it('stores the decided state on the change set and audits a state-only decision as transitioned', async () => {
+    await setup({ postState: steps(1) })
+    const id = await stageProposal()
+    expect(await getPending(id)).toMatchObject({
+      version: 1,
+      workflow: { strategy: 'steps@1', state: { legal: false } },
+    })
+    expect(await documentStateLabel('post', 'p1')).toBe('Needs legal')
+
+    await expect(
+      actOnDocument(systemContext('test'), {
+        collection: 'post',
+        id: 'p1',
+        action: { type: 'approve' },
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    await actOnDocument(systemContext('test'), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'approve:legal' },
+    })
+    expect(await getPending(id)).toMatchObject({
+      version: 2,
+      workflow: { strategy: 'steps@1', state: { legal: true } },
+    })
+    expect(await documentStateLabel('post', 'p1')).toBe('Cleared')
+    expect((await listAudit())[0]).toMatchObject({
+      changeSet: id,
+      action: 'approve:legal',
+      decision: 'transitioned',
+      from: { legal: false },
+      to: { legal: true },
+      effects: [],
+    })
+
+    await actOnDocument(systemContext('test'), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'approve' },
+    })
+    expect(await readDocument('post', 'p1')).toMatchObject({
+      title: 'Proposal',
+      _revision: 2,
+    })
+    expect(
+      (await listAudit()).find((a) => a.decision === 'approved'),
+    ).toMatchObject({
+      id,
+      changeSet: id,
+      from: { legal: true },
+      to: null,
+      effects: [{ type: 'commit' }, { type: 'publish' }],
+    })
+  })
+
+  it('upgrades state from an older version with migrate', async () => {
+    const storage = fileStorage()
+    await setup({ postState: steps(1), extra: { storage: storage() } })
+    const id = await stageProposal()
+    await actOnDocument(systemContext('test'), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'approve:legal' },
+    })
+    await closeStore()
+
+    await setup({
+      postState: steps(2, {
+        migrate: ({ version, state }) =>
+          version === 1
+            ? { state: { ...(state as Legal), migrated: true } }
+            : { stranded: `unknown version ${version}` },
+      }),
+      extra: { storage: storage() },
+    })
+    expect(await listStrandedChangeSets()).toEqual([])
+    await actOnDocument(systemContext('test'), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'approve' },
+    })
+    expect((await readDocument('post', 'p1'))?.title).toBe('Proposal')
+    expect(
+      (await listAudit()).find((a) => a.decision === 'approved'),
+    ).toMatchObject({ id, from: { legal: true, migrated: true } })
+  })
+
+  it('strands a change set it cannot read, refuses decisions on it, and still discards it', async () => {
+    const storage = fileStorage()
+    await setup({ postState: steps(1), extra: { storage: storage() } })
+    const id = await stageProposal()
+    await closeStore()
+
+    await setup({ postState: steps(2), extra: { storage: storage() } })
+    expect(await listStrandedChangeSets()).toEqual([
+      {
+        pending: expect.objectContaining({ id }),
+        reason: expect.stringContaining('steps@1'),
+      },
+    ])
+    await expect(
+      actOnDocument(systemContext('test'), {
+        collection: 'post',
+        id: 'p1',
+        action: { type: 'approve:legal' },
+      }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      details: expect.objectContaining({ rule: 'stranded' }),
+    })
+    expect((await listAudit())[0]).toMatchObject({
+      changeSet: id,
+      decision: 'refused',
+      reason: expect.stringContaining('steps@1'),
+    })
+
+    await actOnDocument(systemContext('test'), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'discard' },
+    })
+    expect(await listPending()).toEqual([])
+    expect(await listStrandedChangeSets()).toEqual([])
+    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
   })
 })
 

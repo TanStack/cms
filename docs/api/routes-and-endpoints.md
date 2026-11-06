@@ -140,7 +140,7 @@ Change them with `defineCms({ security: { rateLimits } })`; plug in a shared cou
 
 ### Event stream
 
-`GET /api/cms/v1/events[?collection=post]` is a Server-Sent Events stream of `publish`, `unpublish`, `delete`, and `change` events (`{ event, collection, id, at }`), used by `createCmsCollectionOptions({ live: true })`.
+`GET /api/cms/v1/events[?collection=post]` is a Server-Sent Events stream of `document.created`, `document.updated`, `document.published`, `document.unpublished`, and `document.deleted` events (`{ event, collection, id, at }`), used by `createCmsCollectionOptions({ live: true })`.
 
 - **Access**: it requires `content.read`, so anonymous callers get `401`. A `collection` the session can't read gets `403`, and an unknown one `404`.
 - **Filtering**: events from collections the session can't read, and documents a `read` rule hides, are dropped. An update also invalidates a previously readable record that becomes hidden, using the same metadata-only frame.
@@ -339,7 +339,7 @@ All URLs use `seo.siteUrl`, or the request origin when it isn't set.
 
 ## Webhooks
 
-`defineCms({ webhooks })` POSTs a JSON payload to each hook after commits (`publish`, `unpublish`, `delete`, `change`), filtered by the hook's `events` and `collections`.
+`defineCms({ webhooks })` POSTs a JSON payload to each hook after commits (`document.created`, `document.updated`, `document.published`, `document.unpublished`, `document.deleted`), filtered by the hook's `events` and `collections`. The short names (`publish`, `change`, …) still match as deprecated aliases.
 
 ```json
 {
@@ -352,13 +352,13 @@ All URLs use `seo.siteUrl`, or the request origin when it isn't set.
 }
 ```
 
-`doc` is omitted for `delete`.
+`doc` is omitted for `document.deleted`.
 
 | Header | Value |
 | --- | --- |
 | `content-type` | `application/json` |
 | `user-agent` | `tanstack-cms-webhook` |
-| `x-cms-event` | The event name. |
+| `x-cms-event` | The event name (`document.published`, …). |
 | `x-cms-delivery` | A UUID, the same across retries of one delivery. |
 | `x-cms-timestamp` | Unix time in seconds. |
 | `x-cms-signature` | `sha256=<hex>`: HMAC-SHA256 of `<timestamp>.<body>` with the hook's `secret` (only when a secret is set). |

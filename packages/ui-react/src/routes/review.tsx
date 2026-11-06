@@ -43,6 +43,8 @@ const DECISION_LABELS = {
   rejected: 'review.decision.rejected',
   discarded: 'review.decision.discarded',
   refused: 'review.decision.refused',
+  transitioned: 'review.decision.transitioned',
+  staged: 'review.decision.staged',
 } as const satisfies Record<
   NonNullable<AuditRecord['decision']>,
   AdminMessageId
