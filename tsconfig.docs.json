@@ -4,6 +4,7 @@
   "compilerOptions": {
     "paths": {
       "@tanstack/cms-core": ["./packages/core/src/index.ts"],
+      "@tanstack/cms-core/definition": ["./packages/core/src/definition.ts"],
       "@tanstack/cms-core/server": ["./packages/core/src/server.ts"],
       "@tanstack/cms-core/storage": ["./packages/core/src/storage.ts"],
       "@tanstack/cms-core/media": ["./packages/core/src/media.ts"],

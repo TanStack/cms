@@ -2,12 +2,13 @@
 title: "@tanstack/cms-core"
 id: api-cms-core
 order: 1
-description: "API reference for @tanstack/cms-core: defineCms and the config types, theme and SEO helpers, the schema and field system, the operation registry, the auth contract, roles and permissions, structured errors, plus the /storage and /media entry points."
+description: "API reference for @tanstack/cms-core: defineCms, the light /definition entry, and the config types, theme and SEO helpers, the schema and field system, the operation registry, the auth contract, roles and permissions, structured errors, plus the /storage and /media entry points."
 keywords:
   - tanstack cms
   - api reference
   - "@tanstack/cms-core"
   - defineCms
+  - defineCmsDefinition
   - CmsConfig
   - schemaFor
   - cmsHead
@@ -16,11 +17,12 @@ keywords:
   - createLocalMedia
 ---
 
-`@tanstack/cms-core` is the framework-agnostic engine. It has four entry points:
+`@tanstack/cms-core` is the framework-agnostic engine. It has five entry points:
 
 | Entry point | Environment | Contents |
 | --- | --- | --- |
 | `@tanstack/cms-core` | client and server | Config, schema and fields, theme, SEO head helpers, roles and permissions, errors (this page). |
+| `@tanstack/cms-core/definition` | anywhere, including `vite.config.ts` | `defineCmsDefinition()`, the light CMS definition, and the CMS route keys ([below](#the-cms-definition-definecmsdefinition)). |
 | `@tanstack/cms-core/server` | server only | Store, workflow, media, SEO files, webhooks, transfer, auth guards. See [`@tanstack/cms-core/server`](./cms-core-server). |
 | `@tanstack/cms-core/storage` | config-safe | `StorageAdapter` contract, `createSqliteStorage()`, and the SQL adapter kit ([below](#tanstackcms-corestorage)). |
 | `@tanstack/cms-core/media` | config-safe | `MediaAdapter` contract and `createLocalMedia()` ([below](#tanstackcms-coremedia)). |
@@ -85,6 +87,103 @@ export const cms = defineCms({
 ```
 
 `cms.config.ts` is bundled for the browser too. Read secrets lazily inside functions (AI adapter factories, webhook `url`/`secret` functions), never at module top level.
+
+### The CMS definition: `defineCmsDefinition()`
+
+**The recommended shape for new apps.** Split the CMS into a light definition and the runtime config that extends it:
+
+- `src/cms.definition.ts` holds what routing and build tooling need: `collections`, `admin`, and `plugins`. It and its collection modules import only `@tanstack/cms-core/definition`, so `vite.config.ts` can import it without loading auth, storage, AI, ops, or event handlers.
+- `src/cms.config.ts` calls `defineCms(definition, runtime)` with everything else. Nothing is repeated.
+
+```ts
+// src/collections.ts
+import { defineCollection, seoField } from '@tanstack/cms-core/definition'
+
+export const post = defineCollection({
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [{ name: 'title', label: 'Title', type: 'text' }, seoField()],
+})
+```
+
+```ts
+// src/cms.definition.ts
+import { defineCmsDefinition } from '@tanstack/cms-core/definition'
+import { post, author } from './collections'
+
+export const definition = defineCmsDefinition({
+  collections: [post, author],
+  admin: { basePath: '/admin' },
+})
+```
+
+```ts
+// src/cms.config.ts
+import { defineCms } from '@tanstack/cms-core'
+import { definition } from './cms.definition'
+
+export const cms = defineCms(definition, {
+  blockTypes: [],
+  auth,
+  storage,
+  ai,
+  ops,
+  eventHandlers,
+  seed,
+})
+```
+
+```ts
+function defineCmsDefinition<const TConfig extends CmsDefinitionConfig>(
+  config: TConfig,
+): CmsDefinition<TConfig>
+
+function defineCms<const TDefinition, const TRuntime extends CmsRuntimeConfig>(
+  definition: CmsDefinition<TDefinition>,
+  runtime: TRuntime,
+): WithPlugins<DefinedCmsConfig<TDefinition, TRuntime>>
+```
+
+`defineCmsDefinition` throws on the same collection and plugin name clashes as `defineCms`. The runtime config is every `CmsConfig` option except `collections`, `admin`, and `plugins`; repeating one of those is a type error and throws. `defineCms(definition, runtime)` resolves exactly the config `defineCms({ ...definitionConfig, ...runtime })` would, and `createCms(definition, runtime)` builds an instance the same way. `defineCms(config)` with one config keeps working, and is fine for an app whose config is already light.
+
+The definition's accessors are derived from it, never written by hand, and return the same frozen values on every call:
+
+| Accessor | Returns |
+| --- | --- |
+| `adminBasePath()` | The normalized `admin.basePath`: `''` or `/segment` without a trailing slash. |
+| `collections()` | `{ name }` for each app and plugin collection, in order. Public URL prefixes come later. |
+| `pluginRoutes()` | `{ routes, adminRoutes }`, each entry `{ plugin, route }`: the plugins' route nodes, tagged with the plugin name. |
+| `routeKeys()` | Every CMS route key (`index`, `content`, `edit`, `review`, `apiV1`, …). The list is `CMS_ROUTE_KEYS`, grouped by surface (`public`, `admin`, `api`); `CmsRouteKey` is its union. |
+
+`definition.config` is the config as written. `isCmsDefinition(value)` tells a definition apart from a config.
+
+`@tanstack/cms-core/definition` also exports the pure authoring helpers, so collection modules never need the package root: `defineCollection`, `defineBlock`, `defineFieldType`, `definePlugin`, `seoField`, `assetField`, `redirectsCollection`, `isSafeRedirectTarget`, and `isBuiltInFieldType`. These are the same functions the root exports. The entry also exports the types collections use, including `Collection`, `Field`, `BlockType`, `InferDoc`, `CollectionAccess`, `FieldAccess`, and `CmsPlugin`. `defineInterfaceCollection` stays root-only, because its validators need the interface schemas.
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { defineCmsDefinition } from '@tanstack/cms-core/definition'
+
+const definition = defineCmsDefinition({
+  collections: [
+    {
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      fields: [{ name: 'title', label: 'Title', type: 'text', required: true }],
+    },
+  ],
+  admin: { basePath: '/admin' },
+})
+
+definition.adminBasePath() // '/admin'
+definition.collections() // [{ name: 'post' }]
+
+export const cms = defineCms(definition, { blockTypes: [], dataDir: '.data' })
+cms.collections.post.label // 'Posts'
+```
+
+`pnpm test:definitions` (`scripts/verify-definitions.ts`) loads every `cms.definition.ts` under `app/`, `starters/`, and `examples/` in plain Node and reports any import of `react`, `react-dom`, a `.tsx` file, `@tanstack/react-start`, `@tanstack/react-router`, the `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, or a `*.server.*` file. It runs report-only for now; `--strict` makes it fail.
 
 ### `getCmsConfig()`
 
@@ -372,7 +471,7 @@ interface SeedStore {
 ### `Register` and registered types
 
 ```ts
-interface Register {} // augment with { cms: typeof cms }
+interface Register {} // augment with { cms: typeof definition } or { cms: typeof cms }
 
 type RegisteredCollections // your collections keyed by name, or Record<string, Collection>
 type RegisteredCollectionName // their names (string when nothing is registered)
@@ -380,12 +479,12 @@ type RegisteredDoc<C extends string> // InferDoc of collection C, or Doc
 type RegisteredAdminBasePath // admin.basePath literal, or ''
 ```
 
-Augment `Register` once to type `RegisteredDoc`, `adminPath()`, and the `@tanstack/cms-client` collection helpers:
+Augment `Register` once to type `RegisteredDoc`, `adminPath()`, and the `@tanstack/cms-client` collection helpers. `cms` may be the definition (collections, plugin collections, and `admin.basePath` are typed from it), the `defineCms` result, or the config passed to it. Register the `defineCms` result instead when you need app ops typed (`RegisteredOps`), since ops live in the runtime config:
 
 ```ts
 declare module '@tanstack/cms-core' {
   interface Register {
-    cms: typeof cms
+    cms: typeof definition
   }
 }
 ```

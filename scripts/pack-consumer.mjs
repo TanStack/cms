@@ -194,6 +194,7 @@ writeFileSync(
   join(app, 'src/types.ts'),
   `import './cms.config'
 import { adminPath, defineCollection } from '@tanstack/cms-core'
+import { defineCmsDefinition } from '@tanstack/cms-core/definition'
 import { commitDocument } from '@tanstack/cms-core/server'
 import { d1Storage, markdownStorage, sqliteStorage } from '@tanstack/cms-core/storage'
 import { localMedia } from '@tanstack/cms-core/media'
@@ -222,6 +223,7 @@ export async function typed(): Promise<string | undefined> {
 export const used = [
   adminPath('/content'),
   defineCollection,
+  defineCmsDefinition,
   commitDocument,
   sqliteStorage,
   d1Storage,
@@ -254,6 +256,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineCms } from '@tanstack/cms-core'
+import { defineCmsDefinition } from '@tanstack/cms-core/definition'
 import {
   closeStore,
   commitDocument,
@@ -278,6 +281,10 @@ assert.equal(typeof markdownStorage, 'function')
 assert.equal(typeof loadMarkdownDir, 'function')
 assert.equal(typeof subscribeCmsCollectionEvents, 'function')
 assert.equal(typeof SiteShell, 'function')
+assert.equal(
+  defineCmsDefinition({ collections: [], admin: { basePath: 'admin/' } }).adminBasePath(),
+  '/admin',
+)
 
 const dataDir = mkdtempSync(join(tmpdir(), 'cms-consumer-data-'))
 defineCms({

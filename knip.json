@@ -8,7 +8,8 @@
   "ignore": [
     "kiira.config.ts",
     ".claude/skills/**",
-    "scripts/codemods/__fixtures__/**"
+    "scripts/codemods/__fixtures__/**",
+    "scripts/__fixtures__/**"
   ],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
@@ -27,8 +28,9 @@
     },
     "packages/core": {
       "entry": [
-        "src/{index,server,storage,media}.ts",
-        "src/{storage,media}/conformance.ts"
+        "src/{index,definition,server,storage,media}.ts",
+        "src/{storage,media}/conformance.ts",
+        "tests/register-definition/*.ts"
       ]
     },
     "packages/ui-react": {

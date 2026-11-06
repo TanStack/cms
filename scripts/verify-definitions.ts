@@ -1,0 +1,139 @@
+/**
+ * The light-definition load test. Finds every `cms.definition.ts` under
+ * `app/*`, `starters/*`, and `examples/*` and imports each in a plain Node
+ * process (TypeScript via `tsx`, no Vite, no React) behind a resolve hook
+ * that fails on `react`, `react-dom`, any `.tsx`/`.jsx`,
+ * `@tanstack/react-start`, `@tanstack/react-router`, the
+ * `@tanstack/cms-ui-react` root, `@tanstack/cms-core/server`, and `*.server.*`
+ * files (see `lib/definition-guard.mjs`). Then it checks that the accessors
+ * (`adminBasePath()`, `collections()`, `pluginRoutes()`, `routeKeys()`)
+ * return values.
+ *
+ *   pnpm test:definitions                      report only: print, exit 0
+ *   pnpm test:definitions --strict             exit 1 on any violation
+ *   CMS_VERIFY_DEFINITIONS_STRICT=1 pnpm …     same as --strict
+ *   pnpm test:definitions path/to/cms.definition.ts …   check these files only
+ */
+import { spawnSync } from 'node:child_process'
+import { relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { glob } from 'tinyglobby'
+import { IGNORE } from './lib/workspace-files'
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
+const LOADER = fileURLToPath(
+  new URL('./lib/load-definition.mjs', import.meta.url),
+)
+
+export const DEFINITION_GLOBS = [
+  '{app,starters,examples}/*/**/cms.definition.{ts,mts,js,mjs}',
+]
+
+export interface DefinitionViolation {
+  rule: string
+  specifier?: string
+  importer?: string
+  detail?: string
+}
+
+export interface DefinitionResult {
+  file: string
+  violations: Array<DefinitionViolation>
+  /** What each accessor returned, summarized, when the definition loaded. */
+  accessors?: Record<string, string>
+  /** A load failure that isn't a forbidden import (syntax, missing module, …). */
+  error?: string
+}
+
+/** Repo-relative paths of every `cms.definition.ts`, sorted. */
+export async function findDefinitions(cwd = ROOT): Promise<Array<string>> {
+  const files = await glob(DEFINITION_GLOBS, { cwd, ignore: IGNORE })
+  return files.sort()
+}
+
+/** Load one definition in its own Node process and report what it broke. */
+export function verifyDefinition(file: string, cwd = ROOT): DefinitionResult {
+  const absolute = resolve(cwd, file)
+  const child = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', LOADER, absolute],
+    { cwd: ROOT, encoding: 'utf8', timeout: 60_000 },
+  )
+  const line = child.stdout?.trim().split('\n').at(-1)
+  if (child.status === 0 && line) {
+    try {
+      return { ...(JSON.parse(line) as DefinitionResult), file }
+    } catch {
+      // Fall through: the definition printed to stdout.
+    }
+  }
+  return {
+    file,
+    violations: [],
+    error:
+      child.error?.message ??
+      (child.stderr?.trim() || `exited with ${child.status}`),
+  }
+}
+
+function failed(result: DefinitionResult): boolean {
+  return result.violations.length > 0 || result.error !== undefined
+}
+
+function report(result: DefinitionResult, cwd: string): string {
+  const lines = [`${failed(result) ? '✗' : '✓'} ${result.file}`]
+  for (const v of result.violations) {
+    if (v.specifier) {
+      const from = v.importer?.startsWith('file:')
+        ? relative(cwd, fileURLToPath(v.importer))
+        : (v.importer ?? '?')
+      lines.push(`    imports ${v.rule}: "${v.specifier}" from ${from}`)
+    } else {
+      lines.push(`    ${v.rule}: ${v.detail}`)
+    }
+  }
+  if (result.error) lines.push(`    failed to load: ${result.error}`)
+  if (!failed(result) && result.accessors) {
+    lines.push(
+      `    ${Object.entries(result.accessors)
+        .map(([k, v]) => `${k}() → ${v}`)
+        .join('; ')}`,
+    )
+  }
+  return lines.join('\n')
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2)
+  const strict =
+    args.includes('--strict') ||
+    ['1', 'true'].includes(process.env.CMS_VERIFY_DEFINITIONS_STRICT ?? '')
+  const explicit = args.filter((a) => !a.startsWith('--'))
+  const files = explicit.length ? explicit : await findDefinitions()
+  if (!files.length) {
+    console.log('No cms.definition.ts files found.')
+    return
+  }
+  const results = files.map((file) => verifyDefinition(file))
+  for (const result of results) console.log(report(result, ROOT))
+  const bad = results.filter(failed)
+  console.log(
+    `\n${results.length - bad.length}/${results.length} definition(s) load cleanly in plain Node.`,
+  )
+  if (!bad.length) return
+  if (strict) {
+    console.error(
+      'A cms.definition.ts must import only `@tanstack/cms-core/definition` ' +
+        'and pure collection modules. Move server-bound code to the runtime ' +
+        'config (`defineCms(definition, runtime)`).',
+    )
+    process.exit(1)
+  }
+  console.log(
+    'Report-only: not failing. Pass --strict (or CMS_VERIFY_DEFINITIONS_STRICT=1) to make violations fail.',
+  )
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
+  await main()
+}

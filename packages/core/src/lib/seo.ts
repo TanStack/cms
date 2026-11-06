@@ -16,108 +16,13 @@ import {
   isArticleSchemaType,
 } from '../schema'
 import { getTheme } from './theme'
-import type { Collection, Doc, Field } from '../schema'
+import type { Collection, Doc } from '../schema'
 
-/**
- * A `seo` group field for collections: per-document title, description,
- * social image, canonical URL, and `noindex` overrides. `cmsHead` and the
- * sitemap read it when present.
- */
-export function seoField(): Field {
-  return {
-    name: 'seo',
-    label: 'SEO',
-    type: 'group',
-    fields: [
-      {
-        name: 'title',
-        label: 'Meta title',
-        type: 'text',
-        required: false,
-        max: 70,
-      },
-      {
-        name: 'description',
-        label: 'Meta description',
-        type: 'textarea',
-        required: false,
-        max: 160,
-      },
-      { name: 'image', label: 'Social image', type: 'image', required: false },
-      {
-        name: 'canonical',
-        label: 'Canonical URL',
-        type: 'url',
-        required: false,
-      },
-      {
-        name: 'noindex',
-        label: 'Hide from search engines',
-        type: 'boolean',
-        required: false,
-      },
-    ],
-  }
-}
-
-/**
- * A redirect target the site will send: a same-site path (`/docs`, not the
- * protocol-relative `//host`) or an absolute `http:` / `https:` URL.
- */
-export function isSafeRedirectTarget(to: unknown): to is string {
-  if (typeof to !== 'string') return false
-  const t = to.trim()
-  if (t.startsWith('/')) return !/^\/[/\\]/.test(t)
-  try {
-    const { protocol } = new URL(t)
-    return protocol === 'https:' || protocol === 'http:'
-  } catch {
-    return false
-  }
-}
-
-/**
- * A collection of redirects (`from` path → `to` path or URL). Add it to
- * `defineCms({ collections })`; the public catch-all route and
- * `handleRedirect` consult it for unmatched paths.
- */
-export function redirectsCollection(name = 'redirect'): Collection {
-  return {
-    name,
-    label: 'Redirects',
-    titleField: 'from',
-    fields: [
-      {
-        name: 'from',
-        label: 'From path',
-        type: 'text',
-        required: true,
-        unique: true,
-        index: true,
-        validate: (v) =>
-          typeof v === 'string' && v.startsWith('/')
-            ? undefined
-            : 'Must be a path starting with /',
-      },
-      {
-        name: 'to',
-        label: 'To (path or URL)',
-        type: 'text',
-        required: true,
-        validate: (v) =>
-          isSafeRedirectTarget(v)
-            ? undefined
-            : 'Must be a path starting with / or an http(s) URL',
-      },
-      {
-        name: 'permanent',
-        label: 'Permanent (301)',
-        type: 'boolean',
-        defaultValue: true,
-      },
-    ],
-  }
-}
+export {
+  isSafeRedirectTarget,
+  redirectsCollection,
+  seoField,
+} from './authoring'
 
 /** Values of a document's `seo` group, if it has one. */
 export interface SeoOverrides {

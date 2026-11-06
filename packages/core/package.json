@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-core",
   "version": "0.1.0",
-  "description": "Framework-agnostic CMS engine for TanStack — schema-as-code, pluggable storage and media, drafts and review workflow, roles and access control, agent operations.",
+  "description": "Framework-agnostic CMS engine for TanStack \u2014 schema-as-code, pluggable storage and media, drafts and review workflow, roles and access control, agent operations.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
@@ -21,6 +21,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
     "./server": "./src/server.ts",
     "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
@@ -42,6 +43,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
+      },
+      "./definition": {
+        "types": "./dist/definition.d.ts",
+        "import": "./dist/definition.js"
       },
       "./server": {
         "types": "./dist/server.d.ts",
@@ -84,7 +89,7 @@
     "test:coverage:watch": "vitest --coverage --watch",
     "test:lib": "vitest run",
     "test:lib:dev": "pnpm test:lib --watch",
-    "test:types": "tsc --noEmit",
+    "test:types": "tsc --noEmit && tsc --noEmit -p tests/register-definition",
     "build": "tsdown",
     "test:build": "publint --strict --pack pnpm"
   },

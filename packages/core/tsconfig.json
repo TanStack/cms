@@ -11,5 +11,5 @@
   // the route tree generated in the *consuming* app (e.g. examples/blog). In
   // isolation that augmentation is absent, so routes are type-checked by each
   // example app, not here.
-  "exclude": ["src/routes"]
+  "exclude": ["src/routes", "tests/register-definition"]
 }
