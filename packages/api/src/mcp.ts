@@ -18,7 +18,7 @@ import {
   isMissingModule,
   missingPeer,
 } from '@tanstack/cms-core/server'
-import type { CmsConfig } from '@tanstack/cms-core'
+import type { ResolvedCmsConfig } from '@tanstack/cms-core'
 import type * as AiMcpServer from '@tanstack/ai-mcp/server'
 
 type McpServer = ReturnType<typeof AiMcpServer.createMCPServer>
@@ -26,7 +26,10 @@ type McpServer = ReturnType<typeof AiMcpServer.createMCPServer>
 // One server per (config, role-signature), built on first use so app ops
 // registered with `defineCms({ ops })` are part of its tool list and
 // read-only keys only expose read operations in `tools/list`.
-const servers = new WeakMap<CmsConfig, Map<string, Promise<McpServer>>>()
+const servers = new WeakMap<
+  ResolvedCmsConfig,
+  Map<string, Promise<McpServer>>
+>()
 
 async function createServer(): Promise<McpServer> {
   let mod: typeof AiMcpServer
@@ -45,7 +48,7 @@ async function createServer(): Promise<McpServer> {
   })
 }
 
-function serverFor(config: CmsConfig): Promise<McpServer> {
+function serverFor(config: ResolvedCmsConfig): Promise<McpServer> {
   let byRole = servers.get(config)
   if (!byRole) {
     byRole = new Map()

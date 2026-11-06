@@ -67,9 +67,9 @@ export function baseCollection(
     ...extra,
   })
 }
-export const collections = {
-  interfaces: defineInterfaceCollection(),
-  products: baseCollection('products', 'Products', 'name', [
+export const collections = [
+  defineInterfaceCollection(),
+  baseCollection('products', 'Products', 'name', [
     { name: 'name', label: 'Name', type: 'text' },
     {
       name: 'category',
@@ -85,11 +85,11 @@ export const collections = {
     },
     { name: 'priceCents', label: 'Price (cents)', type: 'number' },
   ]),
-  suppliers: baseCollection('suppliers', 'Suppliers', 'name', [
+  baseCollection('suppliers', 'Suppliers', 'name', [
     { name: 'name', label: 'Name', type: 'text' },
     { name: 'email', label: 'Email', type: 'email' },
   ]),
-  inventory: baseCollection('inventory', 'Inventory', 'name', [
+  baseCollection('inventory', 'Inventory', 'name', [
     { name: 'name', label: 'Lot name', type: 'text' },
     {
       name: 'product',
@@ -107,7 +107,7 @@ export const collections = {
     { name: 'roastDate', label: 'Roast date', type: 'date', required: false },
     { name: 'reorderThreshold', label: 'Reorder at', type: 'number' },
   ]),
-  sales: baseCollection('sales', 'Sales', 'receipt', [
+  baseCollection('sales', 'Sales', 'receipt', [
     { name: 'receipt', label: 'Receipt', type: 'text' },
     { name: 'soldAt', label: 'Sold at', type: 'datetime' },
     {
@@ -126,7 +126,7 @@ export const collections = {
       ],
     },
   ]),
-  shop: baseCollection(
+  baseCollection(
     'shop',
     'Shop settings',
     'name',
@@ -154,7 +154,7 @@ export const collections = {
       },
     },
   ),
-  reports: baseCollection(
+  baseCollection(
     'reports',
     'Reports',
     'title',
@@ -179,7 +179,7 @@ export const collections = {
       },
     },
   ),
-  page: baseCollection(
+  baseCollection(
     'page',
     'Pages',
     'title',
@@ -189,7 +189,7 @@ export const collections = {
     ],
     { path: (_doc, id) => `/p/${id}` },
   ),
-}
+]
 export const domainCollections = [
   'products',
   'suppliers',
@@ -197,6 +197,6 @@ export const domainCollections = [
   'sales',
 ] as const
 export const defaultNavigation = domainCollections.map((name) => ({
-  label: collections[name].label,
+  label: collections.find((c) => c.name === name)!.label,
   href: `/c/${name}`,
 }))

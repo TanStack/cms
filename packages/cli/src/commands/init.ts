@@ -10,8 +10,8 @@ import type { Io } from '../io'
 export const CONFIG_TEMPLATE = `import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -26,7 +26,7 @@ export const cms = defineCms({
         { name: 'body', label: 'Body', type: 'markdown', required: false },
       ],
     },
-  },
+  ],
   blockTypes: [],
   seed: {
     documents: {

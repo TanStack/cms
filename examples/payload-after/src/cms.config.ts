@@ -67,9 +67,9 @@ const blockTypes = [
   }),
 ]
 
-const collections = {
+const collections = [
   // from payload-before/src/collections/Pages.ts
-  page: defineCollection({
+  defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -96,7 +96,7 @@ const collections = {
     ],
   }),
   // from payload-before/src/collections/Posts.ts
-  post: defineCollection({
+  defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -116,7 +116,7 @@ const collections = {
       },
     ],
   }),
-}
+]
 
 /**
  * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled

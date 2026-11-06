@@ -94,7 +94,7 @@ Write `cms.config.ts` calling `defineCms({ collections, blockTypes, … })`.
 collection: the built-in public routes (`/p/$id`, `/post/$id`) and the
 on-page editor are wired to those conventions. Give each a `path` (`/p/<id>`,
 `/post/<id>`) so `/sitemap.xml` lists them. Custom post types → their own
-collections. Add `redirect: redirectsCollection()` for the old permalinks.
+collections. Add `redirectsCollection()` to `collections` for the old permalinks.
 
 **Fields** (WordPress → core):
 

@@ -243,7 +243,7 @@ describe('block rendering', () => {
 
   it('renders registered block types field by field, and unknown ones as JSON', () => {
     defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [
         {
           type: 'profile',
@@ -319,15 +319,15 @@ describe('auth store', () => {
 
   it('checks permissions and collection actions', () => {
     defineCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
           access: { delete: ['admin'] },
         },
-      },
+      ],
       blockTypes: [],
     })
     expect(canWithSession(editor, 'content.publish')).toBe(true)

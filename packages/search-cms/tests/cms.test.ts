@@ -71,7 +71,7 @@ function configure(override: Partial<Collection> = {}) {
   const current = { ...collection, ...override }
   defineCms({
     storage: sqliteStorage({ path: ':memory:' }),
-    collections: { picks: current },
+    collections: [current],
     blockTypes: [],
     seed: { documents: { picks: documents } },
   })

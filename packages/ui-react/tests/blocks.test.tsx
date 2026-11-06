@@ -13,7 +13,7 @@ beforeEach(() => {
     vi.fn(() => new Promise<Response>(() => {})),
   )
   defineCms({
-    collections: {},
+    collections: [],
     blockTypes: [
       {
         type: 'stat',
@@ -109,7 +109,7 @@ describe('Diff', () => {
     ],
   }
   beforeEach(() => {
-    defineCms({ collections: { post: collection }, blockTypes: [] })
+    defineCms({ collections: [collection], blockTypes: [] })
   })
 
   it('lists changed fields and wires the decision buttons', () => {

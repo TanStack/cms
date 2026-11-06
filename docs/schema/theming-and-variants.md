@@ -28,7 +28,7 @@ The admin UI (`/content`, `/edit/$collection/$id`, `/agent`, `/review`, `/settin
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   theme: {
     name: 'Acme Docs',

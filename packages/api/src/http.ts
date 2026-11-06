@@ -39,7 +39,11 @@ import {
   getCmsConfig,
   runWithCmsConfig,
 } from '@tanstack/cms-core'
-import type { CmsConfig, CmsSession } from '@tanstack/cms-core'
+import type {
+  CmsConfig,
+  CmsSession,
+  ResolvedCmsConfig,
+} from '@tanstack/cms-core'
 import {
   buildRobots,
   buildSitemap,
@@ -494,19 +498,20 @@ export interface CmsApiHandlerOptions {
    */
   prefix?: string
   /**
-   * Explicit `CmsConfig` scoped to this handler via `runWithCmsConfig`.
-   * Allows multiple isolated CMS instances in the same server process.
+   * Explicit config (a `CmsConfig`, or `createCms(...).config`) scoped to
+   * this handler via `runWithCmsConfig`. Allows multiple isolated CMS
+   * instances in the same server process.
    */
-  config?: CmsConfig
+  config?: CmsConfig | ResolvedCmsConfig
 }
 
 const openStreams = new WeakMap<
-  CmsConfig,
+  CmsConfig | ResolvedCmsConfig,
   { total: number; perClient: Map<string, number> }
 >()
 
 /** Reserve a stream slot for `client`; returns the release function. */
-function reserveStream(config: CmsConfig, client: string): () => void {
+function reserveStream(config: ResolvedCmsConfig, client: string): () => void {
   const scope = cmsEventScope(config)
   let counts = openStreams.get(scope)
   if (!counts) {

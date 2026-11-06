@@ -42,14 +42,14 @@ describe('Seam S2 — One schema definition propagates to all five downstream su
     // Step 1: Register collection with only `title`
     defineCms({
       dataDir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: baseFields,
         },
-      },
+      ],
       blockTypes: [],
       auth: cookieAuth,
     })
@@ -67,14 +67,14 @@ describe('Seam S2 — One schema definition propagates to all five downstream su
     }
     defineCms({
       dataDir,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [...baseFields, addedField],
         },
-      },
+      ],
       blockTypes: [],
       auth: cookieAuth,
     })

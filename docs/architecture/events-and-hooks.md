@@ -70,7 +70,7 @@ The older names `beforeValidate`, `beforeChange`, `beforeDelete`, and `afterRead
 import { defineCms, defineEventHandler } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: { /* ... */ },
+  collections: [],
   blockTypes: [],
   eventHandlers: [
     defineEventHandler({

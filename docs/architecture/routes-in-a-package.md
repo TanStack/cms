@@ -137,7 +137,7 @@ import { defineCms } from '@tanstack/cms-core'
 
 // src/cms.config.ts
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   admin: { basePath: '/admin' },
 })

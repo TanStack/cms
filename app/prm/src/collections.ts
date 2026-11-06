@@ -496,7 +496,7 @@ export const personSource = defineCollection({
   ],
 })
 
-export const crmCollections = {
+export const crmCollections = [
   person,
   group,
   eventRole,
@@ -505,4 +505,4 @@ export const crmCollections = {
   event,
   talk,
   personSource,
-}
+]

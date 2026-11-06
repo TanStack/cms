@@ -34,8 +34,8 @@ const greetOp = defineOp({
 })
 
 const typedCms = {
-  collections: {
-    post: defineCollection({
+  collections: [
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -44,7 +44,7 @@ const typedCms = {
         { name: 'views', label: 'Views', type: 'number' },
       ],
     }),
-  },
+  ],
   blockTypes: [],
   ops: [greetOp],
 } as const satisfies Parameters<typeof defineCms>[0]

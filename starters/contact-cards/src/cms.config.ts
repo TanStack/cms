@@ -8,7 +8,7 @@ import type { CmsConfig } from '@tanstack/cms-core'
  *
  * Implements the 6-part Class #10 architectural combination at starter scale:
  * 1. Domain schema (`person` + `relationship`) on the CMS database.
- * 2. Bespoke card + timeline views built only from `@tanstack/cms-ui-react/tools`.
+ * 2. Bespoke card + timeline views built only from the headless UI primitives.
  * 3. Canned admin restricted to Review only (`/review`).
  * 4. Agent surface split: staged `/agent` writes + read-only `/ask` operation.
  * 5. Per-agent MCP actors (`agent:card-assistant`) reaching the same ops and S3 governance.
@@ -77,8 +77,8 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
     roles: {
       'agent-actor': ['content.read', 'content.write', 'agent.use'],
     },
-    collections: {
-      person: defineCollection({
+    collections: [
+      defineCollection({
         name: 'person',
         label: 'People',
         titleField: 'name',
@@ -100,7 +100,7 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
           { name: 'organization', label: 'Organization', type: 'text' },
         ],
       }),
-      relationship: defineCollection({
+      defineCollection({
         name: 'relationship',
         label: 'Relationships & Interactions',
         titleField: 'summary',
@@ -119,7 +119,7 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-    },
+    ],
     ops: [
       // Read-only `/ask` contract: answers over the data with citations; can never write.
       defineOp({

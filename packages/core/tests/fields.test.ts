@@ -90,7 +90,7 @@ function setup(extra: Partial<Collection> = {}) {
   dirs.push(dataDir)
   defineCms({
     dataDir,
-    collections: { product: { ...product, ...extra } },
+    collections: [{ ...product, ...extra }],
     blockTypes: [],
   })
 }
@@ -391,7 +391,7 @@ describe('conditional fields (showWhen)', () => {
   function setupLink() {
     const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-cond-'))
     dirs.push(dataDir)
-    defineCms({ dataDir, collections: { link }, blockTypes: [] })
+    defineCms({ dataDir, collections: [link], blockTypes: [] })
   }
 
   it('does not block a save when a required field is hidden (root)', async () => {

@@ -56,7 +56,7 @@ function mockColorScheme(dark: boolean) {
 }
 
 beforeEach(() => {
-  defineCms({ collections: { post, page }, blockTypes: [] })
+  defineCms({ collections: [post, page], blockTypes: [] })
   localStorage.clear()
   document.documentElement.removeAttribute('data-cms-theme')
 })

@@ -20,8 +20,8 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
     seo: {
       siteUrl: 'https://oakridge-plumbing.example.com',
     },
-    collections: {
-      page: defineCollection({
+    collections: [
+      defineCollection({
         name: 'page',
         label: 'Brochure Pages',
         titleField: 'title',
@@ -33,7 +33,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
           seoField(),
         ],
       }),
-      service: defineCollection({
+      defineCollection({
         name: 'service',
         label: 'Services',
         titleField: 'title',
@@ -49,7 +49,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
           { name: 'priceRange', label: 'Typical Price Range', type: 'text' },
         ],
       }),
-      contactInquiry: defineCollection({
+      defineCollection({
         name: 'contactInquiry',
         label: 'Contact Inquiries',
         titleField: 'name',
@@ -69,7 +69,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-      redirect: defineCollection({
+      defineCollection({
         name: 'redirect',
         label: 'SEO Redirects',
         titleField: 'from',
@@ -84,7 +84,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-    },
+    ],
     blockTypes: [
       defineBlock({
         type: 'hero',

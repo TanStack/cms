@@ -85,7 +85,7 @@ functions (AI adapter factories, `webhooks[].secret: () => process.env.X`).
 
 | Payload collection option            | core                                                        | Notes                                                                                      |
 | ------------------------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `slug`                               | collection key + `name`                                     | singular names (`page`, `post`) match the built-in `/p/$id` and `/post/$id` routes         |
+| `slug`                               | collection `name`                                           | singular names (`page`, `post`) match the built-in `/p/$id` and `/post/$id` routes         |
 | `labels.plural`                      | `label`                                                     |                                                                                            |
 | `admin.useAsTitle`                   | `titleField`                                                |                                                                                            |
 | `admin.defaultColumns`               | `admin.columns`                                             | field names after the title column (scalar fields only)                                    |

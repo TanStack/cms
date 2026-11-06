@@ -19,14 +19,14 @@ function globalConfig(): CmsConfig | undefined {
 
 function baseConfig(marker: string) {
   return {
-    collections: {
-      [marker]: defineCollection({
+    collections: [
+      defineCollection({
         name: marker,
         label: marker,
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' as const }],
       }),
-    },
+    ],
     blockTypes: [],
   }
 }
@@ -132,14 +132,14 @@ describe('defineCms', () => {
 describe('types', () => {
   it('preserves const-generic inference through to instance.config', () => {
     const instance = createCms({
-      collections: {
-        article: defineCollection({
+      collections: [
+        defineCollection({
           name: 'article',
           label: 'Article',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' as const }],
         }),
-      },
+      ],
       blockTypes: [],
     })
     expectTypeOf(instance).toMatchTypeOf<Cms>()

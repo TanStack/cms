@@ -60,7 +60,7 @@ function v1(migrations: Array<ContentMigration>): Collection {
 async function seedThenUpgrade(next: Collection, ids = ['n1', 'n2']) {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
   dirs.push(dataDir)
-  defineCms({ dataDir, collections: { note: v0 }, blockTypes: [] })
+  defineCms({ dataDir, collections: [v0], blockTypes: [] })
   for (const id of ids) {
     await commitDocument('note', id, {
       headline: `Note ${id}`,
@@ -68,7 +68,7 @@ async function seedThenUpgrade(next: Collection, ids = ['n1', 'n2']) {
     })
   }
   await closeStore()
-  defineCms({ dataDir, collections: { note: next }, blockTypes: [] })
+  defineCms({ dataDir, collections: [next], blockTypes: [] })
 }
 
 async function rawDoc(id: string) {
@@ -165,13 +165,13 @@ describe('content migrations', () => {
   it('upgrades pending changes on migrate and on approve', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
     dirs.push(dataDir)
-    defineCms({ dataDir, collections: { note: v0 }, blockTypes: [] })
+    defineCms({ dataDir, collections: [v0], blockTypes: [] })
     await commitDocument('note', 'n1', { headline: 'Live', published: true })
     await saveDraft('note', 'n1', { headline: 'Draft' })
     await closeStore()
     defineCms({
       dataDir,
-      collections: { note: v1([renameHeadline]) },
+      collections: [v1([renameHeadline])],
       blockTypes: [],
     })
 
@@ -195,7 +195,7 @@ describe('content migrations', () => {
     dirs.push(dataDir)
     defineCms({
       dataDir,
-      collections: { note: v1([renameHeadline, { ...addTags, version: 1 }]) },
+      collections: [v1([renameHeadline, { ...addTags, version: 1 }])],
       blockTypes: [],
     })
     await expect(contentMigrationStatus()).rejects.toThrow(/duplicate/)

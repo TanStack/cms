@@ -34,10 +34,12 @@ keywords:
 ### `defineCms(config)`
 
 ```ts
-function defineCms<const TConfig extends CmsConfig>(config: TConfig): TConfig
+function defineCms<const TConfig extends CmsConfig>(
+  config: TConfig,
+): WithPlugins<TConfig>
 ```
 
-Registers the app's CMS config and returns it with literal types preserved. Call it once, in a module the router imports (by convention `src/cms.config.ts`), so the config is registered on both the server and the client before any loader runs.
+Registers the app's CMS config and returns it resolved, with literal types preserved: `collections` becomes a map keyed by each collection's `name` (plugin collections and the built-in `asset` collection included), so `cms.collections.post` is typed. Call it once, in a module the router imports (by convention `src/cms.config.ts`), so the config is registered on both the server and the client before any loader runs.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -45,8 +47,8 @@ import { createSqliteStorage } from '@tanstack/cms-core/storage'
 import { createLocalMedia } from '@tanstack/cms-core/media'
 
 export const cms = defineCms({
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -56,7 +58,7 @@ export const cms = defineCms({
         { name: 'body', label: 'Body', type: 'markdown' },
       ],
     },
-  },
+  ],
   blockTypes: [],
   dataDir: '.data',
   theme: { name: 'Acme', variant: 'blog' },
@@ -86,10 +88,10 @@ export const cms = defineCms({
 ### `getCmsConfig()`
 
 ```ts
-function getCmsConfig(): CmsConfig
+function getCmsConfig(): ResolvedCmsConfig
 ```
 
-Returns the registered config. Throws if `defineCms()` has not run.
+Returns the registered config, resolved: `collections` is keyed by name. Throws if `defineCms()` has not run.
 
 ### `adminBasePath()` and `adminPath(path)`
 
@@ -110,7 +112,7 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `collections` | `Record<string, Collection>` | Content collections, keyed by name. |
+| `collections` | `ReadonlyArray<Collection>` | Content collections. Each is addressed by its `name`, which must be unique (a repeat, including one from a plugin, throws). |
 | `blockTypes` | `Array<BlockType>` | Block palette for `blocks` fields. |
 | `dataDir?` | `string` | Directory for the default SQLite file and uploads. Default `$CMS_DATA_DIR`, then `<cwd>/.data`. |
 | `seed?` | `SeedStore` | Initial documents, written when the store is empty (or by `tanstack-cms seed`). |
@@ -303,7 +305,7 @@ function definePlugin(plugin: CmsPlugin): CmsPlugin
 
 interface CmsPlugin {
   name: string // unique within the app
-  collections?: Record<string, Collection>
+  collections?: ReadonlyArray<Collection>
   blockTypes?: Array<BlockType>
   fieldTypes?: Array<FieldTypeDefinition> // defineFieldType(), with admin input and cell
   ops?: Array<CmsOpDefinition> // defineOp(); served over HTTP, Start, OpenAPI, and as agent tools
@@ -322,14 +324,14 @@ import { defineCms, defineOp, definePlugin } from '@tanstack/cms-core'
 
 export const analytics = definePlugin({
   name: 'analytics',
-  collections: {
-    pageview: {
+  collections: [
+    {
       name: 'pageview',
       label: 'Page views',
       titleField: 'path',
       fields: [{ name: 'path', label: 'Path', type: 'text', required: true }],
     },
-  },
+  ],
   ops: [
     defineOp({
       name: 'topPages',
@@ -346,7 +348,7 @@ export const analytics = definePlugin({
 })
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   plugins: [analytics],
 })
@@ -371,7 +373,7 @@ interface SeedStore {
 ```ts
 interface Register {} // augment with { cms: typeof cms }
 
-type RegisteredCollections // your collections, or Record<string, Collection>
+type RegisteredCollections // your collections keyed by name, or Record<string, Collection>
 type RegisteredCollectionName // their names (string when nothing is registered)
 type RegisteredDoc<C extends string> // InferDoc of collection C, or Doc
 type RegisteredAdminBasePath // admin.basePath literal, or ''
@@ -539,7 +541,7 @@ function blockTypes(): Array<BlockType>
 function blockTypeMap(): Record<string, BlockType>
 ```
 
-Read the registered collections and block palette.
+Read the registered collections (keyed by `name`) and block palette.
 
 ### `schemaFor(collection)` and `scalarSchemaFor(collection)`
 
@@ -695,7 +697,7 @@ async function lookupUser(request: Request): Promise<CmsUser | null> {
 }
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   auth: {
     getUser: ({ request }) => lookupUser(request),
@@ -930,7 +932,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createSqliteStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createSqliteStorage({ path: () => `${process.env.CMS_DATA_DIR ?? '.data'}/content.db` }),
 })
@@ -969,7 +971,7 @@ import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
 declare const getD1Binding: () => D1DatabaseLike
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   storage: createD1Storage({ binding: () => getD1Binding() }),
 })
@@ -996,8 +998,8 @@ import { defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 
 export const cms = defineCms({
-  collections: {
-    post: defineCollection({
+  collections: [
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -1007,7 +1009,7 @@ export const cms = defineCms({
         { name: 'body', label: 'Body', type: 'markdown' },
       ],
     }),
-  },
+  ],
   blockTypes: [],
 })
 ```

@@ -28,8 +28,8 @@ function setup() {
   tempDirs.push(dir)
   defineCms({
     dataDir: dir,
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -39,7 +39,7 @@ function setup() {
           { name: 'published', label: 'Published', type: 'boolean' },
         ],
       },
-    },
+    ],
     blockTypes: [],
   })
 }

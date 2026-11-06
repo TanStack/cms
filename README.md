@@ -142,7 +142,7 @@ const post = defineCollection({
   ],
 })
 
-export const cms = defineCms({ collections: { post }, blockTypes: [] })
+export const cms = defineCms({ collections: [post], blockTypes: [] })
 
 declare module '@tanstack/cms-core' {
   interface Register {

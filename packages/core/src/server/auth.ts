@@ -23,7 +23,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto'
 import { cmsLogger, getCmsConfig, registerAsyncConfigStorage } from '../config'
-import type { CmsConfig } from '../config'
+import type { ResolvedCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { requireStorageCapability } from '../storage/capabilities'
 import { API_KEY_PREFIX, rateLimit } from './security'
@@ -67,7 +67,7 @@ export async function recordAdminAudit(args: {
   })
 }
 
-const configContext = new AsyncLocalStorage<CmsConfig>()
+const configContext = new AsyncLocalStorage<ResolvedCmsConfig>()
 registerAsyncConfigStorage({
   getStore: () => configContext.getStore(),
   run: (config, fn) => configContext.run(config, fn),
@@ -79,14 +79,14 @@ registerAsyncConfigStorage({
  *
  * @internal
  */
-export function runInConfigScope<T>(config: CmsConfig, fn: () => T): T {
+export function runInConfigScope<T>(config: ResolvedCmsConfig, fn: () => T): T {
   return configContext.run(config, fn)
 }
 
 const sessionContext = new AsyncLocalStorage<CmsSession>()
 const sessionCache = new WeakMap<
   Request,
-  WeakMap<CmsConfig, Promise<CmsSession>>
+  WeakMap<ResolvedCmsConfig, Promise<CmsSession>>
 >()
 let warnedInsecure = false
 let warnedDev = false

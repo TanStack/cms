@@ -693,14 +693,14 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
     const storage = createStorage()
     const cms = defineCms({
       storage,
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'headline',
           fields: [{ name: 'headline', label: 'Headline', type: 'text' }],
         },
-      },
+      ],
       blockTypes: [],
     })
     await runWithCmsConfig(cms, async () => {

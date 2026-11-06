@@ -22,8 +22,8 @@ export function setupCms(extra: Partial<CmsConfig> = {}): string {
   dirs.push(dataDir)
   defineCms({
     dataDir,
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -32,7 +32,7 @@ export function setupCms(extra: Partial<CmsConfig> = {}): string {
           { name: 'cover', label: 'Cover', type: 'image' },
         ],
       },
-    },
+    ],
     blockTypes: [],
     auth: cookieAuth,
     ...extra,

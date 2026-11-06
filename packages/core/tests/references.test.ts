@@ -27,14 +27,14 @@ function setup() {
   dirs.push(dataDir)
   defineCms({
     dataDir,
-    collections: {
-      author: {
+    collections: [
+      {
         name: 'author',
         label: 'Authors',
         titleField: 'name',
         fields: [{ name: 'name', label: 'Name', type: 'text' }],
       },
-      post: {
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -76,7 +76,7 @@ function setup() {
           { name: 'body', label: 'Body', type: 'blocks' },
         ],
       },
-    },
+    ],
     blockTypes: [
       {
         type: 'quote',

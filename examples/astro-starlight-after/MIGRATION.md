@@ -75,7 +75,7 @@ home page's prose) are left alone. This source uses `Card` and `CardGrid`.
 
 - `cms.config.ts`: added `path`, `admin.columns`/`defaultSort`, `required` on
   `title`/`slug`, `unique` on `slug`, a `markdown` field type for the richText
-  block, and `redirect: redirectsCollection()`.
+  block, and `redirectsCollection()` in `collections`.
 - `scripts/migrate-starlight.mjs`: writes a `redirect` per published non-root
   page and takes `--export <file>`.
 - `src/seed-data.ts`: regenerated — 4 redirects added, and the home page's

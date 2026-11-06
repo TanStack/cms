@@ -23,8 +23,8 @@ async function call(name: string, input: unknown, role?: string) {
 
 function setup() {
   setupCms({
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -45,13 +45,13 @@ function setup() {
           },
         ],
       },
-      author: {
+      {
         name: 'author',
         label: 'Authors',
         titleField: 'name',
         fields: [{ name: 'name', label: 'Name', type: 'text' }],
       },
-      page: {
+      {
         name: 'page',
         label: 'Pages',
         titleField: 'title',
@@ -60,7 +60,7 @@ function setup() {
           { name: 'blocks', label: 'Blocks', type: 'blocks' },
         ],
       },
-    },
+    ],
     blockTypes: [
       {
         type: 'hero',

@@ -62,21 +62,21 @@ beforeEach(async () => {
   defineCms({
     dataDir: dir,
     blockTypes: [],
-    collections: {
-      interfaces: defineInterfaceCollection(),
-      recipes: {
+    collections: [
+      defineInterfaceCollection(),
+      {
         name: 'recipes',
         label: 'Recipes',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-      other: {
+      {
         name: 'other',
         label: 'Other',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-    },
+    ],
     interfaces: {
       collection: 'interfaces',
       scheduleSession: () => (enabled ? ctx().session : null),

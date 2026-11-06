@@ -10,7 +10,7 @@ afterEach(closeStore)
 it('searches the public seed catalog through SQLite and a full headless refinement flow', async () => {
   defineCms({
     storage: createSqliteStorage({ path: ':memory:' }),
-    collections: { picks },
+    collections: [picks],
     blockTypes: [],
     seed: { documents: { picks: pickDocuments } },
   })

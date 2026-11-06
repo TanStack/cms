@@ -42,7 +42,7 @@ function initialRegistry(): SchemaRegistry {
     format: 1,
     revision: 1,
     draftSequence: 0,
-    entries: Object.values(templates).map((c) => {
+    entries: templates.map((c) => {
       const definition = cloneDefinition(c)
       return {
         name: c.name,
@@ -609,11 +609,9 @@ export async function withSchemaRegistry<T>(
     const registry = await readRegistry()
     const config = getCmsConfig()
     const storage = snapshotStorage(resolveStorageAdapter(), registry.revision)
-    const collections = Object.fromEntries(
-      registry.entries
-        .filter((e) => e.definition)
-        .map((e) => [e.name, runtimeCollection(e)]),
-    )
+    const collections = registry.entries
+      .filter((e) => e.definition)
+      .map((e) => runtimeCollection(e))
     return registryContext.run(registry, () =>
       runWithCmsConfig(
         shareCmsEventScope({ ...config, collections, storage }, config),

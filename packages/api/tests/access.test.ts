@@ -38,8 +38,8 @@ async function call(
 }
 
 const twoCollections: Partial<CmsConfig> = {
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -53,14 +53,14 @@ const twoCollections: Partial<CmsConfig> = {
         },
       ],
     },
-    page: {
+    {
       name: 'page',
       label: 'Pages',
       titleField: 'title',
       fields: [{ name: 'title', label: 'Title', type: 'text' }],
       access: { read: ['admin'], write: ['admin'] },
     },
-  },
+  ],
 }
 
 async function seed() {
@@ -330,8 +330,8 @@ describe('collection and field access', () => {
 
   it('redacts write, review, and revision restore responses and enforces write rules on restore', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -345,7 +345,7 @@ describe('collection and field access', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'p1', {
       title: 'V1',
@@ -404,8 +404,8 @@ describe('collection and field access', () => {
 
   it('filters inbound references in getDocEditorMeta, media usage in getMediaUsage, and blocks sorting on hidden fields in listDocumentSummaries', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -420,7 +420,7 @@ describe('collection and field access', () => {
             },
           ],
         },
-        secretPage: {
+        {
           name: 'secretPage',
           label: 'Secret Pages',
           titleField: 'title',
@@ -436,7 +436,7 @@ describe('collection and field access', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'p1', {
       title: 'Public Post',
@@ -510,8 +510,8 @@ describe('collection and field access', () => {
           fields: [{ name: 'heading', label: 'Heading', type: 'text' }],
         },
       ],
-      collections: {
-        page: {
+      collections: [
+        {
           name: 'page',
           label: 'Pages',
           titleField: 'title',
@@ -520,7 +520,7 @@ describe('collection and field access', () => {
             { name: 'blocks', label: 'Blocks', type: 'blocks' },
           ],
         },
-      },
+      ],
     })
 
     // Author creates a staged new document

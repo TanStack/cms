@@ -156,8 +156,8 @@ writeFileSync(
 
 export const cms = defineCms({
   dataDir: typeof process === 'undefined' ? undefined : process.env.CMS_DATA_DIR,
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -168,7 +168,7 @@ export const cms = defineCms({
         { name: 'automated', label: 'Automated', type: 'boolean' },
       ],
     },
-  },
+  ],
   blockTypes: [],
   eventHandlers: [{
     id: 'packed-automation',
@@ -282,14 +282,14 @@ assert.equal(typeof SiteShell, 'function')
 const dataDir = mkdtempSync(join(tmpdir(), 'cms-consumer-data-'))
 defineCms({
   dataDir,
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
       fields: [{ name: 'title', label: 'Title', type: 'text' }],
     },
-  },
+  ],
   blockTypes: [],
 })
 await commitDocument('post', 'hello', { title: 'Hello', published: true })
@@ -304,14 +304,14 @@ assert.deepEqual(items.map((i) => i.id), ['hello'])
 await closeStore()
 
 defineCms({
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
       fields: [{ name: 'title', label: 'Title', type: 'text' }],
     },
-  },
+  ],
   blockTypes: [],
   storage: libsqlStorage({ url: 'file:' + join(dataDir, 'libsql.db') }),
   media: s3Media({

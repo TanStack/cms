@@ -189,15 +189,15 @@ describe('saveAsHuman: publisher (editor holds content.publish)', () => {
 
   it('a collection access.publish rule that excludes the editor makes the same save stage', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
           access: { publish: ['admin'] },
         },
-      },
+      ],
     })
     const out = await write(
       'createDoc',

@@ -21,8 +21,8 @@ function setup() {
     '---\ntitle: Beta\n---\nAbout cats too.',
   )
   defineCms({
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -31,7 +31,7 @@ function setup() {
           { name: 'body', label: 'Body', type: 'markdown' },
         ],
       },
-    },
+    ],
     blockTypes: [],
   })
   return createMarkdownStorage({ collections: { post: posts } })

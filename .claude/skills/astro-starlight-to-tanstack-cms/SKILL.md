@@ -105,7 +105,7 @@ Starlight `autogenerate` sidebar survives without extra code.
 | (old URL)             | `redirect` doc | `redirectsCollection()`                           | `/start/installation/` → `/p/start-installation`       |
 
 Add a `path` that returns `/` for the root page and `/p/<id>` otherwise, so the
-sitemap lists every published page, and `redirect: redirectsCollection()` so
+sitemap lists every published page, and add `redirectsCollection()` to `collections` so
 the old Starlight URLs (and the cross-page links inside the Markdown) 301 to
 the new ones — the catch-all route follows the redirects collection.
 

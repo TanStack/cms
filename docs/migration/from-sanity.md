@@ -143,8 +143,8 @@ npx tanstack-cms import cms-export.json
 import { defineCms, defineCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    post: defineCollection({
+  collections: [
+    defineCollection({
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -165,7 +165,7 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean' },
       ],
     }),
-    author: defineCollection({
+    defineCollection({
       name: 'author',
       label: 'Authors',
       titleField: 'name',
@@ -174,7 +174,7 @@ export const cms = defineCms({
         { name: 'slug', label: 'Slug', type: 'slug', from: 'name', unique: true },
       ],
     }),
-  },
+  ],
   blockTypes: [],
 })
 ```

@@ -100,8 +100,8 @@ export function registerMultiTenantFleetCms(
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      tenantSite: defineCollection({
+    collections: [
+      defineCollection({
         name: 'tenantSite',
         label: 'Tenant Sites',
         titleField: 'domain',
@@ -116,7 +116,7 @@ export function registerMultiTenantFleetCms(
           { name: 'theme', label: 'Theme', type: 'text', required: true },
         ],
       }),
-      tenantPage: defineCollection({
+      defineCollection({
         name: 'tenantPage',
         label: 'Tenant Pages',
         titleField: 'title',
@@ -132,7 +132,7 @@ export function registerMultiTenantFleetCms(
           { name: 'body', label: 'Body', type: 'richtext' },
         ],
       }),
-      tenantAsset: defineCollection({
+      defineCollection({
         name: 'tenantAsset',
         label: 'Tenant Media Assets',
         titleField: 'filename',
@@ -147,7 +147,7 @@ export function registerMultiTenantFleetCms(
           { name: 'url', label: 'Asset URL', type: 'url', required: true },
         ],
       }),
-    },
+    ],
     ops: [
       defineOp({
         name: 'provisionTenantFromTemplate',

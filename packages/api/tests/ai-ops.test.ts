@@ -84,8 +84,8 @@ async function call(name: string, input: unknown, role = 'editor') {
 function setup(respond: (prompt: string) => unknown) {
   const fake = fakeTextAdapter(respond)
   setupCms({
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
@@ -94,7 +94,7 @@ function setup(respond: (prompt: string) => unknown) {
           { name: 'body', label: 'Body', type: 'markdown' },
         ],
       },
-      page: {
+      {
         name: 'page',
         label: 'Pages',
         titleField: 'title',
@@ -103,7 +103,7 @@ function setup(respond: (prompt: string) => unknown) {
           { name: 'blocks', label: 'Blocks', type: 'blocks' },
         ],
       },
-    },
+    ],
     blockTypes: [
       {
         type: 'hero',
@@ -175,8 +175,8 @@ describe('AI operations with a configured adapter', () => {
       ],
     }))
     setupCms({
-      collections: {
-        page: {
+      collections: [
+        {
           name: 'page',
           label: 'Pages',
           titleField: 'title',
@@ -185,7 +185,7 @@ describe('AI operations with a configured adapter', () => {
             { name: 'blocks', label: 'Blocks', type: 'blocks' },
           ],
         },
-      },
+      ],
       blockTypes: [
         {
           type: 'hero',
@@ -220,8 +220,8 @@ describe('AI operations with a configured adapter', () => {
   it('refuses AI edits of an unreadable blocks field without calling the model', async () => {
     const fake = fakeTextAdapter(() => ({ blocks: [] }))
     setupCms({
-      collections: {
-        page: {
+      collections: [
+        {
           name: 'page',
           label: 'Pages',
           titleField: 'title',
@@ -235,7 +235,7 @@ describe('AI operations with a configured adapter', () => {
             },
           ],
         },
-      },
+      ],
       ai: { textAdapter: () => fake.adapter },
     })
     await commitDocument('page', 'home', { title: 'Home', blocks: [] })
@@ -294,14 +294,14 @@ describe('AI operations with a configured adapter', () => {
   it('supports named agents in ai.agents with custom prompts, readOnly toolset, and runAgent()', async () => {
     const fake = fakeTextAdapter(() => ({}), 'Read-only answer.')
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         },
-      },
+      ],
       ai: {
         textAdapter: () => fake.adapter as never,
         agents: {

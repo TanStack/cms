@@ -15,14 +15,14 @@ beforeEach(() => {
   defineCms({
     dataDir,
     blockTypes: [],
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-    },
+    ],
     auth: {
       getUser: ({ request }) => {
         const key = request.headers.get('authorization')

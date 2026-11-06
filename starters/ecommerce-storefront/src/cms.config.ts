@@ -51,8 +51,8 @@ export function registerEcommerceStorefrontCms(
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      product: defineCollection({
+    collections: [
+      defineCollection({
         name: 'product',
         label: 'Products',
         titleField: 'title',
@@ -67,7 +67,7 @@ export function registerEcommerceStorefrontCms(
           { name: 'description', label: 'Description', type: 'textarea' },
         ],
       }),
-      variant: defineCollection({
+      defineCollection({
         name: 'variant',
         label: 'Product Variants',
         titleField: 'sku',
@@ -100,7 +100,7 @@ export function registerEcommerceStorefrontCms(
           },
         ],
       }),
-      cart: defineCollection({
+      defineCollection({
         name: 'cart',
         label: 'Persisted Carts',
         titleField: 'customerEmail',
@@ -114,7 +114,7 @@ export function registerEcommerceStorefrontCms(
           { name: 'itemsJson', label: 'Cart Items JSON', type: 'textarea' },
         ],
       }),
-      order: defineCollection({
+      defineCollection({
         name: 'order',
         label: 'Orders',
         titleField: 'orderNumber',
@@ -152,7 +152,7 @@ export function registerEcommerceStorefrontCms(
           },
         ],
       }),
-    },
+    ],
     ops: [
       defineOp({
         name: 'addToCart',

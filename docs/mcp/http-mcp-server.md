@@ -58,7 +58,7 @@ Prefer per-client API keys over the shared key: they can be scoped to a role and
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   mcp: {
     // Shared key, read on the server only. It acts as `apiKeyRole`.

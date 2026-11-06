@@ -55,7 +55,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 
 | Payload | TanStack CMS | Notes |
 |---|---|---|
-| `slug` | collection key + `name` | Singular `page`/`post` match the built-in `/p/$id` and `/post/$id` routes |
+| `slug` | collection `name` | Singular `page`/`post` match the built-in `/p/$id` and `/post/$id` routes |
 | `admin.useAsTitle` | `titleField` | |
 | `admin.defaultColumns` | `admin.columns` | Scalar fields after the title column |
 | `defaultSort: '-field'` | `admin.defaultSort: { field, dir: 'desc' }` | |
@@ -149,8 +149,8 @@ import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
 
 export const cms = defineCms({
   admin: { basePath: '/admin' },
-  collections: {
-    page: defineCollection({
+  collections: [
+    defineCollection({
       name: 'page',
       label: 'Pages',
       titleField: 'title',
@@ -171,7 +171,7 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean', defaultValue: false },
       ],
     }),
-    post: defineCollection({
+    defineCollection({
       name: 'post',
       label: 'Blog posts',
       titleField: 'title',
@@ -185,7 +185,7 @@ export const cms = defineCms({
         { name: 'published', label: 'Published', type: 'boolean', defaultValue: false },
       ],
     }),
-  },
+  ],
   blockTypes: [
     defineBlock({
       type: 'hero',

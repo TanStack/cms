@@ -39,15 +39,15 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
   function setup(options?: { notifications?: CmsConfig['notifications'] }) {
     defineCms({
       dataDir: makeTempDir(),
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         },
         // A collection only an author (by id) may read, to probe comment access.
-        secret: {
+        {
           name: 'secret',
           label: 'Secret',
           titleField: 'title',
@@ -56,7 +56,7 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
             read: ({ session }) => session.user?.id === 'owner',
           },
         },
-      },
+      ],
       blockTypes: [],
       events: { dispatch: 'manual' },
       ...(options?.notifications
@@ -323,14 +323,14 @@ describe('editorial collaboration: comments, assignment, notifications', () => {
     const info = vi.fn()
     defineCms({
       dataDir: makeTempDir(),
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         },
-      },
+      ],
       blockTypes: [],
       events: { dispatch: 'manual' },
       logger: { info, warn: () => {}, error: () => {} },

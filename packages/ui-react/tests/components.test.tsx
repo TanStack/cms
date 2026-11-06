@@ -39,7 +39,7 @@ const post: Collection = {
 
 beforeEach(() => {
   defineCms({
-    collections: { post },
+    collections: [post],
     blockTypes: [
       {
         type: 'hero',
@@ -111,7 +111,7 @@ describe('AdminShell', () => {
 
   it('uses translated messages', async () => {
     defineCms({
-      collections: { post },
+      collections: [post],
       blockTypes: [],
       admin: { messages: { 'nav.content': 'Inhalte' } },
     })
@@ -396,15 +396,15 @@ describe('relation picker', () => {
     vi.useFakeTimers()
     search.mockClear()
     defineCms({
-      collections: {
+      collections: [
         post,
-        author: {
+        {
           name: 'author',
           label: 'Authors',
           titleField: 'name',
           fields: [{ name: 'name', label: 'Name', type: 'text' }],
         },
-      },
+      ],
       blockTypes: [],
     })
   })
@@ -628,7 +628,7 @@ describe('field access', () => {
         },
       ],
     }
-    defineCms({ collections: { post: secret }, blockTypes: [] })
+    defineCms({ collections: [secret], blockTypes: [] })
     expect(
       columnFields('post', sessionFor('admin')).map((f) => f.name),
     ).toEqual(['author', 'tags', 'cost'])
@@ -639,7 +639,7 @@ describe('field access', () => {
 
   it('enforces field access and disabled state inside BlockEditor', async () => {
     defineCms({
-      collections: { post },
+      collections: [post],
       blockTypes: [
         {
           type: 'hero',
@@ -722,7 +722,7 @@ describe('LocaleControls', () => {
 
   it('offers configured locales and opens a prefilled translation', async () => {
     defineCms({
-      collections: { post },
+      collections: [post],
       blockTypes: [],
       i18n: {
         locales: [
@@ -764,7 +764,7 @@ describe('LocaleControls', () => {
 
   it('links a translation to its canonical document', async () => {
     defineCms({
-      collections: { post },
+      collections: [post],
       blockTypes: [],
       i18n: { locales: [{ code: 'en' }, { code: 'de' }] },
     })

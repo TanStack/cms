@@ -34,11 +34,11 @@
       "test": 16
     },
     "collectionsRecord": {
-      "nonTest": 66,
-      "test": 158
+      "nonTest": 0,
+      "test": 2
     },
     "uiReactToolsImport": {
-      "nonTest": 1,
+      "nonTest": 0,
       "test": 0
     },
     "cmsVirtualRoutes": {

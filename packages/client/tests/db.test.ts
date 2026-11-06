@@ -35,14 +35,14 @@ beforeEach(() => {
   defineCms({
     dataDir,
     blockTypes: [],
-    collections: {
-      post: {
+    collections: [
+      {
         name: 'post',
         label: 'Posts',
         titleField: 'title',
         fields: [{ name: 'title', label: 'Title', type: 'text' }],
       },
-    },
+    ],
     auth: {
       getUser: ({ request }) =>
         request.headers.get('authorization') === 'Bearer editor'
@@ -164,15 +164,15 @@ describe('createCmsCollectionOptions options', () => {
     defineCms({
       dataDir,
       blockTypes: [],
-      collections: {
-        docs: {
+      collections: [
+        {
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
           readOnly: true,
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         },
-      },
+      ],
     })
     const autoReadOnly = createCmsCollectionOptions(
       cms,

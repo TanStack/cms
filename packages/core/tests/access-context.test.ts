@@ -79,7 +79,7 @@ const memo = defineCollection({
 function config(marker: string): CmsConfig {
   const dataDir = mkdtempSync(join(tmpdir(), `tanstack-cms-ctx-${marker}-`))
   dirs.push(dataDir)
-  return { dataDir, collections: { post, memo }, blockTypes: [] }
+  return { dataDir, collections: [post, memo], blockTypes: [] }
 }
 
 async function seeded(): Promise<Cms> {

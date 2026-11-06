@@ -170,8 +170,8 @@ describe('createMarkdownStorage & read-only collections', () => {
     defineCms({
       storage: createMarkdownStorage({ dir }),
       blockTypes: [],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -183,7 +183,7 @@ describe('createMarkdownStorage & read-only collections', () => {
             { name: 'body', label: 'Body', type: 'markdown' },
           ],
         }),
-      },
+      ],
     })
 
     expect(isCollectionReadOnly('post')).toBe(true)
@@ -258,8 +258,8 @@ describe('createMarkdownStorage & read-only collections', () => {
     defineCms({
       storage: createSqliteStorage({ path: ':memory:' }),
       blockTypes: [],
-      collections: {
-        docs: defineCollection({
+      collections: [
+        defineCollection({
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
@@ -269,13 +269,13 @@ describe('createMarkdownStorage & read-only collections', () => {
             { name: 'body', label: 'Body', type: 'markdown' },
           ],
         }),
-        product: defineCollection({
+        defineCollection({
           name: 'product',
           label: 'Products',
           titleField: 'name',
           fields: [{ name: 'name', label: 'Name', type: 'text' }],
         }),
-      },
+      ],
     })
 
     expect(isCollectionReadOnly('docs')).toBe(true)
@@ -310,27 +310,27 @@ describe('createMarkdownStorage & read-only collections', () => {
       storage: createSqliteStorage({ path: ':memory:' }),
       theme: { name: 'Site Alpha' },
       blockTypes: [],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Posts A',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
-      },
+      ],
     }
     const cfgB = {
       storage: createSqliteStorage({ path: ':memory:' }),
       theme: { name: 'Site Beta' },
       blockTypes: [],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Posts B',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
-      },
+      ],
     }
 
     const [resA, resB] = await Promise.all([
@@ -371,21 +371,21 @@ describe('createMarkdownStorage & read-only collections', () => {
     defineCms({
       storage: createSqliteStorage({ path: baseDb }),
       blockTypes: [],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
-        auditCol: defineCollection({
+        defineCollection({
           name: 'auditCol',
           label: 'Custom Stored',
           titleField: 'title',
           storage: createSqliteStorage({ path: customDb }),
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
-      },
+      ],
     })
 
     const {
@@ -467,8 +467,8 @@ describe('createMarkdownStorage & read-only collections', () => {
     defineCms({
       storage: createMarkdownStorage({ dir }),
       blockTypes: [],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -477,7 +477,7 @@ describe('createMarkdownStorage & read-only collections', () => {
             { name: 'body', label: 'Body', type: 'markdown' },
           ],
         }),
-      },
+      ],
     })
 
     const desc = await queryDocuments({
@@ -530,8 +530,8 @@ describe('createMarkdownStorage & read-only collections', () => {
     defineCms({
       storage: createD1Storage({ binding }),
       blockTypes: [],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -540,7 +540,7 @@ describe('createMarkdownStorage & read-only collections', () => {
             { name: 'slug', label: 'Slug', type: 'slug', unique: true },
           ],
         }),
-      },
+      ],
     })
     const { importContent, parseCmsExport } = await import('../src/server')
     const file = parseCmsExport({

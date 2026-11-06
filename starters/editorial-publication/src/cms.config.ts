@@ -48,8 +48,8 @@ export function registerEditorialPublicationCms(
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      issue: defineCollection({
+    collections: [
+      defineCollection({
         name: 'issue',
         label: 'Editorial Issues',
         titleField: 'title',
@@ -78,7 +78,7 @@ export function registerEditorialPublicationCms(
           },
         ],
       }),
-      memberSubscription: defineCollection({
+      defineCollection({
         name: 'memberSubscription',
         label: 'Member Subscriptions',
         titleField: 'email',
@@ -98,7 +98,7 @@ export function registerEditorialPublicationCms(
           },
         ],
       }),
-    },
+    ],
     ops: [
       defineOp({
         name: 'readPublicationIssue',

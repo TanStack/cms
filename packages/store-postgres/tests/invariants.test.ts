@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, runWithCmsConfig } from '@tanstack/cms-core'
-import type { CmsConfig } from '@tanstack/cms-core'
+import type { CmsConfig, ResolvedCmsConfig } from '@tanstack/cms-core'
 import {
   approve,
   closeStore,
@@ -43,9 +43,9 @@ const singleton = { ...author, name: 'settings', isSingleton: true }
 function config(
   storage: PostgresStorage,
   extra: Partial<CmsConfig> = {},
-): CmsConfig {
+): ResolvedCmsConfig {
   return defineCms({
-    collections: { post, author, settings: singleton },
+    collections: [post, author, singleton],
     blockTypes: [],
     storage,
     events: { dispatch: 'manual' },
@@ -379,7 +379,7 @@ describe.skipIf(!url)(
 
     it('restores a revision-bearing SQLite archive into fresh Postgres', async () => {
       const sqlite = sqliteStorage({ path: ':memory:' })
-      defineCms({ collections: { post }, blockTypes: [], storage: sqlite })
+      defineCms({ collections: [post], blockTypes: [], storage: sqlite })
       await commitDocument('post', 'one', { title: 'One' })
       const archive = await exportContent({ revisions: true, workflow: true })
       await closeStore()
@@ -443,12 +443,12 @@ describe.skipIf(!url)(
 
     it('authorizes deletion SSE from its private snapshot after history cascades', async () => {
       config(createStorage(), {
-        collections: {
-          post: {
+        collections: [
+          {
             ...post,
             access: { read: ({ doc }) => !doc || doc.title !== 'Hidden' },
           },
-        },
+        ],
         auth: { getUser: () => ({ id: 'viewer', role: 'viewer' }) },
       })
       await commitDocument('post', 'hidden', { title: 'Hidden' })

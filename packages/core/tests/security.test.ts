@@ -17,7 +17,7 @@ import {
 import type { CmsConfig } from '../src/index'
 
 function setup(security?: CmsConfig['security']) {
-  defineCms({ collections: {}, blockTypes: [], security })
+  defineCms({ collections: [], blockTypes: [], security })
 }
 
 const post = (
@@ -57,7 +57,7 @@ describe('assertTrustedOrigin', () => {
         ),
       ).toThrowError(expect.objectContaining({ code: 'FORBIDDEN' }))
     }
-    defineCms({ collections: {}, blockTypes: [], mcp: { apiKey: 'shared' } })
+    defineCms({ collections: [], blockTypes: [], mcp: { apiKey: 'shared' } })
     expect(() =>
       assertTrustedOrigin(
         post({ origin: 'https://evil.test', authorization: 'Bearer shared' }),

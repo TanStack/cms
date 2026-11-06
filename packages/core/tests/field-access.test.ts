@@ -109,7 +109,7 @@ function setup() {
   dirs.push(dataDir)
   defineCms({
     dataDir,
-    collections: { product },
+    collections: [product],
     blockTypes: [calloutBlock],
   })
 }
@@ -183,8 +183,8 @@ describe('nested and document-aware field access', () => {
     setup()
     defineCms({
       dataDir: dirs[0],
-      collections: {
-        product: {
+      collections: [
+        {
           ...product,
           fields: [
             ...product.fields,
@@ -196,7 +196,7 @@ describe('nested and document-aware field access', () => {
             },
           ],
         },
-      },
+      ],
       blockTypes: [calloutBlock],
     })
     const before = { ...stored, margin: 0.4 }
@@ -458,8 +458,8 @@ describe('nested and document-aware field access', () => {
     defineCms({
       dataDir,
       blockTypes: [calloutBlock],
-      collections: {
-        author: {
+      collections: [
+        {
           name: 'author',
           label: 'Authors',
           titleField: 'name',
@@ -473,14 +473,14 @@ describe('nested and document-aware field access', () => {
             },
           ],
         },
-        secretCol: {
+        {
           name: 'secretCol',
           label: 'Secrets',
           titleField: 'code',
           access: { read: ['admin'] },
           fields: [{ name: 'code', label: 'Code', type: 'text' }],
         },
-        article: {
+        {
           name: 'article',
           label: 'Articles',
           titleField: 'title',
@@ -525,7 +525,7 @@ describe('nested and document-aware field access', () => {
             },
           ],
         },
-      },
+      ],
     })
 
     await commitDocument('author', 'a1', {
@@ -590,8 +590,8 @@ describe('nested and document-aware field access', () => {
     defineCms({
       dataDir,
       blockTypes: [],
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
@@ -611,7 +611,7 @@ describe('nested and document-aware field access', () => {
             }),
           },
         },
-      },
+      ],
     })
     await commitDocument('post', 'p1', {
       title: 'Original',

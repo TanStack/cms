@@ -50,6 +50,8 @@ export type {
   CmsPlugin,
   CmsAdminNavItem,
   WithPlugins,
+  ResolvedCmsConfig,
+  CollectionsByName,
   CmsRateLimit,
   RateLimitStore,
   Register,

@@ -8,8 +8,8 @@ import { defineCms, defineCollection } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 
-const collections = {
-  product: defineCollection({
+const collections = [
+  defineCollection({
     name: 'product',
     label: 'Products',
     titleField: 'name',
@@ -20,7 +20,7 @@ const collections = {
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
   }),
-}
+]
 
 const seed: SeedStore = {
   documents: {

@@ -101,7 +101,7 @@ const author = defineCollection({
 })
 
 export const cms = defineCms({
-  collections: { settings, page, post, author, redirect: redirectsCollection() },
+  collections: [settings, page, post, author, redirectsCollection()],
   blockTypes: [
     defineBlock({
       type: 'richText',
@@ -112,13 +112,13 @@ export const cms = defineCms({
 })
 ```
 
-`defineCollection()` and `defineBlock()` are identity helpers with `const` type parameters: they keep literal field names, types, and `select` options so `InferDoc` and `InferBlock` produce precise types. `defineCms()` registers the config (read back with `getCmsConfig()`) and returns it unchanged.
+`defineCollection()` and `defineBlock()` are identity helpers with `const` type parameters: they keep literal field names, types, and `select` options so `InferDoc` and `InferBlock` produce precise types. `defineCms()` registers the config (read back with `getCmsConfig()`) and returns it resolved, with `collections` keyed by name (`cms.collections.post`).
 
 ## Collection options
 
 | Option | Type | Description |
 | --- | --- | --- |
-| `name` | `string` | Collection key. Must match its key in `collections`. |
+| `name` | `string` | Unique collection name. Documents, admin routes (`/edit/$collection/$id`), the API, and `RegisteredDoc<'post'>` address the collection by it; `defineCms` throws on a repeat. |
 | `label` | `string` | Plural label shown in the admin. |
 | `titleField` | `string` | Field used as the document title in lists, search, and `cmsHead`. |
 | `fields` | `Array<Field>` | Ordered field descriptors. |
@@ -267,8 +267,8 @@ declare module '@tanstack/cms-core' {
 
 export const cms = defineCms({
   fieldTypes: [rating],
-  collections: {
-    review: defineCollection({
+  collections: [
+    defineCollection({
       name: 'review',
       label: 'Reviews',
       titleField: 'title',
@@ -277,7 +277,7 @@ export const cms = defineCms({
         { name: 'stars', label: 'Stars', type: 'rating' },
       ],
     }),
-  },
+  ],
   blockTypes: [],
 })
 ```
@@ -596,8 +596,8 @@ const seed: SeedStore = {
 }
 
 export const cms = defineCms({
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -606,7 +606,7 @@ export const cms = defineCms({
         { name: 'body', label: 'Body', type: 'markdown' },
       ],
     },
-  },
+  ],
   blockTypes: [],
   seed,
 })

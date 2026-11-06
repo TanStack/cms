@@ -43,21 +43,21 @@ describe('@tanstack/cms-ui-dom', () => {
     defineCms({
       theme: { name: 'Svelte CMS Docs', tagline: 'Svelte 5 View Layer' },
       blockTypes: [customCard],
-      collections: {
-        post: defineCollection({
+      collections: [
+        defineCollection({
           name: 'post',
           label: 'Post',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
-        docs: defineCollection({
+        defineCollection({
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
           storage: createMarkdownStorage({ dir: 'content/docs' }),
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
-      },
+      ],
     })
   })
 

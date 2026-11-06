@@ -32,9 +32,9 @@ const blockTypes = [
   }),
 ]
 
-const collections = {
+const collections = [
   // from emdash-before: the `pages` collection (portableText → blocks)
-  page: defineCollection({
+  defineCollection({
     name: 'page',
     label: 'Pages',
     titleField: 'title',
@@ -49,7 +49,7 @@ const collections = {
   // from emdash-before: the `posts` collection (featured_image → hero,
   // portableText body → flat markdown, taxonomies → multiselect, bylines →
   // relations to `author`)
-  post: defineCollection({
+  defineCollection({
     name: 'post',
     label: 'Blog posts',
     titleField: 'title',
@@ -97,7 +97,7 @@ const collections = {
     ],
   }),
   // from emdash-before: the site-level `bylines` (credit records)
-  author: defineCollection({
+  defineCollection({
     name: 'author',
     label: 'Authors',
     titleField: 'name',
@@ -107,7 +107,7 @@ const collections = {
       { name: 'guest', label: 'Guest contributor', type: 'boolean' },
     ],
   }),
-}
+]
 
 /**
  * AI models: Claude for text, Gemini ("Nano Banana") for images, each enabled

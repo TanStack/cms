@@ -80,9 +80,9 @@ const definition = (): InterfaceDefinition => ({
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'cms-interface-test-'))
   defineCms({
-    collections: {
-      interfaces: defineInterfaceCollection(),
-      recipes: defineCollection({
+    collections: [
+      defineInterfaceCollection(),
+      defineCollection({
         name: 'recipes',
         label: 'Recipes',
         titleField: 'title',
@@ -103,7 +103,7 @@ beforeEach(async () => {
           publish: ['admin', 'editor'],
         },
       }),
-    },
+    ],
     blockTypes: [],
     dataDir: dir,
     interfaces: { collection: 'interfaces' },

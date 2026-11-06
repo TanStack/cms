@@ -131,8 +131,8 @@ This is the starter config `init` writes:
 import { defineCms } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    post: {
+  collections: [
+    {
       name: 'post',
       label: 'Posts',
       titleField: 'title',
@@ -146,7 +146,7 @@ export const cms = defineCms({
         { name: 'body', label: 'Body', type: 'markdown', required: false },
       ],
     },
-  },
+  ],
   blockTypes: [],
   seed: {
     documents: {
@@ -205,7 +205,7 @@ import { defineCms } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 
 export const cms = defineCms({
-  collections: {},
+  collections: [],
   blockTypes: [],
   auth: createMockAuth(),
 })

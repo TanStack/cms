@@ -11,7 +11,7 @@ import {
 
 describe('admin messages', () => {
   it('falls back to English and interpolates', () => {
-    defineCms({ collections: {}, blockTypes: [] })
+    defineCms({ collections: [], blockTypes: [] })
     expect(adminT('nav.content')).toBe(defaultAdminMessages['nav.content'])
     expect(adminT('content.selected', { count: 3 })).toBe('3 selected')
     expect(adminLocale()).toBe('en')
@@ -19,7 +19,7 @@ describe('admin messages', () => {
 
   it('uses configured overrides and locale', () => {
     defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [],
       admin: {
         locale: 'de',
@@ -37,7 +37,7 @@ describe('admin messages', () => {
 
   it('fills rich placeholders with nodes in the translated order', () => {
     defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [],
       admin: {
         messages: { 'agent.intro': '{reviewQueue} prüft alles. {unknown}' },
@@ -54,13 +54,13 @@ describe('admin messages', () => {
 
 describe('adminPath', () => {
   it('is a no-op without a base path', () => {
-    defineCms({ collections: {}, blockTypes: [] })
+    defineCms({ collections: [], blockTypes: [] })
     expect(adminPath('/content')).toBe('/content')
   })
 
   it('normalizes and prefixes the base path', () => {
     defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [],
       admin: { basePath: 'admin/' },
     })

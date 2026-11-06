@@ -38,8 +38,8 @@ export function registerTeamOpsCms(options: { dataDir?: string } = {}) {
 
   return defineCms({
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
-    collections: {
-      jobOrder: defineCollection({
+    collections: [
+      defineCollection({
         name: 'jobOrder',
         label: 'Job Orders',
         titleField: 'jobCode',
@@ -78,7 +78,7 @@ export function registerTeamOpsCms(options: { dataDir?: string } = {}) {
           },
         ],
       }),
-    },
+    ],
     blockTypes: [],
     auth,
   })

@@ -170,7 +170,7 @@ const article: Collection = {
 function setup() {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-where-'))
   dirs.push(dataDir)
-  defineCms({ dataDir, collections: { article }, blockTypes: [] })
+  defineCms({ dataDir, collections: [article], blockTypes: [] })
 }
 
 async function seed() {
@@ -231,14 +231,14 @@ describe('queryDocuments where and cursors', () => {
     dirs.push(dataDir)
     defineCms({
       dataDir,
-      collections: {
-        article: {
+      collections: [
+        {
           ...article,
           fields: article.fields.map((f) =>
             f.name === 'rank' ? { ...f, access: { read: ['admin'] } } : f,
           ),
         },
-      },
+      ],
       blockTypes: [],
     })
     await seed()

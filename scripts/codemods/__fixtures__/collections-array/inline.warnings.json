@@ -1,0 +1,5 @@
+[
+  "inline.ts:19:7: collection keyed \"tag\" is named \"category\"; it is now addressed as \"category\"",
+  "inline.ts:23:5: collection keyed \"video\" is named \"clip\"; it is now addressed as \"clip\"",
+  "inline.ts:24:12: collection keyed \"media\" is named \"clip\"; it is now addressed as \"clip\""
+]

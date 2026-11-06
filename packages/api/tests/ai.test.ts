@@ -11,7 +11,7 @@ describe('AI capabilities', () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test')
     vi.stubEnv('GEMINI_API_KEY', 'test')
     try {
-      defineCms({ collections: {}, blockTypes: [] })
+      defineCms({ collections: [], blockTypes: [] })
       expect(await aiCapabilities()).toEqual({ text: false, image: false })
       expect((await resolveAuthSession()).ai).toEqual({
         text: false,
@@ -25,7 +25,7 @@ describe('AI capabilities', () => {
   it('uses configured (sync or async) adapters', async () => {
     const text = { kind: 'text' }
     defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [],
       ai: {
         textAdapter: async () => text,
@@ -39,7 +39,7 @@ describe('AI capabilities', () => {
   it('treats null and throwing factories as not configured', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     defineCms({
-      collections: {},
+      collections: [],
       blockTypes: [],
       ai: {
         textAdapter: () => null,

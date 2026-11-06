@@ -11,28 +11,28 @@ import type { CmsConfig } from '@tanstack/cms-core'
 
 afterEach(cleanup)
 
-const collections: CmsConfig['collections'] = {
-  post: {
+const collections: CmsConfig['collections'] = [
+  {
     name: 'post',
     label: 'Posts',
     titleField: 'title',
     fields: [{ name: 'title', label: 'Title', type: 'text' }],
   },
-  secret: {
+  {
     name: 'secret',
     label: 'Secrets',
     titleField: 'title',
     fields: [{ name: 'title', label: 'Title', type: 'text' }],
     access: { read: ['admin'] },
   },
-  memo: {
+  {
     name: 'memo',
     label: 'Memos',
     titleField: 'title',
     fields: [{ name: 'title', label: 'Title', type: 'text' }],
     access: { read: ({ doc }) => doc?.title !== 'hidden' },
   },
-}
+]
 
 async function readUntil(
   res: Response,
@@ -110,9 +110,9 @@ describe('GET /api/cms/v1/events', () => {
   })
   it('checks deleted document ownership from its deletion revision', async () => {
     setupCms({
-      collections: {
-        post: {
-          ...collections.post!,
+      collections: [
+        {
+          ...collections[0]!,
           fields: [
             { name: 'title', label: 'Title', type: 'text' },
             { name: 'owner', label: 'Owner', type: 'text' },
@@ -121,7 +121,7 @@ describe('GET /api/cms/v1/events', () => {
             read: ({ doc, session }) => !doc || doc.owner === session.user?.id,
           },
         },
-      },
+      ],
     })
     await commitDocument('post', 'mine', { title: 'Mine', owner: 'u-viewer' })
     await commitDocument('post', 'hidden', { title: 'Hidden', owner: 'other' })

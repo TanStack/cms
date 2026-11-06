@@ -16,7 +16,7 @@ import { cleanup, req, setupCms, PNG } from './helpers'
 
 afterEach(cleanup)
 
-const owned: CmsConfig['collections'][string] = {
+const owned: CmsConfig['collections'][number] = {
   name: 'post',
   label: 'Posts',
   titleField: 'title',
@@ -34,7 +34,7 @@ const owned: CmsConfig['collections'][string] = {
 
 describe('1.0 request invariants', () => {
   it('enforces ownership on documents, lists, agent tools and review decisions', async () => {
-    setupCms({ collections: { post: owned } })
+    setupCms({ collections: [owned] })
     await commitDocument('post', 'mine', { title: 'Mine', owner: 'u-editor' })
     await commitDocument('post', 'other', {
       title: 'Other',
@@ -110,8 +110,8 @@ describe('1.0 request invariants', () => {
 
   it('does not leak hidden titles, search matches, totals or cursors', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           ...owned,
           access: undefined,
           fields: [
@@ -129,7 +129,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', {
       title: 'Hidden title',
@@ -167,8 +167,8 @@ describe('1.0 request invariants', () => {
     const storage = createSqliteStorage({ path: ':memory:' })
     setupCms({
       storage: { ...storage, ensureUniqueIndexes: undefined },
-      collections: {
-        post: {
+      collections: [
+        {
           ...owned,
           access: undefined,
           fields: [
@@ -182,7 +182,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', {
       title: 'Original',
@@ -223,8 +223,8 @@ describe('1.0 request invariants', () => {
 
   it('evaluates column field predicates against the complete document', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           ...owned,
           fields: [
             ...owned.fields,
@@ -238,7 +238,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'mine', {
       title: 'Mine',
@@ -256,14 +256,14 @@ describe('1.0 request invariants', () => {
 
   it('hides private relationship edges from metadata and deletion error details', async () => {
     setupCms({
-      collections: {
-        person: {
+      collections: [
+        {
           name: 'person',
           label: 'People',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         },
-        post: {
+        {
           ...owned,
           access: undefined,
           fields: [
@@ -277,7 +277,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('person', 'bob', { title: 'Bob' })
     await commitDocument('post', 'private-source', {
@@ -308,8 +308,8 @@ describe('1.0 request invariants', () => {
 
   it('hides private media usage from both usage queries and deletion conflicts', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           ...owned,
           access: undefined,
           fields: [
@@ -322,7 +322,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     const media = await saveMedia(PNG, { filename: 'private.png' })
     await commitDocument('post', 'private-source', {
@@ -347,8 +347,8 @@ describe('1.0 request invariants', () => {
 
   it('refuses query probes on fields with document-dependent read rules', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           ...owned,
           access: undefined,
           fields: [
@@ -361,7 +361,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'hidden', {
       title: 'Public title',
@@ -387,7 +387,7 @@ describe('1.0 request invariants', () => {
   })
 
   it('paginates readable pending creates together with committed documents', async () => {
-    setupCms({ collections: { post: owned } })
+    setupCms({ collections: [owned] })
     await commitDocument('post', 'live', { title: 'Live', owner: 'u-editor' })
     for (const id of ['pending-one', 'pending-two'])
       await stageWrite({
@@ -422,7 +422,7 @@ describe('1.0 request invariants', () => {
   })
 
   it('preserves omitted fields and existing drafts on partial saves', async () => {
-    setupCms({ collections: { post: { ...owned, access: undefined } } })
+    setupCms({ collections: [{ ...owned, access: undefined }] })
     await commitDocument('post', 'one', {
       title: 'Original',
       owner: 'Keep me',
@@ -453,8 +453,8 @@ describe('1.0 request invariants', () => {
 
   it('preserves fields the reviewer cannot write when forcing a stale proposal', async () => {
     setupCms({
-      collections: {
-        post: {
+      collections: [
+        {
           ...owned,
           access: undefined,
           fields: [
@@ -467,7 +467,7 @@ describe('1.0 request invariants', () => {
             },
           ],
         },
-      },
+      ],
     })
     await commitDocument('post', 'one', {
       title: 'Original',
@@ -496,7 +496,7 @@ describe('1.0 request invariants', () => {
   })
 
   it('restores a deleted owned document using the revision as authorization context', async () => {
-    setupCms({ collections: { post: owned } })
+    setupCms({ collections: [owned] })
     await commitDocument('post', 'mine', { title: 'Mine', owner: 'u-editor' })
     const context = { request: req('/', { role: 'editor' }) }
     const history = (await invokeAnyOp(
@@ -517,7 +517,7 @@ describe('1.0 request invariants', () => {
   })
 
   it('does not restore another owner’s unreadable revision into a currently owned document', async () => {
-    setupCms({ collections: { post: owned } })
+    setupCms({ collections: [owned] })
     await commitDocument('post', 'one', {
       title: 'Other owner private',
       owner: 'other',
@@ -603,6 +603,7 @@ describe('1.0 request invariants', () => {
     await reader.read()
     const configB = defineCms({
       ...configA,
+      collections: Object.values(configA.collections),
       storage: createSqliteStorage({ path: ':memory:' }),
     })
     try {
@@ -618,7 +619,10 @@ describe('1.0 request invariants', () => {
     } finally {
       await reader.cancel()
       await runWithCmsConfig(configB, closeStore)
-      defineCms(configA)
+      defineCms({
+        ...configA,
+        collections: Object.values(configA.collections),
+      })
     }
   })
 })
