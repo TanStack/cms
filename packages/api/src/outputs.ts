@@ -79,7 +79,9 @@ export const writeOutput = z.object({
   ok: z.literal(true),
   staged: z
     .boolean()
-    .describe('True when the change went to the review queue instead of live.'),
+    .describe(
+      'True when the change went to the review queue; false when it is live (including an auto-approved save) or saved as a draft.',
+    ),
   draft: z
     .boolean()
     .optional()

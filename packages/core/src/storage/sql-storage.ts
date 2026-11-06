@@ -18,6 +18,7 @@ import type { SqlDriver, SqlExecutor, SqlValue } from './sql-driver'
 import type {
   ApiKeyRecord,
   AuthUserRecord,
+  AuditDecision,
   AuditRecord,
   CommentRecord,
   DeadLetterRecord,
@@ -898,7 +899,7 @@ function opsFor(db: SqlExecutor): StorageOps {
         doc_id: string | null
         type: WriteType | null
         actor: string
-        decision: 'approved' | 'rejected' | null
+        decision: AuditDecision | null
         action: string | null
         target: string | null
         at: string

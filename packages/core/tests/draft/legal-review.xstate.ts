@@ -1,6 +1,6 @@
 /**
  * XState sketch of `legal-review@1`: legal and editorial approval run in
- * parallel on one change set, written against the draft
+ * parallel on one change set, written against the
  * `DocumentStateStrategy` interface. XState is the documented power path,
  * not the engine: core never imports it, it only stores what `decide`
  * returns.
@@ -14,6 +14,7 @@
  */
 import { assign, initialTransition, setup, transition } from 'xstate'
 import {
+  actorOf,
   commit,
   discard,
   emit,
@@ -238,7 +239,7 @@ const CANDIDATE_ACTIONS: ReadonlyArray<ActionDescriptor> = [
 ]
 
 function toEvent(ctx: AccessContext, action: Action): LegalReviewEvent | null {
-  const { actor } = ctx
+  const actor = actorOf(ctx)
   switch (action.type) {
     case 'edit': {
       const at = action.input?.publishAt
@@ -361,18 +362,18 @@ export function defineLegalReview(
     machine,
     // No `grants`: agents may edit (and so stage), never publish.
     decide(ctx, doc, action) {
-      const snapshot = restore(doc.changeSet?.workflow.state)
+      const snapshot = restore(doc.changeSet?.workflow?.state)
       const event = toEvent(ctx, action)
       if (!event || !snapshot.can(event)) {
         return {
-          reject: `${action.type} is not available to ${ctx.actor.id} in ${JSON.stringify(snapshot.value)}`,
+          reject: `${action.type} is not available to ${actorOf(ctx).id} in ${JSON.stringify(snapshot.value)}`,
         }
       }
       const [next, actions] = transition(machine, snapshot, event)
       return { state: persist(next), effects: toEffects(actions) }
     },
     availableActions(ctx, doc) {
-      const snapshot = restore(doc.changeSet?.workflow.state)
+      const snapshot = restore(doc.changeSet?.workflow?.state)
       return CANDIDATE_ACTIONS.filter((candidate) => {
         const event = toEvent(ctx, { type: candidate.type })
         return event !== null && snapshot.can(event)

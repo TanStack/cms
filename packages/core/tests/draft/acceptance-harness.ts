@@ -1,11 +1,24 @@
 /**
  * DRAFT core-side surface the document state strategy acceptance spec drives.
  *
- * Nothing here exists yet. Phase 4 implements `createAcceptanceHarness` on
- * top of the real engine (effect executor, `cms.as(ctx)` handle, scheduler,
- * storage conformance harness) and un-skips the spec. Keep this file thin:
- * it should map one-to-one onto public engine calls, so the spec never
- * reaches into core internals.
+ * The strategy types are real since phase 4a (re-exported through
+ * `./document-state-strategy`), and so are the effect executor and the
+ * scheduler firing `publish` as the `scheduler` actor. `createAcceptanceHarness`
+ * still rejects, because the spec needs what lands later:
+ *
+ * - 4b: strategy state persisted with the change set (`workflow_strategy` /
+ *   `workflow_state` on `pending`, so `ChangeSetView.workflow` is not
+ *   `null`); transition fields on `audit` (`from`, `to`, `effects`, a
+ *   refusal's `reason`) behind `AuditRow`; change-set scheduling (a
+ *   `schedule` effect on a live doc's change set, and the sweep that fires
+ *   `publish` for it); stranded change-set detection for `stranded()`.
+ * - 4c: the spec shipped as an exported, runner-injected suite (like
+ *   `runStorageConformance`) so `store-libsql` and `store-postgres` run it,
+ *   this harness implemented on the public engine calls, and the `.skip`
+ *   removed.
+ *
+ * Keep this file thin: it should map one-to-one onto public engine calls, so
+ * the spec never reaches into core internals.
  */
 import type {
   AccessContext,

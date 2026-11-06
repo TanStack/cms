@@ -38,6 +38,7 @@ export {
   reindexDocuments,
   groupDocuments,
   stageWrite,
+  submitWrite,
   listPending,
   getPending,
   approve,
@@ -60,6 +61,10 @@ export {
   restoreRevision,
   runScheduledPublishing,
   scheduleDocument,
+  actOnDocument,
+  availableDocumentActions,
+  documentStateLabel,
+  documentStateStrategy,
 } from './server/store'
 // Optional storage-capability narrowing (auth users / api keys / user roles).
 export { requireStorageCapability } from './storage/capabilities'
@@ -97,6 +102,9 @@ export type {
   CommitOptions,
   DeleteOptions,
   ScheduledPublishResult,
+  IncomingChange,
+  RefusalRule,
+  StrategyOutcome,
 } from './server/store'
 export {
   interfaceCollectionName,

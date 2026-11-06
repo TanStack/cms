@@ -79,6 +79,7 @@ export interface EventData {
   payload: JsonValue
   previous?: JsonValue
   changedFields?: Array<string>
+  author?: string
   /** Internal delivery ledger; never part of the handler's event envelope. */
   deliveries?: Record<
     string,
@@ -95,6 +96,8 @@ export interface EnqueueInput {
   collection?: string
   documentId?: string
   actor: string
+  /** Who wrote the change, when someone else (`actor`) decided it. */
+  author?: string
   occurredAt: string
   payload: JsonValue
   previous?: JsonValue
@@ -117,6 +120,7 @@ export async function enqueueEvent(
     payload: input.payload,
     ...(input.previous !== undefined ? { previous: input.previous } : {}),
     ...(input.changedFields ? { changedFields: input.changedFields } : {}),
+    ...(input.author ? { author: input.author } : {}),
   }
   const record: EventRecord = {
     id,
@@ -244,6 +248,7 @@ export async function enqueueDocumentChange(
     collection: string
     id: string
     actor: string
+    author?: string
     before: Doc | null
     after: Doc
     occurredAt: string
@@ -253,6 +258,7 @@ export async function enqueueDocumentChange(
     collection: args.collection,
     documentId: args.id,
     actor: args.actor,
+    ...(args.author ? { author: args.author } : {}),
     occurredAt: args.occurredAt,
   }
   if (args.before) {
@@ -297,6 +303,7 @@ export async function enqueueDocumentDelete(
     collection: string
     id: string
     actor: string
+    author?: string
     last: Doc | null
     occurredAt: string
   },
@@ -305,6 +312,7 @@ export async function enqueueDocumentDelete(
     collection: args.collection,
     documentId: args.id,
     actor: args.actor,
+    ...(args.author ? { author: args.author } : {}),
     occurredAt: args.occurredAt,
     type: 'document.deleted',
     payload: { id: args.id },

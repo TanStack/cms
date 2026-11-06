@@ -79,6 +79,7 @@ export type {
 } from './store/query'
 export {
   stageWrite,
+  submitWrite,
   listPending,
   getPending,
   approve,
@@ -88,6 +89,17 @@ export {
   listAudit,
 } from './store/review'
 export type { StageWriteArgs, ApproveOptions } from './store/review'
+export {
+  actOnDocument,
+  availableDocumentActions,
+  documentStateLabel,
+  documentStateStrategy,
+} from './store/document-state'
+export type {
+  IncomingChange,
+  RefusalRule,
+  StrategyOutcome,
+} from './store/document-state'
 export {
   addComment,
   listComments,

@@ -159,6 +159,7 @@ function toEnvelope(rec: EventRecord): CmsEventEnvelope {
     payload: data.payload,
     ...(data.previous !== undefined ? { previous: data.previous } : {}),
     ...(data.changedFields ? { changedFields: data.changedFields } : {}),
+    ...(data.author ? { author: data.author } : {}),
     ...(rec.causationId ? { causationId: rec.causationId } : {}),
     causationDepth: rec.causationDepth,
   }

@@ -20,6 +20,7 @@ import { contentLocales, getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { AccessContext } from './lib/access-context'
 import type { StorageAdapter } from './storage/types'
+import type { AnyDocumentStateStrategy } from './document-state'
 import { isBuiltInFieldType } from './lib/authoring'
 
 export {
@@ -491,6 +492,11 @@ export interface Collection<TDoc = Doc> {
   hooks?: CollectionHooks<TDoc>
   /** Narrow read / write / publish / delete for this collection by role. */
   access?: CollectionAccess
+  /**
+   * This collection's document state strategy, overriding
+   * `defineCms({ documentState })`.
+   */
+  documentState?: AnyDocumentStateStrategy
   /**
    * Public URL path of a document (e.g. `(doc, id) => \`/post/${id}\``), or
    * null when it has no page. Used by the sitemap; collections without it

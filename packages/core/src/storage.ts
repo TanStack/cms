@@ -48,6 +48,7 @@ export type {
   ApiKeyRecord,
   AuthUserRecord,
   UserRoleMappingRecord,
+  AuditDecision,
   AuditRecord,
   CommentOps,
   CommentRecord,

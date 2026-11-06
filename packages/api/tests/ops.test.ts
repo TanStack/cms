@@ -458,6 +458,7 @@ describe('activity log', () => {
     expect(review).toBeTruthy()
     expect(review.docId).toBe('draft')
     expect(review.type).toBe('update')
-    expect(review.action).toBeUndefined()
+    // Document entries name the document state strategy action.
+    expect(review.action).toBe('reject')
   })
 })

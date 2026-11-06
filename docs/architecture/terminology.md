@@ -50,13 +50,13 @@ The locator lives in the system namespace next to `id`, so a user field named `l
 
 ## Document state strategy
 
-**Planned.** The per-collection lifecycle of a document's edits: which actions exist (`edit`, `approve`, `publish`, …), who may take them, and what happens when they do. It's set per app in `defineCms` and can be overridden per collection. Every write passes through the collection's strategy; the strategy decides how much governance happens inside it.
+**Partly implemented.** The per-collection lifecycle of a document's edits: which actions exist (`edit`, `approve`, `publish`, …), who may take them, and what happens when they do. It's set per app in `defineCms` and can be overridden per collection. Every write passes through the collection's strategy; the strategy decides how much governance happens inside it.
 
 A strategy is a small object. Given the [access context](#access-context), the document and an action, it returns a decision: a new state plus a list of [effects](#effect), or a rejection. It also answers "which actions can this actor take?" and "what is this state called?" for the admin UI. Its state is a serializable value that core stores and never interprets. It's versioned (`legal-review@1`), and a version that removes states must provide `migrate(state)`.
 
 Planned built-ins: **review** (Draft → Pending Review → Approved → Published) and **direct** (an edit publishes immediately, for personal apps). Complex flows, such as legal and editorial approval running in parallel, can be written with XState. XState is a documented option, not the engine.
 
-**Today:** one implicit flow. Writes either commit (publishers) or stage into the review queue, and approving a staged change commits it. `review.autoApprove` loosens it.
+**Today:** the interface, the effects and core's rules exist, with two built-ins that reproduce the one flow from before: `reviewStrategy()` (the default; writes either commit for publishers or stage into the review queue, approving a staged change commits it, and `review.autoApprove` loosens it) and `directStrategy()` (agent and author writes commit at once). Set one with `defineCms({ documentState })` or a collection's `documentState`. Every write door goes through it: saves, staging, approve, reject, drafts, the scheduler and `tanstack-cms import`. **Planned:** the strategy's state stored with the change set, available actions and labels in the admin UI, and the new default-flow naming.
 
 ## Change set
 
@@ -66,7 +66,7 @@ Planned built-ins: **review** (Draft → Pending Review → Approved → Publish
 
 ## Effect
 
-**Planned.** The only way a strategy changes anything. A strategy returns effects and core applies them:
+**Implemented.** The only way a strategy changes anything. A strategy returns effects and core applies them:
 
 | Effect | Meaning |
 | --- | --- |
@@ -82,7 +82,9 @@ Rules core enforces on every decision, whatever the strategy:
 
 - A decision's effects and new state apply together in one transaction, or not at all.
 - A live document's visible content changes only through `publish`. A `commit` on a live doc without `publish` is rejected.
-- Audit isn't an effect. Core records the actor, action, from/to state and effects for every decision.
+- Audit isn't an effect. Core records the actor, action, from/to state and effects for every decision, including refused ones. (Today: the actor, the action and the outcome; from/to state and effects are planned.)
+- A decision that receives an incoming change must stage or commit it.
+- Strategies can't emit `document.*` events; those are core's.
 - Core emits `document.published` and `document.unpublished` from the `publish` and `unpublish` effects, so search, webhooks and connectors work with any strategy.
 - Agents can't cause a publish unless the strategy grants it to agents.
 

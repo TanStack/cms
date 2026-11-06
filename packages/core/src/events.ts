@@ -65,6 +65,11 @@ export interface CmsEventEnvelope<TPayload = JsonValue> {
   documentId?: string
   /** Who caused the event (`human`, `agent`, `scheduler`, `system`, …). */
   actor: string
+  /**
+   * Who wrote the change, when it differs from `actor`: an approved
+   * proposal's proposer, while `actor` is the approver.
+   */
+  author?: string
   /** ISO timestamp recorded in the firing transaction. */
   occurredAt: string
   payload: TPayload
