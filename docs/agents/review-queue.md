@@ -20,7 +20,9 @@ TanStack CMS has one workflow for every kind of change, whether a person or an a
 
 - **Unpublished documents** are saved directly by anyone who may publish.
 - **Published documents** get a **draft**: the live version stays as it is until someone publishes the changes.
-- **Authors and agents** never commit. Their changes are **staged** in the review queue at `/review`, where an editor approves or rejects them.
+- **Authors and agents** never commit. Their changes are **staged** in the review queue at `/review`, where a reviewer approves or rejects them.
+
+A change moves through the default flow's states: **Draft** (a publisher's private working copy), **Pending Review** (a staged proposal), **Approved** (a reviewer approved it; it waits for a publisher) and **Published**. A reviewer who may also publish approves and publishes in one step, so **Approved** only appears when reviewing and publishing are separate roles.
 
 Every commit records a **revision**, and every decision (a direct save, an approval, a rejection, a discarded draft, a scheduled publish, an import) lands in the **audit trail**.
 
@@ -84,7 +86,7 @@ Agents can read their own staged work. `read_document` and `update_document` fal
 
 The `/review` page lists pending changes with a field-level diff, the proposer, and any instruction note the agent attached. Deletions are highlighted in red and list the fields that will be removed.
 
-Anyone with `content.read` can view the queue (limited to collections they may read, with unreadable fields redacted). Deciding requires `review.decide`, plus the right to publish (or, for deletions, delete) in that collection:
+Anyone with `content.read` can view the queue (limited to collections they may read, with unreadable fields redacted). Deciding requires `review.decide`. A reviewer who may also publish (or, for deletions, delete) in that collection applies the change as they approve it:
 
 - **Approve & publish** commits the change and publishes it. For a proposal that already sets `published: true`, the document goes live as proposed.
 - **Approve as draft** (offered for proposals that don't publish) commits the content with `published: false`.
@@ -93,7 +95,18 @@ Anyone with `content.read` can view the queue (limited to collections they may r
 
 The audit entry records both parties, for example `mcp (approved by Jane Doe)`. The underlying operations are `approveChange({ id, publish?, force? })` and `rejectChange({ id })`.
 
-Each pending change also shows its strategy's label for the document's state (for example **Pending review**, or a custom strategy's **Changes requested**), and its buttons are the actions the strategy offers you, so a custom strategy's actions (such as **Approve (legal)**) appear next to Approve and Reject. When the strategy offers `schedule`, a **Publish at** field sets or clears the change set's publish time, and a **Publishes …** badge shows it. These buttons call `actOnChange({ id, action, publishAt?, reason?, expectedVersion? })`, which runs the action through the strategy and refuses one it doesn't offer you.
+A reviewer without `content.publish` sees **Approve** instead. It moves the change to **Approved** (audited as `transitioned`, with a `review.approved` event) and leaves the live document as it is. A publisher then sees **Publish**, which applies the approved change and publishes it (on a published document they can also schedule it with **Publish at**); a new submission sends it back to **Pending Review**. For example, a `reviewer` role that approves but can't publish:
+
+```ts
+defineCms({
+  roles: {
+    reviewer: ['content.read', 'review.decide'],
+  },
+  // ...
+})
+```
+
+Each pending change also shows its strategy's label for the document's state (for example **Pending Review** or **Approved**, or a custom strategy's **Changes requested**), and its buttons are the actions the strategy offers you, so a custom strategy's actions (such as **Approve (legal)**) appear next to Approve and Reject. When the strategy offers `schedule`, a **Publish at** field sets or clears the change set's publish time, and a **Publishes …** badge shows it. These buttons call `actOnChange({ id, action, publishAt?, reason?, expectedVersion? })`, which runs the action through the strategy and refuses one it doesn't offer you.
 
 A pending change remembers the revision of the live document it was proposed against. When someone commits a new live revision while it is open:
 
@@ -119,21 +132,26 @@ defineCms({
 })
 ```
 
-The built-in strategies' states and actions, generated from `reviewStrategy().describe()` with `stateGraphToMermaid`:
+The default strategy's states and actions, generated from `reviewStrategy().describe()` with `stateGraphToMermaid`:
 
 ```mermaid
 stateDiagram-v2
   state "Unpublished" as unpublished
   state "Published" as published
   state "Draft" as draft
-  state "Pending review" as pending_review
+  state "Pending Review" as pending_review
+  state "Approved" as approved
   unpublished --> pending_review: submit
   published --> pending_review: submit
   published --> draft: draft
   draft --> published: edit
   draft --> published: discard
-  pending_review --> published: approve
+  pending_review --> approved: approve
+  pending_review --> published: approve (publisher)
   pending_review --> unpublished: reject
+  approved --> published: publish
+  approved --> pending_review: submit
+  approved --> unpublished: reject
   unpublished --> published: publish
   published --> unpublished: unpublish
 ```

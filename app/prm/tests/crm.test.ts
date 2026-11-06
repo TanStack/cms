@@ -28,8 +28,10 @@ import {
   normalizeSession,
   PERMISSIONS,
 } from '@tanstack/cms-core'
-import type { Field } from '@tanstack/cms-core'
+import type { AnyDocumentStateStrategy, Field } from '@tanstack/cms-core'
 import {
+  accessContext,
+  actOnDocument,
   approve,
   closeStore,
   cmsTools,
@@ -63,11 +65,16 @@ import {
 import { isHumanCreatedNewPerson } from '../src/events'
 import { BAKEOFF_SUBJECTS, runBakeoff } from '../scripts/bakeoff'
 import { buildKodyMcpRegistration } from '../kody-package'
+import { ownerDirectAgentReview } from '../src/document-state'
 
 afterEach(closeStore)
 
-function setupCrmTest(extra?: { textAdapter?: () => unknown }) {
+function setupCrmTest(extra?: {
+  textAdapter?: () => unknown
+  documentState?: AnyDocumentStateStrategy
+}) {
   defineCms({
+    ...(extra?.documentState ? { documentState: extra.documentState } : {}),
     storage: createSqliteStorage({ path: ':memory:' }),
     collections: crmCollections,
     blockTypes: [],
@@ -108,6 +115,54 @@ function setupCrmTest(extra?: { textAdapter?: () => unknown }) {
 }
 
 describe('CRM acceptance criteria (§11)', () => {
+  it('owner direct, agent review: a person who may publish commits their own saves; agent saves stage unless approval is off', async () => {
+    for (const approvalRequired of [true, false]) {
+      setupCrmTest({
+        documentState: ownerDirectAgentReview({
+          autoApprove: () => !approvalRequired,
+        }),
+      })
+      const owner = normalizeSession({
+        isAuthenticated: true,
+        isAdmin: false,
+        role: 'editor',
+        user: { id: 'jack', name: 'Jack' },
+      })
+      const save = (id: string, ctx: Parameters<typeof actOnDocument>[0]) =>
+        actOnDocument(ctx, {
+          collection: 'person',
+          id,
+          action: {
+            type: 'submit',
+            patch: { name: id, headline: 'Notes', published: true },
+            input: { change: 'create', source: 'review' },
+          },
+        })
+
+      await save('by-owner', accessContext({ session: owner, mode: 'edit' }))
+      expect(await readDocument('person', 'by-owner')).toMatchObject({
+        name: 'by-owner',
+      })
+
+      await save(
+        'by-agent',
+        accessContext({ session: owner, agent: 'enrich', mode: 'edit' }),
+      )
+      if (approvalRequired) {
+        expect(await readDocument('person', 'by-agent')).toBeNull()
+        expect(
+          (await listPending()).map((p) => [p.docId, p.workflow?.state]),
+        ).toEqual([['by-agent', 'pending_review']])
+      } else {
+        expect(await readDocument('person', 'by-agent')).toMatchObject({
+          name: 'by-agent',
+        })
+        expect(await listPending()).toEqual([])
+      }
+      await closeStore()
+    }
+  })
+
   it('§11.8: personal contact fields (email, phone, birthday, address) are writable by humans and blocked for agent sessions', () => {
     const contactFields = person.fields.filter((f) =>
       ['email', 'phone', 'birthday', 'address'].includes(f.name),

@@ -112,7 +112,7 @@ describe('legal-review@1 XState sketch against the draft strategy interface', ()
       review: { legal: 'pending', editorial: 'pending' },
     })
     expect(legalReview.label(state, view(state))).toBe(
-      'Pending review (legal: pending, editorial: pending)',
+      'Pending Review (legal: pending, editorial: pending)',
     )
   })
 

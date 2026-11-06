@@ -50,13 +50,18 @@ The locator lives in the system namespace next to `id`, so a user field named `l
 
 ## Document state strategy
 
-**Partly implemented.** The per-collection lifecycle of a document's edits: which actions exist (`edit`, `approve`, `publish`, …), who may take them, and what happens when they do. It's set per app in `defineCms` and can be overridden per collection. Every write passes through the collection's strategy; the strategy decides how much governance happens inside it.
+**Implemented.** The per-collection lifecycle of a document's edits: which actions exist (`edit`, `approve`, `publish`, …), who may take them, and what happens when they do. It's set per app in `defineCms` and can be overridden per collection. Every write passes through the collection's strategy; the strategy decides how much governance happens inside it.
 
 A strategy is a small object. Given the [access context](#access-context), the document and an action, it returns a decision: a new state plus a list of [effects](#effect), or a rejection. It also answers "which actions can this actor take?" and "what is this state called?" for the admin UI. Its state is a serializable value that core stores and never interprets. It's versioned (`legal-review@1`), and a version that removes states must provide `migrate(state)`.
 
-Planned built-ins: **review** (Draft → Pending Review → Approved → Published) and **direct** (an edit publishes immediately, for personal apps). Complex flows, such as legal and editorial approval running in parallel, can be written with XState. XState is a documented option, not the engine.
+Two built-ins ship, neither written with XState:
 
-**Today:** the interface, the effects and core's rules exist, with two built-ins that reproduce the one flow from before: `reviewStrategy()` (the default; writes either commit for publishers or stage into the review queue, approving a staged change commits it, and `review.autoApprove` loosens it) and `directStrategy()` (agent and author writes commit at once). Set one with `defineCms({ documentState })` or a collection's `documentState`. Every write door goes through it: saves, staging, approve, reject, drafts, the scheduler and `tanstack-cms import`. A decision's state is stored with the change set and upgraded with `migrate`; a change set no strategy version can read is stranded and can only be discarded (`listStrandedChangeSets()`). **Planned:** available actions and labels in the admin UI, and the new default-flow naming.
+- **review**, `reviewStrategy()`, the default: Draft → Pending Review → Approved → Published. Publishers' saves commit (or become a private draft of a published document), and everyone else's stage as **Pending Review**. A reviewer who can't publish approves a change into **Approved**, and a publisher's `publish` applies it; a reviewer who can publish does both at once. `review.autoApprove` (or the `autoApprove` option) approves staged writes at once.
+- **direct**, `directStrategy()`: agent and author writes commit at once, for personal apps.
+
+Set one with `defineCms({ documentState })`, and override it per collection with the collection's `documentState`. A strategy can branch on the context, too: the PRM's `ownerDirectAgentReview` commits a person's own saves and sends agent writes through review. Complex flows, such as legal and editorial approval running in parallel, can be written with XState ([Custom Document State Strategies](../agents/custom-strategies)). XState is a documented option, not the engine.
+
+Every write door goes through the strategy: saves, staging, approve, reject, drafts, the scheduler and `tanstack-cms import`. A decision's state is stored with the change set and upgraded with `migrate`; a change set no strategy version can read is stranded and can only be discarded (`listStrandedChangeSets()`). The review page shows each change set's state label and the actions its strategy offers the reviewer.
 
 ## Change set
 

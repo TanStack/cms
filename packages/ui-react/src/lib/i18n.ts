@@ -350,6 +350,7 @@ export const defaultAdminMessages = {
   'review.conflictHelp':
     'Approving now would overwrite those newer changes. Reject the proposal, or approve it anyway.',
   'review.approveAnyway': 'Approve anyway',
+  'review.approve': 'Approve',
   'review.approvePublish': 'Approve & publish',
   'review.approveDelete': 'Approve & delete',
   'review.approveDraft': 'Approve as draft',

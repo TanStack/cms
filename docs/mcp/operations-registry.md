@@ -57,7 +57,7 @@ interface CmsOperation<TInput, TOutput> {
 | `savePageBlocks` | POST | `content.write` | Save a page's blocks from the on-page editor |
 | `restoreDocRevision` | POST | `content.publish` | Restore a revision |
 | `deleteDoc` | POST | `content.delete` | Delete a document (`force` to ignore references) |
-| `approveChange` | POST | `review.decide` | Approve a staged change (optionally as a draft) |
+| `approveChange` | POST | `review.decide` | Approve a staged change (optionally as a draft); a reviewer who can't publish moves it to Approved |
 | `rejectChange` | POST | `review.decide` | Reject a staged change |
 | `actOnChange` | POST | `content.read` | Run an action the change set's strategy offers the caller (a custom approval, a discard, a schedule) |
 | `agentChat` | POST | `agent.use` | Conversational content agent |

@@ -1166,22 +1166,28 @@ const _ops = {
       const pending = await getPending(input.id)
       if (!pending)
         throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
-      assertCollectionAccess(
-        ctx.session,
-        pending.collection,
-        pending.type === 'delete' ? 'delete' : 'publish',
-        (await readDocument(pending.collection, pending.docId)) ??
-          pending.before ??
-          pending.after,
-      )
-      if (pending.type !== 'delete') {
-        const live = await readDocument(pending.collection, pending.docId)
+      const live = await readDocument(pending.collection, pending.docId)
+      if (!hasPermission(ctx.session, 'content.publish')) {
+        // The strategy decides what a non-publishing reviewer's approval
+        // does; core re-checks access if it writes live content.
+        assertReadable(editing(ctx), pending.collection, {
+          id: pending.docId,
+          doc: live ?? pending.before ?? pending.after,
+        })
+      } else {
         assertCollectionAccess(
           ctx.session,
           pending.collection,
-          live ? 'update' : 'create',
-          live ?? pending.after,
+          pending.type === 'delete' ? 'delete' : 'publish',
+          live ?? pending.before ?? pending.after,
         )
+        if (pending.type !== 'delete')
+          assertCollectionAccess(
+            ctx.session,
+            pending.collection,
+            live ? 'update' : 'create',
+            live ?? pending.after,
+          )
       }
       const decided = await approve(input.id, {
         session: ctx.session,

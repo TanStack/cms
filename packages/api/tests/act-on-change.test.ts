@@ -80,7 +80,7 @@ describe('the review queue and actOnChange', () => {
     setupCms()
     const pitch = await stagePitch()
     expect(pitch.review).toEqual({
-      label: 'Pending review',
+      label: 'Pending Review',
       actions: expect.arrayContaining([
         expect.objectContaining({ type: 'approve' }),
         expect.objectContaining({ type: 'reject' }),
@@ -92,6 +92,51 @@ describe('the review queue and actOnChange', () => {
         (a: { type: string }) => a.type,
       ),
     ).not.toContain('approve')
+  })
+
+  it("a reviewer who can't publish approves into Approved, and a publisher publishes it", async () => {
+    setupCms({ roles: { reviewer: ['content.read', 'review.decide'] } })
+    const pitch = await stagePitch()
+    const asReviewer = await call('reviewSnapshot', {}, 'reviewer')
+    expect(
+      asReviewer.result.pending[0].review.actions.map(
+        (a: { type: string }) => a.type,
+      ),
+    ).toEqual(['approve', 'reject'])
+
+    expect(
+      await call(
+        'approveChange',
+        { id: pitch.id, expectedVersion: pitch.version },
+        'reviewer',
+      ),
+    ).toMatchObject({ status: 200 })
+    expect(await readDocument('post', 'pitch')).toBeNull()
+    const [approved] = (await call('reviewSnapshot', {}, 'editor')).result
+      .pending
+    expect(approved.review).toMatchObject({
+      label: 'Approved',
+      actions: expect.arrayContaining([
+        expect.objectContaining({ type: 'publish', label: 'Publish' }),
+      ]),
+    })
+
+    expect(
+      (
+        await call(
+          'actOnChange',
+          { id: pitch.id, action: 'publish' },
+          'reviewer',
+        )
+      ).code,
+    ).toBe('FORBIDDEN')
+    expect(
+      await call('actOnChange', { id: pitch.id, action: 'publish' }, 'editor'),
+    ).toMatchObject({ status: 200, result: { label: 'Published' } })
+    expect(await readDocument('post', 'pitch')).toMatchObject({
+      title: 'Pitch',
+      published: true,
+    })
   })
 
   it("runs an action the strategy offers, and refuses one it doesn't", async () => {

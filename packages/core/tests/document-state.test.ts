@@ -251,7 +251,7 @@ describe('review strategy', () => {
     expect(
       (await availableDocumentActions(ctx, 'post', 'p1')).map((a) => a.type),
     ).toEqual(['approve', 'reject', 'edit', 'draft', 'schedule'])
-    expect(await documentStateLabel('post', 'p1')).toBe('Pending review')
+    expect(await documentStateLabel('post', 'p1')).toBe('Pending Review')
     expect(
       await availableDocumentActions(publicContext(), 'post', 'p1'),
     ).toEqual([])
@@ -281,6 +281,181 @@ describe('review strategy', () => {
       'document.published by eve',
       'review.approved by eve',
     ])
+  })
+
+  it("a reviewer who can't publish approves into Approved; a publisher's publish applies it", async () => {
+    await setup({
+      extra: { roles: { reviewer: ['content.read', 'review.decide'] } },
+    })
+    await commitDocument('post', 'p1', { title: 'Live', published: true })
+    await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'update',
+      doc: { title: 'Proposal', published: true },
+      actor: 'agent',
+    })
+    await drain()
+    const reviewer = accessContext({
+      session: normalizeSession({
+        isAuthenticated: true,
+        isAdmin: false,
+        role: 'reviewer',
+        user: { id: 'rita' },
+      }),
+      mode: 'edit',
+    })
+    const publisher = accessContext({ session: editor, mode: 'edit' })
+    const offered = async (ctx: typeof reviewer) =>
+      (await availableDocumentActions(ctx, 'post', 'p1')).map((a) => a.type)
+    expect(await offered(reviewer)).toEqual(['approve', 'reject'])
+
+    const approval = await actOnDocument(reviewer, {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'approve' },
+    })
+    expect(approval.committed).toBeNull()
+    expect(await documentStateLabel('post', 'p1')).toBe('Approved')
+    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+    expect((await listAudit())[0]).toMatchObject({
+      action: 'approve',
+      decision: 'transitioned',
+      from: 'pending_review',
+      to: 'approved',
+    })
+    expect((await drain()).map((e) => `${e.type} by ${e.actor}`)).toEqual([
+      'review.approved by rita',
+    ])
+    expect(await offered(reviewer)).toEqual(['reject'])
+    await expect(
+      actOnDocument(reviewer, {
+        collection: 'post',
+        id: 'p1',
+        action: { type: 'approve' },
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await offered(publisher)).toEqual([
+      'publish',
+      'reject',
+      'edit',
+      'draft',
+      'schedule',
+    ])
+
+    const published = await actOnDocument(publisher, {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'publish' },
+    })
+    expect(published.committed).toMatchObject({ title: 'Proposal' })
+    expect(await listPending()).toEqual([])
+    expect(await documentStateLabel('post', 'p1')).toBe('Published')
+    expect((await listAudit())[0]).toMatchObject({
+      action: 'publish',
+      from: 'approved',
+    })
+    expect(await drain()).toEqual([])
+  })
+
+  it('a new submission sends an approved change back to Pending Review', async () => {
+    await setup({
+      extra: { roles: { reviewer: ['content.read', 'review.decide'] } },
+    })
+    const submit = (title: string) =>
+      stageWrite({
+        collection: 'post',
+        docId: 'p1',
+        type: 'create',
+        doc: { title, published: true },
+        actor: 'agent',
+      })
+    await submit('First')
+    await actOnDocument(
+      accessContext({
+        session: normalizeSession({
+          isAuthenticated: true,
+          isAdmin: false,
+          role: 'reviewer',
+          user: { id: 'rita' },
+        }),
+        mode: 'edit',
+      }),
+      { collection: 'post', id: 'p1', action: { type: 'approve' } },
+    )
+    expect(await documentStateLabel('post', 'p1')).toBe('Approved')
+    await submit('Second')
+    expect(await documentStateLabel('post', 'p1')).toBe('Pending Review')
+    expect(await readDocument('post', 'p1')).toBeNull()
+  })
+
+  it('an approved deletion is applied only by someone who may delete', async () => {
+    await setup({
+      extra: {
+        roles: {
+          reviewer: ['content.read', 'review.decide'],
+          publisher: ['content.read', 'content.write', 'content.publish'],
+        },
+      },
+    })
+    await commitDocument('post', 'p1', { title: 'Live', published: true })
+    await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'delete',
+      doc: {},
+      actor: 'agent',
+    })
+    const as = (role: string) =>
+      accessContext({
+        session: normalizeSession({
+          isAuthenticated: true,
+          isAdmin: false,
+          role,
+          user: { id: role },
+        }),
+        mode: 'edit',
+      })
+    const act = (role: string, type: string) =>
+      actOnDocument(as(role), {
+        collection: 'post',
+        id: 'p1',
+        action: { type },
+      })
+    await act('reviewer', 'approve')
+    expect(
+      (await availableDocumentActions(as('publisher'), 'post', 'p1')).find(
+        (a) => a.type === 'publish',
+      ),
+    ).toBeUndefined()
+    await expect(act('publisher', 'publish')).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+    expect(
+      (await availableDocumentActions(as('editor'), 'post', 'p1')).find(
+        (a) => a.type === 'publish',
+      ),
+    ).toMatchObject({ label: 'Delete', tone: 'danger' })
+    await act('editor', 'publish')
+    expect(await readDocument('post', 'p1')).toBeNull()
+  })
+
+  it('a publisher who approves publishes in the same decision', async () => {
+    await setup()
+    await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Proposal', published: true },
+      actor: 'agent',
+    })
+    await actOnDocument(accessContext({ session: editor, mode: 'edit' }), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'approve' },
+    })
+    expect(await documentStateLabel('post', 'p1')).toBe('Published')
+    expect((await listAudit())[0]).toMatchObject({ decision: 'approved' })
   })
 })
 
