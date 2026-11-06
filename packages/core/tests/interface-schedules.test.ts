@@ -27,14 +27,19 @@ import {
   runInterfaceSchedules,
   setInterfaceSchedulePaused,
   submitInterface,
+  accessContext,
 } from '../src/server'
 
 let dir: string
 let enabled = true
-const ctx = (): CmsOpContext => ({
-  actor: 'owner',
-  session: normalizeSession({ id: 'owner', role: 'admin' }),
-})
+const ctx = (): CmsOpContext => {
+  const session = normalizeSession({ id: 'owner', role: 'admin' })
+  return {
+    actor: 'owner',
+    session,
+    access: accessContext({ session, mode: 'edit' }),
+  }
+}
 const definition = (): InterfaceDefinition => ({
   version: 1,
   initialState: {},

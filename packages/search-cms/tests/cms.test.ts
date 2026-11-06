@@ -4,9 +4,15 @@ import {
   defineCollection,
   normalizeSession,
 } from '@tanstack/cms-core'
-import { closeStore, getStorage } from '@tanstack/cms-core/server'
+import {
+  accessContext,
+  closeStore,
+  getStorage,
+  publicContext,
+} from '@tanstack/cms-core/server'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
 import type { Collection } from '@tanstack/cms-core'
+import type { AccessContext } from '@tanstack/cms-core/server'
 import { createCmsSearch, cmsSearchFields } from '../src/index'
 
 const collection: Collection = defineCollection({
@@ -116,6 +122,33 @@ it('uses native groups for the public published catalog', async () => {
   const groupBy = vi.spyOn(storage, 'groupBy')
   await search.search({ facets: ['vendor', 'material'] })
   expect(groupBy).toHaveBeenCalledTimes(2)
+})
+it('searches as the access context it is given', async () => {
+  const current = configure()
+  const total = async (access?: AccessContext) =>
+    (
+      await createCmsSearch({
+        collection: current,
+        ...(access && { access }),
+      }).search({ text: 'warm strumming' })
+    ).total
+  expect(await total()).toBe(2)
+  expect(await total(publicContext())).toBe(2)
+  expect(await total(accessContext({ session: viewer(), mode: 'edit' }))).toBe(
+    3,
+  )
+  expect(await total(accessContext({ session: viewer(), mode: 'live' }))).toBe(
+    2,
+  )
+  expect(
+    (
+      await createCmsSearch({
+        collection: current,
+        session: viewer(),
+        publishedOnly: false,
+      }).search({ text: 'warm strumming' })
+    ).total,
+  ).toBe(3)
 })
 it('applies document-dependent access to totals and all facet counts', async () => {
   const current = configure({

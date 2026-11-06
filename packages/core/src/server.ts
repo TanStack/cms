@@ -245,8 +245,57 @@ export type {
   ContentMigrationStatus,
   MigrateContentOptions,
 } from './server/content-migrations'
+// Access contexts: who reads, with which permissions, in which mode.
+export {
+  publicContext,
+  accessContext,
+  systemContext,
+  previewContext,
+  previewTokenContext,
+  withMode,
+  isAccessContext,
+  parseReadMode,
+  canReadCollection,
+  canReadDocument,
+  assertReadable,
+  redactFor,
+} from './server/access-context'
+export type {
+  AccessActor,
+  AccessContext,
+  ReadMode,
+  TrustedActorKind,
+} from './server/access-context'
+export { cmsAs } from './server/cms-as'
+export type { CmsReads } from './server/cms-as'
+// The read verbs' context forms, underneath `cmsAs`.
+export {
+  queryDocumentsAs,
+  groupDocumentsAs,
+  queryDocumentSummariesAs,
+  listDocumentsAs,
+  readDocumentAs,
+  readDocumentWithPendingAs,
+  readSingletonAs,
+  readDocumentBySlugAs,
+  findDocumentBySlugAs,
+  populateRelationsAs,
+  findReferencesAs,
+  listTranslationsAs,
+  listRevisionsAs,
+} from './server/store'
+export type {
+  ContextQueryOptions,
+  DocumentWithPending,
+  ListDocumentsOptions,
+} from './server/store'
 export { agentOps, runOp } from './server/cms-ops'
-export { cmsTools, listSkills, proposeSkillInstall } from './server/cms-tools'
+export {
+  cmsTools,
+  listSkills,
+  proposeSkillInstall,
+  CMS_ACCESS_KEY,
+} from './server/cms-tools'
 export type { CoreSkillSummary, CmsToolsOptions } from './server/cms-tools'
 export { isMissingModule, loadTanstackAi, missingPeer } from './server/optional'
 export {

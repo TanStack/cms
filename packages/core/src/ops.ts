@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { getCmsConfig } from './config'
 import { CmsError } from './errors'
 import type { Permission } from './lib/access'
+import type { AccessContext } from './lib/access-context'
 import type { CmsSession } from './lib/auth'
 import type {
   InferStandardInput,
@@ -45,6 +46,13 @@ export interface CmsOpContext {
   /** The incoming request, when the transport has one. */
   request?: Request
   session: CmsSession
+  /**
+   * The caller's access context, built once per call by the transport (from
+   * `resolveSession(request)`, or the host's own context). Read with it
+   * (`cmsAs(cms, ctx.access)` or the store's `…As` verbs) instead of
+   * re-checking `session` by hand.
+   */
+  access: AccessContext
   /**
    * Who is calling, recorded on staged writes: `human` (admin and Start
    * server functions), `api` (HTTP), or an agent surface (`content-agent`,

@@ -2,11 +2,14 @@
 title: "@tanstack/cms-core/server"
 id: api-cms-core-server
 order: 2
-description: "API reference for the server-only exports of @tanstack/cms-core/server: document queries, the draft and review workflow, revisions and scheduling, media, sitemap and redirects, webhooks, export/import/backup, auth guards, API keys, and security helpers."
+description: "API reference for the server-only exports of @tanstack/cms-core/server: access contexts and cmsAs, document queries, the draft and review workflow, revisions and scheduling, media, sitemap and redirects, webhooks, export/import/backup, auth guards, API keys, and security helpers."
 keywords:
   - tanstack cms
   - api reference
   - "@tanstack/cms-core/server"
+  - access context
+  - cmsAs
+  - systemContext
   - queryDocuments
   - commitDocument
   - stageWrite
@@ -21,7 +24,102 @@ keywords:
 
 Every function reads the config registered by `defineCms()`, so import your `cms.config.ts` first (the router does this in a Start app; the `tanstack-cms` CLI does it for scripts). All store functions are async. The HTTP and server-function operations built on top of these live in [`@tanstack/cms-api`](./cms-api).
 
-The store functions do **not** check permissions on their own. Transports resolve the caller's session and enforce access with the [auth guards](#auth-guards-and-api-keys) before calling them; do the same when you expose them from your own server functions.
+Read content through an [access context](#access-contexts): `cmsAs(cms, ctx)` returns the read functions bound to who is reading and in which mode, and returns only what that reader may see. The plain store functions below don't know who is asking, so they don't check permissions. Transports enforce access with the [auth guards](#auth-guards-and-api-keys) before writing, and you should do the same when you expose writes from your own server functions.
+
+---
+
+## Access contexts
+
+An `AccessContext` says who reads (its actor and permissions) and how (its mode). Every read verb has a context form, so its visibility, redaction and read hooks follow from the context alone:
+
+```ts
+type ReadMode = 'live' | 'preview' | 'edit'
+
+interface AccessContext {
+  readonly actor: AccessActor
+  readonly permissions: ReadonlyArray<Permission>
+  readonly mode: ReadMode
+  readonly session?: CmsSession // absent for a system context
+  readonly publicRead: boolean // published documents are readable whatever the collection rule
+  readonly scope?: { collection: string; docId: string } // a preview token's one document
+}
+
+type AccessActor =
+  | { kind: 'public' }
+  | { kind: 'user'; id: string | null; role: string | null }
+  | { kind: 'agent'; agent: string; id: string | null; role: string | null }
+  | { kind: 'system' | 'scheduler' | 'import'; reason: string }
+  | { kind: 'preview'; tokenId: string }
+```
+
+The modes are:
+
+- `live` reads published documents only.
+- `edit` reads the working copy: drafts and staged changes the actor may read.
+- `preview` reads one document's working copy through a preview token.
+
+Contexts are frozen and come from the builders. A copied object is not a context.
+
+| Builder | Reads as |
+| --- | --- |
+| `publicContext()` | An anonymous visitor, `live`. |
+| `accessContext({ session, mode?, agent?, publicRead? })` | The session's user (`mode` default `live`). With `agent` or `session.agent`, the actor is that agent acting for the user. |
+| `systemContext(reason, { mode?, actor? })` | A trusted job that bypasses every access rule (`mode` default `edit`). `reason` is required, so each bypass says why it exists. `actor` is `'system'` (default), `'scheduler'` or `'import'`. |
+| `previewContext(record)` / `previewTokenContext(token, collection, docId)` | A verified preview token, scoped to its one document. `previewTokenContext` returns `null` for an invalid token. |
+| `withMode(ctx, mode)` | `ctx` in another mode. |
+
+`isAccessContext(value)` tells a built context from a look-alike. `parseReadMode(value)` parses a mode from a header or query string: it returns `undefined` when the value is empty and throws `BAD_REQUEST` when it is unknown.
+
+### `cmsAs(cms, ctx)`
+
+```ts
+function cmsAs(cms: Cms | CmsConfig, ctx: AccessContext): CmsReads
+```
+
+The read verbs bound to `ctx`, scoped to `cms` (a `createCms` instance or the config `defineCms` returned): `queryDocuments`, `groupDocuments`, `queryDocumentSummaries`, `listDocuments`, `readDocument`, `readDocumentWithPending`, `readSingleton`, `readDocumentBySlug`, `findDocumentBySlug`, `populateRelations`, `findReferences`, `listTranslations` and `listRevisions`, plus `context`. They take the same arguments as the functions below, without the `session`, `publishedOnly` and `publicRead` options. Documents the context can't read come back as missing, and fields it can't read are removed. `postRead` hooks receive the context as `access`.
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import {
+  accessContext,
+  cmsAs,
+  publicContext,
+  resolveSession,
+  systemContext,
+} from '@tanstack/cms-core/server'
+
+const cms = defineCms({ collections: [], blockTypes: [] })
+
+export async function homePage() {
+  return cmsAs(cms, publicContext()).queryDocuments({ collection: 'post', limit: 10 })
+}
+
+export async function editorDrafts(request: Request) {
+  const session = await resolveSession(request)
+  const db = cmsAs(cms, accessContext({ session, mode: 'edit' }))
+  return db.queryDocuments({ collection: 'post', where: { published: false } })
+}
+
+export async function sitemapIds() {
+  const db = cmsAs(cms, systemContext('sitemap build', { mode: 'live' }))
+  return (await db.listDocuments('page')).map((d) => d.id)
+}
+```
+
+Each verb also has an argument form taking the context first: `queryDocumentsAs(ctx, options)`, `readDocumentAs(ctx, collection, id)`, `readDocumentBySlugAs`, `findDocumentBySlugAs`, `readSingletonAs`, `readDocumentWithPendingAs`, `queryDocumentSummariesAs`, `listDocumentsAs`, `groupDocumentsAs`, `populateRelationsAs`, `findReferencesAs`, `listTranslationsAs` and `listRevisionsAs`. These read against the registered CMS.
+
+### Checks
+
+```ts
+function canReadCollection(ctx: AccessContext, collection: string): boolean
+function canReadDocument(ctx: AccessContext, collection: string, row: { id: string; published: boolean; doc: Doc | null | undefined }): boolean
+function assertReadable(ctx: AccessContext, collection: string, row?: { id: string; doc: Doc | null | undefined; published?: boolean }): void // UNAUTHORIZED / FORBIDDEN
+function redactFor<T extends Doc | null | undefined>(ctx: AccessContext, collection: string, doc: T): T
+```
+
+Use these for reads the verbs don't cover. A system context passes every check.
+
+In a host, build one context per request. `@tanstack/cms-api` provides `requestAccessContext(request)` for any host, and `getCmsAccessContext()` in `@tanstack/cms-api/start`. Hooks and event handlers receive the context they run with. The older form, binding a session with `runWithSession` and calling the plain functions, still works but is deprecated for reads.
 
 ---
 
@@ -514,7 +612,7 @@ For **durable, retried** delivery to app-defined handlers (as opposed to this be
 
 ### Async events (dispatcher)
 
-Handlers are declared with `defineEventHandler` ([`@tanstack/cms-core`](./cms-core#events)) and delivered from a transactional outbox: at-least-once, retried with backoff, dead-lettered after `maxAttempts`, and auto-disabled after repeated failures. See [Events & Hooks](../architecture/events-and-hooks) for the full model.
+Handlers are declared with `defineEventHandler` ([`@tanstack/cms-core`](./cms-core#events)) and receive `{ event, cms, access }`. `access` is a system context naming the handler (actor `scheduler` for `cron` handlers), and `cms` reads and writes as it. Handlers are delivered from a transactional outbox: at-least-once, retried with backoff, dead-lettered after `maxAttempts`, and auto-disabled after repeated failures. See [Events & Hooks](../architecture/events-and-hooks) for the full model.
 
 ```ts
 function runEventDispatch(options?: { now?: string; limit?: number }): Promise<DispatchResult>
@@ -550,21 +648,21 @@ Drains the outbox once — the cron tick, then claims and delivers due events in
 
 ## Agent operations
 
-### `runOp(name, input, actor)`
+### `runOp(name, input, actor, access?)`
 
 ```ts
-function runOp(name: string, input: any, actor: string): Promise<unknown>
+function runOp(name: string, input: any, actor: string, access?: AccessContext): Promise<unknown>
 ```
 
-Runs one of the agent tools from `opSchemas` (`list_documents`, `create_document`, …). Every agent surface funnels through it: the content agent, the MCP server, and the WebMCP endpoint. Write tools always stage their changes for review, recorded with `actor`. When a session is bound with `runWithSession`, the tool's permission and collection access are enforced and field access rules apply.
+Runs one of the agent tools from `opSchemas` (`list_documents`, `create_document`, …) as `access`, usually the agent's context: `accessContext({ session, agent: 'content-agent', mode: 'edit' })`. Every agent surface funnels through it: the content agent, the MCP server, and the WebMCP endpoint. Write tools always stage their changes for review, recorded with `actor`. With a session-bearing context, the tool's permission and collection access are enforced and field access rules apply. A system context bypasses them, and a preview context is refused. Without `access`, the session bound by `runWithSession` is used. That fallback is deprecated.
 
 ### `cmsTools(actor)`
 
 ```ts
-function cmsTools(actor: string, options?: { authorizedOnly?: boolean; onResult?: (result: CmsToolResult) => void }): Promise<Array<ServerTool>> // @tanstack/ai server tools, one per agent op
+function cmsTools(actor: string, options?: { access?: AccessContext; authorizedOnly?: boolean; readOnly?: boolean; include?: (op: CmsOpDefinition) => boolean; onResult?: (result: CmsToolResult) => void }): Promise<Array<ServerTool>> // @tanstack/ai server tools, one per agent op
 ```
 
-The agent tools as `@tanstack/ai` server tools, for your own `chat()` loops. `@tanstack/cms-api` uses them for content chat and MCP. `authorizedOnly` filters advertised tools against the bound session; execution always rechecks access. `onResult` receives JSON-compatible receipts (`name`, `kind`, `status`, `result`). With an observer, tool errors become structured results so the model can correct its request. Observer failures cannot break a committed tool write. Without these options, the existing MCP catalog and error behavior stay intact.
+The agent tools as `@tanstack/ai` server tools, for your own `chat()` loops. `@tanstack/cms-api` uses them for content chat and MCP. Every call runs `runOp` as the agent's context. A host that serves one tool set to many callers passes each call's context in the tool's runtime context, under `CMS_ACCESS_KEY`; the MCP server does this with `handle(request, { context: { [CMS_ACCESS_KEY]: access } })`. Otherwise `options.access` applies, then the session bound by `runWithSession`. `authorizedOnly` filters advertised tools against that context's session; execution always rechecks access. `onResult` receives JSON-compatible receipts (`name`, `kind`, `status`, `result`). With an observer, tool errors become structured results so the model can correct its request. Observer failures cannot break a committed tool write. Without these options, the existing MCP catalog and error behavior stay intact.
 
 ---
 
@@ -867,7 +965,7 @@ A request is authenticated, in order, by: a CMS API key (`Authorization: Bearer 
 
 ```ts
 function resolveSession(request?: Request, options?: { fresh?: boolean }): Promise<CmsSession> // memoized per Request
-function runWithSession<T>(session: CmsSession, fn: () => T): T // bind a session for runOp and nested checks
+function runWithSession<T>(session: CmsSession, fn: () => T): T // deprecated for reads: pass an access context
 function currentSession(): CmsSession | undefined
 function isDevAuth(): boolean // whether an app without `auth` runs as a local admin
 ```
@@ -894,21 +992,22 @@ Guards throw `CmsError` with `UNAUTHORIZED` for anonymous callers and `FORBIDDEN
 
 ```ts validate=type
 import {
-  assertCollectionAccess,
-  queryDocuments,
-  redactDoc,
+  accessContext,
+  assertReadable,
+  queryDocumentsAs,
   requirePermission,
 } from '@tanstack/cms-core/server'
 
 export async function listDrafts(request: Request, collection: string) {
   const session = await requirePermission('content.read', request)
-  assertCollectionAccess(session, collection, 'read')
-  const { items } = await queryDocuments({ collection, limit: 50 })
-  return items
-    .filter((i) => !i.published)
-    .map((i) => ({ id: i.id, doc: redactDoc(collection, i.doc, session) }))
+  const ctx = accessContext({ session, mode: 'edit' })
+  assertReadable(ctx, collection)
+  const { items } = await queryDocumentsAs(ctx, { collection, limit: 50 })
+  return items.filter((i) => !i.published).map((i) => ({ id: i.id, doc: i.doc }))
 }
 ```
+
+The context read returns only documents the session may read, with unreadable fields already removed.
 
 In a TanStack Start server function, get the request with `getRequest()` from `@tanstack/react-start/server`.
 

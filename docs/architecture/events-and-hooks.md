@@ -48,7 +48,8 @@ export const post = defineCollection({
     // Before a delete transaction: throw to veto.
     preDelete: ({ id }) => { /* ...guard... */ },
     // After a read, before the response: transform the response only.
-    postRead: ({ doc }) => doc,
+    // `access` is the reader's context (actor and mode).
+    postRead: ({ doc, access }) => doc,
   },
 })
 ```
@@ -93,7 +94,7 @@ The legacy alias names `beforeValidate`, `beforeChange`, `beforeDelete`, and `af
 
 ## Events: after the game
 
-`defineEventHandler` registers a handler, and `defineCms({ eventHandlers })` installs it. Handlers are delivered **at-least-once** from a durable outbox, so they must be idempotent (check-then-write is the blessed pattern).
+`defineEventHandler` registers a handler, and `defineCms({ eventHandlers })` installs it. Handlers are delivered **at-least-once** from a durable outbox, so they must be idempotent (check-then-write is the blessed pattern). `run` receives `{ event, cms, access }`. `access` is a system [access context](../api/cms-core-server#access-contexts) naming the handler (actor `scheduler` for `cron` handlers), and `cms` reads as it (`cms.access`).
 
 ```ts
 import { defineCms, defineEventHandler } from '@tanstack/cms-core'

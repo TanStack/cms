@@ -485,7 +485,7 @@ A hook is the engine asking, just before a commit, "anything you want to make us
 | `preValidate` | `{ doc, id, operation, actor }` | Before validation, on saves and when a change is staged. May return a transformed doc (merged over the input). |
 | `postValidate` | `{ doc, id, operation, actor }` | After validation, right before a commit (direct save or approval). May return a transformed doc, which is re-validated. |
 | `preDelete` | `{ id, actor }` | Before a delete commits. Throw to veto. |
-| `postRead` | `{ doc, id }` | On every read. May return a transformed doc (the response only; never stored). |
+| `postRead` | `{ doc, id, access }` | On every read. May return a transformed doc (the response only; never stored). `access` is the reader's [access context](../api/cms-core-server#access-contexts). |
 | `afterChange` | `{ doc, id, operation, actor }` | **Deprecated.** After a commit, with the committed document. Use a `document.created` / `document.updated` event handler. |
 | `afterDelete` | `{ id, actor }` | **Deprecated.** After a delete commits. Use a `document.deleted` event handler. |
 

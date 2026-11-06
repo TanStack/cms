@@ -9,7 +9,9 @@
  *
  * - `scope` is taken from `cms.cacheScope` when set, or derived from the
  *   `CmsClient` object identity so that two clients pointing at different
- *   APIs cannot collide inside the same `QueryClient`.
+ *   APIs cannot collide inside the same `QueryClient`. A client with a read
+ *   `mode` appends it (`<scope>:live`), so live and edit reads never share
+ *   an entry.
  */
 import type { CmsClient } from './client'
 
@@ -29,7 +31,7 @@ export function collectionKey(
     scope = `client:${++nextClientScope}`
     clientScopes.set(cms, scope)
   }
-  return ['cms', scope, collection]
+  return ['cms', cms.mode ? `${scope}:${cms.mode}` : scope, collection]
 }
 
 /**

@@ -17,6 +17,9 @@ import {
   runWithSession,
 } from './auth'
 
+/** Interface runs need the caller's session, not a read context. */
+type InterfaceOpContext = Omit<CmsOpContext, 'access'>
+
 const statusSchema = z.object({
   generation: z.string(),
   nextRunAt: z.string(),
@@ -89,7 +92,7 @@ async function sync(id: string, doc: Doc | null, now: Date) {
   await putStatus(id, state)
   return state
 }
-function admin(ctx: CmsOpContext) {
+function admin(ctx: InterfaceOpContext) {
   if (
     !ctx.session.isAuthenticated ||
     !ctx.session.isAdmin ||
@@ -99,7 +102,7 @@ function admin(ctx: CmsOpContext) {
 }
 export async function getInterfaceScheduleStatus(
   id: string,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   admin(ctx)
   const doc = await readDocument(interfaceCollectionName(), id)
@@ -113,7 +116,7 @@ export async function getInterfaceScheduleStatus(
 }
 export async function setInterfaceSchedulePaused(
   input: { id: string; paused: boolean; expectedRevision: number },
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
 ) {
   admin(ctx)
   const doc = await readDocument(interfaceCollectionName(), input.id)
@@ -147,7 +150,7 @@ export async function setInterfaceSchedulePaused(
 async function capture(
   id: string,
   doc: Doc,
-  ctx: CmsOpContext,
+  ctx: InterfaceOpContext,
   runKey: string,
 ) {
   const collection = interfaceCollectionName()
@@ -191,7 +194,10 @@ async function capture(
     ),
   )
 }
-export async function refreshInterfaceSnapshot(id: string, ctx: CmsOpContext) {
+export async function refreshInterfaceSnapshot(
+  id: string,
+  ctx: InterfaceOpContext,
+) {
   admin(ctx)
   const doc = await readDocument(interfaceCollectionName(), id)
   if (

@@ -18,6 +18,7 @@
 import { z } from 'zod'
 import { contentLocales, getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
+import type { AccessContext } from './lib/access-context'
 import type { StorageAdapter } from './storage/types'
 import { isBuiltInFieldType } from './lib/authoring'
 
@@ -348,6 +349,14 @@ export interface ChangeHookArgs<TDoc = Doc> {
   actor: string
 }
 
+/** What a `postRead` hook receives. */
+export interface ReadHookArgs<TDoc = Doc> {
+  doc: TDoc
+  id: string
+  /** The context the document is being read with. */
+  access: AccessContext
+}
+
 /**
  * Collection lifecycle hooks: the pre-commit consultation. A hook is the
  * engine asking "we're about to go into the game: anything you want to make us
@@ -379,8 +388,12 @@ export interface CollectionHooks<TDoc = Doc> {
    * `defineEventHandler` in `defineCms({ eventHandlers })`. Removed before 1.0.
    */
   afterChange?: (args: ChangeHookArgs<TDoc>) => MaybePromise<void>
-  /** After a read, before the response; transforms the response only, never stored. */
-  postRead?: (args: { doc: TDoc; id: string }) => MaybePromise<Doc | void>
+  /**
+   * After a read, before the response; transforms the response only, never
+   * stored. `access` is the reading context (who reads, in which mode), so a
+   * hook can tailor the response without reaching for the request.
+   */
+  postRead?: (args: ReadHookArgs<TDoc>) => MaybePromise<Doc | void>
   /** Before a delete transaction; throw to veto. */
   preDelete?: (args: { id: string; actor: string }) => MaybePromise<void>
   /**

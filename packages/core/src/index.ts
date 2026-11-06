@@ -161,6 +161,7 @@ export type {
   CollectionRoles,
   CollectionHooks,
   ChangeHookArgs,
+  ReadHookArgs,
   ContentMigration,
   SystemMetadata,
   InferFieldValue,

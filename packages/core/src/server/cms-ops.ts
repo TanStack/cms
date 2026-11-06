@@ -1,18 +1,26 @@
 /**
  * Server-side handlers for the CMS operations declared in `../ops`.
  *
- * `runOp(name, input, actor)` is the one place every agent surface funnels
- * through — the content agent, the HTTP MCP server, and the `/api/cms` RPC
- * (WebMCP). `actor` is recorded on staged writes so the review queue and audit
- * trail show who proposed each change.
+ * `runOp(name, input, actor, access)` is the one place every agent surface
+ * funnels through — the content agent, the HTTP MCP server, and the
+ * `/api/cms` RPC (WebMCP). `actor` is recorded on staged writes so the review
+ * queue and audit trail show who proposed each change; `access` is the
+ * agent's context, which every read derives its visibility from.
  *
  * Server-only.
  */
 import { CmsError } from '../errors'
 import { configuredOps, opSchemas, validateWithStandardSchema } from '../ops'
 import { getCmsConfig } from '../config'
-import { canAccessCollection } from '../lib/access'
-import { accessibleCollections, protectWrite, redactDoc } from './access'
+import { protectWrite } from './access'
+import {
+  accessContext,
+  bypassesRules,
+  canReadCollection,
+  redactFor,
+  systemContext,
+  withMode,
+} from './access-context'
 import {
   assertCollectionAccess,
   currentSession,
@@ -20,8 +28,8 @@ import {
   resolveSession,
 } from './auth'
 import * as store from './store'
+import type { AccessContext } from './access-context'
 import type { CollectionAction, Permission } from '../lib/access'
-import type { CmsSession } from '../lib/auth'
 import type { CmsOpDefinition } from '../ops'
 import type { Doc } from '../schema'
 
@@ -366,8 +374,7 @@ const builtInAgentOps: ReadonlyArray<CmsOpDefinition> = opSchemas.map(
     description: schema.description,
     input: schema.inputSchema,
     agent: { kind: schema.kind },
-    run: (input, ctx) =>
-      dispatch(schema.name, input, ctx.actor, currentSession()),
+    run: (input, ctx) => dispatch(schema.name, input, ctx.actor, ctx.access),
   }),
 )
 
@@ -377,22 +384,43 @@ export function agentOps(): Array<CmsOpDefinition> {
 }
 
 /**
- * Run an agent operation. When a session is bound (`runWithSession`, which
- * every transport does), the op's permission and collection access are
- * enforced, unwritable fields are preserved, and unreadable fields are
- * redacted.
+ * The context a `runOp` call without one reads with: the session bound by
+ * `runWithSession` in edit mode, or a system context.
+ */
+function ambientOpContext(): AccessContext {
+  const session = currentSession()
+  return session
+    ? accessContext({ session, mode: 'edit' })
+    : systemContext('runOp without a session or context')
+}
+
+/**
+ * Run an agent operation as `access` (an agent's context, usually
+ * `accessContext({ session, agent, mode: 'edit' })`). With a session-bearing
+ * context the op's permission and collection access are enforced,
+ * unwritable fields are preserved, and unreadable fields are redacted; a
+ * system context bypasses the rules. Without `access`, the session bound by
+ * `runWithSession` is used (deprecated: pass the context).
  */
 export async function runOp(
   name: string,
   input: unknown,
   actor: string,
+  access?: AccessContext,
 ): Promise<unknown> {
   const op = agentOps().find((o) => o.name === name)
   if (!op) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
+  const ctx = access ?? ambientOpContext()
+  if (ctx.scope) {
+    throw new CmsError(
+      'Forbidden: a preview context cannot run operations.',
+      'FORBIDDEN',
+    )
+  }
   const parsed = await validateWithStandardSchema(op.input, input ?? {})
   const data = parsed as { collection?: unknown } | undefined
   const kind = op.agent?.kind ?? 'read'
-  const session = currentSession()
+  const session = ctx.session
   if (session) {
     if (op.access !== 'public') await requirePermission(op.access, session)
     if (typeof data?.collection === 'string') {
@@ -415,19 +443,15 @@ export async function runOp(
   return op.run(data, {
     session: session ?? (await resolveSession()),
     actor,
+    access: ctx,
   })
 }
 
-function visible(session: CmsSession | undefined) {
-  return session ? accessibleCollections(session, 'read') : undefined
-}
-
-function redact<T extends Doc | null | undefined>(
-  session: CmsSession | undefined,
-  collection: string,
-  doc: T,
-): T {
-  return session ? redactDoc(collection, doc, session) : doc
+function readableCollections(ctx: AccessContext): Array<string> | undefined {
+  if (bypassesRules(ctx)) return undefined
+  return Object.keys(getCmsConfig().collections).filter((name) =>
+    canReadCollection(ctx, name),
+  )
 }
 
 async function dispatch(
@@ -435,27 +459,28 @@ async function dispatch(
   // oxlint-disable-next-line no-explicit-any -- see runOp
   input: any,
   actor: string,
-  session: CmsSession | undefined,
+  ctx: AccessContext,
 ): Promise<unknown> {
+  const session = ctx.session
   switch (name) {
     case 'list_collections': {
-      const allowed = visible(session)
       const all = store.listCollectionsMeta()
-      return allowed ? all.filter((c) => allowed.includes(c.name)) : all
+      return bypassesRules(ctx)
+        ? all
+        : all.filter((c) => canReadCollection(ctx, c.name))
     }
 
     case 'list_documents':
-      return store.listDocuments(input?.collection, {
+      return store.listDocumentsAs(ctx, input?.collection, {
         locale: input?.locale,
         limit: input?.limit,
         offset: input?.offset,
-        collections: visible(session),
-        session,
+        collections: readableCollections(ctx),
       })
 
     case 'read_document':
-      return redact(
-        session,
+      return redactFor(
+        ctx,
         input.collection,
         await readOrPending(input.collection, input.id),
       )
@@ -474,7 +499,7 @@ async function dispatch(
       })
       return {
         ...staged(pending, QUEUED),
-        resultingDocument: redact(session, input.collection, pending.after),
+        resultingDocument: redactFor(ctx, input.collection, pending.after),
       }
     }
 
@@ -493,7 +518,7 @@ async function dispatch(
       })
       return {
         ...staged(pending, QUEUED),
-        resultingDocument: redact(session, input.collection, pending.after),
+        resultingDocument: redactFor(ctx, input.collection, pending.after),
       }
     }
 
@@ -520,7 +545,7 @@ async function dispatch(
           pending,
           'Restore staged for human approval in the review queue.',
         ),
-        resultingDocument: redact(session, input.collection, pending.after),
+        resultingDocument: redactFor(ctx, input.collection, pending.after),
       }
     }
 
@@ -540,41 +565,24 @@ async function dispatch(
       )
     }
 
-    case 'search_documents': {
-      const result = await store.queryDocuments({
-        collection: input?.collection,
-        collections: visible(session),
-        query: input?.query,
-        locale: input?.locale,
-        publishedOnly: input?.publishedOnly,
-        where: input?.where,
-        sort: input?.sort,
-        limit: input?.limit,
-        offset: input?.offset,
-        cursor: input?.cursor,
-        ...(session ? { session } : {}),
-      })
-      return result
-    }
+    case 'search_documents':
+      return store.queryDocumentsAs(
+        input?.publishedOnly ? withMode(ctx, 'live') : ctx,
+        {
+          collection: input?.collection,
+          collections: readableCollections(ctx),
+          query: input?.query,
+          locale: input?.locale,
+          where: input?.where,
+          sort: input?.sort,
+          limit: input?.limit,
+          offset: input?.offset,
+          cursor: input?.cursor,
+        },
+      )
 
-    case 'list_revisions': {
-      const revisions = await store.listRevisions(input.collection, input.id)
-      return session
-        ? revisions
-            .filter((r) =>
-              canAccessCollection(
-                session,
-                getCmsConfig().collections[input.collection],
-                'read',
-                r.doc,
-              ),
-            )
-            .map((r) => ({
-              ...r,
-              doc: redactDoc(input.collection, r.doc, session),
-            }))
-        : revisions
-    }
+    case 'list_revisions':
+      return store.listRevisionsAs(ctx, input.collection, input.id)
 
     case 'restore_revision': {
       const pending = (await store.restoreRevision(
@@ -588,7 +596,7 @@ async function dispatch(
           pending,
           'Revision restore staged for human approval in the review queue.',
         ),
-        resultingDocument: redact(session, input.collection, pending.after),
+        resultingDocument: redactFor(ctx, input.collection, pending.after),
       }
     }
 
@@ -606,7 +614,7 @@ async function dispatch(
     }
 
     case 'list_translations':
-      return store.listTranslations(input.collection, input.id, session)
+      return store.listTranslationsAs(ctx, input.collection, input.id)
 
     case 'listSkills':
       return listSkillsCatalog({ wpPlugin: input?.wpPlugin })

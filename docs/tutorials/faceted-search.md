@@ -124,8 +124,10 @@ const search = createCmsSearch({ collection: picks })
 const result = await search.search({ facets: ['vendor'] })
 ```
 
-Create the adapter **per server request**, passing the resolved CMS `session`.
-It defaults to anonymous, published-only reads when no session is supplied.
+Create the adapter **per server request**, passing the caller's access context
+as `access` (for example `accessContext({ session: await resolveSession(request) })`
+from `@tanstack/cms-core/server`). It defaults to `publicContext()`, which is
+anonymous and published-only. The older `session` option still works.
 Hits are `{ id, doc }` and go through CMS after-read hooks and redaction.
 Facet predicates, sorting, text fields, and facet values are checked against
 field read permissions. Unreadable or document-dependent field permissions

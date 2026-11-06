@@ -24,8 +24,10 @@ objects; do not invent `text()`/`number()` builders. Declare
 and arbitrary JSON need a custom adapter/derived scalar field. Non-facet
 registry fields can support text filters, such as `notes`.
 
-Register the collection with `defineCms`. On the server, resolve the current
-session and create `createCmsSearch({ collection, session })` per request.
+Register the collection with `defineCms`. On the server, build the caller's
+access context and create `createCmsSearch({ collection, access })` per request
+(`publicContext()` for anonymous search, which is the default, or
+`accessContext({ session, mode: 'edit' })` for editors).
 Keep publication, tenant, and authorization restrictions inside the adapter;
 client filters are user selections and will be pruned for refinement counts.
 Do not bypass the CMS read path to compute restricted facet counts.

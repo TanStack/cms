@@ -1,14 +1,15 @@
 /**
- * The bound read handle: today's read verbs with an access context bound
- * once, scoped to one CMS instance.
+ * The bound read handle: the read verbs with an access context bound once,
+ * scoped to one CMS instance. This is the idiom for reading content on the
+ * server; the store's `…As(ctx, …)` verbs are the argument form underneath.
  *
  * ```ts
- * const db = cmsAs(cms, accessContext({ session }))
+ * const db = cmsAs(cms, accessContext({ session: await resolveSession(request) }))
  * await db.queryDocuments({ collection: 'post' })
  * ```
  *
- * @internal The `cms.as(ctx)` method form waits for the public shape of the
- * access context; until then this is the argument form underneath it.
+ * It is a function rather than a `cms.as(ctx)` method because `Cms` lives in
+ * the client-safe config module, which must not reach the server read verbs.
  *
  * Server-only.
  */
@@ -26,14 +27,15 @@ import {
   readDocumentWithPendingAs,
   readSingletonAs,
 } from './store/read'
-import type { Cms } from '../config'
+import { listRevisionsAs } from './store/revisions'
+import type { Cms, ResolvedCmsConfig } from '../config'
 import type { AccessContext } from './access-context'
 
 type Bound<F> = F extends (ctx: AccessContext, ...args: infer A) => infer R
   ? (...args: A) => R
   : never
 
-/** @internal */
+/** The read verbs bound to one context (see `cmsAs`). */
 export interface CmsReads {
   readonly context: AccessContext
   queryDocuments: Bound<typeof queryDocumentsAs>
@@ -48,21 +50,35 @@ export interface CmsReads {
   populateRelations: Bound<typeof populateRelationsAs>
   findReferences: Bound<typeof findReferencesAs>
   listTranslations: Bound<typeof listTranslationsAs>
+  listRevisions: Bound<typeof listRevisionsAs>
+}
+
+function isCmsInstance(cms: Cms | ResolvedCmsConfig): cms is Cms {
+  return (
+    typeof (cms as Partial<Cms>).run === 'function' &&
+    typeof (cms as Partial<Cms>).register === 'function' &&
+    'config' in cms
+  )
 }
 
 /**
- * Bind `ctx` to `cms`'s read verbs. Every call runs with `cms`'s config in
- * scope and reads with `ctx`'s visibility and redaction.
- *
- * @internal
+ * Bind `ctx` to `cms`'s read verbs. `cms` is a `createCms` instance or the
+ * config `defineCms` returned. Every call runs with that config in scope and
+ * reads with `ctx`'s visibility and redaction: a `live` context sees
+ * published documents only, fields `ctx` can't read are removed, and a
+ * document it can't see reads as missing.
  */
-export function cmsAs(cms: Cms, ctx: AccessContext): CmsReads {
+export function cmsAs(
+  cms: Cms | ResolvedCmsConfig,
+  ctx: AccessContext,
+): CmsReads {
+  const config = isCmsInstance(cms) ? cms.config : cms
   const bind =
     <A extends Array<unknown>, R>(
       verb: (ctx: AccessContext, ...args: A) => R,
     ): ((...args: A) => R) =>
     (...args) =>
-      runInConfigScope(cms.config, () => verb(ctx, ...args))
+      runInConfigScope(config, () => verb(ctx, ...args))
   return Object.freeze({
     context: ctx,
     queryDocuments: bind(queryDocumentsAs),
@@ -77,5 +93,6 @@ export function cmsAs(cms: Cms, ctx: AccessContext): CmsReads {
     populateRelations: bind(populateRelationsAs),
     findReferences: bind(findReferencesAs),
     listTranslations: bind(listTranslationsAs),
+    listRevisions: bind(listRevisionsAs),
   })
 }

@@ -10,15 +10,19 @@ import {
   normalizeSession,
 } from '../src/index'
 import {
+  CMS_ACCESS_KEY,
   closeStore,
+  cmsTools,
   commitDocument,
   createPreviewToken,
   queryDocuments,
   readDocumentBySlug,
+  runOp,
   stageWrite,
 } from '../src/server'
 import {
   accessContext,
+  assertReadable,
   canReadCollection,
   canReadDocument,
   legacyReadContext,
@@ -26,8 +30,11 @@ import {
   previewTokenContext,
   publicContext,
   redactFor,
+  isAccessContext,
+  parseReadMode,
   storageVisibility,
   systemContext,
+  withMode,
 } from '../src/server/access-context'
 import { cmsAs } from '../src/server/cms-as'
 import type { Cms, CmsConfig } from '../src/index'
@@ -131,11 +138,19 @@ describe('builders', () => {
   it('accessContext derives the actor and permissions from the session', () => {
     const ctx = accessContext({ session: as('author', { agent: 'writer' }) })
     expect(ctx.actor).toEqual({
+      kind: 'agent',
+      agent: 'writer',
+      id: 'u-author',
+      role: 'author',
+    })
+    expect(accessContext({ session: as('author') }).actor).toEqual({
       kind: 'user',
       id: 'u-author',
       role: 'author',
-      agent: 'writer',
     })
+    expect(
+      accessContext({ session: as('author'), agent: 'content-agent' }).actor,
+    ).toMatchObject({ kind: 'agent', agent: 'content-agent' })
     expect(ctx.permissions).toContain('content.write')
     expect(ctx.mode).toBe('live')
     expect(ctx.publicRead).toBe(false)
@@ -157,6 +172,48 @@ describe('builders', () => {
     expect(ctx.session).toBeUndefined()
     expect(ctx.permissions).toEqual([...PERMISSIONS])
     expect(systemContext('sitemap', { mode: 'live' }).mode).toBe('live')
+    expect(systemContext('nightly', { actor: 'scheduler' }).actor).toEqual({
+      kind: 'scheduler',
+      reason: 'nightly',
+    })
+    expect(systemContext('wp import', { actor: 'import' }).actor.kind).toBe(
+      'import',
+    )
+    expect(() => systemContext('x', { actor: 'root' as never })).toThrow(
+      /Unknown trusted actor/,
+    )
+  })
+
+  it('withMode switches the mode and keeps the actor; only built contexts pass', () => {
+    const ctx = accessContext({ session: as('viewer') })
+    const edit = withMode(ctx, 'edit')
+    expect(edit.mode).toBe('edit')
+    expect(edit.actor).toEqual(ctx.actor)
+    expect(withMode(ctx, 'live')).toBe(ctx)
+    expect(isAccessContext(edit)).toBe(true)
+    expect(isAccessContext({ ...edit })).toBe(false)
+    expect(isAccessContext(null)).toBe(false)
+    expect(parseReadMode(null)).toBeUndefined()
+    expect(parseReadMode('preview')).toBe('preview')
+    expect(() => parseReadMode('everything')).toThrow(/Unknown read mode/)
+  })
+
+  it('assertReadable throws like assertCollectionAccess', async () => {
+    await createCms(config('assert')).run(() => {
+      expect(() =>
+        assertReadable(
+          accessContext({ session: UNAUTHENTICATED_SESSION }),
+          'memo',
+        ),
+      ).toThrow(/Unauthorized/)
+      expect(() =>
+        assertReadable(accessContext({ session: as('author') }), 'memo'),
+      ).toThrow(/Forbidden: cannot read memo/)
+      expect(() =>
+        assertReadable(accessContext({ session: as('editor') }), 'memo'),
+      ).not.toThrow()
+      expect(() => assertReadable(systemContext('x'), 'memo')).not.toThrow()
+    })
   })
 
   it('previewContext is scoped to the token document', () => {
@@ -337,6 +394,88 @@ describe('derivation', () => {
     expect(await handle.readDocumentBySlug('memo', 'm-live')).toBeNull()
   })
 
+  it('postRead receives the reading context', async () => {
+    const seen: Array<{ id: string; kind: string; mode: string }> = []
+    const note = defineCollection({
+      name: 'note',
+      label: 'Notes',
+      titleField: 'title',
+      fields: [{ name: 'title', label: 'Title', type: 'text' }],
+      hooks: {
+        postRead: ({ doc, id, access }) => {
+          seen.push({ id, kind: access.actor.kind, mode: access.mode })
+          if (access.actor.kind !== 'public') return
+          return { ...doc, title: `${String(doc.title)} (public)` }
+        },
+      },
+    })
+    const cms = createCms({ ...config('hooks'), collections: [note] })
+    await cms.run(() =>
+      commitDocument('note', 'n1', { title: 'Hello', published: true }),
+    )
+    const editor = accessContext({ session: as('editor'), mode: 'edit' })
+    expect((await cmsAs(cms, editor).readDocument('note', 'n1'))?.title).toBe(
+      'Hello',
+    )
+    expect(
+      (await cmsAs(cms, publicContext()).readDocument('note', 'n1'))?.title,
+    ).toBe('Hello (public)')
+    expect(seen).toEqual([
+      { id: 'n1', kind: 'user', mode: 'edit' },
+      { id: 'n1', kind: 'public', mode: 'live' },
+    ])
+  })
+
+  it('runOp and cmsTools read as the context they are given', async () => {
+    const cms = await seeded()
+    await cms.run(async () => {
+      const list = { collection: 'memo' }
+      const viewer = accessContext({ session: as('viewer'), mode: 'edit' })
+      await expect(
+        runOp('list_documents', list, 'agent', viewer),
+      ).rejects.toThrow(/Forbidden/)
+      const asSystem = (await runOp(
+        'list_documents',
+        list,
+        'agent',
+        systemContext('test: list memos'),
+      )) as Array<unknown>
+      expect(asSystem).toHaveLength(2)
+      await expect(
+        runOp(
+          'list_documents',
+          list,
+          'agent',
+          previewContext({
+            id: 't1',
+            collection: 'memo',
+            docId: 'm-draft',
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+            createdAt: new Date().toISOString(),
+            createdBy: 'ada',
+          }),
+        ),
+      ).rejects.toThrow(/preview context/)
+
+      const tools = await cmsTools('mcp', { access: viewer })
+      const listTool = tools.find((t) => t.name === 'list_documents')!
+      await expect(listTool.execute!(list, {} as never)).rejects.toThrow(
+        /Forbidden/,
+      )
+      const editor = accessContext({ session: as('editor'), mode: 'edit' })
+      const viaCall = (await listTool.execute!(list, {
+        context: { [CMS_ACCESS_KEY]: editor },
+      } as never)) as Array<unknown>
+      expect(viaCall).toHaveLength(2)
+      // A look-alike object is not a context: the bound one applies.
+      await expect(
+        listTool.execute!(list, {
+          context: { [CMS_ACCESS_KEY]: { ...editor } },
+        } as never),
+      ).rejects.toThrow(/Forbidden/)
+    })
+  })
+
   it('scopes reads to the bound instance', async () => {
     const cms = await seeded()
     const other = createCms(config('other'))
@@ -345,6 +484,9 @@ describe('derivation', () => {
     )
     other.register()
     expect(await ids(cmsAs(cms, publicContext()), 'post')).toEqual(['live'])
+    expect(await ids(cmsAs(cms.config, publicContext()), 'post')).toEqual([
+      'live',
+    ])
     expect(await ids(cmsAs(other, publicContext()), 'post')).toEqual([
       'elsewhere',
     ])

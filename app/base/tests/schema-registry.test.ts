@@ -5,6 +5,7 @@ import { beforeEach, afterEach, describe, it, expect } from 'vitest'
 import { defineCms, getCmsConfig, normalizeSession } from '@tanstack/cms-core'
 import type { CmsOpContext, Doc } from '@tanstack/cms-core'
 import {
+  accessContext,
   closeStore,
   getStorage,
   commitDocument,
@@ -32,10 +33,14 @@ import {
 } from '../src/schema-registry.server'
 
 let dir: string
-const ctx = (role = 'admin'): CmsOpContext => ({
-  actor: role,
-  session: normalizeSession({ id: `test-${role}`, role }),
-})
+const ctx = (role = 'admin'): CmsOpContext => {
+  const session = normalizeSession({ id: `test-${role}`, role })
+  return {
+    actor: role,
+    session,
+    access: accessContext({ session, mode: 'edit' }),
+  }
+}
 const definition = (): CollectionDefinition => ({
   name: 'customers',
   label: 'Customers',
