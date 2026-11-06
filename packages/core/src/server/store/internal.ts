@@ -6,16 +6,17 @@
  * Server-only.
  */
 import { randomUUID } from 'node:crypto'
-import { cmsLogger, contentLocales, getCmsConfig } from '../../config'
+import { cmsLogger, getCmsConfig } from '../../config'
 import { CmsError } from '../../errors'
 import {
-  blockTypeMap,
   fillDerivedFields,
   isCollectionReadOnly,
-  isFieldVisible,
   schemaFor,
 } from '../../schema'
-import { isLocalizedValue, primaryLocaleValue } from '../../i18n'
+import {
+  conditionalRequiredIssue,
+  visibleFieldValues,
+} from '../../lib/validation'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { commitEvents, emitCmsEvent, stayedLive } from '../events'
@@ -258,17 +259,11 @@ export function isScalarField(field: Field | undefined): boolean {
   return SCALAR_TYPES.has(field.type)
 }
 
-/** Whether a value counts as "empty" for a `required` check. */
-function isEmptyFieldValue(v: JsonValue | undefined): boolean {
-  if (v === undefined || v === null || v === '') return true
-  if (Array.isArray(v)) return v.length === 0
-  return false
-}
-
 /**
- * Server-side field rules the Zod schema can't express: custom `validate`
- * functions / Standard Schemas (at any depth), relation targets that must
- * exist (at any depth), and top-level `unique`.
+ * Field rules the Zod schema can't express: `required` on visible conditional
+ * fields, custom `validate` functions / Standard Schemas (at any depth), and
+ * the server-only relation targets that must exist (at any depth) and
+ * top-level `unique`.
  */
 export async function checkFieldRules(
   storage: StorageOps,
@@ -279,65 +274,15 @@ export async function checkFieldRules(
 ): Promise<void> {
   const issues: Array<FieldIssue> = []
   const ctx = { doc, id, collection: collection.name }
-  const walk = async (
-    fields: ReadonlyArray<Field>,
-    value: Record<string, unknown> | undefined,
-    path: Array<string>,
-  ): Promise<void> => {
-    for (const f of fields) {
-      let v = value?.[f.name] as JsonValue | undefined
-      const at = [...path, f.name]
-      // A hidden conditional field is not validated at all: skip its
-      // `required`, `validate`, and any nested sub-field checks.
-      if (f.showWhen && !isFieldVisible(f, value as Doc | undefined)) continue
-      // A localized field validates against its default (primary) locale: a
-      // missing non-default translation is allowed (it falls back on read).
-      if (f.localized && isLocalizedValue(v)) {
-        v = primaryLocaleValue(v, contentLocales()?.defaultLocale ?? 'en') as
-          | JsonValue
-          | undefined
-      }
-      // `required` for conditional fields is enforced here (the base Zod
-      // schema relaxed it so a hidden field can never block a save).
-      if (f.showWhen && f.required === true && isEmptyFieldValue(v)) {
-        issues.push({ path: at, message: `${f.label} is required` })
-      }
-      if (f.validate && options?.validators !== false) {
-        const message = await runValidator(f.validate, v, ctx)
-        if (message) issues.push({ path: at, message })
-      }
-      if (f.type === 'group' && f.fields && v && typeof v === 'object') {
-        await walk(f.fields, v as Record<string, unknown>, at)
-      }
-      if (f.type === 'array' && f.fields && Array.isArray(v)) {
-        for (const [i, item] of v.entries()) {
-          await walk(f.fields, item as Record<string, unknown>, [
-            ...at,
-            String(i),
-          ])
-        }
-      }
-      if (f.type === 'blocks' && Array.isArray(v)) {
-        const types = blockTypeMap()
-        for (const [i, block] of v.entries()) {
-          if (!block || typeof block !== 'object' || Array.isArray(block))
-            continue
-          const b = block as Record<string, unknown>
-          const typeName =
-            typeof b._type === 'string'
-              ? b._type
-              : typeof b.type === 'string'
-                ? b.type
-                : undefined
-          const bt = typeName ? types[typeName] : undefined
-          if (bt) {
-            await walk(bt.fields, b, [...at, String(i)])
-          }
-        }
-      }
+  for (const visit of visibleFieldValues(collection.fields, doc)) {
+    const required = conditionalRequiredIssue(visit)
+    if (required) issues.push(required)
+    const { field: f, value: v, path: at } = visit
+    if (f.validate && options?.validators !== false) {
+      const message = await runValidator(f.validate, v, ctx)
+      if (message) issues.push({ path: at, message })
     }
   }
-  await walk(collection.fields, doc, [])
   issues.push(...(await relationIssues(storage, collection, doc)))
   issues.push(...(await uniqueIssues(storage, collection, id, doc)))
   issues.push(...(await locatorIssues(storage, collection, id, doc)))

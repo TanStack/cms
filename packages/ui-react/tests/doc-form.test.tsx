@@ -36,6 +36,7 @@ const link: Collection = {
       name: 'notes',
       label: 'Notes',
       type: 'text',
+      max: 20,
       access: { read: ['editor', 'admin'], write: ['admin'] },
     },
   ],
@@ -337,6 +338,257 @@ describe('DocForm', () => {
       expect.objectContaining({ meta: { publish: true } }),
     )
     expect(submitResult).toBe(true)
+  })
+})
+
+describe('DocForm validation', () => {
+  const fieldError = (container: HTMLElement, name: string) =>
+    container.querySelector(`[data-field-error="${name}"]`)?.textContent ?? null
+
+  function SaveButton() {
+    return <button type="submit">Save</button>
+  }
+
+  const save = () =>
+    act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    })
+
+  it('checks a field against the schema on blur', () => {
+    const { container } = render(
+      <DocForm collection="link" defaultValue={stored} onSubmit={() => {}} />,
+    )
+    fireEvent.change(labelInput(), { target: { value: '' } })
+    expect(fieldError(container, 'label')).toBeNull()
+    fireEvent.focusOut(labelInput())
+    expect(fieldError(container, 'label')).toBe('Label is required')
+
+    fireEvent.change(labelInput(), { target: { value: 'Guides' } })
+    fireEvent.focusOut(labelInput())
+    expect(fieldError(container, 'label')).toBeNull()
+  })
+
+  it('blocks a failing submit, then submits once the field is fixed', async () => {
+    const onSubmit = vi.fn()
+    const { container } = render(
+      <DocForm
+        collection="link"
+        defaultValue={{ ...stored, linkType: 'external' }}
+        onSubmit={onSubmit}
+      >
+        {({ fieldErrors }) => (
+          <>
+            <output data-testid="errors">{JSON.stringify(fieldErrors)}</output>
+            <SaveButton />
+          </>
+        )}
+      </DocForm>,
+    )
+    const url = () => screen.getByLabelText('External URL')
+    fireEvent.change(url(), { target: { value: 'not a url' } })
+    await save()
+    expect(onSubmit).not.toHaveBeenCalled()
+    const message = 'Enter an http(s) URL or a path starting with /'
+    expect(fieldError(container, 'externalUrl')).toBe(message)
+    expect(screen.getByTestId('errors').textContent).toBe(
+      JSON.stringify({ externalUrl: message }),
+    )
+
+    fireEvent.change(url(), { target: { value: 'https://example.com' } })
+    await save()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]![0]).toEqual({
+      externalUrl: 'https://example.com',
+    })
+    expect(fieldError(container, 'externalUrl')).toBeNull()
+  })
+
+  it('keeps the control the user is in when its error appears', () => {
+    const { container } = render(
+      <DocForm collection="link" defaultValue={stored} onSubmit={() => {}} />,
+    )
+    const input = labelInput()
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.focusOut(input)
+    expect(fieldError(container, 'label')).toBe('Label is required')
+    expect(labelInput()).toBe(input)
+  })
+
+  it('checks an array when focus leaves it, not when it moves between its inputs', () => {
+    const menu: Collection = {
+      name: 'menu',
+      label: 'Menus',
+      titleField: 'title',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' },
+        {
+          name: 'items',
+          label: 'Items',
+          type: 'array',
+          fields: [
+            { name: 'name', label: 'Name', type: 'text', required: true },
+            { name: 'href', label: 'Href', type: 'text' },
+          ],
+        },
+      ],
+    }
+    defineCms({ collections: [link, menu], blockTypes: [] })
+    const { container } = render(
+      <DocForm
+        collection="menu"
+        defaultValue={{ title: 'Main', items: [{ name: '', href: '' }] }}
+        onSubmit={() => {}}
+      />,
+    )
+    const name = screen.getByLabelText('Name*')
+    const href = screen.getByLabelText('Href')
+    fireEvent.focusOut(name, { relatedTarget: href })
+    expect(fieldError(container, 'items')).toBeNull()
+    fireEvent.focusOut(href, { relatedTarget: screen.getByLabelText('Title') })
+    expect(fieldError(container, 'items')).toBe('0.name: Name is required')
+  })
+
+  it('re-checks values set without a blur before it submits', async () => {
+    const onSubmit = vi.fn()
+    let submitted: Array<boolean> = []
+    function Editor() {
+      const editor = useDocForm({
+        collection: 'link',
+        defaultValue: stored,
+        onSubmit,
+      })
+      return (
+        <>
+          <button type="button" onClick={() => editor.setValue('label', '')}>
+            Clear
+          </button>
+          <button
+            type="button"
+            onClick={() => editor.setValue('label', 'Fixed')}
+          >
+            Fix
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void editor.submit().then((ok) => {
+                submitted = [...submitted, ok]
+              })
+            }}
+          >
+            Submit
+          </button>
+          <DocForm form={editor} />
+        </>
+      )
+    }
+    render(<Editor />)
+    const click = (name: string) =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name }))
+      })
+    await click('Clear')
+    await click('Submit')
+    await click('Fix')
+    await click('Submit')
+    expect(submitted).toEqual([false, true])
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]![0]).toEqual({ label: 'Fixed' })
+  })
+
+  it('skips fields hidden by showWhen and fields the session cannot write', async () => {
+    const onSubmit = vi.fn()
+    render(
+      <DocForm
+        collection="link"
+        defaultValue={{
+          ...stored,
+          externalUrl: 'not a url',
+          notes: 'far longer than twenty characters',
+        }}
+        access={{ session: sessionFor('editor'), doc: stored }}
+        onSubmit={onSubmit}
+      >
+        <SaveButton />
+      </DocForm>,
+    )
+    fireEvent.change(labelInput(), { target: { value: 'Guides' } })
+    await save()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the errors prop over its own message', () => {
+    const { container } = render(
+      <DocForm
+        collection="link"
+        defaultValue={stored}
+        errors={{ label: 'Taken on the server' }}
+        onSubmit={() => {}}
+      />,
+    )
+    fireEvent.change(labelInput(), { target: { value: '' } })
+    fireEvent.focusOut(labelInput())
+    expect(fieldError(container, 'label')).toBe('Taken on the server')
+  })
+
+  it('turns the schema checks off with validate={false}', async () => {
+    const onSubmit = vi.fn()
+    const { container } = render(
+      <DocForm
+        collection="link"
+        defaultValue={stored}
+        validate={false}
+        onSubmit={onSubmit}
+      >
+        <SaveButton />
+      </DocForm>,
+    )
+    fireEvent.change(labelInput(), { target: { value: '' } })
+    fireEvent.focusOut(labelInput())
+    expect(fieldError(container, 'label')).toBeNull()
+    await save()
+    expect(onSubmit).toHaveBeenCalledWith({ label: '' }, expect.anything())
+  })
+
+  it('runs fieldValidators in place of a field’s schema check', async () => {
+    const onSubmit = vi.fn()
+    const seen: Array<unknown> = []
+    const { container } = render(
+      <DocForm
+        collection="link"
+        defaultValue={stored}
+        fieldValidators={{
+          label: ({ value, doc, field, schemaError }) => {
+            seen.push([field.name, doc.clicks, schemaError])
+            if (schemaError) return `${schemaError}, please`
+            return value === 'Docs!' ? 'No exclamation marks' : undefined
+          },
+          externalUrl: false,
+        }}
+        onSubmit={onSubmit}
+      >
+        <SaveButton />
+      </DocForm>,
+    )
+    fireEvent.change(labelInput(), { target: { value: '' } })
+    fireEvent.focusOut(labelInput())
+    expect(fieldError(container, 'label')).toBe('Label is required, please')
+    expect(seen[0]).toEqual(['label', 3, 'Label is required'])
+
+    fireEvent.change(labelInput(), { target: { value: 'Docs!' } })
+    await save()
+    expect(fieldError(container, 'label')).toBe('No exclamation marks')
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByRole('combobox'), {
+      target: { value: 'external' },
+    })
+    fireEvent.change(screen.getByLabelText('External URL'), {
+      target: { value: 'not a url' },
+    })
+    fireEvent.change(labelInput(), { target: { value: 'Docs' } })
+    await save()
+    expect(onSubmit).toHaveBeenCalledTimes(1)
   })
 })
 

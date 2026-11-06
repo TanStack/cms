@@ -417,15 +417,61 @@ export function PostForm({ post, save }: { post: Doc; save: (patch: Doc) => Prom
 | `renderers` | `CmsRenderers` | The app-wide renderers module from `defineRenderers({ inputs, fieldTypes })`, passed to every `FieldInput`, nested fields included. Without it, `FieldInput` uses the module bound through `createRoutes(definition, { renderers })`. `useDocForm` takes it too. |
 | `access` | `{ session, doc }` | Field-level access: fields the session can't read are left out, and fields it can't write are read-only. `doc` is the stored document, or `null` for the draft. Without `access`, every field is editable; the server still enforces field rules. |
 | `disabled` | `boolean` | Renders every field read-only. |
-| `errors` | `Record<string, string>` | Messages by field name, shown under each control (for example the `fieldErrors` of a failed save). |
+| `validate` | `boolean` | Checks fields against the collection schema on blur and on submit (see [Validation](#validation)). Default `true`. `useDocForm` takes it too. |
+| `fieldValidators` | `{ [fieldName]: ((args) => string \| undefined) \| false }` | Per-field checks run instead of the schema check, or `false` to turn a field's checks off. `useDocForm` takes it too. |
+| `errors` | `Record<string, string>` | Messages by field name, shown under each control in place of the form's own (for example the `fieldErrors` of a failed save). |
 | `changedFields` | `Array<string>` | Field names to highlight, as `FieldInput`'s `changed` does (for example the fields an agent's proposal changes). |
 | `store`, `relationSearch` | | Passed to `FieldInput`: relation titles by collection and id, and the relation search backend. |
 | `id`, `className`, `aria-label` | | Set on the `<form>`. `aria-label` defaults to the collection's label. |
-| `children` | `ReactNode \| (state) => ReactNode` | Rendered after the fields. The function form gets `{ values, patch, dirty, submitting, error, submit, reset, setValue }`. |
+| `children` | `ReactNode \| (state) => ReactNode` | Rendered after the fields. The function form gets `{ values, patch, dirty, submitting, error, fieldErrors, submit, reset, setValue }`. |
 
 `renderers` and `fieldRenderers` work at different levels. `renderers` is the app's module, keyed by input name (a field's `input`) and by custom field type. `fieldRenderers` is an override for one form, keyed by field type. For each top-level field, `DocForm` uses `fieldRenderers[field.type]` if there is one. Otherwise it renders `FieldInput`, which resolves as usual: the field's named input, then its custom type's input (each from `renderers`, then the bound module), then the built-in control. A `renderers.fieldTypes` input replaces only the control under `FieldInput`'s label and error message, and it can't target built-in types. A `fieldRenderers` entry replaces the whole field, for any type.
 
-Fields hidden by `showWhen` aren't rendered, and their stored values stay in the document. There is no client-side validation yet: put a save's field errors in `errors`.
+Fields hidden by `showWhen` aren't rendered, and their stored values stay in the document.
+
+#### Validation
+
+`DocForm` checks each field when it loses focus and again on submit, with the rules the server applies to a write: types, `required`, `min`/`max`, the `slug`, `email`, `url` and `color` formats, select options, and `required` on fields that `showWhen` shows. The checks are `schemaIssues(collection, doc)` from `@tanstack/cms-core`, the functions the server's write path runs, so the form and the server can't disagree about them. A submit that fails them doesn't call `onSubmit`, and `submit()` resolves `false`.
+
+Some rules need the server, so they still surface as a save's errors:
+
+- custom `validate` functions and Standard Schemas;
+- `unique`;
+- relation targets that must exist;
+- `preValidate` hooks;
+- access.
+
+Put the save's `fieldErrors` in `errors`. A message in `errors` replaces the form's own for that field.
+
+Fields that aren't rendered (hidden by `showWhen` or by read access) and fields the session can't write aren't checked: the user couldn't fix them.
+
+`validate={false}` turns the schema checks off. `fieldValidators` replaces them for single fields. Each entry gets `{ value, doc, field, schemaError }` and returns a message, or nothing when the value is fine; `false` turns that field's checks off:
+
+```tsx validate=type
+import { isSafeRedirectTarget } from '@tanstack/cms-core'
+import { DocForm } from '@tanstack/cms-ui-react/primitives'
+import type { Doc } from '@tanstack/cms-core'
+
+export function RedirectForm({ redirect, save }: { redirect: Doc; save: (patch: Doc) => Promise<void> }) {
+  return (
+    <DocForm
+      collection="redirect"
+      defaultValue={redirect}
+      fieldValidators={{
+        // Keep the schema's message, and run the field's server rule early.
+        to: ({ value, schemaError }) =>
+          schemaError ??
+          (isSafeRedirectTarget(value) ? undefined : 'Must be a path starting with / or an http(s) URL'),
+      }}
+      onSubmit={(patch) => save(patch)}
+    >
+      <button type="submit">Save</button>
+    </DocForm>
+  )
+}
+```
+
+When you render `editor.form.Field` yourself instead of `DocForm`, pass `validators={editor.validatorsFor(name)}` to get the same checks.
 
 To keep the form's state in the parent (for example to put the buttons in a header), call `useDocForm` with the same options and pass the result to `DocForm` as `form`:
 
@@ -455,7 +501,7 @@ export function PostEditor({ post, save }: { post: Doc; save: (patch: Doc, publi
 }
 ```
 
-`useDocForm` returns `{ form, collection, values, baseline, patch, dirty, submitting, error, submit, reset, setValue }`. `form` is the TanStack Form instance, for `form.Field` and `form.Subscribe`. `submit(meta?)` resolves `true` when `onSubmit` succeeded. `reset()` goes back to the baseline, and `reset(doc)` loads `doc` and makes it the baseline. `docPatch(baseline, doc)` is the patch computation on its own (also exported from `@tanstack/cms-core`).
+`useDocForm` returns `{ form, collection, values, baseline, patch, dirty, submitting, error, fieldErrors, submit, reset, setValue, validatorsFor }`. `form` is the TanStack Form instance, for `form.Field` and `form.Subscribe`. `submit(meta?)` validates the fields, then resolves `true` when `onSubmit` succeeded, and `false` when a field failed its checks or `onSubmit` threw. `fieldErrors` holds the form's own messages by field name. `reset()` goes back to the baseline, and `reset(doc)` loads `doc` and makes it the baseline. `docPatch(baseline, doc)` is the patch computation on its own (also exported from `@tanstack/cms-core`).
 
 #### With the core editor store
 
