@@ -9,24 +9,17 @@
       "(generated)": {
         "meta": {
           "title": "Title text · My Blog",
-          "description": "Hero subheading",
           "og:title": "Title text",
           "og:type": "website",
           "og:site_name": "My Blog",
-          "og:description": "Hero subheading",
-          "og:image": "/api/media/hero-block.png",
-          "twitter:card": "summary_large_image",
-          "twitter:image": "/api/media/hero-block.png",
-          "twitter:title": "Title text",
-          "twitter:description": "Hero subheading"
+          "twitter:card": "summary",
+          "twitter:title": "Title text"
         },
         "jsonLd": [
           {
             "@context": "https://schema.org",
             "@type": "WebPage",
             "name": "Title text",
-            "description": "Hero subheading",
-            "image": "/api/media/hero-block.png",
             "dateModified": "2026-02-01T00:00:00.000Z"
           }
         ]

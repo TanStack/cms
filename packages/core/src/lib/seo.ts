@@ -10,6 +10,7 @@
 import {
   collections,
   getBylineField,
+  getDateField,
   getImageField,
   getSummaryField,
   isArticleSchemaType,
@@ -212,8 +213,7 @@ export function cmsJsonLd<TDoc extends object = Doc>(
   const out: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': type,
-    [isArticle ? 'headline' : 'name']:
-      seo.title ?? (str(rec[titleField]) || str(rec.title)),
+    [isArticle ? 'headline' : 'name']: seo.title ?? str(rec[titleField]),
   }
   const description = seo.description ?? resolveDescription(rec, collection)
   if (description) out.description = description
@@ -226,8 +226,7 @@ export function cmsJsonLd<TDoc extends object = Doc>(
   if (published) out.datePublished = published
   const modified = str(rec._updatedAt)
   if (modified) out.dateModified = modified
-  const bylineField = collection ? getBylineField(collection) : 'author'
-  const author = bylineField ? str(rec[bylineField]) : ''
+  const author = roleValue(rec, collection && getBylineField(collection))
   if (author && isArticle) out.author = { '@type': 'Person', name: author }
   if (options?.siteName && isArticle) {
     out.publisher = { '@type': 'Organization', name: options.siteName }
@@ -268,64 +267,33 @@ function resolveCollection(col?: string | Collection): Collection | undefined {
   return col
 }
 
+/** The value of a collection role on a document, or `''`. */
+function roleValue(
+  doc: Record<string, unknown>,
+  field: string | undefined,
+): string {
+  return field ? str(doc[field]) : ''
+}
+
 function resolveDescription(
   doc: Record<string, unknown>,
   collection?: Collection,
 ): string {
-  if (collection?.summaryField) return str(doc[collection.summaryField])
-  const summaryField = collection ? getSummaryField(collection) : undefined
-  if (summaryField) {
-    const val = str(doc[summaryField])
-    if (val) return val
-  }
-  for (const key of ['excerpt', 'description', 'summary', 'subheading']) {
-    const val = str(doc[key])
-    if (val) return val
-  }
-  if (Array.isArray(doc.blocks)) {
-    for (const b of doc.blocks) {
-      if (b && typeof b === 'object' && !Array.isArray(b)) {
-        const sub = str((b as Record<string, unknown>).subheading)
-        if (sub) return sub
-      }
-    }
-  }
-  return ''
+  return roleValue(doc, collection && getSummaryField(collection))
 }
 
 function resolveImage(
   doc: Record<string, unknown>,
   collection?: Collection,
 ): string {
-  if (collection?.imageField) return str(doc[collection.imageField])
-  if (collection) {
-    const imgField = getImageField(collection)
-    if (imgField) {
-      const val = str(doc[imgField])
-      if (val) return val
-    }
-  }
-  for (const key of ['hero', 'image', 'coverImage', 'featuredImage', 'cover']) {
-    const val = str(doc[key])
-    if (val) return val
-  }
-  if (Array.isArray(doc.blocks)) {
-    for (const b of doc.blocks) {
-      if (b && typeof b === 'object' && !Array.isArray(b)) {
-        const img = str((b as Record<string, unknown>).image)
-        if (img) return img
-      }
-    }
-  }
-  return ''
+  return roleValue(doc, collection && getImageField(collection))
 }
 
 function resolveDate(
   doc: Record<string, unknown>,
   collection?: Collection,
 ): string {
-  if (collection?.dateField) return str(doc[collection.dateField])
-  return str(doc.publishedDate) || str(doc.publishAt) || str(doc.date)
+  return roleValue(doc, collection && getDateField(collection))
 }
 
 /**
@@ -349,7 +317,7 @@ export function cmsHead<TDoc extends object = Doc>(
   const collection = resolveCollection(options?.collection)
   const seo = seoOverrides(rec)
   const titleField = collection?.titleField ?? 'title'
-  const rawDocTitle = rec ? str(rec[titleField]) || str(rec.title) : ''
+  const rawDocTitle = rec ? str(rec[titleField]) : ''
   const pageTitle = options?.title ?? seo.title ?? rawDocTitle
   const canonicalUrl = options?.canonicalUrl ?? seo.canonical
   const fullTitle =

@@ -246,7 +246,7 @@ describe('@tanstack/cms-ui-dom', () => {
         { _type: 'richText', markdown: 'Hello **Svelte**' },
         {
           _type: 'image',
-          src: '/api/media/pic.jpg',
+          image: '/api/media/pic.jpg',
           alt: 'Alt text',
           caption: 'A caption',
         },
@@ -260,7 +260,7 @@ describe('@tanstack/cms-ui-dom', () => {
           _type: 'callout',
           tone: 'info',
           title: 'Note',
-          body: 'Read carefully',
+          markdown: 'Read carefully',
         },
         {
           _type: 'code',
@@ -294,7 +294,9 @@ describe('@tanstack/cms-ui-dom', () => {
       expect(html).toContain('Hello <strong>Svelte</strong>')
       expect(html).toContain('A caption')
       expect(html).toContain('Get Started')
+      expect(html).toContain('src="/api/media/pic.jpg"')
       expect(html).toContain('data-cms-callout="info"')
+      expect(html).toContain('Read carefully')
       expect(html).toContain('app.svelte')
       expect(html).toContain('Left <strong>col</strong>')
       expect(html).toContain('https://example.com/embed')

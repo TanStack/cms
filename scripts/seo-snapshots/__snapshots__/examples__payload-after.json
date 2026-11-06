@@ -10,23 +10,19 @@
       "(generated)": {
         "meta": {
           "title": "Title text · Payload Showcase",
-          "description": "Hero subheading",
           "og:title": "Title text",
           "og:type": "website",
           "og:site_name": "Payload Showcase",
-          "og:description": "Hero subheading",
           "og:image": "/api/media/hero.png",
           "twitter:card": "summary_large_image",
           "twitter:image": "/api/media/hero.png",
-          "twitter:title": "Title text",
-          "twitter:description": "Hero subheading"
+          "twitter:title": "Title text"
         },
         "jsonLd": [
           {
             "@context": "https://schema.org",
             "@type": "WebPage",
             "name": "Title text",
-            "description": "Hero subheading",
             "image": "/api/media/hero.png",
             "dateModified": "2026-02-01T00:00:00.000Z"
           }
@@ -53,21 +49,17 @@
       "home": {
         "meta": {
           "title": "Welcome · Payload Showcase",
-          "description": "Edit this page — or ask the agent to.",
           "og:title": "Welcome",
           "og:type": "website",
           "og:site_name": "Payload Showcase",
-          "og:description": "Edit this page — or ask the agent to.",
           "twitter:card": "summary",
-          "twitter:title": "Welcome",
-          "twitter:description": "Edit this page — or ask the agent to."
+          "twitter:title": "Welcome"
         },
         "jsonLd": [
           {
             "@context": "https://schema.org",
             "@type": "WebPage",
-            "name": "Welcome",
-            "description": "Edit this page — or ask the agent to."
+            "name": "Welcome"
           }
         ]
       }

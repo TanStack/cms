@@ -112,7 +112,7 @@ All built-ins are styled with the `--cms-*` theme tokens (see [Theming](./themin
 | `richText` | `markdown` | GFM prose. |
 | `image` | `image`, `caption` | Figure with caption. |
 | `cta` | `heading`, `label`, `href` | Call-to-action panel with an accent button. |
-| `callout` | `tone`, `title`, `markdown` (or `body`) | Bordered aside with a tone badge. |
+| `callout` | `tone`, `title`, `markdown` | Bordered aside with a tone badge. |
 | `code` | `code`, `language`, `filename` | Code panel with a filename/language header. |
 | `columns` | `left`, `right` | Two responsive Markdown columns. |
 | `embed` | `url`, `title`, `caption` | Link card for external content. |

@@ -15,9 +15,7 @@
           "og:type": "website",
           "og:site_name": "Acme Docs",
           "og:description": "Description text",
-          "og:image": "/api/media/hero-block.png",
-          "twitter:card": "summary_large_image",
-          "twitter:image": "/api/media/hero-block.png",
+          "twitter:card": "summary",
           "twitter:title": "Title text",
           "twitter:description": "Description text"
         },
@@ -27,7 +25,6 @@
             "@type": "WebPage",
             "name": "Title text",
             "description": "Description text",
-            "image": "/api/media/hero-block.png",
             "dateModified": "2026-02-01T00:00:00.000Z"
           }
         ]

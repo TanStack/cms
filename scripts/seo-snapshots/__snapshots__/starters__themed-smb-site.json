@@ -9,24 +9,17 @@
       "(generated)": {
         "meta": {
           "title": "Page Title text · TanStack CMS",
-          "description": "Hero subheading",
           "og:title": "Page Title text",
           "og:type": "website",
           "og:site_name": "TanStack CMS",
-          "og:description": "Hero subheading",
-          "og:image": "/api/media/hero-block.png",
-          "twitter:card": "summary_large_image",
-          "twitter:image": "/api/media/hero-block.png",
-          "twitter:title": "Page Title text",
-          "twitter:description": "Hero subheading"
+          "twitter:card": "summary",
+          "twitter:title": "Page Title text"
         },
         "jsonLd": [
           {
             "@context": "https://schema.org",
             "@type": "WebPage",
             "name": "Page Title text",
-            "description": "Hero subheading",
-            "image": "/api/media/hero-block.png",
             "dateModified": "2026-02-01T00:00:00.000Z"
           }
         ]

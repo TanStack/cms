@@ -1,7 +1,7 @@
 /**
  * Declare a collection's content roles (`imageField`, `summaryField`,
  * `bylineField`, `bodyField`, `dateField`) explicitly, set to the field the
- * name-based fallbacks pick today:
+ * name-based fallbacks removed from `@tanstack/cms-core` used to pick:
  *
  * - image: the first `image` field, else the first of `hero`, `image`,
  *   `coverImage`, `featuredImage`, `cover` (a `url` or `text` field);
@@ -115,7 +115,7 @@ function readFields(array: ArrayLiteralExpression): {
   return { fields, unreadable }
 }
 
-/** The field each undeclared role resolves to under today's fallbacks. */
+/** The field each undeclared role resolved to under the removed fallbacks. */
 function inferRoles(
   fields: ReadonlyArray<FieldInfo>,
   declared: Partial<Record<Role, string>>,
@@ -194,7 +194,7 @@ function rewrite(
 export const explicitRoles: Codemod = {
   name: 'explicit-roles',
   description:
-    'Declare collection roles (imageField, summaryField, bylineField, bodyField, dateField) that the name-based fallbacks pick today',
+    'Declare collection roles (imageField, summaryField, bylineField, bodyField, dateField) that the removed name-based fallbacks used to pick',
   mightApply: (text) => text.includes('titleField'),
   transform(file: SourceFile, ctx: CodemodContext) {
     const edits: Array<TextEdit> = []

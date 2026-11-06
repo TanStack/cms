@@ -190,7 +190,7 @@ import { BlocksView, SiteShell } from '@tanstack/cms-ui-react/site'
 
 - **JSON-LD and `og:type`.** These used to switch on a collection named `post`. Set `schemaType: 'BlogPosting'` (or `'Article'`, …) on the collection instead. Without it, documents are a `WebPage` with `og:type` `website`.
 - **The "View" link.** The admin's "View page" and "View post" links are replaced by one "View on site" link, which appears for any collection that defines `path`.
-- **The on-page editor and starter home page.** These read the collection's `titleField`, `bylineField`, `summaryField`, `imageField`, and `bodyField`. Each falls back to the old conventions (`author`, `excerpt`, the first `image` field, the first `markdown` field), so existing collections keep working.
+- **The on-page editor, starter home page, and `cmsHead`.** These read the collection's declared roles: `titleField`, `bylineField`, `summaryField`, `imageField`, `bodyField`, and `dateField`. Nothing is guessed from field names (`author`, `excerpt`, `hero`, `publishedDate`, …) or from the first block. Declare the roles; `pnpm codemod explicit-roles <path-to-your-app>` (from a TanStack CMS checkout) sets them to what the old fallbacks picked.
 
 ### 12. AI, MCP, and Start are optional peers
 

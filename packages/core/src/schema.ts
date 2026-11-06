@@ -454,25 +454,20 @@ export interface Collection<TDoc = Doc> {
   /** Optional field name used for the block array body (falls back to the first `blocks` field). */
   blocksField?: string
   /**
-   * Featured image for cards, on-page editing, and the social/OpenGraph image
-   * (falls back to the first `image` field). When set, `cmsHead` reads only
-   * this field.
+   * Featured image for cards, on-page editing, and the social/OpenGraph image.
+   * Defaults to the first `image` field.
    */
   imageField?: string
-  /**
-   * Short summary for cards and meta descriptions (falls back to `excerpt`,
-   * `description`, `summary`, or `subheading`). When set, `cmsHead` reads only
-   * this field.
-   */
+  /** Short summary for cards, on-page editing, and meta descriptions. No default. */
   summaryField?: string
-  /** Author name shown as a byline (falls back to a text field named `author`). */
+  /** Author name shown as a byline and in JSON-LD. No default. */
   bylineField?: string
-  /** Long-form body of flat documents (falls back to the first `markdown`, then `richtext`, field). */
-  bodyField?: string
   /**
-   * Publication date for JSON-LD `datePublished`. When unset, `cmsJsonLd`
-   * tries `publishedDate`, the scheduled `publishAt`, then `date`.
+   * Long-form body of flat documents. Defaults to the first `markdown` or
+   * `richtext` field that isn't the summary.
    */
+  bodyField?: string
+  /** Publication date for JSON-LD `datePublished`. No default. */
   dateField?: string
   /**
    * Data migrations for this collection's documents, in ascending `version`
@@ -704,30 +699,14 @@ export function getSlugField(collection: Collection): string | undefined {
   )
 }
 
-const SUMMARY_NAMES = ['excerpt', 'description', 'summary', 'subheading']
-
-/** Return the short-summary field (excerpt / description), if one exists. */
+/** Return the declared short-summary field, if any. */
 export function getSummaryField(collection: Collection): string | undefined {
-  if (collection.summaryField) return collection.summaryField
-  for (const name of SUMMARY_NAMES) {
-    const f = collection.fields.find((x) => x.name === name)
-    if (
-      f &&
-      (f.type === 'text' || f.type === 'textarea' || f.type === 'markdown')
-    ) {
-      return f.name
-    }
-  }
-  return undefined
+  return collection.summaryField
 }
 
-/** Return the byline (author name) field, if one exists. */
+/** Return the declared byline (author name) field, if any. */
 export function getBylineField(collection: Collection): string | undefined {
-  return (
-    collection.bylineField ??
-    collection.fields.find((f) => f.name === 'author' && f.type === 'text')
-      ?.name
-  )
+  return collection.bylineField
 }
 
 /** Default name of the built-in asset collection (`defineCms({ assets })` overrides). */
@@ -759,17 +738,17 @@ export function isRelationField(field: Field): boolean {
 }
 
 /**
- * Return the long-form body field of a flat (non-block) document: the first
- * `markdown` field, else the first `richtext` field.
+ * Return the long-form body field of a flat (non-block) document: the
+ * declared `bodyField`, else the first `markdown` or `richtext` field that
+ * isn't the summary.
  */
 export function getBodyField(collection: Collection): string | undefined {
   if (collection.bodyField) return collection.bodyField
-  const summary = getSummaryField(collection)
-  const candidates = collection.fields.filter((f) => f.name !== summary)
-  return (
-    candidates.find((f) => f.type === 'markdown')?.name ??
-    candidates.find((f) => f.type === 'richtext')?.name
-  )
+  return collection.fields.find(
+    (f) =>
+      (f.type === 'markdown' || f.type === 'richtext') &&
+      f.name !== collection.summaryField,
+  )?.name
 }
 
 /** Return the declared publication-date field, if any. */
@@ -792,6 +771,9 @@ export interface CollectionRoles {
 /**
  * Resolve every content role of a collection: what cards, on-page editing,
  * and `cmsHead` read for its title, image, summary, byline, body, and date.
+ * Roles are the declared fields, plus one rule each for slug (a field named
+ * `slug`), blocks (the first `blocks` field), image (the first `image`
+ * field), and body (see {@link getBodyField}).
  */
 export function getCollectionRoles(collection: Collection): CollectionRoles {
   return {

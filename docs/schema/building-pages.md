@@ -226,8 +226,10 @@ Package components build admin links with `adminPath('/content')`, which reads `
 `cmsHead(doc, options)` returns `{ meta, links, scripts }` for a route's `head()`:
 
 - `<title>` as `"<title> · <site name>"`, from the collection's `titleField`.
-- `description`, from the collection's `summaryField`. Without a declared one: `excerpt`, `description`, `summary`, `subheading`, or the first block's `subheading`.
-- OpenGraph and Twitter tags, with the image from the collection's `imageField`. Without a declared one: the first `image` field, `hero`, `image`, `coverImage`, `featuredImage`, `cover`, or the first block image. Root-relative images become absolute against `canonicalUrl`.
+- `description`, from the collection's `summaryField`.
+- OpenGraph and Twitter tags, with the image from the collection's `imageField` (default: its first `image` field). Root-relative images become absolute against `canonicalUrl`.
+
+Nothing else stands in: a page built only from blocks has no description or image unless it declares a `summaryField`/`imageField` or fills its `seo` group.
 - `<link rel="canonical">` and `og:url` from `canonicalUrl`.
 - `noindex, nofollow` for unpublished documents (disable with `noIndexDrafts: false`) and for `seo.noindex`.
 - A JSON-LD `<script>` with `jsonLd: true` (derived with `cmsJsonLd`) or `jsonLd: { … }` (used as-is).

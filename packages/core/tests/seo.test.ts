@@ -34,12 +34,16 @@ const post: Collection = {
   name: 'post',
   label: 'Posts',
   titleField: 'title',
+  summaryField: 'excerpt',
+  bylineField: 'author',
+  dateField: 'publishedDate',
   schemaType: 'BlogPosting',
   path: (_doc, id) => `/post/${id}`,
   fields: [
     { name: 'title', label: 'Title', type: 'text' },
     { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
     { name: 'author', label: 'Author', type: 'text' },
+    { name: 'publishedDate', label: 'Published', type: 'date' },
     { name: 'cover', label: 'Cover', type: 'image' },
     seoField(),
   ],
@@ -111,6 +115,52 @@ describe('cmsHead', () => {
       headline: '</script><b>',
       author: { '@type': 'Person', name: 'Ada' },
     })
+  })
+
+  it('reads the description, image, date, and author from the roles only', () => {
+    setup()
+    const doc = {
+      title: 'Post',
+      excerpt: 'Excerpt',
+      author: 'Ada',
+      publishedDate: '2026-01-15',
+      cover: '/c.png',
+      description: 'Not the summary',
+      hero: '/not-the-image.png',
+      date: '2020-01-01',
+      blocks: [{ _type: 'hero', subheading: 'Sub', image: '/b.png' }],
+      published: true,
+    }
+    expect(cmsJsonLd(doc, { collection: 'post' })).toMatchObject({
+      description: 'Excerpt',
+      image: '/c.png',
+      datePublished: '2026-01-15',
+      author: { '@type': 'Person', name: 'Ada' },
+    })
+
+    const bare: Collection = {
+      name: 'note',
+      label: 'Notes',
+      titleField: 'title',
+      schemaType: 'BlogPosting',
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
+        { name: 'author', label: 'Author', type: 'text' },
+        { name: 'hero', label: 'Hero', type: 'url' },
+        { name: 'publishedDate', label: 'Published', type: 'date' },
+      ],
+    }
+    const ld = cmsJsonLd(doc, { collection: bare })
+    expect(ld).not.toHaveProperty('description')
+    expect(ld).not.toHaveProperty('image')
+    expect(ld).not.toHaveProperty('datePublished')
+    expect(ld).not.toHaveProperty('author')
+    expect(
+      cmsHead(doc, { collection: bare }).meta.some(
+        (m) => m.name === 'description' || m.property === 'og:image',
+      ),
+    ).toBe(false)
   })
 
   it('cmsJsonLd uses WebPage for other collections', () => {

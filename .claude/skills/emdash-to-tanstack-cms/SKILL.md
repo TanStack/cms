@@ -230,8 +230,8 @@ tables you used, the Portable Text coverage, how the content was loaded, and a
 - **Hierarchical taxonomies** — flattened into a `multiselect` (parents lost),
   or modelled as a collection + `relation`. Taxonomy archive pages
   (`/category/<slug>`) need an app route (`queryDocuments({ where })`).
-- **Bylines** — the built-in post page renders the plain-text `author` field,
-  not the `authors` relation; byline roles and ordering beyond the array order
+- **Bylines** — the built-in post page renders the plain-text `author` field
+  (declared as `bylineField`), not the `authors` relation; byline roles and ordering beyond the array order
   need app work.
 - **Menus / widget areas / sections / settings** — site chrome with no core
   analogue; rebuild in app code or a singleton collection (`isSingleton`).

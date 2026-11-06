@@ -418,36 +418,22 @@ export function renderBlockToHtml(
   switch (block._type) {
     case 'hero': {
       const image = str(block.image)
-      const heading = escapeHtml(str(block.heading || block.headline))
-      const headingField =
-        block.headline !== undefined && block.heading === undefined
-          ? 'headline'
-          : 'heading'
-      const subheading = str(block.subheading || block.subheadline)
-      const subheadingField =
-        block.subheadline !== undefined && block.subheading === undefined
-          ? 'subheadline'
-          : 'subheading'
+      const heading = escapeHtml(str(block.heading))
+      const subheading = str(block.subheading)
       const imgHtml = image
         ? `<img src="${escapeHtml(image)}" alt="" class="absolute inset-0 h-full w-full object-cover opacity-50" />`
         : ''
       const subHtml = subheading
-        ? `<p class="mt-2 text-lg opacity-85"${fieldAttr(subheadingField)}>${escapeHtml(subheading)}</p>`
+        ? `<p class="mt-2 text-lg opacity-85"${fieldAttr('subheading')}>${escapeHtml(subheading)}</p>`
         : ''
-      return `<section class="relative overflow-hidden" style="background: var(--cms-heading); color: var(--cms-bg); border-radius: var(--cms-radius)"${fieldAttr('image')}>${imgHtml}<div class="relative px-8 py-16"><h2 class="text-3xl font-bold"${fieldAttr(headingField)}>${heading}</h2>${subHtml}</div></section>`
+      return `<section class="relative overflow-hidden" style="background: var(--cms-heading); color: var(--cms-bg); border-radius: var(--cms-radius)"${fieldAttr('image')}>${imgHtml}<div class="relative px-8 py-16"><h2 class="text-3xl font-bold"${fieldAttr('heading')}>${heading}</h2>${subHtml}</div></section>`
     }
     case 'richText': {
-      const md = str(block.markdown || block.body)
-      const mdField =
-        block.body !== undefined && block.markdown === undefined
-          ? 'body'
-          : 'markdown'
-      return `<div class="prose-cms leading-relaxed"${fieldAttr(mdField)}>${renderMarkdownToHtml(md)}</div>`
+      const md = str(block.markdown)
+      return `<div class="prose-cms leading-relaxed"${fieldAttr('markdown')}>${renderMarkdownToHtml(md)}</div>`
     }
     case 'image': {
-      const src = str(block.src || block.image)
-      const srcField =
-        block.image !== undefined && block.src === undefined ? 'image' : 'src'
+      const src = str(block.image)
       const alt = str(block.alt)
       const caption = str(block.caption)
       const imgHtml = src
@@ -456,21 +442,15 @@ export function renderBlockToHtml(
       const capHtml = caption
         ? `<figcaption class="text-center text-sm" style="color: var(--cms-muted)"${fieldAttr('caption')}>${escapeHtml(caption)}</figcaption>`
         : ''
-      return `<figure class="space-y-2"${fieldAttr(srcField)}>${imgHtml}${capHtml}</figure>`
+      return `<figure class="space-y-2"${fieldAttr('image')}>${imgHtml}${capHtml}</figure>`
     }
     case 'quote': {
-      const quote = str(block.quote || block.body)
-      const quoteField =
-        block.body !== undefined && block.quote === undefined ? 'body' : 'quote'
-      const attribution = str(block.attribution || block.author)
-      const attributionField =
-        block.author !== undefined && block.attribution === undefined
-          ? 'author'
-          : 'attribution'
+      const quote = str(block.quote)
+      const attribution = str(block.attribution)
       const attrHtml = attribution
-        ? `<cite class="mt-2 block text-xs not-italic" style="color: var(--cms-muted)"${fieldAttr(attributionField)}>— ${escapeHtml(attribution)}</cite>`
+        ? `<cite class="mt-2 block text-xs not-italic" style="color: var(--cms-muted)"${fieldAttr('attribution')}>— ${escapeHtml(attribution)}</cite>`
         : ''
-      return `<blockquote class="border-l-4 pl-4 italic" style="border-color: var(--cms-accent)"${fieldAttr(quoteField)}><p>${escapeHtml(quote)}</p>${attrHtml}</blockquote>`
+      return `<blockquote class="border-l-4 pl-4 italic" style="border-color: var(--cms-accent)"${fieldAttr('quote')}><p>${escapeHtml(quote)}</p>${attrHtml}</blockquote>`
     }
     case 'cta': {
       const label = escapeHtml(str(block.label) || 'Button')
@@ -485,11 +465,11 @@ export function renderBlockToHtml(
     case 'callout': {
       const tone = str(block.tone) || 'info'
       const title = str(block.title)
-      const body = str(block.body)
+      const body = str(block.markdown)
       const titleHtml = title
         ? `<div class="mb-1 text-sm font-semibold"${fieldAttr('title')}>${escapeHtml(title)}</div>`
         : ''
-      return `<aside data-cms-callout="${escapeHtml(tone)}" class="border-l-4 px-5 py-4" style="border-radius: var(--cms-radius)"><div class="text-xs font-semibold uppercase tracking-wider opacity-70" style="margin-bottom: 0.25rem">${escapeHtml(tone)}</div>${titleHtml}<div class="prose-cms text-sm leading-relaxed"${fieldAttr('body')}>${renderMarkdownToHtml(body)}</div></aside>`
+      return `<aside data-cms-callout="${escapeHtml(tone)}" class="border-l-4 px-5 py-4" style="border-radius: var(--cms-radius)"><div class="text-xs font-semibold uppercase tracking-wider opacity-70" style="margin-bottom: 0.25rem">${escapeHtml(tone)}</div>${titleHtml}<div class="prose-cms text-sm leading-relaxed"${fieldAttr('markdown')}>${renderMarkdownToHtml(body)}</div></aside>`
     }
     case 'code': {
       const filename = str(block.filename)

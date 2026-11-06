@@ -133,17 +133,17 @@ export const cms = defineCms({
 | `slugField?` | `string` | Field used for slug lookups. Defaults to a field named `slug` (`getSlugField()`). |
 | `blocksField?` | `string` | Field holding the page body. Defaults to the first `blocks` field (`getBlocksField()`). |
 | `imageField?` | `string` | Featured image for thumbnails, the on-page editor, `cmsHead`, and JSON-LD. Defaults to the first `image` field (`getImageField()`). |
-| `summaryField?` | `string` | Short summary for cards, meta descriptions, and the on-page editor. Defaults to a field named `excerpt`, `description`, `summary`, or `subheading` (`getSummaryField()`). |
-| `bylineField?` | `string` | Author name for bylines and JSON-LD `author`. Defaults to a text field named `author` (`getBylineField()`). |
-| `bodyField?` | `string` | Long-form body of a flat (non-block) document. Defaults to the first `markdown` field, then the first `richtext` field (`getBodyField()`). |
-| `dateField?` | `string` | Publication date for JSON-LD `datePublished` (`getDateField()`). Without it, `cmsJsonLd` tries `publishedDate`, the scheduled `publishAt`, then `date`. |
+| `summaryField?` | `string` | Short summary for cards, meta descriptions, and the on-page editor (`getSummaryField()`). No default. |
+| `bylineField?` | `string` | Author name for bylines and JSON-LD `author` (`getBylineField()`). No default. |
+| `bodyField?` | `string` | Long-form body of a flat (non-block) document. Defaults to the first `markdown` or `richtext` field that isn't the `summaryField` (`getBodyField()`). |
+| `dateField?` | `string` | Publication date for JSON-LD `datePublished` (`getDateField()`). No default. |
 | `schemaType?` | `string` | schema.org type for JSON-LD, e.g. `'BlogPosting'`. Article types also set `og:type` to `article`. Defaults to `'WebPage'`. |
 | `migrations?` | `Array<ContentMigration>` | Data migrations for stored documents (see [Content migrations](#content-migrations)). |
 | `access?` | `CollectionAccess` | Narrow who can `read`, `write`, `create`, `update`, `publish`, or `delete` (see [Access control](#access-control)). |
 | `hooks?` | `CollectionHooks` | Lifecycle hooks (see [Hooks](#hooks)). |
 | `admin?` | `{ columns?, defaultSort? }` | Admin list defaults. `columns` is the default set of extra columns after the title (editors can toggle them with the column picker); `defaultSort` is `{ field, dir? }` (default: most recently updated first). |
 
-`imageField`, `summaryField`, `bylineField`, `bodyField`, and `dateField` are the collection's content **roles**: what post cards, the on-page editor, and `cmsHead` read. Declare them. A declared role is the only field `cmsHead` reads for it, even when that field is empty for a document. `getCollectionRoles(collection)` returns every role at once. The name-based defaults are going away: run `pnpm codemod explicit-roles <path-to-your-app>` from a TanStack CMS checkout to declare what they pick today.
+`imageField`, `summaryField`, `bylineField`, `bodyField`, and `dateField` are the collection's content **roles**: what post cards, the on-page editor, and `cmsHead` read. Declare them. Nothing is guessed from field names: an undeclared summary, byline, or date is empty, and a block never stands in for a document field. The only defaults are single rules on field types: the first `image` field is the image, the first `markdown` or `richtext` field is the body, the first `blocks` field holds the blocks, and a field named `slug` is the slug. `getCollectionRoles(collection)` returns every role at once. To declare what the removed name-based fallbacks used to pick, run `pnpm codemod explicit-roles <path-to-your-app>` from a TanStack CMS checkout.
 
 ## Field types
 
