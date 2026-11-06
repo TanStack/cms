@@ -15,7 +15,7 @@ import {
   checkFieldRules,
   requireWritableCollection,
 } from './internal'
-import { readDocumentAs } from './read'
+import { readCommittedAs } from './read'
 import { executeStrategyWrite, prepareStagedChange } from './document-state'
 import type { CmsSession } from '../../lib/auth'
 import type { PendingSource, StorageOps, WriteType } from '../../storage/types'
@@ -111,10 +111,8 @@ export async function stageWrite(args: StageWriteArgs): Promise<Pending> {
  * The change set a submit staged, or, when the strategy committed it without
  * staging (`direct`), one describing the change the way a staged-and-approved
  * one reads.
- *
- * @internal
  */
-export function stagedPending(
+function stagedPending(
   args: Pick<
     StageWriteArgs,
     'collection' | 'docId' | 'actor' | 'instruction' | 'source'
@@ -302,7 +300,7 @@ export async function saveDraft(
     ctx?: AccessContext
   },
 ): Promise<Pending> {
-  const live = await readDocumentAs(STAGE_BEFORE_READ, collectionName, id)
+  const live = await readCommittedAs(STAGE_BEFORE_READ, collectionName, id)
   assertExpectedRevision(live, options?.expectedRevision)
   return stageWrite({
     collection: collectionName,

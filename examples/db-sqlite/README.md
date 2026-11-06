@@ -9,8 +9,8 @@ collection in a [TanStack Start](https://tanstack.com/start) app.
   collection stored in SQLite (the default store), seeded on first run.
 - **`createCmsCollectionOptions()`** from `@tanstack/cms-client/db` turns it
   into a TanStack DB collection (`src/collections.ts`). Reads go through the
-  versioned HTTP API; inserts, updates, and deletes go through `createDoc`,
-  `saveDoc`, and `deleteDoc`, so validation, revisions, and access checks
+  versioned HTTP API; inserts, updates, and deletes go through `save`
+  (with `create: true` for a new document) and `deleteDoc`, so validation, revisions, and access checks
   still apply.
 - **Optimistic UI.** The storefront at `/` (`src/routes/home.tsx`) is a
   `useLiveQuery` table. Stock buttons, delete, and "Add product" mutate the

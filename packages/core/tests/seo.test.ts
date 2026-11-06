@@ -339,11 +339,16 @@ describe('webhooks', () => {
     warn.mockRestore()
   })
 
-  it('opts into every commit with the deprecated change alias', async () => {
+  it('opts into every commit with document.created and document.updated', async () => {
     const calls = captureFetch()
     setup({
       events: { dispatch: 'manual' },
-      webhooks: [{ url: 'https://hooks.example.com/cms', events: ['change'] }],
+      webhooks: [
+        {
+          url: 'https://hooks.example.com/cms',
+          events: ['document.created', 'document.updated'],
+        },
+      ],
     })
     await commitDocument('post', 'a', { title: 'A', published: false })
     await deliver()

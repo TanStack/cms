@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { actInput, saveInput, writeVerbs } from '@tanstack/cms-core'
 import {
   commitDocument,
+  getAs,
   listAudit,
   listPending,
-  readDocumentAs,
   systemContext,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
@@ -52,7 +52,15 @@ const collections: Partial<CmsConfig> = {
   ],
 }
 
-const live = (id: string) => readDocumentAs(systemContext('test'), 'post', id)
+const live = async (id: string) =>
+  (
+    await getAs(systemContext('test'), {
+      collection: 'post',
+      id,
+      staged: false,
+      populate: false,
+    })
+  )?.doc ?? null
 
 describe('save and act over HTTP', () => {
   it('are registry ops with the canonical bags', () => {

@@ -19,7 +19,7 @@ import {
 } from '../../lib/validation'
 import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
-import { commitEvents, emitCmsEvent, stayedLive } from '../events'
+import { commitEvents, emitCmsEvent } from '../events'
 import { locatorIssues } from '../locators'
 import { publishedUrlBefore, redirectWritesForMove } from '../locator-redirects'
 import { collectRelations } from './relations'
@@ -478,7 +478,6 @@ export function emitCommit(
   before: Doc | null,
   after: Doc,
 ): void {
-  const live = stayedLive(before, after)
   for (const event of commitEvents(before, after)) {
     emitCmsEvent(event, {
       collection,
@@ -486,7 +485,6 @@ export function emitCommit(
       actor,
       doc: after,
       previous: before,
-      stayedLive: live,
     })
   }
 }

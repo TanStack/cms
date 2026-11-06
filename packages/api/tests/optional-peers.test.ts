@@ -17,7 +17,7 @@ describe('without the optional AI peers', () => {
     const handler = createCmsApiHandler()
     const res = await handler(
       req(
-        '/api/cms/v1/ops/listPublishedDocuments?input=' +
+        '/api/cms/v1/ops/list?input=' +
           encodeURIComponent(JSON.stringify({ collection: 'post' })),
       ),
     )

@@ -30,6 +30,7 @@ export async function page(session: CmsSession, slug: string, id: string) {
     await queryDocumentsAs(publicContext(), { collection: 'tag', limit: 1 })
   ).items[0]?.doc
   const post = await readDocumentAs(publicContext(), 'post', id)
+  await readDocumentAs(publicContext(), 'post', 'warm')
   if (!(await readDocumentAs(systemContext('audit', { mode: 'live' }), 'post', id)))
     return null
   const bySlug = await readDocumentBySlugAs(publicContext(), 'post', slug, {

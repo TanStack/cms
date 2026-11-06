@@ -163,18 +163,6 @@ export interface DocumentSummaryQuery {
 }
 
 /**
- * Paginated document summaries for one collection, read as
- * `publicContext()`.
- *
- * @deprecated Use `queryDocumentSummariesAs(ctx, q)`.
- */
-export function queryDocumentSummaries(
-  q: DocumentSummaryQuery,
-): Promise<{ items: Array<DocSummary>; total: number }> {
-  return queryDocumentSummariesAs(publicContext(), q)
-}
-
-/**
  * Paginated document summaries for one collection as `ctx`: the admin list
  * view. Pending creates (agent drafts not yet approved) are listed first on
  * page 1; a `live` context lists published documents only, without them.
@@ -322,20 +310,7 @@ async function pendingCreateSummaries(
   )
 }
 
-/**
- * All document summaries (optionally one collection / locale), read as
- * `publicContext()`.
- *
- * @deprecated Use `listDocumentsAs(ctx, collectionName, options)`.
- */
-export function listDocuments(
-  collectionName?: string,
-  options?: ListDocumentsOptions,
-): Promise<Array<DocSummary>> {
-  return listDocumentsAs(publicContext(), collectionName, options)
-}
-
-/** Options for `listDocuments`. */
+/** Options for `listDocumentsAs`. */
 export interface ListDocumentsOptions {
   locale?: string
   limit?: number
@@ -380,21 +355,42 @@ const TRANSLATION_LINKS = systemContext('translation links')
 /**
  * One published document, read as `publicContext()`.
  *
- * @deprecated Use `readDocumentAs(ctx, collectionName, id, options)`.
+ * @deprecated Removed in the next alpha. Use
+ * `(await getAs(publicContext(), { collection, id, populate: false }))?.doc ?? null`;
+ * `pnpm codemod read-verbs` rewrites calls.
  */
 export function readDocument(
   collectionName: string,
   id: string,
   options?: { includeDeleted?: boolean },
 ): Promise<Doc | null> {
-  return readDocumentAs(publicContext(), collectionName, id, options)
+  return readCommittedAs(publicContext(), collectionName, id, options)
 }
 
 /**
- * `readDocument` as `ctx`: `null` when the document is missing or `ctx`
- * can't see it.
+ * The committed document as `ctx` reads it, without staged changes.
+ *
+ * @deprecated Removed in the next alpha. Use
+ * `(await getAs(ctx, { collection, id, staged: false, populate: false }))?.doc ?? null`;
+ * `pnpm codemod read-verbs` rewrites calls.
  */
-export async function readDocumentAs(
+export function readDocumentAs(
+  ctx: AccessContext,
+  collectionName: string,
+  id: string,
+  options?: { includeDeleted?: boolean },
+): Promise<Doc | null> {
+  return readCommittedAs(ctx, collectionName, id, options)
+}
+
+/**
+ * The committed document as `ctx` reads it, without staged changes: `null`
+ * when it is missing, trashed (unless `includeDeleted`), or `ctx` can't see
+ * it. `get({ staged: false })` reads through this.
+ *
+ * @internal
+ */
+export async function readCommittedAs(
   ctx: AccessContext,
   collectionName: string,
   id: string,
@@ -428,7 +424,7 @@ export async function readTrashedDocument(
   return applyPostRead(collectionName, id, row.doc, TRASH_READ)
 }
 
-/** What `readDocumentWithPending` returns. */
+/** What `readDocumentWithPendingAs` returns. */
 export interface DocumentWithPending {
   doc: Doc | null
   isPending: boolean
@@ -437,19 +433,6 @@ export interface DocumentWithPending {
   pendingVersion?: number
   /** Whether the committed (live) version is published. */
   livePublished: boolean
-}
-
-/**
- * `readDocumentWithPendingAs` as `publicContext()`, which reads the published
- * version only.
- *
- * @deprecated Use `readDocumentWithPendingAs(ctx, collectionName, id)`.
- */
-export function readDocumentWithPending(
-  collectionName: string,
-  id: string,
-): Promise<DocumentWithPending> {
-  return readDocumentWithPendingAs(publicContext(), collectionName, id)
 }
 
 /**
@@ -500,7 +483,7 @@ export async function readDocumentWithPendingAs(
     }
   }
   // A trashed live document (no restoring pending overlay) is hidden, matching
-  // `readDocument`. Restore reads it directly via `readTrashedDocument`.
+  // `readCommittedAs`. Restore reads it directly via `readTrashedDocument`.
   if (committed && !canReadDocument(ctx, collectionName, committed))
     return hidden
   if (isLiveRead(ctx) && !committed?.published) return hidden
@@ -517,18 +500,6 @@ export async function readDocumentWithPendingAs(
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
-
-/**
- * `populateRelationsAs` as `publicContext()`.
- *
- * @deprecated Use `populateRelationsAs(ctx, collectionName, doc)`.
- */
-export function populateRelations(
-  collectionName: string,
-  doc: Doc,
-): Promise<Record<string, Doc | Array<Doc> | null>> {
-  return populateRelationsAs(publicContext(), collectionName, doc)
 }
 
 /** Whether `select` asks for any relations at all. @internal */
@@ -684,18 +655,6 @@ export async function populateRelationsAs(
   return relations ?? {}
 }
 
-/**
- * The published document of an `isSingleton` collection, read as
- * `publicContext()`.
- *
- * @deprecated Use `readSingletonAs(ctx, collectionName)`.
- */
-export function readSingleton(
-  collectionName: string,
-): Promise<{ id: string; doc: Doc } | null> {
-  return readSingletonAs(publicContext(), collectionName)
-}
-
 /** The single document of an `isSingleton` collection, as `ctx` reads it. */
 export async function readSingletonAs(
   ctx: AccessContext,
@@ -723,139 +682,8 @@ export async function readSingletonAs(
 }
 
 /**
- * `readDocumentBySlugAs` as `publicContext()`.
- *
- * @deprecated Use `readDocumentBySlugAs(ctx, collectionName, slugOrId, options)`.
- */
-export function readDocumentBySlug(
-  collectionName: string,
-  slugOrId: string,
-  options?: { populate?: boolean },
-): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
-  return readDocumentBySlugAs(
-    publicContext(),
-    collectionName,
-    slugOrId,
-    options,
-  )
-}
-
-/**
- * Read by id, or by the collection's slug field (leading slashes ignored),
- * as `ctx`: a match `ctx` can't see is skipped, and the returned document
- * is redacted.
- */
-export function readDocumentBySlugAs(
-  ctx: AccessContext,
-  collectionName: string,
-  slugOrId: string,
-  options?: { populate?: boolean },
-): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
-  return readBySlug(ctx, collectionName, slugOrId, options?.populate)
-}
-
-/**
- * `readDocumentBySlugAs`'s lookup. With `locale`, only documents in that
- * locale match, by id or by slug.
- *
- * @internal
- */
-export async function readBySlug(
-  ctx: AccessContext,
-  collectionName: string,
-  slugOrId: string,
-  populate: boolean | undefined,
-  locale?: string,
-): Promise<{ id: string; doc: Doc; relations?: Relations } | null> {
-  if (!canReadCollection(ctx, collectionName)) return null
-  const storage = await getStorage()
-  const live = isLiveRead(ctx)
-  const withRelations = async (id: string, doc: Doc) => ({
-    id,
-    doc: redactFor(ctx, collectionName, doc),
-    ...(populate
-      ? {
-          relations: await populateRelationsAs(ctx, collectionName, doc),
-        }
-      : {}),
-  })
-  // An id match wins (and an unpublished or unreadable id match returns null
-  // rather than falling through to slug matches). Trashed documents are
-  // hidden, same as `findDocumentsBySlug`.
-  const direct = await storage.getDocument(collectionName, slugOrId)
-  if (
-    direct &&
-    !direct.deletedAt &&
-    (locale === undefined || direct.locale === locale)
-  ) {
-    if (live && !direct.published) return null
-    if (!canReadDocument(ctx, collectionName, direct)) return null
-    return withRelations(
-      slugOrId,
-      await applyPostRead(collectionName, slugOrId, direct.doc, ctx),
-    )
-  }
-  for (const row of await storage.findDocumentsBySlug(
-    collectionName,
-    slugOrId,
-  )) {
-    if (locale !== undefined && row.locale !== locale) continue
-    if (live && !row.published) continue
-    if (!canReadDocument(ctx, collectionName, row)) continue
-    const doc = await applyPostRead(collectionName, row.id, row.doc, ctx)
-    if (live && !doc.published) continue
-    return withRelations(row.id, doc)
-  }
-  return null
-}
-
-/**
- * `findDocumentBySlugAs` as `publicContext()`.
- *
- * @deprecated Use `findDocumentBySlugAs(ctx, slugOrId, options)`.
- */
-export function findDocumentBySlug(
-  slugOrId: string,
-  options?: { preferred?: Array<string>; populate?: boolean },
-): Promise<{
-  collection: string
-  id: string
-  doc: Doc
-  relations?: Relations
-} | null> {
-  return findDocumentBySlugAs(publicContext(), slugOrId, options)
-}
-
-/**
- * Find a document `ctx` can see by id/slug across collections, trying
- * `preferred` collections first. Used by the public `/p/:id` and
- * `/post/:id` routes.
- */
-export async function findDocumentBySlugAs(
-  ctx: AccessContext,
-  slugOrId: string,
-  options?: { preferred?: Array<string>; populate?: boolean },
-): Promise<{
-  collection: string
-  id: string
-  doc: Doc
-  relations?: Relations
-} | null> {
-  const preferred = (options?.preferred ?? []).filter((c) => collections()[c])
-  const order = [
-    ...preferred,
-    ...Object.keys(collections()).filter((c) => !preferred.includes(c)),
-  ]
-  for (const collection of order) {
-    const found = await readBySlug(ctx, collection, slugOrId, options?.populate)
-    if (found) return { collection, ...found }
-  }
-  return null
-}
-
-/**
  * Published documents grouped by collection and id, as an anonymous visitor
- * sees them. Prefer `queryDocumentsAs` for large sites.
+ * sees them. Prefer `listAs` for large sites.
  */
 export async function listPublicDocuments(
   collectionName?: string,
@@ -905,19 +733,6 @@ async function scanCollection(
     out.push(...items)
     if (items.length < PAGE) return out
   }
-}
-
-/**
- * `findReferencesAs` as `publicContext()`.
- *
- * @deprecated Use `findReferencesAs(ctx, collectionName, id, adapter)`.
- */
-export function findReferences(
-  collectionName: string,
-  id: string,
-  adapter?: StorageOps,
-): Promise<Array<DocumentReference>> {
-  return findReferencesAs(publicContext(), collectionName, id, adapter)
 }
 
 /**
@@ -1065,18 +880,6 @@ export async function findReferencesAs(
 }
 
 /**
- * `listTranslationsAs` as `publicContext()`.
- *
- * @deprecated Use `listTranslationsAs(ctx, collectionName, docId)`.
- */
-export function listTranslations(
-  collectionName: string,
-  docId: string,
-): Promise<Array<TranslationSummary>> {
-  return listTranslationsAs(publicContext(), collectionName, docId)
-}
-
-/**
  * All locale variants linked to a document (canonical source +
  * translations) that `ctx` can see.
  */
@@ -1087,13 +890,17 @@ export async function listTranslationsAs(
 ): Promise<Array<TranslationSummary>> {
   const collection = requireCollection(collectionName)
   const storage = await getStorage()
-  const current = await readDocumentAs(TRANSLATION_LINKS, collectionName, docId)
+  const current = await readCommittedAs(
+    TRANSLATION_LINKS,
+    collectionName,
+    docId,
+  )
   if (!current) return []
   const canonicalId =
     typeof current.translationOf === 'string' && current.translationOf
       ? current.translationOf
       : docId
-  const canonical = await readDocumentAs(
+  const canonical = await readCommittedAs(
     TRANSLATION_LINKS,
     collectionName,
     canonicalId,
@@ -1141,7 +948,7 @@ export async function listTranslationsAs(
   if (bypassesRules(ctx) && !ctx.scope && !live) return Array.from(out.values())
   const visible: Array<TranslationSummary> = []
   for (const variant of out.values()) {
-    const doc = await readDocumentAs(
+    const doc = await readCommittedAs(
       TRANSLATION_LINKS,
       collectionName,
       variant.id,

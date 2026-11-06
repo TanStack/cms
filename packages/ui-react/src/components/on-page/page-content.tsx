@@ -14,7 +14,7 @@ import {
   editBlockWithAi,
   editFieldWithAi,
   editPageBlocks,
-  saveDoc,
+  save,
   savePageBlocks,
 } from '@tanstack/cms-api/start'
 import { useCan, useCmsAuth } from '../../lib/auth'
@@ -126,7 +126,7 @@ export function InteractivePageContent({
     setBusy('save')
     setError(null)
     try {
-      await saveDoc({
+      await save({
         data: {
           collection,
           id,
@@ -278,7 +278,7 @@ export function InteractivePageContent({
     setBusy('save')
     setError(null)
     try {
-      await saveDoc({
+      await save({
         data: {
           collection,
           id,

@@ -5,7 +5,7 @@ import {
   runScheduledPublishing,
   stageWrite,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, moveLiveUnder, req, setupCms } from './helpers'
@@ -40,15 +40,26 @@ async function seed() {
 describe('drafts of published documents', () => {
   it('saving a live document keeps the live version and stores a draft', async () => {
     await seed()
-    const saved = await call('saveDoc', {
+    const saved = await call('save', {
       collection: 'post',
       id: 'live',
       doc: { title: 'Live v2', published: true },
     })
     expect(saved.status).toBe(200)
-    expect(saved.result).toMatchObject({ draft: true, staged: false })
+    expect(saved.result).toMatchObject({
+      state: { changeSet: { source: 'draft' } },
+    })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'live',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
 
     const editing = await call('getDocument', {
@@ -67,20 +78,29 @@ describe('drafts of published documents', () => {
 
   it('publish: true commits and clears the draft', async () => {
     await seed()
-    await call('saveDoc', {
+    await call('save', {
       collection: 'post',
       id: 'live',
       doc: { title: 'Draft title', published: true },
     })
-    const published = await call('saveDoc', {
+    const published = await call('save', {
       collection: 'post',
       id: 'live',
       doc: { title: 'Final title', published: true },
       publish: true,
     })
-    expect(published.result).toMatchObject({ staged: false })
+    expect(published.result).toMatchObject({ state: { changeSet: null } })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'live',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Final title')
     const editing = await call('getDocument', {
       collection: 'post',
@@ -91,32 +111,50 @@ describe('drafts of published documents', () => {
 
   it('unpublishing takes effect immediately', async () => {
     await seed()
-    await call('saveDoc', {
+    await call('save', {
       collection: 'post',
       id: 'live',
       doc: { title: 'Live', published: false },
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.published,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'live',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.published,
     ).toBe(false)
   })
 
   it('unpublished documents commit directly', async () => {
     await seed()
-    const saved = await call('saveDoc', {
+    const saved = await call('save', {
       collection: 'post',
       id: 'wip',
       doc: { title: 'WIP 2', published: false },
     })
-    expect(saved.result.draft).toBeUndefined()
+    expect(saved.result.state.changeSet).toBeNull()
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'wip',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('WIP 2')
   })
 
   it('discardDraft restores the live version for editing', async () => {
     await seed()
-    await call('saveDoc', {
+    await call('save', {
       collection: 'post',
       id: 'live',
       doc: { title: 'Scrap', published: true },
@@ -140,13 +178,21 @@ describe('drafts of published documents', () => {
 
   it('stale drafts are rejected by optimistic concurrency', async () => {
     await seed()
-    const rev = (await readDocumentAs(systemContext('test'), 'post', 'live'))
-      ?._revision as number
+    const rev = (
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'live',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
+    )?._revision as number
     await commitDocument('post', 'live', {
       title: 'Someone else',
       published: true,
     })
-    const saved = await call('saveDoc', {
+    const saved = await call('save', {
       collection: 'post',
       id: 'live',
       doc: { title: 'Mine', published: true },
@@ -173,13 +219,31 @@ describe('approving stale proposals', () => {
     expect(stale.status).toBe(409)
     expect(stale.code).toBe('CONFLICT')
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'wip',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Human')
 
     const forced = await call('approveChange', { id: pending.id, force: true })
     expect(forced.status).toBe(200)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'wip',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Agent')
   })
 })
@@ -203,15 +267,28 @@ describe('scheduled unpublish', () => {
     })
     await runScheduledPublishing()
     off()
-    const expired = await readDocumentAs(
-      systemContext('test'),
-      'post',
-      'expiring',
-    )
+    const expired =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'expiring',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(expired?.published).toBe(false)
     expect(expired?.unpublishAt).toBeUndefined()
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'later'))?.published,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'later',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.published,
     ).toBe(true)
     expect(events).toEqual(['expiring'])
   })

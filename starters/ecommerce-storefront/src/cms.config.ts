@@ -4,7 +4,6 @@ import {
   commitDocument,
   getAs,
   publicContext,
-  readDocumentAs,
   systemContext,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
@@ -79,11 +78,18 @@ export function registerEcommerceStorefrontCms(
           if (Number(variant.inventory ?? 0) < input.quantity) {
             throw new CmsError('Insufficient inventory.', 'BAD_REQUEST')
           }
-          const existing = await readDocumentAs(
-            systemContext('storefront: carts are server-owned records'),
-            'cart',
-            input.cartId,
-          )
+          const existing =
+            (
+              await getAs(
+                systemContext('storefront: carts are server-owned records'),
+                {
+                  collection: 'cart',
+                  id: input.cartId,
+                  staged: false,
+                  populate: false,
+                },
+              )
+            )?.doc ?? null
           const currentItems = existing?.itemsJson
             ? (JSON.parse(String(existing.itemsJson)) as Array<{
                 variantId: string
@@ -116,11 +122,18 @@ export function registerEcommerceStorefrontCms(
           paymentToken: z.string(),
         }),
         run: async (input) => {
-          const cart = await readDocumentAs(
-            systemContext('storefront: carts are server-owned records'),
-            'cart',
-            input.cartId,
-          )
+          const cart =
+            (
+              await getAs(
+                systemContext('storefront: carts are server-owned records'),
+                {
+                  collection: 'cart',
+                  id: input.cartId,
+                  staged: false,
+                  populate: false,
+                },
+              )
+            )?.doc ?? null
           if (!cart) {
             throw new CmsError('Cart not found.', 'NOT_FOUND')
           }

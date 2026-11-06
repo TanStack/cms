@@ -23,7 +23,6 @@ import {
   systemContext,
   getAs,
   listAs,
-  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import type { Doc } from '@tanstack/cms-core'
 
@@ -110,7 +109,15 @@ export async function castVoteForVoter(
   }
   const { id: resolvedId } = await resolvePost(postId)
   const id = voteId(resolvedId, voterId)
-  const existing = await readDocumentAs(VOTES, 'vote', id)
+  const existing =
+    (
+      await getAs(VOTES, {
+        collection: 'vote',
+        id,
+        staged: false,
+        populate: false,
+      })
+    )?.doc ?? null
 
   if (
     existing &&
@@ -128,7 +135,15 @@ export async function castVoteForVoter(
 
   // Recount from source — never trust client-supplied counts.
   const tally = await tallyVotes(resolvedId)
-  const stored = await readDocumentAs(VOTES, 'post', resolvedId)
+  const stored =
+    (
+      await getAs(VOTES, {
+        collection: 'post',
+        id: resolvedId,
+        staged: false,
+        populate: false,
+      })
+    )?.doc ?? null
   await commitDocument(
     'post',
     resolvedId,
@@ -147,7 +162,14 @@ export async function getVoteState(
   const rec = post as Record<string, unknown>
   const mine =
     voterId != null && voterId !== ''
-      ? await readDocumentAs(VOTES, 'vote', voteId(resolvedId, voterId))
+      ? ((
+          await getAs(VOTES, {
+            collection: 'vote',
+            id: voteId(resolvedId, voterId),
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null)
       : null
   return {
     upvotes: Number(rec.upvotes ?? 0),

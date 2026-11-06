@@ -5,7 +5,6 @@ import {
   getAs,
   listAs,
   publicContext,
-  readDocumentAs,
   systemContext,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
@@ -44,13 +43,20 @@ export function registerMembershipCourseCms(
           submittedQuizAnswer: z.string().optional(),
         }),
         run: async (input) => {
-          const enrolment = await readDocumentAs(
-            systemContext(
-              'course progress: enrolments are server-owned records',
-            ),
-            'enrolment',
-            input.enrolmentId,
-          )
+          const enrolment =
+            (
+              await getAs(
+                systemContext(
+                  'course progress: enrolments are server-owned records',
+                ),
+                {
+                  collection: 'enrolment',
+                  id: input.enrolmentId,
+                  staged: false,
+                  populate: false,
+                },
+              )
+            )?.doc ?? null
           if (!enrolment) {
             throw new CmsError('Enrolment not found.', 'NOT_FOUND')
           }

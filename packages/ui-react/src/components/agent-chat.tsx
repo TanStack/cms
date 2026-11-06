@@ -26,6 +26,42 @@ const object = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : null
+interface StagedProposal {
+  id: string
+  version: number
+  kind: string
+  preview: Record<string, unknown> | null
+}
+
+/**
+ * The change a write tool staged for review: `save_document` reports it on
+ * `state.changeSet`, the delete, restore and unpublish tools as `pendingId`.
+ */
+function stagedProposal(
+  result: Record<string, unknown> | null,
+): StagedProposal | null {
+  if (!result) return null
+  if (result.staged === true && typeof result.pendingId === 'string')
+    return {
+      id: result.pendingId,
+      version: Number(result.pendingVersion),
+      kind: String(result.changeType ?? 'change'),
+      preview: object(result.resultingDocument),
+    }
+  const changeSet = object(object(result.state)?.changeSet)
+  if (
+    changeSet &&
+    typeof changeSet.id === 'string' &&
+    changeSet.source !== 'draft'
+  )
+    return {
+      id: changeSet.id,
+      version: Number(changeSet.version),
+      kind: 'change',
+      preview: object(result.doc),
+    }
+  return null
+}
 const display = (value: unknown) => {
   try {
     return typeof value === 'string' ? value : (JSON.stringify(value) ?? '')
@@ -238,27 +274,18 @@ function ToolResult({
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))]
     .filter((key) => !key.startsWith('_') && key !== 'published')
     .slice(0, 6)
-  const proposed =
-    result?.staged === true && typeof result.pendingId === 'string'
-  const preview = object(result?.resultingDocument)
+  const proposal = stagedProposal(result)
+  const preview = proposal?.preview
   const collection =
     typeof result?.collection === 'string' ? result.collection : ''
   const title = getCmsConfig().collections[collection]?.label ?? collection
   async function approve() {
-    if (
-      !result ||
-      typeof result.pendingId !== 'string' ||
-      !Number.isSafeInteger(result.pendingVersion)
-    )
-      return
+    if (!result || !proposal || !Number.isSafeInteger(proposal.version)) return
     setBusy(true)
     setError('')
     try {
       await approveChange({
-        data: {
-          id: String(result.pendingId),
-          expectedVersion: Number(result.pendingVersion),
-        },
+        data: { id: proposal.id, expectedVersion: proposal.version },
       })
       setApproved(true)
       controls.appendMessage(
@@ -278,15 +305,15 @@ function ToolResult({
     <section
       className="cms-chat-tool"
       aria-label={
-        proposed ? adminT('chat.recordProposal') : adminT('chat.toolResult')
+        proposal ? adminT('chat.recordProposal') : adminT('chat.toolResult')
       }
     >
       <strong>
         {tool.status === 'error'
           ? adminT('chat.attention')
-          : proposed
+          : proposal
             ? adminT('chat.proposed', {
-                kind: String(result?.changeType ?? 'change'),
+                kind: proposal.kind,
                 collection: title,
                 id: String(result?.id),
               })
@@ -326,13 +353,13 @@ function ToolResult({
       )}
       <details>
         <summary>
-          {proposed
+          {proposal
             ? adminT('chat.inspectRecord')
             : adminT('chat.inspectResult')}
         </summary>
         <pre>{display(preview ?? tool.result)}</pre>
       </details>
-      {proposed && (
+      {proposal && (
         <div>
           {approved ? (
             <p role="status">{adminT('chat.approved')}</p>
@@ -340,7 +367,7 @@ function ToolResult({
             <>
               {preview &&
                 auth.permissions.includes('review.decide') &&
-                Number.isSafeInteger(result?.pendingVersion) && (
+                Number.isSafeInteger(proposal.version) && (
                   <button disabled={busy} onClick={() => void approve()}>
                     {adminT('chat.approve')}
                   </button>

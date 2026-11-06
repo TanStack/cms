@@ -72,10 +72,10 @@ import {
   publicContext,
   systemContext,
   accessContext,
-  readDocumentBySlugAs,
-  readDocumentAs,
+  readTrashedDocument,
   listRevisionsAs,
   readDocumentWithPendingAs,
+  getAs,
 } from '../../src/server'
 import type { CmsReviewConfig } from '../../src/index'
 import type { CmsExport, StorageAdapter } from '../../src/server'
@@ -215,7 +215,17 @@ export function runWorkflowCharacterization(
         })
 
       async function publicTitle(): Promise<unknown> {
-        const found = await readDocumentBySlugAs(publicContext(), 'post', 'p1')
+        const found =
+          (await getAs(publicContext(), {
+            collection: 'post',
+            id: 'p1',
+            populate: false,
+          })) ??
+          (await getAs(publicContext(), {
+            collection: 'post',
+            locator: 'p1',
+            populate: false,
+          }))
         return found?.doc.title
       }
 
@@ -244,7 +254,14 @@ export function runWorkflowCharacterization(
           expect(pending.after.title).toBe('Draft')
           expect(await listPending()).toHaveLength(1)
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toBeNull()
           expect(await publicTitle()).toBeUndefined()
           expect(
@@ -278,7 +295,16 @@ export function runWorkflowCharacterization(
           })
           expect(pending.before?.title).toBe('Hello')
           expect(
-            (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+            (
+              (
+                await getAs(systemContext('test'), {
+                  collection: 'post',
+                  id: 'p1',
+                  staged: false,
+                  populate: false,
+                })
+              )?.doc ?? null
+            )?.title,
           ).toBe('Hello')
           expect(await publicTitle()).toBe('Hello')
           expect((await listPublicDocuments('post')).post?.p1?.title).toBe(
@@ -454,7 +480,14 @@ export function runWorkflowCharacterization(
           expect(await getPending(pending.id)).toBeNull()
           expect(await listPending()).toEqual([])
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Hello, world',
             published: true,
@@ -513,8 +546,16 @@ export function runWorkflowCharacterization(
           await drainDurable()
           await approve(pending.id)
           expect(
-            (await readDocumentAs(systemContext('test'), 'post', 'p1'))
-              ?._revision,
+            (
+              (
+                await getAs(systemContext('test'), {
+                  collection: 'post',
+                  id: 'p1',
+                  staged: false,
+                  populate: false,
+                })
+              )?.doc ?? null
+            )?._revision,
           ).toBe(1)
           expect(
             (await listRevisionsAs(systemContext('test'), 'post', 'p1'))[0],
@@ -553,8 +594,16 @@ export function runWorkflowCharacterization(
           })
           await approve(pending.id, { publish: true })
           expect(
-            (await readDocumentAs(systemContext('test'), 'post', 'p1'))
-              ?.published,
+            (
+              (
+                await getAs(systemContext('test'), {
+                  collection: 'post',
+                  id: 'p1',
+                  staged: false,
+                  populate: false,
+                })
+              )?.doc ?? null
+            )?.published,
           ).toBe(true)
           expect(await publicTitle()).toBe('New')
         })
@@ -582,7 +631,14 @@ export function runWorkflowCharacterization(
           })
           expect(await listPending()).toEqual([])
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Human',
             _revision: 2,
@@ -633,14 +689,20 @@ export function runWorkflowCharacterization(
           await drainDurable()
           await approve(pending.id, { approver: 'reviewer' })
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toBeNull()
           expect(await publicTitle()).toBeUndefined()
-          expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1', {
-              includeDeleted: true,
-            }),
-          ).toMatchObject({ _revision: 2, deletedAt: expect.any(String) })
+          expect(await readTrashedDocument('post', 'p1')).toMatchObject({
+            _revision: 2,
+            deletedAt: expect.any(String),
+          })
           // fixed in phase 4a (#1: direct commit audit) — seedLive's commit is
           // audited too.
           // decided in phase 4 (2026-11-06): stage decisions are audited.
@@ -685,7 +747,14 @@ export function runWorkflowCharacterization(
           expect(decided.id).toBe(pending.id)
           expect(await listPending()).toEqual([])
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Hello',
             _revision: 1,
@@ -795,7 +864,14 @@ export function runWorkflowCharacterization(
           )
           expect(await listPending()).toEqual([])
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Hello',
             _revision: 1,
@@ -921,7 +997,14 @@ export function runWorkflowCharacterization(
           })
           await approve(proposal.id)
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Agent',
             slug: 'p1-moved',
@@ -948,8 +1031,16 @@ export function runWorkflowCharacterization(
             [1, 'human', 'Created document'],
           ])
           expect(
-            (await readDocumentAs(systemContext('test'), 'post', 'p2'))
-              ?._revision,
+            (
+              (
+                await getAs(systemContext('test'), {
+                  collection: 'post',
+                  id: 'p2',
+                  staged: false,
+                  populate: false,
+                })
+              )?.doc ?? null
+            )?._revision,
           ).toBe(1)
         })
 
@@ -1047,7 +1138,14 @@ export function runWorkflowCharacterization(
           await seedLive()
           await deleteDocument('post', 'p1')
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toBeNull()
           expect(
             (await listRevisionsAs(systemContext('test'), 'post', 'p1'))[0],
@@ -1096,7 +1194,14 @@ export function runWorkflowCharacterization(
             { collection: 'post', id: 'p1', publishedAt: AFTER_LATER },
           ])
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             published: true,
             publishAt: LATER,
@@ -1157,7 +1262,15 @@ export function runWorkflowCharacterization(
           takeBus()
           // Unpublishes are not part of the returned list.
           expect(await runScheduledPublishing(AFTER_LATER)).toEqual([])
-          const doc = await readDocumentAs(systemContext('test'), 'post', 'p1')
+          const doc =
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null
           expect(doc).toMatchObject({ published: false, _revision: 2 })
           expect(doc?.unpublishAt).toBeUndefined()
           expect(
@@ -1204,7 +1317,14 @@ export function runWorkflowCharacterization(
             publishAt: LATER,
           })
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Hello',
             published: true,
@@ -1219,7 +1339,14 @@ export function runWorkflowCharacterization(
           ])
           expect(await listPending()).toEqual([])
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p1'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toMatchObject({
             title: 'Next',
             published: true,
@@ -1248,8 +1375,16 @@ export function runWorkflowCharacterization(
             after: { publishAt: LATER, published: false },
           })
           expect(
-            (await readDocumentAs(systemContext('test'), 'post', 'p1'))
-              ?.publishAt,
+            (
+              (
+                await getAs(systemContext('test'), {
+                  collection: 'post',
+                  id: 'p1',
+                  staged: false,
+                  populate: false,
+                })
+              )?.doc ?? null
+            )?.publishAt,
           ).toBeUndefined()
         })
       })
@@ -1337,7 +1472,16 @@ export function runWorkflowCharacterization(
             source: 'review',
           })
           expect(
-            (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+            (
+              (
+                await getAs(systemContext('test'), {
+                  collection: 'post',
+                  id: 'p1',
+                  staged: false,
+                  populate: false,
+                })
+              )?.doc ?? null
+            )?.title,
           ).toBe('Trusted')
           expect((await listPending()).map((p) => p.docId).sort()).toEqual([
             'boom',
@@ -1425,13 +1569,18 @@ export function runWorkflowCharacterization(
           })
           const agent = accessContext({ session: admin, mode: 'edit' })
           await runOp(
-            'create_document',
-            { collection: 'post', id: 'p2', doc: { title: 'New' } },
+            'save_document',
+            {
+              collection: 'post',
+              id: 'p2',
+              create: true,
+              doc: { title: 'New' },
+            },
             'mcp',
             agent,
           )
           await runOp(
-            'update_document',
+            'save_document',
             { collection: 'post', id: 'p1', doc: { title: 'Edited' } },
             'mcp',
             agent,
@@ -1447,7 +1596,14 @@ export function runWorkflowCharacterization(
           ])
           expect(await publicTitle()).toBe('Hello')
           expect(
-            await readDocumentAs(systemContext('test'), 'post', 'p2'),
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: 'p2',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
           ).toBeNull()
         })
 

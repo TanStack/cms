@@ -18,7 +18,7 @@ import {
   closeStore,
   commitDocument,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api'
 import { createCmsClient } from '../src/index'
@@ -81,8 +81,8 @@ function fakeCms(total: number) {
   const cms = {
     op: (name: string, input: Record<string, unknown>) => {
       calls.push({ name, input })
-      if (name !== 'listPublishedDocuments')
-        return Promise.resolve({ ok: true })
+      if (name !== 'list')
+        return Promise.resolve({ ok: true, state: { changeSet: null } })
       const offset = Number(input.offset)
       const count = Math.max(0, Math.min(Number(input.limit), total - offset))
       return Promise.resolve({
@@ -142,12 +142,39 @@ describe('createCmsCollectionOptions options', () => {
 
     await collection.insert({ slug: 'new' } as { slug: string; id: string })
       .isPersisted.promise
-    const create = calls.find((c) => c.name === 'createDoc')
+    const create = calls.find((c) => c.name === 'save')
     expect(create?.input).toMatchObject({
       collection: 'post',
+      create: true,
       doc: { slug: 'new' },
     })
     expect(String(create?.input.id)).toMatch(/^[0-9a-f-]{36}$/)
+  })
+
+  it('reports a write left for review through onStaged, but not a draft', async () => {
+    const sources: Array<string | null> = ['review', 'draft']
+    const cms = {
+      op: (name: string) => {
+        if (name === 'list') return Promise.resolve({ items: [], total: 0 })
+        const source = sources.shift()
+        return Promise.resolve({
+          state: { changeSet: source ? { id: `cs-${source}`, source } : null },
+        })
+      },
+    } as unknown as CmsClient
+    const onStaged = vi.fn()
+    const collection = createCollection(
+      createCmsCollectionOptions<{ title: string }>(
+        cms,
+        new QueryClient(),
+        'post',
+        { onStaged },
+      ),
+    )
+    await collection.toArrayWhenReady()
+    await collection.insert({ id: 'a', title: 'A' }).isPersisted.promise
+    await collection.insert({ id: 'b', title: 'B' }).isPersisted.promise
+    expect(onStaged.mock.calls).toEqual([[{ id: 'a', pendingId: 'cs-review' }]])
   })
 
   it('omits mutation handlers for read-only collections', () => {
@@ -215,17 +242,17 @@ describe('createCmsCollectionOptions', () => {
     await collection.update('a', (d) => {
       d.title = 'A2'
     }).isPersisted.promise
-    const live = await cms.op('getPublicDocument', { slugOrId: 'a' })
+    const live = await cms.get({ collection: 'post', id: 'a' })
     expect(live?.doc).toMatchObject({ title: 'A2' })
 
     await collection.insert({ id: 'c', title: 'C', published: true })
       .isPersisted.promise
-    expect(
-      (await cms.op('getPublicDocument', { slugOrId: 'c' }))?.doc,
-    ).toMatchObject({ title: 'C' })
+    expect((await cms.get({ collection: 'post', id: 'c' }))?.doc).toMatchObject(
+      { title: 'C' },
+    )
 
     await collection.delete('c').isPersisted.promise
-    expect(await cms.op('getPublicDocument', { slugOrId: 'c' })).toBeNull()
+    expect(await cms.get({ collection: 'post', id: 'c' })).toBeNull()
   })
 
   it('rejects a stale optimistic update rather than overwriting another editor', async () => {
@@ -242,7 +269,16 @@ describe('createCmsCollectionOptions', () => {
       }).isPersisted.promise,
     ).rejects.toMatchObject({ code: 'CONFLICT' })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Other editor')
   })
 
@@ -384,8 +420,7 @@ describe('createCmsCollectionOptions registry typing', () => {
     const { cms } = (() => {
       const fakeCmsInst = {
         op: (name: string) => {
-          if (name !== 'listPublishedDocuments')
-            return Promise.resolve({ ok: true })
+          if (name !== 'list') return Promise.resolve({ ok: true })
           return Promise.resolve({ items: [], total: 0 })
         },
         fetch: () => Promise.resolve(new Response()),

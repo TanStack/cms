@@ -110,10 +110,11 @@ export function cmsCollectionQueryOptions<
       const rows: Array<{ id: string } & TDoc> = []
       const startOffset = opts.offset ?? 0
       for (let offset = startOffset; ; offset += pageSize) {
-        const page = await cms.op('listPublishedDocuments', {
+        const page = await cms.op('list', {
           collection,
           limit: pageSize,
           offset,
+          populate: false,
         })
         for (const item of page.items) {
           rows.push({ ...(item.doc as TDoc), id: item.id })
@@ -171,10 +172,11 @@ export function cmsDocumentQueryOptions<TDoc = Record<string, unknown>>(
       string,
     ],
     queryFn: async (): Promise<TDoc | null> => {
-      // Public, GET, cross-collection resolver by id-or-slug (published docs
-      // for anonymous; drafts only for content readers). The `collection`
-      // param scopes the query key; resolution is by slugOrId.
-      const result = await cms.op('getPublicDocument', { slugOrId: id })
+      // Published documents for anonymous readers; drafts only for content
+      // readers. `id` may also be the document's locator (its slug).
+      const result =
+        (await cms.op('get', { collection, id, populate: false })) ??
+        (await cms.op('get', { collection, locator: id, populate: false }))
       return ((result?.doc as TDoc | undefined) ?? null) as TDoc | null
     },
   }

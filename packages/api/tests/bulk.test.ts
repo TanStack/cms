@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  commitDocument,
-  systemContext,
-  readDocumentAs,
-} from '@tanstack/cms-core/server'
+import { commitDocument, systemContext, getAs } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
 
@@ -52,22 +48,49 @@ describe('bulkDocuments', () => {
       },
     ])
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.published,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.published,
     ).toBe(true)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'b'))?.published,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'b',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.published,
     ).toBe(true)
   })
 
   it('publishing takes the pending draft of a live document', async () => {
     await seed()
-    await call('saveDoc', {
+    await call('save', {
       collection: 'post',
       id: 'c',
       doc: { title: 'C draft', published: true },
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'c'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'c',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('C')
     await call('bulkDocuments', {
       collection: 'post',
@@ -75,7 +98,16 @@ describe('bulkDocuments', () => {
       action: 'publish',
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'c'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'c',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('C draft')
   })
 
@@ -87,7 +119,16 @@ describe('bulkDocuments', () => {
       action: 'unpublish',
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'c'))?.published,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'c',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.published,
     ).toBe(false)
     const del = await call(
       'bulkDocuments',
@@ -95,8 +136,26 @@ describe('bulkDocuments', () => {
       'admin',
     )
     expect(del.result.ok).toBe(true)
-    expect(await readDocumentAs(systemContext('test'), 'post', 'a')).toBeNull()
-    expect(await readDocumentAs(systemContext('test'), 'post', 'b')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'a',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'b',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
   })
 
   it('requires publish rights for publish and delete rights for delete', async () => {
@@ -114,7 +173,16 @@ describe('bulkDocuments', () => {
     )
     expect(asViewer.status).toBe(403)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.published,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'a',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.published,
     ).toBe(false)
   })
 })

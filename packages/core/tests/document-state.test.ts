@@ -36,11 +36,11 @@ import {
   listPending,
   listRevisionsAs,
   listStrandedChangeSets,
-  readDocumentAs,
   runEventDispatch,
   saveDraft,
   stageWrite,
   submitWrite,
+  getAs,
 } from '../src/server'
 import {
   accessContext,
@@ -173,7 +173,14 @@ describe('direct strategy', () => {
     expect(result.after).toMatchObject({ title: 'Now', _revision: 1 })
     expect(await listPending()).toEqual([])
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({ title: 'Now' })
     expect((await listAudit())[0]).toMatchObject({
       docId: 'p1',
@@ -189,7 +196,16 @@ describe('direct strategy', () => {
     await commitDocument('post', 'p1', { title: 'Live', published: true })
     await saveDraft('post', 'p1', { title: 'Draft', published: true })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
     expect(await listPending()).toEqual([
       expect.objectContaining({ source: 'draft' }),
@@ -222,7 +238,16 @@ describe('review strategy', () => {
       actor: 'agent',
       instruction: 'Draft it',
     })
-    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
     expect(await drain()).toEqual([
       {
         type: 'review.submitted',
@@ -322,7 +347,16 @@ describe('review strategy', () => {
     expect(approval.committed).toBeNull()
     expect(await documentStateLabel('post', 'p1')).toBe('Approved')
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
     expect((await listAudit())[0]).toMatchObject({
       action: 'approve',
@@ -392,7 +426,16 @@ describe('review strategy', () => {
     expect(await documentStateLabel('post', 'p1')).toBe('Approved')
     await submit('Second')
     expect(await documentStateLabel('post', 'p1')).toBe('Pending Review')
-    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
   })
 
   it('an approved deletion is applied only by someone who may delete', async () => {
@@ -443,7 +486,16 @@ describe('review strategy', () => {
       ),
     ).toMatchObject({ label: 'Delete', tone: 'danger' })
     await act('editor', 'publish')
-    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
   })
 
   it('a publisher who approves publishes in the same decision', async () => {
@@ -477,7 +529,16 @@ describe('core rules', () => {
       message: 'Not today.',
       details: { action: 'edit', rule: 'strategy' },
     })
-    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
     expect(await listAudit()).toEqual([
       expect.objectContaining({
         docId: 'p1',
@@ -511,7 +572,16 @@ describe('core rules', () => {
     await expect(
       commitDocument('post', 'p1', { title: 'Forged' }),
     ).rejects.toMatchObject({ details: { rule: 'core-event' } })
-    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
     expect(await drain()).toEqual([])
   })
 
@@ -524,7 +594,16 @@ describe('core rules', () => {
       commitDocument('post', 'p1', { title: 'Sneaky', published: true }),
     ).rejects.toMatchObject({ details: { rule: 'live-content' } })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
   })
 
@@ -549,7 +628,14 @@ describe('core rules', () => {
     })
     await write()
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Agent',
       published: true,
@@ -622,7 +708,14 @@ describe('core rules', () => {
     })
     expect(outcome.committed).toMatchObject({ title: 'One', _revision: 3 })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'One',
       published: true,
@@ -656,7 +749,14 @@ describe('core rules', () => {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'good'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'good',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect(await listAudit()).toEqual([
       expect.objectContaining({
@@ -766,7 +866,14 @@ describe('change-set state', () => {
       action: { type: 'approve' },
     })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'p1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toMatchObject({
       title: 'Proposal',
       _revision: 2,
@@ -809,7 +916,16 @@ describe('change-set state', () => {
       action: { type: 'approve' },
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Proposal')
     expect(
       (await listAudit()).find((a) => a.decision === 'approved'),
@@ -853,7 +969,16 @@ describe('change-set state', () => {
     expect(await listPending()).toEqual([])
     expect(await listStrandedChangeSets()).toEqual([])
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'p1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
   })
 })

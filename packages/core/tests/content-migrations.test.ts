@@ -13,8 +13,8 @@ import {
   restoreRevision,
   saveDraft,
   systemContext,
-  readDocumentAs,
   listRevisionsAs,
+  getAs,
 } from '../src/server'
 import { getStorage } from '../src/server/storage'
 import type { Collection, ContentMigration } from '../src/index'
@@ -80,7 +80,15 @@ async function rawDoc(id: string) {
 describe('content migrations', () => {
   it('upgrades older documents on read without writing', async () => {
     await seedThenUpgrade(v1([addTags, renameHeadline]))
-    const doc = await readDocumentAs(systemContext('test'), 'note', 'n1')
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'note',
+          id: 'n1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc).toMatchObject({
       title: 'Note n1',
       tags: [],

@@ -7,7 +7,7 @@ export async function loader(request: Request, slug: string) {
   const { items } = await db.list({ collection: 'post', limit: 10, populate: false })
   const author = (await db.get({ collection: 'author', id: 'a1', populate: false }))?.doc ?? null
   const editor = cmsAs(cms, accessContext({ session: null, mode: 'edit' }))
-  // TODO(read-verbs): unless this context is live, get returns the working copy (staged changes overlaid), not the stored row
-  const draft = (await editor.get({ collection: 'post', id: 'p1', populate: false }))?.doc ?? null
-  return { post, items: items.map((i) => i.doc), author, draft }
+  const draft = (await editor.get({ collection: 'post', id: 'p1', staged: false, populate: false }))?.doc ?? null
+  const hits = await db.search({ query: slug, limit: 5 })
+  return { post, items: items.map((i) => i.doc), author, draft, hits }
 }

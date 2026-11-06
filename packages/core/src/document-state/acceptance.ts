@@ -36,7 +36,7 @@ import {
   listStrandedChangeSets,
   publicContext,
   readChangeSet,
-  readDocumentAs,
+  getAs,
   runEventDispatch,
   runScheduledPublishing,
   systemContext,
@@ -272,7 +272,14 @@ async function bootHarness(
   const harness: AcceptanceHarness = {
     as: (ctx) => ({
       async get(ref) {
-        const doc = await readDocumentAs(ctx, ref.collection, ref.id)
+        const doc = (
+          await getAs(ctx, {
+            collection: ref.collection,
+            id: ref.id,
+            staged: false,
+            populate: false,
+          })
+        )?.doc
         if (!doc) return null
         return {
           doc,

@@ -23,10 +23,10 @@ the worked reference for the [`voting` skill](../../.claude/skills/voting/SKILL.
   the voter id comes from the session, never from client input. The demo uses
   `createMockAuth()` from `@tanstack/cms-ui-react`.
 
-All store calls (`getAs`, `listAs`, `readDocumentAs`, `commitDocument`,
-`deleteDocument`) are async in 1.0 and awaited. The vote and tally writes
-read the stored row with `readDocumentAs`, because `getAs` in an edit context
-returns the working copy.
+All store calls (`getAs`, `listAs`, `commitDocument`, `deleteDocument`) are
+async in 1.0 and awaited. The vote and tally writes read the stored row with
+`getAs(ctx, { …, staged: false })`, because `getAs` in an edit context
+otherwise returns the working copy.
 
 ## Run it
 

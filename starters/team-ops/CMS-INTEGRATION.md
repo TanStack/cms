@@ -27,7 +27,7 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 
 ### Writes, review, and revisions
 
-- A technician's `saveDoc` with `publish: true` is staged, because the `author` role has no `content.publish`.
+- A technician's `save` with `publish: true` is staged, because the `author` role has no `content.publish`.
 - `approve()` commits the staged change, and `listAudit()` then holds an `approved` entry for `job-101`.
 
 ### Auth, roles, and access
@@ -41,7 +41,7 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 ## Not used, or left to the app
 
 - **One approval step.** The catalog's "multi-step approval chain" is a single `approve()`, and the test calls it server-side without the manager's session. Extra steps would need assignment (`_assignee`) or custom ops.
-- **The audit log records review decisions.** Field-level change history lives in revisions (`listRevisions`), which the starter doesn't read.
+- **The audit log records review decisions.** Field-level change history lives in revisions (`listRevisionsAs`), which the starter doesn't read.
 - No route mount (`createRoutes`), bespoke ops board UI, custom roles, inventory collection, search, media, hooks, AI, or import/export.
 
 ## Where the README and code disagree
@@ -54,6 +54,6 @@ A staff-only job-tracking app with zero public surface. Field-level access hides
 
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): roles and permissions, field access rules.
 - [`docs/agents/review-queue.md`](../../docs/agents/review-queue.md): who commits, who drafts, revisions.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `listPending`, `approve`, `listAudit`, `listRevisions`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `listPending`, `approve`, `listAudit`, `listRevisionsAs`.
 - [`docs/schema/collections-and-fields.md`](../../docs/schema/collections-and-fields.md): access control.
 - [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `createRoutes(definition, spec)`.

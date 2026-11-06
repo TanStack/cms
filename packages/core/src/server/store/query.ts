@@ -1,6 +1,6 @@
 /**
- * The public query API: `queryDocuments` with where clauses, sort, and
- * cursor paging, plus reindexing.
+ * The query API: `searchAs` with where clauses, full-text search, sort, and
+ * cursor paging, plus grouping and reindexing.
  *
  * Server-only.
  */
@@ -64,7 +64,7 @@ export interface QueryDocumentsOptions {
   cursor?: string
 }
 
-/** The `where` forms `queryDocuments` accepts. */
+/** The `where` forms `searchAs` and `listAs` accept. */
 export type WhereInput = Record<string, unknown> | ReadonlyArray<WhereClause>
 
 export interface QueryDocumentsResult {
@@ -201,23 +201,43 @@ function decodeCursor(cursor: string, fingerprint: string): number {
 }
 
 /**
- * `queryDocumentsAs` as `publicContext()`: published documents, redacted as
- * for an anonymous visitor.
+ * `searchAs` as `publicContext()`: published documents, redacted as for an
+ * anonymous visitor.
  *
- * @deprecated Use `queryDocumentsAs(ctx, options)`.
+ * @deprecated Removed in the next alpha. Use `listAs(ctx, options)` (or
+ * `searchAs(ctx, options)` for full-text `query`, `textQuery`, `relevance`
+ * or several `collections`); `pnpm codemod read-verbs` rewrites calls.
  */
 export function queryDocuments(
   options?: QueryDocumentsOptions,
 ): Promise<QueryDocumentsResult> {
-  return queryDocumentsAs(publicContext(), options)
+  return searchAs(publicContext(), options)
 }
 
 /**
- * Query, filter, search, sort, and paginate the documents `ctx` may read
- * across one or all collections. Results are redacted for `ctx`, and
- * filtering or sorting on a field it may not read is `FORBIDDEN`.
+ * `searchAs` under its older name.
+ *
+ * @deprecated Removed in the next alpha. Use `listAs(ctx, options)` (or
+ * `searchAs(ctx, options)` for full-text `query`, `textQuery`, `relevance`
+ * or several `collections`); `pnpm codemod read-verbs` rewrites calls.
  */
-export async function queryDocumentsAs(
+export function queryDocumentsAs(
+  ctx: AccessContext,
+  options?: QueryDocumentsOptions,
+): Promise<QueryDocumentsResult> {
+  return searchAs(ctx, options)
+}
+
+/**
+ * Search, filter, sort, and paginate the documents `ctx` may read across
+ * one, several (`collections`) or all collections: the server form of the
+ * `search_documents` tool. `query` is a full-text search, and `textQuery` /
+ * `relevance` match and rank by terms in named fields. Results are redacted
+ * for `ctx`, and filtering or sorting on a field it may not read is
+ * `FORBIDDEN`. Without `limit` it returns every match. For a plain read of
+ * one collection, use `listAs`.
+ */
+export async function searchAs(
   ctx: AccessContext,
   options?: QueryDocumentsOptions,
 ): Promise<QueryDocumentsResult> {
@@ -343,20 +363,8 @@ export async function reindexDocuments(): Promise<number> {
 }
 
 /**
- * `groupDocumentsAs` as `publicContext()`.
- *
- * @deprecated Use `groupDocumentsAs(ctx, field, options)`.
- */
-export function groupDocuments(
-  field: string,
-  options: QueryDocumentsOptions,
-): Promise<Array<StorageGroup>> {
-  return groupDocumentsAs(publicContext(), field, options)
-}
-
-/**
  * Aggregate persisted values of the documents `ctx` may read, with the same
- * constraints as `queryDocumentsAs`.
+ * constraints as `searchAs`.
  */
 export async function groupDocumentsAs(
   ctx: AccessContext,

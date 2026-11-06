@@ -58,7 +58,7 @@ describe('starter-existing-app — Class #3 (Seam S2, S5, S7 non-colonizing boun
 
     // Gate 2: Host staff session authenticates CMS operations without a separate CMS login
     const staffRes = await handler(
-      new Request('http://localhost/api/cms/v1/ops/saveDoc', {
+      new Request('http://localhost/api/cms/v1/ops/save', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',

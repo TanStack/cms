@@ -6,7 +6,7 @@ Catalog row #10 (class) · [README](./README.md) · [`starters/catalog.json`](..
 
 A bespoke people-and-relationships app on the CMS database. It has custom card, timeline, and review views built only from Headless UI Primitives, and an `/ask`-style read-only op with citations. An `agent-actor` role makes agents' writes land in Review. The only canned-admin surface is Review.
 
-**CMS features it relies on:** a relation, a custom role via `defineCms({ roles })`, staged `create_document` writes with `approve`, `queryDocumentSummaries` search, a `content.read` op, and `@tanstack/cms-ui-react/primitives` (`AdminShell`, `FieldInput`, `Diff`, `CommentsPanel`).
+**CMS features it relies on:** a relation, a custom role via `defineCms({ roles })`, staged `save_document` writes with `approve`, `queryDocumentSummariesAs` search, a `content.read` op, and `@tanstack/cms-ui-react/primitives` (`AdminShell`, `FieldInput`, `Diff`, `CommentsPanel`).
 
 ## Files
 
@@ -33,7 +33,7 @@ A bespoke people-and-relationships app on the CMS database. It has custom card, 
 
 ### Writes, review, and revisions
 
-- An `agent:card-assistant` actor's `POST /api/cms/v1/ops/create_document` is staged (`readDocumentAs` returns `null`) until `approve()`.
+- An `agent:card-assistant` actor's `POST /api/cms/v1/ops/save_document` with `create: true` is staged (`getAs(ctx, { …, staged: false })` returns `null`) until `approve()`.
 
 ### Auth, roles, and access
 

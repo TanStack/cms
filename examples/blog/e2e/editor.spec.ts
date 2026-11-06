@@ -22,7 +22,7 @@ async function saveElsewhere(
   id: string,
   title: string,
 ) {
-  const res = await request.post('/api/cms/v1/ops/saveDoc', {
+  const res = await request.post('/api/cms/v1/ops/save', {
     data: { collection: 'post', id, doc: { title } },
   })
   expect(res.status()).toBe(200)
@@ -92,11 +92,12 @@ test('validation errors appear next to the field', async ({
   context,
 }) => {
   await signInAs(context, 'admin')
-  const created = await page.request.post('/api/cms/v1/ops/createDoc', {
+  const created = await page.request.post('/api/cms/v1/ops/save', {
     data: {
       collection: 'redirect',
       id: 'e2e-redirect',
       doc: { from: '/e2e-old', to: '/post/hello-world', permanent: true },
+      create: true,
     },
   })
   expect(created.status()).toBe(200)
@@ -123,11 +124,12 @@ test('a save the schema rejects stays in the browser until it is fixed', async (
 }) => {
   await signInAs(context, 'admin')
   const id = 'e2e-client-check'
-  const created = await page.request.post('/api/cms/v1/ops/createDoc', {
+  const created = await page.request.post('/api/cms/v1/ops/save', {
     data: {
       collection: 'redirect',
       id,
       doc: { from: '/e2e-client', to: '/post/hello-world', permanent: true },
+      create: true,
     },
   })
   expect(created.status()).toBe(200)

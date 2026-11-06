@@ -55,7 +55,7 @@ flowchart LR
 
 ## Data Loading
 
-The admin and your loaders call Start server functions from `@tanstack/cms-api/start` in-process, with no HTTP hop. Components use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` to get a live TanStack DB collection, which reads through `listPublishedDocuments` and can be joined with collections from other services in one `useLiveQuery`. Markdown files are read-only: mount them with `createMarkdownStorage()`, or read them into plain objects with `loadMarkdownDir()`. See [Data Layer with TanStack DB](./data-layer).
+The admin and your loaders call Start server functions from `@tanstack/cms-api/start` in-process, with no HTTP hop. Components use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` to get a live TanStack DB collection, which reads through `list` and can be joined with collections from other services in one `useLiveQuery`. Markdown files are read-only: mount them with `createMarkdownStorage()`, or read them into plain objects with `loadMarkdownDir()`. See [Data Layer with TanStack DB](./data-layer).
 
 ```mermaid
 flowchart TB
@@ -84,7 +84,7 @@ flowchart TB
   service["Other service<br/>(prices, stock, ...)"]
 
   loader -- "in-process call" --> fns
-  cmsColl -- "listPublishedDocuments" --> httpApi
+  cmsColl -- "list" --> httpApi
   otherColl --> service
   cmsColl --> live
   otherColl --> live
@@ -127,26 +127,26 @@ flowchart TB
 
 ## Mutations
 
-An optimistic `products.update()` on a collection from `createCmsCollectionOptions()` runs `saveDoc` with `publish: true` and the row's `_revision` as `expectedRevision`. The CMS operation checks access, then either stages the change for review or commits it. If the operation throws, TanStack DB rolls back the optimistic change. [Events & Hooks](./events-and-hooks) describes each hook stage.
+An optimistic `products.update()` on a collection from `createCmsCollectionOptions()` runs `save` with `publish: true` and the row's `_revision` as `expectedRevision`. The CMS operation checks access, then either stages the change for review or commits it. If the operation throws, TanStack DB rolls back the optimistic change. [Events & Hooks](./events-and-hooks) describes each hook stage.
 
 ```mermaid
 sequenceDiagram
   autonumber
   participant C as Component
   participant DB as TanStack DB collection
-  participant Op as saveDoc (ops)
+  participant Op as save (ops)
   participant Core as cms-core store
   participant Out as Outbox dispatcher
 
   C->>DB: products.update('acme-anvil', draft => ...)
   DB-->>C: optimistic row (useLiveQuery re-renders)
-  DB->>Op: onUpdate: cms.op('saveDoc', publish: true, expectedRevision)
+  DB->>Op: onUpdate: cms.op('save', publish: true, expectedRevision)
   Op->>Op: access rules (update), protected fields, can publish?
   alt caller cannot publish
     Op->>Core: stageWrite() into the review queue
     Core-->>Op: pending change
-    Op-->>DB: staged: true
-    DB->>Op: refetch listPublishedDocuments
+    Op-->>DB: state.changeSet (source review)
+    DB->>Op: refetch list
     Op-->>DB: live row keeps its old value
   else caller can publish
     Op->>Core: commitDocument()
@@ -154,8 +154,8 @@ sequenceDiagram
     Core->>Core: transaction: re-check access and expectedRevision, write document, record revision, enqueue events and webhooks
     Core->>Core: emit change / publish
     Core-->>Op: committed document
-    Op-->>DB: staged: false
-    DB->>Op: refetch listPublishedDocuments
+    Op-->>DB: state.changeSet null
+    DB->>Op: refetch list
     Core-)Out: deliver webhooks and event handlers after commit
   end
   opt validation, access, or CONFLICT error
@@ -176,7 +176,7 @@ flowchart LR
     webmcp["webmcp<br/>/api/cms"]
   end
 
-  author["Author without<br/>publish rights (saveDoc)"]
+  author["Author without<br/>publish rights (save)"]
   tools["cmsTools() / ops"]
   stage["stageWrite()<br/>validate, field rules,<br/>coalesce per document"]
   queue[("Review queue<br/>/review")]

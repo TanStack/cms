@@ -28,7 +28,7 @@ import {
 import { accessContext, systemContext } from '../access-context'
 import {
   findReferencesAs,
-  readDocumentAs,
+  readCommittedAs,
   readDocumentWithPendingAs,
 } from './read'
 import { stageWrite } from './review'
@@ -176,7 +176,7 @@ export async function deleteDocument(
 ): Promise<boolean | Pending> {
   const collection = requireWritableCollection(collectionName)
   if (options?.stage) {
-    const existing = await readDocumentAs(WRITE_READ, collectionName, id)
+    const existing = await readCommittedAs(WRITE_READ, collectionName, id)
     return stageWrite({
       collection: collectionName,
       docId: id,
@@ -492,7 +492,7 @@ export async function unpublishDocument(
   options?: { actor?: string; stage?: boolean; instruction?: string },
 ): Promise<Doc | Pending> {
   const existing =
-    (await readDocumentAs(WRITE_READ, collectionName, id)) ??
+    (await readCommittedAs(WRITE_READ, collectionName, id)) ??
     (await readDocumentWithPendingAs(WRITE_READ, collectionName, id)).doc
   if (!existing) {
     throw new CmsError(

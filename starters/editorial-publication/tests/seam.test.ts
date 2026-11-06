@@ -56,7 +56,7 @@ describe('starter-editorial-publication — Class #6 (Seam S1, S3, S4, S6) accep
 
     // S3: Author proposes a paid issue (draft -> review -> schedule)
     await invokeAnyOp(
-      'create_document',
+      'save_document',
       {
         collection: 'issue',
         id: 'issue-42',
@@ -69,14 +69,12 @@ describe('starter-editorial-publication — Class #6 (Seam S1, S3, S4, S6) accep
           emailSent: false,
           published: true,
         },
+        create: true,
       },
       {
-        request: new Request(
-          'http://localhost/api/cms/v1/ops/create_document',
-          {
-            headers: { 'x-actor': 'staff:author' },
-          },
-        ),
+        request: new Request('http://localhost/api/cms/v1/ops/save_document', {
+          headers: { 'x-actor': 'staff:author' },
+        }),
         actor: 'staff:author',
       },
     )

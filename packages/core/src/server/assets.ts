@@ -17,7 +17,7 @@ import { canAccessCollection } from '../lib/access'
 import { getCmsConfig } from '../config'
 import { getStorage } from './storage'
 import { systemContext } from './access-context'
-import { readDocumentAs, readDocumentWithPendingAs } from './store/read'
+import { readCommittedAs, readDocumentWithPendingAs } from './store/read'
 import { commitDocument } from './store/write'
 import { stageWrite } from './store/review'
 import type { AssetDoc } from '../assets'
@@ -189,7 +189,7 @@ export async function updateAssetDocument(
   session: CmsSession | undefined,
 ): Promise<Doc> {
   const collection = assetCollectionName()
-  const current = await readDocumentAs(ASSET_READ, collection, id)
+  const current = await readCommittedAs(ASSET_READ, collection, id)
   const base =
     current ?? (await readDocumentWithPendingAs(ASSET_READ, collection, id)).doc
   if (!base) throw new Error(`No asset document with id "${id}".`)
@@ -241,7 +241,7 @@ export async function resolveAssetForServing(
   session: CmsSession | undefined,
 ): Promise<Doc | null> {
   const collection = assetCollectionName()
-  const live = await readDocumentAs(ASSET_READ, collection, id)
+  const live = await readCommittedAs(ASSET_READ, collection, id)
   if (live && !live.deletedAt) return live
   // No committed asset: fall back to the pending overlay, but only for the
   // authenticated uploader (so others can't see an unapproved asset).

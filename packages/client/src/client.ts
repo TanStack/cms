@@ -17,8 +17,7 @@
  *
  * `get` and `list` are the canonical reads, `save` and `act` the canonical
  * writes (the operations of the same names). `collection(name)` keeps the
- * older helpers: `published` (the `listPublishedDocuments` operation), the
- * admin editor's `list`/`get`, and `save`/`create`/`delete`.
+ * admin editor's helpers: `list`/`get`, `delete` and `discardDraft`.
  *
  * Document types come from the `Register` augmentation of
  * `@tanstack/cms-core` (`interface Register { cms: typeof cms }`).
@@ -99,14 +98,6 @@ type Without<T, K extends PropertyKey> = Omit<T, K & keyof T>
 
 /** Typed helpers for one collection (document types from `Register`). */
 export interface CmsCollectionClient<TDoc> {
-  /** Published documents (drafts too for CMS readers). */
-  published: (
-    options?: Without<OpInput<'listPublishedDocuments'>, 'collection'>,
-  ) => Promise<{
-    items: Array<{ id: string; doc: TDoc }>
-    total: number
-    nextCursor?: string
-  }>
   /**
    * Admin listing with search, status, and locale filters. For reading
    * content, use the client's `list`.
@@ -119,20 +110,6 @@ export interface CmsCollectionClient<TDoc> {
    * content, use the client's `get`.
    */
   get: (id: string) => Promise<TDoc | null>
-  /**
-   * Save a document. For a published one, changes are a draft until
-   * `publish: true`; without publish rights they go to the review queue.
-   */
-  save: (
-    id: string,
-    doc: Partial<TDoc>,
-    options?: {
-      expectedRevision?: number
-      expectedPendingVersion?: number
-      publish?: boolean
-    },
-  ) => Promise<OpOutput<'saveDoc'>>
-  create: (id: string, doc?: Partial<TDoc>) => Promise<OpOutput<'createDoc'>>
   delete: (
     id: string,
     options?: { force?: boolean },
@@ -265,33 +242,11 @@ export function createCmsClient(options: CmsClientOptions): CmsClient {
   ): CmsCollectionClient<RegisteredDoc<C>> {
     type TDoc = RegisteredDoc<C>
     return {
-      published: async (opts) =>
-        (await op('listPublishedDocuments', {
-          ...opts,
-          collection: name,
-        })) as {
-          items: Array<{ id: string; doc: TDoc }>
-          total: number
-          nextCursor?: string
-        },
       list: (opts) =>
         op('listDocumentSummaries', { ...opts, collection: name }),
       get: async (id) =>
         ((await op('getDocument', { collection: name, id })).doc ??
           null) as TDoc | null,
-      save: (id, doc, opts) =>
-        op('saveDoc', {
-          collection: name,
-          id,
-          doc: doc as Record<string, unknown>,
-          ...opts,
-        }),
-      create: (id, doc) =>
-        op('createDoc', {
-          collection: name,
-          id,
-          doc: doc as Record<string, unknown> | undefined,
-        }),
       delete: (id, opts) => op('deleteDoc', { collection: name, id, ...opts }),
       discardDraft: (id) => op('discardDraft', { collection: name, id }),
     }

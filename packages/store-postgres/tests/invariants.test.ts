@@ -13,8 +13,8 @@ import {
   runEventDispatch,
   stageWrite,
   systemContext,
-  readDocumentAs,
   listRevisionsAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler } from '../../api/src/index'
@@ -371,8 +371,16 @@ describe.skipIf(!url)(
         revisions: 2,
       })
       expect(
-        (await readDocumentAs(systemContext('test'), 'post', 'fr'))
-          ?.translationOf,
+        (
+          (
+            await getAs(systemContext('test'), {
+              collection: 'post',
+              id: 'fr',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null
+        )?.translationOf,
       ).toBe('en')
       expect(
         await listRevisionsAs(systemContext('test'), 'post', 'en'),

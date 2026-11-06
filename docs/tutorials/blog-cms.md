@@ -340,7 +340,7 @@ Try the surfaces:
 - **Public site (`/`, `/p/home`, `/post/hello-world`)** - Renders block pages and Markdown posts. Use the persona switcher in the header to act as a Guest, Customer, Viewer, Author, Editor, or Administrator; the default persona is Administrator.
 - **Admin content list (`/content`)** - Search, filter by status, sort columns, and run bulk publish, unpublish, or delete.
 - **Admin editor (`/edit/page/home`)** - Edit fields and reorder blocks, then save with `Ctrl` / `Cmd` + `S`. On a published document, saves become a draft until you click **Publish changes**. Restore any earlier revision. With a text adapter configured, the **Editing agent** sidebar previews a field-by-field diff before you save.
-- **Content agent (`/agent`)** - Appears when a text adapter is configured. Ask it to draft a new page or post; it calls `create_document` or `update_document`, and every write is staged.
+- **Content agent (`/agent`)** - Appears when a text adapter is configured. Ask it to draft a new page or post; it calls `save_document`, and every write is staged.
 - **Review queue (`/review`)** - Inspect staged agent writes and author saves, then click **Approve & publish**, **Approve as draft**, or **Reject**.
 - **Settings (`/settings`)** - As an Administrator, mint API keys for the HTTP API and MCP.
 - **SEO files (`/sitemap.xml`, `/robots.txt`)** - Generated from collections with a `path`.

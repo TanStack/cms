@@ -2,7 +2,7 @@
  * Shared loaders for the public routes. Each fetches only what the page
  * renders (one document + the nav pages) instead of the whole store.
  */
-import { listPublishedDocuments } from '@tanstack/cms-api/start'
+import { get, list } from '@tanstack/cms-api/start'
 import { collections, documentPath } from '@tanstack/cms-core'
 import type { Doc, DocPage } from '@tanstack/cms-core'
 
@@ -11,10 +11,19 @@ const NAV_PAGE_LIMIT = 200
 
 export async function loadNavPages(): Promise<Record<string, Doc>> {
   if (!collections().page) return {}
-  const { items } = await listPublishedDocuments({
-    data: { collection: 'page', limit: NAV_PAGE_LIMIT },
+  const { items } = await list({
+    data: { collection: 'page', limit: NAV_PAGE_LIMIT, populate: false },
   })
   return Object.fromEntries(items.map((i) => [i.id, i.doc]))
+}
+
+/** A public route's document in `collection`: by id, else by locator. */
+export async function loadRouteDocument(collection: string, key: string) {
+  if (!collections()[collection]) return null
+  return (
+    (await get({ data: { collection, id: key, populate: false } })) ??
+    (await get({ data: { collection, locator: key, populate: false } }))
+  )
 }
 
 export async function loadCollectionDocs(
@@ -22,8 +31,8 @@ export async function loadCollectionDocs(
   limit = 100,
 ): Promise<Record<string, Doc>> {
   if (!collections()[collection]) return {}
-  const { items } = await listPublishedDocuments({
-    data: { collection, limit },
+  const { items } = await list({
+    data: { collection, limit, populate: false },
   })
   return Object.fromEntries(items.map((i) => [i.id, i.doc]))
 }

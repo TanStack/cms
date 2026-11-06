@@ -6,7 +6,7 @@ Catalog row #13 (class) · [README](./README.md) · [`starters/catalog.json`](..
 
 A moderated directory. Strangers submit listings and claims through public ops, and each one is staged in the review queue under the submitter's actor id. Homepage search runs over approved listings only. Submitters never get a CMS session (S4).
 
-**CMS features it relies on:** `stageWrite` called from public ops with an external actor string, `approve`, `queryDocumentSummaries` with `status: 'published'`, and select fields as facets.
+**CMS features it relies on:** `stageWrite` called from public ops with an external actor string, `approve`, `queryDocumentSummariesAs` with `status: 'published'`, and select fields as facets.
 
 ## Files
 
@@ -53,6 +53,6 @@ A moderated directory. Strangers submit listings and claims through public ops, 
 
 - [`docs/agents/review-queue.md`](../../docs/agents/review-queue.md): using the workflow from server code.
 - [`docs/architecture/actors.md`](../../docs/architecture/actors.md).
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `stageWrite`, `approve`, `queryDocumentSummaries`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `stageWrite`, `approve`, `queryDocumentSummariesAs`.
 - [`docs/tutorials/faceted-search.md`](../../docs/tutorials/faceted-search.md).
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): rate limits.

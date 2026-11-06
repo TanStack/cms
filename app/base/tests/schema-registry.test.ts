@@ -13,7 +13,7 @@ import {
   stageWrite,
   approve,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp, ops } from '@tanstack/cms-api'
 import { definition as cmsDefinition } from '../src/cms.definition'
@@ -167,10 +167,11 @@ describe('persisted runtime collection schemas', () => {
       expect(meta).toBeTruthy()
     })
     expect(getCmsConfig().collections.customers).toBeUndefined()
-    await call('createDoc', {
+    await call('save', {
       collection: 'customers',
       id: 'ada',
       doc: { title: 'Ada' },
+      create: true,
     })
     const result = (await call('getDocument', {
       collection: 'customers',
@@ -374,8 +375,14 @@ describe('persisted runtime collection schemas', () => {
       await approve(pending.id)
       await restoreRevision('customers', 'ada', 1)
       expect(
-        (await readDocumentAs(systemContext('test'), 'customers', 'ada'))!
-          .loyalty,
+        ((
+          await getAs(systemContext('test'), {
+            collection: 'customers',
+            id: 'ada',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null)!.loyalty,
       ).toBe(10)
     })
     const audit = await storage.listAudit()
@@ -385,10 +392,11 @@ describe('persisted runtime collection schemas', () => {
   })
   it('rejects transactions captured before a schema publish without overwriting migrated records', async () => {
     await publish()
-    await call('createDoc', {
+    await call('save', {
       collection: 'customers',
       id: 'ada',
       doc: { title: 'Ada' },
+      create: true,
     })
     const entry = (await readRegistry()).entries.find(
       (e) => e.name === 'customers',
@@ -459,10 +467,11 @@ describe('persisted runtime collection schemas', () => {
   })
   it('rolls back metadata and records if a migration write fails', async () => {
     await publish()
-    await call('createDoc', {
+    await call('save', {
       collection: 'customers',
       id: 'ada',
       doc: { title: 'Ada' },
+      create: true,
     })
     const storage = await getStorage()
     const current = (await readRegistry()).entries.find(
@@ -672,15 +681,27 @@ describe('CMS nested schemas exposed by Base', () => {
     await closeStore()
     await withSchemaRegistry(false, async () => {
       expect(
-        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
-          .ingredients,
+        ((
+          await getAs(systemContext('test'), {
+            collection: 'recipes',
+            id: 'cake',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null)!.ingredients,
       ).toEqual([
         { name: 'Flour', quantity: 250, unit: 'g' },
         { name: 'Eggs', quantity: 2, unit: 'each' },
       ])
       expect(
-        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
-          .preparation,
+        ((
+          await getAs(systemContext('test'), {
+            collection: 'recipes',
+            id: 'cake',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null)!.preparation,
       ).toEqual({
         minutes: 45,
       })
@@ -761,12 +782,24 @@ describe('CMS nested schemas exposed by Base', () => {
       await approve(pending.id)
       await restoreRevision('recipes', 'cake', 1)
       expect(
-        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
-          .ingredients,
+        ((
+          await getAs(systemContext('test'), {
+            collection: 'recipes',
+            id: 'cake',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null)!.ingredients,
       ).toEqual(after.doc.ingredients)
       expect(
-        (await readDocumentAs(systemContext('test'), 'recipes', 'cake'))!
-          .preparation,
+        ((
+          await getAs(systemContext('test'), {
+            collection: 'recipes',
+            id: 'cake',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null)!.preparation,
       ).toEqual(after.doc.preparation)
     })
   })

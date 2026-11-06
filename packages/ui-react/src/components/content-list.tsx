@@ -12,7 +12,7 @@ import {
   getSlugField,
   isCollectionReadOnly,
 } from '@tanstack/cms-core'
-import { bulkDocuments, createDoc } from '@tanstack/cms-api/start'
+import { bulkDocuments, save } from '@tanstack/cms-api/start'
 import { useCan, useCmsAuth } from '../lib/auth'
 import { requireCollection } from '../lib/collection'
 import { adminLocale, adminT } from '../lib/i18n'
@@ -852,8 +852,13 @@ function CreateForm({
       if (slugField && !initialDoc[slugField]) {
         initialDoc[slugField] = cleanId
       }
-      await createDoc({
-        data: { collection: collection.name, id: cleanId, doc: initialDoc },
+      await save({
+        data: {
+          collection: collection.name,
+          id: cleanId,
+          create: true,
+          doc: initialDoc,
+        },
       })
       await router.invalidate()
       await router.navigate({

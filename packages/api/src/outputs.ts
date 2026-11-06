@@ -76,12 +76,6 @@ export const listOutput = z.object({
   nextCursor: z.string().optional(),
 })
 
-export const publishedDocumentsOutput = z.object({
-  items: z.array(z.object({ id: z.string(), doc })),
-  total: z.number(),
-  nextCursor: z.string().optional(),
-})
-
 export const documentSummariesOutput = z.object({
   items: z.array(docSummary),
   total: z.number(),
@@ -94,21 +88,6 @@ export const documentOutput = z.object({
   pendingSource: z.string().optional(),
   pendingVersion: z.number().optional(),
   livePublished: z.boolean(),
-})
-
-export const writeOutput = z.object({
-  ok: z.literal(true),
-  staged: z
-    .boolean()
-    .describe(
-      'True when the change went to the review queue; false when it is live (including an auto-approved save) or saved as a draft.',
-    ),
-  draft: z
-    .boolean()
-    .optional()
-    .describe('True when saved as a draft of a published document.'),
-  pendingId: z.string().optional(),
-  doc,
 })
 
 const writeState = z.object({

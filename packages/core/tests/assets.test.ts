@@ -32,9 +32,9 @@ import {
   sweepAssetOrphans,
   deleteDocument,
   systemContext,
-  readDocumentAs,
   readDocumentWithPendingAs,
   findReferencesAs,
+  getAs,
 } from '../src/server'
 import { createLocalMedia } from '../src/media'
 import type { MediaAdapter } from '../src/media'
@@ -131,7 +131,15 @@ describe('asset collection (built-in)', () => {
       },
       { actor: 'edie' },
     )
-    const doc = await readDocumentAs(systemContext('test'), name, 'a1')
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: name,
+          id: 'a1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.filename).toBe('a1.png')
     expect(doc?._revision).toBe(1)
   })
@@ -191,11 +199,15 @@ describe('/api/media/<id> resolution', () => {
     })
     expect(item.url).toBe(`/api/media/${item.id}`)
     // The asset exists as a published document.
-    const doc = await readDocumentAs(
-      systemContext('test'),
-      assetCollectionName(),
-      item.id,
-    )
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: assetCollectionName(),
+          id: item.id,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.blobKey).toBe(`${item.id}.png`)
 
     const read = await readMedia(item.url)
@@ -212,11 +224,14 @@ describe('/api/media/<id> resolution', () => {
     })
     // Not committed yet.
     expect(
-      await readDocumentAs(
-        systemContext('test'),
-        assetCollectionName(),
-        item.id,
-      ),
+      (
+        await getAs(systemContext('test'), {
+          collection: assetCollectionName(),
+          id: item.id,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect((await listPending()).some((p) => p.docId === item.id)).toBe(true)
 
@@ -252,22 +267,29 @@ describe('governed upload (review for non-publishers)', () => {
       session: author,
     })
     expect(
-      await readDocumentAs(
-        systemContext('test'),
-        assetCollectionName(),
-        authored.id,
-      ),
+      (
+        await getAs(systemContext('test'), {
+          collection: assetCollectionName(),
+          id: authored.id,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     const published = await saveMedia(PNG, {
       filename: 'by-editor.png',
       session: editor,
     })
-    const doc = await readDocumentAs(
-      systemContext('test'),
-      assetCollectionName(),
-      published.id,
-    )
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: assetCollectionName(),
+          id: published.id,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.published).toBe(true)
   })
 
@@ -325,7 +347,15 @@ describe('image field back-compat', () => {
       { title: 'Legacy', cover: item.url, attachments: [] },
       { actor: 'edie' },
     )
-    const doc = await readDocumentAs(systemContext('test'), 'post', 'p1')
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.cover).toBe(item.url)
     const read = await readMedia(String(doc?.cover))
     expect(read?.record.id).toBe(item.id)
@@ -383,11 +413,15 @@ describe('no dual-read: loose-blob adoption + data migration', () => {
     expect(item?.id).toBe('loose1')
     expect(item?.filename).toBe('loose1.png')
     // Adoption created a governed asset document (the only read path now).
-    const doc = await readDocumentAs(
-      systemContext('test'),
-      assetCollectionName(),
-      'loose1',
-    )
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: assetCollectionName(),
+          id: 'loose1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.blobKey).toBe('loose1.png')
     expect(doc?.published).toBe(true)
   })
@@ -585,11 +619,14 @@ describe('orphan sweep (sweepAssetOrphans)', () => {
       session: author,
     })
     expect(
-      await readDocumentAs(
-        systemContext('test'),
-        assetCollectionName(),
-        item.id,
-      ),
+      (
+        await getAs(systemContext('test'), {
+          collection: assetCollectionName(),
+          id: item.id,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     const result = await sweepAssetOrphans({ now: now(), graceMs: 0 })
     expect(result.deleted).not.toContain(`${item.id}.png`)

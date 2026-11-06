@@ -14,7 +14,7 @@
  * `callOp`.
  *
  * ```ts
- * import { listDocumentSummaries, saveDoc } from '@tanstack/cms-api/start'
+ * import { get, list, save } from '@tanstack/cms-api/start'
  * ```
  */
 import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
@@ -146,12 +146,6 @@ export const getPublicDocument = createServerFn({ method: 'GET' })
   .validator(ops.getPublicDocument.input)
   .handler(async ({ data }) => invokeOp('getPublicDocument', data, await req()))
 
-export const listPublishedDocuments = createServerFn({ method: 'GET' })
-  .validator(ops.listPublishedDocuments.input)
-  .handler(async ({ data }) =>
-    invokeOp('listPublishedDocuments', data, await req()),
-  )
-
 export const getDocEditorMeta = createServerFn({ method: 'GET' })
   .validator(ops.getDocEditorMeta.input)
   .handler(async ({ data }) => invokeOp('getDocEditorMeta', data, await req()))
@@ -162,10 +156,6 @@ export const restoreDocRevision = createServerFn({ method: 'POST' })
     invokeOp('restoreDocRevision', data, await req()),
   )
 
-export const saveDoc = createServerFn({ method: 'POST' })
-  .validator(ops.saveDoc.input)
-  .handler(async ({ data }) => invokeOp('saveDoc', data, await req()))
-
 export const discardDraft = createServerFn({ method: 'POST' })
   .validator(ops.discardDraft.input)
   .handler(async ({ data }) => invokeOp('discardDraft', data, await req()))
@@ -173,10 +163,6 @@ export const discardDraft = createServerFn({ method: 'POST' })
 export const resolveRedirect = createServerFn({ method: 'GET' })
   .validator(ops.resolveRedirect.input)
   .handler(async ({ data }) => invokeOp('resolveRedirect', data, await req()))
-
-export const createDoc = createServerFn({ method: 'POST' })
-  .validator(ops.createDoc.input)
-  .handler(async ({ data }) => invokeOp('createDoc', data, await req()))
 
 export const deleteDoc = createServerFn({ method: 'POST' })
   .validator(ops.deleteDoc.input)
@@ -209,10 +195,6 @@ export const approveChange = createServerFn({ method: 'POST' })
 export const rejectChange = createServerFn({ method: 'POST' })
   .validator(ops.rejectChange.input)
   .handler(async ({ data }) => invokeOp('rejectChange', data, await req()))
-
-export const actOnChange = createServerFn({ method: 'POST' })
-  .validator(ops.actOnChange.input)
-  .handler(async ({ data }) => invokeOp('actOnChange', data, await req()))
 
 export const agentChat = createServerFn({ method: 'POST' })
   .validator(ops.agentChat.input)

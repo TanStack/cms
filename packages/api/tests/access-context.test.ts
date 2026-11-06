@@ -51,11 +51,11 @@ describe('request access contexts', () => {
     const handler = createCmsApiHandler()
     const list = async (headers: Record<string, string> = {}) => {
       const res = await handler(
-        req('/api/cms/v1/ops/listPublishedDocuments', {
+        req('/api/cms/v1/ops/list', {
           method: 'POST',
           role: 'editor',
           headers: { 'content-type': 'application/json', ...headers },
-          body: JSON.stringify({ collection: 'post' }),
+          body: JSON.stringify({ collection: 'post', populate: false }),
         }),
       )
       return ids(
@@ -72,8 +72,8 @@ describe('request access contexts', () => {
     const session = await resolveSession(req('/', { role: 'editor' }))
     const read = (access: Parameters<typeof accessContext>[0]) =>
       invokeOp(
-        'listPublishedDocuments',
-        { collection: 'post', limit: 50, offset: 0 },
+        'list',
+        { collection: 'post', limit: 50, offset: 0, populate: false },
         { access: accessContext(access) },
       )
     expect(ids(await read({ session, mode: 'edit' }))).toEqual([
@@ -84,16 +84,16 @@ describe('request access contexts', () => {
     expect(
       ids(
         await invokeOp(
-          'listPublishedDocuments',
-          { collection: 'post', limit: 50, offset: 0 },
+          'list',
+          { collection: 'post', limit: 50, offset: 0, populate: false },
           { access: publicContext() },
         ),
       ),
     ).toEqual(['live'])
     await expect(
       invokeOp(
-        'listPublishedDocuments',
-        { collection: 'post', limit: 50, offset: 0 },
+        'list',
+        { collection: 'post', limit: 50, offset: 0, populate: false },
         { access: systemContext('test') },
       ),
     ).rejects.toThrow(/session/)

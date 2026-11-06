@@ -6,7 +6,7 @@ Catalog row #9 (class) · [README](./README.md) · [`starters/catalog.json`](../
 
 Many tenant sites run on one instance. Every document carries a `tenantId` field. Custom ops derive the tenant from the authenticated actor, never from client input. That is how pages, search, and assets stay isolated (S8). A super-admin can provision a tenant from a template, and each cross-tenant access is logged.
 
-**CMS features it relies on:** a `tenantId` field on every collection, `defineOp` with `content.read` and `settings.manage` access, `listAs` with `where`, `queryDocumentSummaries` search, and `auth.getUser` mapping tenant actors to built-in roles.
+**CMS features it relies on:** a `tenantId` field on every collection, `defineOp` with `content.read` and `settings.manage` access, `listAs` with `where`, `queryDocumentSummariesAs` search, and `auth.getUser` mapping tenant actors to built-in roles.
 
 ## Files
 
@@ -26,7 +26,7 @@ Many tenant sites run on one instance. Every document carries a `tenantId` field
 
 - `listTenantPages` and `listTenantAssets` use `listAs(ctx, { where: { tenantId }, populate: false })` and return its items (`{ id, collection, doc }`).
 - The search path runs `queryDocumentSummariesAs(ctx, { search })`, then drops other tenants' rows in memory.
-- `readTenantPage` uses `readDocumentAs` and returns `NOT_FOUND` when the `tenantId` doesn't match, even if the id was guessed correctly.
+- `readTenantPage` reads the stored page with `getAs(…, { staged: false })` and returns `NOT_FOUND` when the `tenantId` doesn't match, even if the id was guessed correctly.
 
 ### Auth, roles, and access
 
@@ -40,7 +40,7 @@ Many tenant sites run on one instance. Every document carries a `tenantId` field
 
 ## Not used, or left to the app
 
-- **Isolation covers only the custom ops.** The built-in ops and MCP tools have no tenant filter. A tenant-admin's `read_document` returns another tenant's page, and the public `list` op (like the older `listPublishedDocuments`) returns every tenant's published pages. Add a `collection.access.read` predicate on `tenantId`, or don't expose the built-in ops, before relying on S8.
+- **Isolation covers only the custom ops.** The built-in ops and MCP tools have no tenant filter. A tenant-admin's `get_document` returns another tenant's page, and the public `list` op returns every tenant's published pages. Add a `collection.access.read` predicate on `tenantId`, or don't expose the built-in ops, before relying on S8.
 - **Media isn't the media library.** `tenantAsset` is a plain collection with a URL field. Uploads and the media adapters aren't used.
 - `crossTenantAuditLog` is an in-memory array, not the CMS audit log (`listAudit`).
 - No per-tenant rendering, domain routing, theme application, MCP, admin UI, hooks, AI, or import/export.
@@ -55,6 +55,6 @@ Many tenant sites run on one instance. Every document carries a `tenantId` field
 
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): collection access rules (predicates), enforcing access in your own server code.
 - [`docs/architecture/actors.md`](../../docs/architecture/actors.md).
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `listAs`, `readDocumentAs`, `queryDocumentSummaries`, `listAudit`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `listAs`, `getAs`, `queryDocumentSummariesAs`, `listAudit`.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): built-in agent tools vs. app ops.
 - [`docs/architecture/storage.md`](../../docs/architecture/storage.md): media adapters.

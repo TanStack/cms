@@ -19,8 +19,8 @@ import {
   setDbUserDisabled,
   setUserRole,
   systemContext,
-  queryDocumentsAs,
-  readDocumentAs,
+  listAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import type { CmsOpContext, Field } from '@tanstack/cms-core'
 import { invokeAnyOp } from '@tanstack/cms-api'
@@ -335,8 +335,12 @@ describe('coffee shop and reports', () => {
     })
     expect(report.result.revenueCents).toBe(777000)
     expect(
-      (await queryDocumentsAs(systemContext('test'), { collection: 'reports' }))
-        .total,
+      (
+        await listAs(systemContext('test'), {
+          collection: 'reports',
+          populate: false,
+        })
+      ).total,
     ).toBe(0)
     await completeOnboarding(
       { name: 'New shop', pairingsEnabled: false },
@@ -344,7 +348,16 @@ describe('coffee shop and reports', () => {
     )
     await closeStore()
     expect(
-      (await readDocumentAs(systemContext('test'), 'shop', 'settings'))?.name,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'shop',
+            id: 'settings',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.name,
     ).toBe('New shop')
   })
   it('accepts preferences idempotently, leaving schemas unchanged', async () => {
@@ -357,12 +370,24 @@ describe('coffee shop and reports', () => {
     await completeOnboarding({ name: 'My shop', pairingsEnabled: true }, ctx)
     await completeOnboarding({ name: 'My shop', pairingsEnabled: true }, ctx)
     expect(
-      (await queryDocumentsAs(systemContext('test'), { collection: 'shop' }))
-        .total,
+      (
+        await listAs(systemContext('test'), {
+          collection: 'shop',
+          populate: false,
+        })
+      ).total,
     ).toBe(1)
     expect(
-      (await readDocumentAs(systemContext('test'), 'shop', 'settings'))
-        ?.onboardingComplete,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'shop',
+            id: 'settings',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.onboardingComplete,
     ).toBe(true)
     await expect(
       completeOnboarding(
@@ -375,11 +400,25 @@ describe('coffee shop and reports', () => {
     const ctx = context()
     const first = await submitReport({ endDate: DEMO_END_DATE }, ctx)
     expect(
-      await readDocumentAs(systemContext('test'), 'reports', first.reportId),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'reports',
+          id: first.reportId,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     await reject(first.pendingId, { rejecter: 'Owner' })
     expect(
-      await readDocumentAs(systemContext('test'), 'reports', first.reportId),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'reports',
+          id: first.reportId,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     const second = await submitReport({ endDate: DEMO_END_DATE }, ctx)
     await approve(second.pendingId, { approver: 'Owner', publish: true })
@@ -391,8 +430,16 @@ describe('coffee shop and reports', () => {
     const third = await submitReport({ endDate: DEMO_END_DATE }, ctx)
     await approve(third.pendingId, { approver: 'Owner', publish: true })
     expect(
-      (await readDocumentAs(systemContext('test'), 'reports', third.reportId))
-        ?._revision,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'reports',
+            id: third.reportId,
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?._revision,
     ).toBe(2)
   })
   it('denies scoped report reads and operations without credentials', async () => {
@@ -403,8 +450,8 @@ describe('coffee shop and reports', () => {
     ).rejects.toThrow()
     expect(
       await invokeAnyOp(
-        'listPublishedDocuments',
-        { collection: 'reports' },
+        'list',
+        { collection: 'reports', populate: false },
         {
           access: accessContext({ session: scoped.session, mode: 'edit' }),
         },
@@ -412,13 +459,6 @@ describe('coffee shop and reports', () => {
     ).toMatchObject({ items: [] })
     await expect(invokeAnyOp('baseTrends', {})).rejects.toThrow()
     // Public CMS data endpoints must not expose the seeded shop.
-    expect(
-      (
-        await guardApiRequest(
-          new Request('http://localhost/api/cms/v1/ops/listPublishedDocuments'),
-        )
-      )?.status,
-    ).toBe(401)
     expect(
       (
         await guardApiRequest(
@@ -432,24 +472,6 @@ describe('coffee shop and reports', () => {
     await approve(staged.pendingId, { publish: true })
     const scoped = context('viewer')
     scoped.session.scope = { collections: ['reports'] }
-    await expect(
-      invokeAnyOp(
-        'listPublishedDocuments',
-        { collection: 'reports' },
-        {
-          access: accessContext({ session: scoped.session, mode: 'edit' }),
-        },
-      ),
-    ).rejects.toThrow()
-    await expect(
-      invokeAnyOp(
-        'getPublicDocument',
-        { slugOrId: staged.reportId },
-        {
-          access: accessContext({ session: scoped.session, mode: 'edit' }),
-        },
-      ),
-    ).rejects.toThrow()
     await expect(
       invokeAnyOp(
         'list',
@@ -507,7 +529,14 @@ describe('coffee shop and reports', () => {
     )) as { reportId: string; staged: boolean }
     expect(pending.staged).toBe(true)
     expect(
-      await readDocumentAs(systemContext('test'), 'reports', pending.reportId),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'reports',
+          id: pending.reportId,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
   })
   it('audits human CRUD and access changes without including credentials', async () => {
@@ -515,7 +544,7 @@ describe('coffee shop and reports', () => {
       access: accessContext({ session: context().session, mode: 'edit' }),
     }
     await invokeAnyOp(
-      'createDoc',
+      'save',
       {
         collection: 'suppliers',
         id: 'audit-test',
@@ -524,6 +553,7 @@ describe('coffee shop and reports', () => {
           email: 'audit@example.com',
           published: true,
         },
+        create: true,
       },
       admin,
     )

@@ -19,10 +19,9 @@
  * })
  * ```
  *
- * Reads go through the CMS HTTP API (`listPublishedDocuments`, which includes
- * drafts for content readers); writes go through the CMS operations
- * (`createDoc` / `saveDoc` / `deleteDoc`), so validation, revisions, and the
- * review queue keep working. Read-only collections (e.g. `markdownStorage()`)
+ * Reads go through the CMS HTTP API (`list`, which includes drafts for content
+ * readers); writes go through the CMS operations (`save` / `deleteDoc`), so
+ * validation, revisions, and the review queue keep working. Read-only collections (e.g. `markdownStorage()`)
  * omit mutation handlers automatically.
  */
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
@@ -184,6 +183,14 @@ function stripId(row: Record<string, unknown>): {
   return { id: String(id ?? crypto.randomUUID()), doc }
 }
 
+/** The change set a save left open for review, if any (a draft isn't staged). */
+function stagedFor(result: {
+  state: { changeSet: { id: string; source: string } | null }
+}): string | undefined {
+  const changeSet = result.state.changeSet
+  return changeSet && changeSet.source !== 'draft' ? changeSet.id : undefined
+}
+
 function detectReadOnly(collection: string): boolean {
   const g = globalThis as {
     __tanstack_cms_config__?: {
@@ -311,10 +318,11 @@ function _createCmsCollectionOptions<
     queryFn: async (): Promise<Array<T & { id: string }>> => {
       const rows: Array<T & { id: string }> = []
       for (let offset = 0; ; offset += PAGE_SIZE) {
-        const page = await cms.op('listPublishedDocuments', {
+        const page = await cms.op('list', {
           collection,
           limit: PAGE_SIZE,
           offset,
+          populate: false,
         })
         for (const item of page.items) {
           rows.push({ ...(item.doc as T), id: item.id })
@@ -329,15 +337,21 @@ function _createCmsCollectionOptions<
     onInsert: async ({ transaction }) => {
       for (const m of transaction.mutations) {
         const { id, doc } = stripId(m.modified as Record<string, unknown>)
-        const result = await cms.op('createDoc', { collection, id, doc })
-        if (result.staged) opts.onStaged?.({ id, pendingId: result.pendingId })
+        const result = await cms.op('save', {
+          collection,
+          id,
+          create: true,
+          doc,
+        })
+        const pendingId = stagedFor(result)
+        if (pendingId) opts.onStaged?.({ id, pendingId })
       }
     },
     onUpdate: async ({ transaction }) => {
       for (const m of transaction.mutations) {
         const { doc } = stripId(m.modified as Record<string, unknown>)
         const original = m.original as Record<string, unknown>
-        const result = await cms.op('saveDoc', {
+        const result = await cms.op('save', {
           collection,
           id: String(m.key),
           doc,
@@ -347,8 +361,8 @@ function _createCmsCollectionOptions<
               ? original._revision
               : undefined,
         })
-        if (result.staged)
-          opts.onStaged?.({ id: String(m.key), pendingId: result.pendingId })
+        const pendingId = stagedFor(result)
+        if (pendingId) opts.onStaged?.({ id: String(m.key), pendingId })
       }
     },
     onDelete: async ({ transaction }) => {

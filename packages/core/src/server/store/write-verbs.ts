@@ -27,7 +27,7 @@ import {
   documentWriteState,
 } from './document-state'
 import { requireWritableCollection } from './internal'
-import { readDocumentAs, readDocumentWithPendingAs } from './read'
+import { readCommittedAs, readDocumentWithPendingAs } from './read'
 import { saveDraft, submitWrite } from './review'
 import { commitDocument } from './write'
 import type { ActOptions, ActResult, SaveOptions, WriteResult } from '../../ops'
@@ -42,7 +42,7 @@ const WRITE_VERB_READ = systemContext('write verb: checked by the verb')
 /** Actions that carry a document: `save` runs them, `act` doesn't. */
 const CHANGE_CARRYING_ACTIONS = new Set(['edit', 'submit', 'draft', 'import'])
 
-/** How `save` ran, for the deprecated write operations' result shapes. @internal */
+/** How `save` ran, for the operations that report more than `save`'s result. @internal */
 export interface SaveOutcome {
   result: WriteResult
   /** `commit` went live, `draft` saved a publisher's draft, `submit` asked for review. */
@@ -55,17 +55,15 @@ export interface SaveOutcome {
   submitted?: StrategyOutcome & { change: IncomingChange }
 }
 
-/** Options the deprecated write operations pass to `runSave`. @internal */
+/** Options the operations and agent tools pass to `runSave`. @internal */
 export interface RunSaveOptions {
   /** Attribution for revisions, audit and the review queue (default: the context's actor). */
   by?: string
   /** `agent` stages the save as an agent proposal whoever the context's actor is (the agent tools). */
   door?: 'agent' | 'human'
-  /** `empty`: build on the collection's empty document instead of the working copy (`create_document`). */
-  base?: 'working' | 'empty'
 }
 
-/** How `act` ran, for the deprecated `actOnChange` operation. @internal */
+/** How `act` ran, with the strategy's outcome. @internal */
 export interface ActOutcome {
   result: ActResult
   outcome: StrategyOutcome
@@ -124,7 +122,7 @@ export async function runSave(
   const session = bypassesRules(ctx) ? undefined : ctx.session
   const agent = run.door ? run.door === 'agent' : actor.type === 'agent'
 
-  const live = await readDocumentAs(WRITE_VERB_READ, name, id)
+  const live = await readCommittedAs(WRITE_VERB_READ, name, id)
   const open = await readDocumentWithPendingAs(WRITE_VERB_READ, name, id)
   if (bag.create && (live || open.doc))
     throw new CmsError(
@@ -149,16 +147,9 @@ export async function runSave(
     : publisher(live ?? patch)
       ? 'draft'
       : 'review'
-  const working =
-    run.base === 'empty'
-      ? null
-      : open.pendingSource === ownSource
-        ? open.doc
-        : live
+  const working = open.pendingSource === ownSource ? open.doc : live
   const merged: Doc = { ...working, ...patch }
-  const safe = session
-    ? protectWrite(name, merged, run.base === 'empty' ? null : live, session)
-    : merged
+  const safe = session ? protectWrite(name, merged, live, session) : merged
   const expectedRevision =
     bag.expectedRevision ??
     (typeof live?._revision === 'number' ? live._revision : 0)
@@ -260,7 +251,7 @@ export async function runAct(
   assertCanWrite(ctx)
   const access = withMode(ctx, 'edit')
   const open = await readDocumentWithPendingAs(WRITE_VERB_READ, collection, id)
-  const live = await readDocumentAs(WRITE_VERB_READ, collection, id)
+  const live = await readCommittedAs(WRITE_VERB_READ, collection, id)
   assertReadable(access, collection, { id, doc: live ?? open.doc })
   if (
     bag.expectedVersion !== undefined &&

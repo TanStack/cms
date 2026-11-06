@@ -8,5 +8,6 @@ export async function loader(request: Request, slug: string) {
   const author = await db.readDocument('author', 'a1')
   const editor = cmsAs(cms, accessContext({ session: null, mode: 'edit' }))
   const draft = await editor.readDocument('post', 'p1')
-  return { post, items: items.map((i) => i.doc), author, draft }
+  const hits = await db.queryDocuments({ query: slug, limit: 5 })
+  return { post, items: items.map((i) => i.doc), author, draft, hits }
 }

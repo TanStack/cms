@@ -55,7 +55,10 @@ describe('createCmsClient', () => {
   it('reads published content anonymously', async () => {
     await commitDocument('post', 'a', { title: 'A', published: true })
     await commitDocument('post', 'b', { title: 'B', published: false })
-    const { items, total } = await client().collection('post').published()
+    const { items, total } = await client().list({
+      collection: 'post',
+      populate: false,
+    })
     expect(total).toBe(1)
     expect(items[0]).toMatchObject({ id: 'a', doc: { title: 'A' } })
   })
@@ -64,10 +67,10 @@ describe('createCmsClient', () => {
     await commitDocument('post', 'a', { title: 'A', published: true })
     await commitDocument('post', 'b', { title: 'B', published: false })
     const editor = client('Bearer editor')
-    expect((await editor.collection('post').published()).total).toBe(2)
+    expect((await editor.list({ collection: 'post' })).total).toBe(2)
     const live = client('Bearer editor', { mode: 'live', cacheScope: 'site' })
     expect(live.mode).toBe('live')
-    expect((await live.collection('post').published()).total).toBe(1)
+    expect((await live.list({ collection: 'post' })).total).toBe(1)
     expect(collectionKey(live, 'post')).toEqual(['cms', 'site:live', 'post'])
     expect(
       collectionKey(client(undefined, { cacheScope: 'site' }), 'post'),
@@ -149,21 +152,35 @@ describe('createCmsClient', () => {
 
   it('surfaces structured errors', async () => {
     const err = await client()
-      .collection('post')
-      .save('a', { title: 'nope' })
+      .save({ collection: 'post', id: 'a', doc: { title: 'nope' } })
       .catch((e: unknown) => e)
     expect(err).toBeInstanceOf(CmsApiError)
     expect(err).toMatchObject({ status: 401, code: 'UNAUTHORIZED' })
   })
 
   it('writes with an auth header and follows the draft workflow', async () => {
-    const posts = client('Bearer editor').collection('post')
-    await posts.create('a', { title: 'A', published: true })
+    const editor = client('Bearer editor')
+    const posts = editor.collection('post')
+    await editor.save({
+      collection: 'post',
+      id: 'a',
+      create: true,
+      doc: { title: 'A', published: true },
+    })
     expect(await posts.get('a')).toMatchObject({ title: 'A' })
-    const saved = await posts.save('a', { title: 'A2', published: true })
-    expect(saved).toMatchObject({ draft: true })
-    await posts.save('a', { title: 'A3', published: true }, { publish: true })
-    const live = await client().op('getPublicDocument', { slugOrId: 'a' })
+    const saved = await editor.save({
+      collection: 'post',
+      id: 'a',
+      doc: { title: 'A2', published: true },
+    })
+    expect(saved).toMatchObject({ state: { changeSet: { source: 'draft' } } })
+    await editor.save({
+      collection: 'post',
+      id: 'a',
+      doc: { title: 'A3', published: true },
+      publish: true,
+    })
+    const live = await client().get({ collection: 'post', id: 'a' })
     expect(live?.doc).toMatchObject({ title: 'A3' })
     await posts.delete('a')
     expect(await posts.get('a')).toBeNull()
@@ -171,7 +188,7 @@ describe('createCmsClient', () => {
 
   it('rejects invalid input with BAD_REQUEST details', async () => {
     const err = (await client()
-      .op('listPublishedDocuments', { collection: 'post', limit: 9999 })
+      .op('list', { collection: 'post', limit: 9999 })
       .catch((e: unknown) => e)) as CmsApiError
     expect(err.code).toBe('BAD_REQUEST')
     expect(err.details).toMatchObject({ issues: expect.any(Array) })

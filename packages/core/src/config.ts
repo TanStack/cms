@@ -582,23 +582,42 @@ export type CmsContentEvent =
   | 'document.unpublished'
   | 'document.deleted'
 
-/**
- * @deprecated The short event names, still accepted where events are
- * subscribed to by name (webhook `events`, `onCmsEvent(names, listener)`) and
- * removed in phase 6. `publish` = `document.published`, `unpublish` =
- * `document.unpublished`, `delete` = `document.deleted`, `change` =
- * `document.created` or `document.updated`, `update` = `document.updated` of
- * a document that stayed live. Delivered events carry the `document.*` name.
- */
-export type CmsEventAlias =
-  | 'publish'
-  | 'unpublish'
-  | 'delete'
-  | 'change'
-  | 'update'
-
 /** An event name a webhook `events` list or an `onCmsEvent` filter accepts. */
-export type CmsWebhookEvent = CmsContentEvent | CmsEventAlias
+export type CmsWebhookEvent = CmsContentEvent
+
+/**
+ * The short event names removed in favour of `document.*`, with their
+ * replacements. `update` meant `document.updated` of a document that stayed
+ * live; a webhook without `events` still gets that set by default.
+ */
+const REMOVED_EVENT_NAMES: Record<string, string> = {
+  publish: "'document.published'",
+  unpublish: "'document.unpublished'",
+  delete: "'document.deleted'",
+  change: "'document.created' and 'document.updated'",
+  update: "'document.updated' (or no `events`, for updates of live documents)",
+}
+
+/**
+ * Throw for a removed short event name (`publish`, `change`, …), naming its
+ * `document.*` replacement. `where` prefixes the message.
+ *
+ * @internal
+ */
+export function assertEventNames(
+  where: string,
+  names: ReadonlyArray<string>,
+): void {
+  for (const name of names) {
+    const replacement = Object.hasOwn(REMOVED_EVENT_NAMES, name)
+      ? REMOVED_EVENT_NAMES[name]
+      : undefined
+    if (replacement)
+      throw new Error(
+        `${where}: the event name '${name}' was removed; use ${replacement}. \`pnpm codemod event-names\` rewrites them.`,
+      )
+  }
+}
 
 /** A content change, as delivered to `onCmsEvent` listeners, plugins, and webhooks. */
 export interface CmsEvent {
@@ -1091,6 +1110,8 @@ function buildCmsConfig<const TConfig extends CmsConfig>(
   input: TConfig,
 ): WithPlugins<TConfig> {
   const config = applyPlugins(input)
+  for (const hook of config.webhooks ?? [])
+    assertEventNames('defineCms: webhook events', hook.events ?? [])
   const i18n = config.i18n
   if (
     i18n?.defaultLocale !== undefined &&

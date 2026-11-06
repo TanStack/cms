@@ -8,7 +8,8 @@ import {
   commitDocument,
   accessContext,
   systemContext,
-  queryDocumentsAs,
+  listAs,
+  searchAs,
 } from '../src/server'
 import { evaluateStorageQuery, createSqliteStorage } from '../src/storage'
 import type { Collection } from '../src/index'
@@ -198,10 +199,11 @@ describe('queryDocuments where and cursors', () => {
     setup()
     await seed()
     const q = (where: Record<string, unknown>) =>
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'article',
         where,
         sort: { field: 'rank' },
+        populate: false,
       }).then(ids)
 
     expect(await q({ rank: { gte: 2, lt: 4 } })).toEqual(['a2', 'a3'])
@@ -224,16 +226,18 @@ describe('queryDocuments where and cursors', () => {
       { rank: { in: 'x' } },
     ]) {
       await expect(
-        queryDocumentsAs(systemContext('test'), {
+        listAs(systemContext('test'), {
           collection: 'article',
           where,
+          populate: false,
         }),
       ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     }
     await expect(
-      queryDocumentsAs(systemContext('test'), {
+      listAs(systemContext('test'), {
         collection: 'article',
         sort: { field: 'a;b' },
+        populate: false,
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
@@ -262,16 +266,17 @@ describe('queryDocuments where and cursors', () => {
       { sort: { field: 'rank' } },
     ]) {
       await expect(
-        queryDocumentsAs(accessContext({ session: viewer, mode: 'edit' }), {
+        searchAs(accessContext({ session: viewer, mode: 'edit' }), {
           collection: 'article',
           ...options,
         }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     }
-    const ok = await queryDocumentsAs(
-      accessContext({ session: admin, mode: 'edit' }),
-      { collection: 'article', where: { rank: { gt: 3 } } },
-    )
+    const ok = await listAs(accessContext({ session: admin, mode: 'edit' }), {
+      collection: 'article',
+      where: { rank: { gt: 3 } },
+      populate: false,
+    })
     expect(ok.total).toBe(2)
   })
 
@@ -287,7 +292,7 @@ describe('queryDocuments where and cursors', () => {
     let cursor: string | undefined
     let pages = 0
     do {
-      const page = await queryDocumentsAs(systemContext('test'), {
+      const page = await searchAs(systemContext('test'), {
         ...base,
         cursor,
       })
@@ -299,16 +304,16 @@ describe('queryDocuments where and cursors', () => {
     expect(pages).toBe(3)
     expect(seen).toEqual(['a1', 'a2', 'a3', 'a4', 'a5'])
 
-    const first = await queryDocumentsAs(systemContext('test'), base)
+    const first = await searchAs(systemContext('test'), base)
     await expect(
-      queryDocumentsAs(systemContext('test'), {
+      searchAs(systemContext('test'), {
         ...base,
         sort: { field: 'rank', dir: 'desc' },
         cursor: first.nextCursor,
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
     await expect(
-      queryDocumentsAs(systemContext('test'), { ...base, cursor: 'garbage' }),
+      searchAs(systemContext('test'), { ...base, cursor: 'garbage' }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
 })

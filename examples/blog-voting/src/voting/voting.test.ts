@@ -13,8 +13,8 @@ import { defineCms } from '@tanstack/cms-core'
 import {
   closeStore,
   systemContext,
-  readDocumentAs,
-  queryDocumentsAs,
+  getAs,
+  listAs,
 } from '@tanstack/cms-core/server'
 import { castVoteForVoter, getTopPosts, getVoteState, voteId } from './votes'
 
@@ -82,19 +82,25 @@ describe('voting', () => {
     // The vote document exists (audit trail)…
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'vote',
-          voteId('p1', 'alice'),
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'vote',
+            id: voteId('p1', 'alice'),
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?.value,
     ).toBe(1)
     // …and the post carries the cached counts.
-    const post = (await readDocumentAs(
-      systemContext('test'),
-      'post',
-      'p1',
-    )) as Record<string, unknown>
+    const post = ((
+      await getAs(systemContext('test'), {
+        collection: 'post',
+        id: 'p1',
+        staged: false,
+        populate: false,
+      })
+    )?.doc ?? null) as Record<string, unknown>
     expect(post.upvotes).toBe(1)
     expect(post.score).toBe(1)
   })
@@ -105,11 +111,14 @@ describe('voting', () => {
     const tally = await castVoteForVoter('p1', 1, 'alice')
     expect(tally).toEqual({ upvotes: 0, downvotes: 0, score: 0 })
     expect(
-      await readDocumentAs(
-        systemContext('test'),
-        'vote',
-        voteId('p1', 'alice'),
-      ),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'vote',
+          id: voteId('p1', 'alice'),
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
   })
 
@@ -120,11 +129,14 @@ describe('voting', () => {
     expect(tally).toEqual({ upvotes: 0, downvotes: 1, score: -1 })
     expect(
       (
-        await readDocumentAs(
-          systemContext('test'),
-          'vote',
-          voteId('p1', 'alice'),
-        )
+        (
+          await getAs(systemContext('test'), {
+            collection: 'vote',
+            id: voteId('p1', 'alice'),
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       )?.value,
     ).toBe(-1)
   })
@@ -137,8 +149,9 @@ describe('voting', () => {
     const tally = await castVoteForVoter('p1', 1, 'alice') // retract alice
     expect(tally).toEqual({ upvotes: 1, downvotes: 1, score: 0 })
     // Deterministic ids: exactly one doc per (post, voter), ever.
-    const votes = await queryDocumentsAs(systemContext('test'), {
+    const votes = await listAs(systemContext('test'), {
       collection: 'vote',
+      populate: false,
     })
     expect(votes.total).toBe(2)
   })

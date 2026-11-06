@@ -175,16 +175,4 @@ describe('get and list over HTTP', () => {
     ).toBe('BAD_REQUEST')
     expect((await call('list', { limit: 501 })).code).toBe('BAD_REQUEST')
   })
-
-  it('leave listPublishedDocuments as it was', async () => {
-    setupCms(collections)
-    await seed()
-    const old = await call('listPublishedDocuments', { collection: 'post' })
-    expect(old.result).toEqual({
-      items: [
-        { id: 'hello', doc: expect.objectContaining({ title: 'Hello' }) },
-      ],
-      total: 1,
-    })
-  })
 })

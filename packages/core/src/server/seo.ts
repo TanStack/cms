@@ -6,7 +6,7 @@ import { collections } from '../schema'
 import { documentPath, hasDocumentPath } from '../locator'
 import { isSafeRedirectTarget, seoOverrides } from '../lib/seo'
 import { publicContext, systemContext } from './access-context'
-import { queryDocumentsAs } from './store'
+import { searchAs } from './store'
 
 const PAGE = 500
 /** Redirects apply whether or not the redirect document is published. */
@@ -45,7 +45,7 @@ export async function listSitemapEntries(
   for (const collection of Object.values(collections())) {
     if (!hasDocumentPath(collection)) continue
     for (let offset = 0; ; offset += PAGE) {
-      const page = await queryDocumentsAs(publicContext(), {
+      const page = await searchAs(publicContext(), {
         collection: collection.name,
         limit: PAGE,
         offset,
@@ -125,7 +125,7 @@ export async function resolveRedirect(
     candidates.push(pathname.replace(/\/+$/, ''))
   }
   for (const from of candidates) {
-    const { items } = await queryDocumentsAs(REDIRECT_READ, {
+    const { items } = await searchAs(REDIRECT_READ, {
       collection: name,
       where: { from },
       limit: 1,

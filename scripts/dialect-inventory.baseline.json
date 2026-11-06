@@ -11,27 +11,27 @@
     },
     "queryDocuments": {
       "nonTest": 78,
-      "test": 24
+      "test": 20
     },
     "readDocument": {
       "nonTest": 18,
-      "test": 12
+      "test": 10
     },
     "readDocumentBySlug": {
-      "nonTest": 10,
-      "test": 13
+      "nonTest": 0,
+      "test": 0
     },
     "findDocumentBySlug": {
-      "nonTest": 9,
-      "test": 3
+      "nonTest": 0,
+      "test": 0
     },
     "getPublicDocument": {
-      "nonTest": 23,
-      "test": 13
+      "nonTest": 14,
+      "test": 8
     },
     "listPublishedDocuments": {
-      "nonTest": 36,
-      "test": 22
+      "nonTest": 0,
+      "test": 0
     },
     "collectionsRecord": {
       "nonTest": 0,
@@ -46,12 +46,12 @@
       "test": 0
     },
     "staged": {
-      "nonTest": 42,
-      "test": 55
+      "nonTest": 25,
+      "test": 34
     },
     "pendingId": {
-      "nonTest": 71,
-      "test": 81
+      "nonTest": 70,
+      "test": 72
     },
     "hookBeforeValidate": {
       "nonTest": 3,
@@ -82,8 +82,16 @@
       "test": 2
     },
     "shortEventNames": {
-      "nonTest": 6,
-      "test": 5
+      "nonTest": 0,
+      "test": 2
+    },
+    "removedWriteOps": {
+      "nonTest": 0,
+      "test": 0
+    },
+    "removedAgentTools": {
+      "nonTest": 0,
+      "test": 2
     },
     "seoCascadeFields": {
       "nonTest": 0,

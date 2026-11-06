@@ -3,9 +3,9 @@ import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   publicContext,
   queryDocumentSummariesAs,
-  readDocumentAs,
   stageWrite,
   systemContext,
+  getAs,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -74,13 +74,20 @@ export function registerDirectoryListingsCms(
           claimantEmail: z.string().email(),
         }),
         run: async (input) => {
-          const existing = await readDocumentAs(
-            systemContext(
-              'claimListing: stages an update over the stored listing',
-            ),
-            'listing',
-            input.listingId,
-          )
+          const existing =
+            (
+              await getAs(
+                systemContext(
+                  'claimListing: stages an update over the stored listing',
+                ),
+                {
+                  collection: 'listing',
+                  id: input.listingId,
+                  staged: false,
+                  populate: false,
+                },
+              )
+            )?.doc ?? null
           if (!existing || !existing.published) {
             throw new CmsError('Listing not found.', 'NOT_FOUND')
           }

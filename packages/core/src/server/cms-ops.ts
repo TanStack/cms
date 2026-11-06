@@ -28,6 +28,7 @@ import {
   resolveSession,
 } from './auth'
 import * as store from './store'
+import { readCommittedAs } from './store/read'
 import type { AccessContext } from './access-context'
 import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsOpDefinition } from '../ops'
@@ -35,18 +36,6 @@ import type { Doc } from '../schema'
 
 /** Tool targets; each tool checks the agent's access itself. */
 const TOOL_READ = systemContext('agent tool target')
-
-async function readOrPending(collection: string, id: string) {
-  const doc = (await store.readDocumentWithPendingAs(TOOL_READ, collection, id))
-    .doc
-  if (!doc) {
-    throw new CmsError(
-      `No ${collection} document with id "${id}".`,
-      'NOT_FOUND',
-    )
-  }
-  return doc
-}
 
 function staged(pending: store.Pending, status: string) {
   return {
@@ -60,32 +49,6 @@ function staged(pending: store.Pending, status: string) {
   }
 }
 
-const QUEUED = 'Staged for human approval in the review queue.'
-
-/** The deprecated `create_document` / `update_document` result. */
-function stagedToolResult(
-  ctx: AccessContext,
-  saved: store.SaveOutcome,
-  actor: string,
-  input: { collection: string; id: string; instruction?: string },
-) {
-  if (!saved.submitted)
-    throw new CmsError('The write was not staged.', 'CONFLICT')
-  const pending = store.stagedPending(
-    {
-      collection: input.collection,
-      docId: input.id,
-      actor,
-      instruction: input.instruction,
-    },
-    saved.submitted,
-  )
-  return {
-    ...staged(pending, QUEUED),
-    resultingDocument: redactFor(ctx, input.collection, pending.after),
-  }
-}
-
 /**
  * Agent tools that need more than `content.write`, mirroring the human ops:
  * proposing a delete needs delete rights, proposing an unpublish needs publish rights.
@@ -95,8 +58,6 @@ const TOOL_ACCESS: Record<
   { permission: Permission; action: CollectionAction }
 > = {
   save_document: { permission: 'content.write', action: 'create' },
-  create_document: { permission: 'content.write', action: 'create' },
-  update_document: { permission: 'content.write', action: 'update' },
   delete_document: { permission: 'content.delete', action: 'delete' },
   restore_document: { permission: 'content.delete', action: 'delete' },
   unpublish_document: { permission: 'content.publish', action: 'publish' },
@@ -348,7 +309,7 @@ export async function proposeSkillInstallOp(
       input.formSlug ?? input.collectionName?.replace(/_/g, '-') ?? 'contact-us'
     const instruction = `Add formEmbed (${formSlug}) block to /${input.targetPageId} page draft`
     if (collectionsConfig.page) {
-      const existing = await store.readDocumentAs(
+      const existing = await readCommittedAs(
         TOOL_READ,
         'page',
         input.targetPageId,
@@ -453,7 +414,7 @@ export async function runOp(
     if (typeof data?.collection === 'string') {
       const ref = data as { collection: string; id?: string; doc?: Doc }
       const existing = ref.id
-        ? ((await store.readDocumentAs(TOOL_READ, ref.collection, ref.id)) ??
+        ? ((await readCommittedAs(TOOL_READ, ref.collection, ref.id)) ??
           (
             await store.readDocumentWithPendingAs(
               TOOL_READ,
@@ -465,7 +426,7 @@ export async function runOp(
       assertCollectionAccess(
         session,
         data.collection,
-        (name === 'create_document' || name === 'save_document') && existing
+        name === 'save_document' && existing
           ? 'update'
           : (TOOL_ACCESS[name]?.action ??
               (kind === 'write' ? 'update' : 'read')),
@@ -528,35 +489,6 @@ async function dispatch(
       return (await store.runSave(ctx, input, { by: actor, door: 'agent' }))
         .result
 
-    case 'create_document': {
-      const saved = await store.runSave(
-        ctx,
-        {
-          collection: input.collection,
-          id: input.id,
-          doc: input.doc ?? {},
-          instruction: input.instruction,
-        },
-        { by: actor, door: 'agent', base: 'empty' },
-      )
-      return stagedToolResult(ctx, saved, actor, input)
-    }
-
-    case 'update_document': {
-      await readOrPending(input.collection, input.id)
-      const saved = await store.runSave(
-        ctx,
-        {
-          collection: input.collection,
-          id: input.id,
-          doc: input.doc,
-          instruction: input.instruction,
-        },
-        { by: actor, door: 'agent' },
-      )
-      return stagedToolResult(ctx, saved, actor, input)
-    }
-
     case 'delete_document': {
       const pending = (await store.deleteDocument(input.collection, input.id, {
         actor,
@@ -601,7 +533,7 @@ async function dispatch(
     }
 
     case 'search_documents':
-      return store.queryDocumentsAs(narrowMode(ctx, input?.mode), {
+      return store.searchAs(narrowMode(ctx, input?.mode), {
         collection: input?.collection,
         collections: readableCollections(ctx),
         query: input?.query,

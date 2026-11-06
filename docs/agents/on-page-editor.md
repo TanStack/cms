@@ -87,7 +87,7 @@ All of these return proposals and never save. They require `agent.use` (`editPag
 
 - The proposed title, fields, or blocks render live in the page layout, with an "AI proposed" marker on each changed element.
 - The bottom bar switches to proposal mode with **Approve & publish** and **Discard**.
-- Approving saves through `saveDoc` (or `savePageBlocks`), so the [normal workflow](./review-queue) applies: an author's change is staged in the review queue, and a publisher's change is committed and goes live immediately, even on a published document (the admin editor, by contrast, keeps a draft until **Publish changes**). Every commit records a revision you can restore from the editor.
+- Approving saves through `save` (or `savePageBlocks`), so the [normal workflow](./review-queue) applies: an author's change is staged in the review queue, and a publisher's change is committed and goes live immediately, even on a published document (the admin editor, by contrast, keeps a draft until **Publish changes**). Every commit records a revision you can restore from the editor.
 
 Agents working off the page (the content agent, MCP, WebMCP) never get this direct path: their writes are always staged in `/review`.
 

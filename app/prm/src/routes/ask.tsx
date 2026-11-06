@@ -3,7 +3,7 @@
  *
  * Distinct from `/agent`:
  * - Calls `agentChat({ agent: 'ask', includeToolResults: true })`
- * - Has a strictly read-only toolset (`list_documents`, `read_document`,
+ * - Has a strictly read-only toolset (`list_documents`, `get_document`,
  *   `search_documents`, `list_revisions`) and NO web access
  * - Renders cited person cards (leading with photo + what-they-do)
  * - When a person or fact is not in the CRM, surfaces two explicit action

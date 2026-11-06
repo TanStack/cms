@@ -12,7 +12,7 @@ import {
   registerScheduledSweep,
 } from '../storage'
 import { executeStrategyWrite } from './document-state'
-import { readDocumentAs } from './read'
+import { readCommittedAs } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
 import type { Doc } from '../../schema'
@@ -186,7 +186,7 @@ export async function scheduleDocument(
   publishAt: string | null,
   options?: { actor?: string; stage?: boolean; ctx?: AccessContext },
 ): Promise<Doc | Pending> {
-  const existing = await readDocumentAs(SCHEDULE_READ, collectionName, docId)
+  const existing = await readCommittedAs(SCHEDULE_READ, collectionName, docId)
   if (!existing) {
     throw new CmsError(
       `No ${collectionName} document with id "${docId}".`,

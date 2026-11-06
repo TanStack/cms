@@ -16,9 +16,9 @@ import {
   closeStore,
   commitDocument,
   listPending,
-  readDocumentAs,
   runOp,
   saveAs,
+  getAs,
 } from '../src/server'
 import {
   accessContext,
@@ -82,8 +82,8 @@ describe('the write registry', () => {
       'save_document',
     ])
     expect(tool('act_document')).toBeUndefined()
-    expect(tool('create_document')?.description).toMatch(/^Deprecated/)
-    expect(tool('update_document')?.description).toMatch(/^Deprecated/)
+    expect(tool('create_document')).toBeUndefined()
+    expect(tool('update_document')).toBeUndefined()
   })
 })
 
@@ -208,7 +208,16 @@ describe('saveAs', () => {
         version: 2,
       })
       expect(
-        (await readDocumentAs(systemContext('test'), 'post', 'p'))?.title,
+        (
+          (
+            await getAs(systemContext('test'), {
+              collection: 'post',
+              id: 'p',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null
+        )?.title,
       ).toBe('Live')
     })
   })
@@ -254,7 +263,14 @@ describe('saveAs', () => {
         type: 'create',
       })
       expect(
-        await readDocumentAs(systemContext('test'), 'post', 'new-one'),
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'new-one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null,
       ).toBeNull()
     })
   })

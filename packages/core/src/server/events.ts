@@ -11,20 +11,24 @@
  *
  * Server-only.
  */
-import { applyPlugins, getCmsConfig, runWithCmsConfig } from '../config'
+import {
+  applyPlugins,
+  assertEventNames,
+  getCmsConfig,
+  runWithCmsConfig,
+} from '../config'
 import type {
   CmsConfig,
   CmsContentEvent,
   CmsEvent,
   CmsPlugin,
-  CmsWebhookEvent,
   ResolvedCmsConfig,
 } from '../config'
 import type { Doc } from '../schema'
 
 export type { CmsEvent } from '../config'
-/** A name `onCmsEvent` filters on: a `document.*` event or a deprecated alias. */
-export type CmsEventName = CmsWebhookEvent
+/** A name `onCmsEvent` filters on: a `document.*` event. */
+export type CmsEventName = CmsContentEvent
 
 export type CmsEventListener = (event: CmsEvent) => void
 
@@ -51,7 +55,6 @@ export function cmsEventScope(
 }
 const eventDocuments = new WeakMap<CmsEvent, Doc>()
 const previousDocuments = new WeakMap<CmsEvent, Doc>()
-const stayedLiveEvents = new WeakSet<CmsEvent>()
 /** An update may invalidate a document the reader could see before it changed. */
 export function cmsEventPreviousDocument(event: CmsEvent): Doc | undefined {
   return previousDocuments.get(event)
@@ -65,9 +68,9 @@ export function cmsEventDocument(event: CmsEvent): Doc | undefined {
 /**
  * Subscribe to content events (`document.created`, `document.updated`,
  * `document.published`, `document.unpublished`, `document.deleted`) emitted
- * after commits in this process, optionally only the named ones (deprecated
- * short aliases such as `publish` still match). Returns the unsubscribe
- * function. A listener that throws is ignored; it never breaks the write.
+ * after commits in this process, optionally only the named ones. The short
+ * names (`publish`, `change`, …) were removed and throw. Returns the
+ * unsubscribe function. A listener that throws is ignored; it never breaks the write.
  */
 export function onCmsEvent(listener: CmsEventListener): () => void
 export function onCmsEvent(
@@ -81,6 +84,7 @@ export function onCmsEvent(
 ): () => void {
   const [names, listener] =
     args.length === 1 ? [undefined, args[0]] : [toArray(args[0]), args[1]]
+  if (names) assertEventNames('onCmsEvent', names)
   const config = getCmsConfig()
   const scope = cmsEventScope(config)
   let registered = listeners.get(scope)
@@ -90,13 +94,7 @@ export function onCmsEvent(
   }
   const scoped = registered
   const bound: CmsEventListener = (event) => {
-    if (
-      names &&
-      !names.some((name) =>
-        cmsEventMatches(name, event.event, stayedLiveEvents.has(event)),
-      )
-    )
-      return
+    if (names && !names.includes(event.event)) return
     runWithCmsConfig(config, () => listener(event))
   }
   scoped.add(bound)
@@ -142,36 +140,6 @@ export function stayedLive(before: Doc | null, after: Doc): boolean {
   return Boolean(before?.published) && Boolean(after.published)
 }
 
-/**
- * Whether a subscription to `name` (a `document.*` event or a deprecated
- * alias) receives `event`. `live`: the document was live before and after
- * (the alias `update` means a live-content save).
- */
-export function cmsEventMatches(
-  name: CmsEventName,
-  event: CmsContentEvent,
-  live: boolean,
-): boolean {
-  switch (name) {
-    case 'publish':
-      return event === 'document.published'
-    case 'unpublish':
-      return event === 'document.unpublished'
-    case 'delete':
-      return event === 'document.deleted'
-    case 'change':
-      return event === 'document.created' || event === 'document.updated'
-    case 'update':
-      return event === 'document.updated' && live
-    case 'document.created':
-    case 'document.updated':
-    case 'document.published':
-    case 'document.unpublished':
-    case 'document.deleted':
-      return name === event
-  }
-}
-
 /** Emit a content event to every in-process listener and plugin `onEvent` hook. */
 export function emitCmsEvent(
   event: CmsContentEvent,
@@ -181,13 +149,11 @@ export function emitCmsEvent(
     actor: string
     doc?: Doc
     previous?: Doc | null
-    stayedLive?: boolean
   },
 ): void {
-  const { previous, stayedLive: live, ...current } = payload
+  const { previous, ...current } = payload
   const full: CmsEvent = { event, at: new Date().toISOString(), ...current }
   if (previous) previousDocuments.set(full, structuredClone(previous))
-  if (live) stayedLiveEvents.add(full)
   if (event === 'document.deleted') {
     if (payload.doc) eventDocuments.set(full, structuredClone(payload.doc))
     delete full.doc

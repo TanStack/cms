@@ -88,7 +88,7 @@ const reply = await chat({
 
 ### Tools and Permissions
 
-The agent uses the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas): `list_collections`, `list_documents`, `get_document`, `search_documents`, `list_revisions`, `list_translations`, and the write tools `save_document`, `create_document` and `update_document` (deprecated), `delete_document`, `unpublish_document`, `restore_revision`, and `schedule_document`.
+The agent uses the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas): `list_collections`, `list_documents`, `get_document`, `search_documents`, `list_revisions`, `list_translations`, and the write tools `save_document`, `delete_document`, `unpublish_document`, `restore_revision`, and `schedule_document`.
 
 The tools run with the signed-in user's session, so the agent sees only the collections and fields that user may read, and preserves fields they may not write. Every write is **staged** in the [review queue](./review-queue) with `actor: 'content-agent'`, even when an admin is chatting. When the agent stages something, the page shows a **Review changes** link to `/review`.
 

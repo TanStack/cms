@@ -274,12 +274,9 @@ test('bulk actions unpublish and republish posts', async ({
     /Unpublish: \d+ succeeded, 0 failed/,
   )
 
-  const res = await page.request.get(
-    '/api/cms/v1/ops/listPublishedDocuments?collection=post',
-    {
-      headers: { cookie: 'cms_mock_role=unauthenticated' },
-    },
-  )
+  const res = await page.request.get('/api/cms/v1/ops/list?collection=post', {
+    headers: { cookie: 'cms_mock_role=unauthenticated' },
+  })
   expect((await res.json()).result.total).toBe(0)
 
   await page.getByRole('checkbox', { name: 'Select all on this page' }).check()

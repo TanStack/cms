@@ -40,7 +40,7 @@ import {
   runOp,
   seedContent,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createSqliteStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler, invokeAnyOp } from '@tanstack/cms-api'
@@ -141,7 +141,14 @@ describe('CRM acceptance criteria (§11)', () => {
 
       await save('by-owner', accessContext({ session: owner, mode: 'edit' }))
       expect(
-        await readDocumentAs(systemContext('test'), 'person', 'by-owner'),
+        (
+          await getAs(systemContext('test'), {
+            collection: 'person',
+            id: 'by-owner',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null,
       ).toMatchObject({
         name: 'by-owner',
       })
@@ -152,14 +159,28 @@ describe('CRM acceptance criteria (§11)', () => {
       )
       if (approvalRequired) {
         expect(
-          await readDocumentAs(systemContext('test'), 'person', 'by-agent'),
+          (
+            await getAs(systemContext('test'), {
+              collection: 'person',
+              id: 'by-agent',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null,
         ).toBeNull()
         expect(
           (await listPending()).map((p) => [p.docId, p.workflow?.state]),
         ).toEqual([['by-agent', 'pending_review']])
       } else {
         expect(
-          await readDocumentAs(systemContext('test'), 'person', 'by-agent'),
+          (
+            await getAs(systemContext('test'), {
+              collection: 'person',
+              id: 'by-agent',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null,
         ).toMatchObject({
           name: 'by-agent',
         })
@@ -243,14 +264,13 @@ describe('CRM acceptance criteria (§11)', () => {
       ...extraAskTools.map((t) => t.name),
     ]
     expect(allAskToolNames).toContain('list_documents')
-    expect(allAskToolNames).toContain('read_document')
+    expect(allAskToolNames).toContain('get_document')
     expect(allAskToolNames).toContain('search_documents')
     expect(allAskToolNames).toContain('list_revisions')
     expect(allAskToolNames).toContain('offer_next_step')
 
     for (const forbiddenWriteOp of [
-      'create_document',
-      'update_document',
+      'save_document',
       'delete_document',
       'restore_document',
       'unpublish_document',
@@ -284,7 +304,7 @@ describe('CRM acceptance criteria (§11)', () => {
     })
     // Enrichment agent proposes a new person card + personSource rows
     await runOp(
-      'create_document',
+      'save_document',
       {
         collection: 'person',
         id: 'new-speaker',
@@ -301,13 +321,14 @@ describe('CRM acceptance criteria (§11)', () => {
           published: true,
         },
         instruction: 'Deep-snoop enrichment for Priya Nair',
+        create: true,
       },
       'enrichment-agent',
       agent,
     )
 
     await runOp(
-      'create_document',
+      'save_document',
       {
         collection: 'personSource',
         id: 'src-priya-headline',
@@ -319,13 +340,14 @@ describe('CRM acceptance criteria (§11)', () => {
           confidence: 'high',
           published: true,
         },
+        create: true,
       },
       'enrichment-agent',
       agent,
     )
 
     await runOp(
-      'create_document',
+      'save_document',
       {
         collection: 'personSource',
         id: 'src-priya-interests',
@@ -338,6 +360,7 @@ describe('CRM acceptance criteria (§11)', () => {
           note: 'Inferred from WASM sandbox talk abstract',
           published: true,
         },
+        create: true,
       },
       'enrichment-agent',
       agent,
@@ -345,14 +368,24 @@ describe('CRM acceptance criteria (§11)', () => {
 
     // Nothing appears in live `documents` before `/review` approval (§11.3)
     expect(
-      await readDocumentAs(systemContext('test'), 'person', 'new-speaker'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'person',
+          id: 'new-speaker',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect(
-      await readDocumentAs(
-        systemContext('test'),
-        'personSource',
-        'src-priya-headline',
-      ),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'personSource',
+          id: 'src-priya-headline',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     const pending = await listPending()
@@ -370,11 +403,15 @@ describe('CRM acceptance criteria (§11)', () => {
     await approve(personPending!.id, { approver: 'Jack' })
     await approve(interestSourcePending!.id, { approver: 'Jack' })
 
-    const committed = await readDocumentAs(
-      systemContext('test'),
-      'person',
-      'new-speaker',
-    )
+    const committed =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'person',
+          id: 'new-speaker',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(committed?.headline).toContain('Staff Compiler Engineer')
     expect(committed?.enrichmentStatus).toBe('enriched')
 
@@ -395,11 +432,15 @@ describe('CRM acceptance criteria (§11)', () => {
     await seedContent()
 
     // §11.2: Alex Chen is in `needs-disambiguation` with candidate notes
-    const alex = await readDocumentAs(
-      systemContext('test'),
-      'person',
-      'alex-chen',
-    )
+    const alex =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'person',
+          id: 'alex-chen',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(alex?.enrichmentStatus).toBe('needs-disambiguation')
     expect(String(alex?.notes)).toContain('Disambiguation required')
 
@@ -468,7 +509,14 @@ describe('CRM acceptance criteria (§11)', () => {
     expect(result.importedCount).toBe(1)
     expect(result.stagedPeople).toEqual(['elena-rostova'])
     expect(
-      await readDocumentAs(systemContext('test'), 'person', 'elena-rostova'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'person',
+          id: 'elena-rostova',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     const pending = await listPending()
@@ -591,8 +639,7 @@ describe('CRM acceptance criteria (§11)', () => {
     const readText = await readList.text()
     expect(readText).toContain('list_documents')
     expect(readText).toContain('search_documents')
-    expect(readText).not.toContain('create_document')
-    expect(readText).not.toContain('update_document')
+    expect(readText).not.toContain('save_document')
 
     // 3. Write key with x-cms-agent header -> stages under mcp:<agent>
     const writeCall = await handler(
@@ -609,7 +656,7 @@ describe('CRM acceptance criteria (§11)', () => {
           id: 2,
           method: 'tools/call',
           params: {
-            name: 'create_document',
+            name: 'save_document',
             arguments: {
               collection: 'interaction',
               id: 'int-mcp-test',
@@ -626,7 +673,7 @@ describe('CRM acceptance criteria (§11)', () => {
       }),
     )
     expect(writeCall.status).toBe(200)
-    expect(await writeCall.text()).toContain('Staged')
+    expect(await writeCall.text()).toContain('"source":"agent"')
 
     const pending = await listPending()
     const mcpPending = pending.find((p) => p.docId === 'int-mcp-test')

@@ -7,7 +7,7 @@ import {
   listAudit,
   listPending,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../../src/http'
 import { invokeAnyOp } from '../../src/ops'
@@ -138,29 +138,32 @@ describe('Seam S3 — Every write passes Governance (four-way staging & attribut
 
     // 1. Admin / in-process operation write
     await invokeAnyOp(
-      'create_document',
+      'save_document',
       {
         collection: 'article',
         id: 'via-admin-op',
+        create: true,
         doc: { title: 'Proposed Title', views: 10 },
       },
       {
-        request: req('/api/cms/v1/ops/create_document', { role: 'editor' }),
+        request: req('/api/cms/v1/ops/save_document', { role: 'editor' }),
         actor: 'admin-ui-editor',
       },
     )
 
     // 2. HTTP client write
-    await callHttpOp(editorKey, 'create_document', {
+    await callHttpOp(editorKey, 'save_document', {
       collection: 'article',
       id: 'via-http-client',
+      create: true,
       doc: { title: 'Proposed Title', views: 10 },
     })
 
     // 3. MCP tool write
-    const mcpWrite = await callMcpTool(editorKey, 'create_document', {
+    const mcpWrite = await callMcpTool(editorKey, 'save_document', {
       collection: 'article',
       id: 'via-mcp-tool',
+      create: true,
       doc: { title: 'Proposed Title', views: 10 },
     })
     expect(mcpWrite.status).toBe(200)
@@ -205,18 +208,29 @@ describe('Seam S3 — Every write passes Governance (four-way staging & attribut
       expect(entry.after.views).toBe(10)
       // None is visible to readers before approval
       expect(
-        await readDocumentAs(systemContext('test'), 'article', id),
+        (
+          await getAs(systemContext('test'), {
+            collection: 'article',
+            id,
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null,
       ).toBeNull()
     }
 
     // Approve one change and verify it becomes visible and audited
     const approvedId = byDocId.get('via-mcp-tool')!.id
     await approve(approvedId, { approver: 'reviewer-1' })
-    const committed = await readDocumentAs(
-      systemContext('test'),
-      'article',
-      'via-mcp-tool',
-    )
+    const committed =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'article',
+          id: 'via-mcp-tool',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(committed?.title).toBe('Proposed Title')
     const audit = await listAudit()
     expect(
@@ -252,10 +266,10 @@ function createTransportDriver(
         ),
       createArticle: async (id, fields, role) => {
         await invokeAnyOp(
-          'create_document',
-          { collection: 'article', id, doc: fields },
+          'save_document',
+          { collection: 'article', id, create: true, doc: fields },
           {
-            request: req('/api/cms/v1/ops/create_document', { role }),
+            request: req('/api/cms/v1/ops/save_document', { role }),
             actor: 'in-process-test',
           },
         )
@@ -267,9 +281,10 @@ function createTransportDriver(
     return {
       listCollections: (role) => callHttpOp(keys[role], 'list_collections', {}),
       createArticle: async (id, fields, role) => {
-        await callHttpOp(keys[role], 'create_document', {
+        await callHttpOp(keys[role], 'save_document', {
           collection: 'article',
           id,
+          create: true,
           doc: fields,
         })
       },
@@ -285,14 +300,15 @@ function createTransportDriver(
       return res.payload
     },
     createArticle: async (id, fields, role) => {
-      const res = await callMcpTool(keys[role], 'create_document', {
+      const res = await callMcpTool(keys[role], 'save_document', {
         collection: 'article',
         id,
+        create: true,
         doc: fields,
       })
       if (res.status !== 200 || res.isError) {
         throw new Error(
-          `MCP create_document failed (${res.status}): ${res.rawText}`,
+          `MCP save_document failed (${res.status}): ${res.rawText}`,
         )
       }
     },
@@ -326,11 +342,14 @@ describe.each<TransportName>(['in-process', 'http-client', 'mcp'])(
       expect(pending[0]?.docId).toBe(`doc-${transport}`)
       expect(pending[0]?.after.title).toBe(`Hello from ${transport}`)
       expect(
-        await readDocumentAs(
-          systemContext('test'),
-          'article',
-          `doc-${transport}`,
-        ),
+        (
+          await getAs(systemContext('test'), {
+            collection: 'article',
+            id: `doc-${transport}`,
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null,
       ).toBeNull()
     })
 

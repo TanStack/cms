@@ -8,7 +8,7 @@ import {
   closeStore,
   listPending,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { definition as cmsDefinition } from '../src/cms.definition'
@@ -162,8 +162,8 @@ describe('customer chat tools', () => {
     }
     vi.mocked(chat).mockImplementation(async (options) => {
       expect(options.systemPrompts?.join('\n')).toContain('ingredients:array')
-      await options.tools!.find((tool) => tool.name === 'create_document')!
-        .execute!({ collection: 'recipes', id: 'cake', doc })
+      await options.tools!.find((tool) => tool.name === 'save_document')!
+        .execute!({ collection: 'recipes', id: 'cake', doc, create: true })
       return { text: 'Review this recipe.', chunks: [] }
     })
     const staged = (await call('agentChat', {
@@ -172,21 +172,27 @@ describe('customer chat tools', () => {
     })) as {
       toolResults: Array<{
         result: {
-          pendingId: string
-          pendingVersion: number
-          resultingDocument: typeof doc
+          doc: typeof doc
+          state: { changeSet: { id: string; version: number } }
         }
       }>
     }
-    expect(staged.toolResults[0].result.resultingDocument.ingredients).toEqual(
+    expect(staged.toolResults[0].result.doc.ingredients).toEqual(
       doc.ingredients,
     )
     expect(
-      await readDocumentAs(systemContext('test'), 'recipes', 'cake'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'recipes',
+          id: 'cake',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     await call('approveChange', {
-      id: staged.toolResults[0].result.pendingId,
-      expectedVersion: staged.toolResults[0].result.pendingVersion,
+      id: staged.toolResults[0].result.state.changeSet.id,
+      expectedVersion: staged.toolResults[0].result.state.changeSet.version,
     })
     vi.mocked(chat).mockImplementation(async (options) => {
       await options.tools!.find((tool) => tool.name === 'search_documents')!

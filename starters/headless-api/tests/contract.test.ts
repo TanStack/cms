@@ -9,7 +9,7 @@ import {
   closeStore,
   listPending,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createHeadlessHandler } from '../src/server'
 
@@ -63,10 +63,11 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
     })
 
     // 1. Typed client stages a write
-    await client.call('create_document', {
+    await client.call('save_document', {
       collection: 'contentItem',
       id: 'item-client',
       doc: { title: 'Omnichannel Item', channel: 'ios', priority: 2 },
+      create: true,
     })
 
     // 2. MCP transport stages an identical write
@@ -83,7 +84,7 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
           id: 1,
           method: 'tools/call',
           params: {
-            name: 'create_document',
+            name: 'save_document',
             arguments: {
               collection: 'contentItem',
               id: 'item-mcp',
@@ -105,15 +106,29 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
     const pending = await listPending()
     expect(pending).toHaveLength(2)
     expect(
-      await readDocumentAs(systemContext('test'), 'contentItem', 'item-client'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'contentItem',
+          id: 'item-client',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect(
-      await readDocumentAs(systemContext('test'), 'contentItem', 'item-mcp'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'contentItem',
+          id: 'item-mcp',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     // Viewer key is denied write access across HTTP and MCP
     const viewerRes = await handler(
-      new Request('http://localhost/api/cms/v1/ops/create_document', {
+      new Request('http://localhost/api/cms/v1/ops/save_document', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -123,6 +138,7 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
           collection: 'contentItem',
           id: 'denied',
           doc: { title: 'Denied' },
+          create: true,
         }),
       }),
     )
@@ -132,11 +148,15 @@ describe('starter-headless-api — Seam S3 & S5 acceptance tests', () => {
     for (const p of pending) {
       await approve(p.id)
     }
-    const committed = await readDocumentAs(
-      systemContext('test'),
-      'contentItem',
-      'item-client',
-    )
+    const committed =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'contentItem',
+          id: 'item-client',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(committed?.title).toBe('Omnichannel Item')
   })
 })

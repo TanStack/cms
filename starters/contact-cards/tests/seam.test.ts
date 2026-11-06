@@ -11,7 +11,7 @@ import {
   listPending,
   systemContext,
   queryDocumentSummariesAs,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -114,7 +114,7 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
 
     // Per-agent actor stages a new relationship write via HTTP/MCP contract; never auto-applied
     const agentRes = await handler(
-      new Request('http://localhost/api/cms/v1/ops/create_document', {
+      new Request('http://localhost/api/cms/v1/ops/save_document', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -128,12 +128,20 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
             person: 'ada-lovelace',
             occurredAt: '2026-10-15',
           },
+          create: true,
         }),
       }),
     )
     expect(agentRes.status).toBe(200)
     expect(
-      await readDocumentAs(systemContext('test'), 'relationship', 'rel-1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'relationship',
+          id: 'rel-1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     const pending = await listPending()
@@ -141,11 +149,15 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
     expect(pending[0]?.docId).toBe('rel-1')
 
     await approve(pending[0]!.id)
-    const committedRel = await readDocumentAs(
-      systemContext('test'),
-      'relationship',
-      'rel-1',
-    )
+    const committedRel =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'relationship',
+          id: 'rel-1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(committedRel?.summary).toBe('Discussed compiler passes with Ada')
 
     // Confirm no PRM product-only collections exist in contact-cards

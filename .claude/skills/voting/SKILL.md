@@ -20,13 +20,13 @@ they sort and filter through the indexed read path), and the write path is a
 server function composed from the same store primitives the admin uses.
 
 All store functions from `@tanstack/cms-core/server` are **async** —
-`await` every `getAs`, `listAs`, `readDocumentAs`, `commitDocument`, and
-`deleteDocument`. Every read takes an access context: `publicContext()` for
+`await` every `getAs`, `listAs`, `commitDocument`, and `deleteDocument`. Every read takes an access context: `publicContext()` for
 what a visitor may see (published posts), and a named
 `systemContext(reason)` for the server-owned vote records. Reads that feed a
-write (the existing vote, the post whose tally you commit) use
-`readDocumentAs`, which returns the stored row; `getAs` in a system (edit)
-context returns the working copy, with any staged changes overlaid.
+write (the existing vote, the post whose tally you commit) pass
+`staged: false` to `getAs`, which returns the stored row; without it, `getAs`
+in a system (edit) context returns the working copy, with any staged changes
+overlaid.
 
 ## 0. Prerequisites
 
@@ -81,7 +81,7 @@ And on `post`, add:
 ```
 
 Vote documents are never `published`, so they don't appear in the public
-read paths (`get`, `list`, and the older `listPublishedDocuments`); `access.read`
+read paths (`get` and `list`); `access.read`
 then keeps them out of non-admin API and MCP reads.
 
 **Deterministic vote ids.** Enforce one-vote-per-user with the id itself:
@@ -132,13 +132,20 @@ import {
   getAs,
   listAs,
   publicContext,
-  readDocumentAs,
   requireAuthenticated,
   systemContext,
 } from '@tanstack/cms-core/server'
 
 // Votes and the cached tallies are maintained by the server, not the voter.
 const VOTES = systemContext('voting: votes and tallies are server-owned')
+
+// The stored row, for a read that feeds a write.
+async function stored(collection: string, id: string) {
+  return (
+    (await getAs(VOTES, { collection, id, staged: false, populate: false }))
+      ?.doc ?? null
+  )
+}
 
 export async function castVoteForVoter(
   postId: string,
@@ -157,7 +164,7 @@ export async function castVoteForVoter(
   }
 
   const id = voteId(postId, voterId)
-  const existing = await readDocumentAs(VOTES, 'vote', id)
+  const existing = await stored('vote', id)
   if (existing && Number(existing.value) === value) {
     await deleteDocument('vote', id, { actor: voterId }) // retract
   } else {
@@ -189,7 +196,7 @@ export async function castVoteForVoter(
   } while (cursor)
   // Re-read the stored post: a public read may leave out fields the commit
   // would then drop.
-  const post = await readDocumentAs(VOTES, 'post', postId)
+  const post = await stored('post', postId)
   await commitDocument(
     'post',
     postId,
@@ -258,9 +265,7 @@ export async function getVoteState(postId: string, voterId?: string) {
       populate: false,
     })
   )?.doc
-  const mine = voterId
-    ? await readDocumentAs(VOTES, 'vote', voteId(postId, voterId))
-    : null
+  const mine = voterId ? await stored('vote', voteId(postId, voterId)) : null
   return {
     upvotes: Number(post?.upvotes ?? 0),
     downvotes: Number(post?.downvotes ?? 0),

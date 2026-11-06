@@ -1,0 +1,4 @@
+[
+  "client.ts:8:24: TODO: list reads `locale` as the document locale; the old listing resolved localized fields for it (use localizeDoc on each item)",
+  "client.ts:15:25: TODO: save returns { id, collection, doc, state, availableActions }: `staged` is state.changeSet?.source === \"review\", `draft` is source === \"draft\", `pendingId` is state.changeSet?.id, `resultingDocument` is doc"
+]

@@ -45,15 +45,13 @@ interface CmsOperation<TInput, TOutput> {
 | `getAuthSession` | GET | public | Current session and AI capabilities |
 | `get` | GET | public | One document by id or locator, with its relations (drafts only for readers) |
 | `list` | GET | public | Paginated documents, filtered and sorted, with their relations (drafts only for readers) |
-| `getPublicDocument` | GET | public | Resolve a document by slug or id across collections (the older form of `get`) |
-| `listPublishedDocuments` | GET | public | Paginated published documents of a collection (the older form of `list`) |
+| `getPublicDocument` | GET | public | Deprecated, removed in the next alpha: use `get`. Resolve a document by slug or id across collections |
 | `resolveRedirect` | GET | public | Look up a path in the redirects collection |
 | `listDocumentSummaries` | GET | `content.read` | Admin list with search, status filter, sort, and pagination |
 | `getDocument` | GET | `content.read` | One document for editing, with any pending version overlaid |
 | `getDocEditorMeta` | GET | `content.read` | Revisions, translations, inbound references, and the document's state and actions |
 | `reviewSnapshot` | GET | `content.read` | Pending changes (with their strategy label and the caller's actions) and audit trail |
-| `saveDoc` | POST | `content.write` | Save a document (commit, draft, or stage for review) |
-| `createDoc` | POST | `content.write` | Create a document |
+| `save` | POST | `content.write` | Save a document (commit, draft, or stage for review, as the collection's workflow decides); `create: true` refuses an existing id |
 | `discardDraft` | POST | `content.write` | Drop the draft of a published document (publishers only) |
 | `bulkDocuments` | POST | `content.write` | Publish, unpublish, or delete up to 100 documents |
 | `savePageBlocks` | POST | `content.write` | Save a page's blocks from the on-page editor |
@@ -61,7 +59,7 @@ interface CmsOperation<TInput, TOutput> {
 | `deleteDoc` | POST | `content.delete` | Delete a document (`force` to ignore references) |
 | `approveChange` | POST | `review.decide` | Approve a staged change (optionally as a draft); a reviewer who can't publish moves it to Approved |
 | `rejectChange` | POST | `review.decide` | Reject a staged change |
-| `actOnChange` | POST | `content.read` | Run an action the change set's strategy offers the caller (a custom approval, a discard, a schedule) |
+| `act` | POST | `content.read` | Run an action the document's workflow offers the caller (approve, reject, a custom approval, a discard, a schedule) |
 | `agentChat` | POST | `agent.use` | Conversational content agent |
 | `proposeEdit` | POST | `agent.use` | AI proposal for a document's fields (does not save) |
 | `editPageBlocks` | POST | `agent.use` | AI proposal for a page's blocks (does not save) |
@@ -109,7 +107,7 @@ export async function latestPosts(request: Request) {
 
 The same registry is served three ways:
 
-- **`@tanstack/cms-api/start`** exports one TanStack Start server function per operation, with the same name (`saveDoc`, `reviewSnapshot`, ...). `@tanstack/cms-ui-react` uses these in-process, with no HTTP hop.
+- **`@tanstack/cms-api/start`** exports one TanStack Start server function per operation, with the same name (`save`, `reviewSnapshot`, ...). `@tanstack/cms-ui-react` uses these in-process, with no HTTP hop.
 - **`@tanstack/cms-api/http`** exports `createCmsApiHandler()`, a `(request: Request) => Promise<Response>` handler for any WinterTC-compatible server (Nitro, Hono, and others). Node is the tested runtime; Bun and Deno provide the Node built-ins it imports, and Workers need `nodejs_compat`. In a Start app the CMS route `/api/cms/v1/$` mounts it for you.
 - **`@tanstack/cms-client`** calls the HTTP API with types inferred from the `ops` table.
 
@@ -129,7 +127,7 @@ Responses are `{ result }` on success and `{ error: { code, message, details? } 
 curl 'https://cms.example.com/api/cms/v1/ops/list?input=%7B%22collection%22%3A%22post%22%7D'
 
 # Authenticated with an API key
-curl -X POST https://cms.example.com/api/cms/v1/ops/saveDoc \
+curl -X POST https://cms.example.com/api/cms/v1/ops/save \
   -H "Authorization: Bearer $CMS_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"collection":"post","id":"hello-world","doc":{"title":"Hello"},"expectedRevision":3}'
@@ -173,8 +171,6 @@ Agents get a smaller, task-shaped set of tools. `opSchemas` (`packages/core/src/
 | `list_revisions` | read | Revision history, newest first |
 | `list_translations` | read | A document's locale variants |
 | `save_document` | write | Stage a new document or a change: `doc` holds only the fields to change, `create: true` refuses an existing id. Returns `{ id, collection, doc, state, availableActions }` |
-| `create_document` | write | Deprecated: use `save_document` with `create: true`. Stage a new document |
-| `update_document` | write | Deprecated: use `save_document`. Stage an update (merged over the current document) |
 | `delete_document` | write | Stage a deletion |
 | `unpublish_document` | write | Stage unpublishing |
 | `restore_revision` | write | Stage restoring a revision |

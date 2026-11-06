@@ -89,7 +89,7 @@ describe('Seam S4 — Actor × Surface allow/deny matrix', () => {
       expect(adminListRes.status).toBe(401)
 
       const adminSaveRes = await handler(
-        actorReq('/api/cms/v1/ops/saveDoc', nonStaffActor, {
+        actorReq('/api/cms/v1/ops/save', nonStaffActor, {
           collection: 'post',
           id: 'p1',
           doc: { title: 'Hacked' },
@@ -117,13 +117,18 @@ describe('Seam S4 — Actor × Surface allow/deny matrix', () => {
   it('allows named agent actor to stage writes with attribution, but denies review approval and settings management', async () => {
     setupActorMatrixCms()
 
-    // Agent can stage a write via proposeEdit / create_document
+    // Agent can stage a write via proposeEdit / save_document
     await invokeAnyOp(
-      'create_document',
-      { collection: 'post', id: 'agent-post', doc: { title: 'Agent Draft' } },
+      'save_document',
+      {
+        collection: 'post',
+        id: 'agent-post',
+        create: true,
+        doc: { title: 'Agent Draft' },
+      },
       {
         request: actorReq(
-          '/api/cms/v1/ops/create_document',
+          '/api/cms/v1/ops/save_document',
           'agent:enricher',
           {},
         ),

@@ -1,0 +1,3 @@
+[
+  "webhooks.ts:17:46: 'update' → 'document.updated', which also fires for documents that aren't live; check event.doc?.published if only live updates matter"
+]

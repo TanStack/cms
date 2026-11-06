@@ -26,9 +26,9 @@ import {
   stageWrite,
   publicContext,
   systemContext,
-  readDocumentAs,
-  readDocumentBySlugAs,
-  queryDocumentsAs,
+  getAs,
+  listAs,
+  searchAs,
 } from '../src/server'
 import {
   createD1Driver,
@@ -205,33 +205,44 @@ describe('createMarkdownStorage & read-only collections', () => {
     ).toBe(false)
     expect(listCollectionsMeta()[0]?.readOnly).toBe(true)
 
-    const alpha = await readDocumentAs(systemContext('test'), 'post', 'alpha')
+    const alpha =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'alpha',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(alpha).toMatchObject({
       title: 'Alpha Post',
       body: 'Alpha body content',
       published: true,
     })
 
-    const bySlug = await readDocumentBySlugAs(
-      systemContext('test'),
-      'post',
-      'alpha-slug',
-    )
+    const bySlug = await getAs(systemContext('test'), {
+      collection: 'post',
+      locator: 'alpha-slug',
+      staged: false,
+      populate: false,
+    })
     expect(bySlug?.id).toBe('alpha')
 
-    const published = await queryDocumentsAs(publicContext(), {
+    const published = await listAs(publicContext(), {
       collection: 'post',
+      populate: false,
     })
     expect(published.total).toBe(1)
     expect(published.items.map((i) => i.id)).toEqual(['alpha'])
 
-    const sorted = await queryDocumentsAs(systemContext('test'), {
+    const sorted = await listAs(systemContext('test'), {
       collection: 'post',
       sort: { field: 'rank', dir: 'asc' },
+      populate: false,
     })
     expect(sorted.items.map((i) => i.id)).toEqual(['beta', 'alpha'])
 
-    const searched = await queryDocumentsAs(systemContext('test'), {
+    const searched = await searchAs(systemContext('test'), {
       collection: 'post',
       query: 'Alpha body',
     })
@@ -292,20 +303,37 @@ describe('createMarkdownStorage & read-only collections', () => {
       published: true,
     })
     expect(
-      (await readDocumentAs(systemContext('test'), 'product', 'anvil'))?.name,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'product',
+            id: 'anvil',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.name,
     ).toBe('Acme Anvil')
 
     // Read-only markdown collection works and rejects writes
     expect(
-      (await readDocumentAs(systemContext('test'), 'docs', 'getting-started'))
-        ?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'docs',
+            id: 'getting-started',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Getting Started')
     await expect(
       commitDocument('docs', 'new-doc', { title: 'No', body: 'No' }),
     ).rejects.toThrow(/read-only/i)
 
     // Cross-collection query merges results across both storage backends
-    const all = await queryDocumentsAs(systemContext('test'), {
+    const all = await searchAs(systemContext('test'), {
       collections: ['docs', 'product'],
     })
     expect(all.total).toBe(2)
@@ -351,7 +379,15 @@ describe('createMarkdownStorage & read-only collections', () => {
         })
         return {
           site: getCmsConfig().theme?.name,
-          doc: await readDocumentAs(systemContext('test'), 'post', '1'),
+          doc:
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: '1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
         }
       }),
       runWithCmsConfig(cfgB, async () => {
@@ -361,7 +397,15 @@ describe('createMarkdownStorage & read-only collections', () => {
         })
         return {
           site: getCmsConfig().theme?.name,
-          doc: await readDocumentAs(systemContext('test'), 'post', '1'),
+          doc:
+            (
+              await getAs(systemContext('test'), {
+                collection: 'post',
+                id: '1',
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null,
         }
       }),
     ])
@@ -444,7 +488,16 @@ describe('createMarkdownStorage & read-only collections', () => {
     await reject(pBase.id)
     expect(await listPending()).toEqual([])
     expect(
-      (await readDocumentAs(systemContext('test'), 'auditCol', 'c1'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'auditCol',
+            id: 'c1',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Custom Doc')
     const audits = await listAudit()
     expect(
@@ -499,15 +552,17 @@ describe('createMarkdownStorage & read-only collections', () => {
       ],
     })
 
-    const desc = await queryDocumentsAs(systemContext('test'), {
+    const desc = await listAs(systemContext('test'), {
       collection: 'post',
       sort: { field: '_updatedAt', dir: 'desc' },
+      populate: false,
     })
     expect(desc.items.map((i) => i.id)).toEqual(['newer', 'older'])
 
-    const asc = await queryDocumentsAs(systemContext('test'), {
+    const asc = await listAs(systemContext('test'), {
       collection: 'post',
       sort: { field: '_updatedAt', dir: 'asc' },
+      populate: false,
     })
     expect(asc.items.map((i) => i.id)).toEqual(['older', 'newer'])
   })
@@ -574,8 +629,26 @@ describe('createMarkdownStorage & read-only collections', () => {
     await expect(importContent(file)).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    expect(await readDocumentAs(systemContext('test'), 'post', 'a')).toBeNull()
-    expect(await readDocumentAs(systemContext('test'), 'post', 'b')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'a',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'b',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
   })
 
   it('rolls back every statement in a D1 batch when a later one fails', async () => {

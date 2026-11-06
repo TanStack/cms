@@ -28,16 +28,16 @@ Every commit records a **revision**, and every decision (a direct save, an appro
 
 Pending proposals have a monotonically increasing `version`. Send the version shown to the reviewer as `expectedVersion` when calling `approveChange` or `rejectChange`; the built-in review screen does this automatically. A rejected, replaced or already decided proposal conflicts even with `force: true`. `force` overrides a stale live revision, while `forceDelete` separately opts into deleting referenced content and records a forced deletion in revision history.
 
-Editing reads expose `pendingVersion`. Pass it as `expectedPendingVersion` to `saveDoc` (use `0` when there is no pending copy) to detect another editor changing a draft/proposal. The built-in editor reads both versions from `getDocEditorMeta`'s `state` and sends them with `save` as `expectedRevision` and `expectedPendingVersion`.
+Editing reads expose `pendingVersion`. Pass it as `expectedPendingVersion` to `save` (use `0` when there is no pending copy) to detect another editor changing a draft/proposal. The built-in editor reads both versions from `getDocEditorMeta`'s `state` and sends them with `save` as `expectedRevision` and `expectedPendingVersion`.
 
 ## Who Commits, Who Drafts, Who Is Reviewed
 
-When someone saves in the editor (the `saveDoc` operation), the outcome depends on whether they may publish in that collection (the `content.publish` permission plus the collection's `access.publish` rule):
+When someone saves in the editor (the `save` operation), the outcome depends on whether they may publish in that collection (the `content.publish` permission plus the collection's `access.publish` rule):
 
 | Saver | Document is unpublished or new | Document is published |
 | --- | --- | --- |
 | Can publish (`editor`, `admin`) | Committed immediately | Saved as a **draft**; live version unchanged |
-| Can publish, with **Publish changes** (`saveDoc({ publish: true })`) | Committed | Committed; the draft is folded in and goes live |
+| Can publish, with **Publish changes** (`save({ publish: true })`) | Committed | Committed; the draft is folded in and goes live |
 | Cannot publish (`author`) | **Staged** for review | **Staged** for review |
 | Any agent (content agent, MCP, WebMCP) | **Staged** for review | **Staged** for review |
 
@@ -49,7 +49,7 @@ The rules come from the session's role, so custom roles and collection `access` 
 
 ## Agent Writes Are Always Staged
 
-Agents work through the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas). The write tools (`create_document`, `update_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) all call `stageWrite()`. No agent tool commits, publishes, or deletes, whatever the role of the user or API key behind it, unless the collection's [strategy](#choosing-the-flow-document-state-strategies) commits staged writes (`review.autoApprove`, `directStrategy()`). Proposing a deletion still needs delete rights (`content.delete` and the collection's `delete` rule), and proposing an unpublish needs publish rights, so an author's agent cannot fill the queue with deletions.
+Agents work through the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas). The write tools (`save_document`, `delete_document`, `unpublish_document`, `restore_revision`, `schedule_document`) all call `stageWrite()`. No agent tool commits, publishes, or deletes, whatever the role of the user or API key behind it, unless the collection's [strategy](#choosing-the-flow-document-state-strategies) commits staged writes (`review.autoApprove`, `directStrategy()`). Proposing a deletion still needs delete rights (`content.delete` and the collection's `delete` rule), and proposing an unpublish needs publish rights, so an author's agent cannot fill the queue with deletions.
 
 ```text
 Agent tool call (create / update / delete / unpublish / restore / schedule)
@@ -81,7 +81,7 @@ An agent often makes several edits to the same document before anyone reviews th
 
 The pending change belongs to the door that opened it: an agent proposal (`agent`), an author's save (`review`) or a publisher's draft (`draft`). While it is open, a write through another door fails with `CONFLICT` and `details: { pendingId, source }` naming it. Approve, reject or discard it first.
 
-Agents can read their own staged work. `get_document` (in the agent's `edit` mode), `save_document` and `update_document` read the pending version, including a document that hasn't been committed yet, so an agent can create a document, read it back, and refine it before anyone approves. `list_documents` lists committed documents; staged creates appear in the review queue.
+Agents can read their own staged work. `get_document` (in the agent's `edit` mode) and `save_document` read the pending version, including a document that hasn't been committed yet, so an agent can create a document, read it back, and refine it before anyone approves. `list_documents` lists committed documents; staged creates appear in the review queue.
 
 ## Reviewing Changes
 
@@ -107,7 +107,7 @@ defineCms({
 })
 ```
 
-Each pending change also shows its strategy's label for the document's state (for example **Pending Review** or **Approved**, or a custom strategy's **Changes requested**), and its buttons are the actions the strategy offers you, so a custom strategy's actions (such as **Approve (legal)**) appear next to Approve and Reject. When the strategy offers `schedule`, a **Publish at** field sets or clears the change set's publish time, and a **Publishes …** badge shows it. These buttons call `actOnChange({ id, action, publishAt?, reason?, expectedVersion? })`, which runs the action through the strategy and refuses one it doesn't offer you.
+Each pending change also shows its strategy's label for the document's state (for example **Pending Review** or **Approved**, or a custom strategy's **Changes requested**), and its buttons are the actions the strategy offers you, so a custom strategy's actions (such as **Approve (legal)**) appear next to Approve and Reject. When the strategy offers `schedule`, a **Publish at** field sets or clears the change set's publish time, and a **Publishes …** badge shows it. These buttons call `act({ collection, id, action, publishAt?, reason?, expectedVersion? })` with the document's id, which runs the action through the strategy and refuses one it doesn't offer you.
 
 A pending change remembers the revision of the live document it was proposed against. When someone commits a new live revision while it is open:
 
@@ -174,11 +174,12 @@ const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
 
 export async function rename(id: string, title: string, loadedRevision: number) {
   try {
-    return await cms.collection('post').save(
+    return await cms.save({
+      collection: 'post',
       id,
-      { title },
-      { expectedRevision: loadedRevision },
-    )
+      doc: { title },
+      expectedRevision: loadedRevision,
+    })
   } catch (e) {
     if (e instanceof CmsApiError && e.code === 'CONFLICT') {
       return { conflict: true as const }

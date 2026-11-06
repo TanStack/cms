@@ -121,7 +121,7 @@ import { createCmsClient } from '@tanstack/cms-client'
 
 const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
 
-const found = await cms.op('getPublicDocument', { slugOrId: 'about', preferred: ['page'] })
+const found = await cms.op('get', { collection: 'page', locator: 'about' })
 const redirect = await cms.op('resolveRedirect', { path: '/old-about' })
 const custom = await cms.call<{ count: number }>('myCustomOp', { tag: 'news' })
 console.log(found?.collection, redirect?.to, custom.count)
@@ -129,23 +129,20 @@ console.log(found?.collection, redirect?.to, custom.count)
 
 ### `collection(name)`
 
-Typed helpers for one collection, wrapping the older document operations. Its `list` and `get` are the admin editor's reads, and `save` and `create` the deprecated `saveDoc` and `createDoc`; for content, use the client's `get`, `list` and `save`:
+Typed helpers for the admin editor's document operations on one collection. For content, use the client's `get`, `list` and `save`:
 
 | Method | Operation | Access | Returns |
 | --- | --- | --- | --- |
-| `published(options?)` | `listPublishedDocuments` | public | `{ items: [{ id, doc }], total, nextCursor? }`. Options: `where`, `sort`, `limit`, `offset`, `cursor`. |
 | `list(options?)` | `listDocumentSummaries` | `content.read` | `{ items: DocSummary[], total }`. Options: `search`, `status`, `locale`, `ids`, `sort`, `limit`, `offset`, `columns`. |
 | `get(id)` | `getDocument` | `content.read` | The latest version, including any staged change or draft, or `null`. |
-| `save(id, doc, options?)` | `saveDoc` | `content.write` | `{ ok, staged, draft?, pendingId?, doc }`. Options: `expectedRevision`, `publish`. |
-| `create(id, doc?)` | `createDoc` | `content.write` | As `save`. Fails with `CONFLICT` when the id exists. |
 | `delete(id, options?)` | `deleteDoc` | `content.delete` | `{ ok }`. Option: `force`. |
 | `discardDraft(id)` | `discardDraft` | `content.write` + publish rights | `{ ok }` |
 
 `collection(name).get()` is an editing read and needs `content.read`. Anonymous readers use the client's `get` and `list`.
 
-Saving follows the [workflow rules](./cms-core-server#workflow-drafts-review-queue-revisions-scheduling): changes to a published document are a draft until saved with `publish: true`, and callers without publish rights have their changes staged for review (`staged: true`).
+Saving follows the [workflow rules](./cms-core-server#workflow-drafts-review-queue-revisions-scheduling): changes to a published document are a draft until saved with `publish: true`, and callers without publish rights have their changes staged for review (`state.changeSet.source` is `'review'`).
 
-`save()` and `saveDoc` merge partial document fields into the current document (or its existing human draft); omitted fields keep their values. Supply an explicit empty value to clear a field. Access predicates use the stored document, and hidden/unwritable fields remain protected. Pass the revision you last loaded as `expectedRevision` to detect stale edits.
+`save()` merges partial document fields into the current document (or its existing human draft); omitted fields keep their values. Supply an explicit empty value to clear a field. Access predicates use the stored document, and hidden/unwritable fields remain protected. Pass the revision you last loaded as `expectedRevision` to detect stale edits.
 
 ```ts validate=type
 import { CmsApiError, createCmsClient } from '@tanstack/cms-client'
@@ -154,11 +151,16 @@ const cms = createCmsClient({
   baseUrl: 'https://cms.example.com',
   getAuthHeader: () => `Bearer ${process.env.CMS_API_KEY}`,
 })
-const posts = cms.collection('post')
 
 try {
-  const result = await posts.save('hello-world', { title: 'Hello, world' }, { publish: true, expectedRevision: 3 })
-  console.log(result.staged ? 'Sent for review' : 'Published')
+  const result = await cms.save({
+    collection: 'post',
+    id: 'hello-world',
+    doc: { title: 'Hello, world' },
+    publish: true,
+    expectedRevision: 3,
+  })
+  console.log(result.state.changeSet?.source === 'review' ? 'Sent for review' : 'Published')
 } catch (e) {
   if (e instanceof CmsApiError && e.code === 'CONFLICT') console.log('Someone else saved first')
   else throw e
@@ -197,7 +199,7 @@ Every non-2xx response throws a `CmsApiError` built from the [error envelope](./
 
 - **API keys**: admins create keys on the admin Settings page (or with the `createApiKey` operation). Return `Bearer tscms_…` from `getAuthHeader`. Keep keys on the server; don't ship them in browser bundles.
 - **Same-origin browser apps** with a cookie session need no header: the browser sends the cookie with same-origin requests. Pass a custom `fetch` to change credentials behavior, for example `fetch: (input, init) => fetch(input, { ...init, credentials: 'include' })` for a cross-origin API whose origin is listed in `security.allowedOrigins`.
-- **Anonymous** callers can run the public operations (`published()`, `getPublicDocument`, `resolveRedirect`, `getAuthSession`).
+- **Anonymous** callers can run the public operations (`get`, `list`, `resolveRedirect`, `getAuthSession`).
 
 `getAuthHeader` runs before every request, so it can return a rotating token.
 
@@ -221,7 +223,7 @@ declare module '@tanstack/cms-core' {
 }
 ```
 
-Then `cms.collection('post')` only accepts registered collection names, and `published()`, `get()`, and `save()` use the post's document type. Without a registration, any collection name is accepted and documents are untyped. A client in a separate project can import the config's type from a shared package, or use `RegisteredDoc<'post'>` from `@tanstack/cms-core` once the registration is visible.
+Then `get`, `list`, `save` and `cms.collection('post')` only accept registered collection names, and use the post's document type. Without a registration, any collection name is accepted and documents are untyped. A client in a separate project can import the config's type from a shared package, or use `RegisteredDoc<'post'>` from `@tanstack/cms-core` once the registration is visible.
 
 Non-JavaScript clients can generate bindings from the OpenAPI document at `GET /api/cms/v1/openapi.json`.
 
@@ -305,9 +307,9 @@ Opens a browser `EventSource` against `<baseUrl>/api/cms/v1/events?collection=<c
 
 | Collection call | Operation | Notes |
 | --- | --- | --- |
-| Initial load and refetch | `listPublishedDocuments` | Pages through the whole collection 500 at a time. Content readers get drafts too; anonymous callers get published documents only. |
-| `insert(row)` | `createDoc` | `row.id` becomes the document id. Fails with `CONFLICT` when it exists. |
-| `update(id, fn)` | `saveDoc` with `publish: true` | Publishes directly rather than saving a draft, so the live query reflects the change. |
+| Initial load and refetch | `list` with `populate: false` | Pages through the whole collection 500 at a time. Content readers get drafts too; anonymous callers get published documents only. |
+| `insert(row)` | `save` with `create: true` | `row.id` becomes the document id. Fails with `CONFLICT` when it exists. |
+| `update(id, fn)` | `save` with `publish: true` | Publishes directly rather than saving a draft, so the live query reflects the change. |
 | `delete(id)` | `deleteDoc` | Fails while other documents reference it. |
 
 Writes follow the caller's permissions. Without publish rights the change is staged for review (the row keeps its old value after the next refetch), and a rejected operation, such as `VALIDATION_FAILED` or `FORBIDDEN`, rolls back the optimistic change.

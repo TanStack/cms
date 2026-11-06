@@ -82,12 +82,13 @@ const docs = await client.callTool('list_documents', { collection: 'post' })
 
 ### Propose a new post over MCP
 
-When an external agent calls `create_document`:
+When an external agent calls `save_document` with `create: true`:
 
 ```typescript
-await client.callTool('create_document', {
+await client.callTool('save_document', {
   collection: 'post',
   id: 'sqlite-self-hosting',
+  create: true,
   doc: {
     title: 'Zero-Burnout Self-Hosting with SQLite',
     author: 'Jane',
@@ -99,19 +100,24 @@ await client.callTool('create_document', {
 })
 ```
 
-The tool returns:
+The tool returns the document as the agent now sees it, its state, and `availableActions` (the actions the caller's role may take next, omitted below). `state.changeSet` is the staged change, with `source: "agent"`:
 
 ```json
 {
-  "staged": true,
-  "pendingId": "9f8c2b10-...",
-  "status": "Staged for human approval in the review queue.",
-  "resultingDocument": {
+  "id": "sqlite-self-hosting",
+  "collection": "post",
+  "doc": {
     "title": "Zero-Burnout Self-Hosting with SQLite",
     "author": "Jane",
     "excerpt": "One container, one file, zero maintenance.",
     "body": "Self-hosting a CMS should not require managing three databases and a queue worker.",
     "published": true
+  },
+  "state": {
+    "label": "Pending Review",
+    "published": false,
+    "revision": 0,
+    "changeSet": { "id": "9f8c2b10-...", "version": 1, "source": "agent", "publishAt": null }
   }
 }
 ```

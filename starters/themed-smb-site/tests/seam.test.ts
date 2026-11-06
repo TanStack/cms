@@ -57,7 +57,7 @@ describe('starter-themed-smb-site — Seam S1 & S6 acceptance tests', () => {
 
     // Contact form intake persisted into `contactInquiry`
     const inquiryRes = await handler(
-      new Request('http://localhost/api/cms/v1/ops/createDoc', {
+      new Request('http://localhost/api/cms/v1/ops/save', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -72,6 +72,7 @@ describe('starter-themed-smb-site — Seam S1 & S6 acceptance tests', () => {
             message: 'Need a water heater inspection this week.',
             published: false,
           },
+          create: true,
         }),
       }),
     )

@@ -28,7 +28,7 @@ describe('versioned HTTP API', () => {
       expect(Boolean(item?.get), name).toBe(op.method === 'GET')
       expect(item?.post?.['x-cms-access']).toBe(op.access)
     }
-    const save = doc.paths['/api/cms/v1/ops/saveDoc']?.post as {
+    const save = doc.paths['/api/cms/v1/ops/save']?.post as {
       requestBody: {
         content: {
           'application/json': {
@@ -39,7 +39,7 @@ describe('versioned HTTP API', () => {
     }
     const schema = save.requestBody.content['application/json'].schema
     expect(Object.keys(schema.properties)).toEqual(
-      expect.arrayContaining(['collection', 'id', 'doc', 'publish']),
+      expect.arrayContaining(['collection', 'id', 'doc', 'create', 'publish']),
     )
     expect(schema.required).toEqual(
       expect.arrayContaining(['collection', 'id', 'doc']),
@@ -56,11 +56,9 @@ describe('versioned HTTP API', () => {
     const result = (path: string) =>
       doc.paths[path]?.post?.responses['200'].content['application/json'].schema
         .properties.result
-    expect(
-      result('/api/cms/v1/ops/listPublishedDocuments').properties,
-    ).toHaveProperty('items')
-    expect(result('/api/cms/v1/ops/saveDoc').required).toEqual(
-      expect.arrayContaining(['ok', 'staged', 'doc']),
+    expect(result('/api/cms/v1/ops/list').properties).toHaveProperty('items')
+    expect(result('/api/cms/v1/ops/save').required).toEqual(
+      expect.arrayContaining(['id', 'collection', 'doc', 'state']),
     )
     expect(
       result('/api/cms/v1/ops/uploadImage').properties.item.properties,
@@ -106,7 +104,7 @@ describe('versioned HTTP API', () => {
       ops: Array<{ name: string }>
     }
     expect(body.version).toBe('v1')
-    expect(body.ops.map((o) => o.name)).toContain('saveDoc')
+    expect(body.ops.map((o) => o.name)).toContain('save')
   })
 
   it('accepts GET input as JSON and returns structured errors', async () => {
@@ -115,9 +113,7 @@ describe('versioned HTTP API', () => {
       JSON.stringify({ collection: 'post', limit: 5 }),
     )
     const ok = await handler(
-      new Request(
-        `https://cms.test/api/cms/v1/ops/listPublishedDocuments?input=${input}`,
-      ),
+      new Request(`https://cms.test/api/cms/v1/ops/list?input=${input}`),
     )
     expect(ok.status).toBe(200)
 
@@ -130,7 +126,7 @@ describe('versioned HTTP API', () => {
     })
 
     const wrongMethod = await handler(
-      new Request('https://cms.test/api/cms/v1/ops/saveDoc'),
+      new Request('https://cms.test/api/cms/v1/ops/save'),
     )
     expect(wrongMethod.status).toBe(405)
     expect(

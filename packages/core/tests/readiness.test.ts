@@ -17,8 +17,8 @@ import {
   saveDraft,
   runOp,
   systemContext,
-  readDocumentAs,
-  queryDocumentsAs,
+  getAs,
+  listAs,
 } from '../src/server'
 
 const post: CmsConfig['collections'][number] = {
@@ -161,7 +161,14 @@ describe('1.0 workflow invariants', () => {
     release.resolve()
     await failed
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'one'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'one',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect((await listAudit()).map((entry) => entry.action)).toEqual([
       'reject',
@@ -232,7 +239,16 @@ describe('1.0 workflow invariants', () => {
     ).rejects.toMatchObject({ code: 'CONFLICT' })
     await approve(second.id, { expectedVersion: second.version })
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Second')
   })
 
@@ -259,7 +275,16 @@ describe('1.0 workflow invariants', () => {
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Live')
   })
 
@@ -295,7 +320,7 @@ describe('1.0 workflow invariants', () => {
     ).toMatchObject({ title: 'Human draft' })
     await expect(
       runOp(
-        'update_document',
+        'save_document',
         { collection: 'post', id: 'one', doc: { body: 'Agent body' } },
         'agent',
         systemContext('test'),
@@ -312,7 +337,16 @@ describe('1.0 workflow invariants', () => {
       }),
     ])
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.body,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.body,
     ).toBe('Live body')
   })
 
@@ -369,7 +403,16 @@ describe('1.0 workflow invariants', () => {
     release.resolve()
     await failed
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.owner,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.owner,
     ).toBe('bob')
   })
 
@@ -399,11 +442,25 @@ describe('1.0 workflow invariants', () => {
       code: 'CONFLICT',
     })
     expect(
-      await readDocumentAs(systemContext('test'), 'author', 'ann'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'author',
+          id: 'ann',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).not.toBeNull()
     await approve(pending.id, { forceDelete: true })
     expect(
-      await readDocumentAs(systemContext('test'), 'author', 'ann'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'author',
+          id: 'ann',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
   })
 
@@ -423,9 +480,27 @@ describe('1.0 workflow invariants', () => {
     await approve(pending.id)
     // The trashed translation leaves normal reads but is retained; its link on
     // the canonical is kept intact so a restore brings it back.
-    expect(await readDocumentAs(systemContext('test'), 'post', 'fr')).toBeNull()
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'en'))?.translations,
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'fr',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
+    expect(
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'en',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.translations,
     ).toEqual({
       fr: 'fr',
     })
@@ -463,7 +538,14 @@ describe('1.0 workflow invariants', () => {
       code: 'CONFLICT',
     })
     expect(
-      await readDocumentAs(systemContext('test'), 'author', 'ann'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'author',
+          id: 'ann',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).not.toBeNull()
   })
 
@@ -476,8 +558,12 @@ describe('1.0 workflow invariants', () => {
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
     expect(
-      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
-        .total,
+      (
+        await listAs(systemContext('test'), {
+          collection: 'post',
+          populate: false,
+        })
+      ).total,
     ).toBe(1)
   })
 
@@ -514,7 +600,16 @@ describe('1.0 workflow invariants', () => {
       ])
       expect(results.flat()).toHaveLength(1)
       expect(
-        (await readDocumentAs(systemContext('test'), 'post', 'one'))?._revision,
+        (
+          (
+            await getAs(systemContext('test'), {
+              collection: 'post',
+              id: 'one',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null
+        )?._revision,
       ).toBe(2)
       expect(events).toEqual(['document.updated', 'document.published'])
     } finally {
@@ -553,7 +648,16 @@ describe('1.0 workflow invariants', () => {
     release.resolve()
     expect(await sweep).toEqual([])
     expect(
-      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+      (
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'one',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
+      )?.title,
     ).toBe('Newer edit')
   })
 
@@ -577,7 +681,14 @@ describe('1.0 workflow invariants', () => {
       code: 'VALIDATION_FAILED',
     })
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'one'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'one',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
   })
 })

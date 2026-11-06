@@ -6,7 +6,7 @@ import {
   closeStore,
   commitDocument,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -44,7 +44,7 @@ describe('starter-ecommerce-storefront — Class #8 (Seam S1, S4, S5, S6) accept
 
     // S4: Customer token fails closed against staff admin endpoints
     const customerAdminAttempt = await handler(
-      new Request('http://localhost/api/cms/v1/ops/saveDoc', {
+      new Request('http://localhost/api/cms/v1/ops/save', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -86,7 +86,14 @@ describe('starter-ecommerce-storefront — Class #8 (Seam S1, S4, S5, S6) accept
       ),
     ).rejects.toThrow(/Payment declined/)
     expect(
-      await readDocumentAs(systemContext('test'), 'order', '1001'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'order',
+          id: '1001',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
 
     // Valid checkout charges payment adapter and commits order

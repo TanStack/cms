@@ -7,12 +7,12 @@ The TanStack CMS API layer: transport-agnostic operations over
 pnpm add @tanstack/cms-api @tanstack/cms-core
 ```
 
-| Import                       | Contents                                                                               |
-| ---------------------------- | -------------------------------------------------------------------------------------- |
-| `@tanstack/cms-api`          | `ops` (the UI operation table), media server functions, MCP server, and HTTP handlers  |
-| `@tanstack/cms-api/start`    | TanStack Start server functions (`listDocumentSummaries`, `getDocument`, `saveDoc`, …) |
-| `@tanstack/cms-api/http`     | `createCmsApiHandler()`, a WinterTC `(Request) => Response` handler for any server     |
-| `@tanstack/cms-api/markdown` | `loadMarkdownDir()`: a directory of `.md` files with frontmatter as typed documents    |
+| Import                       | Contents                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `@tanstack/cms-api`          | `ops` (the UI operation table), media server functions, MCP server, and HTTP handlers |
+| `@tanstack/cms-api/start`    | TanStack Start server functions (`get`, `list`, `save`, `act`, …)                     |
+| `@tanstack/cms-api/http`     | `createCmsApiHandler()`, a WinterTC `(Request) => Response` handler for any server    |
+| `@tanstack/cms-api/markdown` | `loadMarkdownDir()`: a directory of `.md` files with frontmatter as typed documents   |
 
 ## Mount over HTTP
 

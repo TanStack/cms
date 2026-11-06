@@ -6,7 +6,7 @@ Catalog row #2 (mode) · [README](./README.md) · [`starters/catalog.json`](../c
 
 A schema meant to be run entirely from the canned admin. It defines two related collections and a `createRoutes` spec with the public site switched off. The test drives the same built-in ops and UI primitives that the admin uses: column selection, bulk publish, and list search.
 
-**CMS features it relies on:** collections with a relation, draft/published state, the built-in `bulkDocuments` op, `queryDocumentSummaries` search and filtering, and `columnFields` from `@tanstack/cms-ui-react/primitives`.
+**CMS features it relies on:** collections with a relation, draft/published state, the built-in `bulkDocuments` op, `queryDocumentSummariesAs` search and filtering, and `columnFields` from `@tanstack/cms-ui-react/primitives`.
 
 ## Files
 
@@ -56,7 +56,7 @@ A schema meant to be run entirely from the canned admin. It defines two related 
 ## Docs
 
 - [`docs/schema/collections-and-fields.md`](../../docs/schema/collections-and-fields.md): fields, relations.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocumentSummaries`, `commitDocument`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `queryDocumentSummariesAs`, `commitDocument`.
 - [`docs/api/routes-and-endpoints.md`](../../docs/api/routes-and-endpoints.md): `createRoutes(definition, spec)`, `bulkDocuments`.
 - [`docs/api/cms-ui-react.md`](../../docs/api/cms-ui-react.md): Headless UI Primitives.
 - [`docs/architecture/routes-in-a-package.md`](../../docs/architecture/routes-in-a-package.md).

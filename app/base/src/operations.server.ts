@@ -22,9 +22,9 @@ import {
   listInterfaces,
   accessContext,
   systemContext,
-  readDocumentAs,
   listAs,
   withMode,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { evacuateWordPress } from '@tanstack/cms-migrate-wp'
 import { listSkills } from '@tanstack/cms-skills'
@@ -49,7 +49,15 @@ function guardSources(ctx: CmsOpContext) {
   }
 }
 async function committed(name: string, id: string, ctx: CmsOpContext) {
-  const doc = await readDocumentAs(CHECKED, name, id)
+  const doc =
+    (
+      await getAs(CHECKED, {
+        collection: name,
+        id,
+        staged: false,
+        populate: false,
+      })
+    )?.doc ?? null
   if (!doc) throw new CmsError('Document not found.', 'NOT_FOUND')
   assertCollectionAccess(ctx.session, name, 'read', doc)
   return redactDoc(name, doc, ctx.session)
@@ -213,7 +221,15 @@ export async function submitReport(
   ctx: CmsOpContext,
 ) {
   const id = `coffee-trends-${data.endDate}`
-  const before = await readDocumentAs(CHECKED, 'reports', id)
+  const before =
+    (
+      await getAs(CHECKED, {
+        collection: 'reports',
+        id,
+        staged: false,
+        populate: false,
+      })
+    )?.doc ?? null
   assertCollectionAccess(
     ctx.session,
     'reports',
@@ -316,11 +332,15 @@ export async function evacuateWordPressToBase(
   let documentsImported = 0
   for (const docItem of evacResult.documents) {
     if (!getCmsConfig().collections[docItem.collection]) continue
-    const existing = await readDocumentAs(
-      CHECKED,
-      docItem.collection,
-      docItem.id,
-    )
+    const existing =
+      (
+        await getAs(CHECKED, {
+          collection: docItem.collection,
+          id: docItem.id,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     await commitDocument(docItem.collection, docItem.id, docItem.doc, {
       session: ctx.session,
       actor,
@@ -337,7 +357,15 @@ export async function evacuateWordPressToBase(
       const rule = evacResult.redirects[i]
       if (!rule) continue
       const redirId = `wp-redirect-${rule.wpId}-${i + 1}`
-      const existing = await readDocumentAs(CHECKED, 'redirects', redirId)
+      const existing =
+        (
+          await getAs(CHECKED, {
+            collection: 'redirects',
+            id: redirId,
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       await commitDocument(
         'redirects',
         redirId,
@@ -364,11 +392,15 @@ export async function evacuateWordPressToBase(
   let stagedReviewCount = 0
   for (const seoProposal of evacResult.seoAuditProposals) {
     if (!getCmsConfig().collections[seoProposal.collection]) continue
-    const current = await readDocumentAs(
-      CHECKED,
-      seoProposal.collection,
-      seoProposal.docId,
-    )
+    const current =
+      (
+        await getAs(CHECKED, {
+          collection: seoProposal.collection,
+          id: seoProposal.docId,
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     if (!current) continue
     await stageWrite({
       collection: seoProposal.collection,
@@ -390,11 +422,15 @@ export async function evacuateWordPressToBase(
   for (const skillProp of evacResult.skillProposals) {
     for (const iface of skillProp.interfaceProposals) {
       if (!getCmsConfig().collections.interfaces) continue
-      const existingIface = await readDocumentAs(
-        CHECKED,
-        'interfaces',
-        iface.id,
-      )
+      const existingIface =
+        (
+          await getAs(CHECKED, {
+            collection: 'interfaces',
+            id: iface.id,
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null
       await stageWrite({
         collection: 'interfaces',
         docId: iface.id,
@@ -440,7 +476,15 @@ export async function evacuateWordPressToBase(
 
   // 7. Update shop settings with migrated site title if available
   if (evacResult.site.title) {
-    const beforeShop = await readDocumentAs(CHECKED, 'shop', 'settings')
+    const beforeShop =
+      (
+        await getAs(CHECKED, {
+          collection: 'shop',
+          id: 'settings',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     if (beforeShop) {
       await commitDocument(
         'shop',

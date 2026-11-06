@@ -9,7 +9,7 @@
  *   (what `@tanstack/cms-client` uses).
  *
  * Operations:
- *   - inline single-document editor (getDocument, saveDoc, proposeEdit…)
+ *   - inline single-document editor (getDocument, save, proposeEdit…)
  *   - the review queue (reviewSnapshot, approveChange, rejectChange)
  *   - the conversational content agent (agentChat)
  *
@@ -37,9 +37,7 @@ import {
   saveInput,
   scalarSchemaFor,
   schemaFor,
-  sortInput,
   validateWithStandardSchema,
-  whereInput,
   writeVerbs,
 } from '@tanstack/cms-core'
 import {
@@ -60,9 +58,7 @@ import {
   listAudit,
   listPending,
   listTranslationsAs,
-  readDocumentAs,
   readDocumentWithPendingAs,
-  findDocumentBySlugAs,
   findReferencesAs,
   listRevisionsAs,
   queryDocumentSummariesAs,
@@ -115,9 +111,7 @@ import {
   listOutput,
   okOutput,
   publicDocumentOutput,
-  publishedDocumentsOutput,
   redirectOutput,
-  writeOutput,
   writeResultOutput,
 } from './outputs'
 import type {
@@ -160,6 +154,14 @@ export interface CmsContext {
  * context against the result itself.
  */
 const OP_READ = systemContext('admin op: checked by the op')
+
+/** The committed document an op checks access against, without staged changes. */
+async function readCommitted(collection: string, id: string) {
+  return (
+    (await getAs(OP_READ, { collection, id, staged: false, populate: false }))
+      ?.doc ?? null
+  )
+}
 
 /** The header an HTTP caller narrows its read mode with. */
 export const READ_MODE_HEADER = 'x-cms-read-mode'
@@ -207,17 +209,6 @@ export type CmsOperation<TInput = unknown, TOutput = unknown> = Omit<
 const noInput = z.object({}).default({})
 const docRef = z.object({ collection: z.string(), id: z.string() })
 const restoreDocRevisionInput = docRef.extend({ revisionId: z.string() })
-const saveDocInput = docRef.extend({
-  doc: z.record(z.string(), z.unknown()),
-  /** Optimistic concurrency: the `_revision` the editor loaded. */
-  expectedRevision: z.number().int().min(0).optional(),
-  expectedPendingVersion: z.number().int().min(0).optional(),
-  /**
-   * For a published document: `true` publishes the changes, otherwise they
-   * are saved as a draft and the live version stays as it is.
-   */
-  publish: z.boolean().optional(),
-})
 const listDocumentSummariesInput = z.object({
   collection: z.string(),
   search: z.string().optional(),
@@ -249,19 +240,6 @@ const getPublicDocumentInput = z.object({
    */
   locale: z.string().optional(),
 })
-const listPublishedInput = z.object({
-  collection: z.string(),
-  where: whereInput.optional(),
-  sort: sortInput.optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
-  offset: z.coerce.number().int().min(0).default(0),
-  cursor: z.string().optional(),
-  /** Requested content locale for field-level localized fields (see `getPublicDocument`). */
-  locale: z.string().optional(),
-})
-const createDocInput = docRef.extend({
-  doc: z.record(z.string(), z.unknown()).optional(),
-})
 const proposeEditInput = docRef.extend({
   instruction: z.string().min(1),
   current: z.record(z.string(), z.unknown()),
@@ -278,16 +256,6 @@ const rejectChangeInput = z.object({
   id: z.string(),
   expectedVersion: z.number().int().min(0).optional(),
 })
-const actOnChangeInput = z.object({
-  id: z.string(),
-  /** An action the change set's strategy offers the caller (`approve:legal`, `discard`, `schedule`, …). */
-  action: z.string().min(1),
-  /** `schedule`: when the change set goes live; `null` clears it. */
-  publishAt: z.string().nullable().optional(),
-  reason: z.string().max(2000).optional(),
-  expectedVersion: z.number().int().min(0).optional(),
-})
-
 /** What the review queue shows about a change set: from its strategy, for the caller. */
 export interface ChangeSetReview {
   /** The strategy's label for the change set's state. */
@@ -447,7 +415,7 @@ function canPublish(
 }
 
 /**
- * `save` on behalf of a human, with the `saveDoc` result: with publish rights
+ * `save` on behalf of a human, reporting `staged`: with publish rights
  * it commits (or keeps a draft of a published document); otherwise it is
  * staged for review (an author's edit).
  */
@@ -574,7 +542,7 @@ const _ops = {
         input.collection,
         input.id,
       )
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       if (live ?? result.doc)
         assertReadable(access, input.collection, {
           id: input.id,
@@ -622,59 +590,36 @@ const _ops = {
     method: 'GET',
     access: 'public',
     description:
-      'Resolve a public document by id or slug across collections (drafts visible to content readers only).',
+      'Deprecated, removed in the next alpha: use `get`. Resolve a public document by id or locator across collections, trying `preferred` first (drafts visible to content readers only).',
     input: getPublicDocumentInput,
     output: publicDocumentOutput,
     run: async (
       input: z.infer<typeof getPublicDocumentInput>,
       ctx: CmsOpContext,
     ) => {
-      const found = await findDocumentBySlugAs(
-        siteRead(
-          ctx,
-          ctx.access.mode === 'live' ||
-            !hasPermission(ctx.session, 'content.read'),
-        ),
-        input.slugOrId,
-        { preferred: input.preferred },
+      const reader = siteRead(
+        ctx,
+        ctx.access.mode === 'live' ||
+          !hasPermission(ctx.session, 'content.read'),
       )
-      return found
-        ? {
-            ...found,
-            doc: localizeDoc(found.collection, found.doc, input.locale) as Doc,
+      const names = Object.keys(getCmsConfig().collections)
+      const preferred = (input.preferred ?? []).filter((c) => names.includes(c))
+      for (const collection of [
+        ...preferred,
+        ...names.filter((c) => !preferred.includes(c)),
+      ]) {
+        const key = input.slugOrId
+        const found =
+          (await getAs(reader, { collection, id: key, populate: false })) ??
+          (await getAs(reader, { collection, locator: key, populate: false }))
+        if (found)
+          return {
+            collection,
+            id: found.id,
+            doc: localizeDoc(collection, found.doc, input.locale) as Doc,
           }
-        : null
-    },
-  },
-
-  listPublishedDocuments: {
-    method: 'GET',
-    access: 'public',
-    description:
-      'Paginated documents of one collection for public rendering (drafts included for content readers only).',
-    input: listPublishedInput,
-    output: publishedDocumentsOutput,
-    run: async (
-      input: z.infer<typeof listPublishedInput>,
-      ctx: CmsOpContext,
-    ) => {
-      const result = await listAs(readerContext(ctx, input.collection), {
-        collection: input.collection,
-        where: input.where,
-        sort: input.sort,
-        limit: input.limit,
-        offset: input.offset,
-        cursor: input.cursor,
-        populate: false,
-      })
-      return {
-        items: result.items.map((i) => ({
-          id: i.id,
-          doc: localizeDoc(input.collection, i.doc, input.locale) as Doc,
-        })),
-        total: result.total,
-        ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
       }
+      return null
     },
   },
 
@@ -692,7 +637,7 @@ const _ops = {
         input.collection,
         input.id,
       )
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       if (live ?? current.doc)
         assertReadable(access, input.collection, {
           id: input.id,
@@ -713,11 +658,7 @@ const _ops = {
         translations: (
           await Promise.all(
             translations.map(async (translation) => {
-              const doc = await readDocumentAs(
-                OP_READ,
-                input.collection,
-                translation.id,
-              )
+              const doc = await readCommitted(input.collection, translation.id)
               if (
                 !doc ||
                 !canReadDocument(access, input.collection, {
@@ -745,8 +686,7 @@ const _ops = {
             references
               .filter((r) => canReadCollection(access, r.collection))
               .map(async (reference) => {
-                const doc = await readDocumentAs(
-                  OP_READ,
+                const doc = await readCommitted(
                   reference.collection,
                   reference.id,
                 )
@@ -790,7 +730,7 @@ const _ops = {
         input.collection,
         input.id,
       )
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       const numericRevision = /^v?\d+$/.test(input.revisionId)
         ? Number(input.revisionId.replace(/^v/, ''))
         : null
@@ -831,21 +771,6 @@ const _ops = {
     },
   },
 
-  saveDoc: {
-    method: 'POST',
-    access: 'content.write',
-    description:
-      'Save a document (human inline edit). Commits with publish rights; otherwise stages it for review. Deprecated: use `save`.',
-    input: saveDocInput,
-    output: writeOutput,
-    run: async (input: z.infer<typeof saveDocInput>, ctx: CmsOpContext) =>
-      saveAsHuman(ctx, input.collection, input.id, input.doc, {
-        expectedPendingVersion: input.expectedPendingVersion,
-        expectedRevision: input.expectedRevision,
-        publish: input.publish,
-      }),
-  },
-
   discardDraft: {
     method: 'POST',
     access: 'content.write',
@@ -854,7 +779,7 @@ const _ops = {
     input: docRef,
     output: okOutput,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       assertCollectionAccess(ctx.session, input.collection, 'update', live)
       if (!canPublish(ctx.session, input.collection, live)) {
         throw new CmsError('Only publishers can discard drafts.', 'FORBIDDEN')
@@ -865,20 +790,6 @@ const _ops = {
         }),
       }
     },
-  },
-
-  createDoc: {
-    method: 'POST',
-    access: 'content.write',
-    description:
-      'Create a document. Deprecated: use `save` with `create: true`.',
-    input: createDocInput,
-    output: writeOutput,
-    run: async (input: z.infer<typeof createDocInput>, ctx: CmsOpContext) =>
-      saveAsHuman(ctx, input.collection, input.id, input.doc ?? {}, {
-        summary: 'Created document',
-        create: true,
-      }),
   },
 
   deleteDoc: {
@@ -894,7 +805,7 @@ const _ops = {
         input.collection,
         input.id,
       )
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       assertCollectionAccess(
         ctx.session,
         input.collection,
@@ -919,7 +830,7 @@ const _ops = {
     input: docRef,
     output: okOutput,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       assertCollectionAccess(ctx.session, input.collection, 'delete', live)
       await restoreDocument(input.collection, input.id, {
         session: ctx.session,
@@ -943,7 +854,7 @@ const _ops = {
         input.collection,
         input.id,
       )
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       assertCollectionAccess(
         ctx.session,
         input.collection,
@@ -984,7 +895,7 @@ const _ops = {
       for (const id of [...new Set(input.ids)]) {
         try {
           if (action === 'delete' || action === 'purge') {
-            const live = await readDocumentAs(OP_READ, collection, id)
+            const live = await readCommitted(collection, id)
             assertCollectionAccess(ctx.session, collection, 'delete', live)
             await deleteDocument(collection, id, {
               session: ctx.session,
@@ -993,7 +904,7 @@ const _ops = {
               purge: action === 'purge',
             })
           } else if (action === 'restore') {
-            const live = await readDocumentAs(OP_READ, collection, id)
+            const live = await readCommitted(collection, id)
             assertCollectionAccess(ctx.session, collection, 'delete', live)
             await restoreDocument(collection, id, {
               session: ctx.session,
@@ -1005,11 +916,11 @@ const _ops = {
             const current =
               action === 'publish'
                 ? (await readDocumentWithPendingAs(OP_READ, collection, id)).doc
-                : await readDocumentAs(OP_READ, collection, id)
+                : await readCommitted(collection, id)
             if (!current) {
               throw new CmsError(`Document not found: ${id}`, 'NOT_FOUND')
             }
-            const live = await readDocumentAs(OP_READ, collection, id)
+            const live = await readCommitted(collection, id)
             assertCollectionAccess(
               ctx.session,
               collection,
@@ -1052,7 +963,7 @@ const _ops = {
     description: 'Propose an AI field edit (returns, does not save).',
     input: proposeEditInput,
     run: async (input: z.infer<typeof proposeEditInput>, ctx: CmsOpContext) => {
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       assertCollectionAccess(
         ctx.session,
         input.collection,
@@ -1147,11 +1058,7 @@ const _ops = {
               )
               .map(async (entry) => {
                 const doc =
-                  (await readDocumentAs(
-                    OP_READ,
-                    entry.collection,
-                    entry.docId,
-                  )) ??
+                  (await readCommitted(entry.collection, entry.docId)) ??
                   (
                     await listRevisionsAs(
                       OP_READ,
@@ -1186,11 +1093,7 @@ const _ops = {
       const pending = await getPending(input.id)
       if (!pending)
         throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
-      const live = await readDocumentAs(
-        OP_READ,
-        pending.collection,
-        pending.docId,
-      )
+      const live = await readCommitted(pending.collection, pending.docId)
       if (!hasPermission(ctx.session, 'content.publish')) {
         // The strategy decides what a non-publishing reviewer's approval
         // does; core re-checks access if it writes live content.
@@ -1245,7 +1148,7 @@ const _ops = {
       assertReadable(access, pending.collection, {
         id: pending.docId,
         doc:
-          (await readDocumentAs(OP_READ, pending.collection, pending.docId)) ??
+          (await readCommitted(pending.collection, pending.docId)) ??
           pending.before ??
           pending.after,
       })
@@ -1257,34 +1160,6 @@ const _ops = {
         ...decided,
         before: redactFor(access, decided.collection, decided.before),
         after: redactFor(access, decided.collection, decided.after),
-      }
-    },
-  },
-
-  actOnChange: {
-    method: 'POST',
-    access: 'content.read',
-    description:
-      "Run an action the change set's document state strategy offers the caller (a custom approval, a discard, a schedule). Deprecated: use `act`.",
-    input: actOnChangeInput,
-    run: async (input: z.infer<typeof actOnChangeInput>, ctx: CmsOpContext) => {
-      const pending = await getPending(input.id)
-      if (!pending)
-        throw new CmsError(`Unknown pending change: ${input.id}`, 'NOT_FOUND')
-      const acted = await runAct(ctx.access, {
-        collection: pending.collection,
-        id: pending.docId,
-        action: input.action,
-        ...(input.publishAt !== undefined
-          ? { publishAt: input.publishAt }
-          : {}),
-        ...(input.reason ? { reason: input.reason } : {}),
-        expectedVersion: input.expectedVersion,
-      })
-      return {
-        ok: true,
-        effects: acted.outcome.effects.map((e) => e.type),
-        label: acted.result.state.label,
       }
     },
   },
@@ -1311,7 +1186,7 @@ const _ops = {
       ctx: CmsOpContext,
     ) => {
       const colName = input.collection ?? 'page'
-      const live = await readDocumentAs(OP_READ, colName, input.id)
+      const live = await readCommitted(colName, input.id)
       assertCollectionAccess(ctx.session, colName, 'update', live)
       const adapter = await requireTextAdapter('The on-page agent')
       const blocksFieldName = resolveBlocksField(colName, input.blocksField)
@@ -1525,7 +1400,7 @@ const _ops = {
     ) => {
       // Minting a preview link requires the right to read the document (and, as
       // the editor affordance, to write it). Scope the check to this document.
-      const live = await readDocumentAs(OP_READ, input.collection, input.id)
+      const live = await readCommitted(input.collection, input.id)
       const current =
         live ??
         (await readDocumentWithPendingAs(OP_READ, input.collection, input.id))
@@ -1772,7 +1647,7 @@ export interface ResolvedOp extends CmsOperation {
 
 /**
  * Every operation the CMS serves, keyed by name: the built-ins, the agent
- * tools (`list_documents`, `create_document`, …), and the app's own ops.
+ * tools (`list_documents`, `save_document`, …), and the app's own ops.
  * Throws when an app op reuses a taken name.
  */
 export function allOps(): Record<string, ResolvedOp> {
@@ -1912,8 +1787,8 @@ const contentAgentSystem = (ctx: CmsOpContext) =>
   `${blocksBrief()}\n\n` +
   `Rules:\n` +
   `- Answer data questions by calling search_documents with filters, sort, limit and offset. Use its total for counts. Read actual records; do not invent query results. Arrays use the configured nested fields, not strings.\n` +
-  `- To create content, call create_document with a url-safe id and every field.\n` +
-  `- To edit, call get_document first, then update_document with its COMPLETE doc, updated.\n` +
+  `- To create content, call save_document with a url-safe id, create: true and every field.\n` +
+  `- To edit, call get_document first, then save_document with only the fields to change.\n` +
   `- For a page, compose "blocks" as an array, e.g. a hero then a few richText blocks. ` +
   `Use markdown in richText. Start most pages with a hero.\n` +
   `- Every record write you make is STAGED for human approval in the review queue; it is ` +

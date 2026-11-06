@@ -13,7 +13,7 @@ import {
   listEventSchedules,
   runEventDispatch,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '../src/server'
 import { defineCms } from '../src/config'
 
@@ -79,7 +79,15 @@ describe('async events: outbox, dispatcher, hooks', () => {
       },
     })
     await commitDocument('post', 'p1', { title: 'Hello There World' })
-    const doc = await readDocumentAs(systemContext('test'), 'post', 'p1')
+    const doc =
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null
     expect(doc?.slug).toBe('hello-there-world')
   })
 
@@ -99,7 +107,16 @@ describe('async events: outbox, dispatcher, hooks', () => {
     await expect(commitDocument('post', 'p1', { title: 'Hi' })).rejects.toThrow(
       'nope',
     )
-    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
+    expect(
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'p1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
+    ).toBeNull()
     const result = await runEventDispatch()
     // Nothing was ever enqueued.
     expect(result.claimed).toBe(0)
@@ -240,7 +257,14 @@ describe('async events: outbox, dispatcher, hooks', () => {
     // `spawn` ran once (for root). The child it created did not refire it.
     expect(created).toEqual(['root'])
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'child'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'child',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).not.toBeNull()
 
     // `observe` saw both the root (depth 0) and the child (depth 1), and the
@@ -419,10 +443,24 @@ describe('async events: outbox, dispatcher, hooks', () => {
     await runEventDispatch()
     await runEventDispatch()
     expect(
-      await readDocumentAs(systemContext('test'), 'log', 'l1'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'log',
+          id: 'l1',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).not.toBeNull()
     expect(
-      await readDocumentAs(systemContext('test'), 'post', 'nope'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'post',
+          id: 'nope',
+          staged: false,
+          populate: false,
+        })
+      )?.doc ?? null,
     ).toBeNull()
     expect(
       failures.some((f) => String(f.error).includes('may not write')),

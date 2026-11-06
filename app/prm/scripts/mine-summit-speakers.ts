@@ -35,7 +35,7 @@ import {
   closeStore,
   commitDocument,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { createExaSearchProvider } from '../src/enrich/search-provider'
 import {
@@ -547,11 +547,16 @@ async function main() {
         }
         privateSeed.documents.organisation![orgId] = orgDoc
         if (
-          !(await readDocumentAs(
-            systemContext('prm script: local maintenance'),
-            'organisation',
-            orgId,
-          ))
+          !(
+            (
+              await getAs(systemContext('prm script: local maintenance'), {
+                collection: 'organisation',
+                id: orgId,
+                staged: false,
+                populate: false,
+              })
+            )?.doc ?? null
+          )
         ) {
           await commitDocument('organisation', orgId, orgDoc, {
             actor: 'enrichment-agent',

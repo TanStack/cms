@@ -6,7 +6,7 @@ import {
   deleteDocument,
   stageWrite,
   systemContext,
-  readDocumentAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
 import {
@@ -717,11 +717,26 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
       expect((await storage.getDocument('post', 'en'))?.title).toBe('English')
       await deleteDocument('post', 'en', { purge: true })
       expect(
-        await readDocumentAs(systemContext('test'), 'post', 'en'),
+        (
+          await getAs(systemContext('test'), {
+            collection: 'post',
+            id: 'en',
+            staged: false,
+            populate: false,
+          })
+        )?.doc ?? null,
       ).toBeNull()
       expect(
-        (await readDocumentAs(systemContext('test'), 'post', 'fr'))
-          ?.translationOf,
+        (
+          (
+            await getAs(systemContext('test'), {
+              collection: 'post',
+              id: 'fr',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null
+        )?.translationOf,
       ).toBeUndefined()
       expect(await storage.listRevisions('post', 'en')).toEqual([])
       await stageWrite({
@@ -832,7 +847,16 @@ describe.skipIf(!url)('Postgres migrations', () => {
     })
     await runWithCmsConfig(cms, async () => {
       expect(
-        (await readDocumentAs(systemContext('test'), 'post', 'a'))?.headline,
+        (
+          (
+            await getAs(systemContext('test'), {
+              collection: 'post',
+              id: 'a',
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null
+        )?.headline,
       ).toBe('a')
       expect(await located('hello')).toEqual(['a@en', 'f@fr'])
       expect(await located('c')).toEqual(['c@en'])

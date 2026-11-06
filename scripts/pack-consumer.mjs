@@ -270,7 +270,8 @@ import { defineCmsDefinition } from '@tanstack/cms-core/definition'
 import {
   closeStore,
   commitDocument,
-  readDocument,
+  getAs,
+  publicContext,
 } from '@tanstack/cms-core/server'
 import { d1Storage, markdownStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -316,7 +317,7 @@ const client = createCmsClient({
   baseUrl: 'http://consumer.test',
   fetch: (input, init) => handler(new Request(input, init)),
 })
-const { items } = await client.collection('post').published({ limit: 5 })
+const { items } = await client.list({ collection: 'post', limit: 5, populate: false })
 assert.deepEqual(items.map((i) => i.id), ['hello'])
 await closeStore()
 
@@ -339,7 +340,11 @@ defineCms({
   }),
 })
 await commitDocument('post', 'turso', { title: 'On libSQL', published: true })
-assert.equal((await readDocument('post', 'turso'))?.title, 'On libSQL')
+assert.equal(
+  (await getAs(publicContext(), { collection: 'post', id: 'turso', populate: false }))
+    ?.doc.title,
+  'On libSQL',
+)
 await closeStore()
 console.log('runtime ok')
 `,
@@ -424,9 +429,10 @@ try {
     collection: 'post',
     id: 'production',
     doc: { title: 'Packed production', published: true },
+    create: true,
   }
   const write = (cookie) =>
-    fetch(`${origin}/api/cms/v1/ops/createDoc`, {
+    fetch(`${origin}/api/cms/v1/ops/save`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -439,7 +445,7 @@ try {
   let automated = false
   for (let attempt = 0; attempt < 50; attempt++) {
     const response = await fetch(
-      `${origin}/api/cms/v1/ops/listPublishedDocuments?collection=post`,
+      `${origin}/api/cms/v1/ops/list?collection=post`,
     )
     assert.equal(response.status, 200)
     const { result } = await response.json()
