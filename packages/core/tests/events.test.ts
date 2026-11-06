@@ -11,8 +11,9 @@ import {
   getStorage,
   listDeadLetterEvents,
   listEventSchedules,
-  readDocument,
   runEventDispatch,
+  systemContext,
+  readDocumentAs,
 } from '../src/server'
 import { defineCms } from '../src/config'
 
@@ -78,7 +79,7 @@ describe('async events: outbox, dispatcher, hooks', () => {
       },
     })
     await commitDocument('post', 'p1', { title: 'Hello There World' })
-    const doc = await readDocument('post', 'p1')
+    const doc = await readDocumentAs(systemContext('test'), 'post', 'p1')
     expect(doc?.slug).toBe('hello-there-world')
   })
 
@@ -98,7 +99,7 @@ describe('async events: outbox, dispatcher, hooks', () => {
     await expect(commitDocument('post', 'p1', { title: 'Hi' })).rejects.toThrow(
       'nope',
     )
-    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'p1')).toBeNull()
     const result = await runEventDispatch()
     // Nothing was ever enqueued.
     expect(result.claimed).toBe(0)
@@ -238,7 +239,9 @@ describe('async events: outbox, dispatcher, hooks', () => {
 
     // `spawn` ran once (for root). The child it created did not refire it.
     expect(created).toEqual(['root'])
-    expect(await readDocument('post', 'child')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'child'),
+    ).not.toBeNull()
 
     // `observe` saw both the root (depth 0) and the child (depth 1), and the
     // child event's causationId chains back to the root event.
@@ -415,8 +418,12 @@ describe('async events: outbox, dispatcher, hooks', () => {
     await commitDocument('post', 'p1', { title: 'Hi' })
     await runEventDispatch()
     await runEventDispatch()
-    expect(await readDocument('log', 'l1')).not.toBeNull()
-    expect(await readDocument('post', 'nope')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'log', 'l1'),
+    ).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'nope'),
+    ).toBeNull()
     expect(
       failures.some((f) => String(f.error).includes('may not write')),
     ).toBe(true)

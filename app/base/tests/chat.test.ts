@@ -6,8 +6,9 @@ import { chat } from '@tanstack/ai'
 import { defineCms } from '@tanstack/cms-core'
 import {
   closeStore,
-  readDocument,
   listPending,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { definition as cmsDefinition } from '../src/cms.definition'
@@ -180,7 +181,9 @@ describe('customer chat tools', () => {
     expect(staged.toolResults[0].result.resultingDocument.ingredients).toEqual(
       doc.ingredients,
     )
-    expect(await readDocument('recipes', 'cake')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'recipes', 'cake'),
+    ).toBeNull()
     await call('approveChange', {
       id: staged.toolResults[0].result.pendingId,
       expectedVersion: staged.toolResults[0].result.pendingVersion,

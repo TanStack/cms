@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   commitDocument,
-  readDocument,
   readTrashedDocument,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
@@ -50,7 +51,7 @@ describe('soft delete / trash / restore / purge', () => {
       (await call('deleteDoc', { collection: 'post', id: 'a' })).status,
     ).toBe(200)
     // Gone from normal reads, retained in the trash.
-    expect(await readDocument('post', 'a')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'a')).toBeNull()
     expect(await readTrashedDocument('post', 'a')).not.toBeNull()
 
     const live = await callGet('listDocumentSummaries', { collection: 'post' })
@@ -70,7 +71,9 @@ describe('soft delete / trash / restore / purge', () => {
     expect(
       (await call('restoreDoc', { collection: 'post', id: 'a' })).status,
     ).toBe(200)
-    expect(await readDocument('post', 'a')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'a'),
+    ).not.toBeNull()
     expect(await readTrashedDocument('post', 'a')).toBeNull()
   })
 
@@ -106,7 +109,9 @@ describe('soft delete / trash / restore / purge', () => {
       action: 'restore',
     })
     expect(restored.result.ok).toBe(true)
-    expect(await readDocument('post', 'a')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'a'),
+    ).not.toBeNull()
     expect(await readTrashedDocument('post', 'b')).not.toBeNull()
 
     const purged = await call('bulkDocuments', {

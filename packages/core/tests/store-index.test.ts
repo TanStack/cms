@@ -9,12 +9,14 @@ import {
   closeStore,
   commitDocument,
   deleteDocument,
-  listDocuments,
   listPublicDocuments,
-  listTranslations,
-  queryDocuments,
-  readDocumentBySlug,
   stageWrite,
+  publicContext,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentBySlugAs,
+  listDocumentsAs,
+  listTranslationsAs,
 } from '../src/server'
 
 /**
@@ -97,21 +99,23 @@ describe('indexed read path', () => {
     const dir = makeTempDir()
     await seed(dir)
     expect(
-      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
+      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
     ).toBe(2)
     expect(
       (
-        await queryDocuments({
+        await queryDocumentsAs(publicContext(), {
           collection: 'post',
-          publishedOnly: true,
           locale: 'en',
         })
       ).items.map((i) => i.id),
     ).toEqual(['a'])
     expect(
-      (await queryDocuments({ collection: 'post', locale: 'de' })).items.map(
-        (i) => i.id,
-      ),
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          locale: 'de',
+        })
+      ).items.map((i) => i.id),
     ).toEqual(['c'])
   })
 
@@ -120,7 +124,7 @@ describe('indexed read path', () => {
     await seed(dir)
     expect(
       (
-        await queryDocuments({
+        await queryDocumentsAs(systemContext('test'), {
           collection: 'post',
           where: { title: 'Hello world' },
         })
@@ -128,24 +132,43 @@ describe('indexed read path', () => {
     ).toEqual(['a'])
     // multiselect array-contains, mirroring the old JS includes() check
     expect(
-      (await queryDocuments({ collection: 'post', where: { tags: 'news' } }))
-        .total,
-    ).toBe(2)
-    expect(
-      (await queryDocuments({ collection: 'post', where: { tags: 'release' } }))
-        .total,
-    ).toBe(2)
-    expect(
-      (await queryDocuments({ collection: 'post', where: { tags: 'nope' } }))
-        .total,
-    ).toBe(0)
-    expect(
-      (await queryDocuments({ collection: 'post', where: { published: true } }))
-        .total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          where: { tags: 'news' },
+        })
+      ).total,
     ).toBe(2)
     expect(
       (
-        await queryDocuments({ collection: 'post', where: { slug: '/hello' } })
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          where: { tags: 'release' },
+        })
+      ).total,
+    ).toBe(2)
+    expect(
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          where: { tags: 'nope' },
+        })
+      ).total,
+    ).toBe(0)
+    expect(
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          where: { published: true },
+        })
+      ).total,
+    ).toBe(2)
+    expect(
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          where: { slug: '/hello' },
+        })
       ).items.map((i) => i.id),
     ).toEqual(['a'])
   })
@@ -155,22 +178,40 @@ describe('indexed read path', () => {
     await seed(dir)
     // token match
     expect(
-      (await queryDocuments({ collection: 'post', query: 'Hello' })).total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'Hello',
+        })
+      ).total,
     ).toBe(1)
     // substring match, like the old haystack.includes(q)
     expect(
-      (await queryDocuments({ collection: 'post', query: 'ello' })).total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'ello',
+        })
+      ).total,
     ).toBe(1)
     expect(
-      (await queryDocuments({ collection: 'post', query: 'zzz-no-match' }))
-        .total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'zzz-no-match',
+        })
+      ).total,
     ).toBe(0)
     // FTS5 special characters are phrase-quoted: no syntax error, and they
     // match literally — just like the old haystack.includes(q) semantics.
     // No seeded doc contains literal parens, so this matches nothing…
     expect(
-      (await queryDocuments({ collection: 'post', query: 'hello (world)' }))
-        .total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'hello (world)',
+        })
+      ).total,
     ).toBe(0)
     // …but a doc containing them matches.
     await commitDocument('post', 'paren', {
@@ -181,8 +222,12 @@ describe('indexed read path', () => {
       locale: 'en',
     })
     expect(
-      (await queryDocuments({ collection: 'post', query: 'hello (world)' }))
-        .total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'hello (world)',
+        })
+      ).total,
     ).toBe(1)
   })
 
@@ -197,21 +242,36 @@ describe('indexed read path', () => {
       locale: 'en',
     })
     expect(
-      (await queryDocuments({ collection: 'post', query: 'Hello' })).total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'Hello',
+        })
+      ).total,
     ).toBe(0)
     expect(
-      (await queryDocuments({ collection: 'post', query: 'Completely' })).total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'Completely',
+        })
+      ).total,
     ).toBe(1)
     await deleteDocument('post', 'a')
     expect(
-      (await queryDocuments({ collection: 'post', query: 'Completely' })).total,
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'Completely',
+        })
+      ).total,
     ).toBe(0)
   })
 
   it('sorts and paginates like before', async () => {
     const dir = makeTempDir()
     await seed(dir)
-    const asc = await queryDocuments({
+    const asc = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       sort: { field: 'title', dir: 'asc' },
     })
@@ -220,7 +280,7 @@ describe('indexed read path', () => {
       'Hello world',
       'Second post',
     ])
-    const page = await queryDocuments({
+    const page = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       sort: { field: 'title', dir: 'asc' },
       limit: 1,
@@ -233,30 +293,43 @@ describe('indexed read path', () => {
   it('resolves slugs with and without leading slashes', async () => {
     const dir = makeTempDir()
     await seed(dir)
-    expect((await readDocumentBySlug('post', 'a'))?.id).toBe('a')
-    expect((await readDocumentBySlug('post', '/hello'))?.id).toBe('a')
-    expect((await readDocumentBySlug('post', 'hello'))?.id).toBe('a')
-    expect((await readDocumentBySlug('post', 'second'))?.id).toBe('b')
-    expect((await readDocumentBySlug('post', '/second'))?.id).toBe('b')
-    expect(await readDocumentBySlug('post', 'missing')).toBeNull()
     expect(
-      await readDocumentBySlug('post', 'b', { publishedOnly: true }),
-    ).toBeNull()
-    expect(
-      (await readDocumentBySlug('post', 'a', { publishedOnly: true }))?.id,
+      (await readDocumentBySlugAs(systemContext('test'), 'post', 'a'))?.id,
     ).toBe('a')
+    expect(
+      (await readDocumentBySlugAs(systemContext('test'), 'post', '/hello'))?.id,
+    ).toBe('a')
+    expect(
+      (await readDocumentBySlugAs(systemContext('test'), 'post', 'hello'))?.id,
+    ).toBe('a')
+    expect(
+      (await readDocumentBySlugAs(systemContext('test'), 'post', 'second'))?.id,
+    ).toBe('b')
+    expect(
+      (await readDocumentBySlugAs(systemContext('test'), 'post', '/second'))
+        ?.id,
+    ).toBe('b')
+    expect(
+      await readDocumentBySlugAs(systemContext('test'), 'post', 'missing'),
+    ).toBeNull()
+    expect(await readDocumentBySlugAs(publicContext(), 'post', 'b')).toBeNull()
+    expect((await readDocumentBySlugAs(publicContext(), 'post', 'a'))?.id).toBe(
+      'a',
+    )
   })
 
   it('lists documents and public documents from the index', async () => {
     const dir = makeTempDir()
     await seed(dir)
-    const all = await listDocuments('post')
+    const all = await listDocumentsAs(systemContext('test'), 'post')
     expect(all).toHaveLength(3)
     const a = all.find((d) => d.id === 'a')!
     expect(a.title).toBe('Hello world')
     expect(a.published).toBe(true)
     expect(a.locale).toBe('en')
-    const de = await listDocuments('post', { locale: 'de' })
+    const de = await listDocumentsAs(systemContext('test'), 'post', {
+      locale: 'de',
+    })
     expect(de.map((d) => d.id)).toEqual(['c'])
     const pub = await listPublicDocuments('post')
     expect(Object.keys(pub.post).sort()).toEqual(['a', 'c'])
@@ -272,7 +345,7 @@ describe('indexed read path', () => {
       doc: { title: 'Staged draft', published: false },
       actor: 'agent',
     })
-    const all = await listDocuments('post')
+    const all = await listDocumentsAs(systemContext('test'), 'post')
     const staged = all.find((d) => d.id === 'draft-1')
     expect(staged?.pending).toBe(true)
     expect(staged?.title).toBe('Staged draft')
@@ -312,15 +385,23 @@ describe('indexed read path', () => {
 
     // Opening the store migrates: columns added, backfilled, FTS rebuilt.
     expect(
-      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
+      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
     ).toBe(1)
-    expect((await readDocumentBySlug('post', '/legacy'))?.id).toBe('legacy-1')
     expect(
-      (await queryDocuments({ collection: 'post', query: 'Legacy' })).total,
+      (await readDocumentBySlugAs(systemContext('test'), 'post', '/legacy'))
+        ?.id,
+    ).toBe('legacy-1')
+    expect(
+      (
+        await queryDocumentsAs(systemContext('test'), {
+          collection: 'post',
+          query: 'Legacy',
+        })
+      ).total,
     ).toBe(1)
     expect(
       (
-        await queryDocuments({
+        await queryDocumentsAs(systemContext('test'), {
           collection: 'post',
           where: { title: 'Legacy post' },
         })
@@ -336,7 +417,9 @@ describe('indexed read path', () => {
       },
     })
     await commitDocument('post', 'a', { title: 'Hello', published: true })
-    const { items } = await queryDocuments({ collection: 'post' })
+    const { items } = await queryDocumentsAs(systemContext('test'), {
+      collection: 'post',
+    })
     expect(items[0]?.doc.title).toBe('Hello!')
     expect(items[0]?.title).toBe('Hello')
     expect((await listPublicDocuments('post')).post['a']?.title).toBe('Hello!')
@@ -356,7 +439,11 @@ describe('indexed read path', () => {
       locale: 'de',
       translationOf: 'orig',
     })
-    const summaries = await listTranslations('post', 'trans')
+    const summaries = await listTranslationsAs(
+      systemContext('test'),
+      'post',
+      'trans',
+    )
     expect(summaries.map((s) => s.id).sort()).toEqual(['orig', 'trans'])
     expect(summaries.find((s) => s.isCanonical)?.id).toBe('orig')
   })
@@ -373,7 +460,7 @@ describe('indexed read path', () => {
     })
     await approve(pending.id)
     expect(
-      (await queryDocuments({ collection: 'post', publishedOnly: true })).total,
+      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
     ).toBe(3)
   })
 })

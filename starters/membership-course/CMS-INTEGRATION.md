@@ -6,7 +6,7 @@ Catalog row #14 (class) · [README](./README.md) · [`starters/catalog.json`](..
 
 One course with ordered lessons and a per-member progress state machine. A single public op, `completeLessonAndQuiz`, enforces drip unlock, prerequisites, and the quiz answer, then issues a certificate once every lesson is done. Members are never CMS staff (S4).
 
-**CMS features it relies on:** collections as course and progress storage, a public `defineOp` that calls `readDocument`, `queryDocuments`, and `commitDocument`, `CmsError` codes, and staff-only `auth.getUser`.
+**CMS features it relies on:** collections as course and progress storage, a public `defineOp` that calls `readDocumentAs`, `queryDocumentsAs`, and `commitDocument`, `CmsError` codes, and staff-only `auth.getUser`.
 
 ## Files
 
@@ -23,7 +23,7 @@ One course with ordered lessons and a per-member progress state machine. A singl
 
 ### Read paths and search
 
-- The op reads the enrolment and lesson with `readDocument`, then lists all published lessons with `queryDocuments({ publishedOnly: true })` to check prerequisites and completion.
+- The op reads the enrolment as a named `systemContext` (enrolments are server-owned records) and the lesson as `publicContext()`, then lists all published lessons with `queryDocumentsAs(publicContext(), …)` to check prerequisites and completion.
 
 ### Writes, review, and revisions
 
@@ -54,5 +54,5 @@ One course with ordered lessons and a per-member progress state machine. A singl
 - [`docs/architecture/actors.md`](../../docs/architecture/actors.md): members vs. staff.
 - [`docs/architecture/authentication.md`](../../docs/architecture/authentication.md): field access rules, enforcing access in your own server code, optional database auth.
 - [`docs/mcp/operations-registry.md`](../../docs/mcp/operations-registry.md): adding your own operations.
-- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `readDocument`, `queryDocuments`, `commitDocument`.
+- [`docs/api/cms-core-server.md`](../../docs/api/cms-core-server.md): `readDocumentAs`, `queryDocumentsAs`, `commitDocument`.
 - [`docs/architecture/events-and-hooks.md`](../../docs/architecture/events-and-hooks.md).

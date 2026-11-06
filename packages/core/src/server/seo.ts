@@ -4,9 +4,12 @@
 import { adminBasePath, getCmsConfig } from '../config'
 import { collections } from '../schema'
 import { isSafeRedirectTarget, seoOverrides } from '../lib/seo'
-import { queryDocuments } from './store'
+import { publicContext, systemContext } from './access-context'
+import { queryDocumentsAs } from './store'
 
 const PAGE = 500
+/** Redirects apply whether or not the redirect document is published. */
+const REDIRECT_READ = systemContext('redirect lookup')
 
 function escapeXml(s: string): string {
   return s
@@ -40,9 +43,8 @@ export async function listSitemapEntries(
   for (const collection of Object.values(collections())) {
     if (!collection.path) continue
     for (let offset = 0; ; offset += PAGE) {
-      const page = await queryDocuments({
+      const page = await queryDocumentsAs(publicContext(), {
         collection: collection.name,
-        publishedOnly: true,
         limit: PAGE,
         offset,
       })
@@ -121,7 +123,7 @@ export async function resolveRedirect(
     candidates.push(pathname.replace(/\/+$/, ''))
   }
   for (const from of candidates) {
-    const { items } = await queryDocuments({
+    const { items } = await queryDocumentsAs(REDIRECT_READ, {
       collection: name,
       where: { from },
       limit: 1,

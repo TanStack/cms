@@ -9,8 +9,9 @@ import {
   closeStore,
   commitDocument,
   listPending,
-  queryDocumentSummaries,
-  readDocument,
+  systemContext,
+  queryDocumentSummariesAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -71,7 +72,7 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
     }
 
     // Faceted search by what-people-do + specialty facet
-    const analytical = await queryDocumentSummaries({
+    const analytical = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'person',
       search: 'Analytical',
       columns: ['name', 'whatTheyDo', 'specialty'],
@@ -79,7 +80,7 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
     expect(analytical.total).toBe(1)
     expect(analytical.items[0]?.id).toBe('ada-lovelace')
 
-    const compilers = await queryDocumentSummaries({
+    const compilers = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'person',
       search: 'compilers',
       columns: ['name', 'whatTheyDo', 'specialty'],
@@ -131,14 +132,20 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
       }),
     )
     expect(agentRes.status).toBe(200)
-    expect(await readDocument('relationship', 'rel-1')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'relationship', 'rel-1'),
+    ).toBeNull()
 
     const pending = await listPending()
     expect(pending).toHaveLength(1)
     expect(pending[0]?.docId).toBe('rel-1')
 
     await approve(pending[0]!.id)
-    const committedRel = await readDocument('relationship', 'rel-1')
+    const committedRel = await readDocumentAs(
+      systemContext('test'),
+      'relationship',
+      'rel-1',
+    )
     expect(committedRel?.summary).toBe('Discussed compiler passes with Ada')
 
     // Confirm no PRM product-only collections exist in contact-cards

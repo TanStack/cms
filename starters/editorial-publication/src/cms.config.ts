@@ -2,8 +2,10 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
-  queryDocuments,
-  readDocument,
+  publicContext,
+  queryDocumentsAs,
+  readDocumentAs,
+  systemContext,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -56,7 +58,11 @@ export function registerEditorialPublicationCms(
           memberEmail: z.string().email().optional(),
         }),
         run: async (input) => {
-          const doc = await readDocument('issue', input.issueId)
+          const doc = await readDocumentAs(
+            publicContext(),
+            'issue',
+            input.issueId,
+          )
           if (!doc || !doc.published) {
             throw new CmsError('Issue not found.', 'NOT_FOUND')
           }
@@ -69,11 +75,14 @@ export function registerEditorialPublicationCms(
                 body: null,
               }
             }
-            const subs = await queryDocuments({
-              collection: 'memberSubscription',
-              where: { email: input.memberEmail },
-              limit: 1,
-            })
+            const subs = await queryDocumentsAs(
+              systemContext('paywall: subscriptions are server-owned records'),
+              {
+                collection: 'memberSubscription',
+                where: { email: input.memberEmail },
+                limit: 1,
+              },
+            )
             const memberTier = subs.items[0]?.doc.tier
             if (memberTier !== 'paid') {
               return {
@@ -99,19 +108,21 @@ export function registerEditorialPublicationCms(
         description:
           'Send a published editorial issue by email to all active paid/free subscribers.',
         input: z.object({ issueId: z.string() }),
-        run: async (input) => {
-          const doc = await readDocument('issue', input.issueId)
+        run: async (input, ctx) => {
+          const doc = await readDocumentAs(ctx.access, 'issue', input.issueId)
           if (!doc || !doc.published) {
             throw new CmsError(
               'Only published issues can be sent as newsletters.',
               'BAD_REQUEST',
             )
           }
-          const subs = await queryDocuments({
-            collection: 'memberSubscription',
-            publishedOnly: true,
-            limit: 200,
-          })
+          const subs = await queryDocumentsAs(
+            systemContext('newsletter: active subscriptions', { mode: 'live' }),
+            {
+              collection: 'memberSubscription',
+              limit: 200,
+            },
+          )
           const recipients = subs.items
             .filter((s) => doc.accessTier === 'free' || s.doc.tier === 'paid')
             .map((s) => String(s.doc.email))

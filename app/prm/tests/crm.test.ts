@@ -37,10 +37,10 @@ import {
   cmsTools,
   listAudit,
   listPending,
-  readDocument,
   runOp,
-  runWithSession,
   seedContent,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createSqliteStorage } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler, invokeAnyOp } from '@tanstack/cms-api'
@@ -140,7 +140,9 @@ describe('CRM acceptance criteria (§11)', () => {
         })
 
       await save('by-owner', accessContext({ session: owner, mode: 'edit' }))
-      expect(await readDocument('person', 'by-owner')).toMatchObject({
+      expect(
+        await readDocumentAs(systemContext('test'), 'person', 'by-owner'),
+      ).toMatchObject({
         name: 'by-owner',
       })
 
@@ -149,12 +151,16 @@ describe('CRM acceptance criteria (§11)', () => {
         accessContext({ session: owner, agent: 'enrich', mode: 'edit' }),
       )
       if (approvalRequired) {
-        expect(await readDocument('person', 'by-agent')).toBeNull()
+        expect(
+          await readDocumentAs(systemContext('test'), 'person', 'by-agent'),
+        ).toBeNull()
         expect(
           (await listPending()).map((p) => [p.docId, p.workflow?.state]),
         ).toEqual([['by-agent', 'pending_review']])
       } else {
-        expect(await readDocument('person', 'by-agent')).toMatchObject({
+        expect(
+          await readDocumentAs(systemContext('test'), 'person', 'by-agent'),
+        ).toMatchObject({
           name: 'by-agent',
         })
         expect(await listPending()).toEqual([])
@@ -272,69 +278,82 @@ describe('CRM acceptance criteria (§11)', () => {
       user: { id: 'jack', name: 'Jack', role: 'admin', isAdmin: true },
     }
 
-    await runWithSession(adminSession, async () => {
-      // Enrichment agent proposes a new person card + personSource rows
-      await runOp(
-        'create_document',
-        {
-          collection: 'person',
-          id: 'new-speaker',
-          doc: {
-            name: 'Priya Nair',
-            headline:
-              'Staff Compiler Engineer, Veloce Compute — WASM component sandboxes for tool calls',
-            org: 'veloce-compute',
-            role: 'Staff Compiler Engineer',
-            github: 'priyanair-wasm',
-            interests: ['agent-harness', 'devtools'],
-            enrichmentStatus: 'enriched',
-            enrichedAt: '2026-10-29',
-            published: true,
-          },
-          instruction: 'Deep-snoop enrichment for Priya Nair',
-        },
-        'enrichment-agent',
-      )
-
-      await runOp(
-        'create_document',
-        {
-          collection: 'personSource',
-          id: 'src-priya-headline',
-          doc: {
-            person: 'new-speaker',
-            field: 'headline',
-            sourceUrl: 'https://veloce.example.dev/team/priya',
-            fetchedAt: '2026-10-29',
-            confidence: 'high',
-            published: true,
-          },
-        },
-        'enrichment-agent',
-      )
-
-      await runOp(
-        'create_document',
-        {
-          collection: 'personSource',
-          id: 'src-priya-interests',
-          doc: {
-            person: 'new-speaker',
-            field: 'interests',
-            sourceUrl: 'https://veloce.example.dev/team/priya',
-            fetchedAt: '2026-10-29',
-            confidence: 'low',
-            note: 'Inferred from WASM sandbox talk abstract',
-            published: true,
-          },
-        },
-        'enrichment-agent',
-      )
+    const agent = accessContext({
+      session: normalizeSession(adminSession),
+      mode: 'edit',
     })
+    // Enrichment agent proposes a new person card + personSource rows
+    await runOp(
+      'create_document',
+      {
+        collection: 'person',
+        id: 'new-speaker',
+        doc: {
+          name: 'Priya Nair',
+          headline:
+            'Staff Compiler Engineer, Veloce Compute — WASM component sandboxes for tool calls',
+          org: 'veloce-compute',
+          role: 'Staff Compiler Engineer',
+          github: 'priyanair-wasm',
+          interests: ['agent-harness', 'devtools'],
+          enrichmentStatus: 'enriched',
+          enrichedAt: '2026-10-29',
+          published: true,
+        },
+        instruction: 'Deep-snoop enrichment for Priya Nair',
+      },
+      'enrichment-agent',
+      agent,
+    )
+
+    await runOp(
+      'create_document',
+      {
+        collection: 'personSource',
+        id: 'src-priya-headline',
+        doc: {
+          person: 'new-speaker',
+          field: 'headline',
+          sourceUrl: 'https://veloce.example.dev/team/priya',
+          fetchedAt: '2026-10-29',
+          confidence: 'high',
+          published: true,
+        },
+      },
+      'enrichment-agent',
+      agent,
+    )
+
+    await runOp(
+      'create_document',
+      {
+        collection: 'personSource',
+        id: 'src-priya-interests',
+        doc: {
+          person: 'new-speaker',
+          field: 'interests',
+          sourceUrl: 'https://veloce.example.dev/team/priya',
+          fetchedAt: '2026-10-29',
+          confidence: 'low',
+          note: 'Inferred from WASM sandbox talk abstract',
+          published: true,
+        },
+      },
+      'enrichment-agent',
+      agent,
+    )
 
     // Nothing appears in live `documents` before `/review` approval (§11.3)
-    expect(await readDocument('person', 'new-speaker')).toBeNull()
-    expect(await readDocument('personSource', 'src-priya-headline')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'person', 'new-speaker'),
+    ).toBeNull()
+    expect(
+      await readDocumentAs(
+        systemContext('test'),
+        'personSource',
+        'src-priya-headline',
+      ),
+    ).toBeNull()
 
     const pending = await listPending()
     const personPending = pending.find(
@@ -351,7 +370,11 @@ describe('CRM acceptance criteria (§11)', () => {
     await approve(personPending!.id, { approver: 'Jack' })
     await approve(interestSourcePending!.id, { approver: 'Jack' })
 
-    const committed = await readDocument('person', 'new-speaker')
+    const committed = await readDocumentAs(
+      systemContext('test'),
+      'person',
+      'new-speaker',
+    )
     expect(committed?.headline).toContain('Staff Compiler Engineer')
     expect(committed?.enrichmentStatus).toBe('enriched')
 
@@ -372,7 +395,11 @@ describe('CRM acceptance criteria (§11)', () => {
     await seedContent()
 
     // §11.2: Alex Chen is in `needs-disambiguation` with candidate notes
-    const alex = await readDocument('person', 'alex-chen')
+    const alex = await readDocumentAs(
+      systemContext('test'),
+      'person',
+      'alex-chen',
+    )
     expect(alex?.enrichmentStatus).toBe('needs-disambiguation')
     expect(String(alex?.notes)).toContain('Disambiguation required')
 
@@ -426,17 +453,23 @@ describe('CRM acceptance criteria (§11)', () => {
       permissions: [...PERMISSIONS],
       user: { id: 'jack', name: 'Jack', role: 'admin', isAdmin: true },
     }
-    const result = (await runWithSession(session, () =>
-      invokeAnyOp(
-        'import_people',
-        { markdown, eventId: 'ai-coding-summit-2026' },
-        { actor: 'import' },
-      ),
+    const result = (await invokeAnyOp(
+      'import_people',
+      { markdown, eventId: 'ai-coding-summit-2026' },
+      {
+        actor: 'import',
+        access: accessContext({
+          session: normalizeSession(session),
+          mode: 'edit',
+        }),
+      },
     )) as { importedCount: number; stagedPeople: Array<string> }
 
     expect(result.importedCount).toBe(1)
     expect(result.stagedPeople).toEqual(['elena-rostova'])
-    expect(await readDocument('person', 'elena-rostova')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'person', 'elena-rostova'),
+    ).toBeNull()
 
     const pending = await listPending()
     const stagedPerson = pending.find(

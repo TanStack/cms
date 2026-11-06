@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
-  queryDocumentSummaries,
-  readDocument,
+  publicContext,
+  queryDocumentSummariesAs,
+  readDocumentAs,
   stageWrite,
+  systemContext,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -72,7 +74,13 @@ export function registerDirectoryListingsCms(
           claimantEmail: z.string().email(),
         }),
         run: async (input) => {
-          const existing = await readDocument('listing', input.listingId)
+          const existing = await readDocumentAs(
+            systemContext(
+              'claimListing: stages an update over the stored listing',
+            ),
+            'listing',
+            input.listingId,
+          )
           if (!existing || !existing.published) {
             throw new CmsError('Listing not found.', 'NOT_FOUND')
           }
@@ -104,7 +112,7 @@ export function registerDirectoryListingsCms(
           city: z.string().optional(),
         }),
         run: async (input) => {
-          const summary = await queryDocumentSummaries({
+          const summary = await queryDocumentSummariesAs(publicContext(), {
             collection: 'listing',
             search: input.query,
             status: 'published',

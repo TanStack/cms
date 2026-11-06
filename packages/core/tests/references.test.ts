@@ -7,12 +7,13 @@ import {
   closeStore,
   commitDocument,
   deleteDocument,
-  findReferences,
   importContent,
   parseCmsExport,
-  queryDocumentSummaries,
-  readDocument,
   stageWrite,
+  systemContext,
+  findReferencesAs,
+  readDocumentAs,
+  queryDocumentSummariesAs,
 } from '../src/server'
 
 const dirs: Array<string> = []
@@ -112,7 +113,9 @@ describe('referential integrity', () => {
     })
 
     const fields = async (id: string) =>
-      (await findReferences('author', id)).map((r) => r.field).sort()
+      (await findReferencesAs(systemContext('test'), 'author', id))
+        .map((r) => r.field)
+        .sort()
     expect(await fields('ann')).toEqual(['author', 'credits.1.people'])
     expect(await fields('bob')).toEqual(['meta.editor'])
     expect(await fields('cy')).toEqual(['credits.0.people', 'credits.1.people'])
@@ -123,7 +126,9 @@ describe('referential integrity', () => {
         code: 'CONFLICT',
       })
     }
-    expect(await readDocument('author', 'dee')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'author', 'dee'),
+    ).not.toBeNull()
   })
 
   it('ignores text that merely contains the id', async () => {
@@ -133,7 +138,9 @@ describe('referential integrity', () => {
       title: 'ann',
       body: [{ _type: 'quote', text: 'ann' }],
     })
-    expect(await findReferences('author', 'ann')).toEqual([])
+    expect(
+      await findReferencesAs(systemContext('test'), 'author', 'ann'),
+    ).toEqual([])
     expect(await deleteDocument('author', 'ann')).toBe(true)
   })
 
@@ -155,9 +162,11 @@ describe('referential integrity', () => {
         ],
       }),
     )
-    expect((await findReferences('author', 'ann')).map((r) => r.id)).toEqual([
-      'zz',
-    ])
+    expect(
+      (await findReferencesAs(systemContext('test'), 'author', 'ann')).map(
+        (r) => r.id,
+      ),
+    ).toEqual(['zz'])
     await expect(deleteDocument('author', 'ann')).rejects.toMatchObject({
       code: 'CONFLICT',
     })
@@ -227,14 +236,14 @@ describe('relation targets in large collections', () => {
       actor: 'mcp',
     })
 
-    const hit = await queryDocumentSummaries({
+    const hit = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'author',
       search: 'Writer 247',
       limit: 20,
     })
     expect(hit.items.map((i) => i.id)).toContain('a247')
 
-    const byId = await queryDocumentSummaries({
+    const byId = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'author',
       ids: ['a3', 'a249', 'pending-one', 'missing'],
       limit: 500,

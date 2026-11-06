@@ -18,18 +18,8 @@ import {
   deleteDocument,
   getPending,
   listAudit,
-  listDocuments,
   listPending,
   listPublicDocuments,
-  listRevisions,
-  listTranslations,
-  populateRelations,
-  queryDocuments,
-  queryDocumentSummaries,
-  readDocument,
-  readDocumentBySlug,
-  readDocumentWithPending,
-  readSingleton,
   readTrashedDocument,
   reject,
   restoreDocument,
@@ -44,6 +34,18 @@ import {
   stageWrite,
   unpublishDocument,
   verifyMcpAccess,
+  publicContext,
+  systemContext,
+  readDocumentAs,
+  listRevisionsAs,
+  listDocumentsAs,
+  listTranslationsAs,
+  readDocumentWithPendingAs,
+  queryDocumentsAs,
+  queryDocumentSummariesAs,
+  readDocumentBySlugAs,
+  readSingletonAs,
+  populateRelationsAs,
 } from '../src/server'
 
 describe('SQLite store, revisions, scheduling, and i18n', () => {
@@ -107,7 +109,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
     })
 
-    const initial = await readDocument('post', 'hello')
+    const initial = await readDocumentAs(systemContext('test'), 'post', 'hello')
     expect(existsSync(dbFile())).toBe(true)
     expect(initial?.title).toBe('Hello v1')
     expect(initial?._revision).toBe(1)
@@ -120,7 +122,11 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
     expect(v2._revision).toBe(2)
 
-    const revisions = await listRevisions('post', 'hello')
+    const revisions = await listRevisionsAs(
+      systemContext('test'),
+      'post',
+      'hello',
+    )
     expect(revisions).toHaveLength(2)
     expect(revisions[0]?.revision).toBe(2)
     expect(revisions[0]?.doc.title).toBe('Hello v2')
@@ -131,7 +137,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     const restored = await restoreRevision('post', 'hello', 1)
     expect((restored as any).title).toBe('Hello v1')
     expect((restored as any)._revision).toBe(3)
-    expect(await listRevisions('post', 'hello')).toHaveLength(3)
+    expect(
+      await listRevisionsAs(systemContext('test'), 'post', 'hello'),
+    ).toHaveLength(3)
   })
 
   it('automatically imports legacy cms.json on first SQLite initialization', async () => {
@@ -155,7 +163,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     )
 
     setupTestCms(dir)
-    const doc = await readDocument('post', 'from-json')
+    const doc = await readDocumentAs(systemContext('test'), 'post', 'from-json')
     expect(doc?.title).toBe('Migrated from JSON')
     expect(doc?._revision).toBe(1)
   })
@@ -174,11 +182,17 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     expect(await listPending()).toHaveLength(1)
-    expect(await readDocument('post', 'agent-post')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'agent-post'),
+    ).toBeNull()
 
     await approve(staged.id)
     expect(await listPending()).toHaveLength(0)
-    const committed = await readDocument('post', 'agent-post')
+    const committed = await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'agent-post',
+    )
     expect(committed?.title).toBe('Draft by Agent')
     expect(committed?._revision).toBe(1)
     expect((await listAudit())[0]?.decision).toBe('approved')
@@ -192,9 +206,10 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       actor: 'webmcp',
     })
     await reject(stagedUpdate.id)
-    expect((await readDocument('post', 'agent-post'))?.title).toBe(
-      'Draft by Agent',
-    )
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'agent-post'))
+        ?.title,
+    ).toBe('Draft by Agent')
     expect((await listAudit())[0]?.decision).toBe('rejected')
   })
 
@@ -219,7 +234,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     await expect(approve(staged.id)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     })
-    expect((await readDocument('post', 'hello'))?.title).toBe('Human edit')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+    ).toBe('Human edit')
     expect(
       (await listAudit()).find((a) => a.decision === 'discarded'),
     ).toMatchObject({
@@ -257,7 +274,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       after: { title: 'Agent edit', tags: ['news'] },
     })
     await approve(staged.id)
-    expect(await readDocument('post', 'hello')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'hello'),
+    ).toMatchObject({
       title: 'Agent edit',
       tags: ['news'],
       _revision: 3,
@@ -277,7 +296,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
     await commitDocument('post', 'hello', { title: 'v2', published: true })
     await expect(approve(del.id)).rejects.toMatchObject({ code: 'NOT_FOUND' })
-    expect(await readDocument('post', 'hello')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'hello'),
+    ).not.toBeNull()
 
     const create = await stageWrite({
       collection: 'post',
@@ -290,7 +311,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     await expect(approve(create.id)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     })
-    expect((await readDocument('post', 'fresh'))?.title).toBe('Human')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'fresh'))?.title,
+    ).toBe('Human')
   })
 
   it('supports scheduled publishing and auto-publishes when publishAt is reached', async () => {
@@ -303,9 +326,9 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
 
     // Schedule in the future
     await scheduleDocument('post', 'launch', '2099-01-01T00:00:00.000Z')
-    const summaryBefore = (await listDocuments('post')).find(
-      (d) => d.id === 'launch',
-    )
+    const summaryBefore = (
+      await listDocumentsAs(systemContext('test'), 'post')
+    ).find((d) => d.id === 'launch')
     expect(summaryBefore?.published).toBe(false)
     expect(summaryBefore?.scheduled).toBe(true)
     expect(summaryBefore?.publishAt).toBe('2099-01-01T00:00:00.000Z')
@@ -317,7 +340,11 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(autoPublished).toHaveLength(1)
     expect(autoPublished[0]?.id).toBe('launch')
 
-    const afterDoc = await readDocument('post', 'launch')
+    const afterDoc = await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'launch',
+    )
     expect(afterDoc?.published).toBe(true)
   })
 
@@ -347,15 +374,21 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     await deleteDocument('post', 'welcome-es', { purge: true })
-    const canonical = await readDocument('post', 'welcome')
+    const canonical = await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'welcome',
+    )
     expect(canonical?.translations).toEqual({ fr: 'welcome-fr' })
     expect(canonical?._revision).toBe(2)
 
     await deleteDocument('post', 'welcome', { purge: true })
-    const fr = await readDocument('post', 'welcome-fr')
+    const fr = await readDocumentAs(systemContext('test'), 'post', 'welcome-fr')
     expect(fr?.translationOf).toBeUndefined()
     expect(fr?.title).toBe('Bienvenue')
-    expect(await listTranslations('post', 'welcome-fr')).toHaveLength(1)
+    expect(
+      await listTranslationsAs(systemContext('test'), 'post', 'welcome-fr'),
+    ).toHaveLength(1)
   })
 
   it('tracks multi-locale document variants and exposes new ops via runOp', async () => {
@@ -378,11 +411,17 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       },
     })
 
-    const esDocs = await listDocuments('post', { locale: 'es' })
+    const esDocs = await listDocumentsAs(systemContext('test'), 'post', {
+      locale: 'es',
+    })
     expect(esDocs).toHaveLength(1)
     expect(esDocs[0]?.id).toBe('welcome-es')
 
-    const translations = await listTranslations('post', 'welcome')
+    const translations = await listTranslationsAs(
+      systemContext('test'),
+      'post',
+      'welcome',
+    )
     expect(translations).toHaveLength(2)
     expect(translations.map((t) => t.locale).sort()).toEqual(['en', 'es'])
 
@@ -391,6 +430,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       'list_revisions',
       { collection: 'post', id: 'welcome' },
       'mcp',
+      systemContext('test'),
     )) as Array<any>
     expect(revsViaOp).toHaveLength(1)
 
@@ -398,6 +438,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       'list_translations',
       { collection: 'post', id: 'welcome-es' },
       'mcp',
+      systemContext('test'),
     )) as Array<any>
     expect(translationsViaOp).toHaveLength(2)
 
@@ -409,6 +450,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         publishAt: '2099-05-01T12:00:00.000Z',
       },
       'content-agent',
+      systemContext('test'),
     )) as { staged: boolean }
     expect(scheduleViaOp.staged).toBe(true)
 
@@ -416,6 +458,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       'restore_revision',
       { collection: 'post', id: 'welcome', revision: '1' },
       'content-agent',
+      systemContext('test'),
     )) as { staged: boolean }
     expect(restoreViaOp.staged).toBe(true)
   })
@@ -434,12 +477,17 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         instruction: 'Create draft',
       },
       'content-agent',
+      systemContext('test'),
     )) as { staged: boolean; pendingId: string }
     expect(created.staged).toBe(true)
     expect(await listPending()).toHaveLength(1)
 
     // Agent reads the document it just staged
-    const withPending = await readDocumentWithPending('post', 'staged-draft')
+    const withPending = await readDocumentWithPendingAs(
+      systemContext('test'),
+      'post',
+      'staged-draft',
+    )
     expect(withPending.isPending).toBe(true)
     expect(withPending.pendingId).toBe(created.pendingId)
     expect(withPending.doc?.title).toBe('Initial Draft')
@@ -448,6 +496,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       'read_document',
       { collection: 'post', id: 'staged-draft' },
       'content-agent',
+      systemContext('test'),
     )) as any
     expect(viaReadOp.title).toBe('Initial Draft')
 
@@ -461,6 +510,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         instruction: 'Refine draft',
       },
       'content-agent',
+      systemContext('test'),
     )) as { staged: boolean; pendingId: string; resultingDocument: any }
     expect(updated.staged).toBe(true)
     expect(updated.pendingId).toBe(created.pendingId)
@@ -486,35 +536,48 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     const unpublished = (await unpublishDocument('post', 'first')) as any
     expect(unpublished.published).toBe(false)
     expect(unpublished.publishAt).toBeUndefined()
-    expect((await readDocument('post', 'first'))?.published).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'first'))?.published,
+    ).toBe(false)
 
     // Stage unpublish via runOp
     const stagedUnpub = (await runOp(
       'unpublish_document',
       { collection: 'post', id: 'second', instruction: 'Take offline' },
       'mcp',
+      systemContext('test'),
     )) as { staged: boolean; pendingId: string }
     expect(stagedUnpub.staged).toBe(true)
     await approve(stagedUnpub.pendingId)
-    expect((await readDocument('post', 'second'))?.published).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'second'))
+        ?.published,
+    ).toBe(false)
 
     // Stage deletion via runOp and approve it
     const stagedDel = (await runOp(
       'delete_document',
       { collection: 'post', id: 'first', instruction: 'Remove obsolete post' },
       'mcp',
+      systemContext('test'),
     )) as { staged: boolean; pendingId: string }
     expect(stagedDel.staged).toBe(true)
-    expect(await readDocument('post', 'first')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first'),
+    ).not.toBeNull()
     await approve(stagedDel.pendingId)
-    expect(await readDocument('post', 'first')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first'),
+    ).toBeNull()
     expect((await listAudit())[0]?.type).toBe('delete')
     expect((await listAudit())[0]?.decision).toBe('approved')
 
     // Direct deletion by human
     const deletedDirect = await deleteDocument('post', 'second')
     expect(deletedDirect).toBe(true)
-    expect(await readDocument('post', 'second')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'second'),
+    ).toBeNull()
   })
 
   it('soft-deletes to trash, restores, and purges', async () => {
@@ -528,19 +591,23 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
 
     // Soft delete leaves the document in the trash, not gone.
     expect(await deleteDocument('post', 'first')).toBe(true)
-    expect(await readDocument('post', 'first')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first'),
+    ).toBeNull()
     const trashed = await readTrashedDocument('post', 'first')
     expect(trashed).not.toBeNull()
     expect(typeof trashed?.deletedAt).toBe('string')
 
     // It is excluded from normal queries and listings...
-    const live = await queryDocuments({ collection: 'post' })
+    const live = await queryDocumentsAs(systemContext('test'), {
+      collection: 'post',
+    })
     expect(live.items.map((i) => i.id).sort()).toEqual(['second'])
-    const listed = await listDocuments('post')
+    const listed = await listDocumentsAs(systemContext('test'), 'post')
     expect(listed.map((i) => i.id).sort()).toEqual(['second'])
 
     // ...but shows up in the trash listing with a deletedAt stamp.
-    const trash = await queryDocumentSummaries({
+    const trash = await queryDocumentSummariesAs(systemContext('test'), {
       collection: 'post',
       status: 'trash',
     })
@@ -552,11 +619,17 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     // Restore brings it back out of the trash.
     const restored = (await restoreDocument('post', 'first')) as any
     expect(restored.deletedAt).toBeUndefined()
-    expect(await readDocument('post', 'first')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first'),
+    ).not.toBeNull()
     expect(await readTrashedDocument('post', 'first')).toBeNull()
     expect(
-      (await queryDocumentSummaries({ collection: 'post', status: 'trash' }))
-        .items.length,
+      (
+        await queryDocumentSummariesAs(systemContext('test'), {
+          collection: 'post',
+          status: 'trash',
+        })
+      ).items.length,
     ).toBe(0)
 
     // Restoring something that isn't trashed is a NOT_FOUND.
@@ -569,9 +642,11 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(await readTrashedDocument('post', 'first')).not.toBeNull()
     expect(await deleteDocument('post', 'first', { purge: true })).toBe(true)
     expect(await readTrashedDocument('post', 'first')).toBeNull()
-    expect(await readDocument('post', 'first', { includeDeleted: true })).toBe(
-      null,
-    )
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first', {
+        includeDeleted: true,
+      }),
+    ).toBe(null)
   })
 
   it('stages and approves a soft delete, then stages a restore', async () => {
@@ -584,20 +659,26 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       'delete_document',
       { collection: 'post', id: 'first', instruction: 'trash it' },
       'mcp',
+      systemContext('test'),
     )) as { staged: boolean; pendingId: string }
     expect(del.staged).toBe(true)
     await approve(del.pendingId)
-    expect(await readDocument('post', 'first')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first'),
+    ).toBeNull()
     expect(await readTrashedDocument('post', 'first')).not.toBeNull()
 
     const restore = (await runOp(
       'restore_document',
       { collection: 'post', id: 'first', instruction: 'bring it back' },
       'mcp',
+      systemContext('test'),
     )) as { staged: boolean; pendingId: string }
     expect(restore.staged).toBe(true)
     await approve(restore.pendingId)
-    expect(await readDocument('post', 'first')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'first'),
+    ).not.toBeNull()
     expect(await readTrashedDocument('post', 'first')).toBeNull()
   })
 
@@ -608,11 +689,15 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
         hello: { title: 'Hello', slug: 'hello', published: true },
       },
     })
-    expect((await readDocumentBySlug('post', 'hello'))?.id).toBe('hello')
-    await deleteDocument('post', 'hello')
-    expect(await readDocumentBySlug('post', 'hello')).toBeNull()
     expect(
-      await readDocumentBySlug('post', 'hello', { publishedOnly: true }),
+      (await readDocumentBySlugAs(systemContext('test'), 'post', 'hello'))?.id,
+    ).toBe('hello')
+    await deleteDocument('post', 'hello')
+    expect(
+      await readDocumentBySlugAs(systemContext('test'), 'post', 'hello'),
+    ).toBeNull()
+    expect(
+      await readDocumentBySlugAs(publicContext(), 'post', 'hello'),
     ).toBeNull()
   })
 
@@ -642,11 +727,20 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     // readDocumentBySlug (with and without leading slash, and publishedOnly filter)
-    expect((await readDocumentBySlug('post', 'blog/alpha'))?.id).toBe('alpha')
-    expect((await readDocumentBySlug('post', '/blog/alpha'))?.id).toBe('alpha')
-    expect((await readDocumentBySlug('post', 'blog/beta'))?.id).toBe('beta')
     expect(
-      await readDocumentBySlug('post', 'blog/beta', { publishedOnly: true }),
+      (await readDocumentBySlugAs(systemContext('test'), 'post', 'blog/alpha'))
+        ?.id,
+    ).toBe('alpha')
+    expect(
+      (await readDocumentBySlugAs(systemContext('test'), 'post', '/blog/alpha'))
+        ?.id,
+    ).toBe('alpha')
+    expect(
+      (await readDocumentBySlugAs(systemContext('test'), 'post', 'blog/beta'))
+        ?.id,
+    ).toBe('beta')
+    expect(
+      await readDocumentBySlugAs(publicContext(), 'post', 'blog/beta'),
     ).toBeNull()
 
     // listPublicDocuments excludes unpublished drafts
@@ -654,7 +748,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(Object.keys(pub.post ?? {}).sort()).toEqual(['alpha', 'gamma'])
 
     // queryDocuments with search query, publishedOnly, where, sort, limit/offset
-    const searchAi = await queryDocuments({
+    const searchAi = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       query: 'deep dive',
     })
@@ -664,21 +758,26 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     // A double-quote in the term is a valid FTS5 phrase, not a syntax error:
     // it must not crash the query (regression for JSON.stringify escaping).
     await expect(
-      queryDocuments({ collection: 'post', query: 'a"b' }),
+      queryDocumentsAs(systemContext('test'), {
+        collection: 'post',
+        query: 'a"b',
+      }),
     ).resolves.toMatchObject({ total: expect.any(Number) })
     await expect(
-      queryDocuments({ collection: 'post', query: 'he said "hi"' }),
+      queryDocumentsAs(systemContext('test'), {
+        collection: 'post',
+        query: 'he said "hi"',
+      }),
     ).resolves.toBeDefined()
 
-    const pubOnly = await queryDocuments({
+    const pubOnly = await queryDocumentsAs(publicContext(), {
       collection: 'post',
-      publishedOnly: true,
       sort: { field: 'title', dir: 'desc' },
     })
     expect(pubOnly.total).toBe(2)
     expect(pubOnly.items.map((i) => i.id)).toEqual(['gamma', 'alpha'])
 
-    const byTag = await queryDocuments({
+    const byTag = await queryDocumentsAs(systemContext('test'), {
       collection: 'post',
       where: { tags: 'release' },
       sort: { field: 'id', dir: 'asc' },
@@ -723,7 +822,11 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
     expect(committed.slug).toBe('/auto/hooked')
 
-    const loaded = (await readDocument('post', 'hooked')) as any
+    const loaded = (await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'hooked',
+    )) as any
     expect(loaded.readHookTag).toBe('enriched')
 
     await deleteDocument('post', 'hooked', { actor: 'editor' })
@@ -821,7 +924,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     // Singleton reading and single-document constraint
-    const singleton = await readSingleton('settings')
+    const singleton = await readSingletonAs(systemContext('test'), 'settings')
     expect(singleton?.id).toBe('settings')
     expect(singleton?.doc.siteTitle).toBe('Acme Blog')
 
@@ -855,13 +958,11 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     )
 
     // Custom slugField resolution + relation population
-    const foundByCustomSlug = await readDocumentBySlug(
+    const foundByCustomSlug = await readDocumentBySlugAs(
+      publicContext(),
       'post',
       'articles/intro',
-      {
-        publishedOnly: true,
-        populate: true,
-      },
+      { populate: true },
     )
     expect(foundByCustomSlug?.id).toBe('intro')
     expect((foundByCustomSlug?.relations?.author as any)?.name).toBe('Jane Doe')
@@ -873,16 +974,19 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     ).toEqual(['Deep Dive'])
 
     // Direct populateRelations without publishedOnly includes draft relations
-    const allRels = await populateRelations('post', foundByCustomSlug!.doc)
+    const allRels = await populateRelationsAs(
+      systemContext('test'),
+      'post',
+      foundByCustomSlug!.doc,
+    )
     expect((allRels.relatedPosts as Array<any>).map((d) => d.title)).toEqual([
       'Deep Dive',
       'Draft Post',
     ])
 
     // queryDocuments with populate: true
-    const queried = await queryDocuments({
+    const queried = await queryDocumentsAs(publicContext(), {
       collection: 'post',
-      publishedOnly: true,
       populate: true,
     })
     expect(queried.items).toHaveLength(2)
@@ -904,7 +1008,10 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
     const approvedPublished = await approve(stagedDraft.id, { publish: true })
     expect(approvedPublished.after.published).toBe(true)
-    expect((await readDocument('post', 'agent-created'))?.published).toBe(true)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'agent-created'))
+        ?.published,
+    ).toBe(true)
   })
 
   it('enforces authentication, role guards, and MCP API keys when configured', async () => {
@@ -1081,8 +1188,14 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       { hook: 'postValidate', id: 'unsched-1', published: false },
       { hook: 'afterChange', id: 'unsched-1', published: false },
     ])
-    expect((await readDocument('post', 'sched-1'))?.hookStamped).toBe(true)
-    expect((await readDocument('post', 'unsched-1'))?.published).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'sched-1'))
+        ?.hookStamped,
+    ).toBe(true)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'unsched-1'))
+        ?.published,
+    ).toBe(false)
     expect(emitted.every((e) => e.hasDoc)).toBe(true)
     expect(emitted.map((e) => `${e.event}:${e.id}`)).toEqual([
       'document.updated:sched-1',
@@ -1091,7 +1204,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       'document.unpublished:unsched-1',
     ])
     expect(
-      (await readDocument('post', 'unsched-1'))?.unpublishAt,
+      (await readDocumentAs(systemContext('test'), 'post', 'unsched-1'))
+        ?.unpublishAt,
     ).toBeUndefined()
   })
 
@@ -1142,9 +1256,17 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     expect(errorSpy).toHaveBeenCalledOnce()
     errorSpy.mockRestore()
     expect(res.map((r) => r.id)).toEqual(['good'])
-    expect((await readDocument('post', 'bad'))?.published).toBe(false)
-    expect((await readDocument('post', 'good'))?.published).toBe(true)
-    const expired = await readDocument('post', 'expire')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'bad'))?.published,
+    ).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'good'))?.published,
+    ).toBe(true)
+    const expired = await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'expire',
+    )
     expect(expired?.published).toBe(false)
     expect(expired?.unpublishAt).toBeUndefined()
   })
@@ -1180,7 +1302,7 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
 
     expect(await listPending()).toHaveLength(0)
-    const doc = await readDocument('post', 'auto-1')
+    const doc = await readDocumentAs(systemContext('test'), 'post', 'auto-1')
     expect(doc?.title).toBe('Auto Approved')
     const audits = await listAudit()
     expect(audits[0]?.actor).toContain('auto-approve')
@@ -1193,6 +1315,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       actor: 'manual-review-agent',
     })
     expect(await listPending()).toHaveLength(1)
-    expect(await readDocument('post', 'manual-1')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'manual-1'),
+    ).toBeNull()
   })
 })

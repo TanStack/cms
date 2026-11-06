@@ -20,8 +20,10 @@ they sort and filter through the indexed read path), and the write path is a
 server function composed from the same store primitives the admin uses.
 
 All store functions from `@tanstack/cms-core/server` are **async** —
-`await` every `readDocument`, `queryDocuments`, `commitDocument`, and
-`deleteDocument`.
+`await` every `readDocumentAs`, `queryDocumentsAs`, `commitDocument`, and
+`deleteDocument`. Every read takes an access context: `publicContext()` for
+what a visitor may see (published posts), and a named
+`systemContext(reason)` for the server-owned vote records.
 
 ## 0. Prerequisites
 
@@ -124,10 +126,15 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   commitDocument,
   deleteDocument,
-  queryDocuments,
-  readDocument,
+  publicContext,
+  queryDocumentsAs,
+  readDocumentAs,
   requireAuthenticated,
+  systemContext,
 } from '@tanstack/cms-core/server'
+
+// Votes and the cached tallies are maintained by the server, not the voter.
+const VOTES = systemContext('voting: votes and tallies are server-owned')
 
 export async function castVoteForVoter(
   postId: string,
@@ -135,11 +142,13 @@ export async function castVoteForVoter(
   voterId: string,
 ) {
   if (value !== 1 && value !== -1) throw new Error('Invalid vote')
-  const post = await readDocument('post', postId)
-  if (!post) throw new Error('Post not found')
+  // Voters only ever see published posts.
+  if (!(await readDocumentAs(publicContext(), 'post', postId))) {
+    throw new Error('Post not found')
+  }
 
   const id = voteId(postId, voterId)
-  const existing = await readDocument('vote', id)
+  const existing = await readDocumentAs(VOTES, 'vote', id)
   if (existing && Number(existing.value) === value) {
     await deleteDocument('vote', id, { actor: voterId }) // retract
   } else {
@@ -151,12 +160,15 @@ export async function castVoteForVoter(
     )
   }
   // Recount from source; never trust client-supplied counts.
-  const votes = await queryDocuments({
+  const votes = await queryDocumentsAs(VOTES, {
     collection: 'vote',
     where: { post: postId },
   })
   const upvotes = votes.items.filter((v) => Number(v.doc.value) > 0).length
   const downvotes = votes.items.filter((v) => Number(v.doc.value) < 0).length
+  // Re-read the stored post: a public read may leave out fields the commit
+  // would then drop.
+  const post = await readDocumentAs(VOTES, 'post', postId)
   await commitDocument(
     'post',
     postId,
@@ -178,7 +190,7 @@ export const castVote = createServerFn({ method: 'POST' })
   })
 ```
 
-The worked example also resolves posts by slug (`readDocumentBySlug`) so
+The worked example also resolves posts by slug (`readDocumentBySlugAs`) so
 links using either form work.
 
 **Atomicity gap (report it, don't hide it).** `commitDocument` and
@@ -216,9 +228,9 @@ report (§8). Concurrent votes on the same post can also race the tally
 ```ts
 // What the UI needs for one post:
 export async function getVoteState(postId: string, voterId?: string) {
-  const post = await readDocument('post', postId)
+  const post = await readDocumentAs(publicContext(), 'post', postId)
   const mine = voterId
-    ? await readDocument('vote', voteId(postId, voterId))
+    ? await readDocumentAs(VOTES, 'vote', voteId(postId, voterId))
     : null
   return {
     upvotes: Number(post?.upvotes ?? 0),
@@ -230,9 +242,8 @@ export async function getVoteState(postId: string, voterId?: string) {
 
 // Top posts — score is an indexed number field:
 export async function getTopPosts(limit = 10) {
-  return queryDocuments({
+  return queryDocumentsAs(publicContext(), {
     collection: 'post',
-    publishedOnly: true,
     sort: { field: 'score', dir: 'desc' },
     limit,
   })
@@ -289,7 +300,7 @@ a temp `dataDir` per test via `defineCms({ dataDir, collections: [...] })` and
 - invalid value / unknown post / malformed voter id throw
 - `getVoteState` reports the caller's own vote
 - `getTopPosts` orders by score desc
-- vote docs appear in `queryDocuments({ collection: 'vote' })` (auditability)
+- vote docs appear in `queryDocumentsAs(VOTES, { collection: 'vote' })` (auditability)
 
 Then write the **gap report**: every place where you reached for something
 the core doesn't have. Known ones in 1.0: composable transactions across

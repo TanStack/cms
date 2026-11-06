@@ -10,10 +10,8 @@ import {
   commitDocument,
   exportContent,
   importContent,
-  listRevisions,
   migrateStorage,
   parseCmsExport,
-  readDocument,
   saveMedia,
   seedContent,
   storageStatus,
@@ -25,6 +23,9 @@ import {
   createApiKey,
   listApiKeys,
   resolveSession,
+  systemContext,
+  readDocumentAs,
+  listRevisionsAs,
 } from '../src/server'
 import { createSqliteStorage } from '../src/storage'
 import type { CmsConfig } from '../src/index'
@@ -83,11 +84,17 @@ describe('export / import', () => {
       parseCmsExport(JSON.parse(JSON.stringify(snapshot))),
     )
     expect(result).toMatchObject({ created: 2, updated: 0, revisions: 3 })
-    expect((await readDocument('post', 'a'))?.title).toBe('A2')
-    expect((await readDocument('post', 'a'))?._revision).toBe(2)
-    expect((await listRevisions('post', 'a')).map((r) => r.revision)).toEqual([
-      2, 1,
-    ])
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+    ).toBe('A2')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?._revision,
+    ).toBe(2)
+    expect(
+      (await listRevisionsAs(systemContext('test'), 'post', 'a')).map(
+        (r) => r.revision,
+      ),
+    ).toEqual([2, 1])
   })
 
   it('skip-existing keeps stored documents; replace deletes missing ones', async () => {
@@ -102,13 +109,19 @@ describe('export / import', () => {
     })
     const skip = await importContent(file, { mode: 'skip-existing' })
     expect(skip).toMatchObject({ skipped: 1, created: 0 })
-    expect((await readDocument('post', 'a'))?.title).toBe('Stored')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+    ).toBe('Stored')
 
     const replace = await importContent(file, { mode: 'replace' })
     expect(replace).toMatchObject({ updated: 1, deleted: 1 })
-    expect((await readDocument('post', 'a'))?.title).toBe('From file')
-    expect((await readDocument('post', 'a'))?._revision).toBe(2)
-    expect(await readDocument('post', 'b')).toBeNull()
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.title,
+    ).toBe('From file')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?._revision,
+    ).toBe(2)
+    expect(await readDocumentAs(systemContext('test'), 'post', 'b')).toBeNull()
   })
 
   it('replace deletes every missing document past the first page', async () => {
@@ -186,7 +199,9 @@ describe('seed, migrate, backup', () => {
     await closeStore()
     setup()
     await importContent(snapshot)
-    expect((await readDocument('post', 'live'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.title,
+    ).toBe('Live')
     expect(
       (await listPending()).map((pending) => pending.source).sort(),
     ).toEqual(['agent', 'draft'])
@@ -226,12 +241,16 @@ describe('seed, migrate, backup', () => {
     })
     await commitDocument('post', 'hello', { title: 'Edited', published: true })
     expect(await seedContent()).toEqual({ seeded: 0, skipped: true })
-    expect((await readDocument('post', 'hello'))?.title).toBe('Edited')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+    ).toBe('Edited')
     expect(await seedContent({ force: true })).toEqual({
       seeded: 1,
       skipped: false,
     })
-    expect((await readDocument('post', 'hello'))?.title).toBe('Hello')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'hello'))?.title,
+    ).toBe('Hello')
   })
 
   it('reports and applies schema migrations', async () => {
@@ -307,7 +326,9 @@ describe('seed, migrate, backup', () => {
       seeded: 1,
       skipped: false,
     })
-    expect((await readDocument('post', 'p1'))?.title).toBe('Seeded Post')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'p1'))?.title,
+    ).toBe('Seeded Post')
 
     const imported = await importContent(
       parseCmsExport({

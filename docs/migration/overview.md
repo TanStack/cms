@@ -79,7 +79,7 @@ The migrators also write `src/seed-data.ts`. Passing it as `defineCms({ seed: { 
 ### 4. Verify and report
 
 1. `test:types` (`tsc --noEmit`) and `build`.
-2. A **parity test** (`src/migration.test.ts`, run by `test:lib`) in each worked example. Against a temp `dataDir`, it checks that every migrated document passes `schemaFor(collection)` from `@tanstack/cms-core`, that per-collection counts match the source (hardcoded with a comment naming where they came from), that key fields survived, and that `seedContent()` or `importContent()` from `@tanstack/cms-core/server` loads documents that `queryDocuments()` and `readDocument()` can read, with relations and redirects resolving.
+2. A **parity test** (`src/migration.test.ts`, run by `test:lib`) in each worked example. Against a temp `dataDir`, it checks that every migrated document passes `schemaFor(collection)` from `@tanstack/cms-core`, that per-collection counts match the source (hardcoded with a comment naming where they came from), that key fields survived, and that `seedContent()` or `importContent()` from `@tanstack/cms-core/server` loads documents that `queryDocumentsAs(ctx, …)` and `readDocumentAs(ctx, …)` can read, with relations and redirects resolving.
 3. A live check: `POST /api/cms/v1/ops/listDocumentSummaries` with `{"collection":"post","status":"all"}` returns `total` to compare with the source; then open the pages, old URLs, and `/sitemap.xml`.
 4. `MIGRATION.md` with the mapping tables and a **gap report** of everything dropped, flattened, or left for a person to decide.
 

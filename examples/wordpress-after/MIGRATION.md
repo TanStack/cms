@@ -100,7 +100,7 @@ Against a temp `dataDir`, `src/migration.test.ts` checks:
 - titles, slugs, authors, terms, the 2 featured images, and the Gutenberg,
   code-block, and classic-editor bodies survived;
 - `seedContent({ force: true })` and `importContent()` load 11 documents;
-  `queryDocuments({ where: { categories: 'growing' } })` finds 3 posts; and
+  `queryDocumentsAs(ctx, { where: { categories: 'growing' } })` finds 3 posts; and
   `resolveRedirect()` maps `/starting-a-garden-journal/` to
   `/post/starting-a-garden-journal` and `/about` to `/p/about` (301), while
   the draft has none.

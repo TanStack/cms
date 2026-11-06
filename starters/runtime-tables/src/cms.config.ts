@@ -1,5 +1,10 @@
 import { defineCms, defineCollection } from '@tanstack/cms-core'
-import { approve, queryDocuments, stageWrite } from '@tanstack/cms-core/server'
+import {
+  approve,
+  stageWrite,
+  systemContext,
+  queryDocumentsAs,
+} from '@tanstack/cms-core/server'
 import type { CmsConfig, Collection, Field } from '@tanstack/cms-core'
 
 export interface RuntimeFieldSpec {
@@ -117,10 +122,14 @@ export async function approveRuntimeTableChange(
   return syncRuntimeTablesFromStore()
 }
 
+const APPROVED_DEFINITIONS = systemContext(
+  'runtime tables: the approved schema definitions',
+  { mode: 'live' },
+)
+
 export async function syncRuntimeTablesFromStore() {
-  const { items } = await queryDocuments({
+  const { items } = await queryDocumentsAs(APPROVED_DEFINITIONS, {
     collection: 'schemaDefinition',
-    publishedOnly: true,
     limit: 100,
   })
   // Keyed by table name so a later schema document replaces an earlier one.

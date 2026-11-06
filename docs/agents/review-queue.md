@@ -54,7 +54,7 @@ Agents work through the [agent tools](../mcp/operations-registry#the-agent-tool-
 Agent tool call (create / update / delete / unpublish / restore / schedule)
   │
   ▼
-runOp(name, input, actor)              permission, collection, and field rules
+runOp(name, input, actor, access)      permission, collection, and field rules
   │
   ▼
 stageWrite({ collection, docId, type, doc, actor, instruction })

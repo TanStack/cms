@@ -198,7 +198,7 @@ WXR reader (`parseWxr`, `resolveFeaturedImages`). Self-tests:
   titles, slugs, authors, terms, featured images, and a Gutenberg and a
   classic body survived; loading through the engine works
   (`seedContent({ force: true })` or `parseCmsExport` + `importContent`, then
-  `queryDocuments({ where: { categories: '<term>' } })` and `readDocument`);
+  `queryDocumentsAs(ctx, { where: { categories: '<term>' } })` and `readDocumentAs`);
   and `resolveRedirect('/<old-permalink>/')` from `@tanstack/cms-core/server`
   returns the new URL. `closeStore()` after each test.
 - Live check: `pnpm --filter <app> dev`, then
@@ -216,7 +216,7 @@ tables you used, the HTML/Gutenberg coverage, how the content was loaded, and a
 
 - **Taxonomy archives and hierarchy** — categories/tags are `multiselect`
   values (parents flattened); `/category/<slug>` and `/tag/<slug>` archive
-  pages need app routes (`queryDocuments({ where })`).
+  pages need app routes (`queryDocumentsAs(ctx, { where })`).
 - **Media bytes** — `hero`/inline images migrate as URLs pointing at the old
   `wp-content/uploads` (or CDN). Re-home them into the media library
   (`/api/media`, local or `s3Media()`) and rewrite references before the old

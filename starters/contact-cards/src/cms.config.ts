@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineCms, defineOp } from '@tanstack/cms-core'
-import { queryDocumentSummaries } from '@tanstack/cms-core/server'
+import { queryDocumentSummariesAs } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
 import { definition } from './cms.definition'
@@ -87,8 +87,8 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
           question: z.string().min(1),
           specialty: z.string().optional(),
         }),
-        run: async (input) => {
-          const summary = await queryDocumentSummaries({
+        run: async (input, ctx) => {
+          const summary = await queryDocumentSummariesAs(ctx.access, {
             collection: 'person',
             search: input.question,
             columns: ['name', 'whatTheyDo', 'specialty', 'organization'],

@@ -17,9 +17,10 @@ import {
   closeStore,
   commitDocument,
   dbFile,
-  queryDocuments,
-  readDocument,
   stageWrite,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentAs,
 } from '../src/server'
 import type { Collection, InferDoc } from '../src/index'
 
@@ -264,7 +265,7 @@ describe('server-side field rules', () => {
     expect((rejected as PromiseRejectedResult).reason).toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    const { items } = await queryDocuments({
+    const { items } = await queryDocumentsAs(systemContext('test'), {
       collection: 'product',
       where: { sku: 'RACE' },
     })
@@ -275,7 +276,7 @@ describe('server-side field rules', () => {
     setup()
     await commitDocument('product', 'p1', base)
     await commitDocument('product', 'p2', { ...base, name: 'B', sku: 'L-2' })
-    const { items } = await queryDocuments({
+    const { items } = await queryDocumentsAs(systemContext('test'), {
       collection: 'product',
       where: { sku: 'L-2' },
     })
@@ -311,7 +312,7 @@ describe('server-side field rules', () => {
       },
     })
     await commitDocument('product', 'p1', { ...base, name: '  Spaced  ' })
-    const doc = await readDocument('product', 'p1')
+    const doc = await readDocumentAs(systemContext('test'), 'product', 'p1')
     expect(doc?.name).toBe('Spaced')
     expect(doc?.readAt).toBe('now')
   })

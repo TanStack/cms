@@ -18,7 +18,6 @@ import {
   getStorage,
   getInterfaceScheduleStatus,
   handleInterfaceScheduleEvent,
-  readDocument,
   readInterface,
   refreshInterfaceComponents,
   refreshInterfaceSnapshot,
@@ -28,6 +27,8 @@ import {
   setInterfaceSchedulePaused,
   submitInterface,
   accessContext,
+  systemContext,
+  readDocumentAs,
 } from '../src/server'
 
 let dir: string
@@ -152,9 +153,15 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
       .status
     await runEventDispatch({ now: time('2026-10-11T09:01:00Z') })
     expect(await value()).toBe(2)
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      2,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(2)
     // Simulate a crash after the atomic revision/run receipt, before status advanced.
     await (
       await getStorage()
@@ -163,14 +170,26 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
       JSON.stringify(before),
     )
     await runInterfaceSchedules({ now: '2026-10-11T09:01:00Z' })
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      2,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(2)
     await closeStore()
     await runEventDispatch({ now: time('2026-10-11T12:00:00Z') })
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      3,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(3)
     expect(
       (await getInterfaceScheduleStatus('recipe-count', ctx())).status
         ?.nextRunAt,
@@ -184,9 +203,15 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     )
     await closeStore()
     await runEventDispatch({ now: time('2026-10-11T09:01:00Z') })
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      1,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(1)
     expect(
       (await getInterfaceScheduleStatus('recipe-count', ctx())).status?.paused,
     ).toBe(true)
@@ -207,17 +232,29 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
       ctx(),
     )
     await runInterfaceSchedules()
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      2,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(2)
   })
   it('rechecks the owner and waits for pending edits without publishing them or overwriting the live report', async () => {
     await publish()
     enabled = false
     await runEventDispatch({ now: time('2026-10-11T09:01:00Z') })
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      1,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(1)
     expect(
       (await getInterfaceScheduleStatus('recipe-count', ctx())).status
         ?.lastError,
@@ -237,9 +274,15 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
       ctx(),
     )
     await runEventDispatch({ now: time('2026-10-11T09:02:00Z') })
-    expect((await readDocument('interfaces', 'recipe-count'))?.title).toBe(
-      'Recipe count',
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?.title,
+    ).toBe('Recipe count')
     expect(
       (await getInterfaceScheduleStatus('recipe-count', ctx())).status
         ?.lastError,
@@ -249,9 +292,15 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
     ).rejects.toThrow('review')
     await reject(pending.pendingId)
     await runEventDispatch({ now: time('2026-10-11T09:03:00Z') })
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      2,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(2)
   })
   it('retains the last good snapshot, backs off failures, and pauses a repeatedly failing report', async () => {
     await publish()
@@ -270,9 +319,15 @@ describe('scheduled persistent snapshots and component subscriptions', () => {
       (await getInterfaceScheduleStatus('recipe-count', ctx())).status
         ?.pausedBy,
     ).toBe('failure')
-    expect((await readDocument('interfaces', 'recipe-count'))?._revision).toBe(
-      1,
-    )
+    expect(
+      (
+        await readDocumentAs(
+          systemContext('test'),
+          'interfaces',
+          'recipe-count',
+        )
+      )?._revision,
+    ).toBe(1)
   })
   it('refreshes only affected components and detects published definition changes', async () => {
     const next = definition()

@@ -5,9 +5,8 @@
  * field redaction from a context, here and nowhere else.
  *
  * Builders never read the request; the host builds the context, usually from
- * `resolveSession(request)`. The legacy read signatures (`session` /
- * `publishedOnly` / `publicRead`) are mapped onto a context by
- * `legacyReadContext`, so they behave exactly as before.
+ * `resolveSession(request)`. The deprecated read verbs that take no context
+ * read as `publicContext()`, so a forgotten context fails closed.
  *
  * Server-only.
  */
@@ -193,13 +192,14 @@ export function agentContext(args: {
 
 /**
  * The holder of a verified preview token: the token's one document, drafts
- * and staged changes included, returned as stored.
+ * and staged changes included, redacted as for an anonymous visitor.
  */
 export function previewContext(record: PreviewTokenRecord): AccessContext {
   return frozen({
     actor: { kind: 'preview', tokenId: record.id },
     permissions: [],
     mode: 'preview',
+    session: UNAUTHENTICATED_SESSION,
     publicRead: false,
     scope: Object.freeze({
       collection: record.collection,
@@ -230,34 +230,19 @@ export function withMode(ctx: AccessContext, mode: ReadMode): AccessContext {
   return frozen({ ...ctx, mode: assertMode(mode) })
 }
 
-/**
- * The context today's read signatures describe. With no session the store
- * skips access entirely, which is a system read.
- *
- * @internal
- */
-export function legacyReadContext(args: {
-  session?: CmsSession
-  publishedOnly?: boolean
-  publicRead?: boolean
-}): AccessContext {
-  const mode: ReadMode = args.publishedOnly ? 'live' : 'edit'
-  if (!args.session) {
-    return systemContext('legacy read without a session', { mode })
-  }
-  return accessContext({
-    session: args.session,
-    mode,
-    publicRead: args.publicRead,
-  })
-}
+const MODE_RANK: Record<ReadMode, number> = { live: 0, preview: 1, edit: 2 }
 
-/** `ctx` with its access bypassed but the same read mode. @internal */
-export function bypassingContext(
+/**
+ * `ctx` narrowed to `mode` when that's narrower than its own (`live` <
+ * `preview` < `edit`); a wider `mode` is ignored. Untrusted callers (tool
+ * inputs, headers) choose a mode through this.
+ */
+export function narrowMode(
   ctx: AccessContext,
-  reason: string,
+  mode: ReadMode | undefined,
 ): AccessContext {
-  return systemContext(reason, { mode: ctx.mode })
+  if (!mode || MODE_RANK[assertMode(mode)] >= MODE_RANK[ctx.mode]) return ctx
+  return withMode(ctx, mode)
 }
 
 /** `ctx` without `publicRead`. @internal */
@@ -354,7 +339,7 @@ export function assertReadable(
       })
     : canReadCollection(ctx, collectionName)
   if (ok) return
-  if (ctx.session && !ctx.session.isAuthenticated) {
+  if (!ctx.scope && ctx.session && !ctx.session.isAuthenticated) {
     throw new CmsError('Unauthorized: authentication required.', 'UNAUTHORIZED')
   }
   throw new CmsError(`Forbidden: cannot read ${collectionName}.`, 'FORBIDDEN')

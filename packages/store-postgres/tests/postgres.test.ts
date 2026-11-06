@@ -4,8 +4,9 @@ import { CmsError, defineCms, runWithCmsConfig } from '@tanstack/cms-core'
 import {
   commitDocument,
   deleteDocument,
-  readDocument,
   stageWrite,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { sqliteStorage } from '@tanstack/cms-core/storage'
 import {
@@ -715,8 +716,13 @@ describe.skipIf(!url)('Postgres integrity and transactions', () => {
       })
       expect((await storage.getDocument('post', 'en'))?.title).toBe('English')
       await deleteDocument('post', 'en', { purge: true })
-      expect(await readDocument('post', 'en')).toBeNull()
-      expect((await readDocument('post', 'fr'))?.translationOf).toBeUndefined()
+      expect(
+        await readDocumentAs(systemContext('test'), 'post', 'en'),
+      ).toBeNull()
+      expect(
+        (await readDocumentAs(systemContext('test'), 'post', 'fr'))
+          ?.translationOf,
+      ).toBeUndefined()
       expect(await storage.listRevisions('post', 'en')).toEqual([])
       await stageWrite({
         collection: 'post',

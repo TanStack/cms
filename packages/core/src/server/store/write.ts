@@ -24,16 +24,22 @@ import {
   validate,
   writeDocument,
 } from './internal'
-import { findReferences, readDocument, readDocumentWithPending } from './read'
+import { accessContext, systemContext } from '../access-context'
+import {
+  findReferencesAs,
+  readDocumentAs,
+  readDocumentWithPendingAs,
+} from './read'
 import { stageWrite } from './review'
 import { assertCollectionAccess } from '../auth'
-import { accessContext, systemContext } from '../access-context'
 import { executeStrategyWrite } from './document-state'
 import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending } from './internal'
 import type { AuditRecord, StorageOps } from '../../storage/types'
+
+const WRITE_READ = systemContext('write path')
 
 export interface CommitOptions {
   actor?: string
@@ -165,7 +171,7 @@ export async function deleteDocument(
 ): Promise<boolean | Pending> {
   const collection = requireWritableCollection(collectionName)
   if (options?.stage) {
-    const existing = await readDocument(collectionName, id)
+    const existing = await readDocumentAs(WRITE_READ, collectionName, id)
     return stageWrite({
       collection: collectionName,
       docId: id,
@@ -200,7 +206,11 @@ export async function deleteDocument(
     )
   })
   notifyStorageCommit()
-  await runAfterDelete(collection, { id, actor })
+  await runAfterDelete(collection, {
+    id,
+    actor,
+    ...(options?.session ? { session: options.session } : {}),
+  })
   emitCmsEvent('document.deleted', {
     collection: collectionName,
     id,
@@ -289,10 +299,15 @@ export async function commitDeletion(
       existingRow?.doc ?? pendingRow?.after ?? null,
     )
   if (existingRow && !options.force) {
-    const refs = await findReferences(collectionName, id, tx)
+    const refs = await findReferencesAs(WRITE_READ, collectionName, id, tx)
     if (refs.length) {
       const readable = options.session
-        ? await findReferences(collectionName, id, tx, options.session)
+        ? await findReferencesAs(
+            accessContext({ session: options.session, mode: 'edit' }),
+            collectionName,
+            id,
+            tx,
+          )
         : refs
       throw new CmsError(
         `Cannot delete ${collectionName}/${id}: referenced by ${
@@ -472,8 +487,8 @@ export async function unpublishDocument(
   options?: { actor?: string; stage?: boolean; instruction?: string },
 ): Promise<Doc | Pending> {
   const existing =
-    (await readDocument(collectionName, id)) ??
-    (await readDocumentWithPending(collectionName, id)).doc
+    (await readDocumentAs(WRITE_READ, collectionName, id)) ??
+    (await readDocumentWithPendingAs(WRITE_READ, collectionName, id)).doc
   if (!existing) {
     throw new CmsError(
       `No ${collectionName} document with id "${id}".`,

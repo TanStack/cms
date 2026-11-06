@@ -13,14 +13,14 @@ import {
   getStorage,
   issueSessionCookie,
   listAudit,
-  queryDocuments,
-  readDocument,
   reject,
   requireStorageCapability,
   resolveSession,
-  runWithSession,
   setDbUserDisabled,
   setUserRole,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import type { CmsOpContext, Field } from '@tanstack/cms-core'
 import { invokeAnyOp } from '@tanstack/cms-api'
@@ -334,13 +334,18 @@ describe('coffee shop and reports', () => {
       receipts: 7,
     })
     expect(report.result.revenueCents).toBe(777000)
-    expect((await queryDocuments({ collection: 'reports' })).total).toBe(0)
+    expect(
+      (await queryDocumentsAs(systemContext('test'), { collection: 'reports' }))
+        .total,
+    ).toBe(0)
     await completeOnboarding(
       { name: 'New shop', pairingsEnabled: false },
       context(),
     )
     await closeStore()
-    expect((await readDocument('shop', 'settings'))?.name).toBe('New shop')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'shop', 'settings'))?.name,
+    ).toBe('New shop')
   })
   it('accepts preferences idempotently, leaving schemas unchanged', async () => {
     const ctx = context()
@@ -351,10 +356,14 @@ describe('coffee shop and reports', () => {
     expect(first.reply).toContain('Admins can add collections and fields')
     await completeOnboarding({ name: 'My shop', pairingsEnabled: true }, ctx)
     await completeOnboarding({ name: 'My shop', pairingsEnabled: true }, ctx)
-    expect((await queryDocuments({ collection: 'shop' })).total).toBe(1)
-    expect((await readDocument('shop', 'settings'))?.onboardingComplete).toBe(
-      true,
-    )
+    expect(
+      (await queryDocumentsAs(systemContext('test'), { collection: 'shop' }))
+        .total,
+    ).toBe(1)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'shop', 'settings'))
+        ?.onboardingComplete,
+    ).toBe(true)
     await expect(
       completeOnboarding(
         { name: 'Denied', pairingsEnabled: true },
@@ -365,9 +374,13 @@ describe('coffee shop and reports', () => {
   it('stages, rejects, approves and versions the same report', async () => {
     const ctx = context()
     const first = await submitReport({ endDate: DEMO_END_DATE }, ctx)
-    expect(await readDocument('reports', first.reportId)).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'reports', first.reportId),
+    ).toBeNull()
     await reject(first.pendingId, { rejecter: 'Owner' })
-    expect(await readDocument('reports', first.reportId)).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'reports', first.reportId),
+    ).toBeNull()
     const second = await submitReport({ endDate: DEMO_END_DATE }, ctx)
     await approve(second.pendingId, { approver: 'Owner', publish: true })
     expect(
@@ -377,7 +390,10 @@ describe('coffee shop and reports', () => {
     ).toBe(40)
     const third = await submitReport({ endDate: DEMO_END_DATE }, ctx)
     await approve(third.pendingId, { approver: 'Owner', publish: true })
-    expect((await readDocument('reports', third.reportId))?._revision).toBe(2)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'reports', third.reportId))
+        ?._revision,
+    ).toBe(2)
   })
   it('denies scoped report reads and operations without credentials', async () => {
     const scoped = context('viewer')
@@ -386,8 +402,12 @@ describe('coffee shop and reports', () => {
       previewTrends({ endDate: DEMO_END_DATE }, scoped),
     ).rejects.toThrow()
     expect(
-      await runWithSession(scoped.session, () =>
-        invokeAnyOp('listPublishedDocuments', { collection: 'reports' }),
+      await invokeAnyOp(
+        'listPublishedDocuments',
+        { collection: 'reports' },
+        {
+          access: accessContext({ session: scoped.session, mode: 'edit' }),
+        },
       ),
     ).toMatchObject({ items: [] })
     await expect(invokeAnyOp('baseTrends', {})).rejects.toThrow()
@@ -406,13 +426,21 @@ describe('coffee shop and reports', () => {
     const scoped = context('viewer')
     scoped.session.scope = { collections: ['reports'] }
     await expect(
-      runWithSession(scoped.session, () =>
-        invokeAnyOp('listPublishedDocuments', { collection: 'reports' }),
+      invokeAnyOp(
+        'listPublishedDocuments',
+        { collection: 'reports' },
+        {
+          access: accessContext({ session: scoped.session, mode: 'edit' }),
+        },
       ),
     ).rejects.toThrow()
     await expect(
-      runWithSession(scoped.session, () =>
-        invokeAnyOp('getPublicDocument', { slugOrId: staged.reportId }),
+      invokeAnyOp(
+        'getPublicDocument',
+        { slugOrId: staged.reportId },
+        {
+          access: accessContext({ session: scoped.session, mode: 'edit' }),
+        },
       ),
     ).rejects.toThrow()
   })
@@ -436,8 +464,9 @@ describe('coffee shop and reports', () => {
     }
   })
   it('exposes report tools through scoped API keys with review-only writes', async () => {
-    const { key } = await runWithSession(context().session, () =>
-      createApiKey({ name: 'Report client', role: 'editor' }),
+    const { key } = await createApiKey(
+      { name: 'Report client', role: 'editor' },
+      { session: context().session },
     )
     const request = new Request('http://localhost/', {
       headers: { authorization: `Bearer ${key}` },
@@ -452,11 +481,17 @@ describe('coffee shop and reports', () => {
       { request },
     )) as { reportId: string; staged: boolean }
     expect(pending.staged).toBe(true)
-    expect(await readDocument('reports', pending.reportId)).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'reports', pending.reportId),
+    ).toBeNull()
   })
   it('audits human CRUD and access changes without including credentials', async () => {
-    await runWithSession(context().session, async () => {
-      await invokeAnyOp('createDoc', {
+    const admin = {
+      access: accessContext({ session: context().session, mode: 'edit' }),
+    }
+    await invokeAnyOp(
+      'createDoc',
+      {
         collection: 'suppliers',
         id: 'audit-test',
         doc: {
@@ -464,15 +499,24 @@ describe('coffee shop and reports', () => {
           email: 'audit@example.com',
           published: true,
         },
-      })
-      const user = (await invokeAnyOp('createDbUser', {
+      },
+      admin,
+    )
+    const user = (await invokeAnyOp(
+      'createDbUser',
+      {
         email: 'audit-user@example.com',
         name: 'Audit user',
         role: 'editor',
         password: 'private-password',
-      })) as { user: { id: string } }
-      await invokeAnyOp('setUserRole', { userId: user.user.id, role: 'viewer' })
-    })
+      },
+      admin,
+    )) as { user: { id: string } }
+    await invokeAnyOp(
+      'setUserRole',
+      { userId: user.user.id, role: 'viewer' },
+      admin,
+    )
     const audit = await listAudit({ limit: 30 })
     expect(audit).toEqual(
       expect.arrayContaining([

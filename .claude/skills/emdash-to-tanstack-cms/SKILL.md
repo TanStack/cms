@@ -223,8 +223,8 @@ Self-test: `node scripts/portable-text-to-markdown.mjs`.
   `content` (hardcode them with a comment naming the file); titles, slugs,
   excerpts, and a Portable Text body survived; and loading through the engine
   works (`seedContent({ force: true })` or `parseCmsExport` + `importContent`,
-  then `queryDocuments({ where: { tags: 'opinion' } })` and
-  `readDocument`/`queryDocuments` with `populate: true` resolving `authors`).
+  then `queryDocumentsAs(ctx, { where: { tags: 'opinion' } })` and
+  `readDocumentAs`/`queryDocuments` with `populate: true` resolving `authors`).
   `closeStore()` after each test.
 - Live check: `pnpm --filter <app> dev`, then
   `curl -X POST localhost:<port>/api/cms/v1/ops/listDocumentSummaries -H 'content-type: application/json' -d '{"collection":"post","status":"all"}'`
@@ -240,7 +240,7 @@ tables you used, the Portable Text coverage, how the content was loaded, and a
 
 - **Hierarchical taxonomies** — flattened into a `multiselect` (parents lost),
   or modelled as a collection + `relation`. Taxonomy archive pages
-  (`/category/<slug>`) need an app route (`queryDocuments({ where })`).
+  (`/category/<slug>`) need an app route (`queryDocumentsAs(ctx, { where })`).
 - **Bylines** — the built-in post page renders the plain-text `author` field
   (declared as `bylineField`), not the `authors` relation; byline roles and ordering beyond the array order
   need app work.

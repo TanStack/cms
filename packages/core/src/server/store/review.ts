@@ -15,13 +15,15 @@ import {
   checkFieldRules,
   requireWritableCollection,
 } from './internal'
-import { readDocument } from './read'
+import { readDocumentAs } from './read'
 import { executeStrategyWrite, prepareStagedChange } from './document-state'
 import type { CmsSession } from '../../lib/auth'
 import type { PendingSource, StorageOps, WriteType } from '../../storage/types'
 import type { AccessContext } from '../../lib/access-context'
 import type { IncomingChange, StrategyOutcome } from './document-state'
 import type { AuditEntry, Pending } from './internal'
+
+const STAGE_BEFORE_READ = systemContext('saveDraft: the committed document')
 
 export interface StageWriteArgs {
   collection: string
@@ -286,7 +288,7 @@ export async function saveDraft(
     ctx?: AccessContext
   },
 ): Promise<Pending> {
-  const live = await readDocument(collectionName, id)
+  const live = await readDocumentAs(STAGE_BEFORE_READ, collectionName, id)
   assertExpectedRevision(live, options?.expectedRevision)
   return stageWrite({
     collection: collectionName,

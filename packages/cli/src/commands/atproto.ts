@@ -129,9 +129,13 @@ export async function atprotoCommand(
       return 1
     }
     try {
-      const doc = await core.readDocument(collection, id)
+      const doc = await core.readDocumentAs(
+        core.publicContext(),
+        collection,
+        id,
+      )
       if (!doc) {
-        io.error(`Document not found: ${collection}/${id}`)
+        io.error(`No published document: ${collection}/${id}`)
         return 1
       }
       const client = await makeClient()

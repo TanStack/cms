@@ -15,13 +15,16 @@ import {
   assertCollectionAccess,
   assertQueryableFields,
   commitDocument,
-  queryDocuments,
-  readDocument,
   redactDoc,
   protectWrite,
   stageWrite,
   recordAdminAudit,
   listInterfaces,
+  accessContext,
+  systemContext,
+  readDocumentAs,
+  queryDocumentsAs,
+  withMode,
 } from '@tanstack/cms-core/server'
 import { evacuateWordPress } from '@tanstack/cms-migrate-wp'
 import { listSkills } from '@tanstack/cms-skills'
@@ -35,6 +38,9 @@ import type {
 } from './operations'
 import type { CollectionDefinition } from './schema-registry'
 
+/** Reads whose result the op checks itself (`assertCollectionAccess`, `protectWrite`). */
+const CHECKED = systemContext('base op: checked by the op')
+
 function guardSources(ctx: CmsOpContext) {
   for (const [name, fields] of Object.entries(reportFields)) {
     assertCollectionAccess(ctx.session, name, 'read')
@@ -43,19 +49,17 @@ function guardSources(ctx: CmsOpContext) {
   }
 }
 async function committed(name: string, id: string, ctx: CmsOpContext) {
-  const doc = await readDocument(name, id)
+  const doc = await readDocumentAs(CHECKED, name, id)
   if (!doc) throw new CmsError('Document not found.', 'NOT_FOUND')
   assertCollectionAccess(ctx.session, name, 'read', doc)
   return redactDoc(name, doc, ctx.session)
 }
 export async function dashboard(ctx: CmsOpContext) {
   const shop = await committed('shop', 'settings', ctx)
-  const reports = await queryDocuments({
-    collection: 'reports',
-    session: ctx.session,
-    publishedOnly: true,
-    limit: 50,
-  })
+  const reports = await queryDocumentsAs(
+    accessContext({ session: ctx.session }),
+    { collection: 'reports', limit: 50 },
+  )
   return {
     shop,
     interfaces: await listInterfaces(ctx),
@@ -152,12 +156,10 @@ async function reportData(endDate: string, ctx: CmsOpContext) {
     const result: Array<T & { id: string }> = []
     let cursor: string | undefined
     do {
-      const page = await queryDocuments({
-        collection: name,
-        session: ctx.session,
-        limit: 500,
-        cursor,
-      })
+      const page = await queryDocumentsAs(
+        accessContext({ session: ctx.session, mode: 'edit' }),
+        { collection: name, limit: 500, cursor },
+      )
       for (const row of page.items) {
         const parsed = schema.safeParse(redactDoc(name, row.doc, ctx.session))
         if (!parsed.success)
@@ -210,7 +212,7 @@ export async function submitReport(
   ctx: CmsOpContext,
 ) {
   const id = `coffee-trends-${data.endDate}`
-  const before = await readDocument('reports', id)
+  const before = await readDocumentAs(CHECKED, 'reports', id)
   assertCollectionAccess(
     ctx.session,
     'reports',
@@ -313,7 +315,11 @@ export async function evacuateWordPressToBase(
   let documentsImported = 0
   for (const docItem of evacResult.documents) {
     if (!getCmsConfig().collections[docItem.collection]) continue
-    const existing = await readDocument(docItem.collection, docItem.id)
+    const existing = await readDocumentAs(
+      CHECKED,
+      docItem.collection,
+      docItem.id,
+    )
     await commitDocument(docItem.collection, docItem.id, docItem.doc, {
       session: ctx.session,
       actor,
@@ -330,7 +336,7 @@ export async function evacuateWordPressToBase(
       const rule = evacResult.redirects[i]
       if (!rule) continue
       const redirId = `wp-redirect-${rule.wpId}-${i + 1}`
-      const existing = await readDocument('redirects', redirId)
+      const existing = await readDocumentAs(CHECKED, 'redirects', redirId)
       await commitDocument(
         'redirects',
         redirId,
@@ -357,7 +363,8 @@ export async function evacuateWordPressToBase(
   let stagedReviewCount = 0
   for (const seoProposal of evacResult.seoAuditProposals) {
     if (!getCmsConfig().collections[seoProposal.collection]) continue
-    const current = await readDocument(
+    const current = await readDocumentAs(
+      CHECKED,
       seoProposal.collection,
       seoProposal.docId,
     )
@@ -382,7 +389,11 @@ export async function evacuateWordPressToBase(
   for (const skillProp of evacResult.skillProposals) {
     for (const iface of skillProp.interfaceProposals) {
       if (!getCmsConfig().collections.interfaces) continue
-      const existingIface = await readDocument('interfaces', iface.id)
+      const existingIface = await readDocumentAs(
+        CHECKED,
+        'interfaces',
+        iface.id,
+      )
       await stageWrite({
         collection: 'interfaces',
         docId: iface.id,
@@ -416,8 +427,7 @@ export async function evacuateWordPressToBase(
     const searchFields = cmsSearchFields(colDef)
     const engine = createCmsSearch({
       collection: colDef,
-      session: ctx.session,
-      publishedOnly: false,
+      access: withMode(ctx.access, 'edit'),
     })
     const queryRes = await engine.search({ limit: 50 })
     facetedSearchCollections.push({
@@ -429,7 +439,7 @@ export async function evacuateWordPressToBase(
 
   // 7. Update shop settings with migrated site title if available
   if (evacResult.site.title) {
-    const beforeShop = await readDocument('shop', 'settings')
+    const beforeShop = await readDocumentAs(CHECKED, 'shop', 'settings')
     if (beforeShop) {
       await commitDocument(
         'shop',

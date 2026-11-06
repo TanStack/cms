@@ -15,8 +15,13 @@ import {
   cmsTools,
   commitDocument,
   createPreviewToken,
+  findDocumentBySlug,
+  listRevisions,
+  populateRelations,
   queryDocuments,
+  readDocument,
   readDocumentBySlug,
+  readDocumentWithPending,
   runOp,
   stageWrite,
 } from '../src/server'
@@ -25,7 +30,6 @@ import {
   assertReadable,
   canReadCollection,
   canReadDocument,
-  legacyReadContext,
   previewContext,
   previewTokenContext,
   publicContext,
@@ -34,6 +38,7 @@ import {
   parseReadMode,
   storageVisibility,
   systemContext,
+  narrowMode,
   withMode,
 } from '../src/server/access-context'
 import { cmsAs } from '../src/server/cms-as'
@@ -249,19 +254,14 @@ describe('builders', () => {
     })
   })
 
-  it('legacyReadContext maps today’s read arguments', () => {
-    const none = legacyReadContext({})
-    expect(none.actor.kind).toBe('system')
-    expect(none.mode).toBe('edit')
-    expect(legacyReadContext({ publishedOnly: true }).mode).toBe('live')
-    const staff = legacyReadContext({
-      session: as('viewer'),
-      publishedOnly: false,
-      publicRead: true,
-    })
-    expect(staff.actor.kind).toBe('user')
-    expect(staff.mode).toBe('edit')
-    expect(staff.publicRead).toBe(true)
+  it('narrowMode only ever narrows', () => {
+    const edit = systemContext('x')
+    expect(narrowMode(edit, 'live').mode).toBe('live')
+    expect(narrowMode(edit, undefined)).toBe(edit)
+    const live = publicContext()
+    expect(narrowMode(live, 'edit')).toBe(live)
+    expect(narrowMode(live, 'preview')).toBe(live)
+    expect(() => narrowMode(edit, 'all' as never)).toThrow(/Unknown read mode/)
   })
 })
 
@@ -314,14 +314,26 @@ describe('derivation', () => {
     expect(await ids(editor, 'memo')).toEqual(['m-draft', 'm-live'])
   })
 
-  it('redacts fields by session and populates relations under their own rule', async () => {
+  it('redacts fields by session; populated relations keep publicRead', async () => {
     const cms = await seeded()
     const viewerRelations = await cmsAs(
       cms,
       accessContext({ session: as('viewer'), publicRead: true }),
     ).queryDocuments({ collection: 'post', populate: true })
     expect(viewerRelations.items[0]?.doc).not.toHaveProperty('secret')
-    expect(viewerRelations.items[0]?.relations).toEqual({})
+    expect(viewerRelations.items[0]?.relations?.author).toMatchObject({
+      title: 'Published memo',
+    })
+    const bySlug = await cmsAs(
+      cms,
+      accessContext({ session: as('viewer'), publicRead: true }),
+    ).readDocumentBySlug('post', 'live', { populate: true })
+    expect(bySlug?.relations?.author).toMatchObject({ title: 'Published memo' })
+    const ruled = await cmsAs(
+      cms,
+      accessContext({ session: as('viewer') }),
+    ).populateRelations('post', { title: 'x', author: 'm-live' })
+    expect(ruled).toEqual({})
 
     const admin = cmsAs(cms, accessContext({ session: as('admin') }))
     const [live] = (
@@ -361,37 +373,80 @@ describe('derivation', () => {
     expect((await live.readDocumentWithPending('post', 'draft')).doc).toBeNull()
   })
 
-  it('a preview context reads its one document, unredacted, overlay included', async () => {
+  it('a preview context reads its one document, redacted, overlay included', async () => {
     const cms = await seeded()
-    const ctx = previewContext({
-      id: 't1',
-      collection: 'post',
-      docId: 'live',
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      createdAt: new Date().toISOString(),
-      createdBy: 'ada',
-    })
-    const db = cmsAs(cms, ctx)
+    const token = (docId: string) =>
+      previewContext({
+        id: 't1',
+        collection: 'post',
+        docId,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        createdAt: new Date().toISOString(),
+        createdBy: 'ada',
+      })
+    const db = cmsAs(cms, token('live'))
     const read = await db.readDocumentWithPending('post', 'live')
     expect(read.doc?.title).toBe('Staged title')
     expect((await db.readDocumentWithPending('post', 'draft')).doc).toBeNull()
     expect(await ids(db, 'post')).toEqual(['live'])
     expect(await ids(db, 'memo')).toEqual([])
+
+    const draft = cmsAs(cms, token('draft'))
+    const drafted = await draft.readDocumentWithPending('post', 'draft')
+    expect(drafted.doc?.title).toBe('Draft post')
+    expect(drafted.doc).not.toHaveProperty('secret')
+    expect(await draft.readDocument('post', 'draft')).not.toHaveProperty(
+      'secret',
+    )
+    expect(() => cms.run(() => assertReadable(token('draft'), 'memo'))).toThrow(
+      /Forbidden/,
+    )
   })
 
-  it('legacy slug reads keep skipping the session for the matched document', async () => {
+  it('slug reads check access on the matched document', async () => {
+    const cms = await seeded()
+    const viewer = cmsAs(
+      cms,
+      accessContext({ session: as('viewer'), mode: 'edit' }),
+    )
+    expect(await viewer.readDocumentBySlug('memo', 'm-live')).toBeNull()
+    expect(await viewer.readDocumentBySlug('memo', 'm-draft')).toBeNull()
+    expect(
+      await viewer.findDocumentBySlug('m-draft', { preferred: ['memo'] }),
+    ).toBeNull()
+    await cms.run(async () => {
+      expect(await readDocumentBySlug('memo', 'm-draft')).toBeNull()
+      expect(await readDocumentBySlug('post', 'draft')).toBeNull()
+      expect(await findDocumentBySlug('m-draft')).toBeNull()
+      expect(
+        (await readDocumentBySlug('post', 'live'))?.doc,
+      ).not.toHaveProperty('secret')
+    })
+    const editor = cmsAs(
+      cms,
+      accessContext({ session: as('editor'), mode: 'edit' }),
+    )
+    expect((await editor.readDocumentBySlug('memo', 'm-draft'))?.id).toBe(
+      'm-draft',
+    )
+  })
+
+  it('the deprecated verbs without a context read as public', async () => {
     const cms = await seeded()
     await cms.run(async () => {
-      const viewer = as('viewer')
+      const { items } = await queryDocuments({ collection: 'post' })
+      expect(items.map((i) => i.id)).toEqual(['live'])
+      expect(items[0]?.doc).not.toHaveProperty('secret')
+      expect(await readDocument('post', 'draft')).toBeNull()
+      expect(await readDocument('post', 'live')).not.toHaveProperty('secret')
+      const working = await readDocumentWithPending('post', 'live')
+      expect(working).toMatchObject({ isPending: false })
+      expect(working.doc?.title).toBe('Live post')
+      expect(await listRevisions('post', 'draft')).toEqual([])
       expect(
-        (await readDocumentBySlug('memo', 'm-live', { session: viewer }))?.id,
-      ).toBe('m-live')
-      expect(
-        (await queryDocuments({ collection: 'memo', session: viewer })).total,
-      ).toBe(0)
+        await populateRelations('post', { title: 'x', author: 'm-draft' }),
+      ).toEqual({ author: null })
     })
-    const handle = cmsAs(cms, accessContext({ session: as('viewer') }))
-    expect(await handle.readDocumentBySlug('memo', 'm-live')).toBeNull()
   })
 
   it('postRead receives the reading context', async () => {
@@ -473,6 +528,59 @@ describe('derivation', () => {
           context: { [CMS_ACCESS_KEY]: { ...editor } },
         } as never),
       ).rejects.toThrow(/Forbidden/)
+    })
+  })
+
+  it('runOp and cmsTools refuse a call without a context', async () => {
+    const cms = await seeded()
+    await cms.run(async () => {
+      const list = { collection: 'post' }
+      await expect(
+        runOp('list_documents', list, 'agent', undefined as never),
+      ).rejects.toThrow(/needs an access context/)
+      await expect(
+        runOp('list_documents', list, 'agent', { ...publicContext() }),
+      ).rejects.toThrow(/needs an access context/)
+      const [tool] = (await cmsTools('mcp')).filter(
+        (t) => t.name === 'list_documents',
+      )
+      await expect(tool!.execute!(list, {} as never)).rejects.toThrow(
+        /no access context/,
+      )
+      const viaCall = (await tool!.execute!(list, {
+        context: {
+          [CMS_ACCESS_KEY]: accessContext({
+            session: as('editor'),
+            mode: 'live',
+          }),
+        },
+      } as never)) as Array<{ id: string }>
+      expect(viaCall.map((d) => d.id)).toEqual(['live'])
+    })
+  })
+
+  it('search_documents narrows to live, never widens', async () => {
+    const cms = await seeded()
+    await cms.run(async () => {
+      const search = (mode: string, ctx = systemContext('test')) =>
+        runOp(
+          'search_documents',
+          { collection: 'post', mode },
+          'agent',
+          ctx,
+        ) as Promise<{ items: Array<{ id: string }> }>
+      expect((await search('live')).items.map((i) => i.id)).toEqual(['live'])
+      expect((await search('edit')).items.map((i) => i.id).sort()).toEqual([
+        'draft',
+        'live',
+      ])
+      const anon = accessContext({
+        session: as('admin'),
+        mode: 'live',
+      })
+      expect((await search('edit', anon)).items.map((i) => i.id)).toEqual([
+        'live',
+      ])
     })
   })
 

@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
-import { commitDocument, readDocument } from '@tanstack/cms-core/server'
+import {
+  commitDocument,
+  publicContext,
+  readDocumentAs,
+  systemContext,
+} from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
 
@@ -60,14 +65,22 @@ export function registerEcommerceStorefrontCms(
           quantity: z.number().int().positive(),
         }),
         run: async (input) => {
-          const variant = await readDocument('variant', input.variantId)
+          const variant = await readDocumentAs(
+            publicContext(),
+            'variant',
+            input.variantId,
+          )
           if (!variant || !variant.published) {
             throw new CmsError('Variant not found.', 'NOT_FOUND')
           }
           if (Number(variant.inventory ?? 0) < input.quantity) {
             throw new CmsError('Insufficient inventory.', 'BAD_REQUEST')
           }
-          const existing = await readDocument('cart', input.cartId)
+          const existing = await readDocumentAs(
+            systemContext('storefront: carts are server-owned records'),
+            'cart',
+            input.cartId,
+          )
           const currentItems = existing?.itemsJson
             ? (JSON.parse(String(existing.itemsJson)) as Array<{
                 variantId: string
@@ -100,7 +113,11 @@ export function registerEcommerceStorefrontCms(
           paymentToken: z.string(),
         }),
         run: async (input) => {
-          const cart = await readDocument('cart', input.cartId)
+          const cart = await readDocumentAs(
+            systemContext('storefront: carts are server-owned records'),
+            'cart',
+            input.cartId,
+          )
           if (!cart) {
             throw new CmsError('Cart not found.', 'NOT_FOUND')
           }

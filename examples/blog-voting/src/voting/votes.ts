@@ -18,10 +18,12 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   commitDocument,
   deleteDocument,
-  queryDocuments,
-  readDocument,
-  readDocumentBySlug,
   requireAuthenticated,
+  publicContext,
+  systemContext,
+  readDocumentAs,
+  readDocumentBySlugAs,
+  queryDocumentsAs,
 } from '@tanstack/cms-core/server'
 import type { Doc } from '@tanstack/cms-core'
 
@@ -53,16 +55,20 @@ export function voteId(postId: string, voterId: string): string {
   return `vote:${postId}:${voterId}`
 }
 
+/** Votes and the cached tallies are maintained by the server, not the voter. */
+const VOTES = systemContext('voting: votes and tallies are server-owned')
+
+/** A published post by id or slug: voters only ever see published posts. */
 async function resolvePost(postId: string): Promise<{ id: string; doc: Doc }> {
-  const direct = await readDocument('post', postId)
+  const direct = await readDocumentAs(publicContext(), 'post', postId)
   if (direct) return { id: postId, doc: direct }
-  const bySlug = await readDocumentBySlug('post', postId)
+  const bySlug = await readDocumentBySlugAs(publicContext(), 'post', postId)
   if (bySlug) return { id: bySlug.id, doc: bySlug.doc }
   throw new Error(`Post not found: ${postId}`)
 }
 
 async function tallyVotes(postId: string): Promise<VoteTally> {
-  const votes = await queryDocuments({
+  const votes = await queryDocumentsAs(VOTES, {
     collection: 'vote',
     where: { post: postId },
   })
@@ -90,9 +96,9 @@ export async function castVoteForVoter(
   if (value !== 1 && value !== -1) {
     throw new Error(`Invalid vote value: ${JSON.stringify(value)}`)
   }
-  const { id: resolvedId, doc: post } = await resolvePost(postId)
+  const { id: resolvedId } = await resolvePost(postId)
   const id = voteId(resolvedId, voterId)
-  const existing = await readDocument('vote', id)
+  const existing = await readDocumentAs(VOTES, 'vote', id)
 
   if (
     existing &&
@@ -110,10 +116,11 @@ export async function castVoteForVoter(
 
   // Recount from source — never trust client-supplied counts.
   const tally = await tallyVotes(resolvedId)
+  const stored = await readDocumentAs(VOTES, 'post', resolvedId)
   await commitDocument(
     'post',
     resolvedId,
-    { ...(post as Record<string, unknown>), ...tally },
+    { ...(stored as Record<string, unknown>), ...tally },
     { actor: voterId, summary: 'Vote tally update' },
   )
   return tally
@@ -128,7 +135,7 @@ export async function getVoteState(
   const rec = post as Record<string, unknown>
   const mine =
     voterId != null && voterId !== ''
-      ? await readDocument('vote', voteId(resolvedId, voterId))
+      ? await readDocumentAs(VOTES, 'vote', voteId(resolvedId, voterId))
       : null
   return {
     upvotes: Number(rec.upvotes ?? 0),
@@ -151,9 +158,8 @@ export async function getTopPosts(limit = 10): Promise<
     downvotes: number
   }>
 > {
-  const { items } = await queryDocuments({
+  const { items } = await queryDocumentsAs(publicContext(), {
     collection: 'post',
-    publishedOnly: true,
     sort: { field: 'score', dir: 'desc' },
     limit,
   })

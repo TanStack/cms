@@ -264,6 +264,7 @@ export {
   previewContext,
   previewTokenContext,
   withMode,
+  narrowMode,
   isAccessContext,
   parseReadMode,
   canReadCollection,
@@ -295,11 +296,7 @@ export {
   listTranslationsAs,
   listRevisionsAs,
 } from './server/store'
-export type {
-  ContextQueryOptions,
-  DocumentWithPending,
-  ListDocumentsOptions,
-} from './server/store'
+export type { DocumentWithPending, ListDocumentsOptions } from './server/store'
 export { agentOps, runOp } from './server/cms-ops'
 export {
   cmsTools,
@@ -311,8 +308,6 @@ export type { CoreSkillSummary, CmsToolsOptions } from './server/cms-tools'
 export { isMissingModule, loadTanstackAi, missingPeer } from './server/optional'
 export {
   resolveSession,
-  runWithSession,
-  currentSession,
   requirePermission,
   assertCollectionAccess,
   requireAuthenticated,

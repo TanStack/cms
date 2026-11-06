@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { commitDocument, readDocument } from '@tanstack/cms-core/server'
+import {
+  commitDocument,
+  systemContext,
+  readDocumentAs,
+} from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
 
@@ -47,8 +51,12 @@ describe('bulkDocuments', () => {
         error: expect.objectContaining({ code: 'NOT_FOUND' }),
       },
     ])
-    expect((await readDocument('post', 'a'))?.published).toBe(true)
-    expect((await readDocument('post', 'b'))?.published).toBe(true)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.published,
+    ).toBe(true)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'b'))?.published,
+    ).toBe(true)
   })
 
   it('publishing takes the pending draft of a live document', async () => {
@@ -58,13 +66,17 @@ describe('bulkDocuments', () => {
       id: 'c',
       doc: { title: 'C draft', published: true },
     })
-    expect((await readDocument('post', 'c'))?.title).toBe('C')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'c'))?.title,
+    ).toBe('C')
     await call('bulkDocuments', {
       collection: 'post',
       ids: ['c'],
       action: 'publish',
     })
-    expect((await readDocument('post', 'c'))?.title).toBe('C draft')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'c'))?.title,
+    ).toBe('C draft')
   })
 
   it('unpublishes and deletes', async () => {
@@ -74,15 +86,17 @@ describe('bulkDocuments', () => {
       ids: ['c'],
       action: 'unpublish',
     })
-    expect((await readDocument('post', 'c'))?.published).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'c'))?.published,
+    ).toBe(false)
     const del = await call(
       'bulkDocuments',
       { collection: 'post', ids: ['a', 'b'], action: 'delete' },
       'admin',
     )
     expect(del.result.ok).toBe(true)
-    expect(await readDocument('post', 'a')).toBeNull()
-    expect(await readDocument('post', 'b')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'a')).toBeNull()
+    expect(await readDocumentAs(systemContext('test'), 'post', 'b')).toBeNull()
   })
 
   it('requires publish rights for publish and delete rights for delete', async () => {
@@ -99,7 +113,9 @@ describe('bulkDocuments', () => {
       'viewer',
     )
     expect(asViewer.status).toBe(403)
-    expect((await readDocument('post', 'a'))?.published).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'a'))?.published,
+    ).toBe(false)
   })
 })
 

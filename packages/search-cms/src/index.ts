@@ -6,14 +6,13 @@ import {
   SearchValidationError,
   validateFilter,
 } from '@tanstack/search-core'
-import { UNAUTHENTICATED_SESSION } from '@tanstack/cms-core'
 import {
-  accessContext,
   groupDocumentsAs,
+  publicContext,
   queryDocumentsAs,
 } from '@tanstack/cms-core/server'
 import type { AccessContext } from '@tanstack/cms-core/server'
-import type { CmsSession, Collection, Doc, Field } from '@tanstack/cms-core'
+import type { Collection, Doc, Field } from '@tanstack/cms-core'
 import type { WhereClause } from '@tanstack/cms-core/storage'
 import type {
   FieldRegistry,
@@ -173,34 +172,15 @@ export interface CmsSearchOptions {
   /**
    * Who searches, and in which mode: `publicContext()` for a public site
    * search (the default), `accessContext({ session, mode: 'edit' })` for an
-   * editor searching drafts. Results are what this context may read. When
-   * set, `session`, `publishedOnly` and `publicRead` are ignored.
+   * editor searching drafts. Results are what this context may read.
    */
   access?: AccessContext
-  /** @deprecated Pass `access: accessContext({ session })`. */
-  session?: CmsSession
-  /**
-   * @deprecated The context's mode decides it (`live` is published only).
-   * Default `true`.
-   */
-  publishedOnly?: boolean
-  /** @deprecated Pass `access: accessContext({ session, publicRead: true })`. */
-  publicRead?: boolean
   locale?: string
-}
-
-function searchContext(options: CmsSearchOptions): AccessContext {
-  if (options.access) return options.access
-  return accessContext({
-    session: options.session ?? UNAUTHENTICATED_SESSION,
-    mode: (options.publishedOnly ?? true) ? 'live' : 'edit',
-    publicRead: options.publicRead ?? !options.session?.isAuthenticated,
-  })
 }
 
 export function createCmsSearch(options: CmsSearchOptions) {
   const fields = cmsSearchFields(options.collection)
-  const access = searchContext(options)
+  const access = options.access ?? publicContext()
   const base = {
     collection: options.collection.name,
     locale: options.locale,

@@ -8,10 +8,11 @@ import {
   closeStore,
   commitDocument,
   createPreviewToken,
-  readDocumentWithPending,
   revokePreviewToken,
   saveDraft,
   verifyPreviewToken,
+  systemContext,
+  readDocumentWithPendingAs,
 } from '../src/server'
 
 const tempDirs: Array<string> = []
@@ -152,7 +153,11 @@ describe('preview tokens', () => {
     const verified = await verifyPreviewToken(token, 'post', 'hello')
     expect(verified.ok).toBe(true)
 
-    const pending = await readDocumentWithPending('post', 'hello')
+    const pending = await readDocumentWithPendingAs(
+      systemContext('test'),
+      'post',
+      'hello',
+    )
     expect(pending.isPending).toBe(true)
     expect(pending.doc?.title).toBe('Draft title')
     expect(pending.livePublished).toBe(true)

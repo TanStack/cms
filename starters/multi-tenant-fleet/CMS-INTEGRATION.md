@@ -24,9 +24,9 @@ Many tenant sites run on one instance. Every document carries a `tenantId` field
 
 ### Read paths and search
 
-- `listTenantPages` and `listTenantAssets` use `queryDocuments({ where: { tenantId } })`.
-- The search path runs `queryDocumentSummaries({ search })`, then drops other tenants' rows in memory.
-- `readTenantPage` uses `readDocument` and returns `NOT_FOUND` when the `tenantId` doesn't match, even if the id was guessed correctly.
+- `listTenantPages` and `listTenantAssets` use `queryDocumentsAs(ctx, { where: { tenantId } })`.
+- The search path runs `queryDocumentSummariesAs(ctx, { search })`, then drops other tenants' rows in memory.
+- `readTenantPage` uses `readDocumentAs` and returns `NOT_FOUND` when the `tenantId` doesn't match, even if the id was guessed correctly.
 
 ### Auth, roles, and access
 

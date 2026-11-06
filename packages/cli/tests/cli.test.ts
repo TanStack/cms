@@ -551,7 +551,7 @@ describe('tanstack-cms atproto command', () => {
         missing,
       ),
     ).toBe(1)
-    expect(missing.err).toEqual(['Document not found: post/nope'])
+    expect(missing.err).toEqual(['No published document: post/nope'])
 
     const badConfig = capture()
     expect(

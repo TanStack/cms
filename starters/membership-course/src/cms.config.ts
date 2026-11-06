@@ -2,8 +2,10 @@ import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
 import {
   commitDocument,
-  queryDocuments,
-  readDocument,
+  publicContext,
+  queryDocumentsAs,
+  readDocumentAs,
+  systemContext,
 } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -41,11 +43,21 @@ export function registerMembershipCourseCms(
           submittedQuizAnswer: z.string().optional(),
         }),
         run: async (input) => {
-          const enrolment = await readDocument('enrolment', input.enrolmentId)
+          const enrolment = await readDocumentAs(
+            systemContext(
+              'course progress: enrolments are server-owned records',
+            ),
+            'enrolment',
+            input.enrolmentId,
+          )
           if (!enrolment) {
             throw new CmsError('Enrolment not found.', 'NOT_FOUND')
           }
-          const lesson = await readDocument('lesson', input.lessonId)
+          const lesson = await readDocumentAs(
+            publicContext(),
+            'lesson',
+            input.lessonId,
+          )
           if (!lesson || !lesson.published) {
             throw new CmsError('Lesson not found.', 'NOT_FOUND')
           }
@@ -59,9 +71,8 @@ export function registerMembershipCourseCms(
             )
           }
 
-          const allLessons = await queryDocuments({
+          const allLessons = await queryDocumentsAs(publicContext(), {
             collection: 'lesson',
-            publishedOnly: true,
             limit: 100,
           })
           const completed = new Set<string>(

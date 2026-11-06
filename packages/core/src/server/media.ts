@@ -21,6 +21,7 @@ import {
   sniffMedia,
 } from '../media/sniff'
 import { nodeImport } from '../storage/node-import'
+import { accessContext, systemContext } from './access-context'
 import { resolveSession } from './auth'
 import { getStorage } from './storage'
 import { sanitizeSvg } from './svg'
@@ -35,7 +36,7 @@ import {
   updateAssetDocument,
 } from './assets'
 import { commitDocument, deleteDocument } from './store/write'
-import { findReferences, queryDocumentSummaries } from './store/read'
+import { findReferencesAs, queryDocumentSummariesAs } from './store/read'
 import type { AssetDoc } from '../assets'
 import type { CmsSession } from '../lib/auth'
 import type { MediaAdapter } from '../media/types'
@@ -209,8 +210,8 @@ export interface SaveMediaOptions {
   tags?: Array<string>
   /**
    * The uploader's session, so the asset document is governed like content
-   * (publishers commit, authors stage for review). Defaults to the ambient
-   * session (`resolveSession()`), or a local admin in dev/test.
+   * (publishers commit, authors stage for review). Defaults to
+   * `resolveSession()` without a request: a local admin in dev/test.
    */
   session?: CmsSession
 }
@@ -384,12 +385,14 @@ export async function listMediaItems(
   // `media`→`asset` migration + loose-blob adoption keep it complete, so there
   // is no `media`-table read here.
   const byId = new Map<string, MediaRecord>()
-  const summaries = await queryDocumentSummaries({
-    collection: assetCollectionName(),
-    search,
-    sort: { field: 'updatedAt', dir: 'desc' },
-    session,
-  })
+  const summaries = await queryDocumentSummariesAs(
+    accessContext({ session, mode: 'edit' }),
+    {
+      collection: assetCollectionName(),
+      search,
+      sort: { field: 'updatedAt', dir: 'desc' },
+    },
+  )
   for (const summary of summaries.items) {
     const doc = await resolveAssetForServing(summary.id, session)
     if (doc) byId.set(summary.id, assetDocToRecord(summary.id, doc))
@@ -495,7 +498,11 @@ export async function findMediaUsage(
   }
   // Structural `asset` references (committed + pending), access-unaware here;
   // the readable projection is computed by the op layer.
-  for (const ref of await findReferences(assetCollectionName(), mediaId)) {
+  for (const ref of await findReferencesAs(
+    systemContext('media usage: every structural reference'),
+    assetCollectionName(),
+    mediaId,
+  )) {
     add(ref.collection, ref.id)
   }
   // `image` fields (and markdown bodies) store the `/api/media/<id>` URL string.
@@ -689,7 +696,7 @@ export interface ReadMediaOptions {
   /**
    * The requesting session. A pending (staged) asset resolves only for its
    * authenticated uploader; everyone else gets the committed version or 404.
-   * Defaults to the ambient session (`resolveSession()`).
+   * Defaults to `resolveSession()` without a request.
    */
   session?: CmsSession
 }

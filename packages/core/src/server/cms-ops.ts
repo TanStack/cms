@@ -5,7 +5,8 @@
  * funnels through — the content agent, the HTTP MCP server, and the
  * `/api/cms` RPC (WebMCP). `actor` is recorded on staged writes so the review
  * queue and audit trail show who proposed each change; `access` is the
- * agent's context, which every read derives its visibility from.
+ * agent's context, which every read derives its visibility from. There is
+ * no default: a call without a context is refused.
  *
  * Server-only.
  */
@@ -14,16 +15,15 @@ import { configuredOps, opSchemas, validateWithStandardSchema } from '../ops'
 import { getCmsConfig } from '../config'
 import { protectWrite } from './access'
 import {
-  accessContext,
   bypassesRules,
   canReadCollection,
+  isAccessContext,
+  narrowMode,
   redactFor,
   systemContext,
-  withMode,
 } from './access-context'
 import {
   assertCollectionAccess,
-  currentSession,
   requirePermission,
   resolveSession,
 } from './auth'
@@ -33,8 +33,12 @@ import type { CollectionAction, Permission } from '../lib/access'
 import type { CmsOpDefinition } from '../ops'
 import type { Doc } from '../schema'
 
+/** Tool targets; each tool checks the agent's access itself. */
+const TOOL_READ = systemContext('agent tool target')
+
 async function readOrPending(collection: string, id: string) {
-  const doc = (await store.readDocumentWithPending(collection, id)).doc
+  const doc = (await store.readDocumentWithPendingAs(TOOL_READ, collection, id))
+    .doc
   if (!doc) {
     throw new CmsError(
       `No ${collection} document with id "${id}".`,
@@ -319,7 +323,11 @@ export async function proposeSkillInstallOp(
       input.formSlug ?? input.collectionName?.replace(/_/g, '-') ?? 'contact-us'
     const instruction = `Add formEmbed (${formSlug}) block to /${input.targetPageId} page draft`
     if (collectionsConfig.page) {
-      const existing = await store.readDocument('page', input.targetPageId)
+      const existing = await store.readDocumentAs(
+        TOOL_READ,
+        'page',
+        input.targetPageId,
+      )
       const pending = await store.stageWrite({
         collection: 'page',
         docId: input.targetPageId,
@@ -384,33 +392,27 @@ export function agentOps(): Array<CmsOpDefinition> {
 }
 
 /**
- * The context a `runOp` call without one reads with: the session bound by
- * `runWithSession` in edit mode, or a system context.
- */
-function ambientOpContext(): AccessContext {
-  const session = currentSession()
-  return session
-    ? accessContext({ session, mode: 'edit' })
-    : systemContext('runOp without a session or context')
-}
-
-/**
  * Run an agent operation as `access` (an agent's context, usually
  * `accessContext({ session, agent, mode: 'edit' })`). With a session-bearing
  * context the op's permission and collection access are enforced,
  * unwritable fields are preserved, and unreadable fields are redacted; a
- * system context bypasses the rules. Without `access`, the session bound by
- * `runWithSession` is used (deprecated: pass the context).
+ * system context bypasses the rules.
  */
 export async function runOp(
   name: string,
   input: unknown,
   actor: string,
-  access?: AccessContext,
+  access: AccessContext,
 ): Promise<unknown> {
   const op = agentOps().find((o) => o.name === name)
   if (!op) throw new CmsError(`Unknown operation: ${name}`, 'NOT_FOUND')
-  const ctx = access ?? ambientOpContext()
+  if (!isAccessContext(access)) {
+    throw new CmsError(
+      'runOp needs an access context (accessContext, systemContext, …).',
+      'UNAUTHORIZED',
+    )
+  }
+  const ctx = access
   if (ctx.scope) {
     throw new CmsError(
       'Forbidden: a preview context cannot run operations.',
@@ -426,8 +428,14 @@ export async function runOp(
     if (typeof data?.collection === 'string') {
       const ref = data as { collection: string; id?: string; doc?: Doc }
       const existing = ref.id
-        ? ((await store.readDocument(ref.collection, ref.id)) ??
-          (await store.readDocumentWithPending(ref.collection, ref.id)).doc)
+        ? ((await store.readDocumentAs(TOOL_READ, ref.collection, ref.id)) ??
+          (
+            await store.readDocumentWithPendingAs(
+              TOOL_READ,
+              ref.collection,
+              ref.id,
+            )
+          ).doc)
         : undefined
       assertCollectionAccess(
         session,
@@ -566,20 +574,17 @@ async function dispatch(
     }
 
     case 'search_documents':
-      return store.queryDocumentsAs(
-        input?.publishedOnly ? withMode(ctx, 'live') : ctx,
-        {
-          collection: input?.collection,
-          collections: readableCollections(ctx),
-          query: input?.query,
-          locale: input?.locale,
-          where: input?.where,
-          sort: input?.sort,
-          limit: input?.limit,
-          offset: input?.offset,
-          cursor: input?.cursor,
-        },
-      )
+      return store.queryDocumentsAs(narrowMode(ctx, input?.mode), {
+        collection: input?.collection,
+        collections: readableCollections(ctx),
+        query: input?.query,
+        locale: input?.locale,
+        where: input?.where,
+        sort: input?.sort,
+        limit: input?.limit,
+        offset: input?.offset,
+        cursor: input?.cursor,
+      })
 
     case 'list_revisions':
       return store.listRevisionsAs(ctx, input.collection, input.id)

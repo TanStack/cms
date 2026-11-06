@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   closeStore,
   commitDocument,
-  readDocument,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
@@ -84,7 +85,9 @@ describe('starter-ecommerce-storefront — Class #8 (Seam S1, S4, S5, S6) accept
         { request: new Request('http://localhost') },
       ),
     ).rejects.toThrow(/Payment declined/)
-    expect(await readDocument('order', '1001')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'order', '1001'),
+    ).toBeNull()
 
     // Valid checkout charges payment adapter and commits order
     const orderRes = (await invokeAnyOp(

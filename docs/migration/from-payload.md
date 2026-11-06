@@ -66,7 +66,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | `schedulePublish` | `publishAt` / `unpublishAt` | System fields on every document |
 | `upload: true` collection | Media library + `image` fields | Not a content collection |
 | `auth: true` collection | `defineCms({ auth: { getUser } })` + roles | Users live in your identity provider |
-| globals | `isSingleton: true` collection (`readSingleton()`) or `theme` | |
+| globals | `isSingleton: true` collection (`readSingletonAs(ctx, name)`) or `theme` | |
 | (public URL) | `path: (doc, id) => string` | Feeds the sitemap and "View" links |
 | `plugin-seo` / `plugin-redirects` / `plugin-search` | `seoField()` / `redirectsCollection()` / built-in full-text search | |
 | `storage-s3` / `db-sqlite` | `createS3Media()` / `createSqliteStorage()` or `createLibsqlStorage()` | |
@@ -89,7 +89,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | `blocks` | `blocks` | One `defineBlock` per `blockType` |
 | `group`, `array` | `group`, `array` | `minRows`/`maxRows` → `min`/`max` |
 | `tabs`, `row`, `collapsible` | Flatten (named tabs → `group`) | Layout only |
-| `join`, `ui` | — | `join` becomes a `queryDocuments({ where })` call |
+| `join`, `ui` | — | `join` becomes a `queryDocumentsAs(ctx, { where })` call |
 
 Field options carry over by name: `required`, `unique`, `index`, `defaultValue`, `admin.description` → `description`, length and row limits → `min`/`max`, `validate` → `validate(value, { doc, id, collection })` (or a Standard Schema), field `access.read` → `access.read`, and field `access.create`/`update` → `access.write`.
 
@@ -98,7 +98,7 @@ Field options carry over by name: `required`, `unique`, `index`, `defaultValue`,
 - `({ req: { user } }) => Boolean(user)` becomes `({ session }) => session.isAuthenticated`; a role check becomes a role array such as `['editor', 'admin']`.
 - Published documents are always publicly readable, so Payload's common `read: () => true` needs no rule. `access.read` governs drafts and admin reads.
 - Public writes (form submissions) belong in an app server function that calls `commitDocument` from `@tanstack/cms-core/server`.
-- Hook arguments change from `{ data, originalDoc, req, operation }` to `{ doc, id, operation, actor }`. Return the transformed doc from `preValidate` / `postValidate` hooks and throw to abort. Replace `req.payload.find()` with `queryDocuments()` or `readDocument()`. Fan-out hooks (cache purges, search sync) often become `defineCms({ webhooks })`.
+- Hook arguments change from `{ data, originalDoc, req, operation }` to `{ doc, id, operation, actor }`. Return the transformed doc from `preValidate` / `postValidate` hooks and throw to abort. Replace `req.payload.find()` with `queryDocumentsAs(ctx, …)` or `readDocumentAs(ctx, …)`. Fan-out hooks (cache purges, search sync) often become `defineCms({ webhooks })`.
 
 ### Blocks (`pages.layout` → `page.blocks`)
 

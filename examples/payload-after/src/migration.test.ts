@@ -18,9 +18,11 @@ import {
   closeStore,
   importContent,
   parseCmsExport,
-  queryDocuments,
-  readDocument,
   seedContent,
+  publicContext,
+  systemContext,
+  queryDocumentsAs,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { cms } from './cms.config'
 import { seedDocuments } from './seed-data'
@@ -118,14 +120,17 @@ describe('payload → tanstack cms parity', () => {
     const { seeded } = await seedContent({ force: true })
     expect(seeded).toBe(4)
     for (const [name, expected] of Object.entries(EXPECTED)) {
-      expect((await queryDocuments({ collection: name })).total).toBe(
-        expected.total,
-      )
       expect(
-        (await queryDocuments({ collection: name, publishedOnly: true })).total,
+        (await queryDocumentsAs(systemContext('test'), { collection: name }))
+          .total,
+      ).toBe(expected.total)
+      expect(
+        (await queryDocumentsAs(publicContext(), { collection: name })).total,
       ).toBe(expected.published)
     }
-    expect(await readDocument('page', 'home')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'page', 'home'),
+    ).toMatchObject({
       title: 'Welcome',
     })
   })
@@ -135,9 +140,17 @@ describe('payload → tanstack cms parity', () => {
     const data = parseCmsExport(JSON.parse(JSON.stringify(asCmsExport())))
     const result = await importContent(data)
     expect(result.created).toBe(4)
-    expect((await queryDocuments({ collection: 'page' })).total).toBe(2)
-    expect((await queryDocuments({ collection: 'post' })).total).toBe(2)
-    expect(await readDocument('post', 'hello-world')).toMatchObject({
+    expect(
+      (await queryDocumentsAs(systemContext('test'), { collection: 'page' }))
+        .total,
+    ).toBe(2)
+    expect(
+      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
+        .total,
+    ).toBe(2)
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'hello-world'),
+    ).toMatchObject({
       title: 'Hello world',
       body: 'There is not much here yet.',
     })

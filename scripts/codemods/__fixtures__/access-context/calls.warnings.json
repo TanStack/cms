@@ -1,0 +1,3 @@
+[
+  "calls.ts:27:21: readDocument: unscoped read kept as systemContext(…): use publicContext() or the request’s context if it serves visitors"
+]

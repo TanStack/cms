@@ -5,10 +5,11 @@ import { createSqliteStorage } from '@tanstack/cms-core/storage'
 import {
   closeStore,
   commitDocument,
-  readDocument,
   stageWrite,
-  listRevisions,
   saveMedia,
+  systemContext,
+  readDocumentAs,
+  listRevisionsAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { invokeAnyOp } from '../src/ops'
@@ -444,7 +445,9 @@ describe('1.0 request invariants', () => {
       },
       context,
     )
-    expect(await readDocument('post', 'one')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'one'),
+    ).toMatchObject({
       title: 'Partial',
       owner: 'Draft owner',
       published: true,
@@ -488,7 +491,9 @@ describe('1.0 request invariants', () => {
       { id: staged.pendingId, force: true, publish: true },
       { request: req('/', { role: 'editor' }) },
     )
-    expect(await readDocument('post', 'one')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'one'),
+    ).toMatchObject({
       title: 'Author proposal',
       secret: 'second',
     })
@@ -509,7 +514,9 @@ describe('1.0 request invariants', () => {
       { collection: 'post', id: 'mine', revisionId: history.revisions[0]!.id },
       context,
     )
-    expect(await readDocument('post', 'mine')).toMatchObject({
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'mine'),
+    ).toMatchObject({
       title: 'Mine',
       owner: 'u-editor',
     })
@@ -521,7 +528,9 @@ describe('1.0 request invariants', () => {
       title: 'Other owner private',
       owner: 'other',
     })
-    const older = (await listRevisions('post', 'one'))[0]!
+    const older = (
+      await listRevisionsAs(systemContext('test'), 'post', 'one')
+    )[0]!
     await commitDocument('post', 'one', {
       title: 'Now mine',
       owner: 'u-editor',
@@ -533,7 +542,9 @@ describe('1.0 request invariants', () => {
         { request: req('/', { role: 'editor' }) },
       ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    expect((await readDocument('post', 'one'))?.title).toBe('Now mine')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+    ).toBe('Now mine')
   })
 
   it('rejects non-ASCII JSON over the byte limit', async () => {

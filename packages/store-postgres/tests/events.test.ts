@@ -8,9 +8,10 @@ import {
   getStorage,
   listDeadLetterEvents,
   listEventSchedules,
-  readDocument,
   runEventDispatch,
   signWebhook,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createPostgresStorage } from '../src'
 import { newPrefix, pool, url } from './helpers'
@@ -239,7 +240,9 @@ describe.skipIf(!url)('async events over Postgres', () => {
       if (r.claimed === 0) break
     }
     expect(created).toEqual(['root'])
-    expect(await readDocument('post', 'child')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'child'),
+    ).not.toBeNull()
   })
 
   it('emits document.deleted with the last snapshot', async () => {

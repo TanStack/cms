@@ -3,8 +3,9 @@ import {
   commitDocument,
   onCmsEvent,
   runScheduledPublishing,
-  readDocument,
   stageWrite,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, moveLiveUnder, req, setupCms } from './helpers'
@@ -46,7 +47,9 @@ describe('drafts of published documents', () => {
     })
     expect(saved.status).toBe(200)
     expect(saved.result).toMatchObject({ draft: true, staged: false })
-    expect((await readDocument('post', 'live'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.title,
+    ).toBe('Live')
 
     const editing = await call('getDocument', {
       collection: 'post',
@@ -76,7 +79,9 @@ describe('drafts of published documents', () => {
       publish: true,
     })
     expect(published.result).toMatchObject({ staged: false })
-    expect((await readDocument('post', 'live'))?.title).toBe('Final title')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.title,
+    ).toBe('Final title')
     const editing = await call('getDocument', {
       collection: 'post',
       id: 'live',
@@ -91,7 +96,9 @@ describe('drafts of published documents', () => {
       id: 'live',
       doc: { title: 'Live', published: false },
     })
-    expect((await readDocument('post', 'live'))?.published).toBe(false)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'live'))?.published,
+    ).toBe(false)
   })
 
   it('unpublished documents commit directly', async () => {
@@ -102,7 +109,9 @@ describe('drafts of published documents', () => {
       doc: { title: 'WIP 2', published: false },
     })
     expect(saved.result.draft).toBeUndefined()
-    expect((await readDocument('post', 'wip'))?.title).toBe('WIP 2')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+    ).toBe('WIP 2')
   })
 
   it('discardDraft restores the live version for editing', async () => {
@@ -131,7 +140,8 @@ describe('drafts of published documents', () => {
 
   it('stale drafts are rejected by optimistic concurrency', async () => {
     await seed()
-    const rev = (await readDocument('post', 'live'))?._revision as number
+    const rev = (await readDocumentAs(systemContext('test'), 'post', 'live'))
+      ?._revision as number
     await commitDocument('post', 'live', {
       title: 'Someone else',
       published: true,
@@ -162,11 +172,15 @@ describe('approving stale proposals', () => {
     const stale = await call('approveChange', { id: pending.id })
     expect(stale.status).toBe(409)
     expect(stale.code).toBe('CONFLICT')
-    expect((await readDocument('post', 'wip'))?.title).toBe('Human')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+    ).toBe('Human')
 
     const forced = await call('approveChange', { id: pending.id, force: true })
     expect(forced.status).toBe(200)
-    expect((await readDocument('post', 'wip'))?.title).toBe('Agent')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'wip'))?.title,
+    ).toBe('Agent')
   })
 })
 
@@ -189,10 +203,16 @@ describe('scheduled unpublish', () => {
     })
     await runScheduledPublishing()
     off()
-    const expired = await readDocument('post', 'expiring')
+    const expired = await readDocumentAs(
+      systemContext('test'),
+      'post',
+      'expiring',
+    )
     expect(expired?.published).toBe(false)
     expect(expired?.unpublishAt).toBeUndefined()
-    expect((await readDocument('post', 'later'))?.published).toBe(true)
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'later'))?.published,
+    ).toBe(true)
     expect(events).toEqual(['expiring'])
   })
 })

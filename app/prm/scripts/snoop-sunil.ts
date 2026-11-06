@@ -4,8 +4,9 @@ import {
   closeStore,
   commitDocument,
   listPending,
-  readDocument,
   seedContent,
+  systemContext,
+  readDocumentAs,
 } from '@tanstack/cms-core/server'
 import { runAgent } from '@tanstack/cms-api'
 
@@ -77,7 +78,11 @@ async function main() {
     }
   }
 
-  const liveDoc = await readDocument('person', 'sunil-pai')
+  const liveDoc = await readDocumentAs(
+    systemContext('prm script: local maintenance'),
+    'person',
+    'sunil-pai',
+  )
   console.log(
     `\nLive person.enrichmentStatus before /review approval: "${String(liveDoc?.enrichmentStatus)}"`,
   )

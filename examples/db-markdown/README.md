@@ -13,8 +13,9 @@ the `.md` files on disk are the CMS store.
   becomes fields, and the Markdown body becomes `body`. (For standalone file reading
   outside a CMS collection, `@tanstack/cms-api/markdown` also exports `loadMarkdownDir()`.)
 - **A Start server function as the loader.** `src/docs.functions.ts` queries the
-  collection on the server with `queryDocuments({ collection: 'post' })` from
-  `@tanstack/cms-core/server`; the client never touches `node:fs`.
+  collection on the server with `queryDocumentsAs(publicContext(), { collection: 'post' })`
+  from `@tanstack/cms-core/server`, so only published posts leave the server;
+  the client never touches `node:fs`.
 - **One query collection, many live queries.** `src/collections.ts` wraps the
   server function in a `queryCollectionOptions` collection. The index filters
   to `published` posts and sorts by date, and the detail page looks a post up
@@ -28,6 +29,6 @@ pnpm --filter db-markdown dev   # http://localhost:3020
 ```
 
 Add or edit a file in `content/posts/` and reload. `draft-post.md` has
-`published: false`, so it stays off the index.
+`published: false`, so the public read never returns it.
 
 See [Data Layer with TanStack DB](../../docs/architecture/data-layer.md).

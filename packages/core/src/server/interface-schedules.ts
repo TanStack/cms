@@ -10,15 +10,15 @@ import { CmsError } from '../errors'
 import { nextCronRun } from '../lib/cron'
 import { interfaceCollectionName, executeInterface } from './interfaces'
 import { getStorage } from './storage'
-import { commitDocument, readDocument, queryDocuments } from './store'
-import {
-  assertCollectionAccess,
-  recordAdminAudit,
-  runWithSession,
-} from './auth'
+import { commitDocument, readDocumentAs, queryDocumentsAs } from './store'
+import { systemContext, withMode } from './access-context'
+import { assertCollectionAccess, recordAdminAudit } from './auth'
 
 /** Interface runs need the caller's session, not a read context. */
 type InterfaceOpContext = Omit<CmsOpContext, 'access'>
+
+/** Reads whose access the caller checks against the session itself. */
+const SCHEDULE_READ = systemContext('interface schedules')
 
 const statusSchema = z.object({
   generation: z.string(),
@@ -105,7 +105,7 @@ export async function getInterfaceScheduleStatus(
   ctx: InterfaceOpContext,
 ) {
   admin(ctx)
-  const doc = await readDocument(interfaceCollectionName(), id)
+  const doc = await readDocumentAs(SCHEDULE_READ, interfaceCollectionName(), id)
   if (!doc) throw new CmsError('Interface not found.', 'NOT_FOUND')
   assertCollectionAccess(ctx.session, interfaceCollectionName(), 'read', doc)
   return {
@@ -119,7 +119,11 @@ export async function setInterfaceSchedulePaused(
   ctx: InterfaceOpContext,
 ) {
   admin(ctx)
-  const doc = await readDocument(interfaceCollectionName(), input.id)
+  const doc = await readDocumentAs(
+    SCHEDULE_READ,
+    interfaceCollectionName(),
+    input.id,
+  )
   if (!scheduled(doc))
     throw new CmsError('This report has no published schedule.', 'BAD_REQUEST')
   assertCollectionAccess(ctx.session, interfaceCollectionName(), 'update', doc)
@@ -162,9 +166,7 @@ async function capture(
       'Report edits are awaiting review. Scheduled refresh is waiting.',
       'CONFLICT',
     )
-  const rendered = await runWithSession(ctx.session, () =>
-    executeInterface(doc.definition, {}, ctx),
-  )
+  const rendered = await executeInterface(doc.definition, {}, ctx)
   if (
     rendered.evidence.collections.some(
       (name) =>
@@ -179,19 +181,17 @@ async function capture(
   await (await getStorage()).setMeta(snapshotRef, JSON.stringify(rendered))
   // The run receipt commits with the revision. A retry after a crash sees it
   // even when the status metadata could not be updated, avoiding duplicate revisions.
-  return runWithSession(ctx.session, () =>
-    commitDocument(
-      collection,
-      id,
-      { ...doc, snapshotRef, snapshotRunKey: runKey },
-      {
-        session: ctx.session,
-        actor: ctx.actor,
-        summary: 'Refreshed approved report snapshot',
-        expectedRevision: Number(doc._revision),
-        expectedPendingVersion: 0,
-      },
-    ),
+  return commitDocument(
+    collection,
+    id,
+    { ...doc, snapshotRef, snapshotRunKey: runKey },
+    {
+      session: ctx.session,
+      actor: ctx.actor,
+      summary: 'Refreshed approved report snapshot',
+      expectedRevision: Number(doc._revision),
+      expectedPendingVersion: 0,
+    },
   )
 }
 export async function refreshInterfaceSnapshot(
@@ -199,7 +199,7 @@ export async function refreshInterfaceSnapshot(
   ctx: InterfaceOpContext,
 ) {
   admin(ctx)
-  const doc = await readDocument(interfaceCollectionName(), id)
+  const doc = await readDocumentAs(SCHEDULE_READ, interfaceCollectionName(), id)
   if (
     !doc ||
     !doc.published ||
@@ -235,9 +235,8 @@ export async function runInterfaceSchedules(options?: { now?: string }) {
   const resolver = getCmsConfig().interfaces?.scheduleSession
   const result = { refreshed: 0, waiting: 0, failed: 0 }
   for (let offset = 0; ; offset += 200) {
-    const page = await queryDocuments({
+    const page = await queryDocumentsAs(withMode(SCHEDULE_READ, 'live'), {
       collection,
-      publishedOnly: true,
       limit: 200,
       offset,
       sort: { field: 'id' },
@@ -323,7 +322,11 @@ export async function handleInterfaceScheduleEvent({
     return
   await sync(
     event.documentId,
-    await readDocument(interfaceCollectionName(), event.documentId),
+    await readDocumentAs(
+      SCHEDULE_READ,
+      interfaceCollectionName(),
+      event.documentId,
+    ),
     clock(),
   )
 }

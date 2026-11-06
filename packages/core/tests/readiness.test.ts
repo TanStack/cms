@@ -11,13 +11,14 @@ import {
   listAudit,
   listPending,
   onCmsEvent,
-  queryDocuments,
-  readDocument,
   reject,
   runScheduledPublishing,
   stageWrite,
   saveDraft,
   runOp,
+  systemContext,
+  readDocumentAs,
+  queryDocumentsAs,
 } from '../src/server'
 
 const post: CmsConfig['collections'][number] = {
@@ -159,7 +160,9 @@ describe('1.0 workflow invariants', () => {
     await reject(pending.id)
     release.resolve()
     await failed
-    expect(await readDocument('post', 'one')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'one'),
+    ).toBeNull()
     expect((await listAudit()).map((entry) => entry.action)).toEqual([
       'reject',
       'submit',
@@ -228,7 +231,9 @@ describe('1.0 workflow invariants', () => {
       reject(first.id, { expectedVersion: first.version }),
     ).rejects.toMatchObject({ code: 'CONFLICT' })
     await approve(second.id, { expectedVersion: second.version })
-    expect((await readDocument('post', 'one'))?.title).toBe('Second')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+    ).toBe('Second')
   })
 
   it('detects simultaneous edits to the same unpublished draft', async () => {
@@ -253,7 +258,9 @@ describe('1.0 workflow invariants', () => {
     expect(
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
-    expect((await readDocument('post', 'one'))?.title).toBe('Live')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+    ).toBe('Live')
   })
 
   it('lets agents read the latest draft but not edit over it while it is open', async () => {
@@ -279,13 +286,19 @@ describe('1.0 workflow invariants', () => {
       published: true,
     })
     expect(
-      await runOp('read_document', { collection: 'post', id: 'one' }, 'agent'),
+      await runOp(
+        'read_document',
+        { collection: 'post', id: 'one' },
+        'agent',
+        systemContext('test'),
+      ),
     ).toMatchObject({ title: 'Human draft' })
     await expect(
       runOp(
         'update_document',
         { collection: 'post', id: 'one', doc: { body: 'Agent body' } },
         'agent',
+        systemContext('test'),
       ),
     ).rejects.toMatchObject({
       code: 'CONFLICT',
@@ -298,7 +311,9 @@ describe('1.0 workflow invariants', () => {
         after: expect.objectContaining({ body: 'Draft body' }),
       }),
     ])
-    expect((await readDocument('post', 'one'))?.body).toBe('Live body')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.body,
+    ).toBe('Live body')
   })
 
   it('rechecks ownership when forced approval commits after an ownership change', async () => {
@@ -353,7 +368,9 @@ describe('1.0 workflow invariants', () => {
     })
     release.resolve()
     await failed
-    expect((await readDocument('post', 'one'))?.owner).toBe('bob')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.owner,
+    ).toBe('bob')
   })
 
   it('refuses referenced deletes on approval unless explicitly forced', async () => {
@@ -381,9 +398,13 @@ describe('1.0 workflow invariants', () => {
     await expect(approve(pending.id, { force: true })).rejects.toMatchObject({
       code: 'CONFLICT',
     })
-    expect(await readDocument('author', 'ann')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'author', 'ann'),
+    ).not.toBeNull()
     await approve(pending.id, { forceDelete: true })
-    expect(await readDocument('author', 'ann')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'author', 'ann'),
+    ).toBeNull()
   })
 
   it('soft-deletes (trashes) a document when an approved proposal deletes one', async () => {
@@ -402,8 +423,10 @@ describe('1.0 workflow invariants', () => {
     await approve(pending.id)
     // The trashed translation leaves normal reads but is retained; its link on
     // the canonical is kept intact so a restore brings it back.
-    expect(await readDocument('post', 'fr')).toBeNull()
-    expect((await readDocument('post', 'en'))?.translations).toEqual({
+    expect(await readDocumentAs(systemContext('test'), 'post', 'fr')).toBeNull()
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'en'))?.translations,
+    ).toEqual({
       fr: 'fr',
     })
   })
@@ -439,7 +462,9 @@ describe('1.0 workflow invariants', () => {
     await expect(approve(deletion.id)).rejects.toMatchObject({
       code: 'CONFLICT',
     })
-    expect(await readDocument('author', 'ann')).not.toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'author', 'ann'),
+    ).not.toBeNull()
   })
 
   it('allows only one concurrent singleton create', async () => {
@@ -450,7 +475,10 @@ describe('1.0 workflow invariants', () => {
     expect(
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1)
-    expect((await queryDocuments({ collection: 'post' })).total).toBe(1)
+    expect(
+      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
+        .total,
+    ).toBe(1)
   })
 
   it('publishes once when two schedule sweeps race', async () => {
@@ -485,7 +513,9 @@ describe('1.0 workflow invariants', () => {
         runScheduledPublishing('2099-01-01T00:00:00.000Z'),
       ])
       expect(results.flat()).toHaveLength(1)
-      expect((await readDocument('post', 'one'))?._revision).toBe(2)
+      expect(
+        (await readDocumentAs(systemContext('test'), 'post', 'one'))?._revision,
+      ).toBe(2)
       expect(events).toEqual(['document.updated', 'document.published'])
     } finally {
       stop()
@@ -522,7 +552,9 @@ describe('1.0 workflow invariants', () => {
     })
     release.resolve()
     expect(await sweep).toEqual([])
-    expect((await readDocument('post', 'one'))?.title).toBe('Newer edit')
+    expect(
+      (await readDocumentAs(systemContext('test'), 'post', 'one'))?.title,
+    ).toBe('Newer edit')
   })
 
   it('validates the final document returned by postValidate', async () => {
@@ -544,6 +576,8 @@ describe('1.0 workflow invariants', () => {
     await expect(approve(pending.id)).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    expect(await readDocument('post', 'one')).toBeNull()
+    expect(
+      await readDocumentAs(systemContext('test'), 'post', 'one'),
+    ).toBeNull()
   })
 })

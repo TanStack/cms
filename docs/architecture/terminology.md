@@ -32,7 +32,7 @@ The core API is being refactored before 1.0. This page fixes the words used in t
 
 Jack's term for an inconsistency that spreads across the API: one concept with several spellings, several verbs, or several layers that each solve it differently. Each copy looks harmless; together they make the API hard to learn and easy to misuse.
 
-Examples today: five read verbs (`getPublicDocument`, `readDocument`, `readDocumentBySlug`, `queryDocuments`, `collection().published()`), a camelCase HTTP registry next to a snake_case agent registry, and a `publishedOnly` boolean every caller must remember. The refactor treats each as one thing to fix everywhere, not per call site.
+Examples (before the refactor): five read verbs (`getPublicDocument`, `readDocument`, `readDocumentBySlug`, `queryDocuments`, `collection().published()`), a camelCase HTTP registry next to a snake_case agent registry, and a `publishedOnly` boolean every caller must remember. The refactor treats each as one thing to fix everywhere, not per call site.
 
 ## Locator
 
@@ -101,7 +101,7 @@ Rules core enforces on every decision, whatever the strategy:
 
 ## Access context
 
-**Planned.** A value passed explicitly to every read and write that says who is asking and what they may see. It's built once per request by the host app, never read from the request by core. The usual idiom is a bound handle: `const db = cms.as(ctx)`, then `db.list({ collection: 'post' })`. Forgetting the context is a type error, not a silent public read. Hooks, event handlers and strategies receive it as an argument.
+**Implemented for reads.** A value passed explicitly to every read and write that says who is asking and what they may see. It's built once per request by the host app, never read from the request by core. The usual idiom is a bound handle: `const db = cmsAs(cms, ctx)`, then `db.queryDocuments({ collection: 'post' })` (the planned spelling is `cms.as(ctx)` and `db.list`). With the `…As(ctx, …)` verbs, forgetting the context is a type error; the deprecated verbs without one read as public, so a forgotten context fails closed. Hooks and event handlers receive it as an argument.
 
 Its **mode** decides which version a read returns:
 
@@ -111,9 +111,9 @@ Its **mode** decides which version a read returns:
 | `preview` | The working copy, read-only, for a preview link or token |
 | `edit` | The working copy, for editing |
 
-Planned builders: `publicContext()`, `accessContext({ session })`, `systemContext(reason)` (the reason is required so privileged use stays greppable), and preview-token contexts.
+Builders: `publicContext()`, `accessContext({ session })`, `systemContext(reason)` (the reason is required so privileged use stays greppable), and preview-token contexts (`previewContext`, `previewTokenContext`).
 
-**Today:** an optional session passed to some reads, a `publishedOnly` boolean the caller must remember, and an ambient session fallback (`runWithSession`/`currentSession()`).
+**Today:** every read takes a context, and there is no ambient session. Writes still take an optional `session`.
 
 ## Actor
 
