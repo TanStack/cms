@@ -6,36 +6,36 @@
       "test": 9
     },
     "publicRead": {
-      "nonTest": 26,
+      "nonTest": 27,
       "test": 7
     },
     "queryDocuments": {
-      "nonTest": 98,
-      "test": 20
+      "nonTest": 78,
+      "test": 24
     },
     "readDocument": {
-      "nonTest": 24,
-      "test": 9
+      "nonTest": 18,
+      "test": 12
     },
     "readDocumentBySlug": {
-      "nonTest": 13,
-      "test": 7
+      "nonTest": 10,
+      "test": 13
     },
     "findDocumentBySlug": {
       "nonTest": 9,
-      "test": 1
+      "test": 3
     },
     "getPublicDocument": {
-      "nonTest": 31,
+      "nonTest": 23,
       "test": 13
     },
     "listPublishedDocuments": {
-      "nonTest": 46,
-      "test": 20
+      "nonTest": 36,
+      "test": 22
     },
     "collectionsRecord": {
       "nonTest": 0,
-      "test": 3
+      "test": 5
     },
     "uiReactToolsImport": {
       "nonTest": 0,
@@ -46,12 +46,12 @@
       "test": 0
     },
     "staged": {
-      "nonTest": 31,
-      "test": 46
+      "nonTest": 42,
+      "test": 55
     },
     "pendingId": {
-      "nonTest": 69,
-      "test": 76
+      "nonTest": 71,
+      "test": 81
     },
     "hookBeforeValidate": {
       "nonTest": 3,

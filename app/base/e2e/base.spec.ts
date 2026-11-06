@@ -63,6 +63,10 @@ test('first-run owner setup, sign-out, and API protection', async ({
     { data: { collection: 'products' } },
   )
   expect(denied.status()).toBe(401)
+  const deniedList = await page.request.get('/api/cms/v1/ops/list', {
+    params: { input: JSON.stringify({ collection: 'products' }) },
+  })
+  expect(deniedList.status()).toBe(401)
 })
 
 test('key-free onboarding exposes definitions and saves preferences', async ({

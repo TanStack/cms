@@ -11,10 +11,10 @@ keywords:
   - BlocksView
   - cmsHead
   - cmsJsonLd
+  - get
+  - list
+  - related
   - getPublicDocument
-  - listPublishedDocuments
-  - queryDocuments
-  - readDocumentBySlug
   - readSingleton
   - cmsAs
   - access context
@@ -45,20 +45,27 @@ There are three ways to read content from a route loader. All of them respect dr
 
 ### 1. The CMS server functions
 
-`@tanstack/cms-api/start` exports one TanStack Start server function per CMS operation. Call them with `{ data }`; they run in-process on the server and over RPC from the client, and resolve the caller's session from the request. The public ones are:
+`@tanstack/cms-api/start` exports one TanStack Start server function per CMS operation. Call them with `{ data }`; they run in-process on the server and over RPC from the client, and resolve the caller's session from the request. The public reads are:
 
-- `getPublicDocument({ data: { slugOrId, preferred? } })` → `{ collection, id, doc } | null` — find a document by id or slug across collections, trying `preferred` collections first.
-- `listPublishedDocuments({ data: { collection, sort?, limit?, offset? } })` → `{ items: Array<{ id, doc }>, total }` — one collection, paginated (`limit` default 100, max 500).
+- `get({ data: { collection, id | locator, locale?, populate? } })` → `{ id, collection, doc, relations? } | null`: one document by `id`, or by `locator` (its slug, or the id of a document without one).
+- `list({ data: { collection?, where?, sort?, limit?, offset?, cursor?, locale?, populate? } })` → `{ items: Array<{ id, collection, doc, relations? }>, total, nextCursor? }`: one page of documents (`limit` default 100, max 500).
 - `resolveRedirect({ data: { path } })` → `{ to, status } | null`.
 
+Visitors read published documents; sessions that may read drafts get the working copy. Both reads populate relations by default (see below); pass `populate: false` for ids only. `getPublicDocument({ data: { slugOrId, preferred? } })` still finds a document across every collection, trying `preferred` collections first, which `get` doesn't do. `listPublishedDocuments` is the older `list`, without relations.
+
 ```ts validate=type
-import { getPublicDocument, listPublishedDocuments } from '@tanstack/cms-api/start'
+import { get, list } from '@tanstack/cms-api/start'
 
 export async function loadLanding(slug: string) {
   const [page, posts] = await Promise.all([
-    getPublicDocument({ data: { slugOrId: slug, preferred: ['page'] } }),
-    listPublishedDocuments({
-      data: { collection: 'post', sort: { field: 'updatedAt', dir: 'desc' }, limit: 5 },
+    get({ data: { collection: 'page', locator: slug } }),
+    list({
+      data: {
+        collection: 'post',
+        sort: { field: 'updatedAt', dir: 'desc' },
+        limit: 5,
+        populate: false,
+      },
     }),
   ])
   return { page, posts: posts.items }
@@ -69,7 +76,7 @@ See [`@tanstack/cms-api`](../api/cms-api#tanstackcms-apistart) for every server 
 
 ### 2. Your own server function over the store
 
-For filters, relations, singletons, or anything the built-in operations don't cover, write your own `createServerFn` that reads through `cmsAs(cms, ctx)` from `@tanstack/cms-core/server`. It binds the store's read verbs (`queryDocuments`, `readDocument`, `readDocumentBySlug`, `readSingleton`, `findDocumentBySlug`, `populateRelations`, …) to an **access context**: who is reading, and in which mode. Every read returns only what that context may see. Documents it can't read come back as missing, and fields it can't read are removed. All reads are async.
+For singletons, cross-collection lookups, or anything the built-in operations don't cover, write your own `createServerFn` that reads through `cmsAs(cms, ctx)` from `@tanstack/cms-core/server`. It binds the store's read verbs (`get`, `list`, `readSingleton`, `findDocumentBySlug`, `populateRelations`, …) to an **access context**: who is reading, and in which mode. Every read returns only what that context may see. Documents it can't read come back as missing, and fields it can't read are removed. All reads are async.
 
 ```ts validate=type
 import { createServerFn } from '@tanstack/react-start'
@@ -82,13 +89,12 @@ export const getChangelog = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const db = cmsAs(cms, publicContext())
     const settings = await db.readSingleton('settings')
-    const releases = await db.queryDocuments({
+    const releases = await db.list({
       collection: 'post',
       where: data.category ? { category: data.category } : undefined,
       sort: { field: 'publishedDate', dir: 'desc' },
       limit: 10,
       offset: ((data.page ?? 1) - 1) * 10,
-      populate: true,
     })
     return { settings: settings?.doc ?? null, releases }
   })
@@ -96,9 +102,9 @@ export const getChangelog = createServerFn({ method: 'GET' })
 export const getArticle = createServerFn({ method: 'GET' })
   .validator((data: { slug: string }) => data)
   .handler(async ({ data }) => {
-    // The visitor's own session: editors see drafts they may read.
+    // The visitor's own session: editors see the working copy of drafts they may read.
     const db = cmsAs(cms, await getCmsAccessContext({ mode: 'edit' }))
-    return db.readDocumentBySlug('post', data.slug, { populate: true })
+    return db.get({ collection: 'post', locator: data.slug })
   })
 ```
 
@@ -108,9 +114,11 @@ Pick the context that matches the reader:
 - `getCmsAccessContext()` from `@tanstack/cms-api/start` reads as the current request's session. It defaults to `live` (published only), and `{ mode: 'edit' }` adds the drafts that session may read. Outside TanStack Start, build it yourself with `accessContext({ session: await resolveSession(request), mode })`.
 - `systemContext(reason)` bypasses every access rule. Use it for trusted jobs such as build scripts, sitemaps and imports, never with a visitor's input. The `reason` is required, so each bypass says why it exists.
 
-Each verb also exists in argument form (`queryDocumentsAs(ctx, …)`, `readDocumentAs(ctx, …)`) for code that passes the context along. The plain functions without a context (`queryDocuments`, `readDocumentBySlug`, …) are deprecated and read as `publicContext()`.
+In `edit` and `preview` mode, `get` returns the working copy, with staged changes overlaid; `list` returns the stored documents.
 
-With `populate: true`, each result carries `relations`: a map from each `relation` field name to the target document (or array of documents for `many: true`). The stored IDs are left as they are. `db.populateRelations(collection, doc)` does the same for a document you already have.
+Each verb also exists in argument form (`getAs(ctx, …)`, `listAs(ctx, …)`, `readSingletonAs(ctx, …)`) for code that passes the context along. The older verbs (`queryDocuments`, `readDocument`, `readDocumentBySlug`, and their `…As` forms) keep their old defaults (no relations, no default `limit`) and are deprecated.
+
+`get` and `list` populate relations by default: each result carries `relations`, keyed by relation field path (`author`, `blocks.2.author`), holding the target document (or an array for `many: true`). The stored ids stay in `doc`, and a target the reader can't see is `null`. Read them with `related(result, 'author')` from `@tanstack/cms-core`. Pass `populate: false` for ids only, or a list of paths (`['author']`). `db.populateRelations(collection, doc)` does the same for a document you already have.
 
 ### 3. The HTTP client
 
@@ -120,7 +128,7 @@ From another app, a script, or a mobile client, use [`@tanstack/cms-client`](../
 import { createCmsClient } from '@tanstack/cms-client'
 
 const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
-const { items } = await cms.collection('post').published({ limit: 10 })
+const { items } = await cms.list({ collection: 'post', limit: 10 })
 ```
 
 ## Adding custom routes
@@ -166,14 +174,14 @@ A custom route is an ordinary TanStack Router file. This one renders a page's bl
 // src/routes/blog.$slug.tsx
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { cmsHead } from '@tanstack/cms-core'
-import { getPublicDocument } from '@tanstack/cms-api/start'
+import { get } from '@tanstack/cms-api/start'
 import { BlocksView, SiteShell } from '@tanstack/cms-ui-react/site'
 import type { Block } from '@tanstack/cms-core'
 
 export const Route = createFileRoute('/blog/$slug')({
   loader: async ({ params }) => {
-    const found = await getPublicDocument({
-      data: { slugOrId: params.slug, preferred: ['post'] },
+    const found = await get({
+      data: { collection: 'post', locator: params.slug, populate: false },
     })
     if (!found) throw notFound()
     return found

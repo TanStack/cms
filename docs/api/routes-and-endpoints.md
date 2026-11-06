@@ -195,7 +195,7 @@ The operation catalog. No authentication required.
 {
   "version": "v1",
   "ops": [
-    { "name": "listPublishedDocuments", "description": "…", "method": "GET", "access": "public", "source": "builtin" }
+    { "name": "list", "description": "…", "method": "GET", "access": "public", "source": "builtin" }
   ]
 }
 ```
@@ -244,8 +244,8 @@ Every operation is also a TanStack Start server function in [`@tanstack/cms-api/
 | `listDocumentSummaries` | GET | `content.read` | `{ collection, search?, status?: 'all' \| 'published' \| 'draft' \| 'scheduled', locale?, ids? (≤ 500), sort?: { field, dir? }, limit? (1–500, default 50), offset?, columns? (≤ 20) }` | `{ items: DocSummary[], total }` |
 | `getDocument` | GET | `content.read` | `{ collection, id }` | `{ doc, isPending, pendingId?, pendingSource?, livePublished }`, including any staged change. |
 | `resolveRedirect` | GET | public | `{ path }` | `{ to, status }` or `null` |
-| `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Published only, except for callers with `content.read`. |
-| `listPublishedDocuments` | GET | public | `{ collection, where?, sort?: { field, dir? }, limit? (≤ 500, default 100), offset?, cursor? }` | `{ items: [{ id, doc }], total, nextCursor? }` |
+| `getPublicDocument` | GET | public | `{ slugOrId, preferred?: string[] }` | `{ collection, id, doc }` or `null`. Published only, except for callers with `content.read`. A slug-or-id lookup across collections, trying `preferred` first; `get` reads one collection. |
+| `listPublishedDocuments` | GET | public | `{ collection, where?, sort?: { field, dir? }, limit? (≤ 500, default 100), offset?, cursor? }` | `{ items: [{ id, doc }], total, nextCursor? }`. The older form of `list`; it never populates. |
 | `getDocEditorMeta` | GET | `content.read` | `{ collection, id }` | `{ revisions, translations, references }` |
 | `restoreDocRevision` | POST | `content.publish` | `{ collection, id, revisionId }` | `{ ok, doc }` |
 | `saveDoc` | POST | `content.write` | `{ collection, id, doc, expectedRevision?, publish? }` | `{ ok, staged, draft?, pendingId?, doc }`. Deprecated: use `save`. Staged for review without publish rights; a draft when the document is published and `publish` is not set. |

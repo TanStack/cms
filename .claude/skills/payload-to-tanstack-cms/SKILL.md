@@ -116,31 +116,31 @@ functions (AI adapter factories, `webhooks[].secret: () => process.env.X`).
 
 **Field types** (Payload → core `type`):
 
-| Payload                                       | core `type`                         | Notes                                                                           |
-| --------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------- |
-| `text`                                        | `text`                              |                                                                                 |
-| `textarea`                                    | `textarea`                          |                                                                                 |
-| `email`                                       | `email`                             | format-validated                                                                |
-| `number`                                      | `number`                            | `min`/`max` carry over                                                          |
-| `checkbox`                                    | `boolean`                           |                                                                                 |
-| `select`, `radio`                             | `select` with `options`             | `{ label, value }` options carry over as-is                                     |
-| `select` with `hasMany`                       | `multiselect` with `options`        |                                                                                 |
-| `date`                                        | `datetime` (or `date` for day-only) | Payload stores ISO datetimes                                                    |
-| `code`                                        | `textarea`                          | or a `code` block inside `blocks`                                               |
-| `json`                                        | `json`                              |                                                                                 |
-| `point`                                       | `json` or a `group` of two numbers  | no geo queries                                                                  |
-| `upload` (`relationTo: 'media'`)              | `image`                             | stores the media URL string                                                     |
-| `relationship` (one target)                   | `relation` + `collection`           | stores the target id                                                            |
-| `relationship` with `hasMany`                 | `relation` + `many: true`           | array of ids; `populateRelations` / `populate: true` resolves them              |
-| `relationship` polymorphic (`relationTo: []`) | —                                   | split into one `relation` per target, or `json` — gap report                    |
-| `richText` (Lexical), flat                    | `richtext` (or `markdown`)          | both store Markdown; see §5                                                     |
-| `richText` (Lexical), in a block              | `richText` block `markdown`         | see §5                                                                          |
-| `blocks`                                      | `blocks`                            | map each block type → core block (below); keep blocks one level deep            |
-| `group`                                       | `group` with `fields`               | nested object                                                                   |
-| `array`                                       | `array` with `fields`               | list of nested objects; `minRows`/`maxRows` → `min`/`max`                       |
-| `tabs` (named)                                | `group` per tab                     | unnamed tabs, `row`, `collapsible` are layout only → flatten their fields       |
-| a text slug (`/about` paths)                  | `text` + `unique: true`             | use `slug` only for kebab-case values (it validates the format)                 |
-| `join`, `ui`                                  | —                                   | `join` is a computed reverse lookup: `queryDocumentsAs(ctx, { where })` instead |
+| Payload                                       | core `type`                         | Notes                                                                     |
+| --------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| `text`                                        | `text`                              |                                                                           |
+| `textarea`                                    | `textarea`                          |                                                                           |
+| `email`                                       | `email`                             | format-validated                                                          |
+| `number`                                      | `number`                            | `min`/`max` carry over                                                    |
+| `checkbox`                                    | `boolean`                           |                                                                           |
+| `select`, `radio`                             | `select` with `options`             | `{ label, value }` options carry over as-is                               |
+| `select` with `hasMany`                       | `multiselect` with `options`        |                                                                           |
+| `date`                                        | `datetime` (or `date` for day-only) | Payload stores ISO datetimes                                              |
+| `code`                                        | `textarea`                          | or a `code` block inside `blocks`                                         |
+| `json`                                        | `json`                              |                                                                           |
+| `point`                                       | `json` or a `group` of two numbers  | no geo queries                                                            |
+| `upload` (`relationTo: 'media'`)              | `image`                             | stores the media URL string                                               |
+| `relationship` (one target)                   | `relation` + `collection`           | stores the target id                                                      |
+| `relationship` with `hasMany`                 | `relation` + `many: true`           | array of ids; `populateRelations` / `populate: true` resolves them        |
+| `relationship` polymorphic (`relationTo: []`) | —                                   | split into one `relation` per target, or `json` — gap report              |
+| `richText` (Lexical), flat                    | `richtext` (or `markdown`)          | both store Markdown; see §5                                               |
+| `richText` (Lexical), in a block              | `richText` block `markdown`         | see §5                                                                    |
+| `blocks`                                      | `blocks`                            | map each block type → core block (below); keep blocks one level deep      |
+| `group`                                       | `group` with `fields`               | nested object                                                             |
+| `array`                                       | `array` with `fields`               | list of nested objects; `minRows`/`maxRows` → `min`/`max`                 |
+| `tabs` (named)                                | `group` per tab                     | unnamed tabs, `row`, `collapsible` are layout only → flatten their fields |
+| a text slug (`/about` paths)                  | `text` + `unique: true`             | use `slug` only for kebab-case values (it validates the format)           |
+| `join`, `ui`                                  | —                                   | `join` is a computed reverse lookup: `listAs(ctx, { where })` instead     |
 
 **Field options:** `required` → `required: true`; `unique` → `unique: true`;
 `index` → `index: true`; `defaultValue` → `defaultValue`; `admin.description` →
@@ -176,9 +176,9 @@ Payload `{ data, originalDoc, req, operation }` → core
 `{ doc, id }` (`postRead`), `{ id, actor }` (`preDelete`). Return the
 transformed doc from `preValidate` / `postValidate` / `postRead`; throw to
 abort a write. Keep hooks under about 50ms. Replace `req.payload.find(…)` with
-`queryDocuments`/`readDocumentAs` from `@tanstack/cms-core/server`, and attach
-those hooks in the runtime config
-(`defineCms(definition, { collections: { post: { hooks } } })`). Hooks that
+`listAs`/`getAs` from `@tanstack/cms-core/server`, and attach those hooks in
+the runtime config (`defineCms(definition, { collections: { post: { hooks } } })`).
+Hooks that
 only fan out to other systems (cache purges, search indexing) usually become
 `defineCms({ webhooks })` instead. No equivalent: `beforeOperation`,
 `afterOperation`, `beforeRead`, `afterError`, auth hooks.
@@ -271,8 +271,8 @@ custom nodes and list what isn't converted in the gap report. Self-test:
   where they came from, e.g. the Payload REST `totalDocs`); key fields
   survived (titles, slugs, a Lexical-converted body); and loading through the
   engine works (`seedContent({ force: true })` or `parseCmsExport` +
-  `importContent` from `@tanstack/cms-core/server`, then `queryDocuments` /
-  `readDocumentAs`, with `populate: true` for relations). `closeStore()` after
+  `importContent` from `@tanstack/cms-core/server`, then `listAs` / `getAs`,
+  which populate relations by default). `closeStore()` after
   each test.
 - Live check: `pnpm --filter <app> dev`, then
   `curl -X POST localhost:<port>/api/cms/v1/ops/listDocumentSummaries -H 'content-type: application/json' -d '{"collection":"post","status":"all"}'`

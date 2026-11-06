@@ -1,0 +1,9 @@
+[
+  "todos.ts:13:22: TODO: unless this context is live, get returns the working copy (staged changes overlaid), not the stored row",
+  "todos.ts:15:21: TODO: list returns at most 100 items unless `limit` is set (the old verb returned every match); page with nextCursor",
+  "todos.ts:15:21: TODO: list items are { id, collection, doc, relations? }, without title or published",
+  "todos.ts:19:24: TODO: list rejects a `limit` above 500; page with nextCursor",
+  "todos.ts:19:24: TODO: list items are { id, collection, doc, relations? }, without title or published",
+  "todos.ts:24:25: TODO: unless this context is live, get returns the working copy (staged changes overlaid), not the stored row",
+  "todos.ts:24:25: TODO: a locator is the slug (the id only of a document without one); if this can be the id of a slugged document, try get({ id }) first"
+]

@@ -10,6 +10,8 @@ keywords:
   - access context
   - cmsAs
   - systemContext
+  - getAs
+  - listAs
   - queryDocuments
   - commitDocument
   - stageWrite
@@ -101,7 +103,7 @@ export async function postPage(slug: string) {
 export async function editorDrafts(request: Request) {
   const session = await resolveSession(request)
   const db = cmsAs(cms, accessContext({ session, mode: 'edit' }))
-  return db.queryDocuments({ collection: 'post', where: { published: false } })
+  return db.list({ collection: 'post', where: { published: false } })
 }
 
 export async function sitemapIds() {
@@ -174,7 +176,7 @@ interface ListResult<TDoc = Doc, C extends string = string> {
 The canonical reads. One bag each, the same at every layer: the store (`cmsAs(cms, ctx).get/list`), HTTP and Start (the `get` and `list` operations), `@tanstack/cms-client` (`client.get/list`), and the agent tools (`get_document`, `list_documents`). The writes, `save` and `act`, follow the same pattern. The bag carries no visibility. The context decides it:
 
 - A `live` context reads published documents only.
-- A `preview` or `edit` context reads the working copy, with staged changes overlaid.
+- A `preview` or `edit` context also reads unpublished documents. `get` returns the working copy, with staged changes overlaid. `list` returns the committed documents.
 - `get` with `staged: false` reads the committed document instead, published or not: the row a write must see. Use it for a read that feeds a write, such as a read-modify-write or a check for an existing document before a create.
 
 ```ts validate=type
@@ -254,6 +256,8 @@ interface QueryDocumentsResult {
 }
 ```
 
+Prefer `listAs` for listing and filtering. `queryDocumentsAs` stays for what `list` doesn't do: full-text `query`, a `collections` list, and `title` and `published` on each item. Without `limit` it returns every match.
+
 The general-purpose query over committed documents, as `ctx` sees them. A `live`
 context sees published documents only. Documents, titles, and populated relations
 are redacted for `ctx` after read hooks; collection access and visible search
@@ -290,7 +294,7 @@ The operators:
 - `startsWith`, a case-sensitive prefix match.
 - `exists`, which takes `true` or `false`.
 
-An unknown operator, a malformed field path, or a bad value is rejected with `BAD_REQUEST` rather than ignored. The same filters are available over HTTP: pass `where`, `sort`, and `cursor` to `listPublishedDocuments` and the agent `search_documents` tool. Over HTTP, filtering or sorting on a field the caller can't read is `FORBIDDEN`.
+An unknown operator, a malformed field path, or a bad value is rejected with `BAD_REQUEST` rather than ignored. `listAs` takes the same filters. So does HTTP: pass `where`, `sort`, and `cursor` to the `list` operation (or the older `listPublishedDocuments`) and the agent `search_documents` tool. Over HTTP, filtering or sorting on a field the caller can't read is `FORBIDDEN`.
 
 #### Paging
 
@@ -299,11 +303,11 @@ An unknown operator, a malformed field path, or a bad value is rejected with `BA
 > **Note:** a cursor encodes a position (offset) into the result set, not a keyset. If documents are inserted or deleted — or re-sorted under a mutable sort like `updatedAt` — while you page, rows at the shifting boundary can be skipped or seen twice. For a consistent snapshot of a large, changing collection (e.g. an export), collect ids first and then fetch, rather than relying on cursor stability across concurrent writes.
 
 ```ts validate=type
-import { systemContext, queryDocumentsAs } from '@tanstack/cms-core/server'
+import { listAs, systemContext } from '@tanstack/cms-core/server'
 
 let cursor: string | undefined
 do {
-  const page = await queryDocumentsAs(systemContext('export every post'), { collection: 'post', limit: 100, cursor })
+  const page = await listAs(systemContext('export every post'), { collection: 'post', limit: 100, cursor, populate: false })
   // ...
   cursor = page.nextCursor
 } while (cursor)
@@ -352,7 +356,7 @@ function readDocumentAs(ctx: AccessContext, collectionName: string, id: string):
 function readDocument(collectionName: string, id: string): Promise<Doc | null> // deprecated: reads as publicContext()
 ```
 
-The committed document, after `postRead` hooks, redacted for `ctx`. `null` when it doesn't exist or `ctx` can't read it.
+The committed document, after `postRead` hooks, redacted for `ctx`. `null` when it doesn't exist or `ctx` can't read it. For a page read, prefer `getAs(ctx, { collection, id })`. Unlike `getAs`, `readDocumentAs` returns the committed row in an `edit` or `preview` context too, with no staged changes overlaid. A read that feeds `commitDocument` wants exactly that.
 
 ### `readDocumentWithPendingAs(ctx, collection, id)`
 
@@ -379,7 +383,7 @@ function readDocumentBySlugAs(
 ): Promise<{ id: string; doc: Doc; relations?: Record<string, Doc | Array<Doc> | null> } | null>
 ```
 
-Reads by id, else by the collection's slug field (leading slashes ignored). An id match wins. Access is checked on the matched document, so a draft `ctx` can't read is `null` like a missing one. The deprecated `readDocumentBySlug(collection, slugOrId, options?)` reads as `publicContext()`.
+Reads by id, else by the collection's slug field (leading slashes ignored). An id match wins. Access is checked on the matched document, so a draft `ctx` can't read is `null` like a missing one. With `get` it's `getAs(ctx, { collection, id })`, then `getAs(ctx, { collection, locator })` when that is `null`. The deprecated `readDocumentBySlug(collection, slugOrId, options?)` reads as `publicContext()`.
 
 ### `findDocumentBySlugAs(ctx, slugOrId, options?)`
 
@@ -391,7 +395,7 @@ function findDocumentBySlugAs(
 ): Promise<{ collection: string; id: string; doc: Doc } | null>
 ```
 
-`readDocumentBySlugAs` across every collection `ctx` can read, trying `preferred` collections first. The public `/p/$id` and `/post/$id` routes use it. The deprecated `findDocumentBySlug(slugOrId, options?)` reads as `publicContext()`.
+`readDocumentBySlugAs` across every collection `ctx` can read, trying `preferred` collections first. The public `/p/$id` and `/post/$id` routes use it. `getAs` takes one collection, so this cross-collection lookup has no `get` form. The deprecated `findDocumentBySlug(slugOrId, options?)` reads as `publicContext()`.
 
 ### `readSingletonAs(ctx, collection)`
 
@@ -429,7 +433,7 @@ Summaries across one or all collections `ctx` can read, including pending create
 function listPublicDocuments(collectionName?: string): Promise<Record<string, Record<string, Doc>>>
 ```
 
-Every published document grouped by collection and id. Loads whole collections; prefer `queryDocuments` with `limit` on large sites.
+Every published document grouped by collection and id. Loads whole collections; prefer `listAs` with `limit` and `cursor` on large sites.
 
 ### `findReferencesAs(ctx, collection, id)`
 
@@ -1228,7 +1232,7 @@ Guards throw `CmsError` with `UNAUTHORIZED` for anonymous callers and `FORBIDDEN
 import {
   accessContext,
   assertReadable,
-  queryDocumentsAs,
+  listAs,
   requirePermission,
 } from '@tanstack/cms-core/server'
 
@@ -1236,8 +1240,8 @@ export async function listDrafts(request: Request, collection: string) {
   const session = await requirePermission('content.read', request)
   const ctx = accessContext({ session, mode: 'edit' })
   assertReadable(ctx, collection)
-  const { items } = await queryDocumentsAs(ctx, { collection, limit: 50 })
-  return items.filter((i) => !i.published).map((i) => ({ id: i.id, doc: i.doc }))
+  const { items } = await listAs(ctx, { collection, where: { published: false }, limit: 50, populate: false })
+  return items.map((i) => ({ id: i.id, doc: i.doc }))
 }
 ```
 

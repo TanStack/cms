@@ -23,7 +23,7 @@ Tables defined at runtime. A proposed table is stored as a `schemaDefinition` do
 
 ### Read paths and search
 
-- `syncRuntimeTablesFromStore()` reads approved definitions with `queryDocumentsAs(systemContext('…', { mode: 'live' }), …)`.
+- `syncRuntimeTablesFromStore()` reads approved definitions with `listAs(systemContext('…', { mode: 'live' }), …)`.
 - Rows in a runtime table are searchable right away through `queryDocumentSummariesAs(ctx, { search })`.
 
 ### Writes, review, and revisions

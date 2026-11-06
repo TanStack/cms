@@ -21,9 +21,8 @@ import {
   seedContent,
   publicContext,
   systemContext,
-  queryDocumentsAs,
-  readDocumentAs,
-  readDocumentBySlugAs,
+  listAs,
+  getAs,
 } from '@tanstack/cms-core/server'
 import { cms } from './cms.config'
 import { seedDocuments } from './seed-data'
@@ -138,22 +137,30 @@ describe('emdash → tanstack cms parity', () => {
     const { seeded } = await seedContent({ force: true })
     expect(seeded).toBe(TOTAL)
     expect(
-      (await queryDocumentsAs(systemContext('test'), { collection: 'post' }))
-        .total,
+      (
+        await listAs(systemContext('test'), {
+          collection: 'post',
+        })
+      ).total,
     ).toBe(8)
-    expect(
-      (await queryDocumentsAs(publicContext(), { collection: 'post' })).total,
-    ).toBe(7)
+    expect((await listAs(publicContext(), { collection: 'post' })).total).toBe(
+      7,
+    )
     expect(
       (
-        await queryDocumentsAs(systemContext('test'), {
+        await listAs(systemContext('test'), {
           collection: 'post',
           where: { tags: 'opinion' },
         })
       ).total,
     ).toBe(4)
     expect(
-      await readDocumentAs(systemContext('test'), 'page', 'about'),
+      (
+        await getAs(systemContext('test'), {
+          collection: 'page',
+          id: 'about',
+        })
+      )?.doc,
     ).toMatchObject({
       title: 'About',
     })
@@ -164,12 +171,10 @@ describe('emdash → tanstack cms parity', () => {
     const data = parseCmsExport(JSON.parse(JSON.stringify(asCmsExport())))
     const result = await importContent(data)
     expect(result.created).toBe(TOTAL)
-    const found = await readDocumentBySlugAs(
-      systemContext('test'),
-      'post',
-      'building-for-the-long-term',
-      { populate: true },
-    )
+    const found = await getAs(systemContext('test'), {
+      collection: 'post',
+      locator: 'building-for-the-long-term',
+    })
     const authors = found?.relations?.authors as Array<{ name: string }>
     expect(authors.map((a) => a.name)).toEqual([
       'EmDash Editorial',

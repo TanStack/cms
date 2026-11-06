@@ -1,6 +1,6 @@
 ---
 name: voting
-description: Build a native upvote/downvote (voting) feature on a TanStack CMS 1.0 (@tanstack/cms-core) app. Use when the user asks to add voting, likes, reactions, upvotes, "hacker news style" ranking, or "reddit style" scores to posts or any collection. Produces schema additions, a vote write path with one-vote-per-user semantics, indexed read paths (counts, top-N), a vote UI component, and tests — all native to the CMS (collections, queryDocuments, revisions) rather than a bolted-on plugin.
+description: Build a native upvote/downvote (voting) feature on a TanStack CMS 1.0 (@tanstack/cms-core) app. Use when the user asks to add voting, likes, reactions, upvotes, "hacker news style" ranking, or "reddit style" scores to posts or any collection. Produces schema additions, a vote write path with one-vote-per-user semantics, indexed read paths (counts, top-N), a vote UI component, and tests — all native to the CMS (collections, get/list reads, revisions) rather than a bolted-on plugin.
 ---
 
 # Voting on TanStack CMS
@@ -20,10 +20,13 @@ they sort and filter through the indexed read path), and the write path is a
 server function composed from the same store primitives the admin uses.
 
 All store functions from `@tanstack/cms-core/server` are **async** —
-`await` every `readDocumentAs`, `queryDocumentsAs`, `commitDocument`, and
+`await` every `getAs`, `listAs`, `readDocumentAs`, `commitDocument`, and
 `deleteDocument`. Every read takes an access context: `publicContext()` for
 what a visitor may see (published posts), and a named
-`systemContext(reason)` for the server-owned vote records.
+`systemContext(reason)` for the server-owned vote records. Reads that feed a
+write (the existing vote, the post whose tally you commit) use
+`readDocumentAs`, which returns the stored row; `getAs` in a system (edit)
+context returns the working copy, with any staged changes overlaid.
 
 ## 0. Prerequisites
 
@@ -78,7 +81,7 @@ And on `post`, add:
 ```
 
 Vote documents are never `published`, so they don't appear in the public
-read paths (`listPublishedDocuments`, `getPublicDocument`); `access.read`
+read paths (`get`, `list`, and the older `listPublishedDocuments`); `access.read`
 then keeps them out of non-admin API and MCP reads.
 
 **Deterministic vote ids.** Enforce one-vote-per-user with the id itself:
@@ -126,8 +129,9 @@ import { createServerFn } from '@tanstack/react-start'
 import {
   commitDocument,
   deleteDocument,
+  getAs,
+  listAs,
   publicContext,
-  queryDocumentsAs,
   readDocumentAs,
   requireAuthenticated,
   systemContext,
@@ -143,7 +147,12 @@ export async function castVoteForVoter(
 ) {
   if (value !== 1 && value !== -1) throw new Error('Invalid vote')
   // Voters only ever see published posts.
-  if (!(await readDocumentAs(publicContext(), 'post', postId))) {
+  const visible = await getAs(publicContext(), {
+    collection: 'post',
+    id: postId,
+    populate: false,
+  })
+  if (!visible) {
     throw new Error('Post not found')
   }
 
@@ -159,13 +168,25 @@ export async function castVoteForVoter(
       { actor: voterId },
     )
   }
-  // Recount from source; never trust client-supplied counts.
-  const votes = await queryDocumentsAs(VOTES, {
-    collection: 'vote',
-    where: { post: postId },
-  })
-  const upvotes = votes.items.filter((v) => Number(v.doc.value) > 0).length
-  const downvotes = votes.items.filter((v) => Number(v.doc.value) < 0).length
+  // Recount from source; never trust client-supplied counts. A list page
+  // holds at most 500 documents, so page through every vote.
+  let upvotes = 0
+  let downvotes = 0
+  let cursor: string | undefined
+  do {
+    const votes = await listAs(VOTES, {
+      collection: 'vote',
+      where: { post: postId },
+      limit: 500,
+      cursor,
+      populate: false,
+    })
+    for (const v of votes.items) {
+      if (Number(v.doc.value) > 0) upvotes++
+      else if (Number(v.doc.value) < 0) downvotes++
+    }
+    cursor = votes.nextCursor
+  } while (cursor)
   // Re-read the stored post: a public read may leave out fields the commit
   // would then drop.
   const post = await readDocumentAs(VOTES, 'post', postId)
@@ -190,8 +211,10 @@ export const castVote = createServerFn({ method: 'POST' })
   })
 ```
 
-The worked example also resolves posts by slug (`readDocumentBySlugAs`) so
-links using either form work.
+The worked example reads the post with
+`getAs(publicContext(), { collection: 'post', id: postId })`, then
+`{ locator: postId }` (the slug) when no post has that id, so links using
+either form work.
 
 **Atomicity gap (report it, don't hide it).** `commitDocument` and
 `deleteDocument` each run in their own storage transaction, so the vote write
@@ -228,7 +251,13 @@ report (§8). Concurrent votes on the same post can also race the tally
 ```ts
 // What the UI needs for one post:
 export async function getVoteState(postId: string, voterId?: string) {
-  const post = await readDocumentAs(publicContext(), 'post', postId)
+  const post = (
+    await getAs(publicContext(), {
+      collection: 'post',
+      id: postId,
+      populate: false,
+    })
+  )?.doc
   const mine = voterId
     ? await readDocumentAs(VOTES, 'vote', voteId(postId, voterId))
     : null
@@ -242,10 +271,11 @@ export async function getVoteState(postId: string, voterId?: string) {
 
 // Top posts — score is an indexed number field:
 export async function getTopPosts(limit = 10) {
-  return queryDocumentsAs(publicContext(), {
+  return listAs(publicContext(), {
     collection: 'post',
     sort: { field: 'score', dir: 'desc' },
     limit,
+    populate: false,
   })
 }
 ```
@@ -300,11 +330,11 @@ a temp `dataDir` per test via `defineCms({ dataDir, collections: [...] })` and
 - invalid value / unknown post / malformed voter id throw
 - `getVoteState` reports the caller's own vote
 - `getTopPosts` orders by score desc
-- vote docs appear in `queryDocumentsAs(VOTES, { collection: 'vote' })` (auditability)
+- vote docs appear in `listAs(VOTES, { collection: 'vote' })` (auditability)
 
 Then write the **gap report**: every place where you reached for something
 the core doesn't have. Known ones in 1.0: composable transactions across
 document writes, composite uniqueness, aggregation queries ("top voters",
-"votes today" mean scanning with `queryDocuments`), and app-defined rate-limit
+"votes today" mean scanning with `listAs`), and app-defined rate-limit
 buckets. Be specific: name the primitive, the use case, and the workaround you
 used.

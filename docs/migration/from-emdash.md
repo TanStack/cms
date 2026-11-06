@@ -187,7 +187,7 @@ The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: see
 ## 3. Verify
 
 1. `pnpm --filter emdash-after test:types` and `build`.
-2. `pnpm --filter emdash-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that the counts match `emdash-before/seed/seed.json` (1 page, 8 posts with 7 published, 2 authors); that titles, slugs, excerpts, terms, and Portable Text bodies survived; that `seedContent()` and `importContent()` load queryable documents; that `queryDocumentsAs(ctx, { where: { tags: 'opinion' } })` finds 4 posts; and that `populate: true` resolves `authors` to their display names.
+2. `pnpm --filter emdash-after test:lib` runs `src/migration.test.ts`. It checks that every document passes `schemaFor(collection)`; that the counts match `emdash-before/seed/seed.json` (1 page, 8 posts with 7 published, 2 authors); that titles, slugs, excerpts, terms, and Portable Text bodies survived; that `seedContent()` and `importContent()` load queryable documents; that `listAs(ctx, { where: { tags: 'opinion' } })` finds 4 posts; and that `getAs(ctx, { collection: 'post', locator })` populates `authors` with their display names.
 3. Live: compare `total` from `POST /api/cms/v1/ops/listDocumentSummaries` (`{"collection":"post","status":"all"}`) with `seed.json`, then open `/`, `/post/<id>`, and `/sitemap.xml`.
 
 ## Remaining Gaps

@@ -94,9 +94,9 @@ Against a temp `dataDir`, `src/migration.test.ts` checks:
   **2 posts** (1 published); `users` and `media` aren't content;
 - titles, slugs, authors, the home page's hero + richText blocks, and a
   Lexical heading + paragraph converted to Markdown;
-- `seedContent({ force: true })` writes 4 documents that `queryDocuments`
+- `seedContent({ force: true })` writes 4 documents that `listAs`
   returns with the right published counts, and `importContent()` of the same
-  documents as a CMS export creates 4 documents readable with `readDocument`.
+  documents as a CMS export creates 4 documents readable with `getAs`.
 
 ## Gap report
 

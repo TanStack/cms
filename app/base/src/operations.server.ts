@@ -23,7 +23,7 @@ import {
   accessContext,
   systemContext,
   readDocumentAs,
-  queryDocumentsAs,
+  listAs,
   withMode,
 } from '@tanstack/cms-core/server'
 import { evacuateWordPress } from '@tanstack/cms-migrate-wp'
@@ -56,10 +56,11 @@ async function committed(name: string, id: string, ctx: CmsOpContext) {
 }
 export async function dashboard(ctx: CmsOpContext) {
   const shop = await committed('shop', 'settings', ctx)
-  const reports = await queryDocumentsAs(
-    accessContext({ session: ctx.session }),
-    { collection: 'reports', limit: 50 },
-  )
+  const reports = await listAs(accessContext({ session: ctx.session }), {
+    collection: 'reports',
+    limit: 50,
+    populate: false,
+  })
   return {
     shop,
     interfaces: await listInterfaces(ctx),
@@ -156,9 +157,9 @@ async function reportData(endDate: string, ctx: CmsOpContext) {
     const result: Array<T & { id: string }> = []
     let cursor: string | undefined
     do {
-      const page = await queryDocumentsAs(
+      const page = await listAs(
         accessContext({ session: ctx.session, mode: 'edit' }),
-        { collection: name, limit: 500, cursor },
+        { collection: name, limit: 500, cursor, populate: false },
       )
       for (const row of page.items) {
         const parsed = schema.safeParse(redactDoc(name, row.doc, ctx.session))

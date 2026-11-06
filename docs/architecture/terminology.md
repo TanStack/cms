@@ -101,7 +101,7 @@ Rules core enforces on every decision, whatever the strategy:
 
 ## Access context
 
-**Implemented for reads.** A value passed explicitly to every read and write that says who is asking and what they may see. It's built once per request by the host app, never read from the request by core. The usual idiom is a bound handle: `const db = cmsAs(cms, ctx)`, then `db.queryDocuments({ collection: 'post' })` (the planned spelling is `cms.as(ctx)` and `db.list`). With the `…As(ctx, …)` verbs, forgetting the context is a type error; the deprecated verbs without one read as public, so a forgotten context fails closed. Hooks and event handlers receive it as an argument.
+**Implemented for reads.** A value passed explicitly to every read and write that says who is asking and what they may see. It's built once per request by the host app, never read from the request by core. The usual idiom is a bound handle: `const db = cmsAs(cms, ctx)`, then `db.list({ collection: 'post' })` (the planned spelling is `cms.as(ctx)`). With the `…As(ctx, …)` verbs, forgetting the context is a type error; the deprecated verbs without one read as public, so a forgotten context fails closed. Hooks and event handlers receive it as an argument.
 
 Its **mode** decides which version a read returns:
 

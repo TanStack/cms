@@ -119,14 +119,15 @@ the access context to read as (see [step 25](#25-reads-take-an-access-context)):
 
 | 0.x | 1.0 |
 | --- | --- |
-| `getStore().documents.post` | `queryDocumentsAs(ctx, { collection: 'post', where, sort, limit, offset })` |
+| `getStore().documents.post` | `listAs(ctx, { collection: 'post', where, sort, limit, cursor })` |
 | `listDocs('post')` | `queryDocumentSummariesAs(ctx, { collection: 'post', status, search, limit, offset })` |
-| `getStore().documents.post[id]` | `readDocumentAs(ctx, 'post', id)` |
-| find by slug in one collection | `readDocumentBySlugAs(publicContext(), 'post', slug)` |
+| `getStore().documents.post[id]` | `getAs(ctx, { collection: 'post', id })` |
+| find by slug in one collection | `getAs(publicContext(), { collection: 'post', locator: slug })` |
 | find by slug across collections | `findDocumentBySlugAs(ctx, slug, { preferred: ['page', 'post'] })` |
 
 All of them return promises, and the list queries return a page plus a
-`total`.
+`total`. `getAs` and `listAs` resolve to `{ id, collection, doc, relations }`
+results, so read the document from `.doc`.
 
 ### 6. AI adapters are passed in
 
@@ -437,7 +438,29 @@ const { items, nextCursor } = await cmsAs(cms, ctx).list({ collection: 'post', l
 
 The older verbs (`queryDocumentsAs`, `readDocumentBySlugAs`,
 `listPublishedDocuments`, `getPublicDocument`, …) keep working as they did,
-and a later alpha moves the starters and docs over.
+and a later alpha removes them. The starters, examples and docs read with
+`get` and `list`.
+
+`pnpm codemod read-verbs` rewrites `queryDocumentsAs`, `readDocumentAs` and
+`readDocumentBySlugAs` (their `cmsAs` methods, and the deprecated forms without
+a context) to `listAs` and `getAs`. A slug read becomes `get` by `id`, then
+by `locator` when that is `null`, the same id-first lookup. It pins
+`populate: false` so results keep their relation ids, and leaves a
+`TODO(read-verbs)` comment where the result can still differ:
+
+- `list` returns at most 100 items unless `limit` is set. The older verb
+  returned every match. Page with `nextCursor`.
+- `list` items are `{ id, collection, doc, relations? }`, without `title` or
+  `published`.
+- In a `preview` or `edit` context, `get` returns the working copy, with staged
+  changes overlaid. `readDocumentAs` returns the committed row. Keep
+  `readDocumentAs` for a read that feeds `commitDocument` or `stageWrite`.
+- A slug read whose key isn't a plain name, member or literal (or that isn't
+  awaited) becomes one `locator` read, which isn't sure to find a slugged
+  document by its id.
+
+It leaves `findDocumentBySlugAs` (a cross-collection lookup), full-text `query`
+and multi-collection `collections` reads as they are, with a warning.
 
 - **`list_documents` is the canonical `list`.** It takes the `list` bag
   (`where`, `sort`, `cursor` and `populate` are new; `limit` defaults to 100)

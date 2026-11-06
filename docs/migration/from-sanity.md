@@ -25,7 +25,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 | Layer | Sanity | TanStack CMS |
 |---|---|---|
 | **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: `createSqliteStorage()` by default, `createLibsqlStorage()` for Turso |
-| **Querying** | GROQ (or GraphQL) + `sanity typegen` | `queryDocuments`/`readDocumentAs` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
+| **Querying** | GROQ (or GraphQL) + `sanity typegen` | `listAs`/`getAs` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
 | **Studio** | A separate React app at `/studio` or hosted | Admin and public routes from `@tanstack/cms-ui-react`, mounted with `createRoutes(definition)` |
 | **Rich text** | Portable Text | GitHub-Flavored Markdown plus typed blocks |
 | **Visual editing** | Presentation tool with stega-encoded strings | On-page editing of the rendered blocks and fields |
@@ -43,7 +43,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 
 ### Cons & Tradeoffs
 
-- **No GROQ projections or reverse references.** Use `relation` fields with `populate: true`, and `queryDocumentsAs(ctx, { where })` for reverse lookups.
+- **No GROQ projections or reverse references.** Use `relation` fields, which `getAs` and `listAs` populate by default, and `listAs(ctx, { where })` for reverse lookups.
 - **No real-time multiplayer editing.** Saves use optimistic concurrency (`expectedRevision`) and revisions.
 - **No hotspot/crop.** Image transforms resize and re-encode, but don't crop to a focal point.
 - **Studio customizations don't transfer.** Custom inputs and desk structure need rebuilding or dropping.
@@ -188,7 +188,7 @@ Copy the parity test from [`examples/emdash-after/src/migration.test.ts`](https:
 
 ## Remaining Gaps
 
-- **Frontend queries**: replace `client.fetch(groq)` with server functions using `queryDocuments`, or with `@tanstack/cms-client`.
+- **Frontend queries**: replace `client.fetch(groq)` with server functions using `getAs` and `listAs`, or with `@tanstack/cms-client` (`client.get` and `client.list`).
 - **Image assets**: upload the files from `images/` into the media library and rewrite URLs to `/api/media/<id>`; hotspot and crop data is lost.
 - **Pending drafts on published documents**: the sketch above keeps the published version; import pending drafts separately if you need them.
 - **Polymorphic references** (`to: [a, b]`): split per target collection.

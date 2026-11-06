@@ -15,7 +15,7 @@ the worked reference for the [`voting` skill](../../.claude/skills/voting/SKILL.
 - **Cached tallies** (`upvotes`/`downvotes`/`score` on `post`), recomputed
   from the vote collection after every write — never trusted from the client.
 - **Indexed reads**: `getTopPosts` sorts published posts by the `score`
-  number field through `queryDocuments`.
+  number field through `listAs`.
 - **Extension without forking**: the `/top` page (`src/routes/top.tsx`) is
   added via `createRoutes(definition, { custom })` in `vite.config.ts`. No package
   route was modified.
@@ -23,8 +23,10 @@ the worked reference for the [`voting` skill](../../.claude/skills/voting/SKILL.
   the voter id comes from the session, never from client input. The demo uses
   `createMockAuth()` from `@tanstack/cms-ui-react`.
 
-All store calls (`readDocument`, `queryDocuments`, `commitDocument`,
-`deleteDocument`) are async in 1.0 and awaited.
+All store calls (`getAs`, `listAs`, `readDocumentAs`, `commitDocument`,
+`deleteDocument`) are async in 1.0 and awaited. The vote and tally writes
+read the stored row with `readDocumentAs`, because `getAs` in an edit context
+returns the working copy.
 
 ## Run it
 
@@ -58,7 +60,7 @@ Things TanStack CMS 1.0 doesn't provide, found by following the skill:
 2. **No composite uniqueness.** Field `unique: true` covers single fields
    (slugs, emails); "one vote per (post, voter)" still relies on the id.
 3. **No aggregation queries.** "Total votes today", "top voters", or a
-   histogram mean scanning with `queryDocuments`. The cached `score` field
+   histogram mean scanning with `listAs`. The cached `score` field
    covers per-post ranking.
 4. **No app-defined rate-limit buckets.** `rateLimit()` from
    `@tanstack/cms-core/server` has fixed buckets (`ai`, `upload`, `mcp`,

@@ -21,9 +21,9 @@ import {
   requireAuthenticated,
   publicContext,
   systemContext,
+  getAs,
+  listAs,
   readDocumentAs,
-  readDocumentBySlugAs,
-  queryDocumentsAs,
 } from '@tanstack/cms-core/server'
 import type { Doc } from '@tanstack/cms-core'
 
@@ -60,25 +60,37 @@ const VOTES = systemContext('voting: votes and tallies are server-owned')
 
 /** A published post by id or slug: voters only ever see published posts. */
 async function resolvePost(postId: string): Promise<{ id: string; doc: Doc }> {
-  const direct = await readDocumentAs(publicContext(), 'post', postId)
-  if (direct) return { id: postId, doc: direct }
-  const bySlug = await readDocumentBySlugAs(publicContext(), 'post', postId)
-  if (bySlug) return { id: bySlug.id, doc: bySlug.doc }
+  const ctx = publicContext()
+  const post =
+    (await getAs(ctx, { collection: 'post', id: postId, populate: false })) ??
+    (await getAs(ctx, {
+      collection: 'post',
+      locator: postId,
+      populate: false,
+    }))
+  if (post) return { id: post.id, doc: post.doc }
   throw new Error(`Post not found: ${postId}`)
 }
 
 async function tallyVotes(postId: string): Promise<VoteTally> {
-  const votes = await queryDocumentsAs(VOTES, {
-    collection: 'vote',
-    where: { post: postId },
-  })
   let upvotes = 0
   let downvotes = 0
-  for (const v of votes.items) {
-    const val = Number((v.doc as Record<string, unknown>).value)
-    if (val > 0) upvotes++
-    else if (val < 0) downvotes++
-  }
+  let cursor: string | undefined
+  do {
+    const votes = await listAs(VOTES, {
+      collection: 'vote',
+      where: { post: postId },
+      limit: 500,
+      cursor,
+      populate: false,
+    })
+    for (const v of votes.items) {
+      const val = Number((v.doc as Record<string, unknown>).value)
+      if (val > 0) upvotes++
+      else if (val < 0) downvotes++
+    }
+    cursor = votes.nextCursor
+  } while (cursor)
   return { upvotes, downvotes, score: upvotes - downvotes }
 }
 
@@ -158,16 +170,17 @@ export async function getTopPosts(limit = 10): Promise<
     downvotes: number
   }>
 > {
-  const { items } = await queryDocumentsAs(publicContext(), {
+  const { items } = await listAs(publicContext(), {
     collection: 'post',
     sort: { field: 'score', dir: 'desc' },
     limit,
+    populate: false,
   })
   return items.map((i) => {
     const rec = i.doc as Record<string, unknown>
     return {
       id: i.id,
-      title: i.title,
+      title: typeof rec.title === 'string' && rec.title ? rec.title : i.id,
       score: Number(rec.score ?? 0),
       upvotes: Number(rec.upvotes ?? 0),
       downvotes: Number(rec.downvotes ?? 0),
