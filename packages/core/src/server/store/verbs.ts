@@ -39,9 +39,10 @@ export async function getAs(
     (await readBySlug(ctx, collection, bag.locator ?? '', false, bag.locale))
       ?.id
   if (id === undefined) return null
-  const doc = isLiveRead(ctx)
-    ? await readDocumentAs(ctx, collection, id)
-    : (await readDocumentWithPendingAs(ctx, collection, id)).doc
+  const doc =
+    isLiveRead(ctx) || bag.staged === false
+      ? await readDocumentAs(ctx, collection, id)
+      : (await readDocumentWithPendingAs(ctx, collection, id)).doc
   if (!doc) return null
   return {
     id,

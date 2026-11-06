@@ -16,6 +16,7 @@
 import { z } from 'zod'
 import { getCmsConfig } from './config'
 import { CmsError } from './errors'
+import type { ActionDescriptor } from './document-state'
 import type { Permission } from './lib/access'
 import type { AccessContext } from './lib/access-context'
 import type { CmsSession } from './lib/auth'
@@ -27,6 +28,7 @@ import type {
   StandardSchemaV1,
   StandardSchemaV1Issue,
 } from './schema'
+import type { PendingSource } from './storage/types'
 
 export interface OpSchema {
   name: string
@@ -247,6 +249,12 @@ export const getInput = z
       .string()
       .optional()
       .describe('With `locator`: match the document in this locale.'),
+    staged: z
+      .boolean()
+      .optional()
+      .describe(
+        'Preview and edit readers: `false` reads the committed document without its staged changes, for a read that feeds a write. A live reader never sees staged changes.',
+      ),
     populate: populateInput,
   })
   .refine((v) => (v.id === undefined) !== (v.locator === undefined), {
@@ -289,6 +297,8 @@ export type Relations = Record<string, Doc | Array<Doc> | null>
 /** `get`'s options: `collection` plus exactly one of `id` or `locator`. */
 export type GetOptions<C extends string = string> = {
   collection: C
+  /** `false`: the committed document, without staged changes (see `getInput`). */
+  staged?: boolean
   locale?: string
   populate?: boolean
 } & ({ id: string; locator?: never } | { locator: string; id?: never })
@@ -348,7 +358,166 @@ export const readVerbs = [
 
 export type ReadVerbName = (typeof readVerbs)[number]['name']
 
-/** The agent tool name of a read verb: `get` → `get_document`, `list` → `list_documents`. */
+/**
+ * The `save` bag: a patch of top-level fields merged onto the writer's
+ * working copy (their own open change set, else the live document). A field
+ * set to `null` is cleared. A missing document is created.
+ */
+export const saveInput = z.object({
+  collection: z.string().min(1).describe('Collection name, e.g. "post".'),
+  id: z
+    .string()
+    .min(1)
+    .describe('The document id: url-safe, lowercase and hyphenated.'),
+  doc: docFields.describe(
+    'The fields to change. Fields you leave out keep their current values.',
+  ),
+  create: z
+    .boolean()
+    .optional()
+    .describe(
+      'Only create: fail with CONFLICT when the document already exists.',
+    ),
+  publish: z
+    .boolean()
+    .optional()
+    .describe(
+      'For a published document: put the changes live now instead of saving them as a draft. Needs publish rights; ignored for agents.',
+    ),
+  expectedRevision: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      'The live `_revision` you loaded (0 for none): CONFLICT if it moved.',
+    ),
+  expectedPendingVersion: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      'The open change set’s version you loaded (0 for none): CONFLICT if it moved.',
+    ),
+  instruction: z
+    .string()
+    .optional()
+    .describe(
+      'Short note on what was requested, shown in the review queue and the revision history.',
+    ),
+})
+
+/** The `act` bag: one of the actions the document's strategy offers. */
+export const actInput = z.object({
+  collection: z.string().min(1).describe('Collection name, e.g. "post".'),
+  id: z.string().min(1).describe('The document id.'),
+  action: z
+    .string()
+    .min(1)
+    .describe(
+      'An action from the document’s `availableActions`, e.g. `approve`, `reject`, `discard`, `schedule`, or a custom step such as `approve:legal`.',
+    ),
+  publishAt: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('`schedule`: an ISO 8601 time to go live, or null to clear it.'),
+  reason: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe('Why, for the audit trail (a rejection’s reason).'),
+  expectedVersion: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      'The open change set’s version you loaded: CONFLICT if it moved.',
+    ),
+})
+
+/** `save`'s options (see `saveInput`). */
+export type SaveOptions<C extends string = string> = Omit<
+  z.input<typeof saveInput>,
+  'collection'
+> & { collection: C }
+
+/** `act`'s options (see `actInput`). */
+export type ActOptions<C extends string = string> = Omit<
+  z.input<typeof actInput>,
+  'collection'
+> & { collection: C }
+
+/** Where a document stands after a write, as its strategy describes it. */
+export interface WriteState {
+  /** The strategy's label for the state (`Published`, `Draft`, `Pending Review`, …). */
+  label: string
+  /** Whether the live document is published. */
+  published: boolean
+  /** The live `_revision`; 0 when nothing is live yet. Send it as `expectedRevision`. */
+  revision: number
+  /** The open change set, or `null`. Send `version` as `expectedPendingVersion`. */
+  changeSet: {
+    id: string
+    version: number
+    /** Which door opened it: `agent`, `review` (an author's save) or `draft`. */
+    source: PendingSource
+    /** When the scheduler publishes it, if scheduled. */
+    publishAt: string | null
+  } | null
+}
+
+/**
+ * What `save` and `act` return: the writer's working copy, where the
+ * document stands, and what the writer can do next. `doc` is the next
+ * baseline for an editor; `state` holds the versions its next save sends.
+ */
+export interface WriteResult<TDoc = Doc> {
+  id: string
+  collection: string
+  /** The working copy as the writer now sees it (the open change set, else live), redacted. */
+  doc: TDoc
+  state: WriteState
+  availableActions: Array<ActionDescriptor>
+}
+
+/** What `act` returns: as `WriteResult`, with `doc` `null` once the document is gone (a rejected create, an applied delete). */
+export type ActResult<TDoc = Doc> = Omit<WriteResult<TDoc>, 'doc'> & {
+  doc: TDoc | null
+}
+
+/**
+ * The canonical write vocabulary, beside `readVerbs`. Each transport derives
+ * its name from this registry: the store (`cmsAs(cms, ctx).save`), HTTP and
+ * Start (`save`), the client (`client.save`) and, for verbs with `agent`,
+ * the agent tools (`save_document`, via `agentToolName`). Every write is an
+ * action of the document's state strategy: `save` is the `edit`, `draft` or
+ * `submit` action the writer's rights choose; `act` runs any other action.
+ */
+export const writeVerbs = [
+  {
+    name: 'save',
+    noun: 'document',
+    agent: true,
+    description:
+      'Create or change a document. `doc` holds only the fields to change; the rest keep their values. An agent’s save is staged for human approval in the review queue; a person’s save goes live, becomes a draft, or is submitted for review, as their rights and the collection’s workflow decide. Returns { id, collection, doc, state, availableActions }.',
+    input: saveInput,
+  },
+  {
+    name: 'act',
+    noun: 'document',
+    agent: false,
+    description:
+      'Run one of the actions the document’s workflow offers you (its `availableActions`): approve, reject, discard, schedule, or a custom step. Saving content is `save`. Returns { id, collection, doc, state, availableActions }, with doc null once the document is gone.',
+    input: actInput,
+  },
+] as const
+
+export type WriteVerbName = (typeof writeVerbs)[number]['name']
+
+/** The agent tool name of a verb: `get` → `get_document`, `list` → `list_documents`, `save` → `save_document`. */
 export function agentToolName(verb: { name: string; noun: string }): string {
   return `${verb.name}_${verb.noun}`
 }
@@ -367,6 +536,18 @@ export const opSchemas: Array<OpSchema> = [
     description: verb.description,
     inputSchema: verb.input,
   })),
+  ...writeVerbs.flatMap((verb): Array<OpSchema> =>
+    verb.agent
+      ? [
+          {
+            name: agentToolName(verb),
+            kind: 'write',
+            description: verb.description,
+            inputSchema: verb.input,
+          },
+        ]
+      : [],
+  ),
   {
     name: 'read_document',
     kind: 'read',
@@ -381,7 +562,7 @@ export const opSchemas: Array<OpSchema> = [
     name: 'create_document',
     kind: 'write',
     description:
-      'Propose creating a new document. The write is STAGED for human approval and is not published until a person approves it in the review queue. Provide a url-safe id (lowercase, hyphenated) and every field for the collection.',
+      'Deprecated: use save_document with create: true. Propose creating a new document. The write is STAGED for human approval and is not published until a person approves it in the review queue. Provide a url-safe id (lowercase, hyphenated) and every field for the collection.',
     inputSchema: z.object({
       collection: z.string(),
       id: z.string().describe('url-safe id, lowercase and hyphenated'),
@@ -398,7 +579,7 @@ export const opSchemas: Array<OpSchema> = [
     name: 'update_document',
     kind: 'write',
     description:
-      'Propose updating an existing document. Read it first, then send the COMPLETE updated document (every field, not just the changed ones). The write is STAGED for human approval.',
+      'Deprecated: use save_document, which takes only the changed fields. Propose updating an existing document. Read it first, then send the COMPLETE updated document (every field, not just the changed ones). The write is STAGED for human approval.',
     inputSchema: z.object({
       collection: z.string(),
       id: z.string(),

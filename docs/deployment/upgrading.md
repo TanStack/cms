@@ -451,6 +451,42 @@ and a later alpha moves the starters and docs over.
 - **`get` and `list` are reserved operation names**: an app op with either
   name now fails as a duplicate.
 
+### 27. One write vocabulary: `save` and `act`
+
+`save` and `act` are the canonical writes, rooted in the operations registry
+beside `get` and `list`: `cmsAs(cms, ctx).save/act` (or `saveAs`/`actAs`) on
+the server, the `save` and `act` operations over HTTP and Start,
+`client.save/act`, and the agent tool `save_document`. Every write is an
+action of the collection's document state strategy, and both return
+`{ id, collection, doc, state, availableActions }`. See
+[`saveAs` and `actAs`](../api/cms-core-server#saveasctx-options-and-actasctx-options).
+
+```ts
+const { doc, state } = await cmsAs(cms, ctx).save({
+  collection: 'post',
+  id: 'hello',
+  doc: { title: 'Hello again' }, // only the fields to change
+  expectedRevision: 3,
+})
+```
+
+The older writes keep working as they did and are removed in a later alpha:
+
+- **`saveDoc`, `createDoc` and `actOnChange`** are deprecated in favour of
+  `save`, `save` with `create: true`, and `act`. They keep their bags and
+  results. `client.collection(name).save/create` call them.
+- **`create_document` and `update_document`** are deprecated in favour of
+  `save_document`, which takes only the changed fields and returns the
+  document's state. They keep their bags and results.
+- **`save`, `act` and `save_document` are reserved operation names**: an app
+  op with one of these names now fails as a duplicate.
+
+A read that feeds a write (a read-modify-write, or a check for an existing
+document before a create) must see the committed document, not the working
+copy. `get` takes `staged: false` for that, so
+`readDocumentAs(ctx, collection, id)` in an `edit` or system context becomes
+`(await getAs(ctx, { collection, id, staged: false, populate: false }))?.doc ?? null`.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

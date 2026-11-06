@@ -14,7 +14,7 @@ keywords:
   - unstable_WebMcpBadge
 ---
 
-Every TanStack CMS app exposes the same content tools (`list_collections`, `list_documents`, `get_document`, `create_document`, `update_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
+Every TanStack CMS app exposes the same content tools (`list_collections`, `list_documents`, `get_document`, `save_document`, `delete_document`, `unpublish_document`, `search_documents`, `list_revisions`, `restore_revision`, `schedule_document`, `list_translations`) across three agent surfaces:
 
 1. **In-app content agent** at `/agent` (actor `content-agent`; needs a text adapter in `defineCms({ ai })`)
 2. **HTTP MCP server** at `/api/mcp` (actor `mcp`)

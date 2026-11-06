@@ -105,6 +105,39 @@ export const writeOutput = z.object({
   doc,
 })
 
+const writeState = z.object({
+  label: z.string().describe("The workflow's label for the state."),
+  published: z.boolean(),
+  revision: z
+    .number()
+    .describe(
+      'The live `_revision` (0 for none): the next `expectedRevision`.',
+    ),
+  changeSet: z
+    .object({
+      id: z.string(),
+      version: z.number().describe('The next save’s `expectedPendingVersion`.'),
+      source: z.enum(['agent', 'review', 'draft']),
+      publishAt: z.string().nullable(),
+    })
+    .nullable(),
+})
+
+const actionDescriptor = z.object({
+  type: z.string(),
+  label: z.string(),
+  tone: z.enum(['default', 'primary', 'danger']).optional(),
+})
+
+export const writeResultOutput = docEntry.extend({
+  state: writeState,
+  availableActions: z.array(actionDescriptor),
+})
+
+export const actResultOutput = writeResultOutput.extend({
+  doc: doc.nullable(),
+})
+
 export const mediaListOutput = z.object({
   items: z.array(mediaItem),
   total: z.number(),

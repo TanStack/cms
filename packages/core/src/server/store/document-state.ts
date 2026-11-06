@@ -59,6 +59,7 @@ import {
 import { commitDeletion } from './write'
 import { systemContext } from '../access-context'
 import type { ResolvedCmsConfig } from '../../config'
+import type { WriteState } from '../../ops'
 import type {
   Action,
   ActionDescriptor,
@@ -261,6 +262,32 @@ export async function documentStateLabel(
   const { view } = await loadView(storage, strategy, collection, docId)
   if (view.changeSet?.stranded) return 'Stranded'
   return strategy.label(view.changeSet?.workflow?.state, view)
+}
+
+/** Where a document stands, as `save` and `act` report it (see `WriteState`). */
+export async function documentWriteState(
+  collection: string,
+  docId: string,
+): Promise<WriteState> {
+  const storage = await getStorage()
+  const strategy = documentStateStrategy(collection)
+  const { view } = await loadView(storage, strategy, collection, docId)
+  const cs = view.changeSet
+  return {
+    label: cs?.stranded
+      ? 'Stranded'
+      : strategy.label(cs?.workflow?.state, view),
+    published: view.live?.published ?? false,
+    revision: view.live?.revision ?? 0,
+    changeSet: cs
+      ? {
+          id: cs.id,
+          version: cs.version,
+          source: cs.source,
+          publishAt: cs.publishAt,
+        }
+      : null,
+  }
 }
 
 /**
