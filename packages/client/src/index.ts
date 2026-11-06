@@ -6,6 +6,7 @@ export {
   CmsApiError,
   CMS_API_PATH,
   CMS_READ_MODE_HEADER,
+  related,
 } from './client'
 export type {
   CmsClient,

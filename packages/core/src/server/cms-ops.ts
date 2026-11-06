@@ -504,7 +504,7 @@ async function dispatch(
     }
 
     case 'list_documents':
-      return store.listAs(ctx, input)
+      return store.listAs(ctx, { ...input, populate: input?.populate ?? false })
 
     case 'get_document':
       return store.getAs(ctx, input)
@@ -513,6 +513,7 @@ async function dispatch(
       const found = await store.getAs(withMode(ctx, 'edit'), {
         collection: input.collection,
         id: input.id,
+        populate: false,
       })
       if (!found) {
         throw new CmsError(
@@ -610,6 +611,7 @@ async function dispatch(
         limit: input?.limit,
         offset: input?.offset,
         cursor: input?.cursor,
+        populate: input?.populate,
       })
 
     case 'list_revisions':

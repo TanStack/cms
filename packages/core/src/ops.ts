@@ -218,12 +218,28 @@ export const sortInput = z.object({
   dir: z.enum(['asc', 'desc']).optional(),
 })
 
-const populateInput = z
-  .boolean()
-  .optional()
-  .describe(
-    'Also return the documents its relation fields point to, under `relations` (keyed by field path). Default false.',
-  )
+/**
+ * Which relation paths to populate: every one (`true`), none (`false`), or
+ * the listed paths and the relation paths under them (`['author', 'blocks']`).
+ */
+export type PopulateSelection = boolean | ReadonlyArray<string>
+
+const populateSelection = z.union([
+  z.boolean(),
+  z.array(z.string().min(1)).max(64),
+])
+
+const POPULATE_HELP =
+  'Related documents come back under `relations`, keyed by relation field path (`author`, `blocks.2.author`), depth 1 (their own relations stay ids). Missing and unreadable targets are null, and dropped from arrays. `false` returns ids only; an array of paths selects those relations (and the ones under them).'
+
+const populateInput = populateSelection
+  .default(true)
+  .describe(`${POPULATE_HELP} Default true.`)
+
+/** The agent tools' list and search default: ids only, unless asked. */
+const agentPopulateInput = populateSelection
+  .default(false)
+  .describe(`${POPULATE_HELP} Default false: ids only, to keep results small.`)
 
 /**
  * The `get` bag: one document by `id` or by `locator`, never both. What the
@@ -300,7 +316,8 @@ export type GetOptions<C extends string = string> = {
   /** `false`: the committed document, without staged changes (see `getInput`). */
   staged?: boolean
   locale?: string
-  populate?: boolean
+  /** Default `true`. */
+  populate?: PopulateSelection
 } & ({ id: string; locator?: never } | { locator: string; id?: never })
 
 /** `list`'s options (see `listInput`). */
@@ -312,21 +329,25 @@ export interface ListOptions<C extends string = string> {
   limit?: number
   offset?: number
   cursor?: string
-  populate?: boolean
+  /** Default `true`. */
+  populate?: PopulateSelection
 }
 
 /** One document as `get` and `list` return it. */
-export interface ReadResult<TDoc = Doc> {
+export interface ReadResult<TDoc = Doc, C extends string = string> {
   id: string
-  collection: string
+  collection: C
   doc: TDoc
-  /** With `populate`: the related documents the reader may see. */
+  /**
+   * The related documents the reader may see, when populated (the default).
+   * Read them with `related(result, path)`.
+   */
   relations?: Relations
 }
 
 /** One page of `list`. */
-export interface ListResult<TDoc = Doc> {
-  items: Array<ReadResult<TDoc>>
+export interface ListResult<TDoc = Doc, C extends string = string> {
+  items: Array<ReadResult<TDoc, C>>
   total: number
   /** Pass as `cursor` to read the next page; absent on the last page. */
   nextCursor?: string
@@ -337,22 +358,28 @@ export interface ListResult<TDoc = Doc> {
  * registry: the store (`cmsAs(cms, ctx).get`), HTTP and Start (`get`), the
  * client (`client.get`) and the agent tools (`get_document`, via
  * `agentToolName`). Full-text search stays its own verb
- * (`search_documents`).
+ * (`search_documents`). `agentInput` carries the agent tools' one
+ * difference: `list_documents` returns ids unless the agent asks for
+ * relations.
  */
 export const readVerbs = [
   {
     name: 'get',
     noun: 'document',
     description:
-      'Read one document by collection and id, or by collection and locator (its slug). Returns { id, collection, doc }, or null when it is missing or not visible to the reader. A live reader sees the published version; preview and edit readers see the working copy, staged changes included.',
+      'Read one document by collection and id, or by collection and locator (its slug). Returns { id, collection, doc, relations }, or null when it is missing or not visible to the reader. A live reader sees the published version; preview and edit readers see the working copy, staged changes included. Populated by default: the documents its relation fields point to come back under relations (pass populate: false for ids only).',
     input: getInput,
+    agentInput: getInput,
   },
   {
     name: 'list',
     noun: 'documents',
     description:
-      'List documents of one collection (or of every collection the reader may read), with field filters, sort, and paging. Returns { items: [{ id, collection, doc }], total, nextCursor? }. A live reader sees published documents only.',
+      'List documents of one collection (or of every collection the reader may read), with field filters, sort, and paging. Returns { items: [{ id, collection, doc, relations }], total, nextCursor? }. A live reader sees published documents only. Populated by default (pass populate: false for ids only).',
+    agentDescription:
+      'List documents of one collection (or of every collection the reader may read), with field filters, sort, and paging. Returns { items: [{ id, collection, doc }], total, nextCursor? }. A live reader sees published documents only. Relation fields are ids only unless you pass populate (true, or the relation paths you need).',
     input: listInput,
+    agentInput: listInput.extend({ populate: agentPopulateInput }),
   },
 ] as const
 
@@ -533,8 +560,9 @@ export const opSchemas: Array<OpSchema> = [
   ...readVerbs.map((verb): OpSchema => ({
     name: agentToolName(verb),
     kind: 'read',
-    description: verb.description,
-    inputSchema: verb.input,
+    description:
+      'agentDescription' in verb ? verb.agentDescription : verb.description,
+    inputSchema: verb.agentInput,
   })),
   ...writeVerbs.flatMap((verb): Array<OpSchema> =>
     verb.agent
@@ -728,7 +756,7 @@ export const opSchemas: Array<OpSchema> = [
     name: 'search_documents',
     kind: 'read',
     description:
-      'Search and filter documents across one or all collections by text query, field filters, locale, and published status.',
+      'Search and filter documents across one or all collections by text query, field filters, locale, and published status. Relation fields are ids only unless you pass populate (true, or the relation paths you need).',
     inputSchema: z.object({
       collection: z.string().optional(),
       query: z
@@ -752,6 +780,7 @@ export const opSchemas: Array<OpSchema> = [
         .string()
         .optional()
         .describe('`nextCursor` from the previous page of the same query.'),
+      populate: agentPopulateInput,
     }),
   },
   {

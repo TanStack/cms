@@ -141,8 +141,10 @@ type GetOptions = {
   collection: string
   staged?: boolean // `false`: the committed document, without staged changes
   locale?: string // with `locator`: match the document in this locale
-  populate?: boolean // default false
+  populate?: PopulateSelection // default true
 } & ({ id: string } | { locator: string }) // exactly one
+
+type PopulateSelection = boolean | ReadonlyArray<string> // every relation, none, or these paths
 
 interface ListOptions {
   collection?: string // omit to list every collection ctx may read
@@ -152,18 +154,18 @@ interface ListOptions {
   limit?: number // 1–500, default 100
   offset?: number
   cursor?: string // `nextCursor` from the previous page
-  populate?: boolean // default false
+  populate?: PopulateSelection // default true
 }
 
-interface ReadResult<TDoc = Doc> {
+interface ReadResult<TDoc = Doc, C extends string = string> {
   id: string
-  collection: string
+  collection: C
   doc: TDoc
-  relations?: Record<string, Doc | Array<Doc> | null> // with `populate`
+  relations?: Record<string, Doc | Array<Doc> | null> // unless `populate: false`
 }
 
-interface ListResult<TDoc = Doc> {
-  items: Array<ReadResult<TDoc>>
+interface ListResult<TDoc = Doc, C extends string = string> {
+  items: Array<ReadResult<TDoc, C>>
   total: number
   nextCursor?: string
 }
@@ -194,16 +196,24 @@ export async function addToCart(cartId: string, variantId: string) {
 
 A `locator` is the document's slug or its id, with leading slashes ignored. A document that is missing, or that `ctx` can't see, is `null` from `get` and absent from `list`. Documents are redacted for `ctx`, and filtering or sorting on a field it can't read is `FORBIDDEN`. Both functions validate the bag (`getInput`, `listInput` from `@tanstack/cms-core`) and throw `BAD_REQUEST` for an invalid one.
 
-Full-text search stays its own verb, `queryDocumentsAs` with `query`, and `search_documents` for agents. The older read verbs below keep their behaviour.
+Both verbs populate relations by default. The related documents come back beside the document, under `relations`, keyed by relation field path (`author`, `seo.image`, `blocks.2.author`); `doc` keeps the ids. Population is one level deep: a related document's own relation fields stay ids, so cycles and self-references can't recurse. A related document is read and redacted as `ctx` reads it. A missing, trashed or hidden target is `null`, or dropped from a `many` array, whether the document or its whole collection is hidden, so a reader can't tell hidden from missing. `list` batches the reads: one storage read per target collection for the whole page, not one per row. Pass `populate: false` for ids only, or an array of paths to populate just those (and the relations under them). `related(result, path)` from `@tanstack/cms-core` reads one relation back, typed from `Register`: a registered relation field gives the target's document type, or an array for `many: true`.
+
+Full-text search stays its own verb, `queryDocumentsAs` with `query`, and `search_documents` for agents. The older read verbs below keep their behaviour, populating only when asked.
 
 ```ts validate=type
-import { listAs, publicContext } from '@tanstack/cms-core/server'
+import { related } from '@tanstack/cms-core'
+import { getAs, listAs, publicContext } from '@tanstack/cms-core/server'
+
+export async function postWithAuthor(slug: string) {
+  const post = await getAs(publicContext(), { collection: 'post', locator: slug })
+  return post && { post: post.doc, author: related(post, 'author') }
+}
 
 export async function allPosts() {
   const ids: Array<string> = []
   let cursor: string | undefined
   do {
-    const page = await listAs(publicContext(), { collection: 'post', limit: 500, cursor })
+    const page = await listAs(publicContext(), { collection: 'post', limit: 500, cursor, populate: false })
     ids.push(...page.items.map((i) => i.id))
     cursor = page.nextCursor
   } while (cursor)
@@ -222,7 +232,7 @@ interface QueryDocumentsOptions {
   collections?: Array<string> // restrict a cross-collection query
   query?: string // full-text search over title and content
   locale?: string
-  populate?: boolean // attach `relations` to each item
+  populate?: PopulateSelection // attach `relations` to each item (default false)
   where?: Record<string, unknown> | ReadonlyArray<WhereClause> // see "Filters" below
   sort?: { field: string; dir?: 'asc' | 'desc' } // a system column or a field path (`seo.score`)
   limit?: number
@@ -399,7 +409,7 @@ function populateRelationsAs(ctx: AccessContext, collectionName: string, doc: Do
 function populateRelations(collectionName: string, doc: Doc): Promise<Record<string, Doc | Array<Doc> | null>> // deprecated: reads as publicContext()
 ```
 
-Resolves every `relation` field of `doc` to the target document(s) `ctx` can read, keyed by field name. A `publicRead` context sees published targets the way it sees published sources. Fields whose target collection `ctx` can't read are left out.
+Resolves every `relation` field of `doc` to the target document(s) `ctx` can read, keyed by field name. A missing, trashed or hidden target is `null` (dropped from a `many` array), including one in a collection `ctx` can't read. A `publicRead` context sees published targets the way it sees published sources.
 
 ### `listDocumentsAs(ctx, collection?, options?)`
 

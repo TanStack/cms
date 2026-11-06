@@ -86,7 +86,11 @@ describe('createCmsClient', () => {
       id: 'a',
       collection: 'post',
       doc: expect.objectContaining({ title: 'A' }),
+      relations: {},
     })
+    expect(
+      await anon.get({ collection: 'post', id: 'a', populate: false }),
+    ).not.toHaveProperty('relations')
     expect(await anon.get({ collection: 'post', id: 'b' })).toBeNull()
     const page = await anon.list({ collection: 'post' })
     expect(page.items.map((i) => i.id)).toEqual(['a'])

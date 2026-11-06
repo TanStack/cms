@@ -63,11 +63,11 @@ export interface CmsReads {
   /** One document by `id` or `locator`, or `null` (see `getAs`). */
   get: <C extends string>(
     options: GetOptions<C>,
-  ) => Promise<ReadResult<RegisteredDoc<C>> | null>
+  ) => Promise<ReadResult<RegisteredDoc<C>, C> | null>
   /** One page of documents (see `listAs`). */
   list: <C extends string = string>(
     options?: ListOptions<C>,
-  ) => Promise<ListResult<RegisteredDoc<C>>>
+  ) => Promise<ListResult<RegisteredDoc<C>, C>>
   queryDocuments: Bound<typeof queryDocumentsAs>
   groupDocuments: Bound<typeof groupDocumentsAs>
   queryDocumentSummaries: Bound<typeof queryDocumentSummariesAs>

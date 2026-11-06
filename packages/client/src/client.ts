@@ -33,6 +33,9 @@ import type {
   ListResult,
   ReadResult,
   RegisteredCollectionName,
+  RelatedAt,
+  Relations,
+  RelationPath,
   RegisteredDoc,
   RegisteredOpInput,
   RegisteredOpName,
@@ -143,15 +146,20 @@ export interface CmsClient {
   readonly mode?: ReadMode
   /**
    * One document by `id` or `locator` (its slug), or `null` when it is
-   * missing or the caller can't see it. Typed from `Register`.
+   * missing or the caller can't see it. Typed from `Register`. Related
+   * documents come back under `relations` unless `populate` is `false`;
+   * read them with `related(result, path)`.
    */
   get: <C extends RegisteredCollectionName>(
     options: GetOptions<C>,
-  ) => Promise<ReadResult<RegisteredDoc<C>> | null>
-  /** One page of documents, with filters, sort, and cursor paging. */
+  ) => Promise<ReadResult<RegisteredDoc<C>, C> | null>
+  /**
+   * One page of documents, with filters, sort, and cursor paging, each
+   * populated like `get`.
+   */
   list: <C extends RegisteredCollectionName>(
     options?: ListOptions<C>,
-  ) => Promise<ListResult<RegisteredDoc<C>>>
+  ) => Promise<ListResult<RegisteredDoc<C>, C>>
   /**
    * Create or change a document: `doc` holds the fields to change. Returns
    * the working copy, the state (its `revision` and `changeSet.version` are
@@ -196,6 +204,17 @@ export interface CmsClient {
   ) => CmsCollectionClient<RegisteredDoc<C>>
   /** Raw fetch against the API base (for media URLs etc.). */
   fetch: (path: string, init?: RequestInit) => Promise<Response>
+}
+
+/**
+ * The related document(s) at `path` of a populated `get`/`list` result,
+ * typed from `Register` (see `related` in `@tanstack/cms-core`).
+ */
+export function related<C extends string, P extends RelationPath<C>>(
+  result: { collection: C; relations?: Relations },
+  path: P,
+): RelatedAt<C, P> {
+  return (result.relations?.[path] ?? null) as RelatedAt<C, P>
 }
 
 export function createCmsClient(options: CmsClientOptions): CmsClient {

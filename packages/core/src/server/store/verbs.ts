@@ -11,10 +11,11 @@ import { canReadCollection, isLiveRead } from '../access-context'
 import { collections } from './internal'
 import { queryDocumentsAs } from './query'
 import {
-  populateRelationsAs,
   readBySlug,
   readDocumentAs,
   readDocumentWithPendingAs,
+  resolveRelationsAs,
+  wantsRelations,
 } from './read'
 import type { AccessContext } from '../access-context'
 import type { GetOptions, ListOptions, ListResult, ReadResult } from '../../ops'
@@ -24,7 +25,8 @@ import type { GetOptions, ListOptions, ListResult, ReadResult } from '../../ops'
  * id; leading slashes ignored). A `live` context reads the published
  * version; `preview` and `edit` read the working copy, with staged changes
  * overlaid. `null` when the document is missing or `ctx` can't see it; the
- * returned document is redacted for `ctx`.
+ * returned document is redacted for `ctx`. Relations are populated unless
+ * `populate` is `false` (see `resolveRelationsAs`).
  */
 export async function getAs(
   ctx: AccessContext,
@@ -44,20 +46,22 @@ export async function getAs(
       ? await readDocumentAs(ctx, collection, id)
       : (await readDocumentWithPendingAs(ctx, collection, id)).doc
   if (!doc) return null
-  return {
-    id,
-    collection,
-    doc,
-    ...(bag.populate
-      ? { relations: await populateRelationsAs(ctx, collection, doc) }
-      : {}),
-  }
+  const populate = bag.populate
+  if (!wantsRelations(populate)) return { id, collection, doc }
+  const [relations] = await resolveRelationsAs(
+    ctx,
+    [{ collection, doc }],
+    populate,
+  )
+  return { id, collection, doc, relations: relations ?? {} }
 }
 
 /**
  * One page of the documents `ctx` may read, in one collection or across
  * every collection `ctx` may read. Filtering or sorting on a field `ctx` may
- * not read is `FORBIDDEN`; documents are redacted for `ctx`.
+ * not read is `FORBIDDEN`; documents are redacted for `ctx`. Each item's
+ * relations are populated unless `populate` is `false`, with one storage
+ * read per target collection for the whole page.
  */
 export async function listAs(
   ctx: AccessContext,

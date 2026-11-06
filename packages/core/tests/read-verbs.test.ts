@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   agentToolName,
   createCms,
@@ -11,10 +11,12 @@ import {
   normalizeSession,
   opSchemas,
   readVerbs,
+  related,
 } from '../src/index'
 import {
   closeStore,
   commitDocument,
+  deleteDocument,
   getAs,
   listAs,
   queryDocuments,
@@ -28,6 +30,7 @@ import {
   systemContext,
 } from '../src/server/access-context'
 import { cmsAs } from '../src/server/cms-as'
+import { getStorage } from '../src/server/storage'
 import type { Cms, CmsConfig, Doc, ListResult, ReadResult } from '../src/index'
 
 const dirs: Array<string> = []
@@ -77,10 +80,41 @@ const memo = defineCollection({
   fields: [{ name: 'title', label: 'Title', type: 'text' }],
 })
 
+const node = defineCollection({
+  name: 'node',
+  label: 'Nodes',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text' },
+    { name: 'parent', label: 'Parent', type: 'relation', collection: 'node' },
+    {
+      name: 'links',
+      label: 'Links',
+      type: 'relation',
+      collection: 'node',
+      many: true,
+    },
+    { name: 'memo', label: 'Memo', type: 'relation', collection: 'memo' },
+    {
+      name: 'meta',
+      label: 'Meta',
+      type: 'group',
+      fields: [
+        {
+          name: 'owner',
+          label: 'Owner',
+          type: 'relation',
+          collection: 'author',
+        },
+      ],
+    },
+  ],
+})
+
 function config(): CmsConfig {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-verbs-'))
   dirs.push(dataDir)
-  return { dataDir, collections: [author, post, memo], blockTypes: [] }
+  return { dataDir, collections: [author, post, memo, node], blockTypes: [] }
 }
 
 async function seeded(): Promise<Cms> {
@@ -110,6 +144,24 @@ async function seeded(): Promise<Cms> {
       author: 'bob',
     })
     await commitDocument('memo', 'm1', { title: 'Memo', published: true })
+    await commitDocument('node', 'a', { title: 'A', published: true })
+    await commitDocument('node', 'gone', { title: 'Gone', published: true })
+    await commitDocument('node', 'b', {
+      title: 'B',
+      parent: 'a',
+      links: ['a', 'gone'],
+      memo: 'm1',
+      meta: { owner: 'bob' },
+      published: true,
+    })
+    await commitDocument('node', 'a', {
+      title: 'A',
+      parent: 'b',
+      links: ['a', 'b'],
+      meta: { owner: 'ada' },
+      published: true,
+    })
+    await deleteDocument('node', 'gone', { purge: true, force: true })
     await stageWrite({
       collection: 'post',
       docId: 'hello',
@@ -132,6 +184,7 @@ describe('get', () => {
       id: 'hello',
       collection: 'post',
       doc: expect.objectContaining({ title: 'Hello' }),
+      relations: { author: expect.objectContaining({ name: 'Ada' }) },
     })
     expect(byId?.doc).not.toHaveProperty('secret')
     expect((await pub.get({ collection: 'post', locator: '/hello' }))?.id).toBe(
@@ -186,20 +239,80 @@ describe('get', () => {
     ).toBe('m1')
   })
 
-  it('populates only when asked (no default flip in this phase)', async () => {
+  it('populates by default; populate: false returns ids only', async () => {
     const cms = await seeded()
     const db = cmsAs(cms, publicContext())
-    expect(
-      await db.get({ collection: 'post', id: 'hello' }),
-    ).not.toHaveProperty('relations')
-    const populated = await db.get({
-      collection: 'post',
-      id: 'hello',
-      populate: true,
-    })
-    expect(populated?.relations?.author).toEqual(
+    const populated = await db.get({ collection: 'post', id: 'hello' })
+    expect(populated && related(populated, 'author')).toEqual(
       expect.objectContaining({ name: 'Ada' }),
     )
+    const plain = await db.get({
+      collection: 'post',
+      id: 'hello',
+      populate: false,
+    })
+    expect(plain).not.toHaveProperty('relations')
+    expect(plain?.doc.author).toBe('ada')
+    expect(plain && related(plain, 'author')).toBeNull()
+  })
+
+  it('populates only the selected paths', async () => {
+    const cms = await seeded()
+    const db = cmsAs(cms, systemContext('test: populate'))
+    const got = await db.get({
+      collection: 'node',
+      id: 'a',
+      populate: ['links', 'meta'],
+    })
+    expect(Object.keys(got?.relations ?? {}).sort()).toEqual([
+      'links',
+      'meta.owner',
+    ])
+    expect(
+      (await db.get({ collection: 'node', id: 'a', populate: ['meta.owner'] }))
+        ?.relations,
+    ).toEqual({ 'meta.owner': expect.objectContaining({ name: 'Ada' }) })
+    expect(
+      await db.get({ collection: 'node', id: 'a', populate: [] }),
+    ).not.toHaveProperty('relations')
+  })
+
+  it('populates depth 1, so cycles and self-references stay ids', async () => {
+    const cms = await seeded()
+    const db = cmsAs(cms, systemContext('test: populate'))
+    const a = await db.get({ collection: 'node', id: 'a' })
+    expect(a?.relations?.parent).toEqual(
+      expect.objectContaining({ title: 'B', parent: 'a' }),
+    )
+    expect(a?.relations?.links).toEqual([
+      expect.objectContaining({ title: 'A', links: ['a', 'b'] }),
+      expect.objectContaining({ title: 'B' }),
+    ])
+  })
+
+  it('resolves trashed, missing and hidden targets to null', async () => {
+    const cms = await seeded()
+    await cms.run(() =>
+      deleteDocument('author', 'ada', { actor: 'test', force: true }),
+    )
+    const sys = cmsAs(cms, systemContext('test: populate'))
+    expect(
+      (await sys.get({ collection: 'post', id: 'hello' }))?.relations,
+    ).toEqual({ author: null })
+    expect(
+      (await sys.get({ collection: 'node', id: 'b' }))?.relations?.links,
+    ).toEqual([expect.objectContaining({ title: 'A' })])
+    const viewer = cmsAs(
+      cms,
+      accessContext({ session: as('viewer'), mode: 'live' }),
+    )
+    const b = await viewer.get({ collection: 'node', id: 'b' })
+    // Bob is a draft author; memos are for editors only.
+    expect(b?.relations?.['meta.owner']).toBeNull()
+    expect(b?.relations?.memo).toBeNull()
+    expect(b?.relations?.links).toEqual([
+      expect.objectContaining({ title: 'A' }),
+    ])
   })
 
   it('takes exactly one of id or locator', async () => {
@@ -227,6 +340,7 @@ describe('list', () => {
       id: 'hello',
       collection: 'post',
       doc: expect.not.objectContaining({ secret: 's1' }),
+      relations: { author: expect.objectContaining({ name: 'Ada' }) },
     })
     expect(
       (await pub.list({ collection: 'post', locale: 'es' })).items.map(
@@ -261,7 +375,7 @@ describe('list', () => {
     const viewer = accessContext({ session: as('viewer'), mode: 'live' })
     const all = await cmsAs(cms, viewer).list()
     expect(new Set(all.items.map((i) => i.collection))).toEqual(
-      new Set(['author', 'post']),
+      new Set(['author', 'post', 'node']),
     )
   })
 
@@ -276,21 +390,53 @@ describe('list', () => {
     })
   })
 
-  it('populates per item only when asked', async () => {
+  it('populates per item by default, unless populate is false', async () => {
     const cms = await seeded()
     const db = cmsAs(cms, systemContext('test: populate'))
-    const plain = await db.list({ collection: 'post' })
+    const plain = await db.list({ collection: 'post', populate: false })
     expect(plain.items.every((i) => !('relations' in i))).toBe(true)
     const populated = await db.list({
       collection: 'post',
       sort: { field: 'rank' },
-      populate: true,
     })
-    expect(populated.items.map((i) => i.relations?.author ?? null)).toEqual([
+    expect(populated.items.map((i) => related(i, 'author'))).toEqual([
       expect.objectContaining({ name: 'Bob' }),
       expect.objectContaining({ name: 'Ada' }),
       null,
     ])
+  })
+
+  it('reads each target collection once per page', async () => {
+    const cms = await seeded()
+    await cms.run(async () => {
+      for (let i = 0; i < 20; i++) {
+        await commitDocument('post', `p${i}`, {
+          title: `P${i}`,
+          author: i % 2 ? 'ada' : 'bob',
+        })
+      }
+      const storage = await getStorage()
+      const spy = vi.spyOn(storage, 'getDocuments')
+      try {
+        const page = await listAs(systemContext('test: populate'), {
+          collection: 'post',
+        })
+        expect(page.items).toHaveLength(23)
+        expect(spy.mock.calls.map(([target]) => target)).toEqual(['author'])
+        expect(new Set(spy.mock.calls[0]?.[1])).toEqual(new Set(['ada', 'bob']))
+        spy.mockClear()
+        await listAs(systemContext('test: populate'), {
+          collection: 'node',
+        })
+        expect(spy.mock.calls.map(([target]) => target).sort()).toEqual([
+          'author',
+          'memo',
+          'node',
+        ])
+      } finally {
+        spy.mockRestore()
+      }
+    })
   })
 })
 
@@ -318,9 +464,61 @@ describe('the registry', () => {
     ])
     const tool = (name: string) => opSchemas.find((s) => s.name === name)
     expect(tool('get_document')?.inputSchema).toBe(getInput)
-    expect(tool('list_documents')?.inputSchema).toBe(listInput)
+    expect(tool('list_documents')?.inputSchema).not.toBe(listInput)
+    expect(readVerbs[1].agentInput.shape.where).toBe(listInput.shape.where)
     expect(tool('read_document')?.description).toMatch(/^Deprecated/)
     expect(tool('search_documents')).toBeDefined()
+  })
+
+  it('populates get_document by default, list and search only when asked', async () => {
+    const cms = await seeded()
+    await cms.run(async () => {
+      const ctx = editor()
+      const got = (await runOp(
+        'get_document',
+        { collection: 'post', id: 'draft' },
+        'agent',
+        ctx,
+      )) as ReadResult
+      expect(got.relations).toEqual({
+        author: expect.objectContaining({ name: 'Bob' }),
+      })
+      const listed = (await runOp(
+        'list_documents',
+        { collection: 'post' },
+        'agent',
+        ctx,
+      )) as ListResult
+      expect(listed.items.some((i) => 'relations' in i)).toBe(false)
+      const asked = (await runOp(
+        'list_documents',
+        { collection: 'post', populate: ['author'] },
+        'agent',
+        ctx,
+      )) as ListResult
+      expect(asked.items.some((i) => i.relations?.author)).toBe(true)
+      const searched = (await runOp(
+        'search_documents',
+        { collection: 'post' },
+        'agent',
+        ctx,
+      )) as { items: Array<{ relations?: unknown }> }
+      expect(searched.items.some((i) => 'relations' in i)).toBe(false)
+      const searchedPopulated = (await runOp(
+        'search_documents',
+        { collection: 'post', populate: true },
+        'agent',
+        ctx,
+      )) as { items: Array<{ relations?: unknown }> }
+      expect(searchedPopulated.items.some((i) => i.relations)).toBe(true)
+      const legacy = (await runOp(
+        'read_document',
+        { collection: 'post', id: 'hello' },
+        'agent',
+        ctx,
+      )) as Doc
+      expect(legacy).not.toHaveProperty('relations')
+    })
   })
 
   it('serves get and list as agent tools; read_document keeps its shape', async () => {

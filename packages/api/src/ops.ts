@@ -664,6 +664,7 @@ const _ops = {
         limit: input.limit,
         offset: input.offset,
         cursor: input.cursor,
+        populate: false,
       })
       return {
         items: result.items.map((i) => ({
