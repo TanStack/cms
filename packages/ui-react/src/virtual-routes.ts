@@ -3,89 +3,50 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { CMS_ROUTE_KEYS } from '@tanstack/cms-core/definition'
+import type {
+  CmsRouteKey,
+  CmsRouteSurface,
+} from '@tanstack/cms-core/definition'
 import { rootRoute, index, route } from '@tanstack/virtual-file-routes'
 import type {
   VirtualRouteNode,
   VirtualRootRoute,
 } from '@tanstack/virtual-file-routes'
 
-/** Every route the CMS UI can mount, by stable key. */
-export type CmsRouteKey =
-  | 'index'
-  | 'page'
-  | 'post'
-  | 'preview'
-  | 'sitemap'
-  | 'robots'
-  | 'notFound'
-  | 'content'
-  | 'edit'
-  | 'agent'
-  | 'review'
-  | 'settings'
-  | 'apiWebMcp'
-  | 'apiV1'
-  | 'apiMcp'
-  | 'apiMedia'
-  | 'apiMediaFile'
+/** Every route the CMS UI can mount, by stable key (defined in `@tanstack/cms-core/definition`). */
+export type { CmsRouteKey }
 
-type RouteGroup = 'public' | 'admin' | 'api'
-
-const ROUTES: ReadonlyArray<{
-  key: CmsRouteKey
-  group: RouteGroup
-  /** URL path; `null` for the index route. Admin paths get `adminBasePath`. */
-  path: string | null
-  file: string
-}> = [
-  { key: 'index', group: 'public', path: null, file: 'index.tsx' },
-  { key: 'page', group: 'public', path: '/p/$id', file: 'p.$id.tsx' },
-  { key: 'post', group: 'public', path: '/post/$id', file: 'post.$id.tsx' },
+/** Each route key's file and path; the keys and their surfaces come from core's `CMS_ROUTE_KEYS`. */
+const ROUTES: Record<
+  CmsRouteKey,
   {
-    key: 'preview',
-    group: 'public',
+    /** URL path; `null` for the index route. Admin paths get `adminBasePath`. */
+    path: string | null
+    file: string
+  }
+> = {
+  index: { path: null, file: 'index.tsx' },
+  page: { path: '/p/$id', file: 'p.$id.tsx' },
+  post: { path: '/post/$id', file: 'post.$id.tsx' },
+  preview: {
     path: '/preview/$collection/$id',
     file: 'preview.$collection.$id.tsx',
   },
-  {
-    key: 'sitemap',
-    group: 'public',
-    path: '/sitemap.xml',
-    file: 'sitemap.xml.ts',
-  },
-  {
-    key: 'robots',
-    group: 'public',
-    path: '/robots.txt',
-    file: 'robots.txt.ts',
-  },
-  { key: 'notFound', group: 'public', path: '/$', file: '$.tsx' },
-  { key: 'content', group: 'admin', path: '/content', file: 'content.tsx' },
-  {
-    key: 'edit',
-    group: 'admin',
-    path: '/edit/$collection/$id',
-    file: 'edit.$collection.$id.tsx',
-  },
-  { key: 'agent', group: 'admin', path: '/agent', file: 'agent.tsx' },
-  { key: 'review', group: 'admin', path: '/review', file: 'review.tsx' },
-  { key: 'settings', group: 'admin', path: '/settings', file: 'settings.tsx' },
-  { key: 'apiWebMcp', group: 'api', path: '/api/cms', file: 'api.cms.ts' },
-  {
-    key: 'apiV1',
-    group: 'api',
-    path: '/api/cms/v1/$',
-    file: 'api.cms.v1.$.ts',
-  },
-  { key: 'apiMcp', group: 'api', path: '/api/mcp', file: 'api.mcp.ts' },
-  { key: 'apiMedia', group: 'api', path: '/api/media', file: 'api.media.ts' },
-  {
-    key: 'apiMediaFile',
-    group: 'api',
-    path: '/api/media/$name',
-    file: 'api.media.$name.ts',
-  },
-]
+  sitemap: { path: '/sitemap.xml', file: 'sitemap.xml.ts' },
+  robots: { path: '/robots.txt', file: 'robots.txt.ts' },
+  notFound: { path: '/$', file: '$.tsx' },
+  content: { path: '/content', file: 'content.tsx' },
+  edit: { path: '/edit/$collection/$id', file: 'edit.$collection.$id.tsx' },
+  agent: { path: '/agent', file: 'agent.tsx' },
+  review: { path: '/review', file: 'review.tsx' },
+  settings: { path: '/settings', file: 'settings.tsx' },
+  apiWebMcp: { path: '/api/cms', file: 'api.cms.ts' },
+  apiV1: { path: '/api/cms/v1/$', file: 'api.cms.v1.$.ts' },
+  apiMcp: { path: '/api/mcp', file: 'api.mcp.ts' },
+  apiMedia: { path: '/api/media', file: 'api.media.ts' },
+  apiMediaFile: { path: '/api/media/$name', file: 'api.media.$name.ts' },
+}
 
 export interface CmsVirtualRoutesOptions {
   /**
@@ -279,27 +240,30 @@ export function cmsVirtualRoutes(
     : rel(packageFile('__root.tsx'))
 
   const include = options.include ?? {}
-  const enabled: Record<RouteGroup, boolean> = {
+  const enabled: Record<CmsRouteSurface, boolean> = {
     public: include.public ?? true,
     admin: include.admin ?? true,
     api: include.api ?? true,
   }
 
   const uiChildren: Array<VirtualRouteNode> = []
-  for (const def of ROUTES) {
-    if (!enabled[def.group]) continue
-    const override = options.routes?.[def.key]
-    if (override === false) continue
-    const urlPath =
-      def.group === 'admin' && def.path ? `${adminBase}${def.path}` : def.path
-    let file: string
-    if (override) file = userFile(override)
-    else if (def.group === 'admin' && adminBase && urlPath) {
-      file = rel(
-        writePrefixedRouteFile(packageFile(def.file), urlPath, generatedDir),
-      )
-    } else file = rel(packageFile(def.file))
-    uiChildren.push(urlPath === null ? index(file) : route(urlPath, file))
+  for (const surface of ['public', 'admin', 'api'] as const) {
+    if (!enabled[surface]) continue
+    for (const key of CMS_ROUTE_KEYS[surface]) {
+      const def = ROUTES[key]
+      const override = options.routes?.[key]
+      if (override === false) continue
+      const urlPath =
+        surface === 'admin' && def.path ? `${adminBase}${def.path}` : def.path
+      let file: string
+      if (override) file = userFile(override)
+      else if (surface === 'admin' && adminBase && urlPath) {
+        file = rel(
+          writePrefixedRouteFile(packageFile(def.file), urlPath, generatedDir),
+        )
+      } else file = rel(packageFile(def.file))
+      uiChildren.push(urlPath === null ? index(file) : route(urlPath, file))
+    }
   }
 
   const underAdmin = (

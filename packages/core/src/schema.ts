@@ -19,6 +19,14 @@ import { z } from 'zod'
 import { contentLocales, getCmsConfig } from './config'
 import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { StorageAdapter } from './storage/types'
+import { isBuiltInFieldType } from './lib/authoring'
+
+export {
+  defineBlock,
+  defineCollection,
+  defineFieldType,
+  isBuiltInFieldType,
+} from './lib/authoring'
 
 /** The field types the engine and admin ship with. */
 export type BuiltInFieldType =
@@ -100,47 +108,6 @@ export interface FieldTypeDefinition<TName extends string = string> {
   input?: (props: FieldInputProps) => unknown
   /** Admin list cell. Without one, the value is shown as text. */
   cell?: (props: FieldCellProps) => unknown
-}
-
-/** Type-safe identity helper for a custom field type. */
-export function defineFieldType<const TName extends string>(
-  definition: FieldTypeDefinition<TName>,
-): FieldTypeDefinition<TName> {
-  if (BUILT_IN_FIELD_TYPES.has(definition.name)) {
-    throw new Error(
-      `defineFieldType: "${definition.name}" is a built-in field type.`,
-    )
-  }
-  return definition
-}
-
-const BUILT_IN_FIELD_TYPES: ReadonlySet<string> = new Set<BuiltInFieldType>([
-  'text',
-  'textarea',
-  'markdown',
-  'number',
-  'boolean',
-  'image',
-  'asset',
-  'blocks',
-  'select',
-  'multiselect',
-  'relation',
-  'date',
-  'datetime',
-  'json',
-  'slug',
-  'email',
-  'url',
-  'color',
-  'richtext',
-  'group',
-  'array',
-])
-
-/** Whether `type` is one of the field types the engine ships with. */
-export function isBuiltInFieldType(type: string): type is BuiltInFieldType {
-  return BUILT_IN_FIELD_TYPES.has(type)
 }
 
 /** Custom field types registered on the CMS, keyed by name. */
@@ -631,49 +598,6 @@ export type DefineCollectionInput<TFields> = Omit<
   Collection<InferDocFromFields<TFields>>,
   'fields'
 > & { fields: TFields }
-
-/**
- * Type-safe identity helper for defining a collection with literal field names,
- * types, and options preserved for `InferDoc<typeof myCollection>`.
- *
- * Inside the argument, the `hooks` and `path` callbacks see the document type
- * inferred from the collection's `fields` (so e.g. a `preValidate` hook's
- * `args.doc` and a `path(doc, id)` callback's `doc` carry the declared fields),
- * rather than the loose `Doc`. The returned value preserves the collection's
- * literal types, so `InferDoc<typeof myCollection>` (and the literal
- * `titleField`, field names, …) continue to work unchanged. The returned type's
- * `hooks`/`path` are widened back to the loose `Collection` default so the
- * value stays assignable to a bare `Collection` everywhere (the `collections`
- * registry, `schemaFor`, the server store, …).
- *
- * Two type parameters are used so inference flows in the right order: `TFields`
- * is inferred first from the `fields` member and used to contextually type the
- * `hooks`/`path` callbacks; `TCollection` then captures the full collection
- * literal for the return type. Both are `const` so field literals survive.
- */
-export function defineCollection<
-  const TFields extends Array<Field>,
-  const TCollection extends DefineCollectionInput<TFields>,
->(
-  collection: TCollection & DefineCollectionInput<TFields>,
-): Omit<TCollection, 'hooks' | 'path'> & Pick<Collection, 'hooks' | 'path'> {
-  // Identity at runtime; the cast only widens the `hooks`/`path` callbacks back
-  // to the loose `Collection` default (the inferred-doc types in the argument
-  // don't structurally overlap the widened result).
-  // oxlint-disable-next-line eslint-js/no-restricted-syntax -- intentional widening of the declared doc-typed callbacks back to the loose Collection default
-  return collection as unknown as Omit<TCollection, 'hooks' | 'path'> &
-    Pick<Collection, 'hooks' | 'path'>
-}
-
-/**
- * Type-safe identity helper for defining a block type with literal `_type`,
- * field names, and options preserved for `InferBlock<typeof myBlock>`.
- */
-export function defineBlock<const TBlock extends BlockType>(
-  block: TBlock,
-): TBlock {
-  return block
-}
 
 /** Return the block-array field name for a collection, if one exists. */
 export function getBlocksField(collection: Collection): string | undefined {

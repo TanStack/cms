@@ -19,6 +19,8 @@ import {
 import type { AssetMediaKind, Collection, Field } from './schema'
 import type { CmsAssetsConfig } from './config'
 
+export { assetField } from './lib/authoring'
+
 export {
   DEFAULT_ASSET_COLLECTION,
   assetCollectionName,
@@ -128,29 +130,6 @@ export interface AssetFieldOptions {
   description?: string
   /** Create a database index for fast filtering/sorting on this field. */
   index?: boolean
-}
-
-/**
- * A strongly-typed `asset` field: a specialization of `relation` that targets
- * the asset collection and stores the asset id (or ids for `many`). `kinds`
- * narrows the picker to specific asset classes (e.g. `['image']`). The target
- * collection is resolved from `defineCms({ assets: { collection } })`.
- *
- * ```ts
- * fields: [assetField({ name: 'hero', label: 'Hero', kinds: ['image'] })]
- * ```
- */
-export function assetField(options: AssetFieldOptions): Field {
-  return {
-    name: options.name,
-    label: options.label,
-    type: 'asset',
-    ...(options.many ? { many: true } : {}),
-    ...(options.required !== undefined ? { required: options.required } : {}),
-    ...(options.kinds ? { kinds: [...options.kinds] } : {}),
-    ...(options.description ? { description: options.description } : {}),
-    ...(options.index ? { index: options.index } : {}),
-  }
 }
 
 /**

@@ -362,8 +362,9 @@ type RelationSearch = (
 ```ts
 function cmsVirtualRoutes(options?: CmsVirtualRoutesOptions): VirtualRootRoute
 
+// Re-exported from @tanstack/cms-core/definition (CMS_ROUTE_KEYS)
 type CmsRouteKey =
-  | 'index' | 'page' | 'post' | 'sitemap' | 'robots' | 'notFound'
+  | 'index' | 'page' | 'post' | 'preview' | 'sitemap' | 'robots' | 'notFound'
   | 'content' | 'edit' | 'agent' | 'review' | 'settings'
   | 'apiWebMcp' | 'apiV1' | 'apiMcp' | 'apiMedia' | 'apiMediaFile'
 ```

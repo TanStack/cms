@@ -51,6 +51,8 @@ export type {
   CmsAdminNavItem,
   WithPlugins,
   ResolvedCmsConfig,
+  CmsRuntimeConfig,
+  DefinedCmsConfig,
   CollectionsByName,
   CmsRateLimit,
   RateLimitStore,

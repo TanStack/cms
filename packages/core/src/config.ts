@@ -14,6 +14,13 @@
  * touches `getCmsConfig()`, so the config is always registered first.
  */
 import { DEFAULT_ASSET_COLLECTION, buildAssetCollection } from './assets'
+import {
+  DEFINITION_KEYS,
+  collectionsByName,
+  isCmsDefinition,
+  normalizeAdminBasePath,
+} from './lib/definition'
+import type { CmsDefinition, CmsDefinitionConfig } from './lib/definition'
 import type {
   BlockType,
   Collection,
@@ -34,6 +41,8 @@ import type {
   OpOutputOf,
 } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
+
+export { definePlugin } from './lib/authoring'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -383,13 +392,6 @@ export interface CmsPlugin<
   onEvent?: (event: CmsEvent) => void
 }
 
-/** Type-safe identity helper for a plugin (`defineCms({ plugins })`). */
-export function definePlugin<
-  const TCollections extends ReadonlyArray<Collection> = readonly [],
->(plugin: CmsPlugin<TCollections>): CmsPlugin<TCollections> {
-  return plugin
-}
-
 export interface CmsAdminConfig {
   /**
    * URL prefix the admin routes are mounted under (e.g. `/admin`). Must
@@ -635,18 +637,20 @@ export interface CmsUploadsConfig {
 }
 
 /**
- * Module augmentation target for end-to-end CMS types:
+ * Module augmentation target for end-to-end CMS types. `cms` may be the light
+ * definition (`defineCmsDefinition`), the `defineCms` result, or the config
+ * passed to it:
  *
  * ```ts
  * declare module '@tanstack/cms-core' {
  *   interface Register {
- *     cms: typeof cms
+ *     cms: typeof definition
  *   }
  * }
  * ```
  */
 export interface Register {
-  // cms: typeof cms
+  // cms: typeof definition
 }
 
 /**
@@ -667,12 +671,34 @@ export type CollectionsByName<C> =
     : C
 
 /**
- * Collections of the registered CMS keyed by name, or a loose record when
- * none is registered. `Register['cms']` may be the `defineCms` result or the
- * config passed to it.
+ * A definition's config as the resolved config would type it: collections,
+ * plugin collections included, keyed by name.
  */
-export type RegisteredCollections = Register extends {
-  cms: { collections: infer C }
+type ResolvedDefinitionConfig<TConfig extends CmsDefinitionConfig> = Omit<
+  TConfig,
+  'collections'
+> & {
+  collections: CollectionsByName<TConfig['collections']> &
+    PluginCollections<TConfig>
+}
+
+/**
+ * The registered CMS (`Register['cms']`) as a config, a definition read
+ * through its `config`, or `unknown` when nothing is registered.
+ */
+type RegisteredCms = Register extends { cms: infer T }
+  ? T extends CmsDefinition<infer TConfig>
+    ? ResolvedDefinitionConfig<TConfig>
+    : T
+  : unknown
+
+/**
+ * Collections of the registered CMS keyed by name, or a loose record when
+ * none is registered. `Register['cms']` may be the definition, the
+ * `defineCms` result, or the config passed to it.
+ */
+export type RegisteredCollections = RegisteredCms extends {
+  collections: infer C
 }
   ? CollectionsByName<C>
   : Record<string, Collection>
@@ -713,7 +739,7 @@ type OpsByName<Ops> =
  * an empty map when none is registered. The app-ops analogue of
  * `RegisteredCollections`.
  */
-export type RegisteredOps = Register extends { cms: { ops: infer O } }
+export type RegisteredOps = RegisteredCms extends { ops: infer O }
   ? OpsByName<O>
   : Record<never, never>
 
@@ -814,38 +840,6 @@ function claim(
     throw new Error(`Plugin "${plugin}": ${kind} "${name}" is already defined.`)
   }
   taken.add(name)
-}
-
-/**
- * Key `list` by collection name, throwing on a repeated name. The `collections`
- * array is the only place a collection's name is written, so this is where a
- * clash surfaces.
- */
-function collectionsByName(
-  list: unknown,
-  owner: string,
-): Record<string, Collection> {
-  if (!Array.isArray(list)) {
-    throw new TypeError(
-      `${owner}: \`collections\` must be an array of collections, e.g. ` +
-        '`collections: [post, author]`. The object form keyed by name was ' +
-        'removed; the name comes from each `defineCollection({ name })`. ' +
-        'To build a new config from a resolved one (`defineCms({ ...cms })`), ' +
-        'pass `collections: Object.values(cms.collections)`.',
-    )
-  }
-  const out: Record<string, Collection> = {}
-  for (const collection of list as ReadonlyArray<Collection>) {
-    const name = collection?.name
-    if (typeof name !== 'string' || !name) {
-      throw new TypeError(`${owner}: every collection needs a \`name\`.`)
-    }
-    if (Object.hasOwn(out, name)) {
-      throw new Error(`${owner}: collection "${name}" is defined twice.`)
-    }
-    out[name] = collection
-  }
-  return out
 }
 
 /**
@@ -1023,15 +1017,28 @@ export interface Cms<
 }
 
 /**
- * Create a CMS instance from a content-model config. Applies plugins and
- * validates i18n (the same construction `defineCms` does) but does NOT touch
- * global state. Use `instance.run(fn)` to scope ambient engine calls to this
- * instance, or `instance.register()` to opt in as the ambient global.
+ * Create a CMS instance from a definition and the runtime config that extends
+ * it, or from a single config. Applies plugins and validates i18n (the same
+ * construction `defineCms` does) but does NOT touch global state. Use
+ * `instance.run(fn)` to scope ambient engine calls to this instance, or
+ * `instance.register()` to opt in as the ambient global.
  */
+export function createCms<
+  const TDefinition extends CmsDefinitionConfig,
+  const TRuntime extends CmsRuntimeConfig,
+>(
+  definition: CmsDefinition<TDefinition>,
+  runtime: TRuntime,
+): Cms<WithPlugins<DefinedCmsConfig<TDefinition, TRuntime>>>
+/** Create a CMS instance from a single config. */
 export function createCms<const TConfig extends CmsConfig>(
   input: TConfig,
-): Cms<WithPlugins<TConfig>> {
-  const config = buildCmsConfig(input)
+): Cms<WithPlugins<TConfig>>
+export function createCms(
+  input: CmsConfig | CmsDefinition,
+  runtime?: CmsRuntimeConfig,
+): Cms {
+  const config = buildCmsConfig(extendDefinition(input, runtime, 'createCms'))
   return {
     config,
     run: (fn) => runWithCmsConfig(config, fn),
@@ -1054,27 +1061,93 @@ export function defineCmsConfig<const TConfig extends CmsConfig>(
  * Register the CMS content model. Call once, at app startup. A thin convenience
  * layer over `createCms(...).register()`: builds the instance (apply plugins,
  * validate i18n) and opts it in as the ambient global.
+ *
+ * Takes a light definition (`defineCmsDefinition`) and the runtime config
+ * that extends it. The runtime config holds everything the definition doesn't
+ * (`auth`, `storage`, `ai`, `ops`, `eventHandlers`, `seed`, …) and can't
+ * repeat `collections`, `admin`, or `plugins`.
+ */
+export function defineCms<
+  const TDefinition extends CmsDefinitionConfig,
+  const TRuntime extends CmsRuntimeConfig,
+>(
+  definition: CmsDefinition<TDefinition>,
+  runtime: TRuntime,
+): WithPlugins<DefinedCmsConfig<TDefinition, TRuntime>>
+/**
+ * Register the CMS from a single config. Fine when the config is already
+ * light; otherwise split it with `defineCmsDefinition`.
  */
 export function defineCms<const TConfig extends CmsConfig>(
   input: TConfig,
-): WithPlugins<TConfig> {
-  return createCms(input).register()
+): WithPlugins<TConfig>
+export function defineCms(
+  input: CmsConfig | CmsDefinition,
+  runtime?: CmsRuntimeConfig,
+): ResolvedCmsConfig {
+  return createCms(extendDefinition(input, runtime, 'defineCms')).register()
+}
+
+type DefinitionKey = (typeof DEFINITION_KEYS)[number]
+
+/**
+ * The runtime part of a CMS config, passed next to a definition to
+ * `defineCms(definition, runtime)`: everything but the keys the definition
+ * owns (`collections`, `admin`, `plugins`).
+ */
+export type CmsRuntimeConfig = Omit<CmsConfig, DefinitionKey> & {
+  [K in DefinitionKey]?: never
+}
+
+/** The full config `defineCms(definition, runtime)` builds from its two halves. */
+export type DefinedCmsConfig<
+  TDefinition extends CmsDefinitionConfig,
+  TRuntime extends CmsRuntimeConfig,
+> = Extract<TDefinition & Omit<TRuntime, DefinitionKey>, CmsConfig>
+
+/** The single config behind `defineCms(config)` or `defineCms(definition, runtime)`. */
+function extendDefinition(
+  input: CmsConfig | CmsDefinition,
+  runtime: CmsRuntimeConfig | undefined,
+  owner: string,
+): CmsConfig {
+  if (!isCmsDefinition(input)) {
+    if (runtime !== undefined) {
+      throw new TypeError(
+        `${owner}(definition, runtime): the first argument must come from ` +
+          '`defineCmsDefinition` (`@tanstack/cms-core/definition`).',
+      )
+    }
+    return input as CmsConfig
+  }
+  if (typeof runtime !== 'object' || runtime === null) {
+    throw new TypeError(
+      `${owner}(definition, runtime): pass the runtime config (\`auth\`, ` +
+        '`storage`, `blockTypes`, …) as the second argument.',
+    )
+  }
+  for (const key of DEFINITION_KEYS) {
+    if ((runtime as Record<string, unknown>)[key] !== undefined) {
+      throw new TypeError(
+        `${owner}(definition, runtime): \`${key}\` belongs to the ` +
+          'definition; set it in `defineCmsDefinition`, not the runtime config.',
+      )
+    }
+  }
+  return { ...runtime, ...input.config } as CmsConfig
 }
 
 /** Normalized admin base path: `''` or `/segment(s)` without a trailing slash. */
 export function adminBasePath(): string {
-  const raw = getCmsConfig().admin?.basePath ?? ''
-  const trimmed = raw.trim().replace(/\/+$/, '')
-  if (!trimmed) return ''
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`
+  return normalizeAdminBasePath(getCmsConfig().admin?.basePath)
 }
 
 /**
  * `admin.basePath` of the registered CMS (see `Register`), so typed router
  * links resolve to the prefixed routes. Write it as `/segment`.
  */
-export type RegisteredAdminBasePath = Register extends {
-  cms: { admin: { basePath: infer B extends string } }
+export type RegisteredAdminBasePath = RegisteredCms extends {
+  admin: { basePath: infer B extends string }
 }
   ? B
   : ''

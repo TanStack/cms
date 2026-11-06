@@ -3,6 +3,7 @@ import { defineConfig } from 'tsdown'
 export default defineConfig({
   entry: [
     'src/index.ts',
+    'src/definition.ts',
     'src/server.ts',
     'src/flags.ts',
     'src/storage.ts',
