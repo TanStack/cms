@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { cmsHead, getTheme } from '@tanstack/cms-core'
 import { getPublicDocument, resolveRedirect } from '@tanstack/cms-api/start'
-import { loadNavPages } from '../lib/public-data'
+import { loadNavPages, pageHref } from '../lib/public-data'
 import { useCan } from '../lib/auth'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
@@ -47,6 +47,7 @@ function docPages(pages: Pages): Array<DocPage> {
     sidebarLabel: str(d.sidebarLabel),
     sidebarOrder: typeof d.sidebarOrder === 'number' ? d.sidebarOrder : 0,
     published: Boolean(d.published),
+    href: pageHref(id, d),
   }))
 }
 
@@ -54,7 +55,11 @@ function pageNav(pages: Pages): Array<NavItem> {
   return docPages(pages)
     .filter((p) => p.published && p.slug !== '/')
     .sort((a, b) => a.sidebarOrder - b.sidebarOrder)
-    .map((p) => ({ id: p.id, label: p.sidebarLabel || p.title }))
+    .map((p) => ({
+      id: p.id,
+      label: p.sidebarLabel || p.title,
+      href: p.href,
+    }))
 }
 
 function RenderedPage() {

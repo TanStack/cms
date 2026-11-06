@@ -579,6 +579,45 @@ collection root, and a collection can derive locators its own way with
   changed; it fails instead. Two staged creates that generate the same slug
   both stage, and the second approval fails until the reviewer edits it.
 
+### 30. Collections served at their locators
+
+A collection can set `publicPrefix` (`'/docs'`, or `'/'` for the site root)
+to serve each document at `{publicPrefix}/{locator}`. `createRoutes()` mounts
+a catch-all route for it, and the prefix gives the collection a default
+`path`. Nothing changes for a collection without one. See
+[Public URLs](../schema/collections-and-fields#public-urls) and
+[collection routes](../api/routes-and-endpoints#collection-routes).
+
+- **Published URL changes add redirects.** When a commit, approval or
+  scheduled publish changes the URL of a published document (from `path` or
+  `publicPrefix`), the engine adds a 301 from the old URL to the new one in
+  the redirects collection and retargets redirects that pointed at the old
+  URL. This also applies to an existing `path` built from the slug, such as
+  `/post/${slug}`. It happens only when the CMS has a redirects collection.
+  The redirects are revisions by `system:redirects`, with no hooks or
+  events.
+- **A root collection replaces `notFound`.** With `publicPrefix: '/'`, the
+  collection's catch-all mounts at `/$`, where `notFound` was, and still
+  falls back to redirects and a 404. If you replaced `notFound` with your
+  own file, `createRoutes()` throws until you drop one of the two.
+- **`createRoutes()` checks the prefixes.** It throws when a catch-all path
+  is already another route's or a prefix starts inside the admin or API
+  routes, and `defineCmsDefinition()` / `defineCms()` throw when two
+  collections share a prefix.
+- **Writes reject a shadowed locator.** A locator whose first segment is a
+  route under the prefix (`api` or the admin base path at the site root, an
+  app route, another collection's prefix) fails with `VALIDATION_FAILED`,
+  and a generated slug steps past it.
+- **Page links follow the prefix.** When the `page` collection has a
+  `publicPrefix`, the home page, the site nav and the docs sidebar link to
+  `/docs/<locator>` instead of `/p/<id>`. `/p/$id` still serves the page.
+- **The Starlight example uses a nested slug.** `examples/astro-starlight-after`
+  and the `astro-starlight-to-tanstack-cms` skill now keep the Starlight
+  path in a `nested: true` slug field under `publicPrefix: '/docs'`, and the
+  old Starlight URLs redirect to `/docs/<slug>`. Re-run the migration script
+  on a project migrated with the older skill, or set the same `publicPrefix`
+  and slug field yourself.
+
 ## Versioning policy
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The

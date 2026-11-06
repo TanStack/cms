@@ -1,11 +1,12 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   collections,
+  documentPath,
   getBlocksField,
   getCollectionRoles,
   getTheme,
 } from '@tanstack/cms-core'
-import { loadCollectionDocs, loadNavPages } from '../lib/public-data'
+import { loadCollectionDocs, loadNavPages, pageHref } from '../lib/public-data'
 import { MediaImg } from '../lib/media-img'
 import { SiteShell } from '../components/site-shell'
 import { DocsLayout } from '../components/docs-nav'
@@ -67,6 +68,7 @@ function docPages(store: Store): Array<DocPage> {
     sidebarLabel: str(d.sidebarLabel),
     sidebarOrder: typeof d.sidebarOrder === 'number' ? d.sidebarOrder : 0,
     published: Boolean(d.published),
+    href: pageHref(id, d),
   }))
 }
 
@@ -75,7 +77,11 @@ function pageNav(store: Store): Array<NavItem> {
   return docPages(store)
     .filter((p) => p.published && p.slug !== '/')
     .sort((a, b) => a.sidebarOrder - b.sidebarOrder)
-    .map((p) => ({ id: p.id, label: p.sidebarLabel || p.title }))
+    .map((p) => ({
+      id: p.id,
+      label: p.sidebarLabel || p.title,
+      href: p.href,
+    }))
 }
 
 function Home() {
@@ -260,6 +266,11 @@ function DefaultHome({ store }: { store: Store }) {
                       <Row
                         key={id}
                         to={hasBlocks ? '/p/$id' : '/post/$id'}
+                        href={
+                          collection.publicPrefix === undefined
+                            ? null
+                            : documentPath(collection, doc, id)
+                        }
                         id={id}
                         title={str(doc[collection.titleField])}
                       />
@@ -280,22 +291,37 @@ function DefaultHome({ store }: { store: Store }) {
 
 function Row({
   to,
+  href,
   id,
   title,
 }: {
   to: '/p/$id' | '/post/$id'
+  /** The collection's locator URL, which the typed routes don't know. */
+  href: string | null
   id: string
   title: string
 }) {
+  const className =
+    'flex items-center gap-3 px-4 py-3 hover:bg-[var(--cms-accent-soft)]'
+  const label = (
+    <>
+      <span className="flex-1 font-medium">{title || id}</span>
+      <span className="text-[var(--cms-accent)]">→</span>
+    </>
+  )
+  if (href) {
+    return (
+      <li>
+        <a href={href} className={className}>
+          {label}
+        </a>
+      </li>
+    )
+  }
   return (
     <li>
-      <Link
-        to={to}
-        params={{ id }}
-        className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--cms-accent-soft)]"
-      >
-        <span className="flex-1 font-medium">{title || id}</span>
-        <span className="text-[var(--cms-accent)]">→</span>
+      <Link to={to} params={{ id }} className={className}>
+        {label}
       </Link>
     </li>
   )

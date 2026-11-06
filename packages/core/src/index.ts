@@ -188,7 +188,13 @@ export type {
 export type { AssetMediaKind } from './schema'
 
 // Locators: the per-locale lookup key behind `get({ collection, locator })`.
-export { slugOrId, locatorStrategyOf } from './locator'
+export {
+  documentPath,
+  locatorStrategyOf,
+  publicPrefixOf,
+  slugOrId,
+} from './locator'
+export { normalizePublicPrefix } from './lib/public-prefix'
 export type { LocatorStrategy, LocatorInput } from './locator'
 
 // Assets as a first-class collection: the built-in `asset` collection and the

@@ -148,5 +148,49 @@
         }
       }
     }
+  },
+  "docs": {
+    "roles": {
+      "title": "title",
+      "slug": "slug",
+      "body": "body"
+    },
+    "docs": {
+      "(generated)": {
+        "meta": {
+          "title": "Title text · TanStack CMS",
+          "og:title": "Title text",
+          "og:type": "website",
+          "og:site_name": "TanStack CMS",
+          "twitter:card": "summary",
+          "twitter:title": "Title text"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Title text",
+            "dateModified": "2026-02-01T00:00:00.000Z"
+          }
+        ]
+      },
+      "getting-started": {
+        "meta": {
+          "title": "Getting started · TanStack CMS",
+          "og:title": "Getting started",
+          "og:type": "website",
+          "og:site_name": "TanStack CMS",
+          "twitter:card": "summary",
+          "twitter:title": "Getting started"
+        },
+        "jsonLd": [
+          {
+            "@context": "https://schema.org",
+            "@type": "WebPage",
+            "name": "Getting started"
+          }
+        ]
+      }
+    }
   }
 }

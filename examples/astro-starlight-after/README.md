@@ -32,8 +32,8 @@ pnpm --filter astro-starlight-after test:lib  # parity test
 ```
 
 The sidebar is built from the `page` documents' slugs and `sidebarOrder`.
-Old Starlight URLs such as `/start/installation/` redirect to
-`/p/start-installation`. Compare against `astro-starlight-before` on :3012.
+Each page is served at its slug under `/docs` (`/docs/start/installation`),
+and old Starlight URLs such as `/start/installation/` redirect there. Compare against `astro-starlight-before` on :3012.
 
 ## Re-running the data migration
 

@@ -18,6 +18,7 @@ import {
   collectionsByName,
   isCmsDefinition,
   normalizeAdminBasePath,
+  publicPrefixes,
 } from './lib/definition'
 import type {
   CmsDefinition,
@@ -1034,6 +1035,7 @@ export function applyPlugins<TConfig extends CmsConfig>(
       eventHandlers.push(h)
     }
   }
+  publicPrefixes(collections, 'defineCms')
   const out: ResolvedCmsConfig = {
     ...config,
     collections,

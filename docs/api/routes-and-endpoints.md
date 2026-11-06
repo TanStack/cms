@@ -47,6 +47,12 @@ TanStack CMS adds pages, admin screens, and API endpoints to your app through `c
 
 Admin paths move under the definition's `admin.basePath` when one is set (for example `/admin/content`); public and API paths never move.
 
+### Collection routes
+
+A collection with a [`publicPrefix`](../schema/collections-and-fields#public-urls) also gets a catch-all route, `{publicPrefix}/$` (package file `collection.$.tsx`). It reads the rest of the path as a [locator](../schema/collections-and-fields#locators), so `/docs/guides/install` serves the `docs` document whose locator is `guides/install` and `/docs` serves the one at `/`. A path no document has falls back to the redirects collection, then a 404. These routes are keyed by collection name, not by route key, and are set with the `collections` option below. A collection at the site root (`publicPrefix: '/'`) mounts at `/$` in place of `notFound`.
+
+`createRoutes()` throws when a collection's catch-all path is already another route's, or when its prefix starts inside the admin or API routes. Any other route under a prefix wins over the catch-all, so a locator whose first segment is one of those routes could never be served: writes reject it with `VALIDATION_FAILED`, and a slug generated from the title steps to `-2`. The segments come from the routes `createRoutes()` built (the CMS, plugin, and `custom` routes, plus other collections' prefixes), which the `tanstackCms()` plugin passes to the build.
+
 ### `createRoutes(definition, spec?)`
 
 `definition` is the `defineCmsDefinition` result from `src/cms.definition.ts`, the only app module `vite.config.ts` imports. Everything derivable comes from it: the admin routes mount under its `admin.basePath`, and its plugins' `routes` and `adminRoutes` are attached after the CMS routes (`adminRoutes` under the admin base path too). Neither is repeated in the spec.
@@ -58,6 +64,7 @@ Admin paths move under the definition's `admin.basePath` when one is set (for ex
 | `public` | surface spec | `true` | The public routes. |
 | `admin` | surface spec | `true` | The admin routes. |
 | `api` | surface spec | `true` | The API routes. |
+| `collections` | collection spec | `true` unless `public` is `false` | The [collection routes](#collection-routes): `true` mounts one per collection with a `publicPrefix`, `false` none, `['docs']` only these, and `{ docs: false }` / `{ docs: './docs.$.tsx' }` drops or replaces one. Naming a collection without a `publicPrefix` throws. |
 | `custom` | `Array<VirtualRouteNode>` | none | Your app's own routes, built with `route()` / `index()` / `physical()` from `@tanstack/virtual-file-routes`, attached after the CMS and plugin routes. |
 | `rootFile` | `string` | package `__root.tsx` | Your own root route file. |
 | `renderers` | `string` | none | Your renderers module (`export const renderers = defineRenderers({ blocks })`), relative to the routes directory. The CMS routes render blocks with it. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers). |

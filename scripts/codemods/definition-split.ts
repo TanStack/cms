@@ -39,6 +39,7 @@ const DEFINITION_ENTRY = '@tanstack/cms-core/definition'
 /** Values `@tanstack/cms-core/definition` exports (kept in sync by a test). */
 export const DEFINITION_VALUES: ReadonlySet<string> = new Set([
   'CMS_ROUTE_KEYS',
+  'SHADOWED_LOCATORS_KEY',
   'assetField',
   'defineBlock',
   'defineCmsDefinition',
@@ -49,6 +50,7 @@ export const DEFINITION_VALUES: ReadonlySet<string> = new Set([
   'isBuiltInFieldType',
   'isCmsDefinition',
   'isSafeRedirectTarget',
+  'normalizePublicPrefix',
   'redirectsCollection',
   'seoField',
 ])
@@ -97,7 +99,10 @@ export const DEFINITION_TYPES: ReadonlySet<string> = new Set([
   'InferDocFromFields',
   'InferFieldValue',
   'JsonValue',
+  'LocatorInput',
+  'LocatorStrategy',
   'Permission',
+  'ShadowedLocators',
   'StandardSchemaV1',
   'SystemMetadata',
 ])

@@ -12,10 +12,13 @@
  */
 export {
   CMS_ROUTE_KEYS,
+  SHADOWED_LOCATORS_KEY,
   defineCmsDefinition,
   isCmsDefinition,
 } from './lib/definition.ts'
+export { normalizePublicPrefix } from './lib/public-prefix.ts'
 export type {
+  ShadowedLocators,
   CmsDefinition,
   CmsDefinitionCollection,
   CmsDefinitionConfig,

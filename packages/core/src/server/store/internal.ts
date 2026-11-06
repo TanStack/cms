@@ -20,6 +20,7 @@ import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { commitEvents, emitCmsEvent, stayedLive } from '../events'
 import { locatorIssues } from '../locators'
+import { publishedUrlBefore, redirectWritesForMove } from '../locator-redirects'
 import { collectRelations } from './relations'
 import type {
   ChangeHookArgs,
@@ -442,6 +443,10 @@ export async function assertSingletonSlot(
   }
 }
 
+/**
+ * Write a document and its index row. When a published document's URL
+ * changes, the redirects for its old URL are written with it.
+ */
 export async function writeDocument(
   tx: StorageOps,
   collection: string,
@@ -450,10 +455,42 @@ export async function writeDocument(
   now: string,
 ): Promise<void> {
   const stamped = stampContentVersion(collection, doc)
+  const movedFrom = await publishedUrlBefore(tx, collection, id)
   await tx.putDocument(
     { collection, id, doc: stamped, updatedAt: now },
     denormalize(collection, id, stamped),
   )
+  if (movedFrom === null) return
+  for (const redirect of await redirectWritesForMove(
+    tx,
+    collection,
+    id,
+    movedFrom,
+    stamped,
+    now,
+  )) {
+    const revision =
+      (await tx.maxRevision(redirect.collection, redirect.id)) + 1
+    const final: Doc = { ...redirect.doc, _revision: revision, _updatedAt: now }
+    await tx.putDocument(
+      {
+        collection: redirect.collection,
+        id: redirect.id,
+        doc: final,
+        updatedAt: now,
+      },
+      denormalize(redirect.collection, redirect.id, final),
+    )
+    await recordRevision(tx, {
+      collection: redirect.collection,
+      docId: redirect.id,
+      revision,
+      doc: final,
+      actor: 'system:redirects',
+      summary: `${collection}/${id} moved from ${movedFrom}`,
+      at: now,
+    })
+  }
 }
 
 export async function recordRevision(

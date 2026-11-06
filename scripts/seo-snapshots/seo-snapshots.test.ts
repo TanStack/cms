@@ -4,8 +4,8 @@
  * `post.$id` (description, image, dates, JSON-LD), the collection roles the
  * on-page editor and the home page's post cards read, and those cards.
  *
- * A collection is public when it has a `path` or is the `page` / `post`
- * collection the package routes render. Each is rendered for a generated
+ * A collection is public when it has a `path` or a `publicPrefix`, or is
+ * the `page` / `post` collection the package routes render. Each is rendered for a generated
  * document that fills every top-level field (the `seo` group left empty, so
  * the roles decide) and for up to two seed documents.
  */
@@ -102,7 +102,10 @@ const TARGETS: Record<string, () => Promise<unknown>> = {
 function isPublic(collection: Collection): boolean {
   if (collection.system) return false
   return Boolean(
-    collection.path || collection.name === 'page' || collection.name === 'post',
+    collection.path ||
+    collection.publicPrefix !== undefined ||
+    collection.name === 'page' ||
+    collection.name === 'post',
   )
 }
 

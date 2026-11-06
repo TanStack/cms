@@ -188,13 +188,13 @@ The definition's accessors are derived from it, never written by hand, and retur
 | Accessor | Returns |
 | --- | --- |
 | `adminBasePath()` | The normalized `admin.basePath`: `''` or `/segment` without a trailing slash. |
-| `collections()` | `{ name }` for each app and plugin collection, in order. Public URL prefixes come later. |
+| `collections()` | `{ name, publicPrefix? }` for each app and plugin collection, in order. `publicPrefix` is normalized (`'/docs'`, or `''` for the site root) and present only when the collection sets one; `createRoutes()` mounts a [catch-all](./routes-and-endpoints#collection-routes) for each. Two collections with the same prefix throw. |
 | `pluginRoutes()` | `{ routes, adminRoutes }`, each entry `{ plugin, route }`: the plugins' route nodes, tagged with the plugin name. |
 | `routeKeys()` | Every CMS route key (`index`, `content`, `edit`, `review`, `apiV1`, …). The list is `CMS_ROUTE_KEYS`, grouped by surface (`public`, `admin`, `api`); `CmsRouteKey` is its union. |
 
 `definition.config` is the config as written. `isCmsDefinition(value)` tells a definition apart from a config.
 
-`@tanstack/cms-core/definition` also exports the pure authoring helpers, so collection modules never need the package root: `defineCollection`, `defineInterfaceCollection`, `defineBlock`, `defineFieldType`, `definePluginDefinition`, `seoField`, `assetField`, `redirectsCollection`, `isSafeRedirectTarget`, and `isBuiltInFieldType`. These are the same functions the root exports. The entry also exports the types collections use, including `Collection`, `Field`, `BlockType`, `InferDoc`, `CollectionAccess`, `FieldAccess`, and `CmsPluginDefinition`. `definePlugin` stays root-only, because a plugin's runtime half carries ops and event handlers.
+`@tanstack/cms-core/definition` also exports the pure authoring helpers, so collection modules never need the package root: `defineCollection`, `defineInterfaceCollection`, `defineBlock`, `defineFieldType`, `definePluginDefinition`, `seoField`, `assetField`, `redirectsCollection`, `isSafeRedirectTarget`, `isBuiltInFieldType`, and `normalizePublicPrefix`. These are the same functions the root exports. The entry also exports the types collections use, including `Collection`, `Field`, `BlockType`, `InferDoc`, `CollectionAccess`, `FieldAccess`, `CmsPluginDefinition`, `LocatorStrategy`, and `LocatorInput`. `definePlugin` stays root-only, because a plugin's runtime half carries ops and event handlers.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -779,7 +779,7 @@ function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undef
 | `FieldValidator` | `StandardSchemaV1Like \| FieldValidatorFn`. |
 | `FieldValidatorFn` | `(value, { doc, id, collection }) => string \| true \| null \| undefined \| void` (or a Promise of it). A non-empty string is an error. |
 | `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |
-| `Collection` | A collection definition (`name`, `label`, `titleField`, `fields`, `path?`, `isSingleton?`, `readOnly?`, `storage?`, `migrations?`, `access?`, `hooks?`, `admin?`, and field-role overrides). See [Collection options](../schema/collections-and-fields#collection-options). |
+| `Collection` | A collection definition (`name`, `label`, `titleField`, `fields`, `path?`, `publicPrefix?`, `locatorStrategy?`, `isSingleton?`, `readOnly?`, `storage?`, `migrations?`, `access?`, `hooks?`, `admin?`, and field-role overrides). See [Collection options](../schema/collections-and-fields#collection-options). |
 | `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
 | `CollectionHooks` | Pre-commit lifecycle hooks: `preValidate`, `postValidate`, `preDelete`, plus the `postRead` response transform. `afterChange` / `afterDelete` are deprecated in favour of `defineEventHandler`. See [Events & Hooks](../architecture/events-and-hooks). |
 | `ChangeHookArgs` | `{ doc, id, operation, actor }` — what a pre-commit mutating hook receives. |

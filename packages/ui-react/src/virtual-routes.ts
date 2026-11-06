@@ -3,11 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { CMS_ROUTE_KEYS } from '@tanstack/cms-core/definition'
+import {
+  CMS_ROUTE_KEYS,
+  SHADOWED_LOCATORS_KEY,
+} from '@tanstack/cms-core/definition'
 import type {
   CmsDefinition,
   CmsRouteKey,
   CmsRouteSurface,
+  ShadowedLocators,
 } from '@tanstack/cms-core/definition'
 import { rootRoute, index, route } from '@tanstack/virtual-file-routes'
 import type {
@@ -62,6 +66,20 @@ export interface CreateRoutesSpec {
    */
   api?: CmsRouteSurfaceSpec<'api'>
   /**
+   * Catch-all routes for the definition's collections with a `publicPrefix`:
+   * `{publicPrefix}/$` (`/docs/$`) serves the document whose locator is the
+   * rest of the path, then falls back to redirects and a 404. `true` mounts
+   * one per such collection (the default, unless `public` is `false`),
+   * `false` none, `['docs']` only these, and `{ docs: './docs.$.tsx' }`
+   * replaces one with your file (`{ docs: false }` drops it). A collection
+   * at the site root (`publicPrefix: '/'`) mounts at `/$` in place of
+   * `notFound`.
+   */
+  collections?:
+    | boolean
+    | ReadonlyArray<string>
+    | { readonly [collection: string]: boolean | string }
+  /**
    * The app's own routes (`route()`, `index()`, `physical()` from
    * `@tanstack/virtual-file-routes`; files relative to the routes directory),
    * attached to the root after the CMS and plugin routes.
@@ -87,7 +105,8 @@ export interface CreateRoutesSpec {
 export type CreateRoutesDefinition = Pick<
   CmsDefinition,
   'adminBasePath' | 'pluginRoutes'
->
+> &
+  Partial<Pick<CmsDefinition, 'collections'>>
 
 /** Each route key's file and path; the keys and their surfaces come from core's `CMS_ROUTE_KEYS`. */
 const ROUTES: Record<
@@ -141,10 +160,14 @@ const REMOVED_OPTIONS: Record<string, string> = {
 
 const SPEC_KEYS = new Set<string>([
   ...SURFACES,
+  'collections',
   'custom',
   'rootFile',
   'renderers',
 ])
+
+/** The package route every collection catch-all is copied from. */
+const COLLECTION_ROUTE_FILE = 'collection.$.tsx'
 
 /** Build infra `tanstackCms()` sets for `createRoutes` (see `vite.ts`). */
 export interface CmsRouteBuildOptions {
@@ -162,6 +185,8 @@ interface RouteBuildSlot {
   read?: boolean
   /** The absolute path of the last `createRoutes` call's renderers module. */
   renderers?: string
+  /** What the last `createRoutes` found, for the plugin to pass to the build. */
+  shadowed?: ShadowedLocators
 }
 
 /**
@@ -170,11 +195,30 @@ interface RouteBuildSlot {
  */
 const ROUTE_BUILD_KEY = Symbol.for('@tanstack/cms-ui-react/route-build')
 
-function readRouteBuildOptions(): CmsRouteBuildOptions {
+function routeBuildSlot(): RouteBuildSlot {
   const g = globalThis as { [ROUTE_BUILD_KEY]?: RouteBuildSlot }
-  const slot = (g[ROUTE_BUILD_KEY] ??= { options: {}, fromPlugin: false })
+  return (g[ROUTE_BUILD_KEY] ??= { options: {}, fromPlugin: false })
+}
+
+function readRouteBuildOptions(): CmsRouteBuildOptions {
+  const slot = routeBuildSlot()
   slot.read = true
   return slot.options
+}
+
+/**
+ * The `ShadowedLocators` of the last `createRoutes` call, for
+ * `tanstackCms()` to define in the build; `undefined` before one.
+ */
+export function readShadowedLocators(): ShadowedLocators | undefined {
+  return routeBuildSlot().shadowed
+}
+
+function recordShadowedLocators(shadowed: ShadowedLocators): void {
+  routeBuildSlot().shadowed = shadowed
+  ;(globalThis as { [SHADOWED_LOCATORS_KEY]?: ShadowedLocators })[
+    SHADOWED_LOCATORS_KEY
+  ] = shadowed
 }
 
 /**
@@ -244,7 +288,7 @@ function writePrefixedRouteFile(
   const content = readFileSync(sourceFile, 'utf8')
     .replace(
       /createFileRoute\((['"])[^'"]*\1\)/,
-      `createFileRoute('${urlPath}')`,
+      () => `createFileRoute('${urlPath}')`,
     )
     .replace(
       /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])(\.\.?\/[^'"]+)\2/g,
@@ -361,11 +405,7 @@ function checkDefinition(
   }
 }
 
-/**
- * A CMS route `createRoutes` mounts, before it becomes a virtual route node.
- * Collection-aware public mounts (catch-alls per collection) and the check
- * that they don't shadow `custom` routes slot in at this level.
- */
+/** A CMS route `createRoutes` mounts, before it becomes a virtual route node. */
 interface CmsRouteMount {
   key: CmsRouteKey
   surface: CmsRouteSurface
@@ -398,22 +438,175 @@ function cmsRouteMounts(
   return mounts
 }
 
+/** A collection catch-all `createRoutes` mounts. */
+interface CollectionMount {
+  collection: string
+  /** The normalized `publicPrefix`: `''` (site root) or `/docs`. */
+  prefix: string
+  /** `{prefix}/$`. */
+  path: string
+  /** The app's replacement file, or the package's catch-all. */
+  source: { package: string } | { app: string }
+}
+
+function collectionMounts(
+  definition: CreateRoutesDefinition,
+  spec: CreateRoutesSpec,
+): Array<CollectionMount> {
+  const prefixes = new Map<string, string>()
+  const names = new Set<string>()
+  for (const c of definition.collections?.() ?? []) {
+    names.add(c.name)
+    if (c.publicPrefix !== undefined) prefixes.set(c.name, c.publicPrefix)
+  }
+  const check = (name: unknown) => {
+    if (typeof name !== 'string') {
+      throw new TypeError(
+        `createRoutes: \`collections\` lists collection names; got ${show(name)}.`,
+      )
+    }
+    if (prefixes.has(name)) return
+    throw new Error(
+      names.has(name)
+        ? `createRoutes: collection "${name}" has no \`publicPrefix\`, so it has no catch-all route.`
+        : `createRoutes: "${name}" is not a collection of the definition.`,
+    )
+  }
+  const value = spec.collections ?? spec.public !== false
+  const chosen = new Map<string, string | true>()
+  if (value === true) for (const name of prefixes.keys()) chosen.set(name, true)
+  else if (Array.isArray(value)) {
+    for (const name of value as ReadonlyArray<unknown>) check(name)
+    for (const name of prefixes.keys())
+      if (value.includes(name)) chosen.set(name, true)
+  } else if (typeof value === 'object' && value !== null) {
+    const entries = value as Record<string, unknown>
+    for (const [name, v] of Object.entries(entries)) {
+      check(name)
+      if (typeof v !== 'boolean' && (typeof v !== 'string' || !v)) {
+        throw new TypeError(
+          `createRoutes: \`collections.${name}\` must be true, false, or a route file path; got ${show(v)}.`,
+        )
+      }
+    }
+    for (const name of prefixes.keys()) {
+      const v = entries[name] ?? true
+      if (v !== false) chosen.set(name, v as string | true)
+    }
+  } else if (value !== false) {
+    throw new TypeError(
+      `createRoutes: \`collections\` must be true, false, an array of collection names, or an object of per-collection overrides; got ${show(value)}.`,
+    )
+  }
+  return [...chosen].map(([collection, v]) => {
+    const prefix = prefixes.get(collection) ?? ''
+    return {
+      collection,
+      prefix,
+      path: `${prefix}/$`,
+      source:
+        typeof v === 'string' ? { app: v } : { package: COLLECTION_ROUTE_FILE },
+    }
+  })
+}
+
+/** Every URL path `nodes` mount (a `physical` node: its prefix), under `parent`. */
+function nodePaths(
+  nodes: ReadonlyArray<VirtualRouteNode>,
+  parent = '',
+): Array<string> {
+  const join = (p: string) =>
+    `${parent}/${p.replace(/^\/+|\/+$/g, '')}`.replace(/\/+$/, '') || '/'
+  return nodes.flatMap((node): Array<string> => {
+    if (node.type === 'index') return [parent || '/']
+    if (node.type === 'physical') return [join(node.pathPrefix)]
+    if (node.type === 'layout') return nodePaths(node.children ?? [], parent)
+    if (node.type === 'route') {
+      const full = join(node.path)
+      return [full, ...nodePaths(node.children ?? [], full === '/' ? '' : full)]
+    }
+    return []
+  })
+}
+
+/** The first static segment of `path` below `prefix`, if `path` is under it. */
+function segmentUnder(prefix: string, path: string): string | null {
+  const rest =
+    prefix === ''
+      ? path.slice(1)
+      : path.startsWith(`${prefix}/`)
+        ? path.slice(prefix.length + 1)
+        : null
+  const first = rest?.split('/')[0]
+  if (!first || first.startsWith('$') || first.includes('{')) return null
+  return first
+}
+
+/**
+ * Check where collections mount against every other route, and find the
+ * locators those routes shadow. Throws when a catch-all lands on another
+ * route's path, or inside the admin or API routes.
+ */
+function checkCollectionMounts(
+  mounts: ReadonlyArray<CollectionMount>,
+  others: ReadonlyArray<{ path: string; surface?: CmsRouteSurface }>,
+): ShadowedLocators {
+  const shadowed: Record<string, Array<string>> = {}
+  const cmsAreas = new Set(
+    others
+      .filter((o) => o.surface === 'admin' || o.surface === 'api')
+      .map((o) => segmentUnder('', o.path))
+      .filter((s): s is string => Boolean(s)),
+  )
+  for (const mount of mounts) {
+    const area = segmentUnder('', mount.path)
+    if (mount.prefix && area && cmsAreas.has(area)) {
+      throw new Error(
+        `createRoutes: collection "${mount.collection}" has publicPrefix "${mount.prefix}", inside the CMS admin or API routes (/${area}).`,
+      )
+    }
+    const taken = others.find((o) => o.path === mount.path)
+    if (taken) {
+      throw new Error(
+        `createRoutes: collection "${mount.collection}" mounts at ${mount.path}, which another route already has.`,
+      )
+    }
+    const segments = new Set<string>()
+    for (const other of [
+      ...others.map((o) => o.path),
+      ...mounts.filter((m) => m !== mount).map((m) => m.prefix),
+    ]) {
+      const segment = segmentUnder(mount.prefix, other)
+      if (segment) segments.add(segment)
+    }
+    if (segments.size) shadowed[mount.collection] = [...segments].sort()
+  }
+  return shadowed
+}
+
 /**
  * Generates a TanStack Router `virtualRouteConfig` for the TanStack CMS
  * React UI (`@tanstack/cms-ui-react`) from the app's light definition.
  *
  * Everything derivable comes from the definition: the admin routes mount
- * under its `admin.basePath`, and its plugins' `routes` and `adminRoutes`
- * are attached (`adminRoutes` under the admin base path too). The spec only
+ * under its `admin.basePath`, each collection with a `publicPrefix` gets a
+ * catch-all (`/docs/$`), and its plugins' `routes` and `adminRoutes` are
+ * attached (`adminRoutes` under the admin base path too). The spec only
  * says what to mount: per surface, `true` (the default), `false`, a list of
- * route keys, or per-key drops and replacements; plus the app's own
- * `custom` routes, an optional `rootFile`, and the path of the app's
- * `renderers` module. `createRoutes(definition)`
- * mounts everything.
+ * route keys, or per-key drops and replacements; the same for
+ * `collections`; plus the app's own `custom` routes, an optional
+ * `rootFile`, and the path of the app's `renderers` module.
+ * `createRoutes(definition)` mounts everything.
+ *
+ * Throws when a collection's catch-all lands on another route's path or
+ * inside the admin or API routes. The first locator segments other routes
+ * take under a collection's prefix (`admin` for a collection at the site
+ * root) go to the server, which rejects locators there: in the same process
+ * directly, and in a build through the `tanstackCms()` Vite plugin.
  *
  * TanStack Router rewrites each route file's path literal, so admin routes
- * under a base path (and package-shipped plugin admin routes) are mounted
- * from generated copies. Set their location, and the app's routes
+ * under a base path, package-shipped plugin admin routes, and collection
+ * catch-alls are mounted from generated copies. Set their location, and the app's routes
  * directory, on the `tanstackCms()` Vite plugin.
  *
  * @example
@@ -507,22 +700,33 @@ export function createRoutes(
     setRendererModule(file)
   } else setRendererModule(undefined)
 
-  const cmsChildren = cmsRouteMounts(spec, adminBase).map(
-    ({ surface, path: urlPath, source }) => {
-      let file: string
-      if ('app' in source) file = userFile(source.app)
-      else if (surface === 'admin' && adminBase && urlPath) {
-        file = rel(
-          writePrefixedRouteFile(
-            packageFile(source.package),
-            urlPath,
-            generatedDir,
-          ),
-        )
-      } else file = rel(packageFile(source.package))
-      return urlPath === null ? index(file) : route(urlPath, file)
-    },
-  )
+  const collections = collectionMounts(definition, spec)
+  let cmsMounts = cmsRouteMounts(spec, adminBase)
+  const atRoot = collections.find((c) => c.prefix === '')
+  if (atRoot) {
+    const notFound = cmsMounts.find((m) => m.key === 'notFound')
+    if (notFound && 'app' in notFound.source) {
+      throw new Error(
+        `createRoutes: collection "${atRoot.collection}" mounts at the site root (/$), where your \`public.notFound\` route is. Drop one: set \`public.notFound\` or \`collections.${atRoot.collection}\` to \`false\`.`,
+      )
+    }
+    cmsMounts = cmsMounts.filter((m) => m.key !== 'notFound')
+  }
+
+  const cmsChildren = cmsMounts.map(({ surface, path: urlPath, source }) => {
+    let file: string
+    if ('app' in source) file = userFile(source.app)
+    else if (surface === 'admin' && adminBase && urlPath) {
+      file = rel(
+        writePrefixedRouteFile(
+          packageFile(source.package),
+          urlPath,
+          generatedDir,
+        ),
+      )
+    } else file = rel(packageFile(source.package))
+    return urlPath === null ? index(file) : route(urlPath, file)
+  })
 
   const underAdmin = (
     node: VirtualRouteNode,
@@ -544,6 +748,26 @@ export function createRoutes(
     return { ...node, path: urlPath, file }
   }
 
+  const collectionChildren = collections.map(
+    ({ collection, path: urlPath, source }) =>
+      route(
+        urlPath,
+        'app' in source
+          ? userFile(source.app)
+          : rel(
+              writePrefixedRouteFile(
+                packageFile(source.package),
+                urlPath,
+                path.join(
+                  generatedDir,
+                  'collections',
+                  collection.replace(/[^\w.-]/g, '_'),
+                ),
+              ),
+            ),
+      ),
+  )
+
   const plugins = definition.pluginRoutes()
   const pluginChildren = [
     ...plugins.routes.map(({ route: node }) => node as VirtualRouteNode),
@@ -555,8 +779,20 @@ export function createRoutes(
     ),
   ]
 
+  recordShadowedLocators(
+    checkCollectionMounts(collections, [
+      ...cmsMounts.flatMap((m) =>
+        m.path ? [{ path: m.path, surface: m.surface }] : [{ path: '/' }],
+      ),
+      ...nodePaths([...pluginChildren, ...(spec.custom ?? [])]).map((p) => ({
+        path: p,
+      })),
+    ]),
+  )
+
   return rootRoute(root, [
     ...cmsChildren,
+    ...collectionChildren,
     ...pluginChildren,
     ...(spec.custom ?? []),
   ])

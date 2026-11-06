@@ -100,22 +100,22 @@ export const seedDocuments: SeedStore['documents'] = {
   redirect: {
     'guides-widgets': {
       from: '/guides/widgets',
-      to: '/p/guides-widgets',
+      to: '/docs/guides/widgets',
       permanent: true,
     },
     'reference-configuration': {
       from: '/reference/configuration',
-      to: '/p/reference-configuration',
+      to: '/docs/reference/configuration',
       permanent: true,
     },
     'start-getting-started': {
       from: '/start/getting-started',
-      to: '/p/start-getting-started',
+      to: '/docs/start/getting-started',
       permanent: true,
     },
     'start-installation': {
       from: '/start/installation',
-      to: '/p/start-installation',
+      to: '/docs/start/installation',
       permanent: true,
     },
   },

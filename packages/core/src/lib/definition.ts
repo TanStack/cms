@@ -8,11 +8,12 @@
  * extends it with `defineCms(definition, runtime)`.
  *
  * Client- and Node-safe with no dependencies: this module imports types
- * only. `scripts/verify-definitions.ts` loads every `cms.definition.ts` in a
+ * and the dependency-free `./public-prefix.ts` only. `scripts/verify-definitions.ts` loads every `cms.definition.ts` in a
  * plain Node process and fails on React, Start, the UI package root, `.tsx`,
  * and `*.server.*` imports, so keep it that way. The public surface is
  * re-exported from `@tanstack/cms-core/definition` (`src/definition.ts`).
  */
+import { normalizePublicPrefix } from './public-prefix.ts'
 import type { Collection } from '../schema'
 import type { CmsAdminConfig, CmsPluginDefinition } from '../config'
 
@@ -57,12 +58,35 @@ export interface CmsDefinitionConfig {
   plugins?: ReadonlyArray<CmsPluginDefinition>
 }
 
+/**
+ * The first locator segments app routes take under each collection's
+ * `publicPrefix`, by collection: `{ page: ['admin', 'api'] }` when `page`
+ * mounts at the site root next to `/admin` and `/api`. `createRoutes` finds
+ * them; the server rejects locators that start with one.
+ */
+export type ShadowedLocators = Readonly<Record<string, ReadonlyArray<string>>>
+
+/**
+ * Where `createRoutes` leaves `ShadowedLocators` for a server in the same
+ * process (the dev server). A build gets them from the `tanstackCms()` Vite
+ * plugin, as `__TANSTACK_CMS_SHADOWED_LOCATORS__`.
+ * @internal
+ */
+export const SHADOWED_LOCATORS_KEY = Symbol.for(
+  '@tanstack/cms-core/shadowed-locators',
+)
+
 /** The keys a definition owns. */
 export const DEFINITION_KEYS = ['collections', 'admin', 'plugins'] as const
 
 /** A collection as routing sees it. */
 export interface CmsDefinitionCollection {
   name: string
+  /**
+   * The normalized `publicPrefix` (`''` for the site root, `/docs`), when
+   * the collection sets one: `createRoutes` mounts `{publicPrefix}/$` for it.
+   */
+  publicPrefix?: string
 }
 
 /** A route node a plugin contributes, tagged with the plugin's name. */
@@ -141,6 +165,31 @@ export function collectionsByName(
 }
 
 /**
+ * Each collection's normalized `publicPrefix`, by name, throwing when two
+ * collections share one: a catch-all route can serve only one collection.
+ */
+export function publicPrefixes(
+  collections: Record<string, Collection>,
+  owner: string,
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  const byPrefix = new Map<string, string>()
+  for (const [name, collection] of Object.entries(collections)) {
+    if (collection.publicPrefix === undefined) continue
+    const prefix = normalizePublicPrefix(collection.publicPrefix)
+    const other = byPrefix.get(prefix)
+    if (other) {
+      throw new Error(
+        `${owner}: collections "${other}" and "${name}" both have publicPrefix "${prefix || '/'}".`,
+      )
+    }
+    byPrefix.set(prefix, name)
+    out[name] = prefix
+  }
+  return out
+}
+
+/**
  * Define the light part of a CMS: collections, the admin mount point, and
  * plugins. Import it from `vite.config.ts` and extend it into the full config
  * with `defineCms(definition, runtime)`.
@@ -194,8 +243,15 @@ export function defineCmsDefinition<const TConfig extends CmsDefinitionConfig>(
   }
 
   const basePath = normalizeAdminBasePath(config.admin?.basePath)
+  const prefixes = publicPrefixes(collections, 'defineCmsDefinition')
   const collectionList = Object.freeze(
-    Object.keys(collections).map((name) => Object.freeze({ name })),
+    Object.keys(collections).map((name) =>
+      Object.freeze(
+        prefixes[name] === undefined
+          ? { name }
+          : { name, publicPrefix: prefixes[name] },
+      ),
+    ),
   )
   const pluginRouteNodes = Object.freeze({
     routes: Object.freeze(routes),

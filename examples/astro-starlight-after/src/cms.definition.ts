@@ -1,19 +1,20 @@
 /**
  * The migrated content model — the schema half of the Astro Starlight →
  * TanStack CMS port. The single Starlight `docs` content collection maps to one
- * core `page` collection (named `page` so the core's public renderer `/p/:id`
- * and on-page agent, both wired to the page-with-blocks convention, work
- * unchanged). See MIGRATION.md for the full conversion map.
+ * core `page` collection (named `page` so the docs layout and on-page agent,
+ * both wired to the page-with-blocks convention, work unchanged), served at
+ * `/docs/<slug>` by the catch-all `createRoutes` mounts for its `publicPrefix`.
+ * See MIGRATION.md for the full conversion map.
  *
  * Starlight frontmatter → core field:
  *   title            → title         (text)
  *   description      → description   (textarea)
- *   (file path)      → slug          (text, e.g. /start/installation)
+ *   (file path)      → slug          (nested slug, e.g. /start/installation)
  *   sidebar.label    → sidebarLabel  (text — the docs sidebar label)
  *   sidebar.order    → sidebarOrder  (number — the docs sidebar order)
  *   draft: true      → published:false
  *   body (Markdown)  → blocks: [{ _type:'richText', markdown }]
- *   (old URL)        → redirect doc  (/start/installation/ → /p/start-installation)
+ *   (old URL)        → redirect doc  (/start/installation/ → /docs/start/installation)
  *
  * The `docs` theme variant builds the sidebar from slug groups +
  * `sidebarOrder`/`sidebarLabel`, so the Starlight nav survives the move.
@@ -34,7 +35,7 @@ const collections = [
     label: 'Docs',
     titleField: 'title',
     summaryField: 'description',
-    path: (doc, id) => (doc.slug === '/' ? '/' : `/p/${id}`),
+    publicPrefix: '/docs',
     admin: {
       columns: ['slug', 'sidebarOrder', 'published'],
       defaultSort: { field: 'slug' },
@@ -45,10 +46,11 @@ const collections = [
       {
         name: 'slug',
         label: 'Slug',
-        type: 'text',
+        type: 'slug',
+        nested: true,
         required: true,
-        unique: true,
-        description: 'Docs path, e.g. /start/installation',
+        description:
+          'Docs path, e.g. /start/installation ("/" is the docs home)',
       },
       { name: 'sidebarLabel', label: 'Sidebar label', type: 'text' },
       { name: 'sidebarOrder', label: 'Sidebar order', type: 'number' },
@@ -56,7 +58,7 @@ const collections = [
       { name: 'published', label: 'Published', type: 'boolean' },
     ],
   }),
-  // Starlight URLs (/start/installation/) → /p/<id>, so existing links,
+  // Starlight URLs (/start/installation/) → /docs/start/installation, so existing links,
   // bookmarks, and the cross-page links inside the Markdown keep working.
   redirectsCollection(),
 ]

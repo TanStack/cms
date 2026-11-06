@@ -14,6 +14,8 @@ import { AuthHeaderSlot, useCan } from '../lib/auth'
 export interface NavItem {
   id: string
   label: string
+  /** Default `/p/{id}`. */
+  href?: string
 }
 
 export function SiteShell({
@@ -58,7 +60,7 @@ export function SiteShell({
                 // mount the public routes, where a typed Link would not compile.
                 <a
                   key={item.id}
-                  href={`/p/${item.id}`}
+                  href={item.href ?? `/p/${item.id}`}
                   className="font-medium text-[var(--cms-fg)] hover:text-[var(--cms-accent)]"
                 >
                   {item.label}

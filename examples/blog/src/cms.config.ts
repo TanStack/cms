@@ -133,6 +133,14 @@ const seed: SeedStore = {
         published: true,
       },
     },
+    docs: {
+      'getting-started': {
+        title: 'Getting started',
+        slug: 'guides/getting-started',
+        body: 'Install the CMS, define a collection, and open `/content`.',
+        published: true,
+      },
+    },
   },
 }
 
