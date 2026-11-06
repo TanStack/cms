@@ -34,15 +34,15 @@ describe('dev-mode slow-hook warning', () => {
         warn: (message: string) => warnings.push(message),
         error: () => {},
       },
-      collections: {
-        post: {
+      collections: [
+        {
           name: 'post',
           label: 'Posts',
           titleField: 'title',
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
           hooks,
         },
-      },
+      ],
       blockTypes: [],
       events: { dispatch: 'manual' },
     })
