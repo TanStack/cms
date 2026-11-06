@@ -177,11 +177,11 @@ describe('block rendering', () => {
       { _type: 'hero', heading: 'Hi', subheading: 'There', image: '/i.png' },
       { _type: 'hero', heading: 'Bare' },
       { _type: 'richText', markdown: '**x**' },
-      { _type: 'image', src: '/a.png', alt: 'A', caption: 'Cap' },
+      { _type: 'image', image: '/a.png', alt: 'A', caption: 'Cap' },
       { _type: 'image' },
       { _type: 'cta', label: 'Go', href: '/go', variant: 'secondary' },
       { _type: 'cta', href: 'javascript:x' },
-      { _type: 'callout', tone: 'warn', title: 'T', body: 'B' },
+      { _type: 'callout', tone: 'warn', title: 'T', markdown: 'B' },
       { _type: 'callout' },
       { _type: 'code', filename: 'a.ts', language: 'ts', code: '<x>' },
       { _type: 'code', code: 'y' },
@@ -196,12 +196,14 @@ describe('block rendering', () => {
     expect(html[0]).toContain('There')
     expect(html[1]).not.toContain('<img')
     expect(html[2]).toContain('<strong>x</strong>')
+    expect(html[3]).toContain('<img src="/a.png" alt="A"')
     expect(html[3]).toContain('<figcaption')
     expect(html[4]).toContain('(no image)')
     expect(html[5]).toContain('border: 1px solid')
     expect(html[6]).toContain('href="#"')
     expect(html[6]).toContain('>Button</a>')
     expect(html[7]).toContain('data-cms-callout="warn"')
+    expect(html[7]).toContain('<p>B</p>')
     expect(html[8]).toContain('data-cms-callout="info"')
     expect(html[9]).toContain('&lt;x&gt;')
     expect(html[9]).toContain('a.ts')
@@ -225,20 +227,24 @@ describe('block rendering', () => {
         attribution: 'Will',
       }),
     ).toContain('data-cms-field="attribution"')
-    expect(
-      renderBlockToHtml({
-        _type: 'quote',
-        body: 'Aliased',
-        author: 'Ada',
-      }),
-    ).toContain('data-cms-field="body"')
-    expect(
-      renderBlockToHtml({
-        _type: 'quote',
-        body: 'Aliased',
-        author: 'Ada',
-      }),
-    ).toContain('data-cms-field="author"')
+  })
+
+  it('reads one field name per built-in block field', () => {
+    const blocks: Array<Block> = [
+      { _type: 'hero', headline: 'H', subheadline: 'S' },
+      { _type: 'richText', body: 'B' },
+      { _type: 'image', src: '/a.png' },
+      { _type: 'quote', body: 'Q', author: 'Ada' },
+      { _type: 'callout', body: 'C' },
+    ]
+    const html = blocks.map((b) => renderBlockToHtml(b))
+    expect(html[0]).not.toContain('>H<')
+    expect(html[0]).not.toContain('>S<')
+    expect(html[1]).not.toContain('B')
+    expect(html[2]).toContain('(no image)')
+    expect(html[3]).not.toContain('Q')
+    expect(html[3]).not.toContain('Ada')
+    expect(html[4]).not.toContain('<p>C</p>')
   })
 
   it('renders registered block types field by field, and unknown ones as JSON', () => {

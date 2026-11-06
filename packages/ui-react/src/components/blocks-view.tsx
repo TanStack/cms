@@ -298,7 +298,7 @@ function CalloutBlock({
 }) {
   const tone = str(block.tone) || 'note'
   const title = str(block.title)
-  const md = str(block.markdown) || str(block.body)
+  const md = str(block.markdown)
   return (
     <aside
       className="border-l-4 px-5 py-4"

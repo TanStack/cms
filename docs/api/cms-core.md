@@ -485,7 +485,7 @@ interface CmsJsonLdOptions {
 }
 ```
 
-schema.org data for a document: `headline` (article types) or `name`, `description` (the `summaryField`), `image`, `url`, `datePublished` (the `dateField`; without one, `publishedDate`, `publishAt`, or `date`), `dateModified` (`_updatedAt`), and `author` (the `bylineField`).
+schema.org data for a document: `headline` (article types) or `name`, `description` (the `summaryField`), `image`, `url`, `datePublished` (the `dateField`), `dateModified` (`_updatedAt`), and `author` (the `bylineField`).
 
 ### `seoField()`
 
@@ -598,9 +598,9 @@ function slugify(input: string): string
 function getBlocksField(collection: Collection): string | undefined // blocksField, else first `blocks` field
 function getImageField(collection: Collection): string | undefined // imageField, else first `image` field
 function getSlugField(collection: Collection): string | undefined // slugField, else a field named `slug`
-function getSummaryField(collection: Collection): string | undefined // summaryField, else `excerpt`/`description`/`summary`/`subheading`
-function getBylineField(collection: Collection): string | undefined // bylineField, else a text field named `author`
-function getBodyField(collection: Collection): string | undefined // bodyField, else first `markdown`, then `richtext`, field
+function getSummaryField(collection: Collection): string | undefined // summaryField
+function getBylineField(collection: Collection): string | undefined // bylineField
+function getBodyField(collection: Collection): string | undefined // bodyField, else first `markdown` or `richtext` field that isn't the summary
 function getDateField(collection: Collection): string | undefined // dateField
 function getCollectionRoles(collection: Collection): CollectionRoles // { title, slug, blocks, image, summary, byline, body, date }
 function normalizeFieldOptions(options?: ReadonlyArray<FieldOption>): Array<NormalizedFieldOption>

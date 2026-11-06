@@ -2,7 +2,7 @@
  * On-page editing for flat (non-block) documents: per-field selection, inline
  * edits, markdown body, AI. The fields come from the collection: its
  * `titleField`, `bylineField`, `summaryField`, `imageField`, and `bodyField`
- * roles (each with a conventional fallback, see `getCollectionRoles`).
+ * roles (see `getCollectionRoles`).
  */
 import { useEffect, useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
@@ -41,15 +41,7 @@ interface PostRoles {
 }
 
 function postRoles(collection: Collection | undefined): PostRoles {
-  if (!collection) {
-    return {
-      title: 'title',
-      byline: 'author',
-      summary: 'excerpt',
-      image: 'hero',
-      body: 'body',
-    }
-  }
+  if (!collection) return { title: 'title' }
   const { title, byline, summary, image, body } = getCollectionRoles(collection)
   return { title, byline, summary, image, body }
 }

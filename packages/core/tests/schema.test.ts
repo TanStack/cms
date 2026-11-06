@@ -21,6 +21,8 @@ import {
   getSummaryField,
   getBylineField,
   getBodyField,
+  getCollectionRoles,
+  getDateField,
   isArticleSchemaType,
   getTheme,
   normalizeBlocks,
@@ -446,7 +448,7 @@ describe('schema and config', () => {
     expect(getSlugField(minimalCol)).toBeUndefined()
   })
 
-  it('resolves summary, byline, and body fields by role', () => {
+  it('resolves summary, byline, body, and date fields by role', () => {
     const article = {
       name: 'article',
       label: 'Articles',
@@ -463,16 +465,35 @@ describe('schema and config', () => {
         { name: 'notes', label: 'Notes', type: 'markdown' as const },
       ],
     }
-    expect(getSummaryField(article)).toBe('description')
-    expect(getBylineField(article)).toBe('author')
+    // no name-based guesses: summary and byline must be declared
+    expect(getSummaryField(article)).toBeUndefined()
+    expect(getBylineField(article)).toBeUndefined()
+    expect(getDateField(article)).toBeUndefined()
+    // body: the first markdown or richtext field
+    expect(getBodyField(article)).toBe('description')
+
+    const declared = {
+      ...article,
+      summaryField: 'description',
+      bylineField: 'author',
+      dateField: 'published',
+    }
+    expect(getSummaryField(declared)).toBe('description')
+    expect(getBylineField(declared)).toBe('author')
+    expect(getDateField(declared)).toBe('published')
     // the summary is never also the body
-    expect(getBodyField(article)).toBe('notes')
-    expect(
-      getBodyField({ ...article, fields: article.fields.slice(0, 4) }),
-    ).toBe('content')
-    expect(getBodyField({ ...article, bodyField: 'content' })).toBe('content')
-    expect(getSummaryField({ ...article, summaryField: 'notes' })).toBe('notes')
-    expect(getBylineField({ ...article, fields: [] })).toBeUndefined()
+    expect(getBodyField(declared)).toBe('content')
+    expect(getBodyField({ ...declared, bodyField: 'notes' })).toBe('notes')
+    expect(getCollectionRoles(declared)).toEqual({
+      title: 'title',
+      slug: undefined,
+      blocks: undefined,
+      image: undefined,
+      summary: 'description',
+      byline: 'author',
+      body: 'content',
+      date: 'published',
+    })
     expect(isArticleSchemaType('BlogPosting')).toBe(true)
     expect(isArticleSchemaType('NewsArticle')).toBe(true)
     expect(isArticleSchemaType('WebPage')).toBe(false)
@@ -494,6 +515,7 @@ describe('schema and config', () => {
       label: 'Posts',
       titleField: 'headline',
       imageField: 'coverImage',
+      summaryField: 'excerpt',
       schemaType: 'BlogPosting',
       fields: [
         { name: 'headline', label: 'Headline', type: 'text' },
@@ -577,7 +599,8 @@ describe('schema and config', () => {
       { rel: 'canonical', href: 'https://example.com/blog/launching' },
     ])
 
-    // Draft document gets noindex, nofollow by default and falls back to block subheading/image
+    // A draft gets noindex, nofollow by default; without a collection there
+    // are no roles, so blocks don't stand in for the description or image
     const draftPage = {
       title: 'Draft Page',
       published: false,
@@ -595,14 +618,8 @@ describe('schema and config', () => {
       name: 'robots',
       content: 'noindex, nofollow',
     })
-    expect(headDraft.meta).toContainEqual({
-      name: 'description',
-      content: 'Derived from hero block',
-    })
-    expect(headDraft.meta).toContainEqual({
-      property: 'og:image',
-      content: '/api/media/block-img',
-    })
+    expect(headDraft.meta.some((m) => m.name === 'description')).toBe(false)
+    expect(headDraft.meta.some((m) => m.property === 'og:image')).toBe(false)
   })
 })
 
