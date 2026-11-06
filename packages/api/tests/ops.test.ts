@@ -181,6 +181,50 @@ describe('reading', () => {
     ])
   })
 
+  it('editor meta reports where the document stands, as save does', async () => {
+    await seed()
+    const editor = await call(
+      'getDocEditorMeta',
+      { collection: 'post', id: 'live' },
+      'editor',
+    )
+    expect(editor.result.state).toEqual({
+      label: 'Published',
+      published: true,
+      revision: 1,
+      changeSet: null,
+    })
+    expect(
+      editor.result.availableActions.map((a: { type: string }) => a.type),
+    ).toEqual(['edit', 'draft'])
+
+    await call(
+      'save',
+      { collection: 'post', id: 'live', doc: { title: 'Proposed' } },
+      'author',
+    )
+    const author = await call(
+      'getDocEditorMeta',
+      { collection: 'post', id: 'live' },
+      'author',
+    )
+    expect(author.result.state).toMatchObject({
+      label: 'Pending Review',
+      changeSet: { version: 1, source: 'review' },
+    })
+    expect(
+      author.result.availableActions.map((a: { type: string }) => a.type),
+    ).toEqual(['submit'])
+    const reviewer = await call(
+      'getDocEditorMeta',
+      { collection: 'post', id: 'live' },
+      'editor',
+    )
+    expect(
+      reviewer.result.availableActions.map((a: { type: string }) => a.type),
+    ).toContain('approve')
+  })
+
   it('reports the current session', async () => {
     setup()
     const res = await call('getAuthSession', {}, 'editor')

@@ -8,8 +8,6 @@ import {
 import {
   adminPath,
   canAccessCollection,
-  canReadField,
-  canWriteField,
   collectRelations,
   collections,
   contentLocales,
@@ -17,19 +15,18 @@ import {
   documentPath,
   emptyDoc,
   isCollectionReadOnly,
-  isFieldVisible,
 } from '@tanstack/cms-core'
 import { useStore } from '@tanstack/react-store'
 import * as api from '@tanstack/cms-api/start'
 import {
+  act,
   createPreviewToken,
-  discardDraft,
   getDocEditorMeta,
   getDocument,
   listDocumentSummaries,
   proposeEdit,
   restoreDocRevision,
-  saveDoc,
+  save,
 } from '@tanstack/cms-api/start'
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import {
@@ -37,20 +34,46 @@ import {
   AssigneePanel,
   CommentsPanel,
   Diff,
-  FieldInput,
+  DocForm,
   LocaleControls,
+  useDocForm,
 } from '../primitives'
 import type { FieldAccessContext } from '../primitives'
 import { adminT } from '../lib/i18n'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/datetime'
 import { editorError } from '../lib/editor-errors'
-import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
+import type {
+  ActionDescriptor,
+  Collection,
+  Doc,
+  DocEditorSnapshot,
+  JsonValue,
+} from '@tanstack/cms-core'
 import '../app-renderers'
 
 /** Prefill for a new document, used by "Add translation". */
 interface EditSearch {
   locale?: string
   translationOf?: string
+}
+
+/** What the editor's save buttons pass to `DocForm`'s `submit`. */
+interface SaveMeta {
+  publish?: boolean
+  /** Drop the optimistic-concurrency check after a CONFLICT. */
+  overwrite?: boolean
+}
+
+/**
+ * Actions the editor runs with its save buttons (the ones that carry a
+ * document) or not at all (`schedule` needs a time; the review queue has it).
+ */
+const SAVE_ACTIONS = new Set(['edit', 'draft', 'submit', 'import', 'schedule'])
+
+const TONE_CLASSES: Record<NonNullable<ActionDescriptor['tone']>, string> = {
+  primary: 'bg-green-600 text-white hover:bg-green-700',
+  danger: 'text-red-600 ring-1 ring-red-200 hover:bg-red-50',
+  default: 'text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50',
 }
 
 export const Route = createFileRoute('/edit/$collection/$id')({
@@ -76,10 +99,8 @@ export const Route = createFileRoute('/edit/$collection/$id')({
         revisions: [],
         translations: [],
         references: [],
-        isPending: false,
-        pendingVersion: 0,
-        hasDraft: false,
-        livePublished: false,
+        state: null,
+        availableActions: [],
         hasCollection: false,
       }
     }
@@ -122,14 +143,12 @@ export const Route = createFileRoute('/edit/$collection/$id')({
     )
     return {
       doc: loaded.doc ?? undefined,
-      isPending: loaded.isPending,
-      pendingVersion: loaded.pendingVersion ?? 0,
-      hasDraft: loaded.pendingSource === 'draft',
-      livePublished: loaded.livePublished,
       store,
       revisions: meta.revisions,
       translations: meta.translations,
       references: meta.references,
+      state: meta.state,
+      availableActions: meta.availableActions,
       hasCollection: true,
     }
   },
@@ -152,6 +171,27 @@ function safeSitePath(collection: Collection, doc: Doc, id: string) {
 }
 
 function Editor() {
+  const { collection: collectionName } = Route.useParams()
+  const { hasCollection } = Route.useLoaderData()
+  const collection = collections()[collectionName]
+  if (!hasCollection || !collection) {
+    return (
+      <AdminShell>
+        <p className="text-red-600">
+          {adminT('editor.unknownCollection', { name: collectionName })}
+        </p>
+      </AdminShell>
+    )
+  }
+  return <DocumentEditor collection={collection} />
+}
+
+/**
+ * The editor is composition: `DocForm` owns the fields' state and
+ * validation, and the core editor store owns the baseline, the versions a
+ * save sends, and where the document stands (`save` / `act` results).
+ */
+function DocumentEditor({ collection }: { collection: Collection }) {
   const auth = useCmsAuth()
   const { ai } = auth
   const hasTextAi = Boolean(ai?.text)
@@ -162,19 +202,14 @@ function Editor() {
     revisions,
     translations,
     references,
-    hasDraft,
-    livePublished,
-    hasCollection,
-    pendingVersion,
+    state: loadedState,
+    availableActions: loadedActions,
   } = Route.useLoaderData()
   const canPublish = useCan('publish', collectionName, loaded)
   const canDelete = useCan('delete', collectionName, loaded)
-  /** Edits to a live document are drafts until explicitly published. */
-  const draftMode = livePublished && canPublish
   const canWrite = useCan(loaded ? 'update' : 'create', collectionName, loaded)
   const canCreate = useCan('create', collectionName)
   const router = useRouter()
-  const collection = collections()[collectionName]
 
   const prefill = Route.useSearch()
 
@@ -182,70 +217,68 @@ function Editor() {
   // Created once per mount (via useState initializer) so moving between
   // documents (which remounts via the EditorRoute key) always resets state.
   const [ed] = useState(() => {
-    // Defensive initialDoc: if !collection the early-return below fires, but
-    // hooks must all run before that guard.
+    const normalize = (d: Doc): Doc => ({ ...emptyDoc(collection), ...d })
     const initialDoc: Doc = (() => {
-      if (!collection) return {}
-      if (loaded) return { ...emptyDoc(collection), ...loaded }
+      if (loaded) return normalize(loaded)
       const seed: Doc = {}
       if (prefill.locale) seed.locale = prefill.locale
       if (prefill.translationOf) seed.translationOf = prefill.translationOf
-      return { ...emptyDoc(collection), ...seed }
+      return normalize(seed)
     })()
+    const ref = { collection: collectionName, id }
+
+    const load = async (): Promise<DocEditorSnapshot> => {
+      const [fresh, meta] = await Promise.all([
+        getDocument({ data: ref }),
+        getDocEditorMeta({ data: ref }),
+      ])
+      return {
+        doc: (fresh.doc ?? {}) as Doc,
+        state: meta.state,
+        availableActions: meta.availableActions,
+      }
+    }
 
     return createDocEditorStore({
       initialDoc,
-      baseRevision:
-        typeof loaded?._revision === 'number' ? loaded._revision : undefined,
-      pendingVersion,
-      normalize: collection
-        ? (d) => ({ ...emptyDoc(collection), ...d })
-        : undefined,
+      ...(loadedState
+        ? { state: loadedState, availableActions: loadedActions }
+        : {}),
+      normalize,
       transport: {
+        // `save` merges the patch onto the writer's working copy.
         save: (args) =>
-          saveDoc({
+          save({
             data: {
-              collection: collectionName,
-              id,
-              doc: args.doc,
+              ...ref,
+              doc: args.patch,
               expectedRevision: args.expectedRevision,
               expectedPendingVersion: args.expectedPendingVersion,
               publish: args.publish,
             },
           }),
-        reload: async () => {
-          const fresh = await getDocument({
-            data: { collection: collectionName, id },
-          })
-          return fresh.doc as Doc
-        },
-        discardDraft: () =>
-          discardDraft({ data: { collection: collectionName, id } }).then(
-            () => undefined,
-          ),
+        act: (args) => act({ data: { ...ref, ...args } }),
+        load,
       },
       onSettled: () => router.invalidate(),
     })
   })
 
-  // Keep pendingVersion in sync when the loader refetches (router.invalidate
-  // causes a re-render with fresh loader data, but the store was created once).
-  useEffect(() => {
-    ed.setPendingVersion(pendingVersion)
-  }, [ed, pendingVersion])
-
   // ── Reactive state reads ───────────────────────────────────────────────────
   const doc = useStore(ed.store, (s) => s.doc)
+  const baseline = useStore(ed.store, (s) => s.baseline)
   const busy = useStore(ed.store, (s) => s.busy)
   const status = useStore(ed.store, (s) => s.status)
+  const writeState = useStore(ed.store, (s) => s.writeState)
+  const actions = useStore(ed.store, (s) => s.availableActions)
   // Map 'idle' → false to match the original `saved` variable semantics.
   const saved: false | 'saved' | 'staged' | 'draft' =
     status === 'idle' ? false : status
   const errState = useStore(ed.store, (s) => s.error)
 
-  // Classify the error the same way the original code did, preserving per-action
-  // fallback messages.  The store stores a `fallbackKey` for actions that need a
-  // message other than 'editor.saveFailed' (agent.failed, editor.discardFailed,
+  // Classify the error, preserving per-action fallback messages. The store
+  // keeps a `fallbackKey` for actions that need a message other than
+  // 'editor.saveFailed' (agent.failed, editor.discardFailed,
   // editor.previewLinkFailed, editor.deleteFailed, editor.restoreFailed).
   const error = errState
     ? {
@@ -256,15 +289,21 @@ function Editor() {
             : adminT('editor.saveFailed'),
         ),
         publish: errState.publish,
+        fromAction: errState.action !== undefined,
       }
     : null
 
-  // `useStore` must run unconditionally (Rules of Hooks); gate on canWrite after.
-  const docDirty = useStore(
-    ed.store,
-    (s) => JSON.stringify(s.doc) !== s.cleanJson,
-  )
-  const dirty = canWrite && docDirty
+  const form = useDocForm<SaveMeta>({
+    collection: collectionName,
+    value: doc,
+    baseline,
+    onChange: (next) => ed.change(next),
+    onSubmit: (patch, { meta }) =>
+      ed.save({ publish: meta?.publish, overwrite: meta?.overwrite, patch }),
+  })
+
+  const dirty = canWrite && form.dirty
+  const working = busy || form.submitting
 
   const dirtyRef = useRef(dirty)
   dirtyRef.current = dirty
@@ -295,23 +334,24 @@ function Editor() {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [previewShared, setPreviewShared] = useState(false)
 
-  if (!hasCollection || !collection) {
-    return (
-      <AdminShell>
-        <p className="text-red-600">
-          {adminT('editor.unknownCollection', { name: collectionName })}
-        </p>
-      </AdminShell>
-    )
-  }
+  const offers = (type: string) => actions.some((a) => a.type === type)
+  /** Edits to a live document are drafts until explicitly published. */
+  const draftMode = offers('draft') && canPublish
+  const canSave = canWrite && (offers('edit') || offers('submit'))
+  const decisions = actions.filter((a) => !SAVE_ACTIONS.has(a.type))
+  const openDraft = writeState?.changeSet?.source === 'draft'
+  const revision =
+    writeState && writeState.revision > 0
+      ? writeState.revision
+      : typeof doc._revision === 'number'
+        ? doc._revision
+        : undefined
 
   const sitePath = loaded || saved ? safeSitePath(collection, doc, id) : null
   // Field rules see the stored document (the draft on create), as on the server.
   const fieldAccess: FieldAccessContext = { session: auth, doc: loaded ?? doc }
 
-  const set = (name: string, value: JsonValue) => {
-    ed.setField(name, value)
-  }
+  const set = (name: string, value: JsonValue) => form.setValue(name, value)
 
   async function onPropose() {
     ed.store.setState((s) => ({ ...s, busy: true, error: null }))
@@ -331,9 +371,9 @@ function Editor() {
     }
   }
 
-  /** `overwrite` drops the optimistic-concurrency check after a CONFLICT. */
-  async function onSave(publish?: boolean, overwrite?: boolean) {
-    await ed.save({ publish, overwrite })
+  /** Every save goes through the form, so its validators gate it. */
+  async function onSave(meta: SaveMeta = {}) {
+    await form.submit(meta)
   }
 
   async function onReloadLatest() {
@@ -342,23 +382,26 @@ function Editor() {
 
   // Ctrl/⌘+S never publishes a live document: it saves a draft.
   saveShortcut.current = () => {
-    if (canWrite && !busy)
-      void ed.save({ publish: draftMode ? false : undefined })
+    if (canSave && !working)
+      void onSave({ publish: draftMode ? false : undefined })
   }
 
-  async function onDiscardDraft() {
-    // ed.discardDraft() catches errors internally (never re-throws) and sets
-    // error.cause on the store.  We patch in the discard-specific fallback key
-    // afterward so the UI shows 'editor.discardFailed' instead of the default.
-    await ed.discardDraft()
-    const st = ed.getState()
-    if (st.error && !st.error.fallbackKey) {
-      ed.store.setState((s) => ({
-        ...s,
-        error: s.error
-          ? { ...s.error, fallbackKey: 'editor.discardFailed' }
-          : null,
-      }))
+  async function onAct(action: string) {
+    const result = await ed.act(action)
+    if (!result) {
+      if (action === 'discard') {
+        ed.store.setState((s) => ({
+          ...s,
+          error: s.error
+            ? { ...s.error, fallbackKey: 'editor.discardFailed' }
+            : null,
+        }))
+      }
+      return
+    }
+    if (result.doc === null) {
+      leaving.current = true
+      await router.navigate({ to: adminPath('/content') })
     }
   }
 
@@ -421,25 +464,20 @@ function Editor() {
   async function onRestoreRevision(revisionId: string) {
     ed.store.setState((s) => ({ ...s, busy: true, error: null }))
     try {
-      const res = await restoreDocRevision({
+      await restoreDocRevision({
         data: { collection: collectionName, id, revisionId },
       })
-      const restored = res.doc as Doc
-      ed.setDoc(restored)
-      ed.markClean(restored)
-      ed.setBaseRevision(
-        typeof restored._revision === 'number' ? restored._revision : undefined,
-      )
-      ed.store.setState((s) => ({ ...s, status: 'saved' }))
-      await router.invalidate()
     } catch (e) {
       ed.store.setState((s) => ({
         ...s,
+        busy: false,
         error: { cause: e, fallbackKey: 'editor.restoreFailed' },
       }))
-    } finally {
-      ed.store.setState((s) => ({ ...s, busy: false }))
+      return
     }
+    await ed.reloadLatest()
+    if (!ed.getState().error)
+      ed.store.setState((s) => ({ ...s, status: 'saved' }))
   }
 
   const publishAt = typeof doc.publishAt === 'string' ? doc.publishAt : ''
@@ -454,6 +492,14 @@ function Editor() {
   const hasExplicitPublishedField = collection.fields.some(
     (f) => f.name === 'published' && f.type === 'boolean',
   )
+  const changedFields = proposed
+    ? collection.fields
+        .map((f) => f.name)
+        .filter(
+          (name) =>
+            JSON.stringify(proposed[name]) !== JSON.stringify(doc[name]),
+        )
+    : undefined
 
   return (
     <AdminShell>
@@ -468,14 +514,28 @@ function Editor() {
                 {collection.label}
               </Link>{' '}
               / {id}
-              {typeof doc._revision === 'number' && (
+              {revision !== undefined && (
                 <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs font-normal text-neutral-600">
-                  v{doc._revision}
+                  v{revision}
                 </span>
               )}
-              {draftMode && (hasDraft || saved === 'draft') && (
-                <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-800">
-                  {adminT('editor.draftBadge')}
+              {writeState && (
+                <span
+                  data-testid="editor-state"
+                  title={
+                    openDraft && writeState.published
+                      ? adminT('editor.draftBadge')
+                      : undefined
+                  }
+                  className={`ml-2 rounded px-1.5 py-0.5 text-xs font-normal ${
+                    writeState.changeSet
+                      ? 'bg-amber-100 text-amber-800'
+                      : writeState.published
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-neutral-100 text-neutral-600'
+                  }`}
+                >
+                  {writeState.label}
                 </span>
               )}
               {isCollectionReadOnly(collection) && (
@@ -499,7 +559,7 @@ function Editor() {
                 <button
                   type="button"
                   onClick={() => void onSharePreview()}
-                  disabled={busy}
+                  disabled={working}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-50 disabled:opacity-40"
                 >
                   {previewShared
@@ -529,7 +589,7 @@ function Editor() {
                     <button
                       type="button"
                       onClick={() => void onDelete()}
-                      disabled={busy}
+                      disabled={working}
                       className="rounded bg-red-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
                     >
                       {adminT('editor.confirm')}
@@ -537,7 +597,7 @@ function Editor() {
                     <button
                       type="button"
                       onClick={() => setConfirmingDelete(false)}
-                      disabled={busy}
+                      disabled={working}
                       className="rounded bg-white px-2 py-1 text-xs font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50"
                     >
                       {adminT('editor.cancel')}
@@ -547,27 +607,31 @@ function Editor() {
                   <button
                     type="button"
                     onClick={() => setConfirmingDelete(true)}
-                    disabled={busy}
+                    disabled={working}
                     className="rounded-md px-3 py-1.5 text-sm font-medium text-red-600 ring-1 ring-red-200 hover:bg-red-50 disabled:opacity-40"
                   >
                     {adminT('editor.delete')}
                   </button>
                 ))}
-              {canWrite && draftMode && (hasDraft || saved === 'draft') && (
+              {decisions.map((action) => (
                 <button
+                  key={action.type}
                   type="button"
-                  onClick={() => void onDiscardDraft()}
-                  disabled={busy}
-                  className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50 disabled:opacity-40"
+                  data-action={action.type}
+                  onClick={() => void onAct(action.type)}
+                  disabled={working}
+                  className={`rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-40 ${
+                    TONE_CLASSES[action.tone ?? 'default']
+                  }`}
                 >
-                  {adminT('editor.discardDraft')}
+                  {action.label}
                 </button>
-              )}
-              {canWrite && draftMode && (
+              ))}
+              {canSave && draftMode && (
                 <button
                   type="button"
-                  onClick={() => void onSave(false)}
-                  disabled={busy}
+                  onClick={() => void onSave({ publish: false })}
+                  disabled={working}
                   className="rounded-md px-3 py-1.5 text-sm font-medium text-neutral-800 ring-1 ring-neutral-300 hover:bg-neutral-50 disabled:opacity-40"
                 >
                   {saved === 'draft'
@@ -575,12 +639,14 @@ function Editor() {
                     : adminT('editor.saveDraft')}
                 </button>
               )}
-              {canWrite && (
+              {canSave && (
                 <button
                   type="button"
                   title={adminT('editor.saveShortcut')}
-                  onClick={() => void onSave(draftMode ? true : undefined)}
-                  disabled={busy}
+                  onClick={() =>
+                    void onSave({ publish: draftMode ? true : undefined })
+                  }
+                  disabled={working}
                   className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40"
                 >
                   {saved === 'staged'
@@ -591,7 +657,7 @@ function Editor() {
                         : adminT('editor.saved')
                       : draftMode
                         ? adminT('editor.publishChanges')
-                        : canPublish
+                        : offers('edit')
                           ? adminT('editor.save')
                           : adminT('editor.submitForReview')}
                 </button>
@@ -650,20 +716,27 @@ function Editor() {
                   <>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={working}
                       onClick={() => void onReloadLatest()}
                       className="rounded-md bg-white px-3 py-1 text-xs font-medium ring-1 ring-red-200 hover:bg-red-100 disabled:opacity-40"
                     >
                       {adminT('editor.reloadLatest')}
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onSave(error.publish, true)}
-                      className="rounded-md bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
-                    >
-                      {adminT('editor.overwrite')}
-                    </button>
+                    {!error.fromAction && (
+                      <button
+                        type="button"
+                        disabled={working}
+                        onClick={() =>
+                          void onSave({
+                            publish: error.publish,
+                            overwrite: true,
+                          })
+                        }
+                        className="rounded-md bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-40"
+                      >
+                        {adminT('editor.overwrite')}
+                      </button>
+                    )}
                   </>
                 )}
                 <button
@@ -676,31 +749,14 @@ function Editor() {
               </div>
             </div>
           )}
-          <fieldset
+          <DocForm
+            form={form}
+            access={fieldAccess}
             disabled={!canWrite}
-            className="m-0 min-w-0 space-y-5 border-0 p-0"
-          >
-            {collection.fields
-              .filter((field) => canReadField(field, auth, fieldAccess.doc))
-              .filter((field) => isFieldVisible(field, doc))
-              .map((field) => (
-                <FieldInput
-                  key={field.name}
-                  field={field}
-                  value={doc[field.name]}
-                  store={store}
-                  changed={
-                    proposed != null &&
-                    JSON.stringify(proposed[field.name]) !==
-                      JSON.stringify(doc[field.name])
-                  }
-                  disabled={!canWriteField(field, auth, fieldAccess.doc)}
-                  access={fieldAccess}
-                  error={error?.fieldErrors[field.name]}
-                  onChange={(v) => set(field.name, v)}
-                />
-              ))}
-          </fieldset>
+            errors={error?.fieldErrors}
+            changedFields={changedFields}
+            store={store}
+          />
         </div>
 
         <aside className="space-y-3">
@@ -719,7 +775,7 @@ function Editor() {
               />
               <button
                 onClick={() => void onPropose()}
-                disabled={busy || instruction.trim() === ''}
+                disabled={working || instruction.trim() === ''}
                 className="mt-2 w-full rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
               >
                 {busy ? adminT('editor.thinking') : adminT('editor.propose')}
@@ -733,8 +789,7 @@ function Editor() {
               current={doc}
               proposed={proposed}
               onApprove={() => {
-                ed.setDoc(proposed)
-                ed.store.setState((s) => ({ ...s, status: 'idle' }))
+                ed.change(proposed)
                 setProposed(null)
               }}
               onReject={() => setProposed(null)}
@@ -923,10 +978,10 @@ function Editor() {
                         {new Date(r.createdAt).toLocaleString()}
                       </div>
                     </div>
-                    {r.revision !== doc._revision && canPublish && (
+                    {r.revision !== revision && canPublish && (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={working}
                         onClick={() => void onRestoreRevision(r.id)}
                         className="rounded border border-neutral-300 px-2 py-1 text-[11px] font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-40"
                       >

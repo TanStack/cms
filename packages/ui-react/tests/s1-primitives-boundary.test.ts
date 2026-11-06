@@ -70,4 +70,22 @@ describe('Seam S1 — Canned Admin is built only on public Headless UI Primitive
       ).toBeNull()
     }
   })
+
+  it('renders documents through DocForm: no admin route renders FieldInput per field', () => {
+    for (const file of ADMIN_ROUTE_FILES) {
+      const content = readFileSync(resolve(routesDir, file), 'utf8')
+      expect(content, `${file} must render fields with DocForm`).not.toMatch(
+        /\bFieldInput\b/,
+      )
+    }
+    const editor = readFileSync(
+      resolve(routesDir, 'edit.$collection.$id.tsx'),
+      'utf8',
+    )
+    expect(editor).toMatch(/<DocForm\b/)
+    // Field read/write access and `showWhen` are DocForm's job.
+    expect(editor).not.toMatch(
+      /\b(canReadField|canWriteField|isFieldVisible)\b/,
+    )
+  })
 })

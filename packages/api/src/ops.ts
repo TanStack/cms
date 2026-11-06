@@ -47,6 +47,7 @@ import {
   approve,
   availableDocumentActions,
   documentStateLabel,
+  documentWriteState,
   readChangeSet,
   assertTrustedOrigin,
   runOp,
@@ -681,7 +682,7 @@ const _ops = {
     method: 'GET',
     access: 'content.read',
     description:
-      'Revisions, translations, and inbound references for the document editor (admin).',
+      'Revisions, translations, inbound references, and where the document stands (`state`, `availableActions`, as `save` returns them) for the document editor (admin).',
     input: docRef,
     run: async (input: z.infer<typeof docRef>, ctx: CmsOpContext) => {
       const access = editing(ctx)
@@ -697,12 +698,17 @@ const _ops = {
           id: input.id,
           doc: live ?? current.doc,
         })
-      const [revisions, translations, references] = await Promise.all([
-        listRevisionsAs(access, input.collection, input.id),
-        listTranslationsAs(OP_READ, input.collection, input.id),
-        findReferencesAs(access, input.collection, input.id),
-      ])
+      const [revisions, translations, references, state, actions] =
+        await Promise.all([
+          listRevisionsAs(access, input.collection, input.id),
+          listTranslationsAs(OP_READ, input.collection, input.id),
+          findReferencesAs(access, input.collection, input.id),
+          documentWriteState(input.collection, input.id),
+          availableDocumentActions(access, input.collection, input.id),
+        ])
       return {
+        state,
+        availableActions: actions.map((a) => ({ ...a })),
         revisions,
         translations: (
           await Promise.all(

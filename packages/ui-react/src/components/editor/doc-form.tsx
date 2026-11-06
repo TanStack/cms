@@ -8,6 +8,7 @@ import { useForm, useStore } from '@tanstack/react-form'
 import {
   canReadField,
   canWriteField,
+  docPatch,
   emptyDoc,
   isFieldVisible,
 } from '@tanstack/cms-core'
@@ -121,19 +122,7 @@ export interface DocFormApi<TMeta = unknown> {
   setValue: (name: string, value: JsonValue) => void
 }
 
-const json = (v: JsonValue | undefined) => JSON.stringify(v ?? null)
-
-/**
- * The top-level fields of `doc` whose values differ from `baseline`, compared
- * as JSON. A field missing from `doc` is `null` in the patch.
- */
-export function docPatch(baseline: Doc, doc: Doc): Doc {
-  const patch: Doc = {}
-  for (const key of new Set([...Object.keys(baseline), ...Object.keys(doc)])) {
-    if (json(doc[key]) !== json(baseline[key])) patch[key] = doc[key] ?? null
-  }
-  return patch
-}
+export { docPatch }
 
 const isEmpty = (doc: Doc) => Object.keys(doc).length === 0
 

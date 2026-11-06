@@ -418,15 +418,19 @@ export type {
   CmsAuthStore,
 } from './lib/ui'
 
-// Headless document-editor state machine (framework-agnostic). Tracks dirty
-// state, save (with optimistic-concurrency / conflict handling), staged/draft
-// status, and reload/discard-draft flows. All server calls and post-mutation
-// settle steps are injected via the transport interface and onSettled callback.
-export { createDocEditorStore } from './lib/doc-editor'
+// Headless document-editor state machine (framework-agnostic). Tracks the
+// baseline and dirty state, save (a patch, with optimistic-concurrency /
+// conflict handling), the document's state and actions, and reload flows. All
+// server calls and post-mutation settle steps are injected via the transport
+// interface and onSettled callback.
+export { createDocEditorStore, docPatch } from './lib/doc-editor'
 export type {
   DocEditorStatus,
   DocEditorSaveArgs,
   DocEditorSaveResult,
+  DocEditorSnapshot,
+  DocEditorActArgs,
+  DocEditorActResult,
   DocEditorTransport,
   DocEditorError,
   DocEditorState,
