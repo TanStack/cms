@@ -95,11 +95,28 @@ export function defineCollection<
 /**
  * Type-safe identity helper for defining a block type with literal `_type`,
  * field names, and options preserved for `InferBlock<typeof myBlock>`.
+ * A block type is data only; its React renderer is bound in the renderers
+ * module (`defineRenderers({ blocks })` from `@tanstack/cms-ui-react`).
  */
 export function defineBlock<const TBlock extends BlockType>(
   block: TBlock,
 ): TBlock {
+  assertNoBlockComponent(block, 'defineBlock')
   return block
+}
+
+/** Throws when a block type still carries a renderer `component`. */
+export function assertNoBlockComponent(block: BlockType, where: string): void {
+  if ('component' in block) {
+    throw new TypeError(
+      `${where}: block type "${block.type}" has a \`component\`. Block ` +
+        'renderers moved out of the config: export ' +
+        `\`defineRenderers({ blocks: { ${block.type}: Component } })\` from a ` +
+        'renderers module (`@tanstack/cms-ui-react`) and pass its path to ' +
+        "`createRoutes(definition, { renderers: '../cms.renderers.tsx' })`, " +
+        'or pass `renderers` to `BlocksView` in your own routes.',
+    )
+  }
 }
 
 /**

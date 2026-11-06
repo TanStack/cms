@@ -17,6 +17,24 @@ test('guests are kept out of the admin', async ({ page, context }) => {
   ).toBeVisible()
 })
 
+test('the CMS routes render app blocks with the createRoutes renderers module', async ({
+  page,
+  context,
+}) => {
+  await signInAs(context, 'unauthenticated')
+  const html = await (await page.request.get('/p/home')).text()
+  expect(html).toContain('data-block="quote"')
+
+  await open(page, '/')
+  await page.getByRole('link', { name: /Welcome/ }).click()
+  await page.waitForURL(/\/p\/home$/)
+  const quote = page.locator('figure[data-block="quote"]')
+  await expect(quote.locator('blockquote')).toHaveText(
+    'Content is data; rendering is the app’s job.',
+  )
+  await expect(quote.locator('figcaption')).toHaveText('— The blog example')
+})
+
 test('an admin creates, edits, and publishes a post', async ({
   page,
   context,

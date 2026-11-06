@@ -11,7 +11,11 @@ import {
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
 import { columnFields } from '@tanstack/cms-ui-react/primitives'
+import { BlocksView } from '@tanstack/cms-ui-react/site'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { registerThemedSmbCms } from '../src/cms.config'
+import { renderers } from '../src/cms.renderers'
 import { SmbBrochurePage } from '../src/theme'
 
 const dirs: Array<string> = []
@@ -94,5 +98,26 @@ describe('starter-themed-smb-site — Seam S1 & S6 acceptance tests', () => {
 
     // S6: Public theme component is a pure public renderer
     expect(SmbBrochurePage).toBeTypeOf('function')
+  })
+
+  it('renders serviceCallout with the starter renderers module, not the config', () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'starter-themed-smb-'))
+    dirs.push(dataDir)
+    registerThemedSmbCms({ dataDir })
+    const html = renderToStaticMarkup(
+      createElement(BlocksView, {
+        blocks: [
+          {
+            _type: 'serviceCallout',
+            headline: 'Burst pipe?',
+            phone: '555-0100',
+          },
+        ],
+        renderers,
+      }),
+    )
+    expect(html).toContain('<aside')
+    expect(html).toContain('href="tel:555-0100"')
+    expect(html).toContain('Burst pipe?')
   })
 })

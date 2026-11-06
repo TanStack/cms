@@ -683,7 +683,7 @@ function defineCollection<const TCollection extends Collection>(collection: TCol
 function defineBlock<const TBlock extends BlockType>(block: TBlock): TBlock
 ```
 
-Identity helpers that keep literal types for `InferDoc` / `InferBlock`.
+Identity helpers that keep literal types for `InferDoc` / `InferBlock`. `defineBlock` throws when the block type has a `component`: block renderers live in the app's renderers module (see [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers)).
 
 ### `collections()`, `blockTypes()`, `blockTypeMap()`
 
@@ -773,7 +773,7 @@ function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undef
 | `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
 | `CollectionHooks` | Pre-commit lifecycle hooks: `preValidate`, `postValidate`, `preDelete`, plus the `postRead` response transform. `afterChange` / `afterDelete` are deprecated in favour of `defineEventHandler`. See [Events & Hooks](../architecture/events-and-hooks). |
 | `ChangeHookArgs` | `{ doc, id, operation, actor }` — what a pre-commit mutating hook receives. |
-| `BlockType` | `{ type, label, fields, component? }`. |
+| `BlockType` | `{ type, label, fields }`. Data only: renderers are bound with `defineRenderers` from `@tanstack/cms-ui-react`, and a block type with a `component` throws. |
 | `Block` | `{ _type: string } & { [key: string]: JsonValue }`. |
 | `Doc` | `{ [key: string]: JsonValue }`. |
 | `JsonValue` | Any JSON value. |

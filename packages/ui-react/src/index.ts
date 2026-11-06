@@ -30,6 +30,9 @@ export type {
   MarkdownEditorProps,
   MarkdownEditorMode,
 } from './components/markdown-editor'
+// The app's renderers module (`createRoutes(definition, { renderers })`).
+export { defineRenderers } from './lib/renderers'
+export type { BlockRendererProps, CmsRenderers } from './lib/renderers'
 export { MediaImg } from './lib/media-img'
 export { Markdown, isVideoUrl, CmsMarkdownProvider } from './lib/markdown'
 export type { CmsMarkdownRender } from './lib/markdown'

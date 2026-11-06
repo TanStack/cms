@@ -19,7 +19,8 @@
   },
   "type": "module",
   "sideEffects": [
-    "**/*.css"
+    "**/*.css",
+    "**/app-renderers.*"
   ],
   "exports": {
     ".": "./src/index.ts",

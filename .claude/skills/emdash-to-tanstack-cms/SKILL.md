@@ -157,7 +157,8 @@ For a migrated post that's `imageField: 'hero'`, `summaryField: 'excerpt'`,
 
 The renderer has built-in components for `hero`, `richText`, `image`, `cta`,
 `callout`, `code`, `columns`, and `embed`; other block types use the generic
-renderer or a `defineBlock({ component })`.
+renderer or a custom one in the app's renderers module
+(`defineRenderers({ blocks })`, named by `createRoutes(definition, { renderers })`).
 
 ## 4. Migrate the data
 

@@ -131,7 +131,9 @@ SEO tags (`cmsHead`), the home page's post cards, and the on-page editor read.
 Post body block palette: `richText` (`markdown` field type) covers converted
 bodies. The renderer also has built-in `hero`, `image`, `cta`, `callout`,
 `code`, `columns`, and `embed` components; use `htmlToBlocks` (§5) to emit
-them, or `defineBlock({ component })` for custom Gutenberg blocks.
+them, or a `defineBlock` plus a renderer in the app's renderers module
+(`defineRenderers({ blocks })`, named by `createRoutes(definition, { renderers })`)
+for custom Gutenberg blocks.
 
 ## 4. Migrate the data
 

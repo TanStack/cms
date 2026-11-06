@@ -13,6 +13,7 @@ import { InteractivePageContent } from '../components/on-page-editor'
 import type { NavItem } from '../components/site-shell'
 import type { DocPage } from '../components/docs-nav'
 import type { CollectionRoles, Doc } from '@tanstack/cms-core'
+import '../app-renderers'
 
 export const Route = createFileRoute('/')({
   loader: async (): Promise<Store> => {

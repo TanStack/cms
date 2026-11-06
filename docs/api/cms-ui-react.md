@@ -51,10 +51,11 @@ interface BlocksViewProps {
   blocks: ReadonlyArray<Block>
   className?: string // default 'space-y-8'
   onSelectBlockField?: (blockIndex: number, fieldName: string) => void
+  renderers?: CmsRenderers
 }
 ```
 
-Renders an ordered array of blocks with your `defineCms({ blockTypes })` components, falling back to the built-in renderers. See [Blocks & Rendering](../schema/blocks-and-rendering).
+Renders an ordered array of blocks. Each block's renderer is `renderers.blocks[_type]` from the prop, then from the renderers module bound through `createRoutes(definition, { renderers })`, then a built-in renderer, then a generic view of its fields. See [Blocks & Rendering](../schema/blocks-and-rendering#custom-block-renderers).
 
 ### `BlockView`
 
@@ -64,10 +65,28 @@ function BlockView(props: BlockViewProps): JSX.Element
 interface BlockViewProps {
   block: Block
   onSelectField?: (fieldName: string) => void
+  renderers?: CmsRenderers
 }
 ```
 
 Renders a single block.
+
+### `defineRenderers(renderers)`
+
+```ts
+function defineRenderers(renderers: CmsRenderers): CmsRenderers
+
+interface CmsRenderers {
+  blocks?: { readonly [type: string]: ComponentType<BlockRendererProps> }
+}
+
+interface BlockRendererProps {
+  block: Block
+  onSelectField?: (fieldName: string) => void
+}
+```
+
+Declares the app's React renderers, keyed by block `_type`; exported from both the package root and `/site`. It checks the shape and returns the object. Export the result as `renderers` from a module (e.g. `src/cms.renderers.tsx`), name that module's path in `createRoutes(definition, { renderers })` for the CMS's own routes, and pass the object as the `renderers` prop in your own. Block types stay data only: `defineBlock`, `defineCms`, and plugins reject a block type with a `component`.
 
 ```tsx validate=type
 import { BlocksView } from '@tanstack/cms-ui-react/site'
@@ -372,6 +391,7 @@ interface CreateRoutesSpec {
   api?: CmsRouteSurfaceSpec<'api'>
   custom?: ReadonlyArray<VirtualRouteNode>
   rootFile?: string
+  renderers?: string // the app's renderers module, relative to the routes directory
 }
 
 // true: every route; false: none; a key list: only those;
@@ -390,7 +410,7 @@ type CmsRouteKey =
 type CmsSurfaceRouteKey<S extends CmsRouteSurface> // the keys of one surface
 ```
 
-The virtual route tree for the TanStack Router plugin: the public pages, the admin, and the API routes, plus your own `custom` routes. The admin base path and plugin routes come from the definition. A surface you leave out is mounted, so `createRoutes(definition)` mounts everything. Route keys are stable public API: renaming or removing one is a breaking change. Keys, paths, and options are listed in the [route table](./routes-and-endpoints#route-table); overriding and adding routes is covered in [Building Pages](../schema/building-pages).
+The virtual route tree for the TanStack Router plugin: the public pages, the admin, and the API routes, plus your own `custom` routes. The admin base path and plugin routes come from the definition. A surface you leave out is mounted, so `createRoutes(definition)` mounts everything. `renderers` is the path of a module that exports `renderers = defineRenderers({ … })`; the CMS routes render blocks with it. It is a path rather than an import so `vite.config.ts` never loads React, and it must exist when the config loads. Route keys are stable public API: renaming or removing one is a breaking change. Keys, paths, and options are listed in the [route table](./routes-and-endpoints#route-table); overriding and adding routes is covered in [Building Pages](../schema/building-pages).
 
 ---
 
@@ -410,10 +430,16 @@ interface CmsVitePlugin {
     ssr: { noExternal: Array<string | RegExp> }
     optimizeDeps: { exclude: Array<string> }
   }
+  resolveId: (
+    id: string,
+    importer: string | undefined,
+    options?: { ssr?: boolean },
+  ) => string | undefined
+  load: (id: string) => string | undefined
 }
 ```
 
-The CMS packages ship TanStack Start server functions and route files that your app's Start compiler must transform. The plugin keeps `@tanstack/cms-core`, `@tanstack/cms-api`, `@tanstack/cms-ui-react`, and `@tanstack/cms-client` (plus any `packages` you add) out of Vite's SSR externals and dependency pre-bundling, and bundles `@tanstack/ai*` into SSR alongside them. `routesDirectory` and `generatedDirectory` are read by `createRoutes()`, which resolves route files when the config loads. Add it before `tanstackStart()`.
+The CMS packages ship TanStack Start server functions and route files that your app's Start compiler must transform. The plugin keeps `@tanstack/cms-core`, `@tanstack/cms-api`, `@tanstack/cms-ui-react`, and `@tanstack/cms-client` (plus any `packages` you add) out of Vite's SSR externals and dependency pre-bundling, and bundles `@tanstack/ai*` into SSR alongside them. In SSR, `resolveId` and `load` serve `use-sync-external-store` as ESM on React's own `useSyncExternalStore`, so a production server bundle under pnpm loads one React. `routesDirectory` and `generatedDirectory` are read by `createRoutes()`, which resolves route files when the config loads. When `createRoutes(definition, { renderers })` names a renderers module, the plugin's `load` hook serves the package's `app-renderers` module (which every CMS page route imports) as code that binds it. Add it before `tanstackStart()`.
 
 ```ts validate=type
 import { defineConfig } from 'vite'

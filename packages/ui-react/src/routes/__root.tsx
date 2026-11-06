@@ -10,6 +10,7 @@ import { getTheme, themeCss } from '@tanstack/cms-core'
 import { getAuthSession } from '@tanstack/cms-api/start'
 import { adminThemeScript } from '../lib/admin-theme'
 import appCss from '../styles.css?url'
+import '../app-renderers'
 
 export const Route = createRootRoute({
   beforeLoad: async () => ({ session: await getAuthSession() }),

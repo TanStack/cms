@@ -129,8 +129,9 @@ a `hero` block; translations can become `locale`/`translationOf` documents).
 Block palette: a docs migration only needs `richText` (`markdown` field
 type). Add block types only if you decompose bodies into something richer
 than one Markdown blob; the renderer has built-in `callout`, `code`,
-`columns`, `embed`, `image`, `cta`, and `hero` components, and
-`defineBlock({ component })` takes a custom one.
+`columns`, `embed`, `image`, `cta`, and `hero` components, and the app's
+renderers module (`defineRenderers({ blocks })`, named by
+`createRoutes(definition, { renderers })`) adds a custom one.
 
 ## 4. Migrate the data
 
@@ -204,7 +205,7 @@ Always consider:
 
 - **MDX components** — every component flattened by the migrator (it prints
   the list). Each needs a block type + renderer to restore its behavior
-  (`defineBlock({ component })`), or stays text-only.
+  (`defineBlock` plus a `defineRenderers({ blocks })` entry), or stays text-only.
 - **Explicit sidebars** — the docs layout derives groups from slug segments;
   hand-written `sidebar` entries (external links, custom group labels,
   `sidebar.badge`, `sidebar.hidden`) need app work.

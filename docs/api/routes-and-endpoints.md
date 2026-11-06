@@ -60,6 +60,7 @@ Admin paths move under the definition's `admin.basePath` when one is set (for ex
 | `api` | surface spec | `true` | The API routes. |
 | `custom` | `Array<VirtualRouteNode>` | none | Your app's own routes, built with `route()` / `index()` / `physical()` from `@tanstack/virtual-file-routes`, attached after the CMS and plugin routes. |
 | `rootFile` | `string` | package `__root.tsx` | Your own root route file. |
+| `renderers` | `string` | none | Your renderers module (`export const renderers = defineRenderers({ blocks })`), relative to the routes directory. The CMS routes render blocks with it. See [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers). |
 
 Each surface takes the same values:
 

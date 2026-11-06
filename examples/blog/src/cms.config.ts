@@ -68,6 +68,15 @@ const blockTypes = [
       { name: 'code', label: 'Code', type: 'textarea' },
     ],
   }),
+  // No built-in renderer: `cms.renderers.tsx` renders it.
+  defineBlock({
+    type: 'quote',
+    label: 'Quote',
+    fields: [
+      { name: 'text', label: 'Quote', type: 'textarea' },
+      { name: 'attribution', label: 'Attribution', type: 'text' },
+    ],
+  }),
 ]
 
 /** Content written on first run when `.data/cms.db` does not yet exist. */
@@ -89,6 +98,11 @@ const seed: SeedStore = {
             _type: 'richText',
             markdown:
               'This is the home page. Content is built from **blocks** you can reorder, edit, and let an agent rewrite in place.',
+          },
+          {
+            _type: 'quote',
+            text: 'Content is data; rendering is the app’s job.',
+            attribution: 'The blog example',
           },
         ],
         published: true,

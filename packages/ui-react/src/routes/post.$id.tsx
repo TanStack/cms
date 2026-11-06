@@ -13,6 +13,7 @@ import { SiteShell } from '../components/site-shell'
 import { InteractivePostContent } from '../components/on-page-editor'
 import type { NavItem } from '../components/site-shell'
 import type { Doc } from '@tanstack/cms-core'
+import '../app-renderers'
 
 export const Route = createFileRoute('/post/$id')({
   loader: async ({ params, location }) => {

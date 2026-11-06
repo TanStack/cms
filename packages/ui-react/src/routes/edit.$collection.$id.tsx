@@ -44,6 +44,7 @@ import { adminT } from '../lib/i18n'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../lib/datetime'
 import { editorError } from '../lib/editor-errors'
 import type { Collection, Doc, JsonValue } from '@tanstack/cms-core'
+import '../app-renderers'
 
 /** Prefill for a new document, used by "Add translation". */
 interface EditSearch {

@@ -26,7 +26,7 @@ Where the [Payload migration](./from-payload) converts Lexical JSON, Starlight c
 | **Runtime** | Build-time static site; every edit is a commit and a rebuild | A TanStack Start server; edits publish immediately, or through the review queue |
 | **Storage** | `.md`/`.mdx` files in git | A `StorageAdapter` (`createSqliteStorage()` by default, `createLibsqlStorage()` for Turso), with a revision per commit |
 | **Schema** | Content collections with `docsSchema()` frontmatter | `defineCms({ collections, blockTypes })` with `theme: { variant: 'docs' }` |
-| **Components** | MDX with compile-time JSX (`<Card>`, `<Aside>`, `<Tabs>`) | Markdown plus typed blocks; custom blocks take a React `component` |
+| **Components** | MDX with compile-time JSX (`<Card>`, `<Aside>`, `<Tabs>`) | Markdown plus typed blocks; custom blocks get a React renderer from the app's renderers module |
 | **Navigation** | `sidebar` config or `autogenerate` | The docs layout builds the sidebar from the `page` collection: grouped by the first slug segment, ordered by `sidebarOrder`, labelled by `sidebarLabel` |
 | **Authoring** | A code editor and pull requests | The admin (`/content`, `/edit/page/$id`), on-page editing, and agents through MCP, all staged for review where needed |
 | **URLs** | `/start/installation/` | `/p/start-installation`, with a `redirect` document for every old URL |
@@ -133,7 +133,7 @@ The migrator also writes `src/seed-data.ts`; `defineCms({ seed: { documents: see
 
 ## Remaining Gaps
 
-- **MDX components**: flattened to Markdown; restoring interactive behavior needs a block type with a `component`.
+- **MDX components**: flattened to Markdown; restoring interactive behavior needs a block type and a renderer for it (see [Custom block renderers](../schema/blocks-and-rendering#custom-block-renderers)).
 - **MDX expressions**: `{expressions}` and `export const` values aren't evaluated.
 - **Hand-written sidebars**: groups come from slug segments, so external links, custom group labels, `sidebar.badge`, and `sidebar.hidden` need app work. Group labels are the title-cased first slug segment (`start` shows as "Start here"), not the `label` from `astro.config.mjs`.
 - **Splash pages**: `template: splash`, `hero`, `banner`, `prev`/`next`, and `tableOfContents` aren't mapped; the home page becomes an ordinary page (a `hero` block can stand in).
