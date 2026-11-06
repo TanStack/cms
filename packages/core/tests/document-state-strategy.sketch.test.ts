@@ -1,7 +1,7 @@
 /**
  * Runs the `legal-review@1` XState sketch on its own, with no core: proves the
- * strategy half of the acceptance spec is expressible through the draft
- * interface today. Core carrying state between calls is simulated by passing
+ * strategy half of the acceptance spec is expressible through the strategy
+ * interface (`src/document-state.ts`). Core carrying state between calls is simulated by passing
  * the returned state back in.
  */
 import { createActor } from 'xstate'
@@ -46,6 +46,9 @@ function view(state?: LegalReviewState): DocView<LegalReviewState> {
     changeSet: state
       ? {
           id: 'chg_9',
+          version: 1,
+          type: 'update',
+          source: 'review',
           actor: 'user:ada',
           after: { title: 'Hello, world' },
           baseRevision: 3,

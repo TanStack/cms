@@ -84,7 +84,7 @@ import {
   createDbUser,
   setDbUserDisabled,
   getPending,
-  stageWrite,
+  submitWrite,
   listComments,
   resolveComment,
   deleteComment,
@@ -421,7 +421,7 @@ async function saveAsHuman(
     session,
   )
   if (!canPublish(session, collection, existing ?? safe)) {
-    const pending = await stageWrite({
+    const outcome = await submitWrite({
       collection,
       docId: id,
       type: existing || !opts.create ? 'update' : 'create',
@@ -434,11 +434,22 @@ async function saveAsHuman(
         opts.expectedRevision ??
         (typeof existing?._revision === 'number' ? existing._revision : 0),
     })
+    if (outcome.committed || !outcome.pending) {
+      return {
+        ok: true,
+        staged: false,
+        doc: redactFor(
+          ctx.access,
+          collection,
+          (outcome.committed ?? outcome.change.doc) as Doc,
+        ),
+      }
+    }
     return {
       ok: true,
       staged: true,
-      pendingId: pending.id,
-      doc: redactFor(ctx.access, collection, pending.after as Doc),
+      pendingId: outcome.pending.id,
+      doc: redactFor(ctx.access, collection, outcome.pending.after as Doc),
     }
   }
   const isDraft =

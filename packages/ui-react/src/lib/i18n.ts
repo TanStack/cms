@@ -357,6 +357,8 @@ export const defaultAdminMessages = {
   'review.audit': 'Audit trail',
   'review.decision.approved': 'approved',
   'review.decision.rejected': 'rejected',
+  'review.decision.discarded': 'discarded',
+  'review.decision.refused': 'refused',
   'review.blockCount': '{count} block(s)',
   'review.imageRemoved': '(image removed)',
   'review.imageUpdated': '(image updated)',

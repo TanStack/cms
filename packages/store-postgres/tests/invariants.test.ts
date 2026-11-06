@@ -369,7 +369,18 @@ describe.skipIf(!url)(
       expect((await readDocument('post', 'fr'))?.translationOf).toBe('en')
       expect(await listRevisions('post', 'en')).toHaveLength(1)
       expect(await second.listPending()).toHaveLength(1)
-      expect(await second.listAudit()).toHaveLength(1)
+      // The restored decisions, plus the restore's own import audit.
+      expect(
+        (await second.listAudit())
+          .map((entry) => `${entry.action} ${entry.decision}`)
+          .sort(),
+      ).toEqual([
+        'edit approved',
+        'edit approved',
+        'import approved',
+        'import approved',
+        'reject rejected',
+      ])
       expect(await second.listApiKeys?.()).toHaveLength(1)
       expect(
         (await exportContent({ revisions: true, workflow: true })).documents,

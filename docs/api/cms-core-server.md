@@ -464,7 +464,50 @@ interface StageWriteArgs {
 }
 ```
 
-Validates and stages a change in the review queue without touching the committed document. A second staged write for the same document merges into the existing entry.
+Validates and stages a change in the review queue without touching the committed document. A second staged write for the same document merges into the existing entry, keeping the earlier `instruction` when the new write has none.
+
+The write is the collection's [document state strategy](../agents/review-queue#choosing-the-flow-document-state-strategies) `submit` action (`draft` for `source: 'draft'`). When the strategy commits it at once (`review.autoApprove`, or `directStrategy()`), the returned entry's `after` is the committed document and nothing is left in the queue.
+
+### `submitWrite(args)`
+
+```ts
+function submitWrite(args: StageWriteArgs): Promise<StrategyOutcome & { change: IncomingChange }>
+```
+
+`stageWrite` that returns the strategy's outcome instead of a queue entry: `pending` (the change set it staged, or `null`), `committed` (the live document when the strategy committed the write), `effects`, and the `strategy` key (`review@1`). Use it to tell a staged write from one that went live.
+
+### `documentStateStrategy(collection)`
+
+Returns the document state strategy a collection uses: its own `documentState`, else `defineCms({ documentState })`, else `reviewStrategy({ autoApprove: review.autoApprove })`.
+
+### `actOnDocument(ctx, args)`, `availableDocumentActions(ctx, collection, id)` and `documentStateLabel(collection, id)`
+
+```ts
+function actOnDocument(
+  ctx: AccessContext,
+  args: { collection: string; id: string; action: Action },
+): Promise<StrategyOutcome>
+
+function availableDocumentActions(
+  ctx: AccessContext,
+  collection: string,
+  id: string,
+): Promise<ReadonlyArray<ActionDescriptor>>
+
+function documentStateLabel(collection: string, id: string): Promise<string>
+```
+
+`actOnDocument` runs any action of the collection's strategy (`approve`, `discard`, or a custom one such as `approve:legal`) as `ctx`, under core's rules; an `action.patch` is validated the way staging does first. A refused decision is audited and thrown as `FORBIDDEN` with `details: { action, rule, reason }`. `availableDocumentActions` is what the strategy offers `ctx` on the document now, and `documentStateLabel` names its state.
+
+```ts validate=type
+import { actOnDocument, systemContext } from '@tanstack/cms-core/server'
+
+await actOnDocument(systemContext('nightly legal sign-off'), {
+  collection: 'post',
+  id: 'launch',
+  action: { type: 'approve:legal' },
+})
+```
 
 ### `listPending(options?)`, `getPending(id)`
 
@@ -490,7 +533,7 @@ interface ApproveOptions {
 function reject(pendingId: string, options?: { rejecter?: string; expectedVersion?: number }): Promise<Pending>
 ```
 
-`approve` commits a staged change (document, revision, and audit entry); `reject` drops it and records the decision.
+`approve` commits a staged change (document, revision, and audit entry); `reject` drops it and records the decision. Events after `approve` name the approver as the actor and carry the proposer as `author`.
 
 ```ts validate=type
 import { approve, listPending } from '@tanstack/cms-core/server'
@@ -884,7 +927,7 @@ interface ImportResult {
 }
 ```
 
-Restores an export. Documents are written as-is: no hooks, validation, or review queue. `merge` creates or overwrites each document, `skip-existing` only creates missing ones, and `replace` also deletes documents of the imported collections that are not in the file.
+Restores an export. Documents are written as-is: no hooks, validation, or review queue. Each write is the collection strategy's `import` action (actor `import`, or `options.actor`), audited, with `import.document` per document and `import.completed` at the end. `merge` creates or overwrites each document, `skip-existing` only creates missing ones, and `replace` also deletes documents of the imported collections that are not in the file.
 
 ```ts validate=type
 import { readFile } from 'node:fs/promises'

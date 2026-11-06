@@ -3,10 +3,11 @@
  * editorial approval in parallel on one change set (cms-refactor-plan.md,
  * item 7, "The parallel-approval acceptance test", steps 1–11).
  *
- * Skipped until phase 4c. Phase 4 implements `createAcceptanceHarness`
- * against the real engine, promotes the draft types from `./draft` into
- * `src`, and removes the `.skip`. If a step can't pass without reaching into
- * core internals, the interface is wrong, not the spec.
+ * Skipped until phase 4c. Phase 4a promoted the draft types into `src`
+ * (`./draft/document-state-strategy` re-exports them); 4b and 4c add what
+ * `./draft/acceptance-harness` lists, implement `createAcceptanceHarness`
+ * against the real engine, and remove the `.skip`. If a step can't pass
+ * without reaching into core internals, the interface is wrong, not the spec.
  *
  * The decided model this encodes:
  * - Core owns live (`published`, schedule, revisions). The strategy owns the
@@ -144,7 +145,7 @@ describe.skip.each(['libsql', 'postgres'] as const)(
 
       // A verb the strategy didn't offer is refused, and nothing changes.
       expect(await act(author, 'approve:legal')).toMatchObject({ ok: false })
-      expect((await cms.changeSet(p1))?.workflow.state.value).toEqual(
+      expect((await cms.changeSet(p1))?.workflow?.state.value).toEqual(
         bothPending,
       )
     })
@@ -320,7 +321,7 @@ describe.skip.each(['libsql', 'postgres'] as const)(
 
       await cms.runScheduler('2026-11-30T09:00:00.000Z')
       expect(await liveTitle()).toBe('Hello')
-      expect((await cms.changeSet(p1))?.workflow.state.value).toBe('scheduled')
+      expect((await cms.changeSet(p1))?.workflow?.state.value).toBe('scheduled')
 
       await cms.runScheduler(PUBLISH_AT)
       expect(await liveTitle()).toBe('Hello, world')
@@ -367,7 +368,7 @@ describe.skip.each(['libsql', 'postgres'] as const)(
         })
         await edit('Hello, world')
         await act(lawyer, 'reject:legal')
-        expect((await cms.changeSet(p1))?.workflow.state.value).toBe(
+        expect((await cms.changeSet(p1))?.workflow?.state.value).toBe(
           'changesRequested',
         )
       })

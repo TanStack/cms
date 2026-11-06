@@ -246,6 +246,50 @@ export type {
   ScopedCmsClient,
 } from './events'
 
+// Document state strategies: the workflow a change set follows on its way
+// live (`defineCms({ documentState })`, overridable per collection). The types,
+// effect constructors and built-in strategies are client-safe; the executor
+// lives server-side.
+export {
+  actorOf,
+  commit,
+  defineDocumentStateStrategy,
+  directStrategy,
+  discard,
+  emit,
+  publish,
+  reviewStrategy,
+  schedule,
+  stage,
+  strategyKey,
+  unpublish,
+} from './document-state'
+export type {
+  Action,
+  ActionDescriptor,
+  ActorType,
+  AnyDocumentStateStrategy,
+  BuiltInActionType,
+  ChangeSetView,
+  Decision,
+  DirectStrategyOptions,
+  DocView,
+  DocumentStateStrategy,
+  Effect,
+  EffectType,
+  LiveView,
+  Migration,
+  ReviewState,
+  ReviewStrategyOptions,
+  StateGraph,
+  StrategyActor,
+} from './document-state'
+export type {
+  AccessActor,
+  AccessContext,
+  ReadMode,
+} from './server/access-context'
+
 // Framework-agnostic authorization contract. React bindings (context, hooks,
 // full mock auth switcher with HeaderControl) live in `@tanstack/cms-ui-react`;
 // Svelte bindings live in `@tanstack/cms-ui-dom`.

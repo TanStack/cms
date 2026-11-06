@@ -14,7 +14,16 @@ import { requireStorageCapability } from '../storage/capabilities'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
 import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
+import { enqueueEvent } from './outbox'
+import { systemContext } from './access-context'
+import {
+  decideStrategyWrite,
+  refuseDecision,
+  sealVisibility,
+} from './store/document-state'
+import { recordAudit } from './store/internal'
 import { stageWrite } from './store/review'
+import type { RefusedDecision } from './store/document-state'
 import type { Doc } from '../schema'
 import type {
   ApiKeyRecord,
@@ -184,7 +193,7 @@ export interface ImportOptions {
    *   collections that are not in the file.
    */
   mode?: ImportMode
-  /** Recorded as the revision actor. Default `import`. */
+  /** Recorded as the revision, audit and event actor. Default `import`. */
   actor?: string
   /**
    * When true, stage every imported document into the Governance review queue
@@ -288,8 +297,13 @@ async function writeDocument(
 }
 
 /**
- * Restore an export. Documents are written as-is (no hooks, validation, or
- * review queue): this is a restore path, not an editing path.
+ * Restore an export. Each document is an `import` action decided by its
+ * collection's document state strategy (actor `import`, or `options.actor`);
+ * the strategy decides visibility, and documents are otherwise written as-is
+ * (no hooks or validation): this is a restore path, not an editing path.
+ * Every write is audited and emits `import.document`, and the import emits
+ * `import.completed`; it does not emit `document.*`, so a restore doesn't
+ * refire publication side effects.
  */
 export async function importContent(
   data: CmsExport,
@@ -354,6 +368,7 @@ export async function importContent(
         doc: entry.doc,
         actor,
         instruction: 'Imported',
+        ctx: systemContext(actor, { actor: 'import' }),
       })
       if (existingDoc) result.updated++
       else result.created++
@@ -361,6 +376,8 @@ export async function importContent(
     return result
   }
 
+  const ctx = systemContext(actor, { actor: 'import' })
+  let refused: RefusedDecision | null = null
   // Every read happens before the first write, so adapters that commit
   // queued writes on a read (D1) still apply the import as one batch.
   await storage.transaction(async (tx) => {
@@ -432,6 +449,91 @@ export async function importContent(
       }
     }
 
+    // Decide every write before the first one; a refusal writes nothing.
+    const sealed = new Map<string, Doc>()
+    const decided = new Set<string>()
+    for (const entry of writable) {
+      const k = key(entry.collection, entry.id)
+      if (decided.has(k)) continue
+      decided.add(k)
+      if (existing.has(k) && mode === 'skip-existing') continue
+      const decision = await decideStrategyWrite(tx, {
+        ctx,
+        by: actor,
+        collection: entry.collection,
+        docId: entry.id,
+        action: { type: 'import' },
+        incoming: {
+          type: existing.has(k) ? 'update' : 'create',
+          doc: entry.doc,
+          prepared: 'raw',
+        },
+      })
+      if (!decision.ok) {
+        refused = decision.refused
+        return
+      }
+      if (!decision.effects.some((e) => e.type === 'commit')) {
+        refused = {
+          collection: entry.collection,
+          docId: entry.id,
+          by: actor,
+          action: decision.action,
+          change: existing.has(k) ? 'update' : 'create',
+          rule: 'strategy',
+          reason: `The "${decision.strategy.id}" strategy did not commit an imported document; import with { stage: true } to stage it.`,
+        }
+        return
+      }
+      sealed.set(
+        k,
+        sealVisibility(entry.doc, decision.effects, decision.loaded.liveRow),
+      )
+    }
+    for (const { collection, id } of stale) {
+      const decision = await decideStrategyWrite(tx, {
+        ctx,
+        by: actor,
+        collection,
+        docId: id,
+        action: { type: 'import' },
+        incoming: { type: 'delete', doc: {}, prepared: 'raw' },
+      })
+      if (!decision.ok) {
+        refused = decision.refused
+        return
+      }
+    }
+
+    const imported = async (
+      collection: string,
+      id: string,
+      type: 'create' | 'update' | 'delete',
+      revision?: number,
+    ) => {
+      await recordAudit(tx, {
+        collection,
+        docId: id,
+        type,
+        actor,
+        action: 'import',
+        decision: 'approved',
+        at: now,
+      })
+      await enqueueEvent(tx, {
+        type: 'import.document',
+        collection,
+        documentId: id,
+        actor,
+        occurredAt: now,
+        payload: {
+          collection,
+          id,
+          type,
+          ...(revision === undefined ? {} : { revision }),
+        },
+      })
+    }
     for (const entry of writable) {
       const k = key(entry.collection, entry.id)
       if (existing.has(k) && mode === 'skip-existing') {
@@ -440,7 +542,7 @@ export async function importContent(
       }
       const written = await writeDocument(
         tx,
-        entry,
+        { ...entry, doc: sealed.get(k) ?? entry.doc },
         revisionsByDoc.get(k) ?? [],
         maxRevision.get(k) ?? 0,
         actor,
@@ -448,6 +550,12 @@ export async function importContent(
       )
       maxRevision.set(k, written.revision)
       result.revisions += written.inserted
+      await imported(
+        entry.collection,
+        entry.id,
+        existing.has(k) ? 'update' : 'create',
+        written.revision,
+      )
       if (existing.has(k)) result.updated++
       else {
         result.created++
@@ -457,6 +565,7 @@ export async function importContent(
     for (const { collection, id } of stale) {
       await tx.deletePendingFor(collection, id)
       await tx.deleteDocument(collection, id)
+      await imported(collection, id, 'delete')
       result.deleted++
     }
     for (const m of newMedia.values()) {
@@ -479,7 +588,21 @@ export async function importContent(
         for (const apiKey of data.workflow.apiKeys) await keys.putApiKey(apiKey)
       }
     }
+    await enqueueEvent(tx, {
+      type: 'import.completed',
+      actor,
+      occurredAt: now,
+      payload: {
+        created: result.created,
+        updated: result.updated,
+        skipped: result.skipped,
+        deleted: result.deleted,
+        revisions: result.revisions,
+        media: result.media,
+      },
+    })
   })
+  if (refused) await refuseDecision(refused)
   return result
 }
 

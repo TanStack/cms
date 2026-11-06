@@ -52,6 +52,7 @@ import type {
   OpOutputOf,
 } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
+import type { AnyDocumentStateStrategy } from './document-state'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -298,6 +299,12 @@ export interface CmsConfig {
   mcp?: CmsMcpConfig
   /** Optional review-queue behaviour (e.g. `autoApprove`). */
   review?: CmsReviewConfig
+  /**
+   * The document state strategy every collection follows unless it sets its
+   * own: how saves, submissions, approvals and imports reach the live
+   * document. Defaults to `reviewStrategy({ autoApprove: review.autoApprove })`.
+   */
+  documentState?: AnyDocumentStateStrategy
   /**
    * Persistence backend. Defaults to `createSqliteStorage()` at `<dataDir>/cms.db`.
    * See `@tanstack/cms-core/storage` and `@tanstack/cms-store-libsql`.

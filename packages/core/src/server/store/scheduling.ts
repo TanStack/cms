@@ -3,27 +3,11 @@
  *
  * Server-only.
  */
-import { emitCmsEvent } from '../events'
-import { enqueueDocumentChange } from '../outbox'
 import { CmsError } from '../../errors'
 import { cmsLogger } from '../../config'
-import { upgradeStoredDoc } from '../content-migrations'
-import {
-  getStorage,
-  notifyStorageCommit,
-  registerScheduledSweep,
-} from '../storage'
-import {
-  checkFieldRules,
-  collections,
-  recordAudit,
-  recordRevision,
-  runAfterChange,
-  runPreValidate,
-  runPostValidate,
-  validate,
-  writeDocument,
-} from './internal'
+import { systemContext } from '../access-context'
+import { getStorage, registerScheduledSweep } from '../storage'
+import { executeStrategyWrite } from './document-state'
 import { readDocument } from './read'
 import { stageWrite } from './review'
 import { commitDocument } from './write'
@@ -31,100 +15,38 @@ import type { Doc } from '../../schema'
 import type { IndexedDocumentRecord, StorageAdapter } from '../../storage/types'
 import type { Pending } from './internal'
 
-function sealScheduledDoc(doc: Doc, mode: 'publish' | 'unpublish'): Doc {
-  if (mode === 'publish') return { ...doc, published: true }
-  const { unpublishAt: _done, ...rest } = doc
-  return { ...rest, published: false }
-}
+const SCHEDULER = systemContext('scheduled publishing', { actor: 'scheduler' })
 
+/**
+ * Fire the strategy's `publish` / `unpublish` action as the scheduler. Skips
+ * (returns false) when the document changed since the sweep found it due.
+ */
 async function applyScheduledDocument(
-  storage: StorageAdapter,
   row: IndexedDocumentRecord,
   nowIso: string,
   mode: 'publish' | 'unpublish',
   summary: string,
 ): Promise<boolean> {
-  const col = collections()[row.collection]
-  const current = await upgradeStoredDoc(row.collection, row.id, row.doc)
-  let next = sealScheduledDoc(current, mode)
-  if (col) {
-    next = validate(
-      col,
-      await runPreValidate(col, next, row.id, 'update', 'scheduler'),
-    )
-    await checkFieldRules(storage, col, row.id, next)
-  }
-  next = await runPostValidate(col, next, row.id, 'update', 'scheduler')
-  next = sealScheduledDoc(next, mode)
-  if (col) next = { ...next, ...validate(col, next) }
-  if (col) await checkFieldRules(storage, col, row.id, next)
-  const committed = await storage.transaction(async (tx) => {
-    const live = await tx.getDocument(row.collection, row.id)
-    if (
-      !live ||
-      live.doc._revision !== row.doc._revision ||
-      (mode === 'publish'
-        ? live.published || live.publishAt !== row.publishAt
-        : !live.published || live.unpublishAt !== row.unpublishAt)
-    )
-      return null
-    if (col) await checkFieldRules(tx, col, row.id, next, { validators: false })
-    const revision = (await tx.maxRevision(row.collection, row.id)) + 1
-    const doc: Doc = {
-      ...sealScheduledDoc(next, mode),
-      _revision: revision,
-      _updatedAt: nowIso,
-    }
-    await writeDocument(tx, row.collection, row.id, doc, nowIso)
-    await recordRevision(tx, {
-      collection: row.collection,
-      docId: row.id,
-      revision,
-      doc,
-      actor: 'scheduler',
-      summary,
-      at: nowIso,
-    })
-    await recordAudit(tx, {
-      collection: row.collection,
-      docId: row.id,
-      type: 'update',
-      actor: 'scheduler',
-      decision: 'approved',
-      at: nowIso,
-    })
-    await enqueueDocumentChange(tx, {
-      collection: row.collection,
-      id: row.id,
-      actor: 'scheduler',
-      before: current,
-      after: doc,
-      occurredAt: nowIso,
-    })
-    return doc
-  })
-  if (!committed) return false
-  notifyStorageCommit()
-  await runAfterChange(col, {
-    doc: committed,
-    id: row.id,
-    operation: 'update',
-    actor: 'scheduler',
-  })
-  const event = mode === 'publish' ? 'publish' : 'unpublish'
-  emitCmsEvent('change', {
+  const outcome = await executeStrategyWrite({
+    ctx: SCHEDULER,
+    by: 'scheduler',
     collection: row.collection,
-    id: row.id,
-    actor: 'scheduler',
-    doc: committed,
+    docId: row.id,
+    action: { type: mode },
+    summary,
+    at: nowIso,
+    async precondition(_tx, readLive) {
+      const live = await readLive()
+      const due =
+        live !== null &&
+        live.doc._revision === row.doc._revision &&
+        (mode === 'publish'
+          ? !live.published && live.publishAt === row.publishAt
+          : live.published && live.unpublishAt === row.unpublishAt)
+      return due
+    },
   })
-  emitCmsEvent(event, {
-    collection: row.collection,
-    id: row.id,
-    actor: 'scheduler',
-    doc: committed,
-  })
-  return true
+  return !outcome.skipped
 }
 
 export interface ScheduledPublishResult {
@@ -145,7 +67,6 @@ async function publishDue(
     if (!publishAt || row.doc.published || publishAt > nowIso) continue
     try {
       const changed = await applyScheduledDocument(
-        storage,
         row,
         nowIso,
         'publish',
@@ -170,7 +91,6 @@ async function publishDue(
     if (!unpublishAt || unpublishAt > nowIso) continue
     try {
       await applyScheduledDocument(
-        storage,
         row,
         nowIso,
         'unpublish',

@@ -96,19 +96,24 @@ export interface PendingRecord {
  * non-document admin actions (API-key create/revoke, settings changes, …):
  * such entries set `action` and `target` and omit the doc-centric fields.
  *
- * Back-compat: an entry with no `action` is a review decision (its `decision`
- * field is set); an entry with an `action` is a generic admin action. Never
+ * Document entries are written by the document state strategy executor for
+ * every decision that commits, discards or is refused: `action` names the
+ * strategy action (`edit`, `approve`, `reject`, `discard`, `publish`,
+ * `import`, …) and `decision` its outcome. Older document entries carry only
+ * `decision`. An entry without `collection`/`docId` is an admin action. Never
  * store secrets here — log identifiers/prefixes only (e.g. an API-key prefix,
  * never its hash).
  */
+export type AuditDecision = 'approved' | 'rejected' | 'discarded' | 'refused'
+
 export interface AuditRecord {
   id: string
   actor: string
   at: string
   /**
-   * The action category for non-review entries, e.g. `apikey.create`,
-   * `apikey.revoke`, `settings.update`. Absent on legacy review-decision
-   * entries (identified by `decision`).
+   * The action: a document state strategy action on document entries
+   * (`edit`, `approve`, …), a category on admin entries (`apikey.create`,
+   * `apikey.revoke`, `settings.update`). Absent on older document entries.
    */
   action?: string
   /**
@@ -116,11 +121,17 @@ export interface AuditRecord {
    * prefix, a user id, a setting key). Never a secret.
    */
   target?: string
-  // Document-centric fields — present on review-decision entries.
+  // Document-centric fields — present on document entries.
   collection?: string
   docId?: string
   type?: WriteType
-  decision?: 'approved' | 'rejected'
+  /**
+   * `approved`: the change was committed (or the live document published,
+   * unpublished or rescheduled). `rejected`: a reviewer rejected it.
+   * `discarded`: the change set was dropped. `refused`: core or the strategy
+   * refused the action, and nothing changed.
+   */
+  decision?: AuditDecision
 }
 
 export interface RevisionRecord {

@@ -4,7 +4,7 @@
  * Server-only.
  */
 import { emitCmsEvent } from '../events'
-import { enqueueDocumentChange, enqueueDocumentDelete } from '../outbox'
+import { enqueueDocumentDelete } from '../outbox'
 import { deleteAssetBlob } from '../media-store'
 import { CmsError } from '../../errors'
 import { assetCollectionName, emptyDoc } from '../../schema'
@@ -14,11 +14,9 @@ import {
   assertExpectedRevision,
   assertSingletonSlot,
   checkFieldRules,
-  emitCommit,
   recordAudit,
   recordRevision,
   requireWritableCollection,
-  runAfterChange,
   runAfterDelete,
   runPreValidate,
   runPostValidate,
@@ -29,6 +27,9 @@ import {
 import { findReferences, readDocument, readDocumentWithPending } from './read'
 import { stageWrite } from './review'
 import { assertCollectionAccess } from '../auth'
+import { accessContext, systemContext } from '../access-context'
+import { executeStrategyWrite } from './document-state'
+import type { AccessContext } from '../access-context'
 import type { CmsSession } from '../../lib/auth'
 import type { Doc } from '../../schema'
 import type { Pending } from './internal'
@@ -44,10 +45,12 @@ export interface CommitOptions {
   expectedRevision?: number
   expectedPendingVersion?: number
   session?: CmsSession
+  /** Who is committing. Defaults to the session's context, else a system one. */
+  ctx?: AccessContext
 }
 
 /**
- * Commit directly, bypassing the review queue (human editor, revision
+ * Commit directly as the strategy's `edit` action (human editor, revision
  * restore). A draft of this document (pending, source `draft`) is folded in:
  * committing it is how a draft gets published.
  */
@@ -98,71 +101,39 @@ export async function commitDocument(
   next = { ...next, ...validate(collection, next) }
   await checkFieldRules(storage, collection, id, next)
 
-  const now = new Date().toISOString()
-  const committed = await storage.transaction(async (tx) => {
-    if (options?.session) {
-      const current = await tx.getDocument(collectionName, id)
-      assertCollectionAccess(
-        options.session,
-        collectionName,
-        current ? 'update' : 'create',
-        current?.doc ?? next,
-      )
-      assertCollectionAccess(
-        options.session,
-        collectionName,
-        'publish',
-        current?.doc ?? next,
-      )
-    }
-    await assertSingletonSlot(tx, collection, id)
-    if (options?.expectedRevision !== undefined) {
-      const current = await tx.getDocument(collectionName, id)
-      assertExpectedRevision(current?.doc ?? null, options.expectedRevision)
-    }
-    await checkFieldRules(tx, collection, id, next, { validators: false })
-    const revision = (await tx.maxRevision(collectionName, id)) + 1
-    const draft = await tx.getPendingFor(collectionName, id)
-    if (
-      options?.expectedPendingVersion !== undefined &&
-      options.expectedPendingVersion !== (draft?.version ?? 0)
-    )
-      throw new CmsError(
-        'The pending document changed. Reload it before saving.',
-        'CONFLICT',
-      )
-    const final: Doc = { ...next, _revision: revision, _updatedAt: now }
-    await writeDocument(tx, collectionName, id, final, now)
-    if (draft?.source === 'draft') await tx.deletePending(draft.id)
-    await recordRevision(tx, {
-      collection: collectionName,
-      docId: id,
-      revision,
-      doc: final,
-      actor,
-      summary:
-        options?.summary ?? (existing ? 'Edited document' : 'Created document'),
-      at: now,
-    })
-    await enqueueDocumentChange(tx, {
-      collection: collectionName,
-      id,
-      actor,
+  const outcome = await executeStrategyWrite({
+    ctx:
+      options?.ctx ??
+      (options?.session
+        ? accessContext({ session: options.session, mode: 'edit' })
+        : systemContext('commitDocument')),
+    by: actor,
+    collection: collectionName,
+    docId: id,
+    action: { type: 'edit' },
+    incoming: {
+      type: operation,
+      doc: next,
+      prepared: 'commit',
       before: existing,
-      after: final,
-      occurredAt: now,
-    })
-    return final
+    },
+    ...(options?.summary ? { summary: options.summary } : {}),
+    ...(options?.session ? { session: options.session } : {}),
+    async precondition(tx, readLive) {
+      const current = await readLive()
+      if (options?.expectedRevision !== undefined)
+        assertExpectedRevision(current?.doc ?? null, options.expectedRevision)
+      if (options?.expectedPendingVersion !== undefined) {
+        const draft = await tx.getPendingFor(collectionName, id)
+        if (options.expectedPendingVersion !== (draft?.version ?? 0))
+          throw new CmsError(
+            'The pending document changed. Reload it before saving.',
+            'CONFLICT',
+          )
+      }
+    },
   })
-  notifyStorageCommit()
-  await runAfterChange(collection, {
-    doc: committed,
-    id,
-    operation,
-    actor,
-  })
-  emitCommit(collectionName, id, actor, existing, committed)
-  return committed
+  return outcome.committed ?? outcome.pending?.after ?? next
 }
 
 export interface DeleteOptions {
@@ -296,6 +267,12 @@ export async function commitDeletion(
     purge?: boolean
     auditId?: string
     auditActor?: string
+    /** The strategy action audited with the deletion. */
+    auditAction?: string
+    /** The `document.deleted` event's actor (default `actor`). */
+    eventActor?: string
+    /** Who proposed the deletion, when `eventActor` decided it. */
+    eventAuthor?: string
     session?: CmsSession
   },
   now: string,
@@ -361,13 +338,15 @@ export async function commitDeletion(
       docId: id,
       type: 'delete',
       actor: options.auditActor ?? actor,
+      ...(options.auditAction ? { action: options.auditAction } : {}),
       decision: 'approved',
       at: now,
     })
     await enqueueDocumentDelete(tx, {
       collection: collectionName,
       id,
-      actor,
+      actor: options.eventActor ?? actor,
+      ...(options.eventAuthor ? { author: options.eventAuthor } : {}),
       last: stored,
       occurredAt: now,
     })
@@ -416,13 +395,15 @@ export async function commitDeletion(
     docId: id,
     type: 'delete',
     actor: options.auditActor ?? actor,
+    ...(options.auditAction ? { action: options.auditAction } : {}),
     decision: 'approved',
     at: now,
   })
   await enqueueDocumentDelete(tx, {
     collection: collectionName,
     id,
-    actor,
+    actor: options.eventActor ?? actor,
+    ...(options.eventAuthor ? { author: options.eventAuthor } : {}),
     last: existingRow?.doc ?? pendingRow?.after ?? null,
     occurredAt: now,
   })

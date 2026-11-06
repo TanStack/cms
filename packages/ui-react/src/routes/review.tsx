@@ -10,7 +10,7 @@ import { AdminShell, CommentsPanel } from '../primitives'
 import { routeSession, useCan, useCmsAuth } from '../lib/auth'
 import { adminRich, adminT } from '../lib/i18n'
 import type { AdminMessageId } from '../lib/i18n'
-import type { Pending } from '@tanstack/cms-core/server'
+import type { AuditRecord, Pending } from '@tanstack/cms-core/server'
 import '../app-renderers'
 
 export const Route = createFileRoute('/review')({
@@ -37,6 +37,16 @@ const TYPE_LABELS = {
   update: 'review.type.update',
   delete: 'review.type.delete',
 } as const satisfies Record<Pending['type'], AdminMessageId>
+
+const DECISION_LABELS = {
+  approved: 'review.decision.approved',
+  rejected: 'review.decision.rejected',
+  discarded: 'review.decision.discarded',
+  refused: 'review.decision.refused',
+} as const satisfies Record<
+  NonNullable<AuditRecord['decision']>,
+  AdminMessageId
+>
 
 function ReviewPage() {
   const { pending, audit } = Route.useLoaderData()
@@ -258,11 +268,7 @@ function ReviewPage() {
                             : 'font-medium text-neutral-500'
                         }
                       >
-                        {adminT(
-                          a.decision === 'approved'
-                            ? 'review.decision.approved'
-                            : 'review.decision.rejected',
-                        )}
+                        {adminT(DECISION_LABELS[a.decision ?? 'rejected'])}
                       </span>
                       <span
                         className={`rounded px-1.5 py-0.5 text-[10px] font-medium uppercase ${

@@ -15,10 +15,11 @@
  * Rows labelled `known bug, fixed in phase 4 (#N: …)`, with the test name
  * suffixed `[known bug, fixed in phase 4 (#N)]`, pin behaviour that was ruled
  * a bug on 2026-11-05 (cms-refactor-plan.md § Phase 4). They stay green until
- * phase 4 fixes the bug and updates the row in the same diff. N matches the
- * decision list (#1–#10) in workflow-suite.ts; this table covers #4 (one pending change
- * mixes sources), #5 (a direct commit leaves a stale proposal behind) and #6
- * (autoApprove saves report `staged: true`).
+ * phase 4 fixes the bug and updates the row in the same diff; rows marked
+ * `fixed in phase 4a (#N)` pin the fix. N matches the decision list (#1–#10)
+ * in workflow-suite.ts; this table covers #4 (one pending change mixes
+ * sources), #5 (a direct commit leaves a stale proposal behind) and #6
+ * (autoApprove saves report `staged: true`, fixed in phase 4a).
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -356,24 +357,23 @@ describe('saveAsHuman: author (no content.publish) stages for review', () => {
     expect(res.status).toBe(409)
   })
 
-  it('review.autoApprove: the save is live at once, yet the result still says staged with a pendingId [known bug, fixed in phase 4 (#6)]', async () => {
+  it('review.autoApprove: the save is live at once, and the result reports it as live', async () => {
     await seed({ review: { autoApprove: true } })
     const out = await write(
       'saveDoc',
       { collection: 'post', id: 'wip', doc: { title: 'Auto' } },
       'author',
     )
-    // known bug, fixed in phase 4 (#6: autoApprove reports staged) — the
-    // change is live, so the result should report it as live.
+    // fixed in phase 4a (#6: autoApprove reports staged) — the change is
+    // live, so the result reports it as live.
     expect(out).toMatchObject({
-      staged: true,
-      pendingId: expect.any(String),
+      staged: false,
       doc: { title: 'Auto', _revision: 2 },
     })
+    expect(out.pendingId).toBeUndefined()
     expect(await listPending()).toEqual([])
     expect((await readDocument('post', 'wip'))?.title).toBe('Auto')
     expect((await listAudit())[0]).toMatchObject({
-      id: out.pendingId,
       actor: 'human (approved by auto-approve)',
       decision: 'approved',
     })

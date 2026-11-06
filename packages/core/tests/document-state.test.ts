@@ -1,0 +1,509 @@
+/**
+ * The document state strategy executor: core's rules on every decision, the
+ * built-in `review` and `direct` strategies, and per-collection overrides.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  actorOf,
+  commit,
+  defineCms,
+  defineDocumentStateStrategy,
+  defineEventHandler,
+  directStrategy,
+  emit,
+  normalizeSession,
+  publish,
+  reviewStrategy,
+  stage,
+  strategyKey,
+} from '../src/index'
+import { createSqliteStorage } from '../src/storage'
+import {
+  actOnDocument,
+  availableDocumentActions,
+  closeStore,
+  commitDocument,
+  documentStateLabel,
+  documentStateStrategy,
+  getStorage,
+  importContent,
+  listAudit,
+  listPending,
+  listRevisions,
+  readDocument,
+  runEventDispatch,
+  saveDraft,
+  stageWrite,
+  submitWrite,
+} from '../src/server'
+import {
+  accessContext,
+  agentContext,
+  publicContext,
+  systemContext,
+} from '../src/server/access-context'
+import type {
+  AnyDocumentStateStrategy,
+  CmsConfig,
+  DocumentStateStrategy,
+  Effect,
+} from '../src/index'
+
+const post: CmsConfig['collections'][number] = {
+  name: 'post',
+  label: 'Posts',
+  titleField: 'title',
+  fields: [
+    { name: 'title', label: 'Title', type: 'text' },
+    { name: 'published', label: 'Published', type: 'boolean' },
+  ],
+}
+
+const outbox: Array<{ type: string; actor: string; payload: unknown }> = []
+
+async function setup(
+  options: {
+    documentState?: AnyDocumentStateStrategy
+    postState?: AnyDocumentStateStrategy
+    extra?: Partial<CmsConfig>
+  } = {},
+) {
+  outbox.length = 0
+  defineCms({
+    collections: [
+      {
+        ...post,
+        ...(options.postState ? { documentState: options.postState } : {}),
+      },
+      { ...post, name: 'note', label: 'Notes' },
+    ],
+    blockTypes: [],
+    storage: createSqliteStorage({ path: ':memory:' }),
+    events: { dispatch: 'manual' },
+    eventHandlers: [
+      'custom.flagged',
+      'review.submitted',
+      'review.approved',
+      'document.published',
+    ].map((on) =>
+      defineEventHandler({
+        id: `test-${on}`,
+        on,
+        run: ({ event }) => {
+          outbox.push({
+            type: event.type,
+            actor: event.actor,
+            payload: event.payload,
+          })
+        },
+      }),
+    ),
+    ...(options.documentState ? { documentState: options.documentState } : {}),
+    ...options.extra,
+  })
+  await getStorage()
+}
+
+async function drain() {
+  await runEventDispatch({ now: '2999-01-01T00:00:00.000Z' })
+  return outbox.splice(0)
+}
+
+/** A strategy whose every decision is `effects`. */
+function fixed(
+  effects: ReadonlyArray<Effect>,
+  extra: Partial<DocumentStateStrategy> = {},
+): DocumentStateStrategy {
+  return defineDocumentStateStrategy({
+    id: 'fixed',
+    version: 1,
+    decide: () => ({ effects }),
+    availableActions: () => [],
+    label: () => 'Fixed',
+    ...extra,
+  })
+}
+
+const editor = normalizeSession({
+  isAuthenticated: true,
+  isAdmin: false,
+  role: 'editor',
+  user: { id: 'eve' },
+})
+
+afterEach(closeStore)
+
+describe('resolving the strategy', () => {
+  it('defaults to review, configured from review.autoApprove', async () => {
+    await setup()
+    expect(strategyKey(documentStateStrategy('post'))).toBe('review@1')
+    expect(documentStateStrategy('post').grants).toBeUndefined()
+    await closeStore()
+    await setup({ extra: { review: { autoApprove: true } } })
+    expect(documentStateStrategy('post').grants).toEqual({
+      publish: ['agent'],
+    })
+  })
+
+  it('takes the app strategy, and a collection overrides it', async () => {
+    const app = directStrategy()
+    const custom = fixed([commit()])
+    await setup({ documentState: app, postState: custom })
+    expect(documentStateStrategy('post')).toBe(custom)
+    expect(documentStateStrategy('note')).toBe(app)
+  })
+})
+
+describe('direct strategy', () => {
+  it('commits an agent write at once, audited as submit', async () => {
+    await setup({ postState: directStrategy() })
+    const result = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Now' },
+      actor: 'agent',
+    })
+    expect(result.after).toMatchObject({ title: 'Now', _revision: 1 })
+    expect(await listPending()).toEqual([])
+    expect(await readDocument('post', 'p1')).toMatchObject({ title: 'Now' })
+    expect((await listAudit())[0]).toMatchObject({
+      docId: 'p1',
+      actor: 'agent',
+      action: 'submit',
+      decision: 'approved',
+    })
+    expect(await drain()).toEqual([])
+  })
+
+  it('still keeps drafts of published documents private', async () => {
+    await setup({ postState: directStrategy() })
+    await commitDocument('post', 'p1', { title: 'Live', published: true })
+    await saveDraft('post', 'p1', { title: 'Draft', published: true })
+    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+    expect(await listPending()).toEqual([
+      expect.objectContaining({ source: 'draft' }),
+    ])
+  })
+
+  it('submitWrite reports the commit', async () => {
+    await setup({ postState: directStrategy() })
+    const outcome = await submitWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Now' },
+      actor: 'agent',
+    })
+    expect(outcome.pending).toBeNull()
+    expect(outcome.committed).toMatchObject({ title: 'Now' })
+    expect(outcome.strategy).toBe('direct@1')
+  })
+})
+
+describe('review strategy', () => {
+  it('stages an agent write and emits review.submitted with the change set', async () => {
+    await setup()
+    const pending = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Proposal' },
+      actor: 'agent',
+      instruction: 'Draft it',
+    })
+    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await drain()).toEqual([
+      {
+        type: 'review.submitted',
+        actor: 'agent',
+        payload: {
+          pendingId: pending.id,
+          type: 'create',
+          source: 'agent',
+          instruction: 'Draft it',
+        },
+      },
+    ])
+  })
+
+  it('offers actions from the session permissions and labels the state', async () => {
+    await setup()
+    await commitDocument('post', 'p1', { title: 'Live', published: true })
+    const ctx = accessContext({ session: editor, mode: 'edit' })
+    expect(
+      (await availableDocumentActions(ctx, 'post', 'p1')).map((a) => a.type),
+    ).toEqual(['edit', 'draft'])
+    expect(await documentStateLabel('post', 'p1')).toBe('Published')
+    await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'update',
+      doc: { title: 'Proposal', published: true },
+      actor: 'agent',
+    })
+    expect(
+      (await availableDocumentActions(ctx, 'post', 'p1')).map((a) => a.type),
+    ).toEqual(['approve', 'reject', 'edit', 'draft'])
+    expect(await documentStateLabel('post', 'p1')).toBe('Pending review')
+    expect(
+      await availableDocumentActions(publicContext(), 'post', 'p1'),
+    ).toEqual([])
+  })
+
+  it('approves through the generic door as the approving context', async () => {
+    await setup()
+    await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Proposal', published: true },
+      actor: 'agent',
+    })
+    await drain()
+    const outcome = await actOnDocument(
+      accessContext({ session: editor, mode: 'edit' }),
+      { collection: 'post', id: 'p1', action: { type: 'approve' } },
+    )
+    expect(outcome.committed).toMatchObject({ title: 'Proposal' })
+    expect((await listAudit())[0]).toMatchObject({
+      action: 'approve',
+      decision: 'approved',
+      actor: 'eve',
+    })
+    expect((await drain()).map((e) => `${e.type} by ${e.actor}`)).toEqual([
+      'document.published by eve',
+      'review.approved by eve',
+    ])
+  })
+})
+
+describe('core rules', () => {
+  it('refuses a strategy rejection, audits it with the action, and writes nothing', async () => {
+    await setup({
+      postState: fixed([], { decide: () => ({ reject: 'Not today.' }) }),
+    })
+    await expect(
+      commitDocument('post', 'p1', { title: 'Nope' }),
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      message: 'Not today.',
+      details: { action: 'edit', rule: 'strategy' },
+    })
+    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await listAudit()).toEqual([
+      expect.objectContaining({
+        docId: 'p1',
+        type: 'create',
+        action: 'edit',
+        actor: 'human',
+        decision: 'refused',
+      }),
+    ])
+  })
+
+  it('rule 6: refuses a decision that drops the incoming change', async () => {
+    await setup({ postState: fixed([]) })
+    await expect(
+      commitDocument('post', 'p1', { title: 'Lost' }),
+    ).rejects.toMatchObject({ details: { rule: 'drops-change' } })
+    await expect(
+      stageWrite({
+        collection: 'post',
+        docId: 'p1',
+        type: 'create',
+        doc: { title: 'Lost' },
+        actor: 'agent',
+      }),
+    ).rejects.toMatchObject({ details: { rule: 'drops-change' } })
+    expect(await listPending()).toEqual([])
+  })
+
+  it('rule 7: refuses emitting a document.* event', async () => {
+    await setup({ postState: fixed([commit(), emit('document.published')]) })
+    await expect(
+      commitDocument('post', 'p1', { title: 'Forged' }),
+    ).rejects.toMatchObject({ details: { rule: 'core-event' } })
+    expect(await readDocument('post', 'p1')).toBeNull()
+    expect(await drain()).toEqual([])
+  })
+
+  it('rule 2: a published document changes only through publish', async () => {
+    let effects: ReadonlyArray<Effect> = [commit(), publish()]
+    await setup({ postState: fixed([], { decide: () => ({ effects }) }) })
+    await commitDocument('post', 'p1', { title: 'Live', published: true })
+    effects = [commit()]
+    await expect(
+      commitDocument('post', 'p1', { title: 'Sneaky', published: true }),
+    ).rejects.toMatchObject({ details: { rule: 'live-content' } })
+    expect((await readDocument('post', 'p1'))?.title).toBe('Live')
+  })
+
+  it('the agent floor: an agent causes publish only when the strategy grants it', async () => {
+    const effects = [commit(), publish()]
+    await setup({ postState: fixed(effects) })
+    const write = () =>
+      stageWrite({
+        collection: 'post',
+        docId: 'p1',
+        type: 'create',
+        doc: { title: 'Agent' },
+        actor: 'agent',
+      })
+    await expect(write()).rejects.toMatchObject({
+      details: { rule: 'agent-floor' },
+    })
+    expect((await listAudit())[0]).toMatchObject({ decision: 'refused' })
+    await closeStore()
+    await setup({
+      postState: fixed(effects, { grants: { publish: ['agent'] } }),
+    })
+    await write()
+    expect(await readDocument('post', 'p1')).toMatchObject({
+      title: 'Agent',
+      published: true,
+    })
+  })
+
+  it('stamps emitted events with the change set', async () => {
+    await setup({
+      postState: fixed([stage(), emit('custom.flagged', { reason: 'x' })]),
+    })
+    const pending = await stageWrite({
+      collection: 'post',
+      docId: 'p1',
+      type: 'create',
+      doc: { title: 'Flag' },
+      actor: 'agent',
+    })
+    expect(await drain()).toEqual([
+      {
+        type: 'custom.flagged',
+        actor: 'agent',
+        payload: { reason: 'x', pendingId: pending.id, type: 'create' },
+      },
+    ])
+  })
+
+  it('publish(revision) restores an older revision as a new live revision', async () => {
+    await setup({
+      postState: defineDocumentStateStrategy({
+        id: 'restorer',
+        version: 1,
+        decide: (_ctx, _doc, action) =>
+          action.type === 'restore'
+            ? { effects: [publish(Number(action.input?.revision))] }
+            : { effects: [commit(), publish()] },
+        availableActions: () => [],
+        label: () => '',
+      }),
+    })
+    await commitDocument('post', 'p1', { title: 'One', published: true })
+    await commitDocument('post', 'p1', { title: 'Two', published: true })
+    const outcome = await actOnDocument(systemContext('test'), {
+      collection: 'post',
+      id: 'p1',
+      action: { type: 'restore', input: { revision: 1 } },
+    })
+    expect(outcome.committed).toMatchObject({ title: 'One', _revision: 3 })
+    expect(await readDocument('post', 'p1')).toMatchObject({
+      title: 'One',
+      published: true,
+      _revision: 3,
+    })
+    expect((await listRevisions('post', 'p1')).map((r) => r.revision)).toEqual([
+      3, 2, 1,
+    ])
+  })
+
+  it('a refusal in the middle of an import writes none of it', async () => {
+    await setup({
+      postState: fixed([], {
+        decide: (_ctx, doc) =>
+          doc.id === 'bad'
+            ? { reject: 'Not this one.' }
+            : { effects: [commit()] },
+      }),
+    })
+    await expect(
+      importContent({
+        format: 'tanstack-cms-export',
+        version: 1,
+        exportedAt: '',
+        documents: [
+          { collection: 'post', id: 'good', doc: { title: 'Good' } },
+          { collection: 'post', id: 'bad', doc: { title: 'Bad' } },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    expect(await readDocument('post', 'good')).toBeNull()
+    expect(await listAudit()).toEqual([
+      expect.objectContaining({
+        docId: 'bad',
+        action: 'import',
+        decision: 'refused',
+      }),
+    ])
+  })
+})
+
+describe('actorOf', () => {
+  it('maps each access context to an actor type', () => {
+    expect(actorOf(publicContext())).toEqual({
+      type: 'public',
+      id: 'public',
+      roles: [],
+    })
+    expect(actorOf(accessContext({ session: editor }))).toEqual({
+      type: 'user',
+      id: 'eve',
+      roles: ['editor'],
+    })
+    expect(actorOf(agentContext({ agent: 'mcp:enrich' }))).toMatchObject({
+      type: 'agent',
+      id: 'mcp:enrich',
+    })
+    expect(
+      actorOf(agentContext({ agent: 'mcp:enrich', session: editor })),
+    ).toEqual({ type: 'agent', id: 'mcp:enrich', roles: ['editor'] })
+    expect(actorOf(systemContext('seed')).type).toBe('system')
+    expect(
+      actorOf(systemContext('scheduled publishing', { actor: 'scheduler' })),
+    ).toMatchObject({ type: 'scheduler' })
+    expect(actorOf(systemContext('seed', { actor: 'import' }))).toMatchObject({
+      type: 'import',
+      id: 'seed',
+    })
+  })
+})
+
+describe('built-in strategies, without core', () => {
+  it('review routes a submit through the queue unless auto-approved', async () => {
+    const view = {
+      collection: 'post',
+      id: 'p1',
+      live: null,
+      changeSet: null,
+    }
+    const ctx = agentContext({ agent: 'agent' })
+    const submit = {
+      type: 'submit',
+      patch: { title: 'x' },
+      input: { change: 'create', source: 'agent' },
+    }
+    expect(await reviewStrategy().decide(ctx, view, submit)).toEqual({
+      state: 'pending_review',
+      effects: [stage(), emit('review.submitted', { source: 'agent' })],
+    })
+    const auto = await reviewStrategy({ autoApprove: true }).decide(
+      ctx,
+      view,
+      submit,
+    )
+    expect('effects' in auto && auto.effects?.map((e) => e.type)).toEqual([
+      'stage',
+      'commit',
+      'emit',
+    ])
+  })
+})
