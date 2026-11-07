@@ -141,7 +141,7 @@ describe('tanstack-cms data commands', () => {
     expect(bad.err).toMatch(/--nope/)
   })
 
-  it('trims --collections lists for export and migrate', async () => {
+  it('trims --collections lists for export and migrate-content', async () => {
     const file = path.join(tmp(), 'only-posts.json')
     const exported = await run([
       'export',
@@ -157,7 +157,12 @@ describe('tanstack-cms data commands', () => {
     expect(new Set(data.documents.map((d) => d.collection))).toEqual(
       new Set(['post']),
     )
-    const dry = await run(['migrate', '--dry-run', '--collections', ' post '])
+    const dry = await run([
+      'migrate-content',
+      '--dry-run',
+      '--collections',
+      ' post ',
+    ])
     expect(dry.code).toBe(0)
   })
 

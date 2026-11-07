@@ -3,7 +3,8 @@
  *
  * ```sh
  * npx tanstack-cms init
- * npx tanstack-cms migrate [--status] [--dry-run] [--collections post]
+ * npx tanstack-cms migrate [--status] [--dry-run]
+ * npx tanstack-cms migrate-content [--status] [--dry-run] [--collections post]
  * npx tanstack-cms seed [--force]
  * npx tanstack-cms export [--out content.json] [--collections post,page] [--revisions]
  * npx tanstack-cms import content.json [--mode merge|skip-existing|replace] [--yes]
@@ -19,6 +20,7 @@ import {
   exportCommand,
   importCommand,
   migrate,
+  migrateContentCommand,
   seed,
 } from './commands/data'
 import { migrateWpCommand, skillCommand } from './commands/wp'
@@ -42,13 +44,14 @@ const HELP = `tanstack-cms <command> [options]
 
 Commands:
   init                     Add TanStack CMS to this TanStack Start app (--dir <app>, --force to overwrite cms.definition.ts and cms.config.ts)
-  migrate                  Apply storage and content migrations (--status, --dry-run, --collections)
+  migrate                  Apply storage schema migrations (--status, --dry-run)
+  migrate-content          Apply per-collection content migrations (--status, --dry-run, --collections)
   migrate-wp               Evacuate a WordPress site via live REST API (--url) or WXR archive (--wxr, --uploads, --target code|base, --install-skills)
   skill                    List or install TanStack CMS Integration Skills (skill list, skill add <id>)
   atproto                  AT Protocol (Bluesky) connector: connect, pull (--handle/--did), publish <collection> <id>, sync
   seed                     Write defineCms({ seed }) documents (--force to re-apply)
   export                   Export content as JSON (--out, --collections, --revisions)
-  import <file>            Import a JSON export as-is, skipping hooks, validation, and reference checks (--mode merge|skip-existing|replace, --yes)
+  import <file>            Import a JSON export (--mode merge|skip-existing|replace, --yes). Enters the review path as the \`import\` action: the document state strategy decides landing state, with actor attribution and an audit entry. Hooks are skipped; reference checks become a post-import integrity report; engine invariants (locator uniqueness, required system fields) are enforced while content validation is reported, not gating.
   backup                   Snapshot the database and media files (--out <dir>)
 
 Options:
@@ -176,7 +179,14 @@ export async function main(
     )
   }
 
-  const known = ['migrate', 'seed', 'export', 'import', 'backup']
+  const known = [
+    'migrate',
+    'migrate-content',
+    'seed',
+    'export',
+    'import',
+    'backup',
+  ]
   if (!known.includes(command)) {
     io.error(`Unknown command: ${command}\n\n${HELP}`)
     return 2
@@ -204,6 +214,13 @@ export async function main(
     switch (command) {
       case 'migrate':
         await migrate(
+          core,
+          { status: values.status, dryRun: values['dry-run'] },
+          io,
+        )
+        break
+      case 'migrate-content':
+        await migrateContentCommand(
           core,
           {
             status: values.status,

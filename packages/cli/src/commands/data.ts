@@ -12,9 +12,13 @@ function display(cwd: string, file: string): string {
   return !rel || rel.startsWith('..') ? file : rel
 }
 
+/**
+ * `migrate` applies storage **schema** migrations only (D14 naming). Per-
+ * collection **content** migrations are a separate command, `migrate-content`.
+ */
 export async function migrate(
   core: CoreServer,
-  options: { status?: boolean; dryRun?: boolean; collections?: Array<string> },
+  options: { status?: boolean; dryRun?: boolean },
   io: Io,
 ): Promise<void> {
   if (options.status) {
@@ -28,6 +32,28 @@ export async function migrate(
           (pending > 0 ? ` (${pending} pending)` : ' (up to date)'),
       )
     }
+    return
+  }
+  if (!options.dryRun) {
+    const result = await core.migrateStorage()
+    io.log(
+      result.applied.length
+        ? `${result.storage}: applied migration(s) ${result.applied.join(', ')}; now at v${result.current}.`
+        : `${result.storage}: already up to date${result.current === undefined ? '' : ` (v${result.current})`}.`,
+    )
+  }
+}
+
+/**
+ * `migrate-content` applies per-collection content migrations (document shape
+ * upgrades), separately from the storage schema (`migrate`).
+ */
+export async function migrateContentCommand(
+  core: CoreServer,
+  options: { status?: boolean; dryRun?: boolean; collections?: Array<string> },
+  io: Io,
+): Promise<void> {
+  if (options.status) {
     for (const c of await core.contentMigrationStatus()) {
       io.log(
         `${c.collection}: content v${c.current} of v${c.latest}` +
@@ -42,14 +68,6 @@ export async function migrate(
       }
     }
     return
-  }
-  if (!options.dryRun) {
-    const result = await core.migrateStorage()
-    io.log(
-      result.applied.length
-        ? `${result.storage}: applied migration(s) ${result.applied.join(', ')}; now at v${result.current}.`
-        : `${result.storage}: already up to date${result.current === undefined ? '' : ` (v${result.current})`}.`,
-    )
   }
   const content = await core.migrateContent({
     dryRun: options.dryRun,
