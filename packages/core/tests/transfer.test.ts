@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
 import {
+  CMS_EXPORT_FORMAT,
+  CMS_EXPORT_VERSION,
   backupCms,
   closeStore,
   commitDocument,
@@ -67,6 +69,68 @@ function setup(extra: Partial<CmsConfig> = {}) {
 }
 
 describe('export / import', () => {
+  it('reports dangling references as a non-gating integrity report (D14)', async () => {
+    setup({
+      collections: [
+        {
+          name: 'post',
+          label: 'Posts',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            {
+              name: 'author',
+              label: 'Author',
+              type: 'relation',
+              collection: 'author',
+            },
+          ],
+        },
+        {
+          name: 'author',
+          label: 'Authors',
+          titleField: 'name',
+          fields: [{ name: 'name', label: 'Name', type: 'text' }],
+        },
+      ],
+    })
+    const result = await importContent(
+      parseCmsExport({
+        format: CMS_EXPORT_FORMAT,
+        version: CMS_EXPORT_VERSION,
+        documents: [
+          {
+            collection: 'post',
+            id: 'p1',
+            doc: { title: 'P1', author: 'ghost', published: true },
+          },
+        ],
+      }),
+    )
+    // The import succeeds; the bad reference is reported, never refused.
+    expect(result.created).toBe(1)
+    expect(result.integrity).toEqual([
+      {
+        collection: 'post',
+        id: 'p1',
+        kind: 'dangling-reference',
+        detail: 'author → author/ghost (not found)',
+      },
+    ])
+  })
+
+  it('reports no integrity issues for a clean import', async () => {
+    setup()
+    await commitDocument('post', 'a', { title: 'A', published: true })
+    const snapshot = await exportContent()
+    await closeStore()
+    setup()
+    const result = await importContent(
+      parseCmsExport(JSON.parse(JSON.stringify(snapshot))),
+    )
+    expect(result.integrity).toEqual([])
+  })
+
   it('round-trips documents and revisions into a fresh store', async () => {
     setup()
     await commitDocument('post', 'a', { title: 'A1', published: true })

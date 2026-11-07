@@ -202,6 +202,15 @@ export interface ImportOptions {
   stage?: boolean
 }
 
+/** A non-gating finding from the post-import integrity report (D14). */
+export interface ImportIntegrityIssue {
+  collection: string
+  id: string
+  /** A relation points at a document not present after the import. */
+  kind: 'dangling-reference'
+  detail: string
+}
+
 export interface ImportResult {
   created: number
   updated: number
@@ -209,6 +218,12 @@ export interface ImportResult {
   deleted: number
   revisions: number
   media: number
+  /**
+   * Post-import integrity report (D14): reference checks never gate the import
+   * — dangling references are reported here, not refused. Empty on a clean
+   * import. (Covers top-level relation fields; a direct, non-staged import.)
+   */
+  integrity: Array<ImportIntegrityIssue>
 }
 
 /** Narrow unknown JSON to a `CmsExport`, or throw a descriptive error. */
@@ -297,13 +312,22 @@ async function writeDocument(
 }
 
 /**
- * Restore an export. Each document is an `import` action decided by its
- * collection's document state strategy (actor `import`, or `options.actor`);
- * the strategy decides visibility, and documents are otherwise written as-is
- * (no hooks or validation): this is a restore path, not an editing path.
+ * Restore an export (the D14 import contract). Each document enters as an
+ * `import` action decided by its collection's document state strategy — the
+ * strategy decides the landing state — with actor attribution (`options.actor`,
+ * default `import`) and an audit entry. The document state strategy, actor
+ * attribution and audit log are **never bypassed**.
+ *
+ * Deliberately bypassed: collection **hooks** (a restore path, not an editing
+ * path). Reference checks do **not** gate — dangling references are returned as
+ * a post-import **integrity report** (`result.integrity`), not a refusal.
+ * Validation is **split**: engine invariants are enforced (the collection must
+ * exist; the store enforces locator uniqueness and required system fields),
+ * while content validation is not gating.
+ *
  * Every write is audited and emits `import.document`, and the import emits
- * `import.completed`; it does not emit `document.*`, so a restore doesn't
- * refire publication side effects.
+ * `import.completed`; it does not emit `document.*`, so a restore doesn't refire
+ * publication side effects.
  */
 export async function importContent(
   data: CmsExport,
@@ -348,6 +372,7 @@ export async function importContent(
     deleted: 0,
     revisions: 0,
     media: 0,
+    integrity: [],
   }
 
   if (options.stage) {
@@ -604,6 +629,31 @@ export async function importContent(
     })
   })
   if (refused) await refuseDecision(refused)
+
+  // Post-import integrity report (D14): reference checks are a report, not a
+  // gate. After the write batch, flag any top-level relation that points at a
+  // document not present in the store. The import already succeeded; these are
+  // findings for the operator, never a reason to refuse.
+  for (const entry of data.documents) {
+    const collection = configured[entry.collection]
+    if (!collection || isCollectionReadOnly(collection)) continue
+    for (const field of collection.fields) {
+      if (field.type !== 'relation' || typeof field.collection !== 'string')
+        continue
+      const value = (entry.doc as Record<string, unknown>)[field.name]
+      const ids = Array.isArray(value) ? value : value == null ? [] : [value]
+      for (const id of ids) {
+        if (typeof id !== 'string' || !id) continue
+        if (!(await storage.getDocument(field.collection, id)))
+          result.integrity.push({
+            collection: entry.collection,
+            id: entry.id,
+            kind: 'dangling-reference',
+            detail: `${field.name} → ${field.collection}/${id} (not found)`,
+          })
+      }
+    }
+  }
   return result
 }
 
