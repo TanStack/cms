@@ -345,6 +345,18 @@ export function assertReadable(
  * substring search over redacted fields, a preview scope) are checked row by
  * row; the returned rows are not redacted.
  *
+ * Search convergence (D9): the common, unrestricted path delegates text search
+ * straight to the storage engine (Postgres `ILIKE` over `title`/`doc_text`,
+ * accelerated by the pg_trgm GIN index) — one engine, one ranking. The row-by-
+ * row needle filter below is intentionally NOT that engine and is NOT removed:
+ * it re-matches the needle against the *redacted* document so a value that
+ * lives only in a field-restricted field never reveals the document to someone
+ * who can't read that field. Deleting it would route restricted-collection
+ * search through the engine's view of the *raw* `doc_text` and leak hidden
+ * field content via match/no-match (see field-access.test.ts
+ * "does not leak field-restricted content through full-text search"). The
+ * engine's search is the fast pre-filter; this is the access-safe post-filter.
+ *
  * @internal
  */
 export async function queryReadableDocuments(
