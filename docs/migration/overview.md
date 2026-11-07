@@ -41,7 +41,7 @@ Every converter exports a `*ToMarkdown` function and a `*ToBlocks` function that
 | Layer | Typical incumbent | TanStack CMS |
 |---|---|---|
 | **Routes & admin** | Route files scaffolded into your app, or a separate admin app | Routes from `@tanstack/cms-ui-react`, mounted with `createRoutes(definition, spec?)` from `@tanstack/cms-ui-react/virtual-routes`; any route can be replaced (`public: { post: './my-post.tsx' }`) or dropped (`false`), and the admin can move (`admin.basePath` in the definition) |
-| **Storage** | Postgres/MySQL/MongoDB, a hosted content lake, or git files | A `StorageAdapter`: `createSqliteStorage()` (`node:sqlite`) by default, `createLibsqlStorage()` from `@tanstack/cms-store-libsql` for Turso; media in `createLocalMedia()` or `createS3Media()` from `@tanstack/cms-media-s3` |
+| **Storage** | Postgres/MySQL/MongoDB, a hosted content lake, or git files | A `StorageAdapter`: embedded Postgres (PGlite) by default, `createPostgresStorage()` from `@tanstack/cms-store-postgres` for production; media in `createLocalMedia()` or `createS3Media()` from `@tanstack/cms-media-s3` |
 | **Schema** | Framework config, PHP post types, or Studio schemas | `defineCms({ collections, blockTypes })` with field types from `text` to `relation`, `group`, and `array`, plus `required`, `unique`, `index`, `defaultValue`, `validate`, and field access |
 | **Rich text** | Lexical, Portable Text, or Gutenberg HTML | GitHub-Flavored Markdown plus typed `blocks` |
 | **Access** | Per-product rules | Roles (`viewer`, `author`, `editor`, `admin`, or custom) narrowed by collection and field rules; published content is public |

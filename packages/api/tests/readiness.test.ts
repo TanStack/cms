@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, getCmsConfig, runWithCmsConfig } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   closeStore,
   commitDocument,
@@ -165,7 +165,7 @@ describe('1.0 request invariants', () => {
   })
 
   it('does not echo an unreadable stored value through uniqueness validation', async () => {
-    const storage = createSqliteStorage({ path: ':memory:' })
+    const storage = createPgliteStorage()
     setupCms({
       storage: { ...storage, ensureUniqueIndexes: undefined },
       collections: [
@@ -644,7 +644,7 @@ describe('1.0 request invariants', () => {
     const configB = defineCms({
       ...configA,
       collections: Object.values(configA.collections),
-      storage: createSqliteStorage({ path: ':memory:' }),
+      storage: createPgliteStorage(),
     })
     try {
       await runWithCmsConfig(configB, () =>

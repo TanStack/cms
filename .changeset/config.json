@@ -17,7 +17,6 @@
       "@tanstack/cms-api",
       "@tanstack/cms-client",
       "@tanstack/cms-ui-react",
-      "@tanstack/cms-store-libsql",
       "@tanstack/cms-media-s3",
       "@tanstack/cms-cli"
     ]

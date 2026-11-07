@@ -453,7 +453,7 @@ function resolveStorageAdapter(): StorageAdapter // raw adapter; call init() bef
 function getStorage(options?: { dispatch?: boolean }): Promise<StorageAdapter> // initialized adapter; dispatcher internals pass dispatch: false
 function reindexDocuments(): Promise<number> // recompute index columns after config changes; returns the count
 function isScalarField(field: Field | undefined): boolean // whether a field always stores one scalar
-function dbFile(): string // path of the default SQLite database (`<dataDir>/cms.db`)
+function dbFile(): string // path of the default embedded Postgres (PGlite) data directory (`<dataDir>/pglite`)
 function closeStore(): Promise<void> // stop automatic dispatch, await in-flight handlers, close connections
 ```
 
@@ -1026,7 +1026,7 @@ interface WebhookDelivery {
 }
 ```
 
-Configured `webhooks` are **durable**: each matching delivery is enqueued as a `webhook` row in the transactional outbox — in the same transaction as the triggering commit — and then delivered by the async event dispatcher, so a crash before delivery never loses one. Delivery uses the dispatcher's retry/backoff and dead-letter semantics: a network error, 429, or 5xx is retried (up to `events.maxAttempts`); a persistent failure is **dead-lettered** (see [`listDeadLetterEvents`](#async-event-dispatcher)) rather than dropped; a non-retryable 4xx dead-letters immediately. A warning is logged on each failed attempt. Because they ride the outbox, webhooks need a storage adapter with the outbox (`sqlite`/`libsql`/`d1`/`postgres`); on the read-only `markdown` adapter nothing is enqueued. Loop prevention: a change made by an event handler (causation depth > 0) does not re-fire webhooks. `deliverWebhook` sends one payload to one hook with its own retries, for tests or manual replays.
+Configured `webhooks` are **durable**: each matching delivery is enqueued as a `webhook` row in the transactional outbox — in the same transaction as the triggering commit — and then delivered by the async event dispatcher, so a crash before delivery never loses one. Delivery uses the dispatcher's retry/backoff and dead-letter semantics: a network error, 429, or 5xx is retried (up to `events.maxAttempts`); a persistent failure is **dead-lettered** (see [`listDeadLetterEvents`](#async-event-dispatcher)) rather than dropped; a non-retryable 4xx dead-letters immediately. A warning is logged on each failed attempt. Because they ride the outbox, webhooks need a storage adapter with the outbox (Postgres, including embedded PGlite); a custom adapter without the outbox or a read-only collection enqueues nothing. Loop prevention: a change made by an event handler (causation depth > 0) does not re-fire webhooks. `deliverWebhook` sends one payload to one hook with its own retries, for tests or manual replays.
 
 In `events.dispatch: 'auto'` (the default) delivery happens in the background after each commit; in `'manual'` mode, call `runEventDispatch()` to drain the outbox.
 
@@ -1120,7 +1120,7 @@ function backupCms(dir: string): Promise<BackupResult>
 
 interface BackupResult {
   dir: string
-  database: string // 'database.sqlite' snapshot, or 'content.json' export
+  database: string // 'content.json' export (use pg_dump/PITR for Postgres snapshots)
   media: number // media files copied to <dir>/media/
 }
 ```

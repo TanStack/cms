@@ -37,7 +37,7 @@ Port an existing Payload, Astro Starlight, EmDash, or WordPress project with a m
 - **Human-in-the-Loop Governance** - Every agent write, and every save by a user without publish rights, stages into `/review` with a field-by-field diff and an audit trail.
 - **Three Agent Surfaces, One Registry** - Content operations are defined once and exposed to the in-app content agent (`/agent`), a Streamable HTTP MCP server (`/api/mcp`), and in-page WebMCP (`unstable_WebMcpBadge`).
 - **Opt-In AI** - Bring any `@tanstack/ai` text and image adapters through `defineCms({ ai })`. Without them, AI controls are hidden and the CMS works as a conventional editor.
-- **Pluggable Storage & Media** - `node:sqlite` by default, libSQL/Turso via `@tanstack/cms-store-libsql`; local uploads by default, S3/R2/MinIO via `@tanstack/cms-media-s3`. Responsive image transforms with optional `sharp`.
+- **Pluggable Storage & Media** - embedded Postgres (PGlite) by default, Postgres server via `@tanstack/cms-store-postgres` for production; local uploads by default, S3/R2/MinIO via `@tanstack/cms-media-s3`. Responsive image transforms with optional `sharp`.
 - **SEO & Webhooks** - `seoField()`, `cmsHead()`, JSON-LD, generated `sitemap.xml` and `robots.txt`, a redirects collection, and signed webhooks on publish/unpublish/delete.
 - **Versioned HTTP API & Typed Client** - `/api/cms/v1` with an OpenAPI 3.1 document, consumed by `@tanstack/cms-client` with types inferred from the server.
 - **TanStack DB Collections** - `createCmsCollectionOptions()` from `@tanstack/cms-client/db` makes a CMS collection a live TanStack DB collection with optimistic writes that still pass validation, revisions, and review. `loadMarkdownDir()` from `@tanstack/cms-api/markdown` loads markdown files into documents for a TanStack DB query collection.
@@ -113,7 +113,7 @@ The framework-agnostic engine. No React, no TanStack Start.
 
 - `@tanstack/cms-core` (client-safe): `defineCms`, `defineCollection`, `defineBlock`, schema utilities, `seoField`, `redirectsCollection`, `cmsHead`, theme helpers, roles and permissions (`ROLE_PERMISSIONS`, `hasPermission`), structured errors (`CmsError`, `CMS_ERROR_CODES`), and the `opSchemas` agent tool registry.
 - `@tanstack/cms-core/server` (server-only): the content store and query engine, the review queue and workflow, auth guards (`resolveSession`, `requirePermission`, `assertCollectionAccess`), API keys, media, SEO, webhooks, and import/export.
-- `@tanstack/cms-core/storage`: `createSqliteStorage()` (the `node:sqlite` default), `createD1Storage()`, `createMarkdownStorage()`, and the SQL adapter kit for custom stores.
+- `@tanstack/cms-core/storage`: the `StorageAdapter` contract and conformance suite for custom stores, plus markdown content helpers (`parseFrontmatter`, `parseMarkdownFile`).
 - `@tanstack/cms-core/media`: `createLocalMedia()` (the default) and the `MediaAdapter` types.
 
 ### `@tanstack/cms-api`
@@ -127,7 +127,7 @@ The React admin and public UI: `AdminShell`, `MarkdownEditor`, `MediaImg`, auth 
 ### Optional packages
 
 - `@tanstack/cms-client` - `createCmsClient({ baseUrl })`, a typed client for the HTTP API, plus TanStack DB bindings (`@tanstack/cms-client/db`).
-- `@tanstack/cms-store-libsql` - `createLibsqlStorage({ url, authToken })` for Turso, libSQL servers, embedded replicas, or `file:` databases.
+- `@tanstack/cms-store-postgres` - `createPostgresStorage({ connectionString })` for a Postgres server (self-hosted or Neon), and `createPgliteStorage({ dataDir })` from `@tanstack/cms-store-postgres/pglite` for embedded Postgres in development (the default).
 - `@tanstack/cms-media-s3` - `createS3Media({ bucket, ... })` for S3, Cloudflare R2, MinIO, or Backblaze B2.
 - `@tanstack/cms-cli` - the `tanstack-cms` command (`init`, `migrate`, `seed`, `export`, `import`, `backup`).
 - `@tanstack/cms-ui-dom` (experimental) - Svelte 5 bindings, block renderers, and layout shells (0.x, outside the 1.0 semver guarantee).

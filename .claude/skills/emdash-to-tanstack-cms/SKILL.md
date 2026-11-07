@@ -255,11 +255,10 @@ tables you used, the Portable Text coverage, how the content was loaded, and a
   migrator prints the list.
 - **Auth** — EmDash users and roles; configure `auth.getUser` + roles before
   production.
-- **Runtime** — EmDash targets Cloudflare (D1, R2, Workers). TanStack CMS ships
-  SQLite (`node:sqlite`), Cloudflare D1 (`d1Storage()` from
-  `@tanstack/cms-core/storage`), and libSQL/Turso (`@tanstack/cms-store-libsql`)
-  storage, plus local or S3-compatible (including R2 via `@tanstack/cms-media-s3`)
-  media.
+- **Runtime** — EmDash targets Cloudflare (D1, R2, Workers). TanStack CMS runs
+  on Postgres — embedded (PGlite) for development and a Postgres server for
+  production, both via `@tanstack/cms-store-postgres` — plus local or
+  S3-compatible (including R2 via `@tanstack/cms-media-s3`) media.
 
 Report honestly: if something was dropped or stubbed, say so here rather than
 letting "migrated" imply completeness.

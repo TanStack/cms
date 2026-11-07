@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import {
@@ -16,7 +15,6 @@ import {
 import {
   closeStore,
   commitDocument,
-  dbFile,
   stageWrite,
   systemContext,
   listAs,
@@ -271,37 +269,6 @@ describe('server-side field rules', () => {
       populate: false,
     })
     expect(items).toHaveLength(1)
-  })
-
-  // Postgres-only (D12): inspects the SQLite file directly.
-  it.skip('creates indexes and uses them for scalar equality', async () => {
-    setup()
-    await commitDocument('product', 'p1', base)
-    await commitDocument('product', 'p2', { ...base, name: 'B', sku: 'L-2' })
-    const { items } = await listAs(systemContext('test'), {
-      collection: 'product',
-      where: { sku: 'L-2' },
-      populate: false,
-    })
-    expect(items.map((i) => i.id)).toEqual(['p2'])
-    await closeStore()
-
-    const db = new DatabaseSync(dbFile())
-    const names = (
-      db
-        .prepare(`SELECT name FROM sqlite_master WHERE type = 'index'`)
-        .all() as Array<{ name: string }>
-    ).map((r) => r.name)
-    expect(names).toEqual(
-      expect.arrayContaining(['idx_field_sku', 'idx_field_handle']),
-    )
-    const plan = db
-      .prepare(
-        `EXPLAIN QUERY PLAN SELECT id FROM documents d WHERE d.collection IN (?) AND json_extract(d.doc, '$."sku"') = ?`,
-      )
-      .all('product', 'L-2') as Array<{ detail: string }>
-    expect(plan.map((p) => p.detail).join(' ')).toContain('idx_field_sku')
-    db.close()
   })
 
   it('awaits async hooks', async () => {

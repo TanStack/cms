@@ -38,7 +38,7 @@ export interface InteractiveDocumentProps {
  * Automatically dispatches to the block-based page editor when the collection
  * defines a `blocks` field (`getBlocksField(collection)`), or the field-level
  * document editor otherwise. Automatically disables inline editing for
- * read-only collections (e.g. `markdownStorage`).
+ * read-only collections.
  */
 export function InteractiveDocument({
   id,

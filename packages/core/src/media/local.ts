@@ -6,7 +6,7 @@
 import { nodeImport } from '../storage/node-import'
 import type * as FsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
-import { resolveDataDir } from '../storage/node-sqlite'
+import { resolveDataDir } from '../storage/data-dir'
 import type { MediaAdapter, MediaListEntry } from './types'
 
 export interface LocalMediaOptions {

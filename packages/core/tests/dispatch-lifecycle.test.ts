@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineCms, runWithCmsConfig } from '../src/config'
-import { createSqliteStorage } from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   closeStore,
   commitDocument,
@@ -24,7 +24,7 @@ function setup(
   return defineCms({
     collections: [post],
     blockTypes: [],
-    storage: createSqliteStorage({ path: ':memory:' }),
+    storage: createPgliteStorage(),
     eventHandlers: handlers,
     events,
   })

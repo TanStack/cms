@@ -1,47 +1,16 @@
 /**
- * `@tanstack/cms-core/storage` — the storage adapter contract plus the
- * built-in SQLite implementation.
+ * `@tanstack/cms-core/storage` — the storage adapter contract plus shared
+ * query/parsing utilities. The supported engine is Postgres: a server via
+ * `@tanstack/cms-store-postgres`, or embedded (dev default) via the same
+ * package's PGlite variant.
  *
- * Isomorphic-safe: adapters can be constructed in `cms.config.ts`; Node
- * built-ins load lazily on first use (server-side only).
+ * Isomorphic-safe: these are type/utility exports; the engine itself loads
+ * server-side only.
  */
-export {
-  createSqliteStorage,
-  createNodeSqliteDriver,
-  sqliteStorage,
-  nodeSqliteDriver,
-} from './storage/node-sqlite'
-export type { SqliteStorageOptions } from './storage/node-sqlite'
-export {
-  createD1Storage,
-  createD1Driver,
-  d1Storage,
-  d1Driver,
-} from './storage/d1'
-export type {
-  D1BindingSource,
-  D1DatabaseLike,
-  D1PreparedStatementLike,
-  D1StorageOptions,
-} from './storage/d1'
-export {
-  createMarkdownStorage,
-  markdownStorage,
-  parseFrontmatter,
-  parseMarkdownFile,
-  evaluateStorageQuery,
-} from './storage/markdown'
-export type { MarkdownDoc, MarkdownStorageOptions } from './storage/markdown'
-export { createSqlStorage } from './storage/sql-storage'
-export { createMutex } from './storage/sql-driver'
-export type { SqlDriver, SqlExecutor, SqlValue } from './storage/sql-driver'
-export {
-  SQL_MIGRATIONS,
-  LATEST_SCHEMA_VERSION,
-  runSqlMigrations,
-  currentSchemaVersion,
-} from './storage/migrations'
-export type { SqlMigration } from './storage/migrations'
+export { evaluateStorageQuery } from './storage/evaluate'
+export { parseFrontmatter, parseMarkdownFile } from './storage/frontmatter'
+export type { MarkdownDoc } from './storage/frontmatter'
+export { resolveDataDir } from './storage/data-dir'
 export type {
   MaybeGetter,
   MaybeLazy,

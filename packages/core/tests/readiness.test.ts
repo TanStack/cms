@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '../src/index'
 import type { CmsConfig } from '../src/index'
-import { createSqliteStorage } from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+import type { StorageAdapter } from '../src/storage'
 import {
   approve,
   closeStore,
@@ -40,7 +41,7 @@ async function setup(extra: Partial<CmsConfig> = {}) {
   defineCms({
     collections: [post],
     blockTypes: [],
-    storage: createSqliteStorage({ path: ':memory:' }),
+    storage: createPgliteStorage(),
     ...extra,
   })
   await getStorage()
@@ -69,7 +70,7 @@ describe('1.0 workflow invariants', () => {
   it('keeps per-collection writable adapters inside their own transaction', async () => {
     await setup({
       collections: [
-        { ...post, storage: createSqliteStorage({ path: ':memory:' }) },
+        { ...post, storage: createPgliteStorage() },
       ],
     })
     const proposals = await Promise.all(
@@ -96,7 +97,7 @@ describe('1.0 workflow invariants', () => {
   })
 
   it('routes aggregation to collection transactions and falls back for custom adapters', async () => {
-    const secondary = createSqliteStorage({ path: ':memory:' })
+    const secondary: StorageAdapter = createPgliteStorage()
     // Simulate an existing custom adapter that has not adopted aggregation.
     secondary.count = undefined
     secondary.groupBy = undefined

@@ -25,7 +25,9 @@
       "@tanstack/cms-store-postgres": [
         "./packages/store-postgres/src/index.ts"
       ],
-      "@tanstack/cms-store-libsql": ["./packages/store-libsql/src/index.ts"],
+      "@tanstack/cms-store-postgres/pglite": [
+        "./packages/store-postgres/src/pglite.ts"
+      ],
       "@tanstack/cms-media-s3": ["./packages/media-s3/src/index.ts"],
       "@tanstack/cms-cli": ["./packages/cli/src/index.ts"],
       "@tanstack/cms-skills": ["./packages/cms-skills/src/index.ts"],

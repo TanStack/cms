@@ -27,7 +27,7 @@ For porting an existing Payload, Starlight, EmDash, or WordPress site, open [Mig
 ## Prerequisites
 
 - An existing TanStack Start app (React) with a `vite.config.ts` and a `src/router.tsx`.
-- Node.js 22.13 or newer. The default storage adapter uses the built-in `node:sqlite` module, so Node may print a one-time `ExperimentalWarning` about SQLite at startup; it is safe to ignore.
+- Node.js 22.13 or newer. The default storage adapter is embedded Postgres (PGlite), which runs in-process with no separate database server.
 
 ## 1. Install
 
@@ -209,7 +209,7 @@ The two-file split is recommended. A small app can keep everything in one `cms.c
 pnpm dev
 ```
 
-On first run the store creates a SQLite database at `.data/cms.db`, writes the seed, and serves:
+On first run the store creates an embedded Postgres (PGlite) database under `.data/pglite`, writes the seed, and serves:
 
 - `/` - Public home page
 - `/post/hello-world` - The seeded post
@@ -287,7 +287,7 @@ npx tanstack-cms backup --out backups/today
 
 ## Going to Production
 
-Before deploying, configure real `auth`, pick a storage adapter (`node:sqlite` on a persistent disk, or libSQL/Turso) and a media adapter (local disk or S3/R2), and review the security settings. The [Production Deployment](../deployment/production.md) guide walks through each step. If you are moving from an earlier version, read [Upgrading](../deployment/upgrading.md).
+Before deploying, configure real `auth`, pick a storage adapter (embedded PGlite on a persistent disk, or a Postgres server via `createPostgresStorage()` for production) and a media adapter (local disk or S3/R2), and review the security settings. The [Production Deployment](../deployment/production.md) guide walks through each step. If you are moving from an earlier version, read [Upgrading](../deployment/upgrading.md).
 
 ## Next Steps
 

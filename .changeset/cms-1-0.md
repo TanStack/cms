@@ -3,14 +3,13 @@
 '@tanstack/cms-api': major
 '@tanstack/cms-client': major
 '@tanstack/cms-ui-react': major
-'@tanstack/cms-store-libsql': major
 '@tanstack/cms-media-s3': major
 '@tanstack/cms-cli': major
 ---
 
 TanStack CMS 1.0.
 
-- Pluggable storage (`StorageAdapter`): node:sqlite by default, libSQL/Turso via `@tanstack/cms-store-libsql`, versioned migrations, and a shared conformance suite.
+- Pluggable storage (`StorageAdapter`): Postgres by default — embedded (PGlite) for development, a server for production via `@tanstack/cms-store-postgres` — with versioned migrations and a shared conformance suite.
 - Pluggable media (`MediaAdapter`): local disk by default, S3/R2 via `@tanstack/cms-media-s3`, a media metadata table with alt text, and on-the-fly image transforms.
 - Secure by default: no admin access in production without `auth`; built-in `viewer`/`author`/`editor`/`admin` roles, custom roles, `collection.access` and field-level access, scoped API keys, CSRF checks, rate limits, upload limits, and SVG sanitization.
 - New field types (group, array, slug, email, url, color, richtext, date, datetime, json), validation, unique and indexed fields, and async collection hooks.

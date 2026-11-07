@@ -24,12 +24,7 @@ import {
 } from '../src/server'
 import { publicContext, systemContext } from '../src/server/access-context'
 import { getStorage } from '../src/server/storage'
-import {
-  SQL_MIGRATIONS,
-  createNodeSqliteDriver,
-  createSqliteStorage,
-  runSqlMigrations,
-} from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { Cms, CmsConfig, LocatorStrategy } from '../src/index'
 import type { StorageAdapter, StorageOps } from '../src/storage'
 
@@ -580,7 +575,7 @@ describe('adapters without findDocumentsByLocator', () => {
     const cms = createCms({
       ...base,
       storage: withoutLocatorIndex(
-        createSqliteStorage({ path: join(base.dataDir!, 'cms.db') }),
+        createPgliteStorage({ dataDir: join(base.dataDir!, 'pglite') }),
       ),
     })
     await run(cms, async () => {
@@ -608,169 +603,6 @@ describe('adapters without findDocumentsByLocator', () => {
         commitDocument('page', 'home2', { title: 'H', slug: '/' }),
       )
       expect(dup.code).toBe('VALIDATION_FAILED')
-    })
-  })
-})
-
-describe('building the locator index from stored documents', () => {
-  const locatorVersion = SQL_MIGRATIONS.find((m) =>
-    m.name.startsWith('locators'),
-  )!.version
-
-  /** A database written before the locator index, with these rows. */
-  async function legacyDb(
-    rows: Array<{
-      collection?: string
-      id: string
-      doc: Record<string, unknown>
-      locale?: string
-      trashed?: boolean
-    }>,
-  ) {
-    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-locators-'))
-    dirs.push(dataDir)
-    const path = join(dataDir, 'cms.db')
-    const driver = createNodeSqliteDriver(path)
-    await runSqlMigrations(
-      driver,
-      SQL_MIGRATIONS.filter((m) => m.version < locatorVersion),
-    )
-    for (const row of rows) {
-      const slug = typeof row.doc.slug === 'string' ? row.doc.slug : null
-      await driver.run(
-        `INSERT INTO documents (collection, id, doc, updated_at, published, locale, slug, title, deleted_at)
-         VALUES (?, ?, ?, '2026-01-01T00:00:00.000Z', 1, ?, ?, ?, ?)`,
-        [
-          row.collection ?? 'post',
-          row.id,
-          JSON.stringify({
-            ...row.doc,
-            locale: row.locale ?? 'en',
-            published: true,
-          }),
-          row.locale ?? 'en',
-          slug,
-          row.id,
-          row.trashed ? '2026-01-02T00:00:00.000Z' : null,
-        ],
-      )
-    }
-    await driver.run(
-      `INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`,
-    )
-    await driver.close()
-    return { dataDir, path }
-  }
-
-  function open(
-    db: { dataDir: string; path: string },
-    extra?: Partial<CmsConfig>,
-  ) {
-    const warnings: Array<string> = []
-    const cms = createCms({
-      ...config(extra),
-      dataDir: db.dataDir,
-      storage: createSqliteStorage({ path: db.path }),
-      logger: {
-        warn: (message: string) => warnings.push(message),
-        error: () => {},
-      },
-    })
-    return { cms, warnings }
-  }
-
-  it('fills the index on first use, the first id keeping a shared locator', async () => {
-    const db = await legacyDb([
-      { id: 'a', doc: { title: 'A', slug: 'hello' } },
-      { id: 'b', doc: { title: 'B', slug: 'hello' } },
-      { id: 'c', doc: { title: 'C' } },
-      { id: 'd', doc: { title: 'D', slug: 'c' } },
-      { id: 'f', doc: { title: 'F', slug: 'hello' }, locale: 'fr' },
-      { id: 'g', doc: { title: 'G', slug: 'hello' }, trashed: true },
-      {
-        collection: 'page',
-        id: 'intro',
-        doc: { title: 'I', slug: '/guides//intro/' },
-      },
-    ])
-    const { cms, warnings } = open(db, { i18n })
-    await run(cms, async () => {
-      const ctx = system()
-      const id = async (collection: string, locator: string, locale?: string) =>
-        (await getAs(ctx, { collection, locator, locale }))?.id
-      expect(await id('post', 'hello')).toBe('a')
-      expect(await id('post', 'hello', 'fr')).toBe('f')
-      expect(await id('post', 'c')).toBe('c')
-      expect(await id('page', 'guides/intro')).toBe('intro')
-      expect(warnings).toHaveLength(1)
-      expect(warnings[0]).toContain('post (en) "hello": a, b')
-      expect(warnings[0]).toContain('post (en) "c": c, d')
-      expect(warnings[0]).not.toContain('(fr)')
-      // The others stay readable by id; saving one needs a distinct slug.
-      expect(
-        (await getAs(ctx, { collection: 'post', id: 'b' }))?.doc.title,
-      ).toBe('B')
-      const dup = await failure(
-        commitDocument('post', 'b', { title: 'B', slug: 'hello' }),
-      )
-      expect(dup.code).toBe('VALIDATION_FAILED')
-      await commitDocument('post', 'b', { title: 'B', slug: 'bye' })
-      expect(await id('post', 'bye')).toBe('b')
-    })
-    await closeStore()
-    const again = open(db, { i18n })
-    await run(again.cms, async () => {
-      expect(
-        await getAs(system(), { collection: 'post', locator: 'hello' }),
-      ).toMatchObject({ id: 'a' })
-    })
-    expect(again.warnings).toEqual([])
-  })
-
-  it('indexes every locale of a localized slug and follows strategy changes', async () => {
-    const db = await legacyDb([
-      {
-        collection: 'article',
-        id: 'a1',
-        doc: {
-          title: 'A',
-          slug: makeLocalizedValue({ en: 'hello', fr: 'bonjour' }),
-        },
-      },
-      { collection: 'product', id: 'x1', doc: { title: 'X', code: 'abc' } },
-    ])
-    const first = open(db, { i18n })
-    await run(first.cms, async () => {
-      expect(
-        await getAs(system(), {
-          collection: 'article',
-          locator: 'bonjour',
-          locale: 'fr',
-        }),
-      ).toMatchObject({ id: 'a1' })
-      expect(
-        (await getAs(system(), { collection: 'product', locator: 'codes/abc' }))
-          ?.id,
-      ).toBe('x1')
-    })
-    await closeStore()
-    const plain = defineCollection({
-      name: 'product',
-      label: 'Products',
-      titleField: 'title',
-      fields: product.fields,
-    })
-    const second = open(db, {
-      i18n,
-      collections: [page, post, note, article, plain],
-    })
-    await run(second.cms, async () => {
-      expect(
-        await getAs(system(), { collection: 'product', locator: 'codes/abc' }),
-      ).toBeNull()
-      expect(
-        (await getAs(system(), { collection: 'product', locator: 'x1' }))?.id,
-      ).toBe('x1')
     })
   })
 })

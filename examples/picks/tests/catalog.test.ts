@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import { defineCms } from '@tanstack/cms-core'
 import { closeStore } from '@tanstack/cms-core/server'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createCmsSearch } from '@tanstack/search-cms'
 import { createSearchStore } from '@tanstack/search-headless'
 import { picks } from '../src/collection'
@@ -9,7 +9,7 @@ import { pickDocuments } from '../src/seed'
 afterEach(closeStore)
 it('searches the public seed catalog through SQLite and a full headless refinement flow', async () => {
   defineCms({
-    storage: createSqliteStorage({ path: ':memory:' }),
+    storage: createPgliteStorage(),
     collections: [picks],
     blockTypes: [],
     seed: { documents: { picks: pickDocuments } },

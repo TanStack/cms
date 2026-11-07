@@ -6,9 +6,9 @@
  * `StorageAdapter` only persists and retrieves records, so a new backend
  * implements plain CRUD + one query shape and inherits every CMS feature.
  *
- * SQLite-family backends (node:sqlite, libsql/Turso) share one implementation
- * via `createSqlStorage(driver)`; other backends implement this interface
- * directly and must pass the shared conformance suite
+ * The supported engine is Postgres (`@tanstack/cms-store-postgres`, server or
+ * embedded PGlite); other backends implement this interface directly and must
+ * pass the shared conformance suite
  * (`@tanstack/cms-core/storage/conformance`).
  *
  * Client-safe (types only).
@@ -355,8 +355,7 @@ export interface CommentRecord {
 /**
  * The editorial-comment surface, optional so read-only and bespoke adapters
  * need not implement it (the engine reports `comments are not supported by this
- * storage backend` when it is absent). SQLite-family adapters get it for free
- * from `createSqlStorage`.
+ * storage backend` when it is absent). The Postgres engine implements it.
  */
 export interface CommentOps {
   insertComment?: (record: CommentRecord) => Promise<void>
@@ -396,8 +395,7 @@ export interface ScheduleRecord {
 /**
  * The transactional-outbox surface, optional so read-only and bespoke
  * adapters need not implement it (the engine falls back to in-process-only
- * delivery when it is absent). SQLite-family adapters get it for free from
- * `createSqlStorage`.
+ * delivery when it is absent). The Postgres engine implements it.
  */
 export interface OutboxOps {
   /** Insert a pending event row (called inside the content-change transaction). */
@@ -677,7 +675,7 @@ export interface StorageAdapter extends StorageOps {
   /** Human-readable backend name, e.g. `sqlite`, `libsql`, or `markdown`. */
   readonly name: string
   readonly transactionMode?: 'atomic' | 'batch' | 'composite'
-  /** If true, this storage adapter only supports read operations (e.g. `createMarkdownStorage`). */
+  /** If true, this storage adapter only supports read operations. */
   readonly readOnly?: boolean
   /** Create/upgrade the schema. Idempotent; called once before first use. */
   init: () => Promise<void>

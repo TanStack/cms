@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runDocumentStateAcceptance } from '../src/document-state/acceptance'
-import { createSqliteStorage } from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   legalReview,
   legalReviewV2,
@@ -21,7 +21,7 @@ runDocumentStateAcceptance(
     database: () => {
       const dir = mkdtempSync(join(tmpdir(), 'cms-acceptance-'))
       dirs.push(dir)
-      return () => createSqliteStorage({ path: join(dir, 'cms.db') })
+      return () => createPgliteStorage({ dataDir: join(dir, 'pglite') })
     },
     strategies: { legalReview, legalReviewV2, legalReviewV2WithoutMigrate },
   },

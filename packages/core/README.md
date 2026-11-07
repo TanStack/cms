@@ -46,26 +46,28 @@ model is registered on both client and server.
 | ---------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `@tanstack/cms-core`                     | client + server | `defineCms`, schema helpers, `opSchemas`, auth types, theme                                                                          |
 | `@tanstack/cms-core/server`              | server          | store (`getAs`, `listAs`, `commitDocument`, `stageWrite`, `approve`, …), media library, `runOp`, auth guards, `CmsError`             |
-| `@tanstack/cms-core/storage`             | config          | `StorageAdapter` contract, `createSqliteStorage()`, `createD1Storage()`, `createMarkdownStorage()`, `createSqlStorage()`, migrations |
+| `@tanstack/cms-core/storage`             | config          | `StorageAdapter` contract, query/frontmatter utilities (the Postgres engine ships in `@tanstack/cms-store-postgres`)                 |
 | `@tanstack/cms-core/storage/conformance` | tests           | `runStorageConformance()` for custom storage adapters                                                                                |
 | `@tanstack/cms-core/media`               | config          | `MediaAdapter` contract, `createLocalMedia()`, image sniffing                                                                        |
 | `@tanstack/cms-core/media/conformance`   | tests           | `runMediaConformance()` for custom media adapters                                                                                    |
 
 ## Storage
 
-By default content lives in SQLite at `<dataDir>/cms.db` (Node's built-in
-`node:sqlite`, WAL mode, no native addon), with schema migrations tracked in
-the database. Swap backends globally with `defineCms({ storage })` or per
-collection with `defineCollection({ storage })`:
+The storage engine is Postgres. In development the default is **embedded
+Postgres (PGlite)** — the same adapter and migration ladder as a server,
+compiled to WebAssembly and run in-process, so no database server is needed
+(`tanstack-cms init` scaffolds it). For production, point at a Postgres server.
+Set the engine globally with `defineCms({ storage })` or per collection with
+`defineCollection({ storage })`:
 
 ```ts
-import { createD1Storage, createMarkdownStorage, createSqliteStorage } from '@tanstack/cms-core/storage'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
+import { createPostgresStorage } from '@tanstack/cms-store-postgres'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 
-defineCms({ /* … */, storage: createSqliteStorage({ path: '/var/lib/cms/cms.db' }) })
-defineCms({ /* … */, storage: createD1Storage({ binding: () => env.DB }) })
-defineCms({ /* … */, storage: createMarkdownStorage({ dir: 'content/posts' }) })
-defineCms({ /* … */, storage: libsqlStorage({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN }) })
+// Development (embedded, no server):
+defineCms({ /* … */, storage: createPgliteStorage({ dataDir: '.data/pglite' }) })
+// Production (Postgres server):
+defineCms({ /* … */, storage: createPostgresStorage({ connectionString: process.env.DATABASE_URL }) })
 ```
 
 Adapters only persist records. Validation, hooks, revisions, the review

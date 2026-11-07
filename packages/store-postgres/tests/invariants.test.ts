@@ -16,7 +16,7 @@ import {
   listRevisionsAs,
   getAs,
 } from '@tanstack/cms-core/server'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createCmsApiHandler } from '../../api/src/index'
 import { createStorage, newPrefix, url } from './helpers'
 import type { PostgresStorage } from '../src'
@@ -407,9 +407,9 @@ describe.skipIf(!url)(
       await runWithCmsConfig(source, closeStore)
     })
 
-    it('restores a revision-bearing SQLite archive into fresh Postgres', async () => {
-      const sqlite = sqliteStorage({ path: ':memory:' })
-      defineCms({ collections: [post], blockTypes: [], storage: sqlite })
+    it('restores a revision-bearing embedded (PGlite) archive into fresh Postgres', async () => {
+      const embedded = createPgliteStorage()
+      defineCms({ collections: [post], blockTypes: [], storage: embedded })
       await commitDocument('post', 'one', { title: 'One' })
       const archive = await exportContent({ revisions: true, workflow: true })
       await closeStore()

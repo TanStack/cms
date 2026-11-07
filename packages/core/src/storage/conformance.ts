@@ -5,7 +5,8 @@
  * ```ts
  * import { describe, expect, it } from 'vitest'
  * import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
- * runStorageConformance('libsql', () => libsqlStorage({ url }), { describe, it, expect })
+ * import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+ * runStorageConformance('pglite', () => createPgliteStorage(), { describe, it, expect })
  * ```
  *
  * The test runner is injected so this module has no test-framework dependency.

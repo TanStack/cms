@@ -128,11 +128,6 @@
           "addedAt": "2026-10-05"
         },
         {
-          "label": "Data Layer: Markdown Files",
-          "to": "framework/react/examples/db-markdown",
-          "addedAt": "2026-10-08"
-        },
-        {
           "label": "Data Layer: SQLite Collections",
           "to": "framework/react/examples/db-sqlite",
           "addedAt": "2026-10-08"

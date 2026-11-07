@@ -171,7 +171,7 @@ A handler's own write-backs do **not** refire it. Each event carries a causation
 
 Event rows are written in the **same transaction** as the content change (a transactional outbox), so a crash between commit and delivery loses nothing — the dispatcher picks the rows up on restart.
 
-- **At-least-once.** The dispatcher claims due events atomically (`SELECT … FOR UPDATE SKIP LOCKED` on Postgres; a serialized claim on SQLite), so two instances never deliver the same event twice in the same window. Handlers must still be idempotent.
+- **At-least-once.** The dispatcher claims due events atomically (`SELECT … FOR UPDATE SKIP LOCKED` on Postgres), so two instances never deliver the same event twice in the same window. Handlers must still be idempotent.
 - **Retries.** Each handler has its own persisted attempt count and `maxAttempts` (default 10). A handler can lower or raise the application default. Completed and exhausted handlers are skipped on later retries of the same event. Once remaining handlers finish or exhaust their limits, an event with exhausted deliveries moves to the **dead-letter** table. A crash before delivery progress is persisted can still repeat a completed side effect, so handlers must remain idempotent.
 - **Auto-disable.** After `disableAfter` consecutive failures (default 25) a handler is disabled and a `handler.disabled` event fires. Every failed attempt fires a `handler.failed` event.
 

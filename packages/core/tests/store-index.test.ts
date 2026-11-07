@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
 import {
@@ -421,73 +420,6 @@ describe('indexed read path', () => {
     const staged = all.find((d) => d.id === 'draft-1')
     expect(staged?.pending).toBe(true)
     expect(staged?.title).toBe('Staged draft')
-  })
-
-  // Postgres-only (D12): SQLite pre-index-database migration.
-  it.skip('migrates pre-index databases in place', async () => {
-    const dir = makeTempDir()
-    setup(dir)
-    // Simulate a database written before the denormalized columns existed.
-    await closeStore()
-    const legacy = new DatabaseSync(join(dir, 'cms.db'))
-    legacy.exec(`DROP TABLE IF EXISTS documents`)
-    legacy.exec(`CREATE TABLE documents (
-      collection TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL,
-      updated_at TEXT NOT NULL, PRIMARY KEY (collection, id)
-    )`)
-    legacy.exec(`CREATE TABLE IF NOT EXISTS meta (
-      key TEXT PRIMARY KEY, value TEXT NOT NULL
-    )`)
-    const doc = JSON.stringify({
-      title: 'Legacy post',
-      slug: '/legacy',
-      published: true,
-      locale: 'en',
-      _revision: 1,
-      _updatedAt: new Date().toISOString(),
-    })
-    legacy
-      .prepare(
-        `INSERT INTO documents (collection, id, doc, updated_at) VALUES (?, ?, ?, ?)`,
-      )
-      .run('post', 'legacy-1', doc, new Date().toISOString())
-    legacy.exec(
-      `INSERT OR REPLACE INTO meta (key, value) VALUES ('seeded', '1')`,
-    )
-    legacy.close()
-
-    // Opening the store migrates: columns added, backfilled, FTS rebuilt.
-    expect(
-      (await listAs(publicContext(), { collection: 'post', populate: false }))
-        .total,
-    ).toBe(1)
-    expect(
-      (
-        await getAs(systemContext('test'), {
-          collection: 'post',
-          locator: '/legacy',
-          staged: false,
-          populate: false,
-        })
-      )?.id,
-    ).toBe('legacy-1')
-    expect(
-      (
-        await searchAs(systemContext('test'), {
-          collection: 'post',
-          query: 'Legacy',
-        })
-      ).total,
-    ).toBe(1)
-    expect(
-      (
-        await listAs(systemContext('test'), {
-          collection: 'post',
-          where: { title: 'Legacy post' },
-          populate: false,
-        })
-      ).total,
-    ).toBe(1)
   })
 
   it('applies postRead hooks on indexed batch reads', async () => {

@@ -23,7 +23,7 @@ TanStack CMS combines **schema-as-code**, **on-page visual + AI editing**, **rol
 | Feature | TanStack CMS | Payload CMS (v3) | Cloudflare EmDash (1.0) | Astro Starlight | Sanity | WordPress |
 |---|---|---|---|---|---|---|
 | **Framework Foundation** | TanStack Start + TanStack Router (React) | Next.js (`/app`) | Astro | Astro | Framework-agnostic (Studio in React) | PHP monolith |
-| **Storage Engine** | Pluggable `StorageAdapter`: `node:sqlite` by default, libSQL / Turso via `@tanstack/cms-store-libsql`; media on local disk or S3 / R2 via `@tanstack/cms-media-s3` | MongoDB / Postgres / SQLite via Drizzle | SQLite / D1 | Files on disk | Hosted Content Lake | MySQL / MariaDB |
+| **Storage Engine** | Pluggable `StorageAdapter`: embedded Postgres (PGlite) by default, Postgres server via `@tanstack/cms-store-postgres` for production; media on local disk or S3 / R2 via `@tanstack/cms-media-s3` | MongoDB / Postgres / SQLite via Drizzle | SQLite / D1 | Files on disk | Hosted Content Lake | MySQL / MariaDB |
 | **Schema Definition** | TypeScript (`defineCms`): 20 field types, Standard Schema validation, collection hooks | TypeScript config files | JSON / TypeScript seed & SQL | Content Collections (Zod + frontmatter) | TypeScript / JS schema objects | PHP / MySQL post types + plugins (ACF) |
 | **Rich Text Storage** | GitHub-Flavored Markdown (incl. GFM tables & alerts) + typed `blocks` array | Lexical JSON AST | Portable Text JSON AST | `.md` / `.mdx` files on disk | Portable Text JSON AST | HTML + Gutenberg `<!-- wp:* -->` comments |
 | **Routes Shipped from Package** | Yes (`createRoutes(definition)` from `@tanstack/cms-ui-react`; mount, replace, or drop any route by key, optional admin prefix) | Installs route files into Next.js `/app/(payload)` | Astro integration routes | Astro route integration | Studio mounted at route | Built-in PHP routing |
@@ -95,7 +95,7 @@ TanStack CMS includes four tested migration skills (`.claude/skills/*-to-tanstac
 
 ## Performance
 
-The default `node:sqlite` store keeps denormalized, indexed columns for listing and sorting, and a trigram FTS5 index for search. These are p50 timings from the store benchmark on an Apple Silicon laptop with 100,000 documents:
+The default embedded Postgres (PGlite) store keeps denormalized, indexed columns for listing and sorting, and a GIN trigram index for search. These are p50 timings from the store benchmark on an Apple Silicon laptop with 100,000 documents:
 
 | Operation | p50 |
 |---|---|
@@ -113,7 +113,7 @@ At 10,000 documents, every list-style query is under 4 ms. Reproduce the numbers
 
 ## Production Architecture & Built-In Capabilities
 
-- **Storage adapters**: The default `createSqliteStorage()` (from `@tanstack/cms-core/storage`) writes to `<dataDir>/cms.db` with Node's built-in `node:sqlite` and no native addon. `@tanstack/cms-core/storage` also includes `createD1Storage()` for Cloudflare D1 and `createMarkdownStorage()` for read-only `.md` files with YAML frontmatter (globally or per collection). `createLibsqlStorage()` (from `@tanstack/cms-store-libsql`) targets Turso, a libSQL server, an embedded replica, or a `file:` database. Versioned migrations run automatically on open, or explicitly with `tanstack-cms migrate`. Custom adapters can be checked against the conformance suite in `@tanstack/cms-core/storage/conformance`.
+- **Storage adapters**: The default `createPgliteStorage()` (from `@tanstack/cms-store-postgres/pglite`) runs embedded Postgres (PGlite) in-process under `<dataDir>/pglite`, with no separate database server in development. For production, `createPostgresStorage()` (from `@tanstack/cms-store-postgres`) connects to a Postgres server (self-hosted or Neon). Versioned migrations run automatically on open, or explicitly with `tanstack-cms migrate`. Custom adapters implement the `StorageAdapter` interface and can be checked against the conformance suite in `@tanstack/cms-core/storage/conformance`.
 - **Media adapters**: `createLocalMedia()` stores uploads under `<dataDir>/uploads`; `createS3Media()` (from `@tanstack/cms-media-s3`) targets S3, R2, MinIO, or B2 and can redirect `/api/media/<id>` to a public CDN URL. Uploads are checked by magic bytes and size, SVGs are sanitized, and images are served responsively (`?w=640&format=auto`) when `sharp` is installed.
 - **Auth, roles, and API keys**: Secure by default. Without `auth`, the admin works only in development. In production you supply `auth: { getUser }` backed by your provider; roles map to permissions (`content.read`, `content.write`, `content.publish`, `content.delete`, `review.decide`, `media.upload`, `media.delete`, `agent.use`, `settings.manage`). Admins mint hashed, optionally collection-scoped `tscms_` API keys for integrations and MCP clients. Cookie-authenticated writes are checked for same-origin, and AI, upload, MCP, and auth endpoints are rate limited.
 - **Comprehensive field type system**: 20 field types: `text`, `textarea`, `markdown`, `richtext`, `number`, `boolean`, `image`, `blocks`, `select`, `multiselect`, `relation` (single or `many`), `date`, `datetime`, `json`, `slug`, `email`, `url`, `color`, `group`, and `array`, with `required`, `unique`, `index`, `min`/`max`, field-level access rules, and custom or Standard Schema validators.

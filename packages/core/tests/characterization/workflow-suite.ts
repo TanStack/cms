@@ -37,9 +37,8 @@
  * (2026-11-06): stage decisions are audited` changed with the coordinator's ruling that 4a's mandatory-audit
  * rule covers stage-only decisions: they used to pin "no audit" for a stage.
  *
- * Shared by the storage adapters: core runs it on the built-in SQLite
- * storage, `@tanstack/cms-store-libsql` on libsql and
- * `@tanstack/cms-store-postgres` on Postgres.
+ * Shared by the storage adapters: core runs it on the embedded Postgres
+ * (PGlite) default, and `@tanstack/cms-store-postgres` on a Postgres server.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import {

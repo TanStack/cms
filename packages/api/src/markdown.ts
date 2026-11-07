@@ -1,6 +1,6 @@
 /**
  * `@tanstack/cms-api` markdown source — static markdown files marshalled
- * into typed documents, plus re-exports of `markdownStorage()` from
+ * into typed documents, plus re-exports of the frontmatter parsers from
  * `@tanstack/cms-core/storage`.
  *
  * A directory of `.md` files with YAML frontmatter becomes a document map:
@@ -17,7 +17,7 @@
  * ```
  *
  * ```ts
- * import { loadMarkdownDir, markdownStorage } from '@tanstack/cms-api/markdown'
+ * import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
  *
  * const docs = loadMarkdownDir('./content/posts', { schema: postSchema })
  * // { 'hello-world': { id, title, date, tags, published, body } }
@@ -30,24 +30,14 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  createMarkdownStorage,
-  markdownStorage,
   parseFrontmatter,
   parseMarkdownFile,
 } from '@tanstack/cms-core/storage'
-import type {
-  MarkdownDoc,
-  MarkdownStorageOptions,
-} from '@tanstack/cms-core/storage'
+import type { MarkdownDoc } from '@tanstack/cms-core/storage'
 import type { z } from 'zod'
 
-export {
-  createMarkdownStorage,
-  markdownStorage,
-  parseFrontmatter,
-  parseMarkdownFile,
-}
-export type { MarkdownDoc, MarkdownStorageOptions }
+export { parseFrontmatter, parseMarkdownFile }
+export type { MarkdownDoc }
 
 export interface LoadMarkdownOptions {
   /** Validate each document (frontmatter + body) against this schema. */

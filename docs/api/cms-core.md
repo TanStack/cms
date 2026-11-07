@@ -13,7 +13,8 @@ keywords:
   - schemaFor
   - cmsHead
   - CmsError
-  - createSqliteStorage
+  - createPgliteStorage
+  - createPostgresStorage
   - createLocalMedia
 ---
 
@@ -24,7 +25,7 @@ keywords:
 | `@tanstack/cms-core` | client and server | Config, schema and fields, theme, SEO head helpers, roles and permissions, errors (this page). |
 | `@tanstack/cms-core/definition` | anywhere, including `vite.config.ts` | `defineCmsDefinition()`, the light CMS definition, and the CMS route keys ([below](#the-cms-definition-definecmsdefinition)). |
 | `@tanstack/cms-core/server` | server only | Store, workflow, media, SEO files, webhooks, transfer, auth guards. See [`@tanstack/cms-core/server`](./cms-core-server). |
-| `@tanstack/cms-core/storage` | config-safe | `StorageAdapter` contract, `createSqliteStorage()`, and the SQL adapter kit ([below](#tanstackcms-corestorage)). |
+| `@tanstack/cms-core/storage` | config-safe | `StorageAdapter` contract, conformance entry point, and Markdown content helpers ([below](#tanstackcms-corestorage)). |
 | `@tanstack/cms-core/media` | config-safe | `MediaAdapter` contract and `createLocalMedia()` ([below](#tanstackcms-coremedia)). |
 
 `/storage/conformance` and `/media/conformance` export test suites for custom adapters (see [Adapters](./adapters#writing-a-custom-adapter)). React components live in [`@tanstack/cms-ui-react`](./cms-ui-react).
@@ -45,7 +46,7 @@ Registers the app's CMS config and returns it resolved, with literal types prese
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createLocalMedia } from '@tanstack/cms-core/media'
 
 export const cms = defineCms({
@@ -66,7 +67,7 @@ export const cms = defineCms({
   dataDir: '.data',
   theme: { name: 'Acme', variant: 'blog' },
   roles: { reviewer: ['content.read', 'review.decide'] },
-  storage: createSqliteStorage({ path: '.data/cms.db' }),
+  storage: createPgliteStorage({ dataDir: '.data/pglite' }),
   media: createLocalMedia({ dir: '.data/uploads' }),
   uploads: { maxBytes: 5 * 1024 * 1024, allowSvg: false },
   security: {
@@ -250,7 +251,7 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 | --- | --- | --- |
 | `collections` | `ReadonlyArray<Collection>` | Content collections. Each is addressed by its `name`, which must be unique (a repeat, including one from a plugin, throws). |
 | `blockTypes` | `Array<BlockType>` | Block palette for `blocks` fields. |
-| `dataDir?` | `string` | Directory for the default SQLite file and uploads. Default `$CMS_DATA_DIR`, then `<cwd>/.data`. |
+| `dataDir?` | `string` | Directory for the default embedded Postgres (PGlite) data and uploads. Default `$CMS_DATA_DIR`, then `<cwd>/.data`. |
 | `seed?` | `SeedStore` | Initial documents, written when the store is empty (or by `tanstack-cms seed`). |
 | `theme?` | `CmsTheme` | Public-site branding, tokens, and layout variant. |
 | `auth?` | `CmsAuthConfig` | Authentication provider. |
@@ -258,7 +259,7 @@ const href = adminPath('/edit/$collection/$id') // '/admin/edit/$collection/$id'
 | `dev?` | `boolean` | Treat every request as a local admin when no `auth` is configured. Default: true only when `NODE_ENV` is `development` or `test`. Anywhere else (including an unset `NODE_ENV`) without `auth`, admin access is disabled unless this is `true`. |
 | `ai?` | `CmsAiConfig` | AI adapters. Without them AI features are hidden. |
 | `mcp?` | `CmsMcpConfig` | `/api/mcp` access settings. |
-| `storage?` | `StorageAdapter` | Persistence backend. Default `createSqliteStorage()` at `<dataDir>/cms.db`. |
+| `storage?` | `StorageAdapter` | Persistence backend. Default `createPgliteStorage()` (embedded Postgres) at `<dataDir>/pglite`. |
 | `media?` | `MediaAdapter` | Media byte store. Default `createLocalMedia()` at `<dataDir>/uploads`. |
 | `uploads?` | `CmsUploadsConfig` | Upload size limit and SVG policy. |
 | `security?` | `CmsSecurityConfig` | CSRF origins, rate limits, JSON body limit. |
@@ -1112,157 +1113,24 @@ try {
 
 ## `@tanstack/cms-core/storage`
 
-The storage contract plus the built-in SQLite, Cloudflare D1, and read-only Markdown adapters. Safe to import in `cms.config.ts`: Node built-ins load lazily on first use, on the server only.
+The `StorageAdapter` contract, the conformance suite entry point, and Markdown content helpers. Safe to import in `cms.config.ts`: Node built-ins load lazily on first use, on the server only. The storage engines themselves ship in `@tanstack/cms-store-postgres` (`createPostgresStorage` for a Postgres server) and its `@tanstack/cms-store-postgres/pglite` entry (`createPgliteStorage` for embedded Postgres, the default); see the [adapter reference](./adapters).
 
-### `createSqliteStorage(options?)`
-
-```ts
-function createSqliteStorage(options?: SqliteStorageOptions): StorageAdapter
-
-interface SqliteStorageOptions {
-  path?: string | (() => string) // default `<dataDir>/cms.db`; ':memory:' for tests
-}
-```
-
-The default storage, on Node's built-in `node:sqlite` (Node 22.13 or later). Migrations run automatically on open; documents get indexed columns and a trigram FTS5 search index.
-
-```ts validate=type
-import { defineCms } from '@tanstack/cms-core'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
-
-export const cms = defineCms({
-  collections: [],
-  blockTypes: [],
-  storage: createSqliteStorage({ path: () => `${process.env.CMS_DATA_DIR ?? '.data'}/content.db` }),
-})
-```
-
-### Cloudflare D1: `createD1Storage` & `createD1Driver`
+### Markdown content helpers
 
 ```ts
-function createD1Storage(options: D1StorageOptions | D1DatabaseLike): StorageAdapter
-function createD1Driver(options: D1StorageOptions | D1DatabaseLike): SqlDriver
-
-type D1BindingSource =
-  | D1DatabaseLike
-  | (() => D1DatabaseLike | Promise<D1DatabaseLike>)
-
-interface D1StorageOptions {
-  binding: D1BindingSource
-}
-
-interface D1DatabaseLike {
-  prepare: (query: string) => D1PreparedStatementLike
-  exec: (query: string) => Promise<unknown>
-  batch?: (statements: Array<D1PreparedStatementLike>) => Promise<Array<unknown>>
-}
+function parseFrontmatter(source: string): { data: Record<string, unknown>; body: string }
+function parseMarkdownFile(path: string): Promise<MarkdownDoc>
+function evaluateStorageQuery<T>(docs: Array<T>, query: StorageQuery): { items: Array<T>; total: number }
 ```
 
-Wraps any Cloudflare Workers D1 binding (`env.DB`) in the standard `SqlDriver` / `createSqlStorage` contract without requiring `@cloudflare/workers-types` at compile time. Pass a lazy `{ binding: () => env.DB }` so `cms.config.ts` stays isomorphic.
-
-D1 and its binding exports are experimental and outside the 1.0 stability guarantee. The adapter declares `transactionMode: 'batch'`, requires `batch()`, and cannot promise callback-wide rollback or cross-Worker isolation. Node SQLite and libSQL use the stable atomic transaction contract.
-
-```ts validate=type
-import { defineCms } from '@tanstack/cms-core'
-import { createD1Storage } from '@tanstack/cms-core/storage'
-import type { D1DatabaseLike } from '@tanstack/cms-core/storage'
-
-declare const getD1Binding: () => D1DatabaseLike
-
-export const cms = defineCms({
-  collections: [],
-  blockTypes: [],
-  storage: createD1Storage({ binding: () => getD1Binding() }),
-})
-```
-
-### Read-only Markdown files: `createMarkdownStorage`
-
-```ts
-function createMarkdownStorage(options?: MarkdownStorageOptions): StorageAdapter
-
-interface MarkdownStorageOptions {
-  dir?: string | (() => string) // default `<cwd>/content`
-  collections?: Record<string, string | (() => string)> // explicit collection → directory map
-  bodyField?: string // default 'body'
-  recursive?: boolean // default false
-  defaultPublished?: boolean // default true
-}
-```
-
-A read-only `StorageAdapter` (`readOnly: true`) backed by `.md` files with YAML frontmatter on disk. Attach it to a single collection (`defineCollection({ storage: createMarkdownStorage({ dir }) })`) to mix git-backed Markdown with database-backed collections, or pass it to `defineCms({ storage })`. Collections backed by `createMarkdownStorage()` automatically behave as `readOnly: true` (create, update, stage, and delete are rejected with `FORBIDDEN`, and the admin hides editing controls). Also exports `parseFrontmatter`, `parseMarkdownFile`, `evaluateStorageQuery`, and `MarkdownDoc`.
-
-```ts validate=type
-import { defineCms, defineCollection } from '@tanstack/cms-core'
-import { createMarkdownStorage } from '@tanstack/cms-core/storage'
-
-export const cms = defineCms({
-  collections: [
-    defineCollection({
-      name: 'post',
-      label: 'Posts',
-      titleField: 'title',
-      bodyField: 'body',
-      storage: createMarkdownStorage({ dir: 'content/posts' }),
-      fields: [
-        { name: 'title', label: 'Title', type: 'text', required: true },
-        { name: 'body', label: 'Body', type: 'markdown' },
-      ],
-    }),
-  ],
-  blockTypes: [],
-})
-```
-
-### SQL adapter kit
-
-For SQLite-family backends: implement a `SqlDriver` and wrap it with `createSqlStorage()` to get a complete `StorageAdapter` (this is how `createD1Storage()` and `@tanstack/cms-store-libsql` work).
-
-```ts
-function createSqlStorage(driver: SqlDriver): StorageAdapter
-function createNodeSqliteDriver(path: string | (() => string)): SqlDriver
-function createMutex(): <T>(fn: () => Promise<T>) => Promise<T> // FIFO async lock
-
-type SqlValue = string | number | bigint | null | Uint8Array
-
-interface SqlExecutor {
-  all: <T = Record<string, unknown>>(sql: string, params?: Array<SqlValue>) => Promise<Array<T>>
-  get: <T = Record<string, unknown>>(sql: string, params?: Array<SqlValue>) => Promise<T | undefined>
-  run: (sql: string, params?: Array<SqlValue>) => Promise<void>
-  exec: (sql: string) => Promise<void> // one or more statements, no parameters
-}
-
-interface SqlDriver extends SqlExecutor {
-  readonly name: string
-  readonly transactionMode?: 'atomic' | 'batch' // default atomic; D1 is experimental batch
-  transaction: <T>(fn: (tx: SqlExecutor) => Promise<T>) => Promise<T> // must serialize transactions
-  close: () => Promise<void>
-}
-```
-
-### Migrations
-
-```ts
-const SQL_MIGRATIONS: Array<SqlMigration>
-const LATEST_SCHEMA_VERSION: number
-function runSqlMigrations(driver: SqlDriver, migrations?: Array<SqlMigration>): Promise<Array<number>> // versions applied
-function currentSchemaVersion(db: SqlExecutor): Promise<number>
-
-interface SqlMigration {
-  version: number
-  name: string
-  up: (db: SqlExecutor) => Promise<void>
-}
-```
-
-Versioned schema migrations for the SQL adapters. `createSqlStorage` runs them on `init()`; `tanstack-cms migrate` runs them explicitly.
+Markdown files in the repo are loaded as plain objects — they are not a storage adapter. `loadMarkdownDir()` from [`@tanstack/cms-api/markdown`](./cms-api) reads a directory of `.md` files with YAML frontmatter; `parseFrontmatter` and `parseMarkdownFile` parse a single source string or file, and `MarkdownDoc` is the parsed shape. `evaluateStorageQuery` applies the storage query contract in memory and is used by composite storage and custom adapters.
 
 ### `StorageAdapter`
 
 ```ts
 interface StorageAdapter extends StorageOps {
   readonly name: string
-  readonly readOnly?: boolean // true for read-only adapters such as createMarkdownStorage()
+  readonly readOnly?: boolean // true for read-only adapters
   init: () => Promise<void> // create/upgrade the schema; idempotent
   transaction: <T>(fn: (tx: StorageOps) => Promise<T>) => Promise<T> // atomic; concurrent writes to one record serialize
   close: () => Promise<void>
@@ -1276,11 +1144,11 @@ interface StorageAdapter extends StorageOps {
 }
 ```
 
-`StorageOps` covers documents (`getDocument`, `getDocuments`, `findDocumentsBySlug`, `queryDocuments`, `findDueScheduled`, `findDueUnpublish`, `putDocument`, `deleteDocument`), the review queue (`getPending`, `getPendingFor`, `listPending`, `listPendingCreates`, `putPending`, `deletePending`, `deletePendingFor`), revisions (`listRevisions`, `maxRevision`, `insertRevision`), audit (`listAudit`, `insertAudit`), media metadata (`getMedia`, `listMedia`, `putMedia`, `deleteMedia`, `findDocumentsContaining`), API keys (`getApiKeyByHash`, `listApiKeys`, `putApiKey`), and key/value metadata (`getMeta`, `setMeta`). It also includes an optional `OutboxOps` surface (`insertEvent`, `claimEvents`, `markEventDone`, `markEventFailed`, `deadLetterEvent`, schedule methods) that backs the async event system; SQLite-family adapters implement it automatically, and adapters that omit it simply fall back to in-process-only delivery. Adapters only persist records; validation, hooks, the review gate, and access control stay in the engine.
+`StorageOps` covers documents (`getDocument`, `getDocuments`, `findDocumentsBySlug`, `queryDocuments`, `findDueScheduled`, `findDueUnpublish`, `putDocument`, `deleteDocument`), the review queue (`getPending`, `getPendingFor`, `listPending`, `listPendingCreates`, `putPending`, `deletePending`, `deletePendingFor`), revisions (`listRevisions`, `maxRevision`, `insertRevision`), audit (`listAudit`, `insertAudit`), media metadata (`getMedia`, `listMedia`, `putMedia`, `deleteMedia`, `findDocumentsContaining`), API keys (`getApiKeyByHash`, `listApiKeys`, `putApiKey`), and key/value metadata (`getMeta`, `setMeta`). It also includes an optional `OutboxOps` surface (`insertEvent`, `claimEvents`, `markEventDone`, `markEventFailed`, `deadLetterEvent`, schedule methods) that backs the async event system; the Postgres adapter implements it automatically, and adapters that omit it simply fall back to in-process-only delivery. Adapters only persist records; validation, hooks, the review gate, and access control stay in the engine.
 
 `StorageOps` also supports optional `count(collection, filter)` and
-`groupBy(collection, field, filter)` aggregation methods. Built-in SQL and
-Markdown adapters implement them, and composite storage routes them to the
+`groupBy(collection, field, filter)` aggregation methods. The Postgres adapter
+implements them, and composite storage routes them to the
 collection's adapter. `StorageFilter` carries `publishedOnly`, `locale`, `search`,
 and `where`; `StorageGroup` is `{ value: unknown, count: number }`. Bucket order
 is unspecified. Null and missing values share a bucket; arrays are grouped as
@@ -1295,8 +1163,8 @@ another document holds with `VALIDATION_FAILED`, and implements the optional
 `Array<{ id, locale }>`. When `locators` is absent the stored set is left
 alone. The engine fills an adapter's index from its stored documents on first
 use (and after config changes to how locators are derived), with
-`putDocument`. The SQL adapters and Postgres implement it; an adapter without
-it, such as `createMarkdownStorage()`, falls back to slug and id lookups, or a
+`putDocument`. The Postgres adapter implements it; an adapter without
+it falls back to slug and id lookups, or a
 scan of the collection for the root, a custom `locatorStrategy`, or a
 `localized` slug.
 

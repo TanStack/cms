@@ -194,8 +194,8 @@ is disabled until `auth` is configured. Password hashes don't migrate.
 **Plugins.** `@payloadcms/plugin-seo` → `seoField()`; `plugin-redirects` →
 `redirectsCollection()` (followed by the catch-all route); `plugin-search` →
 built-in full-text search; `@payloadcms/storage-s3` → `s3Media()` from
-`@tanstack/cms-media-s3`; `db-sqlite`/Turso → default `sqliteStorage()` or
-`libsqlStorage()` from `@tanstack/cms-store-libsql`.
+`@tanstack/cms-media-s3`; `@payloadcms/db-postgres`/`db-sqlite` → Postgres via
+`@tanstack/cms-store-postgres` (embedded PGlite by default, a server in production).
 
 **Blocks.** Each Payload block (`blockType`) → `defineBlock({ type, label, fields })`
 with fields mapped by the same table. A block's Lexical `content` usually

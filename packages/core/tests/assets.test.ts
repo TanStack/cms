@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest'
-import { DatabaseSync } from 'node:sqlite'
 import {
   assetCollectionName,
   assetField,
@@ -442,54 +441,6 @@ describe('no dual-read: loose-blob adoption + data migration', () => {
       createdAt: new Date().toISOString(),
     })
     expect(await getMediaItem('/api/media/ghost1')).toBeNull()
-  })
-
-  it('migrates a media row into an asset document (SQLite v15)', async () => {
-    const dir = tmp()
-    const dbPath = join(dir, 'cms.db')
-    const db = new DatabaseSync(dbPath)
-    try {
-      // Minimal schema: documents + media + revisions + meta, then the row.
-      db.exec(`
-        CREATE TABLE documents (
-          collection TEXT NOT NULL, id TEXT NOT NULL, doc TEXT NOT NULL,
-          updated_at TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0,
-          locale TEXT NOT NULL DEFAULT 'en', slug TEXT, title TEXT,
-          publish_at TEXT, unpublish_at TEXT, deleted_at TEXT,
-          PRIMARY KEY (collection, id));
-        CREATE TABLE media (
-          id TEXT PRIMARY KEY, key TEXT NOT NULL, filename TEXT NOT NULL,
-          ext TEXT NOT NULL, mime TEXT NOT NULL, size_bytes INTEGER NOT NULL,
-          width INTEGER, height INTEGER, alt TEXT, caption TEXT, credit TEXT,
-          description TEXT, tags TEXT, kind TEXT, created_at TEXT NOT NULL);
-        CREATE TABLE revisions (
-          id TEXT PRIMARY KEY, collection TEXT NOT NULL, doc_id TEXT NOT NULL,
-          revision INTEGER NOT NULL, doc TEXT NOT NULL, actor TEXT NOT NULL,
-          summary TEXT, created_at TEXT NOT NULL);
-        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        INSERT INTO meta (key, value) VALUES ('schema_version', '14');
-        INSERT INTO media (id, key, filename, ext, mime, size_bytes, width, height, alt, tags, kind, created_at)
-          VALUES ('m1', 'm1.png', 'photo.png', 'png', 'image/png', 42, 2, 3, 'A photo', '["x","y"]', 'image', '2024-01-01T00:00:00.000Z');
-      `)
-      db.close()
-    } finally {
-      // (closed above)
-    }
-    // Run migrations through the SQLite storage adapter.
-    const { createSqliteStorage } = await import('../src/storage')
-    const storage = createSqliteStorage({ path: dbPath })
-    await storage.init()
-    const row = await storage.getDocument('asset', 'm1')
-    expect(row).not.toBeNull()
-    expect(row?.doc.blobKey).toBe('m1.png')
-    expect(row?.doc.kind).toBe('image')
-    expect(row?.doc.alt).toBe('A photo')
-    expect(row?.doc.tags).toEqual(['x', 'y'])
-    expect(row?.published).toBe(true)
-    expect(row?.title).toBe('photo.png')
-    const revs = await storage.listRevisions('asset', 'm1')
-    expect(revs).toHaveLength(1)
-    await storage.close()
   })
 })
 

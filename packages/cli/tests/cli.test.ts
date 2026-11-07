@@ -61,7 +61,7 @@ afterEach(() => {
 describe('tanstack-cms data commands', () => {
   it('migrates, then reports the schema as up to date', async () => {
     const before = await run(['migrate', '--status'])
-    expect(before.out).toMatch(/sqlite: schema v0 of v\d+ \(\d+ pending\)/)
+    expect(before.out).toMatch(/postgres: schema v0 of v\d+ \(\d+ pending\)/)
     const migrated = await run(['migrate'])
     expect(migrated.code).toBe(0)
     expect(migrated.out).toMatch(/applied migration\(s\) 1, 2/)
@@ -106,7 +106,7 @@ describe('tanstack-cms data commands', () => {
     const backupDir = path.join(outDir, 'backup')
     const backedUp = await run(['backup', '--out', backupDir])
     expect(backedUp.code).toBe(0)
-    expect(existsSync(path.join(backupDir, 'database.sqlite'))).toBe(true)
+    expect(existsSync(path.join(backupDir, 'content.json'))).toBe(true)
     expect(existsSync(path.join(backupDir, 'manifest.json'))).toBe(true)
   })
 

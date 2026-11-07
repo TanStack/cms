@@ -2,31 +2,22 @@
 title: "Storage & Media Adapters"
 id: api-adapters
 order: 7
-description: "API reference for the TanStack CMS adapters: libSQL/Turso storage with @tanstack/cms-store-libsql, S3-compatible media with @tanstack/cms-media-s3 (AWS S3, Cloudflare R2, MinIO), and writing custom StorageAdapter and MediaAdapter implementations verified by the conformance suites."
+description: "API reference for the TanStack CMS adapters: Postgres storage with @tanstack/cms-store-postgres (embedded PGlite for development, a Postgres server for production), S3-compatible media with @tanstack/cms-media-s3 (AWS S3, Cloudflare R2, MinIO), and writing custom StorageAdapter and MediaAdapter implementations verified by the conformance suites."
 keywords:
   - tanstack cms
   - storage adapter
   - media adapter
-  - libsql
-  - turso
+  - postgres
+  - pglite
   - s3
   - cloudflare r2
   - minio
   - conformance tests
 ---
 
-TanStack CMS keeps content in a `StorageAdapter` and image bytes in a `MediaAdapter`, both set in `defineCms()` (or per collection via `collection.storage`). The defaults are SQLite (`createSqliteStorage()`) and the local filesystem (`createLocalMedia()`), from [`@tanstack/cms-core/storage`](./cms-core#tanstackcms-corestorage) and [`@tanstack/cms-core/media`](./cms-core#tanstackcms-coremedia). `@tanstack/cms-core/storage` also includes `createD1Storage()` for Cloudflare D1 and `createMarkdownStorage()` for read-only `.md` files with YAML frontmatter. For external serverless and multi-instance deployments, swap in the adapters below.
+TanStack CMS keeps content in a `StorageAdapter` and image bytes in a `MediaAdapter`, both set in `defineCms()` (or per collection via `collection.storage`). The defaults are embedded Postgres via PGlite (`createPgliteStorage()` from `@tanstack/cms-store-postgres/pglite`) and the local filesystem (`createLocalMedia()` from [`@tanstack/cms-core/media`](./cms-core#tanstackcms-coremedia)). For production, swap in a Postgres server with `createPostgresStorage()`, and the media adapter below for serverless and multi-instance deployments.
 
 Adapters are safe to construct in an isomorphic `cms.config.ts`: clients and credentials are created lazily, on the server, on first use.
-
----
-
-## Built-in `@tanstack/cms-core/storage` Adapters
-
-In addition to `createSqliteStorage()` (default `node:sqlite`), `@tanstack/cms-core/storage` ships two specialized adapters with zero extra packages:
-
-- **`createD1Storage(bindingOrOptions)` / `createD1Driver(bindingOrOptions)` (experimental)**: Storage on a [Cloudflare D1](https://developers.cloudflare.com/d1/) SQLite database binding (`env.DB` or `{ binding: () => env.DB }`). Uses `transactionMode: 'batch'`; callback-wide rollback and isolation across Workers are not guaranteed. Outside the 1.0 stability guarantee. See [`@tanstack/cms-core/storage`](./cms-core#cloudflare-d1-d1storage--d1driver).
-- **`createMarkdownStorage(options?)`**: Read-only storage backed by `.md` files with YAML frontmatter on disk (`readOnly: true`). Ideal for git-backed collections or gradual migrations via per-collection `storage: createMarkdownStorage({ dir })`. See [`@tanstack/cms-core/storage`](./cms-core#read-only-markdown-files-markdownstorage).
 
 ---
 
@@ -76,8 +67,7 @@ Document deletion cascades revisions, attached pending changes, and
 document-scoped outbox rows through database foreign keys. Audit and delete
 event records survive. Pending creates attach to a parent once committed;
 translations survive parent deletion with their links cleared. Postgres removes
-deleted-document history, while SQLite retains it. Existing SQLite workflow
-archives must exclude deleted-document revisions when imported into Postgres.
+deleted-document history.
 
 `count(collection, filter)` and `groupBy(collection, field, filter)` provide
 native facet counts using the same filters as document queries. Configured
@@ -91,67 +81,30 @@ use compatible additive migrations before deploying code that depends on them.
 
 ---
 
-## `@tanstack/cms-store-libsql`
+## `@tanstack/cms-store-postgres/pglite`
 
-Storage on [libSQL](https://github.com/tursodatabase/libsql): a local file, an embedded replica, or a remote [Turso](https://turso.tech) database. It shares core's SQL schema and migrations, so it behaves exactly like `createSqliteStorage()` and passes the same conformance suite.
+The same Postgres adapter and migration ladder running on an embedded [PGlite](https://pglite.dev) instance (Postgres compiled to WebAssembly, in-process), so there is no Postgres server to run in development. This is the **default** when no `storage` is configured, and what `tanstack-cms init` scaffolds for local development; move to `createPostgresStorage()` against a server (self-hosted or Neon) for production.
 
 ```bash
-pnpm add @tanstack/cms-store-libsql @libsql/client
+pnpm add @tanstack/cms-store-postgres @electric-sql/pglite
 ```
 
-`@libsql/client` is a peer dependency, loaded with a dynamic import when the adapter first opens.
+`@electric-sql/pglite` is an optional peer dependency, loaded with a dynamic import when the adapter first opens.
 
-### `createLibsqlStorage(options)`
-
-```ts
-function createLibsqlStorage(options: LibsqlStorageOptions): StorageAdapter
-
-interface LibsqlStorageOptions {
-  url?: string | (() => string | undefined) // 'libsql://…' or 'https://…' (Turso), 'file:path/to/cms.db' (local); ignored with `client`
-  authToken?: string | (() => string | undefined)
-  syncUrl?: string | (() => string | undefined) // embedded replica: the remote database a local `url` file syncs with
-  syncInterval?: number // seconds between replica syncs
-  config?: Partial<Config> // extra @libsql/client createClient options
-  client?: Client // bring your own client; the adapter won't close it
-}
-```
-
-Either `url` or `client` is required. Local `file:` databases are opened in WAL mode with a 5-second busy timeout. Write transactions are serialized per process.
+### `createPgliteStorage(options?)`
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
-import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 
 export const cms = defineCms({
   collections: [],
   blockTypes: [],
-  storage: createLibsqlStorage({
-    url: process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
-    authToken: process.env.TURSO_AUTH_TOKEN,
-  }),
+  storage: createPgliteStorage({ dataDir: '.data/pglite' }),
 })
 ```
 
-An embedded replica keeps a local copy for fast reads:
-
-```ts validate=type
-import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
-
-export const storage = createLibsqlStorage({
-  url: 'file:.data/replica.db',
-  syncUrl: process.env.TURSO_DATABASE_URL,
-  authToken: process.env.TURSO_AUTH_TOKEN,
-  syncInterval: 60,
-})
-```
-
-### `createLibsqlDriver(options)`
-
-```ts
-function createLibsqlDriver(options: LibsqlStorageOptions): SqlDriver
-```
-
-The underlying [`SqlDriver`](./cms-core#sql-adapter-kit). `createLibsqlStorage(options)` is `createSqlStorage(createLibsqlDriver(options))`; use the driver directly to run your own SQL or migrations against the same database.
+`createPgliteStorage({ dataDir })` persists to the given directory. Called with no arguments, `createPgliteStorage()` is an ephemeral in-memory database — useful for tests. `pg_trgm` loads via PGlite's contrib extension, so trigram search works exactly as on a server. PGlite is a single in-process connection, so the adapter serves one transaction at a time, which is what embedded/development use needs.
 
 ---
 
@@ -256,8 +209,7 @@ Thrown when the object store rejects a request. The message includes the operati
 
 A `StorageAdapter` persists records; validation, hooks, the review queue, and access control stay in the engine. The full interface is in the [`@tanstack/cms-core/storage` reference](./cms-core#storageadapter).
 
-- **SQLite-family databases** (other libSQL hosts, `bun:sqlite`): implement the small [`SqlDriver`](./cms-core#sql-adapter-kit) interface (`all`, `get`, `run`, `exec`, `transaction`, `close`) and wrap it with `createSqlStorage(driver)`. You get the schema, migrations, indexes, and search for free. `createD1Storage()` and `@tanstack/cms-store-libsql` are ~150 lines each built this way.
-- **Other databases**: implement `StorageAdapter` directly. `transaction()` must be atomic and serialized; `init()` must be idempotent. `ensureIndexes`, `schemaStatus`, `migrate`, and `backup` are optional.
+Implement `StorageAdapter` directly against your backend. `transaction()` must be atomic and serialized; `init()` must be idempotent. `ensureIndexes`, `schemaStatus`, `migrate`, and `backup` are optional. Every adapter must pass the shared [conformance suite](#conformance-suites) from `@tanstack/cms-core/storage/conformance`.
 
 ### Media
 
@@ -323,13 +275,13 @@ function runMediaConformance(
 import { describe, expect, it } from 'vitest'
 import { runStorageConformance } from '@tanstack/cms-core/storage/conformance'
 import { runMediaConformance } from '@tanstack/cms-core/media/conformance'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createLocalMedia } from '@tanstack/cms-core/media'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-runStorageConformance('sqlite (memory)', () => createSqliteStorage({ path: ':memory:' }), { describe, it, expect })
+runStorageConformance('pglite (memory)', () => createPgliteStorage(), { describe, it, expect })
 
 runMediaConformance('local', () => createLocalMedia({ dir: mkdtempSync(join(tmpdir(), 'media-')) }), {
   describe,

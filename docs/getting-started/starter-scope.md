@@ -51,7 +51,7 @@ Banner app names are reserved:
 - **`"Data"` names the #12 banner app (`app/base`) only.** The #12 starter is **Runtime Tables** (`runtime-tables`).
 - **`tanstack.com` is a named dogfood instance of #3 (`existing-app`),** not a class or starter name of its own.
 
-Because `"Data"` is reserved for the #12 banner app, the pre-existing TanStack DB examples were renamed from `data-markdown`, `data-sqlite`, and `data-ecommerce` to `examples/db-markdown`, `examples/db-sqlite`, and `examples/db-federated` so `"Data"` refers to a single app across the repo, catalog, and docs.
+Because `"Data"` is reserved for the #12 banner app, the pre-existing TanStack DB examples were renamed from `data-sqlite` and `data-ecommerce` to `examples/db-sqlite` and `examples/db-federated` so `"Data"` refers to a single app across the repo, catalog, and docs.
 
 ## Scope Provenance Tags (`ARCHITECTURE` vs. `PRODUCT`)
 

@@ -24,7 +24,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 
 | Layer | Sanity | TanStack CMS |
 |---|---|---|
-| **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: `createSqliteStorage()` by default, `createLibsqlStorage()` for Turso |
+| **Storage** | Hosted Content Lake | Self-hosted `StorageAdapter`: embedded Postgres (PGlite) by default, `createPostgresStorage()` for production |
 | **Querying** | GROQ (or GraphQL) + `sanity typegen` | `listAs`/`getAs` on the server, the REST API (`/api/cms/v1`, OpenAPI 3.1), and the typed `@tanstack/cms-client`; types flow from `defineCms()` through `Register` |
 | **Studio** | A separate React app at `/studio` or hosted | Admin and public routes from `@tanstack/cms-ui-react`, mounted with `createRoutes(definition)` |
 | **Rich text** | Portable Text | GitHub-Flavored Markdown plus typed blocks |
@@ -36,7 +36,7 @@ Both define schemas in TypeScript. They differ in who hosts the data, how it's q
 
 ### Pros
 
-- **Own the database.** No per-seat or API bandwidth pricing; SQLite or Turso run wherever Node runs.
+- **Own the database.** No per-seat or API bandwidth pricing; embedded Postgres (PGlite) or a Postgres server runs wherever Node runs.
 - **No GROQ or stega.** Plain TypeScript server functions and Markdown.
 - **Same rich-text model.** The Portable Text converter is shared with the EmDash migration.
 - **Governed agents.** MCP, WebMCP, and the in-app agent stage their writes in `/review`.

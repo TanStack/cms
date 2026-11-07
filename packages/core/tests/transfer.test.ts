@@ -1,7 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineCms } from '../src/index'
 import {
@@ -14,9 +13,7 @@ import {
   importContent,
   migrateStorage,
   parseCmsExport,
-  saveMedia,
   seedContent,
-  storageStatus,
   saveDraft,
   stageWrite,
   reject,
@@ -29,9 +26,8 @@ import {
   listRevisionsAs,
   getAs,
 } from '../src/server'
-import { createSqliteStorage } from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { CmsConfig } from '../src/index'
-import { SQL_MIGRATIONS } from '../src/storage/migrations'
 
 const dirs: Array<string> = []
 
@@ -286,7 +282,7 @@ describe('export / import', () => {
 
 describe('seed, migrate, backup', () => {
   it('restores JSON fallback backups with drafts, proposals, audit and API keys', async () => {
-    const storage = createSqliteStorage({ path: ':memory:' })
+    const storage = createPgliteStorage()
     setup({ storage: { ...storage, backup: undefined } })
     await commitDocument('post', 'live', { title: 'Live', published: true })
     await saveDraft('post', 'live', {
@@ -399,47 +395,7 @@ describe('seed, migrate, backup', () => {
     ).toBe('Hello')
   })
 
-  // Postgres-only (D12): asserts the SQLite migration ladder versions.
-  it.skip('reports and applies schema migrations', async () => {
-    setup()
-    const before = await storageStatus()
-    expect(before).toMatchObject({ storage: 'sqlite', current: 0 })
-    const migrated = await migrateStorage()
-    expect(migrated.current).toBe(migrated.latest)
-    expect(migrated.applied).toEqual(SQL_MIGRATIONS.map((m) => m.version))
-    expect((await migrateStorage()).applied).toEqual([])
-  })
-
-  // Postgres-only (D12): asserts a SQLite VACUUM-INTO backup file.
-  it.skip('backs up the database file and media bytes', async () => {
-    setup()
-    await commitDocument('post', 'a', { title: 'A', published: true })
-    const png = new Uint8Array([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-      0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-      0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
-    ])
-    const media = await saveMedia(png, { filename: 'dot.png' })
-    const out = join(tmp(), 'backup')
-    const result = await backupCms(out)
-    expect(result.media).toBe(1)
-    expect(result.database.endsWith('database.sqlite')).toBe(true)
-    const db = new DatabaseSync(result.database)
-    const row = db
-      .prepare(`SELECT count(*) AS n FROM documents WHERE id = 'a'`)
-      .get() as { n: number }
-    db.close()
-    expect(row.n).toBe(1)
-    expect(existsSync(join(out, 'media', `${media.id}.png`))).toBe(true)
-    const manifest = JSON.parse(
-      readFileSync(join(out, 'manifest.json'), 'utf8'),
-    ) as { storage: string; mediaFiles: number }
-    expect(manifest).toMatchObject({ storage: 'sqlite', mediaFiles: 1 })
-  })
-
   it('skips read-only collections in seedContent, importContent, and migrateStorage', async () => {
-    const docsDir = tmp()
-    const { createMarkdownStorage } = await import('../src/storage')
     setup({
       collections: [
         {
@@ -454,7 +410,8 @@ describe('seed, migrate, backup', () => {
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
-          storage: createMarkdownStorage({ dir: docsDir }),
+          readOnly: true,
+          storage: createPgliteStorage(),
           fields: [
             { name: 'title', label: 'Title', type: 'text', index: true },
             { name: 'body', label: 'Body', type: 'markdown' },

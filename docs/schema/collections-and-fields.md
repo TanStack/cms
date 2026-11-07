@@ -129,8 +129,8 @@ export const cms = defineCms({
 | `path?` | `(doc, id) => string \| null` | Public URL of a document. Used by `/sitemap.xml` and "View" links; collections without it (or a `publicPrefix`) are left out of the sitemap. Return `null` for documents with no page. Wins over `publicPrefix`. |
 | `publicPrefix?` | `string` | Serve the collection's documents at `{publicPrefix}/{locator}` (`'/docs'`, or `'/'` for the site root), with a [catch-all route](../api/routes-and-endpoints#collection-routes) and a default `path` (see [Public URLs](#public-urls)). Unique across collections. |
 | `isSingleton?` | `boolean` | Only one document may exist (site settings, navigation). The admin opens it directly; a second create fails with `CONFLICT`. Read it with `readSingletonAs(ctx, name)`. |
-| `readOnly?` | `boolean` | Disallow creating, updating, staging, or deleting documents in this collection (`FORBIDDEN`). Automatically `true` when `storage` is a read-only adapter such as `createMarkdownStorage()`. |
-| `storage?` | `StorageAdapter` | Per-collection storage adapter (for example `createMarkdownStorage({ dir: 'content/posts' })`), overriding the global `defineCms({ storage })` for this collection's documents. |
+| `readOnly?` | `boolean` | Disallow creating, updating, staging, or deleting documents in this collection (`FORBIDDEN`). Automatically `true` when `storage` is a read-only adapter. |
+| `storage?` | `StorageAdapter` | Per-collection storage adapter, overriding the global `defineCms({ storage })` for this collection's documents. |
 | `slugField?` | `string` | Field used for slug lookups. Defaults to a field named `slug` (`getSlugField()`). |
 | `locatorStrategy?` | `LocatorStrategy` | How a document's locator is derived (see [Locators](#locators)). Defaults to `slugOrId`. |
 | `blocksField?` | `string` | Field holding the page body. Defaults to the first `blocks` field (`getBlocksField()`). |

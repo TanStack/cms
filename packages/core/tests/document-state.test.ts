@@ -21,7 +21,7 @@ import {
   stage,
   strategyKey,
 } from '../src/index'
-import { createSqliteStorage } from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   actOnDocument,
   availableDocumentActions,
@@ -83,7 +83,7 @@ async function setup(
       { ...post, name: 'note', label: 'Notes' },
     ],
     blockTypes: [],
-    storage: createSqliteStorage({ path: ':memory:' }),
+    storage: createPgliteStorage(),
     events: { dispatch: 'manual' },
     eventHandlers: [
       'custom.flagged',
@@ -796,8 +796,8 @@ describe('change-set state', () => {
   function fileStorage() {
     const dir = mkdtempSync(join(tmpdir(), 'cms-state-'))
     dirs.push(dir)
-    const path = join(dir, 'cms.db')
-    return () => createSqliteStorage({ path })
+    const path = join(dir, 'pglite')
+    return () => createPgliteStorage({ dataDir: path })
   }
 
   async function stageProposal(): Promise<string> {

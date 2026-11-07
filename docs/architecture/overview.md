@@ -55,7 +55,7 @@ flowchart LR
 
 ## Data Loading
 
-The admin and your loaders call Start server functions from `@tanstack/cms-api/start` in-process, with no HTTP hop. Components use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` to get a live TanStack DB collection, which reads through `list` and can be joined with collections from other services in one `useLiveQuery`. Markdown files are read-only: mount them with `createMarkdownStorage()`, or read them into plain objects with `loadMarkdownDir()`. See [Data Layer with TanStack DB](./data-layer).
+The admin and your loaders call Start server functions from `@tanstack/cms-api/start` in-process, with no HTTP hop. Components use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` to get a live TanStack DB collection, which reads through `list` and can be joined with collections from other services in one `useLiveQuery`. Markdown files are read-only: read them into plain objects with `loadMarkdownDir()` from `@tanstack/cms-api/markdown`. See [Data Layer with TanStack DB](./data-layer).
 
 ```mermaid
 flowchart TB
@@ -69,7 +69,6 @@ flowchart TB
     fns --> ops
     httpApi --> ops
     ops --> core
-    core -- "createMarkdownStorage() (read-only)" --> md
   end
 
   loader["Admin and route loaders"]
@@ -101,11 +100,8 @@ flowchart TB
   core["@tanstack/cms-core engine<br/>validation, hooks, access,<br/>review queue, scheduling"]
 
   subgraph storageBoundary["StorageAdapter: defineCms({ storage }) or collection.storage"]
-    sqlite["createSqliteStorage()<br/>node:sqlite (default)"]
-    d1["createD1Storage()<br/>Cloudflare D1 (experimental)"]
-    markdown["createMarkdownStorage()<br/>.md files (read-only)"]
+    pglite["createPgliteStorage()<br/>embedded Postgres (default)"]
     postgres["createPostgresStorage()<br/>@tanstack/cms-store-postgres"]
-    libsql["createLibsqlStorage()<br/>@tanstack/cms-store-libsql"]
   end
 
   subgraph mediaBoundary["MediaAdapter: defineCms({ media })"]
@@ -115,11 +111,8 @@ flowchart TB
 
   sharp["sharp (optional)<br/>resizing, WebP / AVIF"]
 
-  core --> sqlite
-  core --> d1
-  core --> markdown
+  core --> pglite
   core --> postgres
-  core --> libsql
   core --> local
   core --> s3
   core -.->|"image variants"| sharp

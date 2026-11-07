@@ -140,15 +140,22 @@
     }
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
     "@mcp-b/transports": "^5.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tanstack/ai": "^0.71.0",
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",
+    "@tanstack/cms-store-postgres": "workspace:*",
     "sharp": "^0.35.5",
     "typescript": "5.9.3",
-    "xstate": "^5.33.3",
-    "@tanstack/cms-store-postgres": "workspace:*",
-    "@electric-sql/pglite": "^0.5.15"
+    "xstate": "^5.33.3"
+  },
+  "nx": {
+    "targets": {
+      "build": {
+        "dependsOn": []
+      }
+    }
   }
 }

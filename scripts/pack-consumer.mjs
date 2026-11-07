@@ -82,7 +82,7 @@ for (const { dir, pkg } of packages) {
 const thirdParty = [
   '@mcp-b/transports',
   '@modelcontextprotocol/sdk',
-  '@libsql/client',
+  '@electric-sql/pglite',
   'pg',
   '@tanstack/ai',
   '@tanstack/ai-code-mode',
@@ -206,15 +206,15 @@ writeFileSync(
 import { adminPath, defineCollection } from '@tanstack/cms-core'
 import { defineCmsDefinition } from '@tanstack/cms-core/definition'
 import { commitDocument } from '@tanstack/cms-core/server'
-import { d1Storage, markdownStorage, sqliteStorage } from '@tanstack/cms-core/storage'
+import { parseFrontmatter } from '@tanstack/cms-core/storage'
 import { localMedia } from '@tanstack/cms-core/media'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
 import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
 import { listDocumentSummaries } from '@tanstack/cms-api/start'
 import { createCmsClient } from '@tanstack/cms-client'
 import { subscribeCmsCollectionEvents } from '@tanstack/cms-client/db'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
 import { postgresStorage } from '@tanstack/cms-store-postgres'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { s3Media } from '@tanstack/cms-media-s3'
 import { AdminShell, adminT } from '@tanstack/cms-ui-react'
 import { BlocksView, InteractiveDocument, SiteShell } from '@tanstack/cms-ui-react/site'
@@ -235,16 +235,14 @@ export const used = [
   defineCollection,
   defineCmsDefinition,
   commitDocument,
-  sqliteStorage,
-  d1Storage,
-  markdownStorage,
+  parseFrontmatter,
   localMedia,
   createCmsApiHandler,
   loadMarkdownDir,
   listDocumentSummaries,
   subscribeCmsCollectionEvents,
-  libsqlStorage,
   postgresStorage,
+  createPgliteStorage,
   s3Media,
   AdminShell,
   adminT,
@@ -273,13 +271,13 @@ import {
   getAs,
   publicContext,
 } from '@tanstack/cms-core/server'
-import { d1Storage, markdownStorage } from '@tanstack/cms-core/storage'
+import { parseFrontmatter } from '@tanstack/cms-core/storage'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
 import { loadMarkdownDir } from '@tanstack/cms-api/markdown'
 import { createCmsClient } from '@tanstack/cms-client'
 import { subscribeCmsCollectionEvents } from '@tanstack/cms-client/db'
-import { libsqlStorage } from '@tanstack/cms-store-libsql'
 import { postgresStorage } from '@tanstack/cms-store-postgres'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { s3Media } from '@tanstack/cms-media-s3'
 import { SiteShell } from '@tanstack/cms-ui-react/site'
 import '@tanstack/cms-core/media'
@@ -287,8 +285,8 @@ import '@tanstack/cms-cli'
 
 assert.equal(typeof postgresStorage, 'function')
 assert.equal(postgresStorage({ connectionString: 'postgres://unused' }).name, 'postgres')
-assert.equal(typeof d1Storage, 'function')
-assert.equal(typeof markdownStorage, 'function')
+assert.equal(typeof createPgliteStorage, 'function')
+assert.equal(typeof parseFrontmatter, 'function')
 assert.equal(typeof loadMarkdownDir, 'function')
 assert.equal(typeof subscribeCmsCollectionEvents, 'function')
 assert.equal(typeof SiteShell, 'function')
@@ -331,7 +329,7 @@ defineCms({
     },
   ],
   blockTypes: [],
-  storage: libsqlStorage({ url: 'file:' + join(dataDir, 'libsql.db') }),
+  storage: createPgliteStorage({ dataDir: join(dataDir, 'pglite') }),
   media: s3Media({
     bucket: 'b',
     endpoint: 'https://s3.example.com',
@@ -339,11 +337,11 @@ defineCms({
     secretAccessKey: 'y',
   }),
 })
-await commitDocument('post', 'turso', { title: 'On libSQL', published: true })
+await commitDocument('post', 'turso', { title: 'On PGlite', published: true })
 assert.equal(
   (await getAs(publicContext(), { collection: 'post', id: 'turso', populate: false }))
     ?.doc.title,
-  'On libSQL',
+  'On PGlite',
 )
 await closeStore()
 console.log('runtime ok')

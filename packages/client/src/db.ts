@@ -21,7 +21,7 @@
  *
  * Reads go through the CMS HTTP API (`list`, which includes drafts for content
  * readers); writes go through the CMS operations (`save` / `deleteDoc`), so
- * validation, revisions, and the review queue keep working. Read-only collections (e.g. `markdownStorage()`)
+ * validation, revisions, and the review queue keep working. Read-only collections
  * omit mutation handlers automatically.
  */
 import { queryCollectionOptions } from '@tanstack/query-db-collection'
@@ -44,7 +44,7 @@ export interface CmsCollectionDbOptions {
   /**
    * If true, omit `onInsert` / `onUpdate` / `onDelete` mutation handlers so
    * the TanStack DB collection is read-only. Defaults to the registered
-   * collection's `readOnly` / `markdownStorage` status when available.
+   * collection's `readOnly` status when available.
    */
   readOnly?: boolean
   /**

@@ -504,12 +504,12 @@ export interface Collection<TDoc = Doc> {
   /**
    * If true, documents in this collection are read-only (cannot be created,
    * updated, staged, or deleted). Automatically true when backed by a
-   * read-only storage adapter such as `createMarkdownStorage()`.
+   * read-only storage adapter (one whose `readOnly` flag is set).
    */
   readOnly?: boolean
   /**
-   * Optional per-collection storage adapter (e.g. `createMarkdownStorage({ dir })`).
-   * Overrides the global `defineCms({ storage })` for this collection.
+   * Optional per-collection storage adapter. Overrides the global
+   * `defineCms({ storage })` for this collection.
    */
   storage?: StorageAdapter
   /** Optional lifecycle hooks triggered on document operations. */

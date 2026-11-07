@@ -8,7 +8,6 @@ import {
   systemContext,
   getAs,
 } from '@tanstack/cms-core/server'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
 import {
   LATEST_POSTGRES_SCHEMA_VERSION as LATEST,
   POSTGRES_MIGRATIONS,
@@ -934,80 +933,5 @@ describe.skipIf(!url)('Postgres migrations', () => {
       await owned.close()
     }
     await expect(owned.migrate()).rejects.toThrow('closed')
-  })
-})
-
-describe.skipIf(!url)('SQLite search parity', () => {
-  it('returns identical sets and pagination for literal substrings, short terms, JSON metadata, and custom titles', async () => {
-    const pg = await readyStorage()
-    const sqlite = sqliteStorage({ path: ':memory:' })
-    await sqlite.init()
-    try {
-      const corpus = [
-        {
-          headline: 'Hello world',
-          body: 'a special body',
-          customMetadata: 'needletag',
-          tags: ['news'],
-        },
-        {
-          headline: 'Hallo Welt',
-          body: '100% useful _literal_ back\\slash',
-          tags: ['release'],
-        },
-        {
-          headline: 'Fuzzy spelling',
-          body: 'helo',
-          nested: { markdown: 'Some block text' },
-        },
-        {
-          headline: 'No title key',
-          body: 'A multi word phrase and quote "here"',
-        },
-      ]
-      for (const [i, doc] of corpus.entries()) {
-        const record = {
-          collection: 'post',
-          id: String(i),
-          doc: doc as never,
-          updatedAt: now,
-        }
-        const idx = index(doc.headline)
-        await pg.putDocument(record, idx)
-        await sqlite.putDocument(record, idx)
-      }
-      for (const search of [
-        'world',
-        'we',
-        '%',
-        '_',
-        '\\',
-        'needletag',
-        'news',
-        'block text',
-        'body',
-        'multi word',
-        '"here"',
-        'no title key',
-        'hello',
-        'not present',
-        '',
-      ]) {
-        for (const pagination of [{}, { limit: 1, offset: 1 }]) {
-          const query = { collections: ['post'], search, ...pagination }
-          const actual = await pg.queryDocuments(query)
-          const expected = await sqlite.queryDocuments(query)
-          expect(
-            { ids: actual.items.map((r) => r.id), total: actual.total },
-            search,
-          ).toEqual({
-            ids: expected.items.map((r) => r.id),
-            total: expected.total,
-          })
-        }
-      }
-    } finally {
-      await sqlite.close()
-    }
   })
 })

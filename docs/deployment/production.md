@@ -2,14 +2,12 @@
 title: Deploying to Production
 id: production
 order: 1
-description: "Run a TanStack CMS app in production: authentication, storage (node:sqlite or Turso), media (local disk or S3/R2), environment variables, Docker, backups, scheduled publishing, and scaling to multiple instances."
+description: "Run a TanStack CMS app in production: authentication, storage (embedded PGlite or a Postgres server), media (local disk or S3/R2), environment variables, Docker, backups, scheduled publishing, and scaling to multiple instances."
 keywords:
   - tanstack cms
   - deployment
   - production
   - docker
-  - turso
-  - libsql
   - s3
   - r2
   - backups
@@ -22,15 +20,13 @@ leaves your laptop.
 
 ## Checklist
 
-- Node **22.13 or newer** (the default storage uses the built-in `node:sqlite`).
-  Node prints `ExperimentalWarning: SQLite is an experimental feature` once at
-  startup on the versions where `node:sqlite` is still flagged experimental. It
-  is harmless; silence it with `NODE_OPTIONS=--disable-warning=ExperimentalWarning`,
-  or use `createLibsqlStorage` instead.
+- Node **22.13 or newer**. The default storage is embedded Postgres (PGlite),
+  which runs in-process; for production use a Postgres server via
+  `createPostgresStorage()`.
 - An `auth` configuration. Without it, production builds have **no admin
   access at all** (see [Authentication](#authentication)).
-- A persistent home for content: a mounted volume for `node:sqlite`, or a
-  Turso / libSQL database.
+- A persistent home for content: a mounted volume for the embedded PGlite data
+  directory, or a Postgres server (self-hosted or Neon).
 - A persistent home for media: the same volume, or an S3-compatible bucket.
 - `seo.siteUrl` set, so the sitemap, robots.txt, and canonical URLs use your
   real origin.
@@ -90,9 +86,9 @@ is served from a different origin than the API, list it in
 
 ## Storage
 
-### Single server: node:sqlite (default)
+### Single server: embedded Postgres (PGlite, default)
 
-With no `storage` option, content lives in `<dataDir>/cms.db`. `dataDir`
+With no `storage` option, content lives under `<dataDir>/pglite`. `dataDir`
 resolves to the `dataDir` config option, then `$CMS_DATA_DIR`, then
 `<cwd>/.data`. Point it at a persistent volume:
 
@@ -100,39 +96,34 @@ resolves to the `dataDir` config option, then `$CMS_DATA_DIR`, then
 CMS_DATA_DIR=/var/lib/cms node .output/server/index.mjs
 ```
 
-SQLite runs in WAL mode in a single process. This is the simplest and fastest
-option (reads of a single document take microseconds, admin list pages about a
-millisecond at 100k documents), but it ties the CMS to one machine and one
-disk.
+Embedded Postgres (PGlite) runs in-process under the data directory. This is
+the simplest option and needs no separate database server — a single server
+process with a persistent disk.
 
-### Serverless or multiple instances: Turso / libSQL
+### Serverless or multiple instances: Postgres server
 
-Use `@tanstack/cms-store-libsql` when instances don't share a disk:
+Use a Postgres server via `@tanstack/cms-store-postgres` when instances don't
+share a disk:
 
 ```bash
-pnpm add @tanstack/cms-store-libsql @libsql/client
+pnpm add @tanstack/cms-store-postgres pg
 ```
 
 ```ts
 import { defineCms } from '@tanstack/cms-core'
-import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
-import { collections, blockTypes } from './schema'
+import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 
 export const cms = defineCms({
-  collections,
-  blockTypes,
-  storage: createLibsqlStorage({
-    url: () => process.env.TURSO_DATABASE_URL ?? 'file:.data/cms.db',
-    authToken: () => process.env.TURSO_AUTH_TOKEN,
+  collections: [],
+  blockTypes: [],
+  storage: createPostgresStorage({
+    connectionString: () => process.env.DATABASE_URL,
   }),
 })
 ```
 
-Pass `syncUrl` to keep an embedded replica (a local file that syncs with the
-remote database) for fast reads on long-running servers.
-
-Both adapters run the same versioned migrations. Check them with
-`tanstack-cms migrate --status`.
+Both the embedded and server adapters run the same versioned migrations. Check
+them with `tanstack-cms migrate --status`.
 
 ## Media
 
@@ -191,9 +182,9 @@ checked by their bytes rather than their extension, and SVGs are sanitized
 | --- | --- |
 | `NODE_ENV=production` | Turns on secure defaults (no implicit admin). |
 | `PORT` | The Nitro server port. |
-| `CMS_DATA_DIR` | Default `dataDir` for `cms.db` and `uploads/`. |
+| `CMS_DATA_DIR` | Default `dataDir` for the embedded `pglite/` data directory and `uploads/`. |
 | `CMS_MCP_API_KEY` | Shared key for `/api/mcp`, acting as `mcp.apiKeyRole` (default `author`). Prefer per-agent API keys. |
-| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | Your `createLibsqlStorage` config (by convention). |
+| `DATABASE_URL` | Your `createPostgresStorage` connection string (by convention). |
 | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_SESSION_TOKEN`, `S3_REGION` | `createS3Media` (or the `AWS_*` names). |
 | AI provider keys (for example `ANTHROPIC_API_KEY`) | Only if your `ai` adapter factories read them. |
 
@@ -221,8 +212,8 @@ EXPOSE 3000
 CMD ["node", ".output/server/index.mjs"]
 ```
 
-Mount `/data` on a persistent volume when you use the default node:sqlite
-storage and local media. With Turso and S3 the container is stateless.
+Mount `/data` on a persistent volume when you use the default embedded PGlite
+storage and local media. With a Postgres server and S3 the container is stateless.
 
 ## Backups
 
@@ -230,11 +221,10 @@ storage and local media. With Turso and S3 the container is stateless.
 npx tanstack-cms backup --out backups/$(date +%F)
 ```
 
-`backup` writes a consistent SQLite snapshot (`database.sqlite`) when the
-storage adapter supports it, or a full JSON export with revisions
-(`content.json`) otherwise (for example a remote Turso database, which Turso
-also backs up itself). Every media object is copied to `media/`, and a
-`manifest.json` records what was taken. Restore a JSON export with
+`backup` writes a portable `content.json` export (documents, media metadata,
+and revisions) and copies every media file to `media/`, with a `manifest.json`
+recording what was taken. Use `pg_dump` and your Postgres provider's
+point-in-time recovery for database-level snapshots. Restore a JSON export with
 `tanstack-cms import <file> --mode replace --yes`.
 
 JSON backup fallbacks also include pending drafts/proposals, audit entries and hashed API keys. Restore a workflow backup into a fresh store with seeding disabled; the importer refuses to overwrite existing workflow state. Keep backups private: they contain unpublished content and authentication records. Database reads use one transaction on stable single-adapter stores; media bytes and commits across multiple adapters are not a coordinated snapshot. Quiesce writes during backups when complete database/media consistency is required. Missing media objects fail the backup rather than silently producing an incomplete archive.
@@ -291,7 +281,7 @@ export const cms = defineCms({
 
 ### One instance
 
-The defaults are built for this: node:sqlite and local media on one persistent
+The defaults are built for this: embedded Postgres (PGlite) and local media on one persistent
 volume, rate limits and event streams counted in process memory. Nothing else
 is required.
 
@@ -299,7 +289,7 @@ is required.
 
 Required:
 
-- **Storage:** `createLibsqlStorage` (node:sqlite is single-host).
+- **Storage:** `createPostgresStorage` (a Postgres server for multi-instance).
 - **Media:** `createS3Media` (local media is single-host).
 - **Rate limits:** a shared `security.rateLimitStore`. The default limiter
   counts per process and resets on restart, so behind a load balancer with N
@@ -354,8 +344,9 @@ is **dead-lettered** (inspect with `listDeadLetterEvents()`), and a
 non-retryable `4xx` dead-letters immediately; each failed attempt is logged
 through `logger.warn`. Delivery is at-least-once, so make receivers idempotent
 (the `x-cms-delivery` header is stable per delivery). Webhooks require a
-storage adapter with the outbox (`sqlite`/`libsql`/`d1`/`postgres`); the
-read-only `markdown` adapter enqueues nothing. In `events.dispatch: 'manual'`
+storage adapter with the outbox (Postgres, including embedded PGlite);
+collections loaded from markdown content via `loadMarkdownDir` are read-only
+and enqueue nothing. In `events.dispatch: 'manual'`
 mode, run `runEventDispatch()` (a worker or cron) to drain deliveries.
 
 ## Search engines

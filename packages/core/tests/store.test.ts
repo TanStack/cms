@@ -1,5 +1,4 @@
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -14,7 +13,6 @@ import {
   approve,
   closeStore,
   commitDocument,
-  dbFile,
   deleteDocument,
   getPending,
   listAudit,
@@ -27,7 +25,6 @@ import {
   requireAuthenticated,
   requireEditor,
   resolveSession,
-  restoreRevision,
   runOp,
   runScheduledPublishing,
   scheduleDocument,
@@ -36,7 +33,6 @@ import {
   verifyMcpAccess,
   publicContext,
   systemContext,
-  listRevisionsAs,
   listDocumentsAs,
   listTranslationsAs,
   readDocumentWithPendingAs,
@@ -100,56 +96,6 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
       seed: seedDocs ? { documents: seedDocs } : undefined,
     })
   }
-
-  // Postgres-only (D12): opens the SQLite .data/cms.db file directly.
-  it.skip('persists documents to SQLite (.data/cms.db) and tracks revision history', async () => {
-    const dir = makeTempDir()
-    setupTestCms(dir, {
-      post: {
-        hello: { title: 'Hello v1', tags: ['news'], published: true },
-      },
-    })
-
-    const initial =
-      (
-        await getAs(systemContext('test'), {
-          collection: 'post',
-          id: 'hello',
-          staged: false,
-          populate: false,
-        })
-      )?.doc ?? null
-    expect(existsSync(dbFile())).toBe(true)
-    expect(initial?.title).toBe('Hello v1')
-    expect(initial?._revision).toBe(1)
-
-    // Commit a second revision
-    const v2 = await commitDocument('post', 'hello', {
-      title: 'Hello v2',
-      tags: ['news', 'release'],
-      published: true,
-    })
-    expect(v2._revision).toBe(2)
-
-    const revisions = await listRevisionsAs(
-      systemContext('test'),
-      'post',
-      'hello',
-    )
-    expect(revisions).toHaveLength(2)
-    expect(revisions[0]?.revision).toBe(2)
-    expect(revisions[0]?.doc.title).toBe('Hello v2')
-    expect(revisions[1]?.revision).toBe(1)
-    expect(revisions[1]?.doc.title).toBe('Hello v1')
-
-    // Restore revision 1 directly (human)
-    const restored = await restoreRevision('post', 'hello', 1)
-    expect((restored as any).title).toBe('Hello v1')
-    expect((restored as any)._revision).toBe(3)
-    expect(
-      await listRevisionsAs(systemContext('test'), 'post', 'hello'),
-    ).toHaveLength(3)
-  })
 
   it('automatically imports legacy cms.json on first SQLite initialization', async () => {
     const dir = makeTempDir()

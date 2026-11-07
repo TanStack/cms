@@ -20,7 +20,7 @@ Its packages are optional and usable outside a CMS or React application.
 The rest of this page is the exact semantics. To get search working, the recipe is only this:
 
 1. **Declare a field registry.** For each field, say whether it is `searchable` (matched by text queries) and/or a `facet` (counted for refinement — a plain facet, a `hierarchy` facet with a separator, or a `range` facet with buckets). In a CMS app, don't write this by hand: `@tanstack/search-cms` generates it from your collection definitions, so a new field becomes searchable the same way it appears everywhere else (Seam S2 in [The Eight Seams](../architecture/seams)).
-2. **Create an engine over a queryable adapter.** `createSearchEngine({ fields, queryable })` from `@tanstack/search-core`. Standalone, start with `createMemoryQueryable(documents, fields)` (below); in production, the adapter is your store (SQLite FTS5 or Postgres trigram in the CMS), implementing `search(plan, signal)` and `groupBy(field, plan, signal)`.
+2. **Create an engine over a queryable adapter.** `createSearchEngine({ fields, queryable })` from `@tanstack/search-core`. Standalone, start with `createMemoryQueryable(documents, fields)` (below); in production, the adapter is your store (Postgres trigram in the CMS), implementing `search(plan, signal)` and `groupBy(field, plan, signal)`.
 3. **Run one search call.** Pass the text, a structured `filter`, the `facets` you want counted, and paging (`limit` / `offset`) in a single `engine.search({ ... })` — the response carries the page of hits, the unpaged `total`, and every facet's counts together. Never fetch each facet separately.
 4. **Render the counts as given.** Facet counts already exclude that facet's own selection (see [Refinement semantics](#refinement-semantics)), so selecting `vendor = Dunlop` still shows the other vendors available under the current selections. On the client, `@tanstack/search-headless` holds the query state (debounce, cancellation, pagination) and `@tanstack/search-ui-react` renders it unstyled — or render the state with your own components.
 
@@ -74,12 +74,11 @@ substrings in declared `searchable` fields: **AND across terms, OR across
 fields**. A term can match a different field from the next term. Relevance is
 the count of matching `(field, term)` pairs, descending; ties retain the backend's
 stable document order. v1 has no stemming, vector matching, or query operators.
-SQLite uses FTS5 trigram candidate lookup for eligible ASCII terms, followed by
-field predicates. Postgres uses its existing GIN trigram indexes for candidates
+Postgres uses its GIN trigram indexes for candidates
 and parameterized JSONB predicates for field matching. Short/punctuation terms
-use field predicates directly. SQLite's built-in case folding is ASCII;
-applications needing language-specific Unicode folding should supply a
-normalized field or custom adapter. Field sorting follows backend collation.
+use field predicates directly. Applications needing language-specific Unicode
+folding should supply a normalized field or custom adapter. Field sorting
+follows backend collation.
 
 ## Refinement semantics
 
@@ -147,10 +146,9 @@ public-read policy. Native aggregation is used when those rules permit it;
 otherwise the CMS scans readable records. Counts describe persisted values,
 so after-read hooks should not synthesize filterable facet values.
 
-Native SQLite/Postgres facets perform one aggregation statement per facet,
-with text and structured predicates in the same statement. SQLite shares its
-search-backend metadata lookup once per connection. The hit query performs
-count and page statements. File/custom adapters without native aggregations
+Native Postgres facets perform one aggregation statement per facet,
+with text and structured predicates in the same statement. The hit query performs
+count and page statements. Custom adapters without native aggregations
 fall back to in-memory grouping; those and document-dependent access rules
 can cost an unpaged scan. Native statements do not promise a single snapshot
 across concurrent writes.
@@ -241,7 +239,7 @@ before enabling it for users.
 ## Picks example
 
 The `examples/picks` app runs with `pnpm --filter picks dev` at port 3023.
-It mounts the standalone search components, a per-request CMS SQLite adapter,
+It mounts the standalone search components, a per-request CMS Postgres adapter,
 and the existing demo auth switcher. Its ten public seed picks include
 classic Dunlop/Fender gauges, Honey Picks Kirinite, and an ebony boutique pick.
 Source links live with each seed document. Widths and scan geometry are null

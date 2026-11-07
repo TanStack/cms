@@ -22,7 +22,7 @@ The public page routes (`/p/$id`, `/post/$id`, and the `docs` variant home page)
 
 Three components from `@tanstack/cms-ui-react/site` drive this:
 
-- **`InteractiveDocument({ id, doc, collection })`** (also exported as `unstable_InteractiveDocument`) automatically dispatches to `InteractivePageContent` when the collection defines a `blocks` field (`collection.blocksField` or its first `blocks` field), or `InteractivePostContent` otherwise, and disables inline editing for read-only collections (such as `createMarkdownStorage`).
+- **`InteractiveDocument({ id, doc, collection })`** (also exported as `unstable_InteractiveDocument`) automatically dispatches to `InteractivePageContent` when the collection defines a `blocks` field (`collection.blocksField` or its first `blocks` field), or `InteractivePostContent` otherwise, and disables inline editing for read-only collections (`readOnly: true`).
 - **`InteractivePageContent({ id, doc, collection? })`** (also `unstable_InteractivePageContent`) renders and edits a page's title and blocks array (`collection.blocksField`, default `'blocks'`). `collection` defaults to `'page'`.
 - **`InteractivePostContent({ id, doc, collection? })`** (also `unstable_InteractivePostContent`) renders and edits a flat document's declared field roles: `titleField`, `bylineField`, `summaryField`, `imageField` (default: the first `image` field), and `bodyField` (default: the first `markdown` or `richtext` field). Undeclared bylines and summaries aren't shown. `collection` defaults to `'post'`.
 

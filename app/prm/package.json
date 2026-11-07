@@ -51,9 +51,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/cms-cli": "workspace:*",
+    "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/router-plugin": "^1.168.48",
     "@tanstack/virtual-file-routes": "^1.162.0",
     "@types/node": "^24.10.1",

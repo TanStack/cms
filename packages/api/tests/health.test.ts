@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { defineOp } from '@tanstack/cms-core'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { commitDocument, runEventDispatch } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
@@ -41,7 +41,7 @@ describe('GET /api/cms/v1/health', () => {
   it('answers 503 when storage fails, logging the cause', async () => {
     const log = logger()
     const broken: StorageAdapter = {
-      ...createSqliteStorage({ path: ':memory:' }),
+      ...createPgliteStorage(),
       name: 'broken',
       getMeta: () => Promise.reject(new Error('disk on fire')),
     }
@@ -60,7 +60,7 @@ describe('GET /api/cms/v1/health', () => {
   it('answers 503 when the schema needs a migration', async () => {
     const log = logger()
     const behind: StorageAdapter = {
-      ...createSqliteStorage({ path: ':memory:' }),
+      ...createPgliteStorage(),
       schemaStatus: () => Promise.resolve({ current: 1, latest: 99 }),
     }
     setupCms({ storage: behind, logger: log })

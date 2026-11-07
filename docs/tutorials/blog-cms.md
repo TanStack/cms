@@ -333,7 +333,7 @@ Because the router loads on the client too, `cms.config.ts` must not contain sec
 2. Run `pnpm dev`.
 3. Open `http://localhost:3003`.
 
-On first run the CMS creates `.data/cms.db`, writes the seed, and stores uploads under `.data/uploads`. Add `.data/` to `.gitignore`.
+On first run the CMS creates an embedded Postgres (PGlite) database under `.data/pglite`, writes the seed, and stores uploads under `.data/uploads`. Add `.data/` to `.gitignore`.
 
 Try the surfaces:
 

@@ -32,6 +32,12 @@ export function createPglitePool(options: { dataDir?: string } = {}): PgPoolLike
 
   const open = async (): Promise<PGlite> => {
     if (!db) {
+      if (options.dataDir) {
+        // Mirror a file-backed SQL driver: ensure the directory exists (and is
+        // recreated if a caller removed it) before PGlite opens it.
+        const { mkdirSync } = await import('node:fs')
+        mkdirSync(options.dataDir, { recursive: true })
+      }
       db = await PGlite.create({
         ...(options.dataDir ? { dataDir: options.dataDir } : {}),
         extensions: { pg_trgm },

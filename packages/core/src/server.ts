@@ -18,7 +18,6 @@ export {
   getStorage,
   resolveStorageAdapter,
   isScalarField,
-  dbFile,
   closeStore,
   listCollectionsMeta,
   readDocument,

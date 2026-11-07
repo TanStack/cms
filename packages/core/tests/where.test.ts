@@ -11,7 +11,8 @@ import {
   listAs,
   searchAs,
 } from '../src/server'
-import { evaluateStorageQuery, createSqliteStorage } from '../src/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+import { evaluateStorageQuery } from '../src/storage'
 import type { Collection } from '../src/index'
 import type { IndexedDocumentRecord, WhereClause } from '../src/storage'
 
@@ -114,7 +115,7 @@ const cases: Array<Array<WhereClause>> = [
 
 describe('where clauses', () => {
   it('evaluate the same in SQL and in memory', async () => {
-    const sql = createSqliteStorage({ path: ':memory:' })
+    const sql = createPgliteStorage()
     await sql.init()
     for (const r of records) {
       const { published, locale, slug, title, publishAt, unpublishAt } = r

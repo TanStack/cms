@@ -4,10 +4,9 @@
  * `defineCms({ seed })` or a legacy `<dataDir>/cms.json`), and throttled
  * scheduled publishing.
  *
- * When individual collections declare their own `storage` (for example
- * `createMarkdownStorage({ dir })`), a composite adapter routes operations for those
- * collections to their dedicated adapter while delegating everything else to
- * the CMS-level adapter.
+ * When individual collections declare their own `storage`, a composite adapter
+ * routes operations for those collections to their dedicated adapter while
+ * delegating everything else to the CMS-level adapter.
  *
  * Server-only.
  */
@@ -16,8 +15,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
 import { isCollectionReadOnly } from '../schema'
-import { evaluateStorageQuery } from '../storage/markdown'
-import { resolveDataDir } from '../storage/node-sqlite'
+import { evaluateStorageQuery } from '../storage/evaluate'
+import { resolveDataDir } from '../storage/data-dir'
 import { denormalize } from './indexing'
 import { ensureLocatorIndex } from './locator-index'
 import { locatorMatches } from './locators'

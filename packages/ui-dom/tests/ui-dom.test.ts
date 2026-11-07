@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineBlock, defineCms, defineCollection } from '@tanstack/cms-core'
-import { createMarkdownStorage } from '@tanstack/cms-core/storage'
 import type { Block } from '@tanstack/cms-core'
 import {
   BlockView,
@@ -54,7 +53,7 @@ describe('@tanstack/cms-ui-dom', () => {
           name: 'docs',
           label: 'Docs',
           titleField: 'title',
-          storage: createMarkdownStorage({ dir: 'content/docs' }),
+          readOnly: true,
           fields: [{ name: 'title', label: 'Title', type: 'text' }],
         }),
       ],

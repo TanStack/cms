@@ -41,13 +41,12 @@ Banner apps are complete, deployable products that prove the architecture at ful
 
 ## Feature & data-layer examples (pre-existing)
 
-These focused examples predate the 14-row starter catalog and demonstrate specific library capabilities. Under the [naming rule](../starters/README.md), the three TanStack DB examples use the `db-` prefix (`db-markdown`, `db-sqlite`, `db-federated`) so `"Data"` refers exclusively to the Class #12 banner app (`app/base`).
+These focused examples predate the 14-row starter catalog and demonstrate specific library capabilities. Under the [naming rule](../starters/README.md), the TanStack DB examples use the `db-` prefix (`db-sqlite`, `db-federated`) so `"Data"` refers exclusively to the Class #12 banner app (`app/base`).
 
 | Example                          | Port | Class mapping & rename status                   | What it shows                                                                                        |
 | -------------------------------- | ---- | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [`blog-voting`](./blog-voting)   | 3004 | Capability demo on #5 (`personal-blog`)         | Adding a custom collection (`votes`), server functions, and an extra route alongside the CMS routes. |
 | [`picks`](./picks)               | 3023 | Capability demo (faceted search)                | Standalone faceted search controls over a CMS guitar-pick catalog, with optional flag-gated AI.      |
-| [`db-markdown`](./db-markdown)   | 3020 | Data-layer demo (renamed from `data-markdown`)  | Markdown files mounted via `createMarkdownStorage()` and queried as a TanStack DB collection.        |
 | [`db-sqlite`](./db-sqlite)       | 3021 | Data-layer demo (renamed from `data-sqlite`)    | A CMS collection as a live, writable TanStack DB collection, next to the admin.                      |
 | [`db-federated`](./db-federated) | 3022 | Data-layer demo (renamed from `data-ecommerce`) | One live query joining CMS copy with mocked PIM, pricing, and inventory services.                    |
 

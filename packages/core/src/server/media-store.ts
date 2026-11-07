@@ -7,7 +7,7 @@
  */
 import { cmsLogger, getCmsConfig } from '../config'
 import { createLocalMedia } from '../media/local'
-import { resolveDataDir } from '../storage/node-sqlite'
+import { resolveDataDir } from '../storage/data-dir'
 import type { MediaAdapter } from '../media/types'
 
 const defaultAdapters = new Map<string, MediaAdapter>()

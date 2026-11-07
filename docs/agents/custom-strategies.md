@@ -565,16 +565,16 @@ A change set the strategy can't read (another strategy wrote it, there is no `mi
 ```ts
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runDocumentStateAcceptance } from '@tanstack/cms-core/document-state/acceptance'
-import { createLibsqlStorage } from '@tanstack/cms-store-libsql'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { legalReview, legalReviewV2, legalReviewV2WithoutMigrate } from './legal-review'
 
 runDocumentStateAcceptance(
-  'libsql',
+  'pglite',
   {
     // A fresh database per test; the opener runs again on every restart.
     database: () => {
-      const url = `file:${tempFile()}`
-      return () => createLibsqlStorage({ url })
+      const dataDir = tempDir()
+      return () => createPgliteStorage({ dataDir })
     },
     strategies: { legalReview, legalReviewV2, legalReviewV2WithoutMigrate },
   },

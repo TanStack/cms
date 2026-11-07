@@ -85,8 +85,6 @@ const TARGETS: Record<string, () => Promise<unknown>> = {
     import('../../examples/blog-voting/src/cms.config'),
   'examples/db-federated': () =>
     import('../../examples/db-federated/src/cms.config'),
-  'examples/db-markdown': () =>
-    import('../../examples/db-markdown/src/cms.config'),
   'examples/db-sqlite': () => import('../../examples/db-sqlite/src/cms.config'),
   'examples/emdash-after': () =>
     import('../../examples/emdash-after/src/cms.config'),

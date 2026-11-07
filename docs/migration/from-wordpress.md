@@ -25,7 +25,7 @@ WordPress is a PHP monolith whose schema lives implicitly in `wp_posts`, `wp_pos
 | Layer | WordPress | TanStack CMS |
 |---|---|---|
 | **Runtime** | PHP + MySQL/MariaDB, themes, and runtime plugin hooks | Node + TanStack Start; routes from `@tanstack/cms-ui-react` through `createRoutes(definition)` |
-| **Storage** | `wp_posts` + key-value `wp_postmeta` | Typed JSON documents in a `StorageAdapter` (`createSqliteStorage()` by default, `createLibsqlStorage()` for Turso), with revisions |
+| **Storage** | `wp_posts` + key-value `wp_postmeta` | Typed JSON documents in a `StorageAdapter` (embedded Postgres via PGlite by default, `createPostgresStorage()` for production), with revisions |
 | **Schema** | Post types, `register_post_type()`, ACF field groups | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools |
 | **Content** | HTML with Gutenberg block comments, or classic HTML | GitHub-Flavored Markdown plus typed blocks |
 | **Taxonomies** | Categories and tags | `multiselect` fields (or a collection + `relation`) |
@@ -37,7 +37,7 @@ WordPress is a PHP monolith whose schema lives implicitly in `wp_posts`, `wp_pos
 
 ### Pros
 
-- **No PHP, MySQL, or plugin patching.** One Node process with SQLite (or Turso).
+- **No PHP, MySQL, or plugin patching.** One Node process with embedded Postgres (PGlite), or a Postgres server in production.
 - **Offline migration.** **Tools → Export → All content** produces a WXR file with posts, pages, drafts, authors, terms, and attachments, so WordPress needn't be running.
 - **Clean content.** Gutenberg comments and legacy HTML become Markdown and typed blocks.
 - **Built-in redirects, sitemap, SEO fields, drafts, revisions, scheduling, and a review queue** that covers agent writes from MCP and WebMCP.

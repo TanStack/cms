@@ -28,7 +28,7 @@ export type {
 } from '../storage/types'
 export { isScalarField } from './store/internal'
 export type { Pending, AuditEntry, Revision } from './store/internal'
-export { dbFile, closeStore } from './store/connection'
+export { closeStore } from './store/connection'
 export {
   listCollectionsMeta,
   readDocument,

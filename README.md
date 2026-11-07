@@ -42,9 +42,8 @@ TanStack Start app, and your UI reads its content through TanStack DB.
   collection. Components query it with `useLiveQuery`, join it with data from
   other services, and mutate it optimistically. Every write still runs through
   the CMS operations, so validation, revisions, access rules, and the review
-  queue apply. Markdown files can be mounted as a read-only collection via
-  `markdownStorage()` from `@tanstack/cms-core/storage` (or loaded directly via
-  `loadMarkdownDir()` from `@tanstack/cms-api/markdown`).
+  queue apply. Markdown files can be loaded as content via `loadMarkdownDir()`
+  from `@tanstack/cms-api/markdown`.
 
 ```mermaid
 flowchart LR
@@ -92,11 +91,11 @@ for your app's own routes and components. See
   `author`, `editor`, and `admin` roles plus custom roles, per-collection and
   per-field access, scoped API keys, CSRF checks, rate limits, upload limits,
   and SVG sanitization. Bring any identity provider through `auth.getUser`.
-- **Pluggable storage and media.** `node:sqlite` (`sqliteStorage()`), Cloudflare D1
-  (`d1Storage()`, experimental), and read-only Markdown files (`markdownStorage()`) out of the
-  box (including per-collection storage), plus libSQL/Turso via
-  `@tanstack/cms-store-libsql`; local disk or S3/R2 via
-  `@tanstack/cms-media-s3`. Image resizing and WebP/AVIF with `sharp`.
+- **Pluggable storage and media.** Postgres is the storage engine: embedded
+  (PGlite) for development with no server, and a Postgres server for production,
+  both via `@tanstack/cms-store-postgres` (including per-collection storage);
+  local disk or S3/R2 via `@tanstack/cms-media-s3`. Image resizing and WebP/AVIF
+  with `sharp`.
 - **A versioned API.** `/api/cms/v1` with an OpenAPI document, structured error
   codes, and `@tanstack/cms-client`, a typed fetch client inferred from your
   config, with TanStack DB bindings at `@tanstack/cms-client/db`.
@@ -119,8 +118,7 @@ for your app's own routes and components. See
 | [`@tanstack/cms-api`](./packages/api)                       | Operations registry, TanStack Start server functions, the HTTP handler, the MCP server, and the markdown loader.                                                             |
 | [`@tanstack/cms-ui-react`](./packages/ui-react)             | The React admin and public UI, the TanStack Start route set, and the Vite plugin.                                                                                            |
 | [`@tanstack/cms-client`](./packages/client)                 | Typed fetch client for the HTTP API, and TanStack DB collections (`/db`).                                                                                                    |
-| [`@tanstack/cms-store-postgres`](./packages/store-postgres) | PostgreSQL storage with pooled connections, JSONB, trigram search, and cascading foreign keys.                                                                               |
-| [`@tanstack/cms-store-libsql`](./packages/store-libsql)     | libSQL / Turso storage adapter.                                                                                                                                              |
+| [`@tanstack/cms-store-postgres`](./packages/store-postgres) | PostgreSQL storage with pooled connections, JSONB, trigram search, and cascading foreign keys. Embedded (PGlite) dev variant at `/pglite`.                                   |
 | [`@tanstack/cms-media-s3`](./packages/media-s3)             | S3-compatible media adapter (AWS S3, Cloudflare R2, MinIO, B2).                                                                                                              |
 | [`@tanstack/cms-cli`](./packages/cli)                       | The `tanstack-cms` command line.                                                                                                                                             |
 | [`@tanstack/cms-ui-dom`](./packages/ui-dom)                 | **Experimental (0.x, outside the 1.0 semver guarantee).** Framework-agnostic DOM/HTML-string renderers (blocks, Markdown, shells) + Svelte-friendly stores & `use:` actions. |
@@ -202,7 +200,7 @@ TanStack CMS ships a 14-row starter catalog (12 application classes and 2 delive
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | [`blog`](./examples/blog)                                                                                                                                                                            | The reference app: posts, pages, blocks, AI editing, and the Playwright suite.                                                       |
 | [`blog-voting`](./examples/blog-voting)                                                                                                                                                              | Extending the CMS with your own collections and routes (votes on posts).                                                             |
-| [`db-markdown`](./examples/db-markdown), [`db-sqlite`](./examples/db-sqlite), [`db-federated`](./examples/db-federated)                                                                              | TanStack DB as the data layer: markdown files, a writable CMS collection, and CMS copy joined with other services in one live query. |
+| [`db-sqlite`](./examples/db-sqlite), [`db-federated`](./examples/db-federated)                                                                              | TanStack DB as the data layer: a writable CMS collection, and CMS copy joined with other services in one live query. |
 | [`payload-after`](./examples/payload-after), [`astro-starlight-after`](./examples/astro-starlight-after), [`emdash-after`](./examples/emdash-after), [`wordpress-after`](./examples/wordpress-after) | Sites migrated from Payload, Astro Starlight, EmDash, and WordPress, each next to its `*-before` source.                             |
 
 ## Migration skills

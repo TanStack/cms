@@ -24,7 +24,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | Layer | Payload CMS (v3) | TanStack CMS |
 |---|---|---|
 | **Framework & routing** | Next.js App Router; admin route files live in your app (`src/app/(payload)/...`) | TanStack Start; the admin, public, and API routes come from `@tanstack/cms-ui-react` through `createRoutes(definition)`, and you can replace or drop any of them |
-| **Database** | Adapters for Postgres, MongoDB, or SQLite (Drizzle) plus migration files | A `StorageAdapter`: `createSqliteStorage()` (`node:sqlite`) by default, `createLibsqlStorage()` for Turso/libSQL; versioned migrations run automatically |
+| **Database** | Adapters for Postgres, MongoDB, or SQLite (Drizzle) plus migration files | A `StorageAdapter`: embedded Postgres (PGlite) by default, `createPostgresStorage()` for production; versioned migrations run automatically |
 | **Schema** | Collection and global config objects + `payload generate:types` | `defineCms({ collections, blockTypes })` drives validation, admin forms, the renderer, the HTTP API, and MCP tools; types flow through the `Register` interface |
 | **Rich text** | Lexical JSON editor state | GitHub-Flavored Markdown in `markdown`/`richtext` fields, plus typed `blocks` |
 | **Media** | An `upload` collection referenced by id | A media library (local or `createS3Media()`) and URL-valued `image` fields (`/api/media/<id>`) with responsive transforms |
@@ -69,7 +69,7 @@ Payload v3 and TanStack CMS are both **code-first TypeScript CMSs** with schema 
 | globals | `isSingleton: true` collection (`readSingletonAs(ctx, name)`) or `theme` | |
 | (public URL) | `path: (doc, id) => string` | Feeds the sitemap and "View" links |
 | `plugin-seo` / `plugin-redirects` / `plugin-search` | `seoField()` / `redirectsCollection()` / built-in full-text search | |
-| `storage-s3` / `db-sqlite` | `createS3Media()` / `createSqliteStorage()` or `createLibsqlStorage()` | |
+| `storage-s3` / `db-postgres` | `createS3Media()` / `createPostgresStorage()` (embedded PGlite in dev) | |
 
 ### Field Types
 
@@ -255,7 +255,7 @@ The migrator also writes `src/seed-data.ts`. Passing it as `defineCms({ seed: { 
 - **Unported hooks and endpoints**: `beforeOperation`, `afterOperation`, `afterError`, auth hooks, and custom `endpoints` (re-home as TanStack Start server routes).
 - **GraphQL consumers**: move to the REST API or `@tanstack/cms-client`.
 - **Custom admin components** (rebuild field inputs with `defineRenderers({ inputs, fieldTypes })`, or views with custom routes / `definePlugin()`) and **custom Lexical nodes** beyond the converter's set.
-- **Postgres/MongoDB**: no built-in adapter; use SQLite, libSQL/Turso, or a custom `StorageAdapter`.
+- **MongoDB**: no built-in adapter; use Postgres (`createPostgresStorage()`) or a custom `StorageAdapter`.
 
 ## Next Steps
 

@@ -87,16 +87,16 @@ When an external agent calls `save_document` with `create: true`:
 ```typescript
 await client.callTool('save_document', {
   collection: 'post',
-  id: 'sqlite-self-hosting',
+  id: 'postgres-self-hosting',
   create: true,
   doc: {
-    title: 'Zero-Burnout Self-Hosting with SQLite',
+    title: 'Zero-Burnout Self-Hosting with Postgres',
     author: 'Jane',
-    excerpt: 'One container, one file, zero maintenance.',
+    excerpt: 'One container, embedded Postgres, zero maintenance.',
     body: 'Self-hosting a CMS should not require managing three databases and a queue worker.',
     published: true,
   },
-  instruction: 'Draft a post on SQLite self-hosting via MCP',
+  instruction: 'Draft a post on Postgres self-hosting via MCP',
 })
 ```
 
@@ -104,12 +104,12 @@ The tool returns the document as the agent now sees it, its state, and `availabl
 
 ```json
 {
-  "id": "sqlite-self-hosting",
+  "id": "postgres-self-hosting",
   "collection": "post",
   "doc": {
-    "title": "Zero-Burnout Self-Hosting with SQLite",
+    "title": "Zero-Burnout Self-Hosting with Postgres",
     "author": "Jane",
-    "excerpt": "One container, one file, zero maintenance.",
+    "excerpt": "One container, embedded Postgres, zero maintenance.",
     "body": "Self-hosting a CMS should not require managing three databases and a queue worker.",
     "published": true
   },
@@ -153,7 +153,7 @@ For integrations that are not agents, use the versioned HTTP API instead: `GET /
 1. Open `http://localhost:3003/review`.
 2. Every staged write appears with:
    - The operation (create, update, delete, and so on)
-   - The collection label and document ID (`Blog posts / sqlite-self-hosting`)
+   - The collection label and document ID (`Blog posts / postgres-self-hosting`)
    - Actor attribution (`Content agent`, `MCP (external agent)`, or `WebMCP (browser agent)`)
    - The agent's `instruction` note
    - A field-by-field diff of old and new values

@@ -269,12 +269,12 @@ Define a field registry (which fields are `searchable`, which are facets), pick 
 You need a different database or file store. Pass an adapter at the config, globally or per collection — application code doesn't change:
 
 ```ts
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createLocalMedia } from '@tanstack/cms-core/media'
-// defineCms({ storage: createSqliteStorage({ path: '.data/cms.db' }), media: createLocalMedia({ dir: '.data/uploads' }), /* ... */ })
+// defineCms({ storage: createPgliteStorage({ dataDir: '.data/pglite' }), media: createLocalMedia({ dir: '.data/uploads' }), /* ... */ })
 ```
 
-`node:sqlite` and local disk are the defaults; libSQL/Turso and S3/R2/MinIO ship as optional packages, Postgres as a store package, and markdown files as a per-collection storage adapter for content that lives in the repo. Custom adapters implement the `StorageAdapter` / `MediaAdapter` contracts and can be checked with the exported conformance suites.
+Embedded Postgres (PGlite) and local disk are the defaults; a Postgres server (`@tanstack/cms-store-postgres`) and S3/R2/MinIO (`@tanstack/cms-media-s3`) ship as optional packages for production. Markdown content can be loaded from the repo with `loadMarkdownDir()` from `@tanstack/cms-api/markdown`. Custom adapters implement the `StorageAdapter` / `MediaAdapter` contracts and can be checked with the exported conformance suites.
 
 - **Seams:** S7 — the host app's database is shared, not replaced; S8 — tenant partitioning applies to stores and indexes alike
 - **Deep dive:** [Storage & Persistence](../architecture/storage), [Storage & Media Adapters](../api/adapters)

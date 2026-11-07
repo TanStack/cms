@@ -2,7 +2,7 @@
   "$comment": "Dialect-inventory baseline. A marker with nonTest 0 is retired and must not come back in non-test code; regenerate with `pnpm dialects:update` when a PR retires one.",
   "markers": {
     "publishedOnly": {
-      "nonTest": 21,
+      "nonTest": 20,
       "test": 9
     },
     "publicRead": {
@@ -10,8 +10,8 @@
       "test": 5
     },
     "queryDocuments": {
-      "nonTest": 77,
-      "test": 20
+      "nonTest": 73,
+      "test": 18
     },
     "readDocument": {
       "nonTest": 15,
@@ -35,7 +35,7 @@
     },
     "collectionsRecord": {
       "nonTest": 2,
-      "test": 5
+      "test": 4
     },
     "uiReactToolsImport": {
       "nonTest": 6,

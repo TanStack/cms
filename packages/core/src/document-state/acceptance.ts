@@ -8,11 +8,10 @@
  * import { runDocumentStateAcceptance } from '@tanstack/cms-core/document-state/acceptance'
  *
  * runDocumentStateAcceptance(
- *   'libsql',
+ *   'pglite',
  *   {
  *     database: () => {
- *       const url = `file:${tempFile()}`
- *       return () => createLibsqlStorage({ url })
+ *       return () => createPgliteStorage({ dataDir: tempDir() })
  *     },
  *     strategies: { legalReview, legalReviewV2, legalReviewV2WithoutMigrate },
  *   },

@@ -15,7 +15,7 @@ keywords:
   - backup
 ---
 
-`@tanstack/cms-cli` provides the `tanstack-cms` command. It adds the CMS to a TanStack Start app and runs maintenance against your configured storage and media adapters: migrations, seeding, export, import, and backups. It loads your `cms.config.ts` the way the app does, so it works with SQLite, libSQL/Turso, S3, or any custom adapter.
+`@tanstack/cms-cli` provides the `tanstack-cms` command. It adds the CMS to a TanStack Start app and runs maintenance against your configured storage and media adapters: migrations, seeding, export, import, and backups. It loads your `cms.config.ts` the way the app does, so it works with embedded PGlite, a Postgres server, S3, or any custom adapter.
 
 ```bash
 pnpm add -D @tanstack/cms-cli
@@ -54,7 +54,7 @@ Adds TanStack CMS to an existing TanStack Start app:
 - **Config**: writes `src/cms.definition.ts` (a `post` collection, importing only `@tanstack/cms-core/definition`) and `src/cms.config.ts` (`defineCms(definition, { … })` with a seed post and the `Register` augmentation for end-to-end types), or both in the app root when there is no `src` directory. If either file exists, both are kept unless `--force` is passed.
 - **Vite**: in `vite.config.ts`, `.mts`, or `.js`, replaces a plain `tanstackStart()` call with `tanstackCms()` plus `tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } })` and adds the imports (`definition` from `./src/cms.definition`). A config that already passes options to `tanstackStart` is left alone and the snippet is printed instead.
 - **Router**: adds `import './cms.config'` to `router.tsx` / `router.ts`, so the content model is registered before any loader or server function runs.
-- **`.gitignore`**: adds `.data/` (the default SQLite database and uploads directory).
+- **`.gitignore`**: adds `.data/` (the default embedded Postgres data directory and uploads).
 
 It then prints the install command for `@tanstack/cms-core`, `@tanstack/cms-api`, and `@tanstack/cms-ui-react`.
 
@@ -78,7 +78,7 @@ Applies pending storage schema migrations and field indexes, then persists [cont
 | `--collections <list>` | Comma-separated collections to content-migrate. Default: all with `migrations`. |
 
 ```
-sqlite: schema v3 of v4 (1 pending)
+postgres: schema v3 of v4 (1 pending)
 post: content v0 of v2 (12 document(s) to migrate)
   v1 Rename headline to title
   v2
@@ -137,7 +137,7 @@ Imported: 12 created, 3 updated, 0 skipped, 0 deleted, 0 revision(s), 4 media re
 tanstack-cms backup [--out <dir>]
 ```
 
-Writes a restorable snapshot: `database.sqlite` when the storage adapter implements `backup()` (adapters built on `createSqlStorage`, such as `createSqliteStorage()`, snapshot with `VACUUM INTO`), otherwise `content.json` (a full export with revisions); every media file under `media/`; and a manifest.
+Writes a restorable snapshot: `content.json` (a full export with revisions) when the storage adapter cannot snapshot itself; every media file under `media/`; and a manifest. For Postgres, use `pg_dump` and your provider's point-in-time recovery for database-level backups.
 
 | Option | Description |
 | --- | --- |
@@ -163,7 +163,7 @@ The file is loaded with [jiti](https://github.com/unjs/jiti) (TypeScript and JSX
 Before loading the config, `migrate`, `seed`, `export`, `import`, and `backup` load `.env` from the working directory, if present. Variables already set in the environment win. `init` doesn't load `.env`.
 
 ```bash
-TURSO_DATABASE_URL=libsql://prod.turso.io tanstack-cms backup --out backups/prod
+DATABASE_URL=postgres://user:pass@host/db tanstack-cms backup --out backups/prod
 ```
 
 ---

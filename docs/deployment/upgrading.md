@@ -63,6 +63,17 @@ for the current shape.
 
 **Storage, media & surfaces**
 
+- Storage is Postgres-only. The SQLite (`node:sqlite`), Cloudflare D1,
+  libSQL/Turso (`@tanstack/cms-store-libsql`), and read-only Markdown storage
+  adapters, along with the `createSqlStorage` SQL-driver kit (`SqlDriver`,
+  `createMutex`, `createD1Storage`, `createSqliteStorage`, and friends), were
+  removed. Use embedded Postgres (PGlite) in development — the default — and a
+  Postgres server via [`createPostgresStorage()`](../api/adapters#tanstackcms-store-postgres)
+  from `@tanstack/cms-store-postgres` in production. Custom adapters implement
+  the `StorageAdapter` interface directly and pass
+  `@tanstack/cms-core/storage/conformance`. Markdown content in the repo is
+  loaded with `loadMarkdownDir()` from `@tanstack/cms-api/markdown`, not a
+  storage adapter.
 - Storage and media are pluggable; published documents keep a draft.
 - Site components moved to `@tanstack/cms-ui-react/site`; on-page editor and
   WebMCP export names changed.
@@ -72,7 +83,7 @@ for the current shape.
 
 From 1.0, TanStack CMS follows [semantic versioning](https://semver.org). The
 1.0 packages (`cms-core`, `cms-api`, `cms-client`, `cms-ui-react`,
-`cms-store-libsql`, `cms-media-s3`, and `cms-cli`) share one version number.
+`cms-store-postgres`, `cms-media-s3`, and `cms-cli`) share one version number.
 The 1.0 promise is TanStack Start with the React admin, on top of
 framework-neutral headless APIs (the core engine, the HTTP API, and the
 client).
@@ -95,7 +106,6 @@ client).
 - `@tanstack/cms-ui-dom`. It stays on 0.x with its own version number
   until it reaches parity with the React admin.
 - Exports prefixed `unstable_`.
-- Cloudflare D1 storage (`createD1Storage`, `createD1Driver`, and their D1 binding types). Its `transactionMode: 'batch'` cannot isolate read/check/write operations across Worker instances or roll back batches already flushed by a read. Node SQLite and libSQL are the stable writable backends for 1.0.
 - WebMCP: the in-page agent tools (`WebMcpBadge` in the React admin,
   `webMcpBadge` and `startWebMcpServer` in Svelte) and
   the `/api/cms` endpoint behind them. The HTTP MCP server at `/api/mcp` is
@@ -105,16 +115,15 @@ client).
 
 - Admin UI markup, styling, and default message wording. Override a route if
   you depend on its markup.
-- Internal tables and columns of the SQL storage adapters.
+- Internal tables and columns of the Postgres storage adapter.
 
 ## Support policy
 
 - The latest 1.x minor receives bug fixes and security fixes.
 - When 2.0 ships, the last 1.x minor receives security fixes for six months.
 - Supported runtimes: active and maintenance LTS versions of Node.js, starting
-  at 22.13 (required by `node:sqlite`). CI runs on Node 22.13 and the current
-  `.nvmrc` version. Bun, Deno, and Cloudflare Workers (with `nodejs_compat`)
-  are expected to work with `createLibsqlStorage` or `createD1Storage` and `createS3Media`, but
+  at 22.13. CI runs on Node 22.13 and the current `.nvmrc` version. Bun and Deno
+  are expected to work with `createPostgresStorage` and `createS3Media`, but
   are not tested in CI; bugs on them are fixed on a best-effort basis.
 - Pre-releases (`alpha`, `beta`, `rc`) are published under those npm tags and
   are not supported once the next stage ships.

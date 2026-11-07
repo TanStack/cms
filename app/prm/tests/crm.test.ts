@@ -42,7 +42,7 @@ import {
   systemContext,
   getAs,
 } from '@tanstack/cms-core/server'
-import { createSqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createCmsApiHandler, invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsSearch } from '@tanstack/search-cms'
 import { createSearchStore } from '@tanstack/search-headless'
@@ -75,7 +75,7 @@ function setupCrmTest(extra?: {
 }) {
   defineCms({
     ...(extra?.documentState ? { documentState: extra.documentState } : {}),
-    storage: createSqliteStorage({ path: ':memory:' }),
+    storage: createPgliteStorage(),
     collections: crmCollections,
     blockTypes: [],
     ops: [importPeopleOp],
