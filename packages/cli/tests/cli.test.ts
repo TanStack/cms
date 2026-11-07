@@ -262,6 +262,21 @@ describe('tanstack-cms init', () => {
     init({ dir }, io)
     expect(io.out.join('\n')).toContain('npm install @tanstack/cms-core')
   })
+
+  it('fails loudly when the vite config cannot be patched (D13)', async () => {
+    const dir = tmp()
+    writeFileSync(
+      path.join(dir, 'vite.config.ts'),
+      "import { tanstackStart } from '@tanstack/react-start/plugin/vite'\n" +
+        "export default { plugins: [tanstackStart({ srcDirectory: 'app' })] }\n",
+    )
+    const io = capture()
+    const result = init({ dir }, io)
+    expect(result.blocked).toHaveLength(1)
+    expect(io.err.join('\n')).toMatch(/✗ Could not patch .*vite\.config\.ts/)
+    // The CLI surfaces it as a non-zero exit, not a silent note.
+    expect(await main(['init', '--dir', dir], capture())).toBe(1)
+  })
 })
 
 describe('tanstack-cms migrate-wp and skill commands', () => {

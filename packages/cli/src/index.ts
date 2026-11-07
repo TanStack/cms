@@ -123,8 +123,9 @@ export async function main(
   const cwd = path.resolve(values.cwd ?? process.cwd())
 
   if (command === 'init') {
-    init({ dir: values.dir ?? cwd, force: values.force }, io)
-    return 0
+    const initResult = init({ dir: values.dir ?? cwd, force: values.force }, io)
+    // Fail loudly (D13): a Vite patch that couldn't fire is a hard blocker.
+    return initResult.blocked.length ? 1 : 0
   }
 
   if (command === 'migrate-wp') {

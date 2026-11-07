@@ -88,6 +88,12 @@ export interface InitResult {
   created: Array<string>
   patched: Array<string>
   manual: Array<string>
+  /**
+   * Hard blockers that make `init` exit non-zero (D13): best-effort patching
+   * stays, but when the Vite patch can't fire it fails loudly instead of
+   * leaving a silent manual note.
+   */
+  blocked: Array<string>
 }
 
 /**
@@ -147,7 +153,12 @@ export function installCommand(dir: string): string {
 
 export function init(options: InitOptions, io: Io): InitResult {
   const dir = path.resolve(options.dir)
-  const result: InitResult = { created: [], patched: [], manual: [] }
+  const result: InitResult = {
+    created: [],
+    patched: [],
+    manual: [],
+    blocked: [],
+  }
   const rel = (f: string) => path.relative(dir, f) || f
 
   const srcDir = existsSync(path.join(dir, 'src')) ? 'src' : ''
@@ -175,8 +186,13 @@ export function init(options: InitOptions, io: Io): InitResult {
     const source = readFileSync(viteFile, 'utf8')
     const patched = patchViteConfig(source, definitionImport)
     if (patched === null) {
-      result.manual.push(
-        `Add the CMS plugins to ${rel(viteFile)}:\n\n${viteSnippet(definitionImport)}`,
+      // The Vite patch couldn't fire: the config exists but doesn't call
+      // `tanstackStart()` plainly. Fail loudly (D13) rather than leave a silent
+      // note — the app won't serve the CMS until this is done by hand.
+      result.blocked.push(
+        `Could not patch ${rel(viteFile)} automatically: it does not call ` +
+          `tanstackStart() plainly (it may already pass options). Add the CMS ` +
+          `plugins by hand:\n\n${viteSnippet(definitionImport)}`,
       )
     } else if (patched !== source) {
       writeFileSync(viteFile, patched)
@@ -221,5 +237,6 @@ export function init(options: InitOptions, io: Io): InitResult {
   io.log(
     `\nInstall the packages:\n\n  ${installCommand(dir)}\n\nThen run your dev server and open /content.`,
   )
+  for (const b of result.blocked) io.error(`\n✗ ${b}`)
   return result
 }
