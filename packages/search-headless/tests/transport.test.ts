@@ -7,11 +7,11 @@ import {
 import type { SearchResult } from '../src/index'
 
 describe('transport (folded from search-client, D10)', () => {
-  const result: SearchResult<{ id: string }> = {
+  const result = {
     hits: [{ id: 'a', doc: { id: 'a' } }],
     total: 1,
     facets: {},
-  } as SearchResult<{ id: string }>
+  } as unknown as SearchResult<{ id: string }>
 
   it('createSearchClient delegates to its transport, defaulting the request', async () => {
     let seen: unknown

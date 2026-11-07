@@ -384,8 +384,6 @@ interface Refusal {
 }
 
 function checkDecision(
-  strategy: AnyDocumentStateStrategy,
-  ctx: AccessContext,
   loaded: LoadedView,
   action: Action,
   effects: ReadonlyArray<Effect>,
@@ -620,14 +618,7 @@ export async function decideStrategyWrite(
   const decision = await strategy.decide(args.ctx, loaded.view, action)
   if ('reject' in decision) return refused('strategy', decision.reject)
   const effects = decision.effects ?? []
-  const refusal = checkDecision(
-    strategy,
-    args.ctx,
-    loaded,
-    action,
-    effects,
-    change,
-  )
+  const refusal = checkDecision(loaded, action, effects, change)
   if (refusal) return refused(refusal.rule, refusal.reason)
   return { ok: true, strategy, loaded, action, state: decision.state, effects }
 }

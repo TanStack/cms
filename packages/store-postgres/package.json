@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-store-postgres",
   "version": "0.1.0",
-  "description": "PostgreSQL storage adapter for TanStack CMS \u2014 pooled connections, JSONB queries, trigram search, and transactional migrations.",
+  "description": "PostgreSQL storage adapter for TanStack CMS — pooled connections, JSONB queries, trigram search, and transactional migrations.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "bugs": {
@@ -21,6 +21,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./pglite": "./src/pglite.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -37,7 +38,11 @@
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
       },
-      "./package.json": "./package.json"
+      "./pglite": {
+        "types": "./dist/pglite.d.ts",
+        "import": "./dist/pglite.js"
+      },
+    "./package.json": "./package.json"
     },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts"
@@ -63,9 +68,19 @@
     "@tanstack/cms-core": "workspace:*"
   },
   "peerDependencies": {
+    "@electric-sql/pglite": ">=0.5.0",
     "pg": ">=8.13.0"
   },
+  "peerDependenciesMeta": {
+    "@electric-sql/pglite": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.15",
     "@types/node": "^24.10.1",
     "@types/pg": "^8.15.6",
     "embedded-postgres": "16.14.0-beta.17",

@@ -289,7 +289,7 @@ it('characterizes cmsSearchFields for each field type × searchable/facet', () =
   const run = (
     f: Record<string, unknown>,
     searchFields: Array<string>,
-  ): Record<string, unknown> | 'skip' | 'throw' => {
+  ): unknown => {
     try {
       const reg = cmsSearchFields({
         ...collection,
