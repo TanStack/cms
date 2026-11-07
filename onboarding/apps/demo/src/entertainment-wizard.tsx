@@ -1,7 +1,10 @@
 import { OnboardingWizard, useOnboarding } from '@tanstack/react-onboarding'
 import { OnboardingChatStep } from '@tanstack/react-onboarding/chat'
 import { useQuery } from '@tanstack/react-query'
-import type { OnboardingMachine } from '@tanstack/onboarding-core'
+import type {
+  OnboardingMachine,
+  PersistSnapshot,
+} from '@tanstack/onboarding-core'
 import { ChecklistField } from './controls/checklist-field'
 import { genrePickerControl } from './controls/genre-picker'
 import { GenrePicker } from './controls/genre-picker-ui'
@@ -36,6 +39,29 @@ const authInitialValues = {
   lastName: AUTH.familyName,
 }
 
+// Session persistence is app-owned now (F7.6): the app reads the snapshot at
+// construction and writes it on every (coalesced) onSave. Core stores nothing.
+const SNAPSHOT_KEY = 'onboarding:demo-entertainment'
+
+function loadEntertainmentSnapshot(): PersistSnapshot | null {
+  if (typeof sessionStorage === 'undefined') return null
+  try {
+    const raw = sessionStorage.getItem(SNAPSHOT_KEY)
+    return raw ? (JSON.parse(raw) as PersistSnapshot) : null
+  } catch {
+    return null
+  }
+}
+
+function saveEntertainmentSnapshot(snapshot: PersistSnapshot) {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot))
+  } catch {
+    /* quota / private mode — best effort */
+  }
+}
+
 export function EntertainmentWizard({
   onStatus,
 }: {
@@ -44,6 +70,8 @@ export function EntertainmentWizard({
   const machine = useOnboarding(entertainmentDemo, {
     context: { auth: AUTH },
     initialValues: authInitialValues,
+    initialSnapshot: loadEntertainmentSnapshot(),
+    onSave: saveEntertainmentSnapshot,
     controls: [genrePickerControl, titlePickerControl],
     tools: [searchTitlesTool, setFavoriteMoviesTool, setFavoriteShowsTool],
     submits: {

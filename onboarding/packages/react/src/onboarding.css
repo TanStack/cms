@@ -1,0 +1,206 @@
+/*
+ * @tanstack/react-onboarding — optional starter stylesheet.
+ *
+ * Scoped strictly to the library's styling contract (the `onboarding-*` classes
+ * and `data-onboarding-*` attributes the react package emits — see the styling
+ * guide / integration skill for the full inventory). Import it for a usable
+ * baseline, then override with your own rules or by setting the `--onboarding-*`
+ * custom properties below. Nothing here targets app-specific markup.
+ *
+ * Note: this starter introduces a small `--onboarding-*` variable layer so the
+ * theme is overridable. (The brief deferred CSS variables unless the stylesheet
+ * proved the need — the dogfood showed a theming hook was needed to let the demo
+ * keep its palette while importing the starter; flagged in the execution report.)
+ */
+
+:root {
+  --onboarding-ink: #1c1914;
+  --onboarding-muted: #5c5346;
+  --onboarding-surface: #fffdf8;
+  --onboarding-line: #d9d0c0;
+  --onboarding-accent: #0f6e56;
+  --onboarding-accent-ink: #e8fff6;
+  --onboarding-accent-soft: #d9f3e9;
+  --onboarding-error: #8a3b12;
+  --onboarding-radius: 0.7rem;
+  --onboarding-gap: 0.9rem;
+}
+
+.onboarding-wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  color: var(--onboarding-ink);
+}
+
+/* Progress ---------------------------------------------------------------- */
+
+.onboarding-wizard-progress {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+}
+
+.onboarding-wizard-progress p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.onboarding-progress-steps {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboarding-progress-step {
+  width: 1.5rem;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: var(--onboarding-line);
+}
+
+.onboarding-progress-step[aria-current='step'] {
+  background: var(--onboarding-accent);
+}
+
+.onboarding-wizard-nav {
+  display: flex;
+  gap: 0.5rem;
+}
+
+/* Buttons ----------------------------------------------------------------- */
+
+.onboarding-wizard button,
+.onboarding-complete button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 999px;
+  border: 1px solid var(--onboarding-accent);
+  background: var(--onboarding-accent);
+  color: var(--onboarding-accent-ink);
+  padding: 0.55rem 1rem;
+}
+
+.onboarding-wizard button.onboarding-secondary,
+.onboarding-complete button.onboarding-secondary {
+  background: transparent;
+  border-color: var(--onboarding-line);
+  color: var(--onboarding-ink);
+}
+
+.onboarding-wizard button:disabled,
+.onboarding-complete button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Steps ------------------------------------------------------------------- */
+
+.onboarding-form-step,
+.onboarding-control-step,
+.onboarding-chat-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--onboarding-gap);
+}
+
+.onboarding-form-step h2,
+.onboarding-control-step h2,
+.onboarding-chat-step h2 {
+  margin: 0;
+  font-size: 1.65rem;
+}
+
+.onboarding-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.92rem;
+}
+
+.onboarding-field input,
+.onboarding-field textarea,
+.onboarding-field select,
+.onboarding-chat-composer input {
+  font: inherit;
+  border: 1px solid var(--onboarding-line);
+  border-radius: var(--onboarding-radius);
+  padding: 0.7rem 0.85rem;
+  background: #fff;
+  color: var(--onboarding-ink);
+}
+
+/* Control wrapper (F5.3) -------------------------------------------------- */
+
+.onboarding-control {
+  display: block;
+}
+
+/* Error channels: field / step / flow / chat share one base (F5.3) -------- */
+
+.onboarding-error,
+.onboarding-issues {
+  color: var(--onboarding-error);
+  margin: 0;
+}
+
+.onboarding-issues {
+  list-style: none;
+  padding: 0;
+}
+
+/* Chat -------------------------------------------------------------------- */
+
+.onboarding-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-height: 8rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--onboarding-surface) 80%, var(--onboarding-line));
+}
+
+.onboarding-chat-bubble {
+  max-width: 85%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.9rem;
+  line-height: 1.4;
+}
+
+.onboarding-chat-user {
+  align-self: flex-end;
+  background: var(--onboarding-ink);
+  color: var(--onboarding-surface);
+}
+
+.onboarding-chat-assistant {
+  align-self: flex-start;
+  background: var(--onboarding-surface);
+  border: 1px solid var(--onboarding-line);
+}
+
+.onboarding-chat-composer {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.onboarding-chat-composer input {
+  flex: 1;
+}
+
+/* Completion -------------------------------------------------------------- */
+
+.onboarding-complete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--onboarding-gap);
+}
+
+.onboarding-complete h2 {
+  margin: 0;
+  font-size: 1.65rem;
+}

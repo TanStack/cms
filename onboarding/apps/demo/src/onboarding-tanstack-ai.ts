@@ -1,14 +1,30 @@
 import type { OnboardingMachine } from '@tanstack/onboarding-core'
-import { buildOnboardingSystemPrompt } from './prompt'
-import { executeToolCall, resolveAllowedTools } from './tools'
-import type { ToolCall, ToolResult } from './tools'
-import type { ChatMessage, TurnResult } from './turn'
-import { parseOnboardingGenerateResponse } from './remote'
+import {
+  assembleOnboardingMessages,
+  assembleOnboardingSystemPrompt,
+  executeToolCall,
+  parseOnboardingGenerateResponse,
+  resolveAllowedTools,
+  resolveToolApproval,
+} from '@tanstack/onboarding-ai'
 import type {
+  ChatMessage,
   OnboardingGenerateHandler,
   OnboardingGenerateRequest,
   OnboardingGenerateResponse,
-} from './remote'
+  ToolApprovalRequest,
+  ToolCall,
+  ToolResult,
+  TurnResult,
+} from '@tanstack/onboarding-ai'
+
+/**
+ * TanStack AI binding for onboarding, kept as a **reference example** in the
+ * demo rather than baked into `@tanstack/onboarding-ai` (F9.3 / brief §5.5).
+ * The ai package is provider-neutral and compiles without `@tanstack/ai`; this
+ * module is the one place that depends on it. Any AI handler can back a
+ * provider the same way.
+ */
 
 /** Subset of `@tanstack/ai` used by the live onboarding chat path. */
 export type TanStackAiModule = {
@@ -76,6 +92,9 @@ export async function bindOnboardingServerTools(
     toolAllowlist?: Array<string>
     toolResults?: Array<ToolResult>
     ai?: TanStackAiModule
+    /** Approval seam (F8.1) — honored by this runner too, via `resolveToolApproval`. */
+    onApproval?: (req: ToolApprovalRequest) => boolean | Promise<boolean>
+    requireApprovalFor?: Array<string>
   },
 ) {
   const ai = options?.ai ?? (await loadTanstackAi())
@@ -97,10 +116,16 @@ export async function bindOnboardingServerTools(
         inputSchema: inputSchema as never,
       })
       .server(async (input) => {
-        const result = await executeToolCall(machine, {
+        const call: ToolCall = {
           name: tool.name,
           arguments: (input ?? {}) as Record<string, unknown>,
+        }
+        // Same approval seam as runOnboardingTurn — denial is a readable result.
+        const denied = await resolveToolApproval(machine, call, {
+          onApproval: options?.onApproval,
+          requireApprovalFor: options?.requireApprovalFor,
         })
+        const result = denied ?? (await executeToolCall(machine, call))
         toolResults?.push(result)
         return result
       })
@@ -132,24 +157,17 @@ export async function runOnboardingChat(options: {
     ai,
   })
 
-  const step = options.machine.currentStep
-  const system = buildOnboardingSystemPrompt({
-    flow: options.machine.flow,
-    runtimeContext: JSON.stringify(options.machine.getFlowState(), null, 2),
-    stepPrompt:
-      step && 'title' in step
-        ? `Current step: ${step.id}${step.title ? ` (${step.title})` : ''}`
-        : undefined,
-  })
-
-  const history = (options.history ?? [])
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
-
-  const messages: Array<ChatMessage> = [
-    ...(options.history ?? []).filter((m) => m.role !== 'system'),
-    { role: 'user', content: options.userMessage },
-  ]
+  // F8.4: one shared assembly — same system prompt and message list the
+  // provider-driven runner uses. Tool messages are kept (toModelMessages maps
+  // them); no server/client history divergence.
+  const system = assembleOnboardingSystemPrompt(
+    options.machine,
+    options.toolAllowlist,
+  )
+  const messages: Array<ChatMessage> = assembleOnboardingMessages(
+    options.history,
+    options.userMessage,
+  )
 
   const abortController = linkAbortController(options.signal)
 
@@ -159,7 +177,7 @@ export async function runOnboardingChat(options: {
     // ServerTool union; runtime shape matches cmsTools usage in the CMS.
     tools: tools as never,
     systemPrompts: [system],
-    messages: [...history, { role: 'user', content: options.userMessage }],
+    messages: toModelMessages(messages),
     stream: false,
     agentLoopStrategy: ai.maxIterations(options.maxIterations ?? 6),
     ...(abortController ? { abortController } : {}),

@@ -112,7 +112,7 @@ function createEntertainmentMachine(
 ) {
   const search = options.search ?? createMockSearch()
   return createOnboardingMachine(entertainmentDemo, {
-    persistence: null,
+    
     controls: [genrePickerControl, titlePickerControl],
     tools: [
       createSearchTitlesTool(search),
@@ -148,6 +148,11 @@ function createFakeSessionStorage() {
     setItem: (key: string, value: string) => void map.set(key, value),
   }
 }
+
+/** App-owned session persistence, mirroring entertainment-wizard.tsx (F7.6). */
+const SNAPSHOT_KEY = 'onboarding:demo-entertainment'
+/** Flush coalesced onSave (microtask-batched, F7.5). */
+const flushMicrotasks = () => Promise.resolve()
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -227,15 +232,20 @@ describe('entertainment flow', () => {
     expect((await machine.validate({ currentStep: true })).ok).toBe(true)
   })
 
-  it('round-trips session persistence without the password (C2/C3)', async () => {
+  it('round-trips app-owned session persistence without the password (C2/C3)', async () => {
     const storage = createFakeSessionStorage()
     vi.stubGlobal('sessionStorage', storage)
 
-    // No persistence option: the merged flow declares persistence 'session'.
+    // Persistence is app code now (F7.6): onSave writes sessionStorage, and a
+    // fresh machine restores by reading initialSnapshot back.
+    const saveToSession = (snapshot: PersistSnapshot) =>
+      storage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot))
+
     const first = createOnboardingMachine(entertainmentDemo, {
       controls: [genrePickerControl, titlePickerControl],
       tools: tasteChatTools,
       submits: { 'demo.createAccount': async () => {} },
+      onSave: saveToSession,
     })
     first.setValues(ACCOUNT_VALUES)
     expect((await first.next()).ok).toBe(true)
@@ -245,8 +255,9 @@ describe('entertainment flow', () => {
       { role: 'user', content: 'I love slow-burn sci-fi.' },
       { role: 'assistant', content: 'Noted — picked some genres.' },
     ])
+    await flushMicrotasks()
 
-    const raw = storage.getItem('tanstack-onboarding:demo-entertainment')
+    const raw = storage.getItem(SNAPSHOT_KEY)
     expect(raw).toBeTruthy()
     // The password never reaches storage, under any key.
     expect(raw).not.toContain('correct-horse')
@@ -262,6 +273,7 @@ describe('entertainment flow', () => {
       controls: [genrePickerControl, titlePickerControl],
       tools: tasteChatTools,
       submits: { 'demo.createAccount': async () => {} },
+      initialSnapshot: JSON.parse(storage.getItem(SNAPSHOT_KEY)!),
     })
     expect(second.state.stepId).toBe('viewing-habits')
     expect(second.state.history).toEqual(['profile'])

@@ -1,8 +1,12 @@
 import type { ControlRenderProps } from '@tanstack/react-onboarding'
 import { TEAMS } from './team-picker'
 
-export function TeamPicker({ value, onChange, disabled }: ControlRenderProps) {
-  const selected = Array.isArray(value) ? (value as Array<string>) : []
+export function TeamPicker({
+  value,
+  onChange,
+  disabled,
+}: ControlRenderProps<Array<string>>) {
+  const selected = Array.isArray(value) ? value : []
 
   function toggle(id: string) {
     if (selected.includes(id)) onChange(selected.filter((x) => x !== id))

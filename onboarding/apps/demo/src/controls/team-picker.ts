@@ -10,8 +10,8 @@ export const TEAMS = [
 
 export const teamSchema = z.array(z.string().min(1)).min(1)
 
-/** Instance-scoped control def — pass via `createOnboardingMachine(flow, { controls })`. */
-export const teamPickerControl: OnboardingControlDef = {
+/** Instance-scoped control def — typed by its schema (`string[]`). */
+export const teamPickerControl: OnboardingControlDef<Array<string>> = {
   id: 'sports.teamPicker',
   schema: teamSchema,
   tool: {

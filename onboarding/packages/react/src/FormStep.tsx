@@ -10,11 +10,13 @@ import {
   useOnboardingForm,
 } from './form'
 import type { OnboardingFieldComponents } from './form'
+import type { OnboardingLabels } from './Wizard'
 import type { FormStepDef, OnboardingMachine } from '@tanstack/onboarding-core'
 
 /**
- * Form-level (step `schema`) errors. Field-mapped issues render on their
- * fields; only root-level (unmapped) issues surface here.
+ * Form-level (step `schema`) errors — the step-level error channel (F5.3). Only
+ * root-level (unmapped) issues surface here; field-mapped issues render on
+ * their fields.
  */
 function FormLevelErrors({ error }: { error: unknown }) {
   if (!error) return null
@@ -26,7 +28,7 @@ function FormLevelErrors({ error }: { error: unknown }) {
   }
   if (!messages.length) return null
   return (
-    <em className="onboarding-form-error" role="alert">
+    <em className="onboarding-error onboarding-error-step" role="alert">
       {messages.join(', ')}
     </em>
   )
@@ -37,13 +39,21 @@ export function OnboardingFormStep({
   machine,
   onSubmit,
   fieldComponents,
+  labels,
+  className,
 }: {
   step: FormStepDef
   machine: OnboardingMachine
   onSubmit?: () => void | Promise<void>
   /** App field components (extend/override the defaults), keyed by name. */
   fieldComponents?: OnboardingFieldComponents
+  /** Wizard copy (continue / working labels). */
+  labels?: Pick<OnboardingLabels, 'continue' | 'working'>
+  /** Extra class on the form element. */
+  className?: string
 }) {
+  const continueLabel = labels?.continue ?? 'Continue'
+  const workingLabel = labels?.working ?? 'Working…'
   // Stacking (A1/A2): TanStack Form owns this step's field state and validation
   // while it is mounted. The machine is touched at exactly two moments — mount
   // (defaults initialize from machine values) and submit (the validated values
@@ -62,7 +72,9 @@ export function OnboardingFormStep({
 
   return (
     <form
-      className="onboarding-form-step"
+      className={
+        className ? `onboarding-form-step ${className}` : 'onboarding-form-step'
+      }
       onSubmit={(e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -100,7 +112,7 @@ export function OnboardingFormStep({
         selector={(s) => s.isSubmitting}
         children={(isSubmitting) => (
           <button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Working…' : (step.submitLabel ?? 'Continue')}
+            {isSubmitting ? workingLabel : (step.submitLabel ?? continueLabel)}
           </button>
         )}
       />

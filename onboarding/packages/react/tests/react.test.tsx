@@ -16,8 +16,9 @@ import {
   accountFields,
 } from '@tanstack/onboarding-core'
 import type { OnboardingAiProvider } from '@tanstack/onboarding-ai'
-import { OnboardingWizard } from '../src/index'
-import type { ControlRenderProps } from '../src/index'
+import { OnboardingWizard, onboardingControl } from '../src/index'
+import type { ControlComponent, ControlRenderProps } from '../src/index'
+import type { OnboardingControlDef } from '@tanstack/onboarding-core'
 import { OnboardingChatStep } from '../src/chat'
 
 afterEach(() => {
@@ -49,7 +50,7 @@ describe('OnboardingWizard', () => {
       <OnboardingWizard
         flow={flow}
         options={{
-          persistence: null,
+          
           submits: { 'app.createAccount': async () => {} },
           onComplete: async () => {},
         }}
@@ -68,7 +69,7 @@ describe('OnboardingWizard', () => {
       <OnboardingWizard
         flow={flow}
         options={{
-          persistence: null,
+          
           submits: {
             'app.createAccount': async (values) => {
               created.current = values
@@ -120,7 +121,7 @@ describe('OnboardingWizard', () => {
         flow={controlFlow}
         controls={{ 'demo.colorPicker': ColorPicker }}
         options={{
-          persistence: null,
+          
           controls: [{ id: 'demo.colorPicker', schema: z.string().min(1) }],
           onComplete: async () => {},
         }}
@@ -132,20 +133,41 @@ describe('OnboardingWizard', () => {
     })
   })
 
-  it('shows a fallback when no control UI is provided', () => {
+  it('control typing ties def schema to component props (F6.3, type-level)', () => {
+    const stringDef: OnboardingControlDef<Array<string>> = {
+      id: 'c',
+      schema: z.array(z.string()),
+    }
+    const StringControl: ControlComponent<Array<string>> = ({ value }) => (
+      <span>{value.join(',')}</span>
+    )
+    // Agrees on TValue → compiles.
+    const ok = onboardingControl(stringDef, StringControl)
+    expect(ok.def.id).toBe('c')
+
+    const NumberControl: ControlComponent<number> = ({ value }) => (
+      <span>{value}</span>
+    )
+    // @ts-expect-error — component TValue (number) disagrees with def schema (string[])
+    onboardingControl(stringDef, NumberControl)
+  })
+
+  it('throws in development when a referenced control has no component (F6.1)', () => {
     const controlFlow = defineOnboarding({
       id: 'control-missing',
       steps: [controlStep({ id: 'color', control: 'demo.colorPicker' })],
     })
-    render(
-      <OnboardingWizard
-        flow={controlFlow}
-        // Control def registered (construction requires it), but no UI
-        // component is provided — so the fallback renders.
-        options={{ persistence: null, controls: [{ id: 'demo.colorPicker' }] }}
-      />,
-    )
-    expect(screen.getByText(/No UI provided for control/)).toBeTruthy()
+    // Control def registered (construction requires it), but no UI component is
+    // provided — the mount-time check fails loudly in dev, naming id + step,
+    // instead of rendering the in-flow fallback.
+    expect(() =>
+      render(
+        <OnboardingWizard
+          flow={controlFlow}
+          options={{ controls: [{ id: 'demo.colorPicker' }] }}
+        />,
+      ),
+    ).toThrow(/no control component provided for control "demo.colorPicker".*step "color"/)
   })
 
   it('renders conversation steps through the injected conversation renderer', async () => {
@@ -165,7 +187,7 @@ describe('OnboardingWizard', () => {
     render(
       <OnboardingWizard
         flow={chatFlow}
-        options={{ persistence: null }}
+        options={{ }}
         conversation={(step, machine) => (
           <OnboardingChatStep
             step={step}
@@ -186,7 +208,7 @@ describe('OnboardingWizard', () => {
 
   it('renders an externally created machine via the machine prop (controlled mode)', async () => {
     const machine = createOnboardingMachine(flow, {
-      persistence: null,
+      
       submits: { 'app.createAccount': async () => {} },
       onComplete: async () => {},
     })
@@ -244,7 +266,7 @@ describe('OnboardingWizard', () => {
     })
 
     render(
-      <OnboardingWizard flow={twoStepFlow} options={{ persistence: null }} />,
+      <OnboardingWizard flow={twoStepFlow} options={{ }} />,
     )
 
     // Step 1: fill and advance.
@@ -270,7 +292,7 @@ describe('OnboardingWizard', () => {
       id: 'chat-missing',
       steps: [conversationStep({ id: 'interests' })],
     })
-    render(<OnboardingWizard flow={chatFlow} options={{ persistence: null }} />)
+    render(<OnboardingWizard flow={chatFlow} options={{ }} />)
     expect(screen.getByRole('alert').textContent).toContain(
       '@tanstack/react-onboarding/chat',
     )

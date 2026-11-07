@@ -10,7 +10,7 @@ export const genresSchema = z
  * pass via `createOnboardingMachine(flow, { controls })`; its `set_genres`
  * tool lets the model drive the same picker.
  */
-export const genrePickerControl: OnboardingControlDef = {
+export const genrePickerControl: OnboardingControlDef<Array<string>> = {
   id: 'tmdb.genrePicker',
   schema: genresSchema,
   tool: {

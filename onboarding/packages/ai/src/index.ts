@@ -7,10 +7,14 @@ export {
   resolveAllowedTools,
   toolParametersToJsonSchema,
   toOnboardingToolSpecs,
+  toolRequiresApproval,
+  approvalDeniedResult,
+  resolveToolApproval,
 } from './tools'
 export type {
   OnboardingSystemToolName,
   OnboardingToolSpec,
+  ToolApprovalRequest,
   ToolCall,
   ToolResult,
 } from './tools'
@@ -18,6 +22,10 @@ export {
   BASE_ONBOARDING_SYSTEM_PROMPT,
   buildOnboardingSystemPrompt,
 } from './prompt'
+export {
+  assembleOnboardingSystemPrompt,
+  assembleOnboardingMessages,
+} from './assembly'
 export { runOnboardingTurn, createScriptedOnboardingProvider } from './turn'
 export type {
   ChatMessage,
@@ -37,14 +45,3 @@ export type {
   OnboardingGenerateRequest,
   OnboardingGenerateResponse,
 } from './remote'
-export {
-  loadTanstackAi,
-  bindOnboardingServerTools,
-  runOnboardingChat,
-  generateWithTanstackAi,
-  createTanstackAiOnboardingHandler,
-} from './tanstack-ai'
-export type {
-  TanStackAiModule,
-  TanstackAiOnboardingOptions,
-} from './tanstack-ai'

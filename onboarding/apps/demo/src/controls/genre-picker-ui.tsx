@@ -7,9 +7,13 @@ import { tmdbGenresQuery } from '../tmdb-queries'
  * through TanStack Query. Keyless, the server answers with a static genre
  * list and `unavailable: true`, so the picker still works.
  */
-export function GenrePicker({ value, onChange, disabled }: ControlRenderProps) {
+export function GenrePicker({
+  value,
+  onChange,
+  disabled,
+}: ControlRenderProps<Array<string>>) {
   const genres = useQuery(tmdbGenresQuery)
-  const selected = Array.isArray(value) ? (value as Array<string>) : []
+  const selected = Array.isArray(value) ? value : []
 
   function toggle(name: string) {
     if (selected.includes(name)) onChange(selected.filter((g) => g !== name))

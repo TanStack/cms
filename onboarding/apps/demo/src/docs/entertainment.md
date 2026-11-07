@@ -1,6 +1,6 @@
 ## Entertainment setup
 
-A streaming-tracker onboarding backed by TMDB. It exercises every library feature at once: the **canned account section** merges with a taste-setup flow (namespaces `account` and `taste`, so `validate({ namespace: 'taste' })` scopes to one section), `persistence: 'session'` restores mid-flow reloads **without the password** (password fields default to `persist: false`), and the collected answers become an actionable watchlist on the completion screen.
+A streaming-tracker onboarding backed by TMDB. It exercises every library feature at once: the **canned account section** merges with a taste-setup flow (namespaces `account` and `taste`, so `validate({ namespace: 'taste' })` scopes to one section), app-owned **session persistence** (via the machine's `onSave` / `initialSnapshot` hooks) restores mid-flow reloads **without the password** (password fields default to `persist: false`), and the collected answers become an actionable watchlist on the completion screen.
 
 <!-- @source flows/entertainment.ts -->
 

@@ -1,7 +1,13 @@
-import { isStandardSchema, writableFieldPaths } from '@tanstack/onboarding-core'
+import {
+  fieldValidationSchema,
+  isStandardSchema,
+  validateStandardSchema,
+  writableFieldPaths,
+} from '@tanstack/onboarding-core/internal'
 import type {
   OnboardingMachine,
   OnboardingToolDef,
+  StandardSchemaV1,
 } from '@tanstack/onboarding-core'
 
 /**
@@ -152,6 +158,86 @@ export type ToolResult = {
   result: unknown
 }
 
+/**
+ * The declared schema that `set_field` validates a value against for `path`
+ * (F8.3): a form field's declared schema, or a control step's `schema`
+ * (falling back to its control def's). Conversation `collect` keys have no
+ * isolated per-key schema, so they validate on the step, not here.
+ */
+function fieldSchemaForPath(
+  machine: OnboardingMachine,
+  path: string,
+): StandardSchemaV1 | undefined {
+  for (const step of machine.flow.steps) {
+    if (step.type === 'form') {
+      const field = step.fields.find((f) => f.name === path)
+      if (field) return fieldValidationSchema(field)
+    } else if (step.type === 'control') {
+      if ((step.path ?? step.control) === path) {
+        return step.schema ?? machine.getControl(step.control)?.schema
+      }
+    }
+  }
+  return undefined
+}
+
+/** A pending tool call awaiting approval (F8.1). */
+export type ToolApprovalRequest = {
+  call: ToolCall
+  tool: OnboardingToolDef | undefined
+}
+
+/**
+ * Decide whether a tool call requires approval before executing (F8.1). A tool
+ * is gated when it appears in `requireApprovalFor` (works for system tools too —
+ * this is how `complete_flow` is made markable) or its def sets
+ * `requiresApproval: true`.
+ */
+export function toolRequiresApproval(
+  machine: OnboardingMachine,
+  call: ToolCall,
+  requireApprovalFor?: Array<string>,
+): boolean {
+  if (requireApprovalFor?.includes(call.name)) return true
+  return machine.getTool(call.name)?.requiresApproval === true
+}
+
+/** The readable tool result for a denied approval — a result, never a throw (F8.1). */
+export function approvalDeniedResult(call: ToolCall): ToolResult {
+  return {
+    name: call.name,
+    ok: false,
+    result: {
+      error: `Tool "${call.name}" requires approval and was not approved. Explain to the user why it is needed, or choose a different action.`,
+      approvalDenied: true,
+    },
+  }
+}
+
+/**
+ * Resolve approval for a pending call: returns the denial result to surface to
+ * the model, or `null` when the call is approved (or needs no approval). When a
+ * tool is gated but no `onApproval` handler is supplied, approval defaults to
+ * denied so a gated tool can never execute unprompted.
+ */
+export async function resolveToolApproval(
+  machine: OnboardingMachine,
+  call: ToolCall,
+  options: {
+    onApproval?: (req: ToolApprovalRequest) => boolean | Promise<boolean>
+    requireApprovalFor?: Array<string>
+  },
+): Promise<ToolResult | null> {
+  if (!toolRequiresApproval(machine, call, options.requireApprovalFor)) {
+    return null
+  }
+  const tool = machine.getTool(call.name)
+  const approved = options.onApproval
+    ? await options.onApproval({ call, tool })
+    : false
+  return approved ? null : approvalDeniedResult(call)
+}
+
 export async function executeSystemTool(
   machine: OnboardingMachine,
   call: ToolCall,
@@ -171,6 +257,26 @@ export async function executeSystemTool(
           throw new Error(
             `set_field: "${path}" is not a writable field in this flow (unknown path or read-only field)`,
           )
+        }
+        // F8.3: validate the value against the field's declared schema when one
+        // exists. On failure the write does not land; the issues come back as
+        // readable text so the model can self-correct (not a throw, not a hard
+        // block on the conversation).
+        const schema = fieldSchemaForPath(machine, path)
+        if (schema) {
+          const validated = validateStandardSchema(schema, args.value, path)
+          const issues =
+            validated instanceof Promise ? await validated : validated
+          if (issues.length) {
+            return {
+              name: call.name,
+              ok: false,
+              result: {
+                error: `set_field: value for "${path}" is invalid — not written.`,
+                issues: issues.map((i) => ({ path: i.path, message: i.message })),
+              },
+            }
+          }
         }
         machine.setValue(path, args.value)
         return {

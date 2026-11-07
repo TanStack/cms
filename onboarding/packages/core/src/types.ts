@@ -99,10 +99,12 @@ export type OnboardingFieldDef = {
    */
   required?: boolean
   /**
-   * Whether the field's value may be written to the persistence snapshot
-   * (session/localStorage). Defaults to `true`, except for
-   * `inputType: 'password'` fields which default to `false` so secrets never
-   * land in plaintext storage. Set explicitly to override either default.
+   * Whether the field's value may appear in the persistable snapshot handed to
+   * `onSave` (and in the AI-facing `getFlowState()` view). Defaults to `true`,
+   * except for `inputType: 'password'` fields which default to `false` so
+   * secrets never reach app storage or the model. Set explicitly to override
+   * either default. This is a *definition* concern — the app owns the actual
+   * storage via the `onSave` / `initialSnapshot` hooks (F7.6).
    */
   persist?: boolean
 }
@@ -154,11 +156,18 @@ export type ControlStepDef = StepBase & {
   schema?: StandardSchemaV1
 }
 
+/**
+ * A control embedded in a conversation step. The string form uses the control
+ * id as its value path (back-compat); the object form lets an embedded control
+ * declare its own value `path`, at parity with `ControlStepDef` (F6.6 / 8e).
+ */
+export type ConversationControlRef = string | { control: string; path?: string }
+
 export type ConversationStepDef = StepBase & {
   type: 'conversation'
   /** Standard Schema for values that must be collected before leaving. */
   collect?: StandardSchemaV1
-  controls?: Array<string>
+  controls?: Array<ConversationControlRef>
   tools?: Array<string>
 }
 
@@ -171,7 +180,6 @@ export type OnboardingFlowDef<
   TValues extends OnboardingValues = OnboardingValues,
 > = {
   id: string
-  persistence?: 'session' | 'local' | 'none'
   /**
    * Optional flow-level Standard Schema describing the collected values. It
    * infers `TValues`, which types `machine.state.values`, `setValue` paths,
@@ -210,6 +218,13 @@ export type OnboardingToolDef = {
   name: string
   description: string
   parameters?: StandardSchemaV1 | Record<string, unknown>
+  /**
+   * Require human/app approval before this tool executes (F8.1). When set, the
+   * turn runners pause and ask through the turn's `onApproval` seam; a denial
+   * becomes a readable tool result (never a throw). `complete_flow` is the
+   * motivating case — mark it to gate irreversible completion.
+   */
+  requiresApproval?: boolean
   /** Execute app-side tool; write collected values through `ctx.setValue` / `ctx.setValues`. */
   execute?: (
     args: Record<string, unknown>,
@@ -223,16 +238,16 @@ export type OnboardingToolContext = {
   setValues: (patch: Record<string, unknown>) => void
 }
 
-export type OnboardingControlDef = {
+/**
+ * A custom control definition. Generic over the control's value `TValue`
+ * (F6.3): the `schema` drives inference, and the React adapter ties `TValue`
+ * through to the control component's props. Registries erase to
+ * `OnboardingControlDef<unknown>` — infer at definition, erase at registry.
+ */
+export type OnboardingControlDef<TValue = unknown> = {
   id: string
-  schema?: StandardSchemaV1
+  schema?: StandardSchemaV1<TValue>
   tool?: OnboardingToolDef
-  /**
-   * Optional hint for the control's UI component. No longer consulted by the
-   * React adapter — components are resolved by control `id` via the wizard's
-   * `controls` map / `OnboardingProvider` context, not by this field.
-   */
-  ui?: string
 }
 
 /** Tool call recorded on a chat message (mirrors the ai package's ToolCall). */
@@ -257,7 +272,16 @@ export type OnboardingChatMessage = {
   name?: string
 }
 
+/** Current `PersistSnapshot.version`. Bump on any breaking snapshot-shape change. */
+export const PERSIST_SNAPSHOT_VERSION = 1
+
 export type PersistSnapshot = {
+  /**
+   * Snapshot format version (F7.1). A restore (`options.initialSnapshot`)
+   * whose version does not match {@link PERSIST_SNAPSHOT_VERSION} is discarded
+   * rather than merged — snapshots are same-shape resume, not a migration.
+   */
+  version: number
   flowId: string
   stepId: string
   values: Record<string, unknown>
@@ -265,12 +289,6 @@ export type PersistSnapshot = {
   complete: boolean
   /** Conversation-step transcripts, keyed by step id. */
   chat?: Record<string, Array<OnboardingChatMessage>>
-}
-
-export type PersistenceAdapter = {
-  load: (flowId: string) => PersistSnapshot | null
-  save: (snapshot: PersistSnapshot) => void
-  clear: (flowId: string) => void
 }
 
 export type SubmitHandler<TValues extends OnboardingValues = OnboardingValues> =
@@ -286,11 +304,21 @@ export type OnboardingMachineState = {
    * recomputed whenever values change step visibility (`when`).
    */
   stepIndex: number
+  /**
+   * Count of currently *visible* steps — a cheap derived value published on
+   * every state change so progress UIs never call `getFlowState()` per render
+   * (F4.3). Recomputed alongside `stepIndex`.
+   */
+  totalSteps: number
   stepId: string
   values: Record<string, unknown>
   history: Array<string>
   complete: boolean
-  status: 'ready' | 'submitting' | 'error'
+  /**
+   * `cancelled` is a terminal status set by `machine.cancel()` (F7.6): it fires
+   * `onCancel` once and stops further `onSave` calls.
+   */
+  status: 'ready' | 'submitting' | 'error' | 'cancelled'
   error: string | null
   issues: Array<ValidationIssue>
   /** Conversation-step transcripts, keyed by step id. */

@@ -1,8 +1,12 @@
 'use client'
 
 export { useOnboarding } from './useOnboarding'
-export { OnboardingWizard } from './Wizard'
-export type { OnboardingWizardProps } from './Wizard'
+export {
+  OnboardingWizard,
+  OnboardingStepView,
+  defaultOnboardingLabels,
+} from './Wizard'
+export type { OnboardingWizardProps, OnboardingLabels } from './Wizard'
 export { OnboardingFormStep } from './FormStep'
 // OnboardingChatStep lives in the `@tanstack/react-onboarding/chat` subpath so
 // `@tanstack/onboarding-ai` stays an optional peer for form-only consumers.
@@ -10,11 +14,14 @@ export {
   OnboardingControl,
   OnboardingProvider,
   useOnboardingControls,
+  useControlComponentCheck,
+  onboardingControl,
 } from './controls'
 export type {
   ControlComponent,
   ControlRenderProps,
   OnboardingControlComponents,
+  OnboardingControlPair,
 } from './controls'
 export {
   fieldContext,
@@ -34,14 +41,6 @@ export {
   CheckboxField,
   SelectField,
   FieldError,
-  fieldErrorText,
-  fieldComponentName,
-  resolveFieldComponent,
-  syncOnlySchema,
-  asyncOnlySchema,
-  onboardingFieldValidators,
-  onboardingStepValidators,
-  onboardingStepFormOptions,
   AccountFieldGroup,
   accountFieldGroupDefaults,
 } from './form'

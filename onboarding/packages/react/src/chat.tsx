@@ -17,15 +17,18 @@ export function OnboardingChatStep({
   step,
   machine,
   provider,
+  className,
 }: {
   step: ConversationStepDef
   machine: OnboardingMachine
   /**
    * Scripted, custom, or `createRemoteOnboardingProvider` (live model via a
    * server function). Browser components never take a `@tanstack/ai` adapter —
-   * that path stays server-side in `runOnboardingChat`.
+   * that path stays server-side in the TanStack AI reference binding.
    */
   provider: OnboardingAiProvider
+  /** Extra class on the chat step container. */
+  className?: string
 }) {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
@@ -74,7 +77,9 @@ export function OnboardingChatStep({
 
   return (
     <section
-      className="onboarding-chat-step"
+      className={
+        className ? `onboarding-chat-step ${className}` : 'onboarding-chat-step'
+      }
       aria-label={step.title ?? step.id}
     >
       {step.title ? <h2>{step.title}</h2> : null}
@@ -96,9 +101,19 @@ export function OnboardingChatStep({
           ))
         )}
       </div>
-      {step.controls?.map((controlId) => (
-        <OnboardingControl key={controlId} id={controlId} machine={machine} />
-      ))}
+      {step.controls?.map((ref) => {
+        // F6.6: an embedded control may declare its own value path.
+        const id = typeof ref === 'string' ? ref : ref.control
+        const path = typeof ref === 'string' ? undefined : ref.path
+        return (
+          <OnboardingControl
+            key={id}
+            id={id}
+            path={path}
+            machine={machine}
+          />
+        )
+      })}
       <div className="onboarding-chat-composer">
         <input
           value={input}
@@ -121,7 +136,7 @@ export function OnboardingChatStep({
         </button>
         <button
           type="button"
-          className="secondary"
+          className="onboarding-secondary"
           disabled={busy || !machine.canAdvance()}
           onClick={() => void machine.next()}
         >
@@ -129,7 +144,7 @@ export function OnboardingChatStep({
         </button>
       </div>
       {error ? (
-        <p role="alert" className="onboarding-error">
+        <p role="alert" className="onboarding-error onboarding-error-chat">
           {error}
         </p>
       ) : null}

@@ -56,7 +56,7 @@ const prefsFlow = defineOnboarding({
 describe('default field components', () => {
   it('renders field components by inputType with typed defaults', () => {
     render(
-      <OnboardingWizard flow={prefsFlow} options={{ persistence: null }} />,
+      <OnboardingWizard flow={prefsFlow} options={{ }} />,
     )
     expect(screen.getByLabelText('Bio').tagName).toBe('TEXTAREA')
     const checkbox = screen.getByLabelText('Newsletter') as HTMLInputElement
@@ -70,7 +70,7 @@ describe('default field components', () => {
 
   it('commits typed values to the machine on submit, not per keystroke (A1)', async () => {
     const machine = createOnboardingMachine(prefsFlow, {
-      persistence: null,
+      
       onComplete: async () => {},
     })
     const step = prefsFlow.steps[0] as FormStepDef
@@ -133,7 +133,7 @@ describe('default field components', () => {
       <OnboardingWizard
         flow={flow}
         fieldComponents={{ ShoutField }}
-        options={{ persistence: null }}
+        options={{ }}
       />,
     )
     const input = screen.getByTestId('shout') as HTMLInputElement
@@ -159,7 +159,7 @@ describe('stacking (A2 — one validation pass)', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      persistence: null,
+      
       onComplete: async () => {},
     })
     const validateSpy = vi.spyOn(machine, 'validate')
@@ -204,7 +204,7 @@ describe('validator wiring', () => {
         }),
       ],
     })
-    const machine = createOnboardingMachine(flow, { persistence: null })
+    const machine = createOnboardingMachine(flow, { })
     render(
       <OnboardingFormStep
         step={flow.steps[0] as FormStepDef}
@@ -261,7 +261,7 @@ describe('validator wiring', () => {
       <OnboardingWizard
         flow={flow}
         options={{
-          persistence: null,
+          
           onComplete: () => {
             completed.current = true
           },

@@ -30,6 +30,7 @@
   "description": "Headless wizard engine for account and product onboarding flows.",
   "exports": {
     ".": "./src/index.ts",
+    "./internal": "./src/internal.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -44,6 +45,10 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
+      },
+      "./internal": {
+        "types": "./dist/internal.d.ts",
+        "import": "./dist/internal.js"
       },
       "./package.json": "./package.json"
     },

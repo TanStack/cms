@@ -31,6 +31,7 @@
   "exports": {
     ".": "./src/index.tsx",
     "./chat": "./src/chat.tsx",
+    "./styles.css": "./src/onboarding.css",
     "./package.json": "./package.json"
   },
   "main": "./src/index.tsx",
@@ -50,6 +51,7 @@
         "types": "./dist/chat.d.ts",
         "import": "./dist/chat.js"
       },
+      "./styles.css": "./dist/onboarding.css",
       "./package.json": "./package.json"
     },
     "main": "./dist/index.js",

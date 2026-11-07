@@ -191,7 +191,6 @@ const SERVICES = [
 /** Taste setup — viewing habits, genres, TMDB favorites, and a taste chat. */
 export const tasteSetup = defineOnboarding({
   id: 'demo-taste-setup',
-  persistence: 'none',
   schema: tasteValuesSchema,
   systemPrompt: {
     append:
@@ -312,11 +311,13 @@ const entertainmentValuesSchema = accountValuesSchema.extend(
 
 /**
  * The entertainment-site example: canned account section + taste setup merged
- * into one flow, persisted to sessionStorage (passwords are excluded from the
- * snapshot by default). Typed via the merged `schema` (F1.3).
+ * into one flow. Typed via the merged `schema` (F1.3). Persistence is owned by
+ * the app now (F7.6) — the wizard wires `onSave` / `initialSnapshot` against
+ * `sessionStorage` (see `entertainment-wizard.tsx`); passwords and
+ * `persist: false` fields are excluded from the snapshot by core.
  */
 export const entertainmentDemo = mergeOnboardingFlows(
   'demo-entertainment',
   [accountSetup, tasteSetup],
-  { persistence: 'session', schema: entertainmentValuesSchema },
+  { schema: entertainmentValuesSchema },
 )

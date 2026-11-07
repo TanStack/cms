@@ -1,3 +1,8 @@
+/* Dogfood the library's optional starter stylesheet (F5.1), then map the demo
+   theme onto its `--onboarding-*` hooks. The starter owns the onboarding-class
+   layout; the demo only themes it and styles its own (.team, .chip, …). */
+@import '@tanstack/react-onboarding/styles.css';
+
 :root {
   color-scheme: light;
   --ink: #1c1914;
@@ -14,6 +19,16 @@
   font-family: var(--font-body);
   background: var(--paper);
   color: var(--ink);
+
+  /* Map the demo palette onto the onboarding starter's hooks. */
+  --onboarding-ink: var(--ink);
+  --onboarding-muted: var(--ink-2);
+  --onboarding-surface: var(--paper-2);
+  --onboarding-line: var(--line);
+  --onboarding-accent: var(--accent);
+  --onboarding-accent-ink: var(--accent-ink);
+  --onboarding-accent-soft: #d9f3e9;
+  --onboarding-error: var(--warn);
 }
 
 * {
@@ -137,13 +152,14 @@ button {
 }
 
 .mode.on,
-button:not(.secondary):not(.team):not(.mode):not(.chip):not(.poster-card) {
+button:not(.secondary):not(.onboarding-secondary):not(.team):not(.mode):not(.chip):not(.poster-card) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
 button.secondary,
+button.onboarding-secondary,
 .mode {
   background: transparent;
 }
@@ -167,102 +183,19 @@ button:disabled {
   box-shadow: var(--shadow);
 }
 
+/* Onboarding-class layout now comes from the imported starter stylesheet; the
+   demo adds only what the starter leaves to the app (display fonts, the
+   completion panel, and the demo-specific controls below). */
 .onboarding-wizard-progress {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  align-items: center;
   margin-bottom: 1.25rem;
-}
-
-.onboarding-wizard-progress p {
-  margin: 0;
-  font-weight: 600;
-}
-
-.onboarding-wizard-nav {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.onboarding-form-step,
-.onboarding-control-step,
-.onboarding-chat-step {
-  display: flex;
-  flex-direction: column;
-  gap: 0.9rem;
 }
 
 .onboarding-form-step h2,
 .onboarding-control-step h2,
 .onboarding-chat-step h2,
 .done h2 {
-  margin: 0;
   font-family: var(--font-display);
   font-size: 1.65rem;
-}
-
-.onboarding-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  font-size: 0.92rem;
-}
-
-.onboarding-field input,
-.onboarding-field textarea,
-.onboarding-chat-composer input {
-  font: inherit;
-  border: 1px solid var(--line);
-  border-radius: 0.7rem;
-  padding: 0.7rem 0.85rem;
-  background: #fff;
-  color: var(--ink);
-}
-
-.onboarding-field-error,
-.onboarding-error,
-.onboarding-issues {
-  color: var(--warn);
-  margin: 0;
-}
-
-.onboarding-chat-log {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-  min-height: 8rem;
-  padding: 1rem;
-  border-radius: 1rem;
-  background: #efe8da;
-}
-
-.onboarding-chat-bubble {
-  max-width: 85%;
-  padding: 0.7rem 0.9rem;
-  border-radius: 0.9rem;
-  line-height: 1.4;
-}
-
-.onboarding-chat-user {
-  align-self: flex-end;
-  background: var(--ink);
-  color: var(--paper-2);
-}
-
-.onboarding-chat-assistant {
-  align-self: flex-start;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
-}
-
-.onboarding-chat-composer {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.onboarding-chat-composer input {
-  flex: 1;
 }
 
 .team-picker {

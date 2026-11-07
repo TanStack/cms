@@ -49,7 +49,11 @@ export function useOnboarding<
     return createOnboardingMachine(flow, {
       context: optionsRef.current.context,
       initialValues: optionsRef.current.initialValues,
-      persistence: optionsRef.current.persistence,
+      // Read once at construction (F7.4) — a supplied snapshot supersedes
+      // initialValues. The onSave / onCancel hooks forward to the latest ref.
+      initialSnapshot: optionsRef.current.initialSnapshot,
+      onSave: (snapshot) => optionsRef.current.onSave?.(snapshot),
+      onCancel: (snapshot) => optionsRef.current.onCancel?.(snapshot),
       controls: optionsRef.current.controls,
       tools: optionsRef.current.tools,
       submits,

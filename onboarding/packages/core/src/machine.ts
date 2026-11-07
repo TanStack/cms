@@ -1,12 +1,12 @@
 import { Store } from '@tanstack/store'
 import { listNamespaces, visibleSteps } from './define'
-import { resolvePersistence } from './persistence'
 import {
   defaultFieldValue,
   fieldValidationSchema,
   isEmptyValue,
   validateStandardSchema,
 } from './schema'
+import { PERSIST_SNAPSHOT_VERSION } from './types'
 import type {
   OnboardingChatMessage,
   OnboardingContext,
@@ -16,12 +16,16 @@ import type {
   OnboardingStepDef,
   OnboardingToolDef,
   OnboardingValues,
-  PersistenceAdapter,
+  PersistSnapshot,
   SubmitHandler,
   ValidateOptions,
   ValidationIssue,
   ValidationResult,
 } from './types'
+
+/** Dev-only guard for discard/mismatch warnings (no-op in production builds). */
+const isDev =
+  typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production'
 
 /**
  * System tool names reserved by `@tanstack/onboarding-ai`. Mirrored here (core
@@ -47,7 +51,24 @@ export type OnboardingMachineOptions<
    */
   context?: OnboardingContext
   initialValues?: Partial<TValues>
-  persistence?: PersistenceAdapter | null
+  /**
+   * Restore from a previously saved snapshot (F7.4). The app fetches it however
+   * it likes (server, storage, …) and hands it in at construction. A supplied
+   * snapshot **supersedes `initialValues`** (the F2.5 rule, extended). It is
+   * discarded — with a dev warning — when its `version` does not match
+   * {@link PERSIST_SNAPSHOT_VERSION} (F7.1): snapshots are same-shape resume,
+   * not a migration mechanism.
+   */
+  initialSnapshot?: PersistSnapshot | null
+  /**
+   * Fired whenever the persistable snapshot changes (F7.5), **coalesced** via
+   * microtask batching: a burst of synchronous changes produces one call with
+   * the latest snapshot. The app owns where the snapshot is stored. No call is
+   * made after `cancel()`.
+   */
+  onSave?: (snapshot: PersistSnapshot) => void
+  /** Fired once by `machine.cancel()` with the final snapshot (F7.6). */
+  onCancel?: (snapshot: PersistSnapshot) => void
   /**
    * Custom controls available to this machine. Instance-scoped — there is no
    * global registry. A control's `tool` is made available as an app tool too.
@@ -125,6 +146,12 @@ export type OnboardingMachine<
   goTo: (stepId: string) => void
   skip: () => Promise<ValidationResult>
   completeFlow: () => Promise<ValidationResult>
+  /**
+   * Cancel the flow (F7.6): marks it `cancelled`, fires `onCancel` once with
+   * the final snapshot, and stops further `onSave` calls. Idempotent — a
+   * second call is a no-op. Distinct from `reset()` (start-over).
+   */
+  cancel: () => void
   getFlowState: () => {
     stepId: string | undefined
     stepIndex: number
@@ -257,10 +284,6 @@ export function createOnboardingMachine<
   options: OnboardingMachineOptions<NoInfer<TValues>> = {},
 ): OnboardingMachine<TValues> {
   const context = options.context ?? {}
-  const persistence =
-    options.persistence === undefined
-      ? resolvePersistence(flow.persistence)
-      : options.persistence
 
   const controls = new Map<string, OnboardingControlDef>()
   const tools = new Map<string, OnboardingToolDef>()
@@ -306,7 +329,8 @@ export function createOnboardingMachine<
       )
     }
     if (step.type === 'conversation') {
-      for (const controlId of step.controls ?? []) {
+      for (const ref of step.controls ?? []) {
+        const controlId = typeof ref === 'string' ? ref : ref.control
         if (!controls.has(controlId)) {
           throw new Error(
             `createOnboardingMachine: step "${step.id}" references control "${controlId}" but no such control is registered`,
@@ -382,6 +406,7 @@ export function createOnboardingMachine<
   }
   let initialState: OnboardingMachineState = {
     stepIndex: 0,
+    totalSteps: stepsFor(initialValues).length,
     stepId: (stepsFor(initialValues)[0] ?? flow.steps[0])?.id ?? '',
     values: initialValues,
     history: [],
@@ -392,24 +417,34 @@ export function createOnboardingMachine<
     chat: {},
   }
 
-  const restored = persistence?.load(flow.id)
-  if (restored && restored.flowId === flow.id) {
-    // Restore by stepId — the index is derived against the visible steps for
-    // the restored values, never against raw flow.steps (C2).
-    const values = { ...initialState.values, ...restored.values }
-    initialState = {
-      ...initialState,
-      stepId: restored.stepId || initialState.stepId,
-      values,
-      history: restored.history ?? [],
-      complete: restored.complete ?? false,
-      chat: restored.chat ?? {},
+  // F7.4: restore from an app-supplied snapshot (supersedes initialValues).
+  // F7.1: discard a version-mismatched snapshot rather than merging a stale
+  // shape (dev warning); it is same-shape resume, not a migration.
+  const restored = options.initialSnapshot
+  if (restored) {
+    if (restored.version !== PERSIST_SNAPSHOT_VERSION) {
+      if (isDev) {
+        console.warn(
+          `[onboarding] discarding snapshot for "${flow.id}": version ${restored.version} does not match the current snapshot version ${PERSIST_SNAPSHOT_VERSION}. Snapshots are same-shape resume, not a migration mechanism.`,
+        )
+      }
+    } else if (restored.flowId === flow.id) {
+      // Restore by stepId — the index is derived against the visible steps for
+      // the restored values, never against raw flow.steps (C2).
+      const values = { ...initialState.values, ...restored.values }
+      initialState = {
+        ...initialState,
+        stepId: restored.stepId || initialState.stepId,
+        values,
+        history: restored.history ?? [],
+        complete: restored.complete ?? false,
+        chat: restored.chat ?? {},
+      }
     }
   }
-  initialState.stepIndex = indexOfStep(
-    initialState.stepId,
-    stepsFor(initialState.values),
-  )
+  const initialSteps = stepsFor(initialState.values)
+  initialState.stepIndex = indexOfStep(initialState.stepId, initialSteps)
+  initialState.totalSteps = initialSteps.length
 
   const store = new Store<OnboardingMachineState>(initialState)
 
@@ -419,10 +454,12 @@ export function createOnboardingMachine<
       if (patch.values) next.values = { ...patch.values }
       // stepId is the single source of truth — the index is always re-derived
       // so `when`-gated visibility changes can never retarget the step (C1).
-      next.stepIndex = indexOfStep(next.stepId, stepsFor(next.values))
+      const steps = stepsFor(next.values)
+      next.stepIndex = indexOfStep(next.stepId, steps)
+      next.totalSteps = steps.length
       return next
     })
-    persist()
+    scheduleSave()
   }
 
   function persistableValues(
@@ -434,14 +471,30 @@ export function createOnboardingMachine<
     return out
   }
 
-  function persist() {
-    persistence?.save({
+  /** The persistable snapshot — passwords / `persist: false` stripped (F2.4). */
+  function snapshot(): PersistSnapshot {
+    return {
+      version: PERSIST_SNAPSHOT_VERSION,
       flowId: flow.id,
       stepId: store.state.stepId,
       values: persistableValues(store.state.values),
       history: store.state.history,
       complete: store.state.complete,
       chat: store.state.chat,
+    }
+  }
+
+  // F7.5: coalesce onSave to one microtask-batched call carrying the latest
+  // snapshot. No saves fire once the flow is cancelled (F7.6).
+  let saveScheduled = false
+  function scheduleSave() {
+    if (!options.onSave || saveScheduled) return
+    if (store.state.status === 'cancelled') return
+    saveScheduled = true
+    queueMicrotask(() => {
+      saveScheduled = false
+      if (store.state.status === 'cancelled') return
+      options.onSave?.(snapshot())
     })
   }
 
@@ -697,6 +750,14 @@ export function createOnboardingMachine<
     async completeFlow() {
       return runCompletion()
     },
+    cancel() {
+      // Idempotent — a second cancel is a no-op (F7.6).
+      if (store.state.status === 'cancelled') return
+      publish({ status: 'cancelled' })
+      // Fire onCancel exactly once with the final snapshot; scheduleSave is now
+      // suppressed (status === 'cancelled'), so no onSave follows.
+      options.onCancel?.(snapshot())
+    },
     getFlowState() {
       const step = current()
       // F2.4: `requiredNext` is a sync-only read — paths with synchronous
@@ -725,7 +786,8 @@ export function createOnboardingMachine<
       }
     },
     reset() {
-      persistence?.clear(flow.id)
+      // No storage to clear — core stores nothing (F7.6). Publishing the fresh
+      // state fires a coalesced onSave so the app can overwrite its snapshot.
       const values = {
         ...defaultValuesForFlow(flow),
         ...options.initialValues,

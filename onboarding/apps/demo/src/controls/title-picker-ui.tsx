@@ -18,7 +18,7 @@ export function TitlePicker({
   onChange,
   machine,
   disabled,
-}: ControlRenderProps) {
+}: ControlRenderProps<Array<FavoriteTitle>>) {
   // One component serves both favorites steps; the current step's `path`
   // decides which medium to search.
   const step = machine.currentStep

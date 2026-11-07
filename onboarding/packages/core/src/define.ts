@@ -19,7 +19,9 @@ import type {
  * on the same mistakes:
  * - empty step ids, form field names, or control names;
  * - duplicate step ids;
- * - duplicate field paths across the whole flow (naming both steps);
+ * - duplicate value paths across the whole flow — form field names *and*
+ *   control-step paths (naming both steps), so a control `path` colliding with
+ *   a form field name throws like any other duplicate (8e / F9.4f);
  * - `select` fields without `options`.
  */
 export function defineOnboarding<
@@ -29,8 +31,16 @@ export function defineOnboarding<
   if (!flow.steps?.length)
     throw new Error('defineOnboarding: at least one step is required')
   const ids = new Set<string>()
-  // Field path -> step id that first declared it, for a naming-both-steps error.
-  const fieldOwners = new Map<string, string>()
+  // Value path -> step id that first declared it, for a naming-both-steps error.
+  const pathOwners = new Map<string, string>()
+  const claimPath = (path: string, stepId: string) => {
+    const owner = pathOwners.get(path)
+    if (owner)
+      throw new Error(
+        `defineOnboarding: duplicate field path "${path}" in steps "${owner}" and "${stepId}"`,
+      )
+    pathOwners.set(path, stepId)
+  }
   for (const step of flow.steps) {
     if (!step.id) throw new Error('defineOnboarding: step id is required')
     if (ids.has(step.id))
@@ -47,18 +57,14 @@ export function defineOnboarding<
           throw new Error(
             `defineOnboarding: select field "${field.name}" in step "${step.id}" has no options`,
           )
-        const owner = fieldOwners.get(field.name)
-        if (owner)
-          throw new Error(
-            `defineOnboarding: duplicate field path "${field.name}" in steps "${owner}" and "${step.id}"`,
-          )
-        fieldOwners.set(field.name, step.id)
+        claimPath(field.name, step.id)
       }
     } else if (step.type === 'control') {
       if (!step.control)
         throw new Error(
           `defineOnboarding: control name is required (step "${step.id}")`,
         )
+      claimPath(step.path ?? step.control, step.id)
     }
   }
   return flow
@@ -95,14 +101,12 @@ export function mergeOnboardingFlows<
   flows: Array<OnboardingFlowDef>,
   options: {
     schema?: StandardSchemaV1<TValues>
-    persistence?: OnboardingFlowDef['persistence']
   } = {},
 ): OnboardingFlowDef<TValues> {
   const steps = flows.flatMap((flow) => flow.steps)
   return defineOnboarding<TValues>({
     id,
     schema: options.schema,
-    persistence: options.persistence,
     systemPrompt: {
       prepend: flows
         .map((f) => f.systemPrompt?.prepend)
@@ -175,9 +179,17 @@ export function writableFieldPaths(flow: OnboardingFlowDef): Set<string> {
       }
     } else if (step.type === 'control') {
       paths.add(step.path ?? step.control)
-    } else if (step.collect) {
-      for (const key of standardSchemaObjectKeys(step.collect)) {
-        paths.add(key)
+    } else if (step.type === 'conversation') {
+      if (step.collect) {
+        for (const key of standardSchemaObjectKeys(step.collect)) {
+          paths.add(key)
+        }
+      }
+      // Conversation-embedded controls contribute their value path (F6.6).
+      for (const ref of step.controls ?? []) {
+        paths.add(
+          typeof ref === 'string' ? ref : (ref.path ?? ref.control),
+        )
       }
     }
   }

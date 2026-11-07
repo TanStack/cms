@@ -1,5 +1,6 @@
 import type {
   OnboardingFlowDef,
+  OnboardingToolDef,
   SystemPromptExtension,
 } from '@tanstack/onboarding-core'
 import { systemToolCatalog } from './tools'
@@ -32,15 +33,23 @@ function fieldGuide(flow: OnboardingFlowDef): string {
 
 export function buildOnboardingSystemPrompt(options: {
   flow: OnboardingFlowDef
+  /**
+   * F8.2: the tools actually offered to the model this round — the same
+   * `resolveAllowedTools` output the provider receives. The prompt's tool
+   * section is built from exactly this set, so prompt and offered tools can
+   * never disagree. Omitted → falls back to the full system-tool catalog.
+   */
+  tools?: Array<OnboardingToolDef>
   stepPrompt?: SystemPromptExtension | string
   runtimeContext?: string
 }): string {
   const parts: Array<string> = [BASE_ONBOARDING_SYSTEM_PROMPT]
 
-  const toolLines = systemToolCatalog()
+  const toolSet = options.tools ?? systemToolCatalog()
+  const toolLines = toolSet
     .map((tool) => `- ${tool.name}: ${tool.description}`)
     .join('\n')
-  parts.push(`System tools:\n${toolLines}`)
+  if (toolLines) parts.push(`Tools:\n${toolLines}`)
 
   const fields = fieldGuide(options.flow)
   if (fields) parts.push(fields)

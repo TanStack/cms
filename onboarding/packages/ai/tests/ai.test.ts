@@ -9,15 +9,15 @@ import {
 } from '@tanstack/onboarding-core'
 import {
   ONBOARDING_SYSTEM_TOOLS,
-  bindOnboardingServerTools,
+  assembleOnboardingSystemPrompt,
   buildOnboardingSystemPrompt,
   createScriptedOnboardingProvider,
   executeAppTool,
   executeSystemTool,
-  runOnboardingChat,
   runOnboardingTurn,
   systemToolCatalog,
 } from '../src/index'
+import type { OnboardingAiProvider, ToolCall } from '../src/index'
 
 describe('onboarding-ai', () => {
   it('exposes validate in the system tool set', () => {
@@ -58,7 +58,7 @@ describe('onboarding-ai', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      persistence: null,
+      
       onComplete: async () => {},
       tools: [
         {
@@ -119,7 +119,7 @@ describe('onboarding-ai', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      persistence: null,
+      
       tools: [
         {
           name: 'set_interests',
@@ -179,7 +179,7 @@ describe('onboarding-ai', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      persistence: null,
+      
       controls: [{ id: 'sports.teamPicker' }],
     })
 
@@ -217,7 +217,7 @@ describe('onboarding-ai', () => {
     expect(machine.state.values.isAdmin).toBeUndefined()
   })
 
-  it('binds TanStack AI server tools and runs chat via injected ai module', async () => {
+  it('runOnboardingTurn requires a provider (adapters stay in the TanStack AI reference binding)', async () => {
     const flow = defineOnboarding({
       id: 'product',
       steps: [
@@ -227,101 +227,131 @@ describe('onboarding-ai', () => {
         }),
       ],
     })
-    const machine = createOnboardingMachine(flow, { persistence: null })
+    const machine = createOnboardingMachine(flow, {})
+    // runOnboardingTurn is provider-only (B6); the `@tanstack/ai` adapter path
+    // lives outside this package now (§5.5 — the demo reference binding).
+    await expect(
+      runOnboardingTurn({ machine, userMessage: 'hi' } as never),
+    ).rejects.toThrow(/requires a provider/)
+  })
 
-    const toolResults: Array<{ name: string; ok: boolean }> = []
-    const fakeAi = {
-      maxIterations: (n: number) => ({ max: n }),
-      toolDefinition: (config: {
-        name: string
-        description: string
-        inputSchema: unknown
-      }) => ({
-        server: (execute: (input: unknown) => Promise<unknown>) => ({
-          name: config.name,
-          description: config.description,
-          execute,
+  it('builds the prompt from the filtered tool set, not the whole catalog (F8.2)', () => {
+    const flow = defineOnboarding({
+      id: 'product',
+      steps: [
+        conversationStep({
+          id: 'interests',
+          collect: z.object({ interests: z.array(z.string()).min(1) }),
+          tools: ['set_interests'],
         }),
-      }),
-      chat: async ({
-        tools,
-      }: {
-        tools: Array<{
-          name: string
-          execute: (input: unknown) => Promise<unknown>
-        }>
-      }) => {
-        const setField = tools.find((t) => t.name === 'set_field')
-        expect(setField).toBeTruthy()
-        await setField!.execute({
-          path: 'interests',
-          value: ['hiking'],
-        })
-        return { text: 'Logged hiking as an interest.', chunks: [] }
+      ],
+    })
+    const machine = createOnboardingMachine(flow, {
+      tools: [{ name: 'set_interests', description: 'Set interests' }],
+    })
+    // Only get_flow_state + the app tool are offered this turn.
+    const prompt = assembleOnboardingSystemPrompt(machine, [
+      'get_flow_state',
+      'set_interests',
+    ])
+    // The tool section lists exactly the offered tools (as `- name: …` lines).
+    expect(prompt).toContain('- get_flow_state:')
+    expect(prompt).toContain('- set_interests:')
+    // Not offered this turn → no tool line for them (base-prompt prose aside).
+    expect(prompt).not.toContain('- complete_flow:')
+    expect(prompt).not.toContain('- skip_optional_step:')
+  })
+
+  it('set_field validates the value against the field schema and does not write on failure (F8.3)', async () => {
+    const flow = defineOnboarding({
+      id: 'validated-set',
+      steps: [
+        formStep({
+          id: 'profile',
+          fields: [{ name: 'email', inputType: 'email', schema: z.email() }],
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, {})
+
+    const bad = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'email', value: 'not-an-email' },
+    })
+    expect(bad.ok).toBe(false)
+    const result = bad.result as {
+      error: string
+      issues: Array<{ path: string; message: string }>
+    }
+    expect(result.error).toMatch(/invalid/i)
+    expect(result.issues.length).toBeGreaterThan(0)
+    // The invalid value did NOT land.
+    expect(machine.state.values.email).toBe('')
+
+    const ok = await executeSystemTool(machine, {
+      name: 'set_field',
+      arguments: { path: 'email', value: 'jack@example.com' },
+    })
+    expect(ok.ok).toBe(true)
+    expect(machine.state.values.email).toBe('jack@example.com')
+  })
+
+  it('pauses gated tools for approval; a denial is a readable result, not a throw (F8.1)', async () => {
+    const flow = defineOnboarding({
+      id: 'approval-flow',
+      steps: [
+        conversationStep({
+          id: 'wrap',
+          tools: ['complete_flow'],
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, { onComplete: async () => {} })
+
+    const approvals: Array<string> = []
+    // Provider asks to complete the flow; complete_flow is gated this turn.
+    const provider: OnboardingAiProvider = {
+      generate: async ({ messages }) => {
+        const last = messages[messages.length - 1]
+        if (last?.role === 'tool') return { message: 'Understood.' }
+        return {
+          message: 'Completing.',
+          toolCalls: [{ name: 'complete_flow' } as ToolCall],
+        }
       },
     }
 
-    const tools = await bindOnboardingServerTools(machine, {
-      toolAllowlist: ['set_field', 'validate'],
-      toolResults: toolResults as never,
-      ai: fakeAi as never,
-    })
-    expect(tools.some((t) => t.name === 'set_field')).toBe(true)
-
-    const turn = await runOnboardingChat({
+    // Deny: complete_flow never runs, the flow stays incomplete, result is readable.
+    const denied = await runOnboardingTurn({
       machine,
-      adapter: {},
-      userMessage: 'I hike a lot',
-      toolAllowlist: ['set_field', 'validate'],
-      ai: fakeAi as never,
+      provider,
+      userMessage: 'done',
+      toolAllowlist: ['complete_flow'],
+      requireApprovalFor: ['complete_flow'],
+      onApproval: ({ call }) => {
+        approvals.push(call.name)
+        return false
+      },
     })
-
-    expect(turn.message).toContain('hiking')
-    expect(machine.state.values.interests).toEqual(['hiking'])
-    expect(turn.toolResults.some((r) => r.name === 'set_field' && r.ok)).toBe(
-      true,
+    expect(approvals).toEqual(['complete_flow'])
+    expect(machine.complete).toBe(false)
+    const denialResult = denied.toolResults.find(
+      (r) => r.name === 'complete_flow',
     )
-  })
+    expect(denialResult?.ok).toBe(false)
+    expect(
+      (denialResult?.result as { approvalDenied?: boolean }).approvalDenied,
+    ).toBe(true)
 
-  it('runOnboardingTurn requires a provider; adapters stay server-side in runOnboardingChat', async () => {
-    const flow = defineOnboarding({
-      id: 'product',
-      steps: [
-        conversationStep({
-          id: 'interests',
-          collect: z.object({ interests: z.array(z.string()).min(1) }),
-        }),
-      ],
-    })
-    const machine = createOnboardingMachine(flow, { persistence: null })
-    const fakeAi = {
-      maxIterations: (n: number) => ({ max: n }),
-      toolDefinition: (config: { name: string; description: string }) => ({
-        server: (execute: (input: unknown) => Promise<unknown>) => ({
-          name: config.name,
-          description: config.description,
-          execute,
-        }),
-      }),
-      chat: async () => ({ text: 'ok from adapter path', chunks: [] }),
-    }
-
-    // runOnboardingTurn no longer takes an adapter (B6) — it is provider-only.
-    await expect(
-      runOnboardingTurn({
-        machine,
-        userMessage: 'hi',
-      } as never),
-    ).rejects.toThrow(/requires a provider/)
-
-    // Server-side adapter path: call runOnboardingChat directly (injected ai).
-    const turn = await runOnboardingChat({
+    // Approve: now it runs and the flow completes.
+    await runOnboardingTurn({
       machine,
-      adapter: { id: 'fake' },
-      userMessage: 'hi',
-      toolAllowlist: ['get_flow_state'],
-      ai: fakeAi as never,
+      provider,
+      userMessage: 'yes really',
+      toolAllowlist: ['complete_flow'],
+      requireApprovalFor: ['complete_flow'],
+      onApproval: () => true,
     })
-    expect(turn.message).toBe('ok from adapter path')
+    expect(machine.complete).toBe(true)
   })
 })

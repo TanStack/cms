@@ -1,11 +1,9 @@
-import {
-  generateWithTanstackAi,
-  parseOnboardingGenerateResponse,
-} from '@tanstack/onboarding-ai'
+import { parseOnboardingGenerateResponse } from '@tanstack/onboarding-ai'
 import type {
   OnboardingGenerateRequest,
   OnboardingGenerateResponse,
 } from '@tanstack/onboarding-ai'
+import { generateWithTanstackAi } from './onboarding-tanstack-ai'
 import { createDemoProvider } from './provider'
 import type { DemoProviderInfo } from './onboarding.functions'
 

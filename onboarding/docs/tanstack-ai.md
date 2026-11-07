@@ -12,10 +12,14 @@ provider again until the model stops calling tools.
 For a live model, split that provider across the network:
 
 - **Browser:** `createRemoteOnboardingProvider({ call })` serializes each
-  round to JSON and hands it to any async function.
-- **Server:** `generateWithTanstackAi(request, { adapter })` runs the round
-  through `@tanstack/ai` `chat()` with your text adapter and returns the
-  model's tool calls without executing them.
+  round to JSON and hands it to any async function. This is a package export.
+- **Server:** a handler that runs the round through your AI SDK and returns the
+  model's tool calls without executing them. The package is **provider-neutral**
+  — it ships no AI SDK binding and compiles without `@tanstack/ai`. The TanStack
+  AI binding (`generateWithTanstackAi`, `createTanstackAiOnboardingHandler`,
+  `runOnboardingChat`, `bindOnboardingServerTools`) lives as a **reference
+  example** in the demo (`apps/demo/src/onboarding-tanstack-ai.ts`) — copy it, or
+  write your own against any SDK.
 
 The adapter and API key only ever exist on the server.
 
@@ -41,10 +45,10 @@ pnpm add @tanstack/ai @tanstack/ai-anthropic   # or @tanstack/ai-openai, …
 ```ts
 // src/onboarding.functions.ts
 import { createServerFn } from '@tanstack/react-start'
-import {
-  generateWithTanstackAi,
-  parseOnboardingGenerateRequest,
-} from '@tanstack/onboarding-ai'
+import { parseOnboardingGenerateRequest } from '@tanstack/onboarding-ai'
+// The TanStack AI binding is a reference example you copy into your app (the
+// demo keeps it at src/onboarding-tanstack-ai.ts) — it is not a package export.
+import { generateWithTanstackAi } from './onboarding-tanstack-ai'
 
 export const onboardingGenerate = createServerFn({ method: 'POST' })
   .validator(parseOnboardingGenerateRequest)
@@ -124,13 +128,20 @@ createRemoteOnboardingProvider({
 
 ## API
 
+Package exports (`@tanstack/onboarding-ai`) — the provider-neutral seam:
+
 | Export | Side | What it does |
 | --- | --- | --- |
 | `createRemoteOnboardingProvider({ call })` | browser | `OnboardingAiProvider` that sends `OnboardingGenerateRequest` to `call` |
-| `generateWithTanstackAi(request, { adapter, modelOptions? })` | server | One model round via `chat()`; returns `OnboardingGenerateResponse` |
-| `createTanstackAiOnboardingHandler({ adapter })` | server | Same, as a reusable `OnboardingGenerateHandler` |
+| `runOnboardingTurn({ machine, provider, … })` | browser | Loops tool calls against the machine; honors the approval seam |
+| `assembleOnboardingSystemPrompt(machine, allowlist?)` / `assembleOnboardingMessages(history, userMessage)` | either | The one shared prompt/history assembly |
 | `parseOnboardingGenerateRequest(input)` | server | Validates an untrusted request body (shape + size caps) |
 | `parseOnboardingGenerateResponse(value)` | either | Normalizes any `generate()` result into the JSON wire shape |
+
+TanStack AI binding — a **reference example in the demo**
+(`apps/demo/src/onboarding-tanstack-ai.ts`), not a package export:
+`generateWithTanstackAi`, `createTanstackAiOnboardingHandler`,
+`runOnboardingChat`, `bindOnboardingServerTools`, `loadTanstackAi`.
 
 ```ts
 type OnboardingGenerateRequest = {
@@ -196,14 +207,31 @@ server-backed rule. Relatedly, overlapping async `validate()` calls are
 last-write-wins (no sequencing token), so a value changed mid-validation can
 publish issues computed against the superseded value.
 
+## Tool approval
+
+A tool can require approval before it runs — `complete_flow` is the motivating
+case. Mark tools via the turn's `requireApprovalFor` (system tools included) or
+a tool def's `requiresApproval`, and handle it with `onApproval`. A denial is a
+**readable tool result**, never a throw, so the model can adapt. Both runners
+honor the same seam (the helpers `toolRequiresApproval` / `resolveToolApproval`
+/ `approvalDeniedResult` are exported). See
+[Conversation & AI](./conversation-and-ai.md#approval-seam).
+
+## `set_field` validates the value
+
+When a field declares a schema, the `set_field` system tool validates the value
+at write time. On failure the write does not land and the tool result carries
+the issues as readable text — not a throw, not a hard block on the conversation.
+
 ## Server-only shortcut: `runOnboardingChat`
 
 When the machine itself lives on the server (scripts, tests, a server-driven
-flow), skip the seam. `runOnboardingChat({ machine, adapter, userMessage })`
-binds the onboarding tools as `@tanstack/ai` server tools, and TanStack AI owns
-the whole loop.
+flow), skip the seam with `runOnboardingChat({ machine, adapter, userMessage })`
+— it binds the onboarding tools as `@tanstack/ai` server tools and lets TanStack
+AI own the loop. This lives in the **demo reference binding**
+(`apps/demo/src/onboarding-tanstack-ai.ts`), not the package.
 
-The `@tanstack/ai` adapter exists **only** on this server path. Browser
-surfaces (`OnboardingWizard`, `OnboardingChatStep`, `runOnboardingTurn`) take a
+The `@tanstack/ai` adapter exists **only** on the server path. Browser surfaces
+(`OnboardingWizard`, `OnboardingChatStep`, `runOnboardingTurn`) take a
 `provider` only — use `createRemoteOnboardingProvider` so the provider SDK and
 API key never reach the client bundle.

@@ -20,7 +20,7 @@ describe('onboarding-demo flows', () => {
 
   it('supports namespaced validate on a merged flow', async () => {
     const machine = createOnboardingMachine(mergedDemo, {
-      persistence: null,
+      
       controls: [teamPickerControl],
       tools: [setInterestsTool],
       submits: { 'demo.createAccount': async () => {} },
@@ -42,7 +42,7 @@ describe('onboarding-demo flows', () => {
     expect(prompt).toContain('sports interests')
 
     const machine = createOnboardingMachine(productSetup, {
-      persistence: null,
+      
       onComplete: async () => {},
       controls: [teamPickerControl],
       tools: [setInterestsTool],

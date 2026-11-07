@@ -8,11 +8,11 @@ If this sticks, lift this tree into its own TanStack repo with minimal reshaping
 ```
 onboarding/
   apps/demo/   # TanStack Start dogfood (account / product / merged / entertainment routes)
-  docs/        # tool authoring + namespaces + TanStack AI
+  docs/        # eight guides (defining flows → conversation & AI) + the integration skill
   packages/
-    core/      # @tanstack/onboarding-core — headless wizard machine
-    ai/        # @tanstack/onboarding-ai — optional tools + turn runner
-    react/     # @tanstack/react-onboarding — TanStack Form + wizard/chat
+    core/      # @tanstack/onboarding-core — headless wizard machine (+ ./internal plumbing)
+    ai/        # @tanstack/onboarding-ai — provider-neutral tools + turn runner (no AI SDK dep)
+    react/     # @tanstack/react-onboarding — TanStack Form + wizard/chat (+ ./styles.css)
 ```
 
 ## Pillars
@@ -52,13 +52,24 @@ onboarding/
   validate during the flow — and required-ness lives in those schemas, not a
   `required` flag (required-by-default is repealed; `field.required` is a UI
   hint only).
-- **Safe persistence** — `inputType: 'password'` fields (or any field with
-  `persist: false`) are stripped from session/local snapshots; chat transcripts
-  persist keyed by step id. The same non-persisted set is redacted from
-  `getFlowState()`, so secrets never reach the AI `get_flow_state` result.
-- **Optional AI** — `@tanstack/onboarding-ai` is an optional peer of the react
-  package. Chat UI ships from the `@tanstack/react-onboarding/chat` subpath and
-  is injected into the wizard:
+- **Persistence is hooks, not storage** — core ships no storage. The app
+  persists via `onSave(snapshot)` (microtask-coalesced), restores via
+  `options.initialSnapshot` (supersedes `initialValues`; versioned, same-shape
+  resume only), and cancels via `machine.cancel()` → `onCancel`. `inputType:
+  'password'` fields (and any `persist: false` field) are stripped from the
+  snapshot and from `getFlowState()`, so secrets never reach storage or the AI.
+- **Typed, checked controls** — `OnboardingControlDef<TValue>` drives
+  `ControlRenderProps<TValue>`; pair them with `onboardingControl(def, comp)` so
+  value types agree at the definition site. A referenced control with no
+  component fails loudly at mount in dev.
+- **Declared styling contract** — every class and `data-*` the react package
+  emits is documented (styling guide + integration skill); an optional starter
+  stylesheet ships at `@tanstack/react-onboarding/styles.css`.
+- **Optional AI** — `@tanstack/onboarding-ai` is provider-neutral: the
+  provider/remote seam, tool execution, prompt + history assembly, and an
+  approval seam — no AI SDK dependency (the TanStack AI binding is a demo
+  reference example). Chat UI ships from the
+  `@tanstack/react-onboarding/chat` subpath and is injected into the wizard:
 
   ```tsx
   import { OnboardingChatStep } from '@tanstack/react-onboarding/chat'
@@ -87,11 +98,12 @@ Demo: http://localhost:5199
 
 Working merit spike: Form account setup (TanStack Form field components),
 control steps, scripted AI product setup, namespaced whole-flow `validate`
-(async), session persistence with sensitive-field exclusion, typed flows.
-The react adapter is `@tanstack/react-onboarding` (adapter-prefix naming, like
-`@tanstack/react-form`). Expect API churn.
+(async), app-owned persistence hooks with sensitive-field exclusion, typed
+flows and typed controls. The react adapter is `@tanstack/react-onboarding`
+(adapter-prefix naming, like `@tanstack/react-form`). Expect API churn.
 
-Last verified: 2026-11-06 — form-stacking + Tasks 1–3 pass on branch
-`onboarding-form-stacking` (parent `main` @ `14ecaed`); green —
-`test:lib` 99 passed (core 36, ai 14, react 15, demo 34) and `test:types` clean
-across all four packages.
+Last verified: 2026-11-07 — post-tour Tasks 4–9 pass on branch
+`onboarding-refactor-tasks-4-9` (cut from `onboarding-form-stacking` @
+`b1aae51`, which is not yet merged to `main`); green — `test:lib` 106 passed
+(core 39, ai 11, react 16, demo 40) and `test:types` clean across all four
+packages.

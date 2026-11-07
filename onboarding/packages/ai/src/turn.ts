@@ -1,7 +1,10 @@
 import type { OnboardingMachine } from '@tanstack/onboarding-core'
-import { buildOnboardingSystemPrompt } from './prompt'
-import { executeToolCall, resolveAllowedTools } from './tools'
-import type { ToolCall, ToolResult } from './tools'
+import {
+  assembleOnboardingMessages,
+  assembleOnboardingSystemPrompt,
+} from './assembly'
+import { executeToolCall, resolveAllowedTools, resolveToolApproval } from './tools'
+import type { ToolApprovalRequest, ToolCall, ToolResult } from './tools'
 
 export type ChatMessage = {
   role: 'system' | 'user' | 'assistant' | 'tool'
@@ -45,27 +48,16 @@ export type TurnResult = {
   messages: Array<ChatMessage>
 }
 
-function systemPromptFor(machine: OnboardingMachine): string {
-  const step = machine.currentStep
-  return buildOnboardingSystemPrompt({
-    flow: machine.flow,
-    runtimeContext: JSON.stringify(machine.getFlowState(), null, 2),
-    stepPrompt:
-      step && 'title' in step
-        ? `Current step: ${step.id}${step.title ? ` (${step.title})` : ''}`
-        : undefined,
-  })
-}
-
 /**
  * Run one conversational turn against the onboarding machine.
  * Loops tool calls until the provider returns a plain assistant message
  * or `maxToolRounds` is hit.
  *
  * Always provider-driven: in the browser, use
- * `createRemoteOnboardingProvider` so model keys stay server-side. Code that
- * already runs on the server with a live `@tanstack/ai` adapter should call
- * `runOnboardingChat` directly instead.
+ * `createRemoteOnboardingProvider` so model keys stay server-side. A live
+ * model adapter is backed behind that provider via an integration module (the
+ * demo's TanStack AI binding is the reference example) — this package never
+ * imports an AI SDK.
  */
 export async function runOnboardingTurn(options: {
   machine: OnboardingMachine
@@ -75,6 +67,14 @@ export async function runOnboardingTurn(options: {
   toolAllowlist?: Array<string>
   maxToolRounds?: number
   signal?: AbortSignal
+  /**
+   * Approval seam (F8.1): called before a gated tool executes. Return `true` to
+   * run it, `false` to deny (a denial becomes a readable tool result, never a
+   * throw). Without a handler, a gated tool is denied.
+   */
+  onApproval?: (req: ToolApprovalRequest) => boolean | Promise<boolean>
+  /** Tool names that require approval this turn (system tools included, e.g. `complete_flow`). */
+  requireApprovalFor?: Array<string>
 }): Promise<TurnResult> {
   if (!options.provider) {
     throw new Error('runOnboardingTurn requires a provider')
@@ -82,17 +82,20 @@ export async function runOnboardingTurn(options: {
 
   const provider = options.provider
   const tools = resolveAllowedTools(options.machine, options.toolAllowlist)
-  const messages: Array<ChatMessage> = [
-    ...(options.history ?? []).filter((m) => m.role !== 'system'),
-    { role: 'user', content: options.userMessage },
-  ]
+  const messages: Array<ChatMessage> = assembleOnboardingMessages(
+    options.history,
+    options.userMessage,
+  )
 
   const toolResults: Array<ToolResult> = []
   const maxRounds = options.maxToolRounds ?? 6
 
   for (let round = 0; round < maxRounds; round++) {
     const response = await provider.generate({
-      system: systemPromptFor(options.machine),
+      system: assembleOnboardingSystemPrompt(
+        options.machine,
+        options.toolAllowlist,
+      ),
       messages,
       tools,
       signal: options.signal,
@@ -114,7 +117,12 @@ export async function runOnboardingTurn(options: {
     })
 
     for (const call of toolCalls) {
-      const result = await executeToolCall(options.machine, call)
+      // F8.1: pause for approval on gated tools; a denial is a readable result.
+      const denied = await resolveToolApproval(options.machine, call, {
+        onApproval: options.onApproval,
+        requireApprovalFor: options.requireApprovalFor,
+      })
+      const result = denied ?? (await executeToolCall(options.machine, call))
       toolResults.push(result)
       messages.push({
         role: 'tool',

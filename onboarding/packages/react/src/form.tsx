@@ -5,11 +5,11 @@ import {
   createFormHookContexts,
   formOptions,
 } from '@tanstack/react-form'
+import { accountFields } from '@tanstack/onboarding-core'
 import {
-  accountFields,
   defaultFieldValue,
   fieldValidationSchema,
-} from '@tanstack/onboarding-core'
+} from '@tanstack/onboarding-core/internal'
 import type { ComponentType } from 'react'
 import type { StandardSchemaV1 as FormStandardSchema } from '@tanstack/react-form'
 import type {
@@ -54,7 +54,7 @@ export function fieldErrorText(error: unknown): string {
 export function FieldError({ errors }: { errors: Array<unknown> }) {
   if (!errors.length) return null
   return (
-    <em className="onboarding-field-error" role="alert">
+    <em className="onboarding-error onboarding-error-field" role="alert">
       {errors.map(fieldErrorText).join(', ')}
     </em>
   )

@@ -32,7 +32,7 @@ export function favoritesValue(value: unknown): Array<FavoriteTitle> {
  * `favoriteShows`) parameterizes the medium. The matching `set_favorite_*`
  * tools are registered per-instance in `flows/entertainment.ts`.
  */
-export const titlePickerControl: OnboardingControlDef = {
+export const titlePickerControl: OnboardingControlDef<Array<FavoriteTitle>> = {
   id: 'tmdb.titlePicker',
   schema: favoritesSchema,
 }
