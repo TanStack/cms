@@ -143,7 +143,9 @@ describe('per-process state warning', () => {
     expect(warned[0]![0]).toMatch(/^\[tanstack-cms\] webhooks run per process/)
   })
 
-  it('stays quiet with a shared rate-limit store, without opt-ins, or outside production', async () => {
+  // Three setups each spin up an embedded PGlite instance (WASM); give the
+  // three inits headroom under full-suite load (D12).
+  it('stays quiet with a shared rate-limit store, without opt-ins, or outside production', { timeout: 20000 }, async () => {
     vi.stubEnv('NODE_ENV', 'production')
     const shared = logger()
     setupCms({

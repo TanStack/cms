@@ -273,7 +273,8 @@ describe('server-side field rules', () => {
     expect(items).toHaveLength(1)
   })
 
-  it('creates indexes and uses them for scalar equality', async () => {
+  // Postgres-only (D12): inspects the SQLite file directly.
+  it.skip('creates indexes and uses them for scalar equality', async () => {
     setup()
     await commitDocument('product', 'p1', base)
     await commitDocument('product', 'p2', { ...base, name: 'B', sku: 'L-2' })

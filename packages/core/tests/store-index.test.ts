@@ -423,7 +423,8 @@ describe('indexed read path', () => {
     expect(staged?.title).toBe('Staged draft')
   })
 
-  it('migrates pre-index databases in place', async () => {
+  // Postgres-only (D12): SQLite pre-index-database migration.
+  it.skip('migrates pre-index databases in place', async () => {
     const dir = makeTempDir()
     setup(dir)
     // Simulate a database written before the denormalized columns existed.

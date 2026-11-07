@@ -307,8 +307,9 @@ export interface CmsConfig {
    */
   documentState?: AnyDocumentStateStrategy
   /**
-   * Persistence backend. Defaults to `createSqliteStorage()` at `<dataDir>/cms.db`.
-   * See `@tanstack/cms-core/storage` and `@tanstack/cms-store-libsql`.
+   * Persistence backend. Defaults to the embedded Postgres engine (PGlite) at
+   * `<dataDir>/pglite` via `@tanstack/cms-store-postgres/pglite`; use
+   * `createPostgresStorage()` against a server for production (D12).
    */
   storage?: StorageAdapter
   /**

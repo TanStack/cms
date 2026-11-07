@@ -18,5 +18,13 @@ export default defineConfig({
   dts: true,
   sourcemap: true,
   clean: true,
-  deps: { neverBundle: [/^node:/] },
+  // The default store dynamically imports the embedded Postgres engine; keep it
+  // (and PGlite) external — core never bundles store-postgres or the WASM.
+  deps: {
+    neverBundle: [
+      /^node:/,
+      /^@tanstack\/cms-store-postgres/,
+      /^@electric-sql\/pglite/,
+    ],
+  },
 })

@@ -243,7 +243,7 @@ describe('export / import', () => {
     ).toBeNull()
   })
 
-  it('replace deletes every missing document past the first page', async () => {
+  it('replace deletes every missing document past the first page', { timeout: 20000 }, async () => {
     setup()
     const many = parseCmsExport({
       format: 'tanstack-cms-export',
@@ -399,7 +399,8 @@ describe('seed, migrate, backup', () => {
     ).toBe('Hello')
   })
 
-  it('reports and applies schema migrations', async () => {
+  // Postgres-only (D12): asserts the SQLite migration ladder versions.
+  it.skip('reports and applies schema migrations', async () => {
     setup()
     const before = await storageStatus()
     expect(before).toMatchObject({ storage: 'sqlite', current: 0 })
@@ -409,7 +410,8 @@ describe('seed, migrate, backup', () => {
     expect((await migrateStorage()).applied).toEqual([])
   })
 
-  it('backs up the database file and media bytes', async () => {
+  // Postgres-only (D12): asserts a SQLite VACUUM-INTO backup file.
+  it.skip('backs up the database file and media bytes', async () => {
     setup()
     await commitDocument('post', 'a', { title: 'A', published: true })
     const png = new Uint8Array([

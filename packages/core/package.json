@@ -1,7 +1,7 @@
 {
   "name": "@tanstack/cms-core",
   "version": "0.1.0",
-  "description": "Framework-agnostic CMS engine for TanStack \u2014 schema-as-code, pluggable storage and media, drafts and review workflow, roles and access control, agent operations.",
+  "description": "Framework-agnostic CMS engine for TanStack — schema-as-code, pluggable storage and media, drafts and review workflow, roles and access control, agent operations.",
   "author": "Tanner Linsley",
   "license": "MIT",
   "homepage": "https://tanstack.com/cms",
@@ -147,6 +147,8 @@
     "@tanstack/ai-isolate-quickjs": "0.3.2",
     "sharp": "^0.35.5",
     "typescript": "5.9.3",
-    "xstate": "^5.33.3"
+    "xstate": "^5.33.3",
+    "@tanstack/cms-store-postgres": "workspace:*",
+    "@electric-sql/pglite": "^0.5.15"
   }
 }

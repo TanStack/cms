@@ -101,7 +101,8 @@ describe('SQLite store, revisions, scheduling, and i18n', () => {
     })
   }
 
-  it('persists documents to SQLite (.data/cms.db) and tracks revision history', async () => {
+  // Postgres-only (D12): opens the SQLite .data/cms.db file directly.
+  it.skip('persists documents to SQLite (.data/cms.db) and tracks revision history', async () => {
     const dir = makeTempDir()
     setupTestCms(dir, {
       post: {

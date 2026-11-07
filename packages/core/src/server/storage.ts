@@ -17,11 +17,7 @@ import { join } from 'node:path'
 import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
 import { isCollectionReadOnly } from '../schema'
 import { evaluateStorageQuery } from '../storage/markdown'
-import {
-  defaultSqlitePath,
-  resolveDataDir,
-  createSqliteStorage,
-} from '../storage/node-sqlite'
+import { resolveDataDir } from '../storage/node-sqlite'
 import { denormalize } from './indexing'
 import { ensureLocatorIndex } from './locator-index'
 import { locatorMatches } from './locators'
@@ -113,14 +109,62 @@ export function notifyStorageCommit(): void {
   dispatchLoading.set(config, loading)
 }
 
-function getDefaultSqliteAdapter(): StorageAdapter {
-  const path = defaultSqlitePath()
+/** The embedded default engine's data directory for the active config. */
+function defaultPglitePath(): string {
+  return `${resolveDataDir()}/pglite`
+}
+
+/**
+ * Load and cache the default store when an app configures none: embedded
+ * Postgres (PGlite), the dev engine (D12), keyed by its data directory so each
+ * config/test gets its own. A dynamic `import()` keeps core free of a static
+ * dependency on `@tanstack/cms-store-postgres` (which depends on core); the
+ * `init` scaffold installs it + `@electric-sql/pglite`.
+ */
+async function getDefaultAdapter(): Promise<StorageAdapter> {
+  const path = defaultPglitePath()
   let adapter = defaultAdapters.get(path)
   if (!adapter) {
-    adapter = createSqliteStorage({ path })
+    let createPgliteStorage
+    try {
+      ;({ createPgliteStorage } = await import(
+        '@tanstack/cms-store-postgres/pglite'
+      ))
+    } catch {
+      throw new Error(
+        'No `storage` configured and the embedded engine is unavailable. ' +
+          'Install @tanstack/cms-store-postgres and @electric-sql/pglite, or ' +
+          'pass defineCms({ storage }).',
+      )
+    }
+    adapter = createPgliteStorage({ dataDir: path })
     defaultAdapters.set(path, adapter)
   }
   return adapter
+}
+
+/** The cached default adapter for the sync resolvers; `getStorage` loads it first. */
+function requireDefaultAdapter(): StorageAdapter {
+  const adapter = defaultAdapters.get(defaultPglitePath())
+  if (!adapter) {
+    throw new Error(
+      'Default storage is not initialized yet; call getStorage() first.',
+    )
+  }
+  return adapter
+}
+
+/**
+ * Construct (not initialize) the default engine so the synchronous resolvers
+ * can return it. Callers that read the adapter without going through
+ * `getStorage` (status/migrate/backup) must await this first.
+ */
+export async function ensureDefaultAdapter(): Promise<void> {
+  const cfg = getCmsConfig()
+  const allColsHaveStorage =
+    Object.keys(cfg.collections).length > 0 &&
+    Object.values(cfg.collections).every((c) => Boolean(c.storage))
+  if (!cfg.storage && !allColsHaveStorage) await getDefaultAdapter()
 }
 
 function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
@@ -139,7 +183,7 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
 
   function getBase(): StorageAdapter {
     if (!baseAdapter) {
-      baseAdapter = getDefaultSqliteAdapter()
+      baseAdapter = requireDefaultAdapter()
     }
     return baseAdapter
   }
@@ -668,7 +712,7 @@ export function resolveStorageAdapter(): StorageAdapter {
     return composite
   }
   if (cfg.storage) return cfg.storage
-  return getDefaultSqliteAdapter()
+  return requireDefaultAdapter()
 }
 
 function indexedFields(): Array<string> {
@@ -736,6 +780,7 @@ export async function getStorage(options?: {
   /** Dispatcher internals must not kick themselves while acquiring storage. */
   dispatch?: boolean
 }): Promise<StorageAdapter> {
+  await ensureDefaultAdapter()
   const adapter = resolveStorageAdapter()
   let init = ready.get(adapter)
   if (!init) {

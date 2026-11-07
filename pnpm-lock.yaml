@@ -1423,6 +1423,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.5.15
+        version: 0.5.15
       '@mcp-b/transports':
         specifier: ^5.1.0
         version: 5.1.0
@@ -1438,6 +1441,9 @@ importers:
       '@tanstack/ai-isolate-quickjs':
         specifier: 0.3.2
         version: 0.3.2(@tanstack/ai-code-mode@0.5.5(@tanstack/ai@0.71.0(@opentelemetry/api@1.10.0)(zod@4.6.7))(zod@4.6.7))
+      '@tanstack/cms-store-postgres':
+        specifier: workspace:*
+        version: link:../store-postgres
       sharp:
         specifier: ^0.35.5
         version: 0.35.5(@types/node@24.19.2)

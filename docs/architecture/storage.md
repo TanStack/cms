@@ -33,12 +33,12 @@ With no `storage` or `media` configured, everything lives under one data directo
 
 ```text
 <dataDir>/
-  cms.db          # SQLite database (WAL mode)
+  pglite/         # embedded Postgres (PGlite) data directory
   uploads/
     <uuid>.png    # media bytes, served at /api/media/<uuid>
 ```
 
-`dataDir` resolves to `defineCms({ dataDir })`, then the `CMS_DATA_DIR` environment variable, then `<cwd>/.data`. The default SQLite store uses Node's built-in `node:sqlite` (Node 22.13 or later), so there is no native addon to install.
+`dataDir` resolves to `defineCms({ dataDir })`, then the `CMS_DATA_DIR` environment variable, then `<cwd>/.data`. The default store is **embedded Postgres (PGlite)** — the same Postgres adapter and migration ladder as a server, compiled to WebAssembly and run in-process, so there is no Postgres server to run in development (D12). It needs `@tanstack/cms-store-postgres` and `@electric-sql/pglite` installed (the `tanstack-cms init` scaffold adds them); move to `createPostgresStorage()` against a server for production.
 
 ```ts validate=type
 import { defineCms } from '@tanstack/cms-core'
@@ -50,16 +50,16 @@ export const cms = defineCms({
 })
 ```
 
-On first start, the store runs its migrations and writes `defineCms({ seed })` if the database has never been seeded. If no `storage` is configured and a legacy `<dataDir>/cms.json` exists, its documents and review queue are imported once instead.
+On first start, the store runs its migrations and writes `defineCms({ seed })` if the database has never been seeded.
 
 > [!TIP]
-> To reset a development app to its seed content, stop the server and delete `<dataDir>/cms.db` (plus its `-wal` and `-shm` files), or run `tanstack-cms seed --force`.
+> To reset a development app to its seed content, stop the server and delete `<dataDir>/pglite`, or run `tanstack-cms seed --force`.
 
 ## Storage Adapters
 
 Pass an adapter as `defineCms({ storage })`. Adapters are safe to construct in `cms.config.ts` (which is also bundled for the browser): they open connections lazily, on the server, on first use.
 
-### SQLite (default)
+### SQLite
 
 `createSqliteStorage({ path? })` from `@tanstack/cms-core/storage`. `path` defaults to `<dataDir>/cms.db`; use `':memory:'` for throwaway test databases.
 

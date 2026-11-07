@@ -13,7 +13,12 @@ import { isCollectionReadOnly } from '../schema'
 import { requireStorageCapability } from '../storage/capabilities'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
-import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
+import {
+  ensureDefaultAdapter,
+  getStorage,
+  resolveStorageAdapter,
+  uniqueFieldSpecs,
+} from './storage'
 import { enqueueEvent } from './outbox'
 import { systemContext } from './access-context'
 import {
@@ -708,6 +713,7 @@ export interface StorageStatus {
 
 /** Schema version of the configured storage, without migrating or seeding it. */
 export async function storageStatus(): Promise<StorageStatus> {
+  await ensureDefaultAdapter()
   const adapter = resolveStorageAdapter()
   const status = await adapter.schemaStatus?.()
   return { storage: adapter.name, ...status }
@@ -722,6 +728,7 @@ export type StorageHealth =
  * A schema behind `latest` (run `tanstack-cms migrate`) is unhealthy.
  */
 export async function storageHealth(): Promise<StorageHealth> {
+  await ensureDefaultAdapter()
   const adapter = resolveStorageAdapter()
   try {
     const storage = await getStorage()
@@ -751,6 +758,7 @@ export async function storageHealth(): Promise<StorageHealth> {
 export async function migrateStorage(): Promise<
   StorageStatus & { applied: Array<number> }
 > {
+  await ensureDefaultAdapter()
   const adapter = resolveStorageAdapter()
   const applied = adapter.migrate ? await adapter.migrate() : []
   if (!adapter.migrate) await adapter.init()
