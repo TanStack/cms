@@ -1017,16 +1017,22 @@ export function createPostgresStorage(
       async claimEvents(nowIso, limit) {
         // Atomic claim: `FOR UPDATE SKIP LOCKED` lets many dispatchers pull
         // disjoint rows without blocking each other (one statement = one tx).
+        // The CTE's outer ORDER BY matters: `UPDATE … RETURNING` does not
+        // preserve the subquery's order, so sort the claimed rows by insertion
+        // order (`occurred_at, seq`) to deliver events in the order they fired.
         const rows = await q<EventOutboxRow>(
-          `UPDATE ${t('event_outbox')} SET status = 'claimed', claimed_at = $1
-           WHERE id IN (
-             SELECT id FROM ${t('event_outbox')}
-             WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
-             ORDER BY occurred_at
-             FOR UPDATE SKIP LOCKED
-             LIMIT $2
+          `WITH claimed AS (
+             UPDATE ${t('event_outbox')} SET status = 'claimed', claimed_at = $1
+             WHERE id IN (
+               SELECT id FROM ${t('event_outbox')}
+               WHERE status = 'pending' AND (next_attempt_at IS NULL OR next_attempt_at <= $1)
+               ORDER BY occurred_at, seq
+               FOR UPDATE SKIP LOCKED
+               LIMIT $2
+             )
+             RETURNING *
            )
-           RETURNING *`,
+           SELECT * FROM claimed ORDER BY occurred_at, seq`,
           [nowIso, limit],
         )
         return rows.map(toEventRecord)

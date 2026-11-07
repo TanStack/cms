@@ -145,6 +145,7 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       await client.query(`
       CREATE TABLE ${t('event_outbox')} (
         id TEXT PRIMARY KEY,
+        seq BIGSERIAL,
         type TEXT NOT NULL,
         collection TEXT,
         doc_id TEXT,
