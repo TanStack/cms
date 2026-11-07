@@ -345,9 +345,18 @@ describe('createCmsCollectionOptions', () => {
       (ssrOpts as unknown as Record<string, unknown>).unsubscribe,
     ).toBeUndefined()
 
-    // Simulate browser environment
+    // Initialize the embedded Postgres (PGlite) store on the Node path before
+    // faking `window`. PGlite switches to browser mode when `window` exists and
+    // then calls browser-only globals (e.g. `window.encodeURIComponent`) that a
+    // fake window lacks; pre-caching the instance here keeps it on the Node
+    // path for the server-side handler this test drives in-process.
+    await commitDocument('post', 'warm', { title: 'Warm', published: true })
+
+    // Simulate browser environment (a Location is needed by URL resolution
+    // once the live sync/SSE path runs).
     const g = globalThis as Record<string, unknown>
-    g.window = {}
+    g.window = { location: new URL('http://cms.test/') }
+    const live: Array<{ cleanup: () => Promise<void> }> = []
     try {
       const opts1 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
       const opts2 = createCmsCollectionOptions(cms, qc, 'post', { live: true })
@@ -365,16 +374,21 @@ describe('createCmsCollectionOptions', () => {
 
       // Once a collection is created and preloads it triggers sync → SSE opens
       const col1 = createCollection(opts1)
+      live.push(col1)
       await col1.toArrayWhenReady()
       await new Promise((r) => setTimeout(r, 15))
       expect(sseFetchCount).toBe(1)
 
       // A second collection for the same (cms, qc, collection) reuses the connection
       const col2 = createCollection(opts2)
+      live.push(col2)
       await col2.toArrayWhenReady()
       await new Promise((r) => setTimeout(r, 15))
       expect(sseFetchCount).toBe(1) // still only 1 — ref-counted
     } finally {
+      // Stop the live collections' sync/SSE before teardown so no late store
+      // read races afterEach's closeStore()/rmSync.
+      await Promise.all(live.map((c) => c.cleanup()))
       delete g.window
     }
   })
