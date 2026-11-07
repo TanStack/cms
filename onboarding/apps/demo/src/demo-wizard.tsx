@@ -7,12 +7,18 @@ import { teamPickerControl } from './controls/team-picker'
 import { TeamPicker } from './controls/team-picker-ui'
 import { setInterestsTool } from './flows/product'
 
-const AUTH_SEED = {
-  auth: {
-    email: 'jack@example.com',
-    givenName: 'Jack',
-    familyName: 'Herrington',
-  },
+const AUTH = {
+  email: 'jack@example.com',
+  givenName: 'Jack',
+  familyName: 'Herrington',
+}
+
+// The account fields pre-filled from the signed-in user. `seed` is gone (F2.5);
+// the app is the one source of initial values and computes them here.
+const authInitialValues = {
+  email: AUTH.email,
+  firstName: AUTH.givenName,
+  lastName: AUTH.familyName,
 }
 
 export function DemoWizard({
@@ -25,7 +31,8 @@ export function DemoWizard({
   // The machine is created here (controlled mode) so the same instance can
   // drive both the wizard and the `?step=` URL sync.
   const machine = useOnboarding(flow, {
-    seedContext: AUTH_SEED,
+    context: { auth: AUTH },
+    initialValues: authInitialValues,
     controls: [teamPickerControl],
     tools: [setInterestsTool],
     submits: {

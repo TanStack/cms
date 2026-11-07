@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createOnboardingMachine } from '@tanstack/onboarding-core'
+import { createOnboardingMachine, listNamespaces } from '@tanstack/onboarding-core'
 import {
   ONBOARDING_SYSTEM_TOOLS,
   buildOnboardingSystemPrompt,
@@ -12,20 +12,18 @@ import { runOnboardingTurn } from '@tanstack/onboarding-ai'
 
 describe('onboarding-demo flows', () => {
   it('keeps account and product setups independent', () => {
-    expect(accountSetup.kind).toBe('account')
-    expect(productSetup.kind).toBe('product')
+    expect(accountSetup.id).toBe('demo-account-setup')
+    expect(productSetup.id).toBe('demo-product-setup')
+    expect(listNamespaces(accountSetup)).toEqual(['account'])
+    expect(listNamespaces(productSetup)).toEqual(['interests'])
   })
 
   it('supports namespaced validate on a merged flow', async () => {
     const machine = createOnboardingMachine(mergedDemo, {
       persistence: null,
-      seedContext: {
-        auth: {
-          email: 'jack@example.com',
-          givenName: 'Jack',
-          familyName: 'Herrington',
-        },
-      },
+      controls: [teamPickerControl],
+      tools: [setInterestsTool],
+      submits: { 'demo.createAccount': async () => {} },
       initialValues: {
         firstName: 'Jack',
         lastName: 'Herrington',

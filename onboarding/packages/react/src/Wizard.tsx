@@ -133,7 +133,6 @@ function OnboardingWizardInner<
         className="onboarding-wizard"
         data-onboarding-flow={flow.id}
         data-onboarding-step={step?.id}
-        data-onboarding-kind={flow.kind}
       >
         <header className="onboarding-wizard-progress">
           <p>
@@ -203,7 +202,11 @@ function OnboardingWizardInner<
           )
         ) : null}
 
-        {state.issues.length ? (
+        {/* A3: one error channel per layer. While a form step is mounted,
+            TanStack Form owns error display (field `meta.errors`, form
+            `errorMap`); the machine's `state.issues` list renders only for
+            control / conversation steps and completion failures. */}
+        {step?.type !== 'form' && state.issues.length ? (
           <ul className="onboarding-issues" aria-live="polite">
             {state.issues.map((issue) => (
               <li key={`${issue.path}-${issue.message}`}>{issue.message}</li>

@@ -182,7 +182,7 @@ export function SelectField({ field }: OnboardingFieldComponentProps) {
         onBlur={api.handleBlur}
         onChange={(e) => api.handleChange(e.target.value)}
       >
-        <option value="" disabled={field.required !== false}>
+        <option value="" disabled={field.required === true}>
           {field.description ?? 'Select…'}
         </option>
         {(field.options ?? []).map((option) => (
@@ -269,9 +269,14 @@ export const {
 type FormSchema = FormStandardSchema<never, unknown>
 
 /**
- * Standard Schema wrapper that only reports synchronous results. Async inner
- * results resolve as valid here and are handled by `asyncOnlySchema` in the
- * matching async validator slot — never silently dropped.
+ * Internal Form-slot routing (A5): `syncOnlySchema` / `asyncOnlySchema` split
+ * one Standard Schema across Form's synchronous and asynchronous validator
+ * slots so a sync slot never awaits. They are internal mechanics, **not** a
+ * headline API and **not** a sync-result contract — an async schema in the
+ * sync slot reports valid there and is handled by the async slot, never
+ * silently dropped.
+ *
+ * Standard Schema wrapper that only reports synchronous results.
  */
 export function syncOnlySchema(schema: StandardSchemaV1): FormSchema {
   const wrapped: StandardSchemaV1 = {

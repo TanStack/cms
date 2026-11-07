@@ -1,4 +1,4 @@
-import { describe, expect, it, afterEach } from 'vitest'
+import { describe, expect, it, afterEach, vi } from 'vitest'
 import {
   render,
   screen,
@@ -28,7 +28,6 @@ afterEach(() => {
 
 const prefsFlow = defineOnboarding({
   id: 'prefs-flow',
-  kind: 'custom',
   steps: [
     formStep({
       id: 'prefs',
@@ -69,22 +68,32 @@ describe('default field components', () => {
     expect(screen.getByLabelText('Plan').tagName).toBe('SELECT')
   })
 
-  it('live-syncs values into the machine with inputType-aware types', () => {
-    const machine = createOnboardingMachine(prefsFlow, { persistence: null })
+  it('commits typed values to the machine on submit, not per keystroke (A1)', async () => {
+    const machine = createOnboardingMachine(prefsFlow, {
+      persistence: null,
+      onComplete: async () => {},
+    })
     const step = prefsFlow.steps[0] as FormStepDef
     render(<OnboardingFormStep step={step} machine={machine} />)
 
     fireEvent.change(screen.getByLabelText('Bio'), {
       target: { value: 'Hello there' },
     })
-    expect(machine.state.values.bio).toBe('Hello there')
-
     fireEvent.click(screen.getByLabelText('Newsletter'))
-    expect(machine.state.values.newsletter).toBe(true)
-
     fireEvent.change(screen.getByLabelText('Seats'), {
       target: { value: '4' },
     })
+
+    // A1: TanStack Form owns per-keystroke state — the machine is untouched
+    // until submit, when the validated values are committed at step granularity.
+    expect(machine.state.values.bio).toBe('')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => {
+      expect(machine.state.values.bio).toBe('Hello there')
+    })
+    // inputType-aware coercion survives the commit.
+    expect(machine.state.values.newsletter).toBe(true)
     expect(machine.state.values.seats).toBe(4)
   })
 
@@ -106,7 +115,6 @@ describe('default field components', () => {
     }
     const flow = defineOnboarding({
       id: 'shout-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'motto',
@@ -136,11 +144,48 @@ describe('default field components', () => {
   })
 })
 
+describe('stacking (A2 — one validation pass)', () => {
+  it('advances via next({ skipStepValidation: true }) and never re-validates through machine.validate', async () => {
+    const flow = defineOnboarding({
+      id: 'a2-flow',
+      steps: [
+        formStep({
+          id: 'only',
+          title: 'Only',
+          fields: [
+            { name: 'name', label: 'Name', schema: z.string().min(1) },
+          ],
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, {
+      persistence: null,
+      onComplete: async () => {},
+    })
+    const validateSpy = vi.spyOn(machine, 'validate')
+    const nextSpy = vi.spyOn(machine, 'next')
+    render(
+      <OnboardingFormStep step={flow.steps[0] as FormStepDef} machine={machine} />,
+    )
+    fireEvent.change(screen.getByLabelText('Name'), {
+      target: { value: 'Jack' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => {
+      expect(nextSpy).toHaveBeenCalled()
+    })
+    // Form validated the step; the adapter advances with validation skipped and
+    // the machine never re-runs its own `validate()` for the mounted step.
+    expect(nextSpy).toHaveBeenCalledWith({ skipStepValidation: true })
+    expect(validateSpy).not.toHaveBeenCalled()
+    expect(machine.state.values.name).toBe('Jack')
+  })
+})
+
 describe('validator wiring', () => {
   it('runs async field schemas via onChangeAsync instead of dropping them', async () => {
     const flow = defineOnboarding({
       id: 'async-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'profile',
@@ -175,8 +220,9 @@ describe('validator wiring', () => {
       },
       { timeout: 3000 },
     )
-    expect(machine.state.values.handle).toBe('jack')
-    // The machine's async validate() reports the same issue (B7).
+    // A1: no per-keystroke sync — the machine still holds the initial value.
+    expect(machine.state.values.handle).toBe('')
+    // The machine's async validate() reports the same issue against '' (B7).
     const result = await machine.validate()
     expect(result.ok).toBe(false)
     expect(
@@ -187,7 +233,6 @@ describe('validator wiring', () => {
   it('blocks submit on the step-level schema and advances once it passes', async () => {
     const flow = defineOnboarding({
       id: 'confirm-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'credentials',

@@ -2,9 +2,7 @@
  * Incubating types for @tanstack/onboarding-core.
  */
 
-export type OnboardingKind = 'account' | 'product' | 'custom'
-
-/** Canned section id — used when merging packs and namespacing validate(). */
+/** Canned section id — used when merging flows and namespacing validate(). */
 export type OnboardingNamespace = string
 
 export type SystemPromptExtension = {
@@ -12,7 +10,13 @@ export type SystemPromptExtension = {
   append?: string
 }
 
-export type OnboardingSeedContext = {
+/**
+ * App-supplied context passed to `createOnboardingMachine(flow, { context })`
+ * and handed to each step's `when` predicate. A read-only input describing the
+ * surrounding app (signed-in user, profile, feature flags, …) — it does not
+ * seed values (use `initialValues` for that).
+ */
+export type OnboardingContext = {
   auth?: Record<string, unknown>
   profile?: Record<string, unknown>
   [key: string]: unknown
@@ -87,6 +91,12 @@ export type OnboardingFieldDef = {
   schema?: StandardSchemaV1
   defaultValue?: unknown
   readOnly?: boolean
+  /**
+   * Declared UI hint (default **false**) — drives the required marker and the
+   * select placeholder behaviour. **Not** consumed by core validation:
+   * requiredness is expressed through field/step schemas (and TanStack Form
+   * validators), never by this flag.
+   */
   required?: boolean
   /**
    * Whether the field's value may be written to the persistence snapshot
@@ -99,7 +109,7 @@ export type OnboardingFieldDef = {
 
 export type StepContext = {
   values: Record<string, unknown>
-  seed: OnboardingSeedContext
+  context: OnboardingContext
 }
 
 export type StepBase = {
@@ -109,6 +119,10 @@ export type StepBase = {
   optional?: boolean
   title?: string
   description?: string
+  /**
+   * Visibility predicate. Must be **pure and cheap** — it runs on every state
+   * publish (any value change), against `{ values, context }`.
+   */
   when?: (ctx: StepContext) => boolean
 }
 
@@ -117,8 +131,13 @@ export type FormStepDef = StepBase & {
   fields: Array<OnboardingFieldDef>
   /**
    * Step-level Standard Schema for cross-field rules (password confirmation,
-   * etc.). Validated against the whole values object by the machine and wired
-   * as a form-level `onSubmit` validator by the react adapter.
+   * etc.). Validated against the whole values object by the machine (headless
+   * path) and wired as a form-level `onSubmit` validator by the react adapter.
+   *
+   * React constraint: in the Form path this schema runs in Form's synchronous
+   * `onSubmit` slot, so it must be sync-capable (async rules flow to
+   * `onSubmitAsync`); a schema that is async in the sync slot is reported as
+   * valid there and handled by the async slot, never silently dropped.
    */
   schema?: StandardSchemaV1
   /** Adapter id resolved via machine submits map. */
@@ -152,16 +171,15 @@ export type OnboardingFlowDef<
   TValues extends OnboardingValues = OnboardingValues,
 > = {
   id: string
-  kind: OnboardingKind
   persistence?: 'session' | 'local' | 'none'
   /**
-   * Optional flow-level Standard Schema describing the collected values. A
-   * typing seam only (not validated at runtime yet): it infers `TValues`,
-   * which types `machine.state.values`, `setValue` paths, the `seed` return,
-   * `onComplete`, and submit handlers.
+   * Optional flow-level Standard Schema describing the collected values. It
+   * infers `TValues`, which types `machine.state.values`, `setValue` paths,
+   * `onComplete`, and submit handlers — and it is **enforced at completion**:
+   * `completeFlow()` validates the full values against it as part of the
+   * completion gate (its issues merge into the completion `ValidationResult`).
    */
   schema?: StandardSchemaV1<TValues>
-  seed?: (ctx: OnboardingSeedContext) => Partial<NoInfer<TValues>>
   systemPrompt?: SystemPromptExtension
   steps: Array<OnboardingStepDef>
 }

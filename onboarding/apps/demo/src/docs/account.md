@@ -1,12 +1,12 @@
 ## Account setup
 
-A **form step** collects identity fields. `accountFields()` supplies the standard email, password and name fields, each validated by its own Zod schema, and `seed` pre-fills them from the signed-in user. The step's `submit` names an adapter, `demo.createAccount`, instead of calling an API itself, so the flow stays plain data and the app decides what submitting means.
+A **form step** collects identity fields. `accountFields()` supplies the standard email, password and name fields, each validated by its own Zod schema. The step's `submit` names an adapter, `demo.createAccount`, instead of calling an API itself, so the flow stays plain data and the app decides what submitting means.
 
 <!-- @source flows/account.ts -->
 
 ### Mounting the wizard
 
-The machine is created with `useOnboarding` and handed to `OnboardingWizard` via the `machine` prop (controlled mode), so the same instance can drive URL sync below. `seedContext` feeds the flow's `seed`, `submits` maps adapter names to functions, `onComplete` receives the final values, and the injected `conversation` renderer wraps `OnboardingChatStep` from `@tanstack/react-onboarding/chat` around a remote provider. The same component renders all three variants.
+The machine is created with `useOnboarding` and handed to `OnboardingWizard` via the `machine` prop (controlled mode), so the same instance can drive URL sync below. `initialValues` pre-fills the account fields from the signed-in user, `context` carries app context to each step's `when`, `submits` maps adapter names to functions, `onComplete` receives the final values, and the injected `conversation` renderer wraps `OnboardingChatStep` from `@tanstack/react-onboarding/chat` around a remote provider. The same component renders all three variants.
 
 <!-- @source demo-wizard.tsx -->
 

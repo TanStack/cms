@@ -26,7 +26,6 @@ afterEach(() => {
 
 const flow = defineOnboarding({
   id: 'account-setup',
-  kind: 'account',
   steps: [
     formStep({
       id: 'profile',
@@ -107,7 +106,6 @@ describe('OnboardingWizard', () => {
     }
     const controlFlow = defineOnboarding({
       id: 'control-setup',
-      kind: 'custom',
       steps: [
         controlStep({
           id: 'color',
@@ -137,11 +135,15 @@ describe('OnboardingWizard', () => {
   it('shows a fallback when no control UI is provided', () => {
     const controlFlow = defineOnboarding({
       id: 'control-missing',
-      kind: 'custom',
       steps: [controlStep({ id: 'color', control: 'demo.colorPicker' })],
     })
     render(
-      <OnboardingWizard flow={controlFlow} options={{ persistence: null }} />,
+      <OnboardingWizard
+        flow={controlFlow}
+        // Control def registered (construction requires it), but no UI
+        // component is provided — so the fallback renders.
+        options={{ persistence: null, controls: [{ id: 'demo.colorPicker' }] }}
+      />,
     )
     expect(screen.getByText(/No UI provided for control/)).toBeTruthy()
   })
@@ -149,7 +151,6 @@ describe('OnboardingWizard', () => {
   it('renders conversation steps through the injected conversation renderer', async () => {
     const chatFlow = defineOnboarding({
       id: 'chat-setup',
-      kind: 'custom',
       steps: [
         conversationStep({
           id: 'interests',
@@ -213,7 +214,6 @@ describe('OnboardingWizard', () => {
     // defaults. Mirrors the demo account `profile` → `viewing-habits` flow.
     const twoStepFlow = defineOnboarding({
       id: 'two-form-steps',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'profile',
@@ -268,7 +268,6 @@ describe('OnboardingWizard', () => {
   it('asks for a conversation renderer when none is injected', () => {
     const chatFlow = defineOnboarding({
       id: 'chat-missing',
-      kind: 'custom',
       steps: [conversationStep({ id: 'interests' })],
     })
     render(<OnboardingWizard flow={chatFlow} options={{ persistence: null }} />)

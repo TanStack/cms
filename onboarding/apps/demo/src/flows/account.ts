@@ -8,13 +8,7 @@ import {
 /** Account setup — credentials / identity. */
 export const accountSetup = defineOnboarding({
   id: 'demo-account-setup',
-  kind: 'account',
   persistence: 'none',
-  seed: ({ auth }) => ({
-    email: typeof auth?.email === 'string' ? auth.email : '',
-    firstName: typeof auth?.givenName === 'string' ? auth.givenName : '',
-    lastName: typeof auth?.familyName === 'string' ? auth.familyName : '',
-  }),
   steps: [
     formStep({
       id: 'profile',

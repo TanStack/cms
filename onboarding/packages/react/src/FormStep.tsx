@@ -44,15 +44,19 @@ export function OnboardingFormStep({
   /** App field components (extend/override the defaults), keyed by name. */
   fieldComponents?: OnboardingFieldComponents
 }) {
+  // Stacking (A1/A2): TanStack Form owns this step's field state and validation
+  // while it is mounted. The machine is touched at exactly two moments — mount
+  // (defaults initialize from machine values) and submit (the validated values
+  // are committed via `setValues`, then the machine advances). There is no
+  // per-keystroke sync, and the machine does not re-validate what Form just
+  // validated: `next({ skipStepValidation: true })` skips the redundant pass.
   const form = useOnboardingForm({
     ...onboardingStepFormOptions(step, machine.state.values),
     validators: onboardingStepValidators(step),
     onSubmit: async ({ value }) => {
       machine.setValues(value)
-      const result = await machine.validate({ currentStep: true })
-      if (!result.ok) return
       if (onSubmit) await onSubmit()
-      else await machine.next()
+      else await machine.next({ skipStepValidation: true })
     },
   })
 
@@ -74,11 +78,6 @@ export function OnboardingFormStep({
             key={field.name}
             name={field.name}
             validators={onboardingFieldValidators(field)}
-            listeners={{
-              // Live sync — the machine stays the source of truth while Form
-              // owns per-keystroke state and validation display.
-              onChange: ({ value }) => machine.setValue(field.name, value),
-            }}
             children={() =>
               Component ? (
                 <Component field={field} />

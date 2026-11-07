@@ -19,6 +19,19 @@ For a live model, split that provider across the network:
 
 The adapter and API key only ever exist on the server.
 
+## What the model sees
+
+- **Field descriptions are LLM-facing.** Each form field's `description` is
+  compiled into a `Fields:` section of the system prompt (built by
+  `buildOnboardingSystemPrompt`), so the model knows what a field means when it
+  decides what to fill via `set_field`. This is the one place `field.description`
+  reaches the model.
+- **Redacted live state.** The model's view of collected values comes from
+  `machine.getFlowState()` (sent as runtime context and returned by the
+  `get_flow_state` tool). It redacts the non-persisted set — `inputType:
+  'password'` fields and anything with `persist: false` — so secrets never reach
+  the model, mirroring what the persistence snapshot strips.
+
 ## Recommended setup (TanStack Start)
 
 ```bash

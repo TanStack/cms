@@ -191,7 +191,6 @@ const SERVICES = [
 /** Taste setup — viewing habits, genres, TMDB favorites, and a taste chat. */
 export const tasteSetup = defineOnboarding({
   id: 'demo-taste-setup',
-  kind: 'product',
   persistence: 'none',
   schema: tasteValuesSchema,
   systemPrompt: {
@@ -293,13 +292,31 @@ export const tasteSetup = defineOnboarding({
   ],
 })
 
+/** Account-section values, mirroring the `accountSetup` field schemas. */
+const accountValuesSchema = z.object({
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  email: z.email(),
+  password: z.string().min(8),
+  timezone: z.string().min(1),
+})
+
+/**
+ * Combined values schema for the merged flow (F1.3): account + taste, so the
+ * merged flow is typed end-to-end like its parents and `completeFlow()`
+ * enforces it as the completion gate.
+ */
+const entertainmentValuesSchema = accountValuesSchema.extend(
+  tasteValuesSchema.shape,
+)
+
 /**
  * The entertainment-site example: canned account section + taste setup merged
  * into one flow, persisted to sessionStorage (passwords are excluded from the
- * snapshot by default).
+ * snapshot by default). Typed via the merged `schema` (F1.3).
  */
 export const entertainmentDemo = mergeOnboardingFlows(
   'demo-entertainment',
   [accountSetup, tasteSetup],
-  { persistence: 'session' },
+  { persistence: 'session', schema: entertainmentValuesSchema },
 )

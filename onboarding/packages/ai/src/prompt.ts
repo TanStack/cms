@@ -11,6 +11,25 @@ Do not invent required field values the user has not provided.
 Honor optional steps — offer skip_optional_step when appropriate.
 When the user provides information, call set_field (or the matching app tool) then validate.`
 
+/**
+ * F1.6: `field.description` is LLM-facing. The single place it reaches the
+ * model is here — a "Fields" guide in the system prompt — so models can use
+ * each field's intent when deciding what to fill via `set_field`. (Documented
+ * in docs/tanstack-ai.md.)
+ */
+function fieldGuide(flow: OnboardingFlowDef): string {
+  const lines: Array<string> = []
+  for (const step of flow.steps) {
+    if (step.type !== 'form') continue
+    for (const field of step.fields) {
+      if (field.readOnly || !field.description) continue
+      const label = field.label ? ` (${field.label})` : ''
+      lines.push(`- ${field.name}${label}: ${field.description}`)
+    }
+  }
+  return lines.length ? `Fields:\n${lines.join('\n')}` : ''
+}
+
 export function buildOnboardingSystemPrompt(options: {
   flow: OnboardingFlowDef
   stepPrompt?: SystemPromptExtension | string
@@ -22,6 +41,9 @@ export function buildOnboardingSystemPrompt(options: {
     .map((tool) => `- ${tool.name}: ${tool.description}`)
     .join('\n')
   parts.push(`System tools:\n${toolLines}`)
+
+  const fields = fieldGuide(options.flow)
+  if (fields) parts.push(fields)
 
   if (options.flow.systemPrompt?.prepend) {
     parts.push(options.flow.systemPrompt.prepend)

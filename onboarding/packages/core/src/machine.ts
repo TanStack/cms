@@ -9,10 +9,10 @@ import {
 } from './schema'
 import type {
   OnboardingChatMessage,
+  OnboardingContext,
   OnboardingControlDef,
   OnboardingFlowDef,
   OnboardingMachineState,
-  OnboardingSeedContext,
   OnboardingStepDef,
   OnboardingToolDef,
   OnboardingValues,
@@ -23,10 +23,29 @@ import type {
   ValidationResult,
 } from './types'
 
+/**
+ * System tool names reserved by `@tanstack/onboarding-ai`. Mirrored here (core
+ * must not depend on the ai package) so construction can reject app tools that
+ * collide with them — keep in sync with `ONBOARDING_SYSTEM_TOOLS`.
+ */
+const SYSTEM_TOOL_NAMES: ReadonlyArray<string> = [
+  'get_flow_state',
+  'set_field',
+  'validate',
+  'advance_step',
+  'go_back',
+  'skip_optional_step',
+  'complete_flow',
+]
+
 export type OnboardingMachineOptions<
   TValues extends OnboardingValues = OnboardingValues,
 > = {
-  seedContext?: OnboardingSeedContext
+  /**
+   * App context handed to each step's `when` predicate (signed-in user,
+   * profile, feature flags, …). Does not seed values — use `initialValues`.
+   */
+  context?: OnboardingContext
   initialValues?: Partial<TValues>
   persistence?: PersistenceAdapter | null
   /**
@@ -88,8 +107,17 @@ export type OnboardingMachine<
    * validation and is authoritative.
    */
   canAdvance: () => boolean
-  next: () => Promise<ValidationResult>
-  back: () => void
+  /**
+   * Validate the current step and advance. `skipStepValidation` is an
+   * adapter-facing escape hatch: the React Form adapter passes it after its own
+   * `handleSubmit` already validated the step, so the machine does not
+   * re-validate what Form just validated. Headless / AI callers never pass it;
+   * the headless contract (validate-then-advance) is unchanged.
+   */
+  // oxlint-disable-next-line typescript/method-signature-style
+  next(options?: { skipStepValidation?: boolean }): Promise<ValidationResult>
+  /** Go back one visible step. Reports whether it moved and to where. */
+  back: () => { moved: boolean; stepId: string | undefined }
   /**
    * Jump to a visible step. The current step is pushed onto the history stack
    * (real history is preserved), so `back()` returns to where you jumped from.
@@ -116,12 +144,10 @@ function defaultValuesForFlow(
   for (const step of flow.steps) {
     if (step.type === 'form') {
       for (const field of step.fields) {
-        if (field.defaultValue !== undefined) {
-          values[field.name] = field.defaultValue
-        } else if (field.required !== false) {
-          const fallback = defaultFieldValue(field)
-          if (fallback !== undefined) values[field.name] = fallback
-        }
+        // Seed a controlled initial value for every form field (independent of
+        // `required`, which no longer drives core logic — F3.2).
+        const fallback = defaultFieldValue(field)
+        if (fallback !== undefined) values[field.name] = fallback
       }
     }
   }
@@ -230,8 +256,7 @@ export function createOnboardingMachine<
   flow: OnboardingFlowDef<TValues>,
   options: OnboardingMachineOptions<NoInfer<TValues>> = {},
 ): OnboardingMachine<TValues> {
-  const seedContext = options.seedContext ?? {}
-  const seeded = flow.seed?.(seedContext) ?? {}
+  const context = options.context ?? {}
   const persistence =
     options.persistence === undefined
       ? resolvePersistence(flow.persistence)
@@ -239,18 +264,63 @@ export function createOnboardingMachine<
 
   const controls = new Map<string, OnboardingControlDef>()
   const tools = new Map<string, OnboardingToolDef>()
+  const registerTool = (tool: OnboardingToolDef, source: string) => {
+    if (!tool.name) throw new Error(`${source}: tool name is required`)
+    if (SYSTEM_TOOL_NAMES.includes(tool.name)) {
+      throw new Error(
+        `${source}: tool "${tool.name}" collides with a built-in system tool name`,
+      )
+    }
+    if (tools.has(tool.name)) {
+      throw new Error(`${source}: duplicate tool name "${tool.name}"`)
+    }
+    tools.set(tool.name, tool)
+  }
   for (const control of options.controls ?? []) {
     if (!control.id) throw new Error('controls: control id is required')
-    controls.set(control.id, control)
-    if (control.tool) {
-      if (!control.tool.name)
-        throw new Error('controls: control tool.name is required')
-      tools.set(control.tool.name, control.tool)
+    if (controls.has(control.id)) {
+      throw new Error(`controls: duplicate control id "${control.id}"`)
     }
+    controls.set(control.id, control)
+    if (control.tool) registerTool(control.tool, `controls["${control.id}"]`)
   }
   for (const tool of options.tools ?? []) {
-    if (!tool.name) throw new Error('tools: tool name is required')
-    tools.set(tool.name, tool)
+    registerTool(tool, 'tools')
+  }
+
+  // Construction cross-checks (F2.1): every submit / control / tool name a step
+  // references must resolve to a registration, or construction throws naming
+  // the step id and the missing registration — the guaranteed floor where
+  // TypeScript can't express it.
+  const submitNames = options.submits ?? {}
+  const knownToolNames = new Set<string>([...SYSTEM_TOOL_NAMES, ...tools.keys()])
+  for (const step of flow.steps) {
+    if (step.type === 'form' && step.submit && !(step.submit in submitNames)) {
+      throw new Error(
+        `createOnboardingMachine: step "${step.id}" references submit handler "${step.submit}" but no such handler is registered`,
+      )
+    }
+    if (step.type === 'control' && !controls.has(step.control)) {
+      throw new Error(
+        `createOnboardingMachine: step "${step.id}" references control "${step.control}" but no such control is registered`,
+      )
+    }
+    if (step.type === 'conversation') {
+      for (const controlId of step.controls ?? []) {
+        if (!controls.has(controlId)) {
+          throw new Error(
+            `createOnboardingMachine: step "${step.id}" references control "${controlId}" but no such control is registered`,
+          )
+        }
+      }
+      for (const toolName of step.tools ?? []) {
+        if (!knownToolNames.has(toolName)) {
+          throw new Error(
+            `createOnboardingMachine: step "${step.id}" references tool "${toolName}" but no such tool is registered`,
+          )
+        }
+      }
+    }
   }
 
   // Field paths excluded from persistence snapshots (C3): password fields
@@ -267,7 +337,7 @@ export function createOnboardingMachine<
   const flowOrder = new Map(flow.steps.map((step, index) => [step.id, index]))
 
   function stepsFor(values: Record<string, unknown>) {
-    return visibleSteps(flow, values, seedContext)
+    return visibleSteps(flow, values, context)
   }
 
   /**
@@ -308,7 +378,6 @@ export function createOnboardingMachine<
 
   const initialValues = {
     ...defaultValuesForFlow(flow),
-    ...seeded,
     ...options.initialValues,
   }
   let initialState: OnboardingMachineState = {
@@ -419,20 +488,70 @@ export function createOnboardingMachine<
     return { ok: issues.length === 0, issues }
   }
 
-  async function runSubmit(step: OnboardingStepDef) {
-    if (step.type !== 'form' || !step.submit) return
+  /**
+   * Run a form step's submit handler. Per the A3 proposal, a throwing app
+   * submit handler becomes a result + `state.error` — `next()` does not reject
+   * because the app's handler threw.
+   */
+  async function runSubmit(
+    step: OnboardingStepDef,
+  ): Promise<{ ok: boolean; message?: string }> {
+    if (step.type !== 'form' || !step.submit) return { ok: true }
     const handler = options.submits?.[step.submit]
     if (!handler || typeof handler !== 'function') {
-      throw new Error(`No submit handler registered for "${step.submit}"`)
+      // Unreachable after the construction check, but still a real message.
+      const message = `No submit handler registered for "${step.submit}"`
+      publish({ status: 'error', error: message })
+      return { ok: false, message }
     }
     publish({ status: 'submitting', error: null })
     try {
       await handler(store.state.values as TValues, { step, flow })
       publish({ status: 'ready' })
+      return { ok: true }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Submit failed'
       publish({ status: 'error', error: message })
-      throw error
+      return { ok: false, message }
+    }
+  }
+
+  /** F3.1: validate the flow-level schema against the full values object. */
+  async function validateFlowSchema(): Promise<Array<ValidationIssue>> {
+    if (!flow.schema) return []
+    const result = validateStandardSchema(flow.schema, store.state.values, '')
+    return result instanceof Promise ? await result : result
+  }
+
+  /**
+   * The completion gate: validate the whole flow and the flow-level schema,
+   * then run `onComplete`. `skipStepId` omits one step from the per-step pass —
+   * `next()` passes the step it just validated so the completion gate never
+   * re-validates it (A2 / F2.3). Direct `completeFlow()` skips nothing.
+   */
+  async function runCompletion(skipStepId?: string): Promise<ValidationResult> {
+    const steps = activeSteps().filter((step) => step.id !== skipStepId)
+    const issues: Array<ValidationIssue> = []
+    for (const step of steps) {
+      issues.push(
+        ...(await validateStepAll(step, store.state.values, controls)),
+      )
+    }
+    issues.push(...(await validateFlowSchema()))
+    publish({ issues })
+    if (issues.length) return { ok: false, issues }
+    publish({ status: 'submitting', error: null })
+    try {
+      await options.onComplete?.(store.state.values as TValues)
+      publish({ complete: true, status: 'ready', issues: [] })
+      return { ok: true, issues: [] }
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Could not complete onboarding'
+      publish({ status: 'error', error: message })
+      return { ok: false, issues: [{ path: '', message }] }
     }
   }
 
@@ -476,15 +595,31 @@ export function createOnboardingMachine<
       if (!step) return false
       return validateStepSync(step, store.state.values, controls).length === 0
     },
-    async next() {
+    async next(options: { skipStepValidation?: boolean } = {}) {
       const step = current()
-      if (!step) return { ok: false, issues: [] }
-      const result = await runValidate({ currentStep: true })
-      if (!result.ok) return result
-      await runSubmit(step)
+      if (!step) {
+        // F2.7: failures always carry a message.
+        const issues: Array<ValidationIssue> = [
+          { path: '', message: 'No current step to advance from' },
+        ]
+        publish({ issues })
+        return { ok: false, issues }
+      }
+      if (!options.skipStepValidation) {
+        const result = await runValidate({ currentStep: true })
+        if (!result.ok) return result
+      }
+      const submit = await runSubmit(step)
+      if (!submit.ok) {
+        return {
+          ok: false,
+          issues: [{ path: step.id, message: submit.message ?? 'Submit failed' }],
+        }
+      }
       const target = nextVisibleStep(step.id, activeSteps())
       if (!target) {
-        return api.completeFlow()
+        // Completion gate; skip re-validating the step we (or Form) just did.
+        return runCompletion(step.id)
       }
       publish({
         history: [...store.state.history, step.id],
@@ -507,7 +642,7 @@ export function createOnboardingMachine<
           break
         }
       }
-      if (!prevId) return
+      if (!prevId) return { moved: false, stepId: store.state.stepId }
       publish({
         history,
         stepId: prevId,
@@ -515,6 +650,7 @@ export function createOnboardingMachine<
         issues: [],
         error: null,
       })
+      return { moved: true, stepId: prevId }
     },
     goTo(stepId) {
       const steps = activeSteps()
@@ -559,27 +695,13 @@ export function createOnboardingMachine<
       return { ok: true, issues: [] }
     },
     async completeFlow() {
-      const result = await runValidate()
-      if (!result.ok) return result
-      publish({ status: 'submitting', error: null })
-      try {
-        await options.onComplete?.(store.state.values as TValues)
-        publish({ complete: true, status: 'ready', issues: [] })
-        return { ok: true, issues: [] }
-      } catch (error) {
-        const message =
-          error instanceof Error
-            ? error.message
-            : 'Could not complete onboarding'
-        publish({ status: 'error', error: message })
-        return {
-          ok: false,
-          issues: [{ path: '', message }],
-        }
-      }
+      return runCompletion()
     },
     getFlowState() {
       const step = current()
+      // F2.4: `requiredNext` is a sync-only read — paths with synchronous
+      // issues under the current step's schemas (async schemas are not awaited
+      // here; they surface through the async `validate()` paths).
       const requiredNext: Array<string> = []
       if (step) {
         for (const issue of validateStepSync(
@@ -594,7 +716,9 @@ export function createOnboardingMachine<
         stepId: step?.id,
         stepIndex: store.state.stepIndex,
         totalSteps: activeSteps().length,
-        values: { ...store.state.values } as TValues,
+        // F2.4: redact non-persisted values (passwords, `persist: false`) so
+        // they never reach the AI `get_flow_state` result.
+        values: { ...persistableValues(store.state.values) } as TValues,
         complete: store.state.complete,
         namespaces: listNamespaces(flow),
         requiredNext,
@@ -604,7 +728,6 @@ export function createOnboardingMachine<
       persistence?.clear(flow.id)
       const values = {
         ...defaultValuesForFlow(flow),
-        ...seeded,
         ...options.initialValues,
       }
       publish({

@@ -129,7 +129,6 @@ function mockAdapter(rounds: Array<MockRound>) {
 function interestsFlow() {
   return defineOnboarding({
     id: 'product',
-    kind: 'product',
     steps: [
       conversationStep({
         id: 'interests',

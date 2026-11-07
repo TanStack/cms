@@ -1,7 +1,8 @@
 # Namespaces & canned sections
 
-Flows may **merge canned onboarding sections** (account pack + interests pack).
-Each step can declare a `namespace` string id.
+Flows may **merge canned onboarding sections** — plain composition via
+`mergeOnboardingFlows`, no pack system. Each step can declare a `namespace`
+string id.
 
 ```ts
 import { mergeOnboardingFlows } from '@tanstack/onboarding-core'
@@ -17,5 +18,6 @@ async Standard Schemas (e.g. Zod `.refine(async …)`). Use the synchronous
 `machine.canAdvance()` fast-path for UI gating; `next()` / `completeFlow()` run
 the full async validation and are authoritative.
 
-Namespaces let an LLM or UI check one section after merging packs without
-failing unrelated sections still in progress.
+Namespaces let an LLM or UI check one merged section without failing unrelated
+sections still in progress. Pass `options.schema` to `mergeOnboardingFlows` to
+keep the merged flow typed end-to-end (and enforced at completion).

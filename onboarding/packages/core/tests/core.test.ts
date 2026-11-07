@@ -13,6 +13,8 @@ import {
   listNamespaces,
   mergeOnboardingFlows,
   readCompletionFlag,
+  validateStandardSchema,
+  validateStandardSchemaSync,
   withCompletionFlag,
   writeCompletionFlag,
 } from '../src/index'
@@ -21,14 +23,13 @@ import type { OnboardingControlDef, OnboardingMachine } from '../src/index'
 const emailSchema = z.email()
 const passwordSchema = z.string().min(8)
 
+// Submit handler registration shared by account-flow machines — construction
+// cross-checks (F2.1) require any referenced submit handler to be registered.
+const accountSubmits = { 'app.createAccount': async () => {} }
+
 function makeAccountFlow() {
   return defineOnboarding({
     id: 'account-setup',
-    kind: 'account',
-    seed: ({ auth }) => ({
-      email: typeof auth?.email === 'string' ? auth.email : undefined,
-      firstName: typeof auth?.givenName === 'string' ? auth.givenName : '',
-    }),
     steps: [
       formStep({
         id: 'profile',
@@ -48,7 +49,6 @@ function makeAccountFlow() {
 function makeProductFlow() {
   return defineOnboarding({
     id: 'product-setup',
-    kind: 'product',
     systemPrompt: { append: 'Help the user pick interests.' },
     steps: [
       conversationStep({
@@ -57,7 +57,8 @@ function makeProductFlow() {
         collect: z.object({
           interests: z.array(z.string()).min(1),
         }),
-        tools: ['set_interests'],
+        // `set_field` is a system tool, so this flow references only built-ins.
+        tools: ['set_field'],
       }),
       controlStep({
         id: 'teams',
@@ -74,7 +75,6 @@ function makeProductFlow() {
 function makeGatedFlow() {
   return defineOnboarding({
     id: 'gated-flow',
-    kind: 'custom',
     steps: [
       formStep({
         id: 'basics',
@@ -104,22 +104,80 @@ const teamPickerControl: OnboardingControlDef = {
   },
 }
 
+/** Machine options registering the teamPicker control (the product `teams` step). */
+const withTeamPicker = { controls: [teamPickerControl] }
+
 describe('defineOnboarding', () => {
   it('accepts account and product flows and merges namespaces', () => {
     const account = makeAccountFlow()
     const product = makeProductFlow()
-    expect(account.kind).toBe('account')
-    expect(product.kind).toBe('product')
+    expect(listNamespaces(account)).toEqual(['account'])
+    expect(listNamespaces(product)).toEqual(['interests'])
     const merged = mergeOnboardingFlows('merged', [account, product])
     expect(listNamespaces(merged)).toEqual(['account', 'interests'])
+  })
+
+  it('throws on a duplicate field path across the flow, naming both steps (F1.1/F1.2)', () => {
+    expect(() =>
+      defineOnboarding({
+        id: 'dup-field',
+        steps: [
+          formStep({ id: 'one', fields: [{ name: 'email' }] }),
+          formStep({ id: 'two', fields: [{ name: 'email' }] }),
+        ],
+      }),
+    ).toThrow(/duplicate field path "email" in steps "one" and "two"/)
+  })
+
+  it('duplicate fields are caught through mergeOnboardingFlows too (F1.2)', () => {
+    const a = defineOnboarding({
+      id: 'a',
+      steps: [formStep({ id: 'a-step', fields: [{ name: 'name' }] })],
+    })
+    const b = defineOnboarding({
+      id: 'b',
+      steps: [formStep({ id: 'b-step', fields: [{ name: 'name' }] })],
+    })
+    expect(() => mergeOnboardingFlows('merged', [a, b])).toThrow(
+      /duplicate field path "name" in steps "a-step" and "b-step"/,
+    )
+  })
+
+  it('throws on a select field with no options and on empty names/ids (F1.1)', () => {
+    expect(() =>
+      defineOnboarding({
+        id: 'bad-select',
+        steps: [
+          formStep({
+            id: 'pick',
+            fields: [{ name: 'plan', inputType: 'select' }],
+          }),
+        ],
+      }),
+    ).toThrow(/select field "plan" .* has no options/)
+
+    expect(() =>
+      defineOnboarding({
+        id: 'empty-field',
+        steps: [formStep({ id: 'step', fields: [{ name: '' }] })],
+      }),
+    ).toThrow(/field name is required/)
+
+    expect(() =>
+      defineOnboarding({
+        id: 'empty-control',
+        steps: [controlStep({ id: 'c', control: '' })],
+      }),
+    ).toThrow(/control name is required/)
   })
 })
 
 describe('createOnboardingMachine', () => {
-  it('seeds values from auth context', () => {
+  it('initializes values from initialValues (F2.5 — the one app source)', () => {
     const machine = createOnboardingMachine(makeAccountFlow(), {
-      seedContext: { auth: { email: 'jack@example.com', givenName: 'Jack' } },
+      initialValues: { email: 'jack@example.com', firstName: 'Jack' },
       persistence: null,
+      submits: accountSubmits,
     })
     expect(machine.state.values.email).toBe('jack@example.com')
     expect(machine.state.values.firstName).toBe('Jack')
@@ -128,6 +186,7 @@ describe('createOnboardingMachine', () => {
   it('exposes reactive state through a @tanstack/store Store', () => {
     const machine = createOnboardingMachine(makeAccountFlow(), {
       persistence: null,
+      submits: accountSubmits,
     })
     const seen: Array<unknown> = []
     const subscription = machine.store.subscribe((state) => {
@@ -145,7 +204,7 @@ describe('createOnboardingMachine', () => {
   it('scopes controls and tools to the machine instance', () => {
     const machine = createOnboardingMachine(makeProductFlow(), {
       persistence: null,
-      controls: [teamPickerControl],
+      ...withTeamPicker,
     })
     expect(machine.getControl('sports.teamPicker')).toBe(teamPickerControl)
     expect(machine.getTool('set_favorite_teams')).toBe(teamPickerControl.tool)
@@ -154,17 +213,77 @@ describe('createOnboardingMachine', () => {
       'set_favorite_teams',
     ])
 
-    const bare = createOnboardingMachine(makeProductFlow(), {
-      persistence: null,
+    // A reference-free flow needs no registrations.
+    const bareFlow = defineOnboarding({
+      id: 'bare',
+      steps: [formStep({ id: 'only', fields: [{ name: 'x', required: false }] })],
     })
+    const bare = createOnboardingMachine(bareFlow, { persistence: null })
     expect(bare.getControl('sports.teamPicker')).toBeUndefined()
     expect(bare.listTools()).toEqual([])
+  })
+
+  it('cross-checks flow references against registrations at construction (F2.1)', () => {
+    const submitFlow = defineOnboarding({
+      id: 'needs-submit',
+      steps: [
+        formStep({ id: 'profile', fields: [{ name: 'x' }], submit: 'save' }),
+      ],
+    })
+    expect(() =>
+      createOnboardingMachine(submitFlow, { persistence: null }),
+    ).toThrow(/step "profile" references submit handler "save"/)
+
+    const controlFlow = defineOnboarding({
+      id: 'needs-control',
+      steps: [controlStep({ id: 'pick', control: 'demo.picker' })],
+    })
+    expect(() =>
+      createOnboardingMachine(controlFlow, { persistence: null }),
+    ).toThrow(/step "pick" references control "demo.picker"/)
+
+    const toolFlow = defineOnboarding({
+      id: 'needs-tool',
+      steps: [conversationStep({ id: 'chat', tools: ['do_thing'] })],
+    })
+    expect(() =>
+      createOnboardingMachine(toolFlow, { persistence: null }),
+    ).toThrow(/step "chat" references tool "do_thing"/)
+  })
+
+  it('throws on duplicate control ids, duplicate tool names, and system-tool collisions (F2.6)', () => {
+    const flow = defineOnboarding({
+      id: 'reg-flow',
+      steps: [formStep({ id: 's', fields: [{ name: 'x', required: false }] })],
+    })
+    expect(() =>
+      createOnboardingMachine(flow, {
+        persistence: null,
+        controls: [{ id: 'dup' }, { id: 'dup' }],
+      }),
+    ).toThrow(/duplicate control id "dup"/)
+
+    expect(() =>
+      createOnboardingMachine(flow, {
+        persistence: null,
+        tools: [
+          { name: 'a', description: '' },
+          { name: 'a', description: '' },
+        ],
+      }),
+    ).toThrow(/duplicate tool name "a"/)
+
+    expect(() =>
+      createOnboardingMachine(flow, {
+        persistence: null,
+        tools: [{ name: 'set_field', description: 'collides' }],
+      }),
+    ).toThrow(/collides with a built-in system tool/)
   })
 
   it('uses an instance-scoped control schema during validation', async () => {
     const flow = defineOnboarding({
       id: 'control-flow',
-      kind: 'custom',
       steps: [
         controlStep({
           id: 'teams',
@@ -175,7 +294,7 @@ describe('createOnboardingMachine', () => {
     })
     const machine = createOnboardingMachine(flow, {
       persistence: null,
-      controls: [teamPickerControl],
+      ...withTeamPicker,
     })
     machine.setValue('teamIds', [])
     expect((await machine.validate()).ok).toBe(false)
@@ -186,6 +305,7 @@ describe('createOnboardingMachine', () => {
   it('validates the whole flow by default with schemas', async () => {
     const machine = createOnboardingMachine(makeAccountFlow(), {
       persistence: null,
+      submits: accountSubmits,
     })
     const result = await machine.validate()
     expect(result.ok).toBe(false)
@@ -199,6 +319,7 @@ describe('createOnboardingMachine', () => {
     ])
     const machine = createOnboardingMachine(merged, {
       persistence: null,
+      ...withTeamPicker,
       initialValues: {
         firstName: 'Jack',
         lastName: 'Herrington',
@@ -206,9 +327,7 @@ describe('createOnboardingMachine', () => {
         password: 'hunter2ok',
         interests: ['nba'],
       },
-      submits: {
-        'app.createAccount': async () => {},
-      },
+      submits: accountSubmits,
     })
     expect((await machine.validate({ namespace: 'account' })).ok).toBe(true)
     expect((await machine.validate({ namespace: 'interests' })).ok).toBe(true)
@@ -217,14 +336,18 @@ describe('createOnboardingMachine', () => {
 
   it('gates next() on current-step validation and supports back stack', async () => {
     const product = makeProductFlow()
-    const machine = createOnboardingMachine(product, { persistence: null })
+    const machine = createOnboardingMachine(product, {
+      persistence: null,
+      ...withTeamPicker,
+    })
     const blocked = await machine.next()
     expect(blocked.ok).toBe(false)
     machine.setValue('interests', ['nba'])
     const advanced = await machine.next()
     expect(advanced.ok).toBe(true)
     expect(machine.currentStep?.id).toBe('teams')
-    machine.back()
+    const back = machine.back()
+    expect(back).toEqual({ moved: true, stepId: 'interests' })
     expect(machine.currentStep?.id).toBe('interests')
   })
 
@@ -232,6 +355,7 @@ describe('createOnboardingMachine', () => {
     const product = makeProductFlow()
     const machine = createOnboardingMachine(product, {
       persistence: null,
+      ...withTeamPicker,
       onComplete: async () => {},
     })
     machine.setValue('interests', ['nba'])
@@ -246,11 +370,15 @@ describe('createOnboardingMachine', () => {
     const flow = makeAccountFlow()
     const first = createOnboardingMachine(flow, {
       persistence,
+      submits: accountSubmits,
       initialValues: { firstName: 'Jack' },
     })
     first.setValue('lastName', 'Herrington')
     first.goTo('profile')
-    const second = createOnboardingMachine(flow, { persistence })
+    const second = createOnboardingMachine(flow, {
+      persistence,
+      submits: accountSubmits,
+    })
     expect(second.state.values.firstName).toBe('Jack')
     expect(second.state.values.lastName).toBe('Herrington')
   })
@@ -290,9 +418,17 @@ describe('createOnboardingMachine', () => {
 
     // Hide "extras" — back() must land on basics, not the hidden step.
     machine.setValue('wantsExtras', false)
-    machine.back()
+    const back = machine.back()
+    expect(back).toEqual({ moved: true, stepId: 'basics' })
     expect(machine.currentStep?.id).toBe('basics')
     expect(machine.state.history).toEqual([])
+  })
+
+  it('back() reports when there is nowhere to go', () => {
+    const machine = createOnboardingMachine(makeGatedFlow(), {
+      persistence: null,
+    })
+    expect(machine.back()).toEqual({ moved: false, stepId: 'basics' })
   })
 
   it('restores persisted progress by stepId, not raw flow index (hidden steps)', async () => {
@@ -313,7 +449,6 @@ describe('createOnboardingMachine', () => {
     const persistence = createMemoryPersistence()
     const flow = defineOnboarding({
       id: 'secrets-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'credentials',
@@ -346,6 +481,34 @@ describe('createOnboardingMachine', () => {
     expect(restored.state.values.pin).toBe('1234')
   })
 
+  it('getFlowState() redacts non-persisted values (F2.4)', () => {
+    const flow = defineOnboarding({
+      id: 'redact-flow',
+      steps: [
+        formStep({
+          id: 'credentials',
+          fields: [
+            { name: 'email', inputType: 'email' },
+            { name: 'password', inputType: 'password' },
+            { name: 'secret', inputType: 'text', persist: false },
+          ],
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, { persistence: null })
+    machine.setValues({
+      email: 'jack@example.com',
+      password: 'hunter2ok',
+      secret: 'shh',
+    })
+    const state = machine.getFlowState()
+    expect(state.values.email).toBe('jack@example.com')
+    expect('password' in state.values).toBe(false)
+    expect('secret' in state.values).toBe(false)
+    // Live state still carries the secret — only the AI-facing view is redacted.
+    expect(machine.state.values.password).toBe('hunter2ok')
+  })
+
   it('goTo preserves real history so back() returns to the jump origin', () => {
     const machine = createOnboardingMachine(makeGatedFlow(), {
       persistence: null,
@@ -366,7 +529,10 @@ describe('createOnboardingMachine', () => {
   it('stores chat history on the machine and in the persistence snapshot', () => {
     const persistence = createMemoryPersistence()
     const flow = makeProductFlow()
-    const machine = createOnboardingMachine(flow, { persistence })
+    const machine = createOnboardingMachine(flow, {
+      persistence,
+      ...withTeamPicker,
+    })
     expect(machine.getChatHistory('interests')).toEqual([])
     machine.setChatHistory('interests', [
       { role: 'user', content: 'I like basketball' },
@@ -375,7 +541,10 @@ describe('createOnboardingMachine', () => {
     expect(machine.getChatHistory('interests')).toHaveLength(2)
     expect(machine.state.chat.interests?.[0]?.content).toBe('I like basketball')
 
-    const restored = createOnboardingMachine(flow, { persistence })
+    const restored = createOnboardingMachine(flow, {
+      persistence,
+      ...withTeamPicker,
+    })
     expect(restored.getChatHistory('interests')).toHaveLength(2)
 
     restored.reset()
@@ -386,7 +555,6 @@ describe('createOnboardingMachine', () => {
   it('supports async Standard Schemas in validate() with a sync canAdvance fast-path', async () => {
     const flow = defineOnboarding({
       id: 'async-validate-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'profile',
@@ -431,7 +599,6 @@ describe('createOnboardingMachine', () => {
   it('defaults values by inputType (checkbox false, number absent)', () => {
     const flow = defineOnboarding({
       id: 'defaults-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'prefs',
@@ -449,10 +616,9 @@ describe('createOnboardingMachine', () => {
     expect('seats' in machine.state.values).toBe(false)
   })
 
-  it('validates a step-level schema for cross-field rules', async () => {
+  it('validates a step-level schema for cross-field rules, dot-joining nested paths (A5)', async () => {
     const flow = defineOnboarding({
       id: 'step-schema-flow',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'credentials',
@@ -491,6 +657,37 @@ describe('createOnboardingMachine', () => {
     expect((await machine.validate()).ok).toBe(true)
   })
 
+  it('blocks completion when the flow-level schema is violated (F3.1)', async () => {
+    const flow = defineOnboarding({
+      id: 'flow-schema-flow',
+      schema: z.object({ age: z.number().min(18, 'Must be 18+') }),
+      steps: [
+        formStep({
+          id: 'details',
+          fields: [{ name: 'age', inputType: 'number', required: false }],
+        }),
+      ],
+    })
+    const completed: Array<unknown> = []
+    const machine = createOnboardingMachine(flow, {
+      persistence: null,
+      onComplete: (values) => {
+        completed.push(values.age)
+      },
+    })
+    machine.setValue('age', 16)
+    const blocked = await machine.completeFlow()
+    expect(blocked.ok).toBe(false)
+    expect(blocked.issues.some((i) => i.message === 'Must be 18+')).toBe(true)
+    expect(machine.complete).toBe(false)
+    expect(completed).toEqual([])
+
+    machine.setValue('age', 21)
+    const ok = await machine.completeFlow()
+    expect(ok.ok).toBe(true)
+    expect(completed).toEqual([21])
+  })
+
   it('records optional completion flags via withCompletionFlag', async () => {
     const store = new Map<string, string>()
     const flagStore = {
@@ -509,7 +706,7 @@ describe('createOnboardingMachine', () => {
     const machine = createOnboardingMachine(makeAccountFlow(), {
       persistence: null,
       onComplete,
-      submits: { 'app.createAccount': async () => {} },
+      submits: accountSubmits,
       initialValues: {
         firstName: 'Jack',
         lastName: 'Herrington',
@@ -531,16 +728,17 @@ describe('createOnboardingMachine', () => {
   })
 })
 
-describe('fieldValidationSchema', () => {
-  it('composes required + schema into one Standard Schema', () => {
+describe('fieldValidationSchema (F3.2 — declared schema only)', () => {
+  it('returns the declared schema and validates the value directly', () => {
     const schema = fieldValidationSchema({
       name: 'email',
       label: 'Email',
       schema: emailSchema,
     })!
+    // No required-by-default: an empty value is judged by the schema itself.
     const empty = schema['~standard'].validate('')
     if (empty instanceof Promise) throw new Error('expected sync result')
-    expect(empty.issues?.[0]?.message).toBe('Email is required')
+    expect(empty.issues?.length).toBeGreaterThan(0)
 
     const invalid = schema['~standard'].validate('nope')
     if (invalid instanceof Promise) throw new Error('expected sync result')
@@ -551,21 +749,15 @@ describe('fieldValidationSchema', () => {
     expect(valid.issues).toBeUndefined()
   })
 
-  it('skips readOnly fields and optional schemaless fields', () => {
+  it('returns undefined for readOnly fields and schemaless fields', () => {
     expect(
-      fieldValidationSchema({ name: 'email', readOnly: true }),
+      fieldValidationSchema({ name: 'email', readOnly: true, schema: emailSchema }),
     ).toBeUndefined()
+    expect(fieldValidationSchema({ name: 'nickname' })).toBeUndefined()
+    // required is a UI hint only — a schemaless field is never validated.
     expect(
-      fieldValidationSchema({ name: 'nickname', required: false }),
+      fieldValidationSchema({ name: 'nickname', required: true }),
     ).toBeUndefined()
-    const optional = fieldValidationSchema({
-      name: 'email',
-      required: false,
-      schema: emailSchema,
-    })!
-    const empty = optional['~standard'].validate('')
-    if (empty instanceof Promise) throw new Error('expected sync result')
-    expect(empty.issues).toBeUndefined()
   })
 
   it('propagates async schemas as promises instead of dropping them', async () => {
@@ -581,20 +773,67 @@ describe('fieldValidationSchema', () => {
     const resolved = await result
     expect(resolved.issues?.[0]?.message).toBe('Handle must start with @')
   })
+
+  it('an optional field with no schema passes empty everywhere (F3.2)', async () => {
+    const flow = defineOnboarding({
+      id: 'optional-empty',
+      steps: [
+        formStep({
+          id: 'maybe',
+          fields: [{ name: 'nickname', inputType: 'text' }],
+        }),
+      ],
+    })
+    const machine = createOnboardingMachine(flow, {
+      persistence: null,
+      onComplete: async () => {},
+    })
+    expect(machine.state.values.nickname).toBe('')
+    expect(machine.canAdvance()).toBe(true)
+    expect((await machine.validate()).ok).toBe(true)
+    expect((await machine.completeFlow()).ok).toBe(true)
+  })
 })
 
-describe('typed flows (flow-level schema, B3)', () => {
+describe('validateStandardSchemaSync (F3.4 — sync contract)', () => {
+  it('returns sync issues for a sync schema', () => {
+    expect(validateStandardSchemaSync(emailSchema, 'nope', 'email').length).toBe(
+      1,
+    )
+    expect(
+      validateStandardSchemaSync(emailSchema, 'jack@example.com', 'email'),
+    ).toEqual([])
+  })
+
+  it('throws with a real message on an async schema instead of silently dropping it', () => {
+    const asyncSchema = z
+      .string()
+      .refine(async (v) => v.startsWith('@'), 'must start with @')
+    expect(() => validateStandardSchemaSync(asyncSchema, 'jack', 'handle')).toThrow(
+      /"handle" is asynchronous/,
+    )
+  })
+
+  it('dot-joins nested schema issue paths (A5 path semantics)', () => {
+    const schema = z.object({
+      address: z.object({ city: z.string().min(1, 'city required') }),
+    })
+    const issues = validateStandardSchema(schema, { address: { city: '' } }, '')
+    if (issues instanceof Promise) throw new Error('expected sync result')
+    expect(issues[0]?.path).toBe('address.city')
+  })
+})
+
+describe('typed flows (flow-level schema)', () => {
   const valuesSchema = z.object({
     email: z.string(),
     marketingOptIn: z.boolean(),
   })
 
-  it('types state.values, setValue paths, seed, and onComplete from the flow schema', async () => {
+  it('types state.values, setValue paths, and onComplete from the flow schema', async () => {
     const flow = defineOnboarding({
       id: 'typed-flow',
-      kind: 'account',
       schema: valuesSchema,
-      seed: () => ({ email: 'seed@example.com' }),
       steps: [
         formStep({
           id: 'profile',
@@ -609,14 +848,14 @@ describe('typed flows (flow-level schema, B3)', () => {
     const completed: Array<string> = []
     const machine = createOnboardingMachine(flow, {
       persistence: null,
-      initialValues: { marketingOptIn: true },
+      initialValues: { email: 'seed@example.com', marketingOptIn: true },
       onComplete: (values) => {
         // `values.email` is `string` — typed by the flow-level schema.
         completed.push(values.email)
       },
     })
 
-    // state.values is typed; the seed landed.
+    // state.values is typed; initialValues landed.
     const seededEmail: string = machine.state.values.email
     expect(seededEmail).toBe('seed@example.com')
 

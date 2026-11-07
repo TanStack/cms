@@ -52,9 +52,14 @@ export function validateStandardSchema(
 }
 
 /**
- * Sync fast-path over `validateStandardSchema`: async schema results are
- * skipped (reported as no issues) — they are covered by the async validate
- * paths (`machine.validate`, `next()`, `completeFlow()`).
+ * Synchronous validate entry point. One stated sync/async contract (F3.4): an
+ * async schema result is **never silently dropped from a result that claims to
+ * be synchronous** — this throws a real `Error` naming the path and pointing at
+ * the async API instead of returning a misleading empty result. Callers that
+ * tolerate async (the machine's `canAdvance()` fast-path, `requiredNext`) route
+ * async away via `validateStandardSchema`'s promise branch; they do not call
+ * this. React validators route async to their own async slots (see
+ * `syncOnlySchema` / `asyncOnlySchema`).
  */
 export function validateStandardSchemaSync(
   schema: StandardSchemaV1 | undefined,
@@ -62,7 +67,12 @@ export function validateStandardSchemaSync(
   path: string,
 ): Array<ValidationIssue> {
   const result = validateStandardSchema(schema, value, path)
-  return result instanceof Promise ? [] : result
+  if (result instanceof Promise) {
+    throw new Error(
+      `Schema for "${path || 'value'}" is asynchronous and cannot be validated synchronously — use the async validate API (machine.validate() / validateStandardSchema()).`,
+    )
+  }
+  return result
 }
 
 export function isEmptyValue(value: unknown): boolean {
@@ -89,39 +99,21 @@ export function defaultFieldValue(field: OnboardingFieldDef): unknown {
 }
 
 /**
- * Compose a field's required-ness and declared `schema` into a single
- * Standard Schema, so the machine and the Form adapter validate identically
- * from one source.
+ * The Standard Schema used to validate a single field — its **declared
+ * `schema` only** (F3.2). Required-by-default is repealed: `field.required` is
+ * a UI hint and is not consulted here. Requiredness is expressed through the
+ * declared schema (e.g. `z.string().min(1)`, `z.email()`).
  *
- * - `readOnly` fields (and optional fields without a schema) return
- *   `undefined` — nothing to validate.
- * - Empty values fail with "<label> is required" when the field is required,
- *   and pass when it is optional (the inner schema only runs on non-empty
- *   values, matching the machine's historical behavior).
- * - Async inner schemas propagate: `validate` returns the inner Promise, so
- *   adapters can route the composed schema to async validator slots.
+ * - `readOnly` fields, and fields with no declared schema, return `undefined` —
+ *   nothing to validate (an optional, schemaless field passes empty
+ *   everywhere).
+ * - When a schema is declared it validates the value directly (including the
+ *   empty case — the schema decides). Async schemas propagate as promises so
+ *   adapters can route them to async validator slots.
  */
 export function fieldValidationSchema(
   field: OnboardingFieldDef,
 ): StandardSchemaV1 | undefined {
   if (field.readOnly) return undefined
-  const required = field.required !== false
-  const schema = field.schema
-  if (!required && !schema) return undefined
-  const label = field.label ?? field.name
-  return {
-    '~standard': {
-      version: 1,
-      vendor: 'tanstack-onboarding',
-      validate: (value) => {
-        if (isEmptyValue(value)) {
-          return required
-            ? { issues: [{ message: `${label} is required` }] }
-            : { value }
-        }
-        if (!schema) return { value }
-        return schema['~standard'].validate(value)
-      },
-    },
-  }
+  return field.schema
 }

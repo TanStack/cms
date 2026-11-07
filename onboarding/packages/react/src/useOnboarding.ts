@@ -21,6 +21,11 @@ export function useOnboarding<
   optionsRef.current = options
 
   const machine = useMemo(() => {
+    // The Proxy forwards each call to the latest handler in `optionsRef`, so
+    // the machine can memoize on `[flow]` yet always invoke the current
+    // submit. The `has` / `ownKeys` traps mirror the registered handler keys so
+    // the machine's construction-time submit cross-check (F2.1) sees the real
+    // registrations rather than a Proxy that answers every name.
     const submits = new Proxy({} as Record<string, SubmitHandler<TValues>>, {
       get: (_target, prop: string | symbol) => {
         if (typeof prop !== 'string') return undefined
@@ -33,10 +38,16 @@ export function useOnboarding<
         }
         return handler
       },
+      has: (_target, prop) => prop in (optionsRef.current.submits ?? {}),
+      ownKeys: () => Reflect.ownKeys(optionsRef.current.submits ?? {}),
+      getOwnPropertyDescriptor: (_target, prop) =>
+        prop in (optionsRef.current.submits ?? {})
+          ? { configurable: true, enumerable: true, value: undefined }
+          : undefined,
     })
 
     return createOnboardingMachine(flow, {
-      seedContext: optionsRef.current.seedContext,
+      context: optionsRef.current.context,
       initialValues: optionsRef.current.initialValues,
       persistence: optionsRef.current.persistence,
       controls: optionsRef.current.controls,

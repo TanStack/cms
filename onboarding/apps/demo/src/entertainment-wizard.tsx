@@ -22,12 +22,18 @@ import {
 } from './tmdb-queries'
 import type { TmdbFavoriteRef } from './tmdb.server'
 
-const AUTH_SEED = {
-  auth: {
-    email: 'jack@example.com',
-    givenName: 'Jack',
-    familyName: 'Herrington',
-  },
+const AUTH = {
+  email: 'jack@example.com',
+  givenName: 'Jack',
+  familyName: 'Herrington',
+}
+
+// Account fields pre-filled from the signed-in user — the app owns initial
+// values now that flow-level `seed` is gone (F2.5).
+const authInitialValues = {
+  email: AUTH.email,
+  firstName: AUTH.givenName,
+  lastName: AUTH.familyName,
 }
 
 export function EntertainmentWizard({
@@ -36,7 +42,8 @@ export function EntertainmentWizard({
   onStatus: (status: string) => void
 }) {
   const machine = useOnboarding(entertainmentDemo, {
-    seedContext: AUTH_SEED,
+    context: { auth: AUTH },
+    initialValues: authInitialValues,
     controls: [genrePickerControl, titlePickerControl],
     tools: [searchTitlesTool, setFavoriteMoviesTool, setFavoriteShowsTool],
     submits: {

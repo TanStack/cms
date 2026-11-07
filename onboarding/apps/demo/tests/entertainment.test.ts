@@ -17,6 +17,22 @@ import { genrePickerControl } from '../src/controls/genre-picker'
 import { titlePickerControl } from '../src/controls/title-picker'
 import type { TmdbTitle } from '../src/tmdb.server'
 
+// The taste-chat step references these app tools; construction (F2.1) requires
+// them registered even for machines that never open the chat.
+const tasteChatTools = [
+  createSearchTitlesTool(),
+  createSetFavoritesTool({
+    name: 'set_favorite_movies',
+    medium: 'movie',
+    path: 'favoriteMovies',
+  }),
+  createSetFavoritesTool({
+    name: 'set_favorite_shows',
+    medium: 'tv',
+    path: 'favoriteShows',
+  }),
+]
+
 const CATALOG: Array<TmdbTitle> = [
   {
     id: 603,
@@ -218,6 +234,7 @@ describe('entertainment flow', () => {
     // No persistence option: the merged flow declares persistence 'session'.
     const first = createOnboardingMachine(entertainmentDemo, {
       controls: [genrePickerControl, titlePickerControl],
+      tools: tasteChatTools,
       submits: { 'demo.createAccount': async () => {} },
     })
     first.setValues(ACCOUNT_VALUES)
@@ -243,6 +260,7 @@ describe('entertainment flow', () => {
     // A fresh machine (new tab / reload) restores everything but the password.
     const second = createOnboardingMachine(entertainmentDemo, {
       controls: [genrePickerControl, titlePickerControl],
+      tools: tasteChatTools,
       submits: { 'demo.createAccount': async () => {} },
     })
     expect(second.state.stepId).toBe('viewing-habits')
@@ -364,7 +382,10 @@ describe('entertainment TMDB tools', () => {
     expect((unknown.result as { error: string }).error).toContain(
       'not a writable field',
     )
-    expect(machine.state.values.watchlistName).toBeUndefined()
+    // `watchlistName` is deliberately not in the flow schema — probe untyped.
+    expect(
+      (machine.state.values as Record<string, unknown>).watchlistName,
+    ).toBeUndefined()
   })
 })
 

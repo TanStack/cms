@@ -24,7 +24,6 @@ export const setInterestsTool: OnboardingToolDef = {
 /** Product setup — can run later, independently of account setup. */
 export const productSetup = defineOnboarding({
   id: 'demo-product-setup',
-  kind: 'product',
   persistence: 'none',
   systemPrompt: {
     append:

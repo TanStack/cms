@@ -28,7 +28,6 @@ describe('onboarding-ai', () => {
   it('assembles prepend/append prompt extensions', () => {
     const flow = defineOnboarding({
       id: 'product',
-      kind: 'product',
       systemPrompt: {
         prepend: 'Persona: friendly shop guide.',
         append: 'Domain: coffee inventory.',
@@ -49,7 +48,6 @@ describe('onboarding-ai', () => {
   it('runs a scripted turn that sets fields via system tools', async () => {
     const flow = defineOnboarding({
       id: 'product',
-      kind: 'product',
       steps: [
         conversationStep({
           id: 'interests',
@@ -112,7 +110,6 @@ describe('onboarding-ai', () => {
   it('rejects malformed app-tool arguments against the Standard Schema (C4)', async () => {
     const flow = defineOnboarding({
       id: 'product',
-      kind: 'product',
       steps: [
         conversationStep({
           id: 'interests',
@@ -164,7 +161,6 @@ describe('onboarding-ai', () => {
   it('constrains set_field to writable paths from the flow definition (C5)', async () => {
     const flow = defineOnboarding({
       id: 'writable',
-      kind: 'custom',
       steps: [
         formStep({
           id: 'profile',
@@ -182,7 +178,10 @@ describe('onboarding-ai', () => {
         }),
       ],
     })
-    const machine = createOnboardingMachine(flow, { persistence: null })
+    const machine = createOnboardingMachine(flow, {
+      persistence: null,
+      controls: [{ id: 'sports.teamPicker' }],
+    })
 
     const formField = await executeSystemTool(machine, {
       name: 'set_field',
@@ -221,7 +220,6 @@ describe('onboarding-ai', () => {
   it('binds TanStack AI server tools and runs chat via injected ai module', async () => {
     const flow = defineOnboarding({
       id: 'product',
-      kind: 'product',
       steps: [
         conversationStep({
           id: 'interests',
@@ -288,7 +286,6 @@ describe('onboarding-ai', () => {
   it('runOnboardingTurn requires a provider; adapters stay server-side in runOnboardingChat', async () => {
     const flow = defineOnboarding({
       id: 'product',
-      kind: 'product',
       steps: [
         conversationStep({
           id: 'interests',

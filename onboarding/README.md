@@ -37,19 +37,25 @@ onboarding/
   `createFormHook` field components (`TextField`, `SelectField`, …), extended or
   overridden per app with the `fieldComponents` prop; `field.component` names a
   component, `inputType` is the default mapping. Field and step (`schema`)
-  validation are Standard Schemas shared with the machine, and field values
-  live-sync into the machine on change.
+  validation are Standard Schemas. Within a mounted form step TanStack Form owns
+  field state, validation, and error display; the validated values commit to the
+  machine on submit (step granularity, not per keystroke).
 - **Async validation** — Standard Schemas may return promises.
   `machine.validate()` is async; `canAdvance()` stays a sync fast-path.
 - **Typed flows** — give `defineOnboarding` a flow-level
   `schema: StandardSchemaV1` (e.g. a Zod object) and `machine.state.values`,
-  `setValue` paths, `seed`, `onComplete`, and submit handlers are typed by it.
-  This flow-level schema is a **typing seam only — it is not validated at
-  runtime**; the runtime-validated schemas are the per-field, step, control,
-  and conversation `collect` schemas.
+  `setValue` paths, `onComplete`, and submit handlers are typed by it.
+  `mergeOnboardingFlows` takes the same `schema` so merged flows stay typed
+  end-to-end. The flow-level schema is also **enforced at completion**:
+  `completeFlow()` validates the full values against it as part of the
+  completion gate. Per-field, step, control, and conversation `collect` schemas
+  validate during the flow — and required-ness lives in those schemas, not a
+  `required` flag (required-by-default is repealed; `field.required` is a UI
+  hint only).
 - **Safe persistence** — `inputType: 'password'` fields (or any field with
   `persist: false`) are stripped from session/local snapshots; chat transcripts
-  persist keyed by step id.
+  persist keyed by step id. The same non-persisted set is redacted from
+  `getFlowState()`, so secrets never reach the AI `get_flow_state` result.
 - **Optional AI** — `@tanstack/onboarding-ai` is an optional peer of the react
   package. Chat UI ships from the `@tanstack/react-onboarding/chat` subpath and
   is injected into the wizard:
@@ -85,6 +91,7 @@ control steps, scripted AI product setup, namespaced whole-flow `validate`
 The react adapter is `@tanstack/react-onboarding` (adapter-prefix naming, like
 `@tanstack/react-form`). Expect API churn.
 
-Last verified: 2026-11-06 — parent repo `main` @ `23c91e7`; baseline green —
-`test:lib` 86 passed (core 24, ai 14, react 14, demo 34) and `test:types` clean
+Last verified: 2026-11-06 — form-stacking + Tasks 1–3 pass on branch
+`onboarding-form-stacking` (parent `main` @ `14ecaed`); green —
+`test:lib` 99 passed (core 36, ai 14, react 15, demo 34) and `test:types` clean
 across all four packages.

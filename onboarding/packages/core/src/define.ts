@@ -11,8 +11,16 @@ import type {
 /**
  * Validate and return a flow definition. Pass a flow-level `schema`
  * (Standard Schema, e.g. a Zod object) to infer `TValues` and get typed
- * `machine.state.values`, `setValue` paths, `seed`, `onComplete`, and submit
- * handlers. Without a schema, values are `Record<string, unknown>`.
+ * `machine.state.values`, `setValue` paths, `onComplete`, and submit handlers.
+ * Without a schema, values are `Record<string, unknown>`.
+ *
+ * Structural checks (F1.1) — everything the flow alone knows, enforced here so
+ * every builder (and `mergeOnboardingFlows`, which routes through this) throws
+ * on the same mistakes:
+ * - empty step ids, form field names, or control names;
+ * - duplicate step ids;
+ * - duplicate field paths across the whole flow (naming both steps);
+ * - `select` fields without `options`.
  */
 export function defineOnboarding<
   TValues extends OnboardingValues = OnboardingValues,
@@ -21,10 +29,37 @@ export function defineOnboarding<
   if (!flow.steps?.length)
     throw new Error('defineOnboarding: at least one step is required')
   const ids = new Set<string>()
+  // Field path -> step id that first declared it, for a naming-both-steps error.
+  const fieldOwners = new Map<string, string>()
   for (const step of flow.steps) {
+    if (!step.id) throw new Error('defineOnboarding: step id is required')
     if (ids.has(step.id))
       throw new Error(`defineOnboarding: duplicate step id "${step.id}"`)
     ids.add(step.id)
+
+    if (step.type === 'form') {
+      for (const field of step.fields) {
+        if (!field.name)
+          throw new Error(
+            `defineOnboarding: field name is required (step "${step.id}")`,
+          )
+        if (field.inputType === 'select' && !field.options?.length)
+          throw new Error(
+            `defineOnboarding: select field "${field.name}" in step "${step.id}" has no options`,
+          )
+        const owner = fieldOwners.get(field.name)
+        if (owner)
+          throw new Error(
+            `defineOnboarding: duplicate field path "${field.name}" in steps "${owner}" and "${step.id}"`,
+          )
+        fieldOwners.set(field.name, step.id)
+      }
+    } else if (step.type === 'control') {
+      if (!step.control)
+        throw new Error(
+          `defineOnboarding: control name is required (step "${step.id}")`,
+        )
+    }
   }
   return flow
 }
@@ -47,24 +82,27 @@ export function conversationStep(
   return { ...def, type: 'conversation' }
 }
 
-/** Merge canned section flows into one custom flow (namespaces preserved). */
-export function mergeOnboardingFlows(
+/**
+ * Merge canned section flows into one flow (namespaces preserved). Plain
+ * composition — no pack system. Pass `options.schema` to type the merged flow
+ * end-to-end (merged flows keep their typing like their parents) and have
+ * `completeFlow()` enforce it at the completion gate.
+ */
+export function mergeOnboardingFlows<
+  TValues extends OnboardingValues = OnboardingValues,
+>(
   id: string,
   flows: Array<OnboardingFlowDef>,
   options: {
-    kind?: OnboardingFlowDef['kind']
+    schema?: StandardSchemaV1<TValues>
     persistence?: OnboardingFlowDef['persistence']
   } = {},
-): OnboardingFlowDef {
+): OnboardingFlowDef<TValues> {
   const steps = flows.flatMap((flow) => flow.steps)
-  const seeders = flows.map((flow) => flow.seed).filter(Boolean)
-  return defineOnboarding({
+  return defineOnboarding<TValues>({
     id,
-    kind: options.kind ?? 'custom',
+    schema: options.schema,
     persistence: options.persistence,
-    seed: seeders.length
-      ? (ctx) => Object.assign({}, ...seeders.map((seed) => seed!(ctx)))
-      : undefined,
     systemPrompt: {
       prepend: flows
         .map((f) => f.systemPrompt?.prepend)
@@ -149,9 +187,9 @@ export function writableFieldPaths(flow: OnboardingFlowDef): Set<string> {
 export function visibleSteps(
   flow: OnboardingFlowDef,
   values: Record<string, unknown>,
-  seed: Record<string, unknown> = {},
+  context: Record<string, unknown> = {},
 ): Array<OnboardingStepDef> {
   return flow.steps.filter((step) =>
-    step.when ? step.when({ values, seed }) : true,
+    step.when ? step.when({ values, context }) : true,
   )
 }
