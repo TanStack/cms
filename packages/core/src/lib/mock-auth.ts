@@ -9,6 +9,7 @@
  * CANONICAL production behavior: warn ONCE then return UNAUTHENTICATED_SESSION.
  * NEVER throw at construction (throwing breaks SSR module load).
  */
+import { isDemoMode } from '../config'
 import { UNAUTHENTICATED_SESSION, normalizeSession } from './auth'
 import type { CmsAuthConfig, CmsSession, CmsSessionInput } from './auth'
 
@@ -193,11 +194,10 @@ export function createMockAuthConfig(
 
   return {
     getUser: ({ request }) => {
-      if (
-        !options.allowInProduction &&
-        typeof process !== 'undefined' &&
-        process.env.NODE_ENV === 'production'
-      ) {
+      // One gate, one precedence (D3): the mock persona switcher is active only
+      // in demo mode (defineCms({ dev }) / NODE_ENV dev|test), unless the app
+      // opts in with { allowInProduction }.
+      if (!options.allowInProduction && !isDemoMode()) {
         warnMockAuthDisabled()
         return UNAUTHENTICATED_SESSION
       }

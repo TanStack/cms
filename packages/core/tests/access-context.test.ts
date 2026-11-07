@@ -22,6 +22,7 @@ import {
 } from '../src/server'
 import {
   accessContext,
+  siteReadContext,
   assertReadable,
   canReadCollection,
   canReadDocument,
@@ -299,10 +300,7 @@ describe('derivation', () => {
     expect(await ids(viewer, 'post')).toEqual(['draft', 'live'])
     expect(await ids(viewer, 'memo')).toEqual([])
 
-    const site = cmsAs(
-      cms,
-      accessContext({ session: as('viewer'), mode: 'edit', publicRead: true }),
-    )
+    const site = cmsAs(cms, siteReadContext(as('viewer'), 'edit'))
     expect(await ids(site, 'memo')).toEqual(['m-live'])
 
     const editor = cmsAs(
@@ -316,7 +314,7 @@ describe('derivation', () => {
     const cms = await seeded()
     const viewerRelations = await cmsAs(
       cms,
-      accessContext({ session: as('viewer'), publicRead: true }),
+      siteReadContext(as('viewer')),
     ).list({ collection: 'post' })
     expect(viewerRelations.items[0]?.doc).not.toHaveProperty('secret')
     expect(viewerRelations.items[0]?.relations?.author).toMatchObject({
@@ -324,7 +322,7 @@ describe('derivation', () => {
     })
     const bySlug = await cmsAs(
       cms,
-      accessContext({ session: as('viewer'), publicRead: true }),
+      siteReadContext(as('viewer')),
     ).get({ collection: 'post', locator: 'live' })
     expect(bySlug?.relations?.author).toMatchObject({ title: 'Published memo' })
     const ruled = await cmsAs(

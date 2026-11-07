@@ -17,7 +17,7 @@ keywords:
 TanStack CMS follows one rule for its API: **define each operation once, then let every transport serve it with the same access checks.** Every operation is a `CmsOpDefinition`, and `allOps()` from `@tanstack/cms-api` is the one registry every transport reads. It combines:
 
 1. **The built-in operations (`ops`)** in `@tanstack/cms-api`: what the admin UI, the HTTP API, and `@tanstack/cms-client` call, each with a declared `access` level.
-2. **The agent tools (`opSchemas`)** in `@tanstack/cms-core`: the tools AI agents get (the content agent, the MCP server, and WebMCP). Every write through these tools is staged for human review.
+2. **The agent tools (`opSchemas`)** in `@tanstack/cms-core`: the tools AI agents get (the content agent, the MCP server, and WebMCP). Whether a write stages for review or commits at once is decided by each collection's document state strategy (the default stages; `directStrategy` commits), not a universal rule.
 3. **Your operations**, from `defineCms({ ops })` (see [Adding Your Own Operations](#adding-your-own-operations)).
 
 ## The Operations Registry (`ops`)

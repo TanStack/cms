@@ -26,7 +26,7 @@ import { cmsTools } from '@tanstack/cms-core/server'
 
 export const cmsMcp = createMCPServer({
   name: 'tanstack-cms',
-  version: '0.1.0',
+  version: '1.0.0',
   tools: await cmsTools('mcp'),
 })
 ```

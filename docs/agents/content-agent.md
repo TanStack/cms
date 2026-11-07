@@ -74,11 +74,22 @@ The `/agent` page calls the `agentChat` operation, which runs `chat()` from `@ta
 
 ```ts
 import { chat, maxIterations } from '@tanstack/ai'
-import { cmsTools } from '@tanstack/cms-core/server'
+import {
+  cmsTools,
+  accessContext,
+  resolveSession,
+} from '@tanstack/cms-core/server'
 
+// Build the tools with an explicit access context — the agent reads and writes
+// as this identity, and a tool call with no context is refused.
+const access = accessContext({
+  session: await resolveSession(request),
+  agent: 'content-agent',
+  mode: 'edit',
+})
 const reply = await chat({
   adapter, // from defineCms({ ai: { textAdapter } })
-  tools: await cmsTools('content-agent'),
+  tools: await cmsTools('content-agent', { access }),
   systemPrompts: [contentAgentSystem()],
   agentLoopStrategy: maxIterations(10),
   messages: input.messages,
@@ -90,7 +101,7 @@ const reply = await chat({
 
 The agent uses the [agent tools](../mcp/operations-registry#the-agent-tool-registry-opschemas): `list_collections`, `list_documents`, `get_document`, `search_documents`, `list_revisions`, `list_translations`, and the write tools `save_document`, `delete_document`, `unpublish_document`, `restore_revision`, and `schedule_document`.
 
-The tools run with the signed-in user's session, so the agent sees only the collections and fields that user may read, and preserves fields they may not write. Every write is **staged** in the [review queue](./review-queue) with `actor: 'content-agent'`, even when an admin is chatting. When the agent stages something, the page shows a **Review changes** link to `/review`.
+The tools run with the access context you build, so the agent sees only the collections and fields that identity may read, and preserves fields it may not write. Whether a write is **staged or committed is decided by each collection's [document state strategy](./review-queue)**, not a universal rule: the default `reviewStrategy` stages author/agent writes to the review queue (`actor: 'content-agent'`), while `directStrategy` commits them at once. Publish is actor-neutral — an agent publishes exactly where the strategy and its permissions allow (no agent floor). When the agent stages something, the page shows a **Review changes** link to `/review`.
 
 ### The System Prompt
 

@@ -1534,3 +1534,17 @@ export function getCmsConfig(): ResolvedCmsConfig {
   current = resolved
   return resolved
 }
+
+/**
+ * The single demo/dev gate (one mechanism, one precedence): `defineCms({ dev })`
+ * when set, else `NODE_ENV` being `development` or `test`. An unset `NODE_ENV`
+ * is not demo mode. Both the no-auth local-admin fallback (`isDevAuth`) and
+ * `createMockAuth`'s persona switcher gate on this.
+ */
+export function isDemoMode(): boolean {
+  const config = getCmsConfig()
+  if (config.dev !== undefined) return config.dev
+  const env =
+    typeof process !== 'undefined' ? process.env.NODE_ENV : undefined
+  return env === 'development' || env === 'test'
+}

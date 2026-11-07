@@ -112,15 +112,16 @@ function sessionActor(
  * Read as `session`, typically `await resolveSession(request)`. `mode`
  * defaults to `live`, so drafts are an explicit opt-in. `agent` names the
  * agent acting with this session (it defaults to `session.agent`), which
- * makes the actor an `agent`. `publicRead` also lets the session see
- * published documents of collections its read rule would hide, as the public
- * site does.
+ * makes the actor an `agent`.
+ *
+ * Access is derived from `session` alone — there is no `publicRead` flag to
+ * widen it (D3). The public site's published-for-everyone read is a first-class
+ * context (`siteReadContext` / `publicContext`), never a flag on this one.
  */
 export function accessContext(args: {
   session: CmsSession
   mode?: ReadMode
   agent?: string
-  publicRead?: boolean
 }): AccessContext {
   const { session } = args
   return frozen({
@@ -128,7 +129,27 @@ export function accessContext(args: {
     permissions: [...session.permissions],
     mode: assertMode(args.mode ?? 'live'),
     session,
-    publicRead: args.publicRead ?? false,
+    publicRead: false,
+  })
+}
+
+/**
+ * The public site's read as `session`: published documents for everyone,
+ * whatever the collection's read rule, with `session`'s own field rules and
+ * drafts only where its read rule allows. This is a dedicated public-site
+ * context — the widening is intrinsic to it, not a flag applied to an
+ * arbitrary `accessContext` (D3). Used by the public `get` / `list` transport.
+ */
+export function siteReadContext(
+  session: CmsSession,
+  mode?: ReadMode,
+): AccessContext {
+  return frozen({
+    actor: sessionActor(session, undefined),
+    permissions: [...session.permissions],
+    mode: assertMode(mode ?? 'live'),
+    session,
+    publicRead: true,
   })
 }
 

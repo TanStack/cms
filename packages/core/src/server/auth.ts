@@ -21,7 +21,12 @@ import {
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto'
-import { cmsLogger, getCmsConfig, registerAsyncConfigStorage } from '../config'
+import {
+  cmsLogger,
+  getCmsConfig,
+  isDemoMode,
+  registerAsyncConfigStorage,
+} from '../config'
 import type { ResolvedCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { requireStorageCapability } from '../storage/capabilities'
@@ -91,15 +96,12 @@ let warnedInsecure = false
 let warnedDev = false
 
 /**
- * Whether an app without `auth` runs as a local admin: `defineCms({ dev })`
- * when set, else only when `NODE_ENV` says development or test. An unset
- * `NODE_ENV` (a production server started without it) is not development.
+ * Whether an app without `auth` runs as a local admin. Delegates to the single
+ * demo-mode gate (`isDemoMode`): `defineCms({ dev })` when set, else only when
+ * `NODE_ENV` says development or test. An unset `NODE_ENV` is not demo mode.
  */
 export function isDevAuth(): boolean {
-  const config = getCmsConfig()
-  if (config.dev !== undefined) return config.dev
-  const env = process.env.NODE_ENV
-  return env === 'development' || env === 'test'
+  return isDemoMode()
 }
 
 function unconfiguredSession(): CmsSession {

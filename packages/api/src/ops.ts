@@ -67,6 +67,7 @@ import {
   runAct,
   runSave,
   accessContext,
+  siteReadContext,
   systemContext,
   assertReadable,
   canReadCollection,
@@ -2001,11 +2002,7 @@ function agentContext(access: AccessContext, actor: string): AccessContext {
  * collection's read rule, and drafts only when `liveOnly` is false.
  */
 function siteRead(ctx: CmsOpContext, liveOnly: boolean): AccessContext {
-  return accessContext({
-    session: ctx.session,
-    mode: liveOnly ? 'live' : ctx.access.mode,
-    publicRead: true,
-  })
+  return siteReadContext(ctx.session, liveOnly ? 'live' : ctx.access.mode)
 }
 
 /**
