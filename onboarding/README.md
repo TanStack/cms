@@ -7,7 +7,7 @@ If this sticks, lift this tree into its own TanStack repo with minimal reshaping
 
 ```
 onboarding/
-  apps/demo/   # TanStack Start dogfood (account / product / merged routes)
+  apps/demo/   # TanStack Start dogfood (account / product / merged / entertainment routes)
   docs/        # tool authoring + namespaces + TanStack AI
   packages/
     core/      # @tanstack/onboarding-core — headless wizard machine
@@ -44,6 +44,9 @@ onboarding/
 - **Typed flows** — give `defineOnboarding` a flow-level
   `schema: StandardSchemaV1` (e.g. a Zod object) and `machine.state.values`,
   `setValue` paths, `seed`, `onComplete`, and submit handlers are typed by it.
+  This flow-level schema is a **typing seam only — it is not validated at
+  runtime**; the runtime-validated schemas are the per-field, step, control,
+  and conversation `collect` schemas.
 - **Safe persistence** — `inputType: 'password'` fields (or any field with
   `persist: false`) are stripped from session/local snapshots; chat transcripts
   persist keyed by step id.
@@ -81,3 +84,7 @@ control steps, scripted AI product setup, namespaced whole-flow `validate`
 (async), session persistence with sensitive-field exclusion, typed flows.
 The react adapter is `@tanstack/react-onboarding` (adapter-prefix naming, like
 `@tanstack/react-form`). Expect API churn.
+
+Last verified: 2026-11-06 — parent repo `main` @ `23c91e7`; baseline green —
+`test:lib` 86 passed (core 24, ai 14, react 14, demo 34) and `test:types` clean
+across all four packages.

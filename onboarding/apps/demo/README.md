@@ -18,6 +18,9 @@ is shown under the wizard. See
 [`../../docs/tanstack-ai.md`](../../docs/tanstack-ai.md) for the server-function
 wiring.
 
+Copy [`.env.example`](./.env.example) in this folder to `.env.local` and fill in
+the keys you want — every variable is optional and documented there.
+
 ## Routes (variants)
 
 | Path             | What it shows                                                  |

@@ -1,8 +1,7 @@
 # Onboarding docs (incubating)
 
-Living design context for the workshop lives in the TanStack CMS project agent
-store (`docs/onboarding-workshop.md`). This folder travels with a future
-standalone repo extract.
+Design and usage docs for `@tanstack/onboarding`. This folder travels with a
+future standalone repo extract.
 
 ## Contents
 
