@@ -39,10 +39,14 @@ export const definition = defineCmsDefinition({
 `
 
 export const CONFIG_TEMPLATE = `import { defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { definition } from './cms.definition'
 
 export const cms = defineCms(definition, {
   blockTypes: [],
+  // Embedded Postgres (PGlite) for local dev; persisted under .data/. In
+  // production use a Postgres server via createPostgresStorage({ connectionString }).
+  storage: createPgliteStorage({ dataDir: '.data/pglite' }),
   seed: {
     documents: {
       post: {
@@ -136,7 +140,7 @@ export function patchRouter(source: string, importPath: string): string {
 }
 
 const CMS_INSTALL_PACKAGES =
-  '@tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react'
+  '@tanstack/cms-core @tanstack/cms-api @tanstack/cms-ui-react @tanstack/cms-store-postgres @electric-sql/pglite'
 
 /** Install command for the lockfile (or package manager) in `dir`. */
 export function installCommand(dir: string): string {

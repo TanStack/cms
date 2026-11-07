@@ -293,9 +293,13 @@ describe('tanstack-cms init', () => {
     // No retired dialect markers leak back into the scaffold.
     for (const retired of ['cmsVirtualRoutes', 'createRoutes(', 'publicRead'])
       expect(`${DEFINITION_TEMPLATE}${CONFIG_TEMPLATE}`).not.toContain(retired)
-    // The config template wires the two-file split.
+    // The config template wires the two-file split and the PGlite dev default.
     expect(CONFIG_TEMPLATE).toContain("from './cms.definition'")
     expect(CONFIG_TEMPLATE).toContain('defineCms(definition')
+    expect(CONFIG_TEMPLATE).toContain(
+      "createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'",
+    )
+    expect(CONFIG_TEMPLATE).toContain('createPgliteStorage({')
   })
 })
 
