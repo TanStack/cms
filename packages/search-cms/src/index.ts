@@ -29,6 +29,55 @@ export interface CmsSearchHit {
   id: string
   doc: Doc
 }
+
+/**
+ * Field types that index as a search `string` on their own (scalar text-like
+ * values). The rest are decided case by case in `searchFieldType`.
+ */
+const STRING_FIELD_TYPES: ReadonlySet<string> = new Set([
+  'text',
+  'textarea',
+  'markdown',
+  'select',
+  'slug',
+  'email',
+  'url',
+  'color',
+  'date',
+  'datetime',
+])
+
+/**
+ * The field-type → search-field-type rule table (D9): a 1:1 replacement for the
+ * former nested ternaries, evaluated top to bottom. Returns the search `type`,
+ * or `undefined` when the field is neither searchable nor facetable as indexed.
+ *   - `number` / `boolean` map to themselves.
+ *   - scalar text-like types (`STRING_FIELD_TYPES`) map to `string`.
+ *   - a single `relation` is a `string` (its id).
+ *   - a many `relation` or a `multiselect` is a `string` only as a
+ *     non-searchable facet (it indexes as a faceted value list).
+ */
+function searchFieldType(
+  field: Field,
+  path: string,
+  searchable: ReadonlySet<string>,
+): SearchField['type'] | undefined {
+  if (field.type === 'number') return 'number'
+  if (field.type === 'boolean') return 'boolean'
+  if (STRING_FIELD_TYPES.has(field.type)) return 'string'
+  if (field.type === 'relation' && !field.many) return 'string'
+  if (
+    field.type === 'relation' &&
+    field.many &&
+    field.facet &&
+    !searchable.has(path)
+  )
+    return 'string'
+  if (field.type === 'multiselect' && field.facet && !searchable.has(path))
+    return 'string'
+  return undefined
+}
+
 export function cmsSearchFields(collection: Collection): FieldRegistry {
   const fields: Record<string, SearchField> = {}
   const searchable = new Set(
@@ -41,33 +90,7 @@ export function cmsSearchFields(collection: Collection): FieldRegistry {
         visit(field.fields, path + '.')
         continue
       }
-      const type =
-        field.type === 'number'
-          ? 'number'
-          : field.type === 'boolean'
-            ? 'boolean'
-            : [
-                  'text',
-                  'textarea',
-                  'markdown',
-                  'select',
-                  'slug',
-                  'email',
-                  'url',
-                  'color',
-                  'date',
-                  'datetime',
-                ].includes(field.type) ||
-                (field.type === 'relation' && !field.many) ||
-                (field.type === 'relation' &&
-                  field.many &&
-                  field.facet &&
-                  !searchable.has(path)) ||
-                (field.type === 'multiselect' &&
-                  field.facet &&
-                  !searchable.has(path))
-              ? 'string'
-              : undefined
+      const type = searchFieldType(field, path, searchable)
       if (!type) {
         if (field.facet || searchable.has(path))
           throw new SearchValidationError(`Unsupported search field: ${path}`)

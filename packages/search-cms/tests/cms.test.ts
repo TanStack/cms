@@ -279,3 +279,82 @@ it('supports scalar nested schema fields and rejects unsupported searchable arra
     }),
   ).toThrow('Unsupported')
 })
+
+// Characterization (D9): pin the field-type × searchable/facet mapping across
+// every branch of the rule table before/after the nested-ternary extraction.
+it('characterizes cmsSearchFields for each field type × searchable/facet', () => {
+  // A single `f` field alongside a searchable `name` text title. `fields` is
+  // the search.fields set; `expected` is the registry entry for `f`, 'skip'
+  // when `f` is absent from the registry, or 'throw' when it is rejected.
+  const run = (
+    f: Record<string, unknown>,
+    searchFields: Array<string>,
+  ): Record<string, unknown> | 'skip' | 'throw' => {
+    try {
+      const reg = cmsSearchFields({
+        ...collection,
+        titleField: 'name',
+        search: { fields: searchFields },
+        fields: [
+          { name: 'name', label: 'Name', type: 'text' },
+          f as never,
+        ],
+      })
+      return Object.hasOwn(reg, 'f') ? reg.f : 'skip'
+    } catch {
+      return 'throw'
+    }
+  }
+  const scalarStrings = [
+    'text',
+    'textarea',
+    'markdown',
+    'select',
+    'slug',
+    'email',
+    'url',
+    'color',
+    'date',
+    'datetime',
+  ]
+  // Scalar text-like types index as a searchable string.
+  for (const type of scalarStrings)
+    expect(run({ name: 'f', label: 'F', type }, ['name', 'f'])).toEqual({
+      type: 'string',
+      searchable: true,
+    })
+  // number / boolean map to themselves (not searchable here).
+  expect(run({ name: 'f', label: 'F', type: 'number' }, ['name'])).toEqual({
+    type: 'number',
+    searchable: false,
+  })
+  expect(run({ name: 'f', label: 'F', type: 'boolean' }, ['name'])).toEqual({
+    type: 'boolean',
+    searchable: false,
+  })
+  // A single relation is a string (its id).
+  expect(
+    run({ name: 'f', label: 'F', type: 'relation', collection: 'x' }, ['name']),
+  ).toEqual({ type: 'string', searchable: false })
+  // A many relation / multiselect is a non-scalar string only as a
+  // non-searchable facet; a plain one (no facet, not searchable) is skipped.
+  expect(
+    run(
+      { name: 'f', label: 'F', type: 'relation', collection: 'x', many: true, facet: true },
+      ['name'],
+    ),
+  ).toEqual({ type: 'string', facet: true, scalar: false, searchable: false })
+  expect(
+    run({ name: 'f', label: 'F', type: 'multiselect', facet: true }, ['name']),
+  ).toEqual({ type: 'string', facet: true, scalar: false, searchable: false })
+  expect(
+    run({ name: 'f', label: 'F', type: 'multiselect' }, ['name']),
+  ).toBe('skip')
+  // A multiselect/relation-many as a searchable field is rejected.
+  expect(
+    run({ name: 'f', label: 'F', type: 'multiselect', facet: true }, [
+      'name',
+      'f',
+    ]),
+  ).toBe('throw')
+})
