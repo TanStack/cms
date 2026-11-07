@@ -17,6 +17,7 @@ import {
   patchRouter,
   patchViteConfig,
 } from '../src/index'
+import { CONFIG_TEMPLATE, DEFINITION_TEMPLATE } from '../src/commands/init'
 import type { Io } from '../src/index'
 
 const APP = fileURLToPath(new URL('./fixtures/app', import.meta.url))
@@ -276,6 +277,25 @@ describe('tanstack-cms init', () => {
     expect(io.err.join('\n')).toMatch(/✗ Could not patch .*vite\.config\.ts/)
     // The CLI surfaces it as a non-zero exit, not a silent note.
     expect(await main(['init', '--dir', dir], capture())).toBe(1)
+  })
+
+  it('scaffold templates stay in sync with the current API (string-drift guard, D13)', async () => {
+    const def = await import('@tanstack/cms-core/definition')
+    const core = await import('@tanstack/cms-core')
+    // Every symbol the templates import must still be a real export.
+    expect(typeof def.defineCmsDefinition).toBe('function')
+    expect(typeof def.defineCollection).toBe('function')
+    expect(typeof core.defineCms).toBe('function')
+    // Locator era: publicPrefix, no hand-written `path:` arrow (D13).
+    expect(DEFINITION_TEMPLATE).toContain('publicPrefix')
+    expect(DEFINITION_TEMPLATE).not.toMatch(/\bpath:\s*\(/)
+    expect(DEFINITION_TEMPLATE).toContain("from '@tanstack/cms-core/definition'")
+    // No retired dialect markers leak back into the scaffold.
+    for (const retired of ['cmsVirtualRoutes', 'createRoutes(', 'publicRead'])
+      expect(`${DEFINITION_TEMPLATE}${CONFIG_TEMPLATE}`).not.toContain(retired)
+    // The config template wires the two-file split.
+    expect(CONFIG_TEMPLATE).toContain("from './cms.definition'")
+    expect(CONFIG_TEMPLATE).toContain('defineCms(definition')
   })
 })
 

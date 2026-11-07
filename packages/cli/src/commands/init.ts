@@ -24,7 +24,7 @@ export const definition = defineCmsDefinition({
       bylineField: 'author',
       bodyField: 'body',
       schemaType: 'BlogPosting',
-      path: (_doc, id) => \`/post/\${id}\`,
+      publicPrefix: '/post',
       admin: { columns: ['author'] },
       fields: [
         { name: 'title', label: 'Title', type: 'text', max: 120 },
