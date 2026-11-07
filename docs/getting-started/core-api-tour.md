@@ -28,20 +28,20 @@ You need a content model, then everything else is derived from it. Define each c
 import { defineBlock, defineCms, defineCollection, seoField } from '@tanstack/cms-core'
 
 export const cms = defineCms({
-  collections: {
-    post: defineCollection({
+  collections: [
+    defineCollection({
       name: 'post',
       label: 'Blog posts',
       titleField: 'title',
-      path: (_doc, id) => `/post/${id}`,
+      publicPrefix: '/post',
       fields: [
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
-        { name: 'body', label: 'Body', type: 'richtext' },
+        { name: 'body', label: 'Body', type: 'markdown' },
         seoField(),
       ],
     }),
-  },
+  ],
   blockTypes: [
     defineBlock({
       type: 'hero',
@@ -100,10 +100,10 @@ You need content in a route, a script, or another app. There are three read path
 **In a TanStack Start app** — one server function per operation, from `@tanstack/cms-api/start`:
 
 ```ts validate=type
-import { getPublicDocument, listPublishedDocuments } from '@tanstack/cms-api/start'
+import { get, list } from '@tanstack/cms-api/start'
 
-const found = await getPublicDocument({ data: { slugOrId: 'hello-world', preferred: ['post'] } })
-const posts = await listPublishedDocuments({ data: { collection: 'post', limit: 5 } })
+const found = await get({ data: { collection: 'post', locator: 'hello-world' } })
+const posts = await list({ data: { collection: 'post', limit: 5 } })
 ```
 
 **Filters, relations, or singletons the operations don't cover** — wrap the store in your own server function. Store reads do not check the caller's session, so pass `publishedOnly: true` for public pages:
@@ -121,7 +121,7 @@ const releases = await queryDocuments({ collection: 'post', publishedOnly: true,
 import { createCmsClient } from '@tanstack/cms-client'
 
 const cms = createCmsClient({ baseUrl: 'https://cms.example.com' })
-const { items } = await cms.collection('post').published({ limit: 10 })
+const { items } = await cms.list({ collection: 'post', limit: 10 })
 ```
 
 For a live, writable TanStack DB collection backed by a CMS collection, use `createCmsCollectionOptions()` from `@tanstack/cms-client/db` instead of polling the client.
@@ -142,8 +142,8 @@ const cms = createCmsClient({
 })
 
 try {
-  const result = await cms.collection('post').save('hello-world', { title: 'Hello, world' }, { publish: true, expectedRevision: 3 })
-  console.log(result.staged ? 'Sent for review' : 'Published')
+  const result = await cms.save({ collection: 'post', id: 'hello-world', doc: { title: 'Hello, world' }, publish: true, expectedRevision: 3 })
+  console.log(result.state.changeSet ? 'Sent for review' : 'Published')
 } catch (e) {
   if (e instanceof CmsApiError && e.code === 'CONFLICT') console.log('Someone else saved first')
   else throw e

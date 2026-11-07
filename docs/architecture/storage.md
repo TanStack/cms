@@ -111,6 +111,30 @@ translations are unlinked and survive. Postgres deliberately removes deleted
 history, whereas SQLite retains it. See the [adapter reference](../api/adapters#tanstackcms-store-postgres)
 for transactions, aggregation, migration, and import guidance.
 
+#### PGlite (embedded, for development)
+
+`createPgliteStorage()` from `@tanstack/cms-store-postgres/pglite` runs the same
+Postgres adapter and migration ladder on an embedded [PGlite](https://pglite.dev)
+instance (Postgres compiled to WASM, in-process) — no Postgres server to run.
+It's the default `tanstack-cms init` scaffolds for local development; move to
+`createPostgresStorage()` against a server (self-hosted or Neon) for production.
+`@electric-sql/pglite` is an optional peer dependency.
+
+```ts validate=type
+import { defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+
+export const cms = defineCms({
+  collections: [],
+  blockTypes: [],
+  storage: createPgliteStorage({ dataDir: '.data/pglite' }),
+})
+```
+
+`pg_trgm` loads via PGlite's contrib extension, so trigram search works the same
+as on a server. PGlite is a single in-process connection; the adapter serves one
+transaction at a time, which is what embedded/dev use needs.
+
 ### Cloudflare D1
 
 **Experimental, outside the 1.0 stability guarantee.** Use Node SQLite or libSQL for stable transactional workflows. D1 declares `transactionMode: 'batch'`; the binding must implement `batch()`. A process-local mutex cannot isolate checks from writes made by other Workers.
