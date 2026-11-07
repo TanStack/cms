@@ -276,9 +276,6 @@ importers:
       '@tanstack/react-store':
         specifier: ^0.11.2
         version: 0.11.2(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@tanstack/search-client':
-        specifier: workspace:*
-        version: link:../../packages/search-client
       '@tanstack/search-cms':
         specifier: workspace:*
         version: link:../../packages/search-cms
@@ -1018,9 +1015,6 @@ importers:
       '@tanstack/search-ai':
         specifier: workspace:*
         version: link:../../packages/search-ai
-      '@tanstack/search-client':
-        specifier: workspace:*
-        version: link:../../packages/search-client
       '@tanstack/search-cms':
         specifier: workspace:*
         version: link:../../packages/search-cms
@@ -1479,16 +1473,6 @@ importers:
       '@tanstack/ai':
         specifier: ^0.71.0
         version: 0.71.0(@opentelemetry/api@1.10.0)(zod@4.6.7)
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
-
-  packages/search-client:
-    dependencies:
-      '@tanstack/search-core':
-        specifier: workspace:*
-        version: link:../search-core
-    devDependencies:
       typescript:
         specifier: 5.9.3
         version: 5.9.3

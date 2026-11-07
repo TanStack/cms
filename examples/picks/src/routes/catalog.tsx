@@ -1,8 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { AuthHeaderSlot } from '@tanstack/cms-ui-react'
-import { createSearchClient } from '@tanstack/search-client'
-import { createSearchStore } from '@tanstack/search-headless'
+import {
+  createSearchClient,
+  createSearchStore,
+} from '@tanstack/search-headless'
 import {
   ActiveFilters,
   FacetList,

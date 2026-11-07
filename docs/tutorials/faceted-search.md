@@ -9,8 +9,7 @@ Its packages are optional and usable outside a CMS or React application.
 | Package | Responsibility |
 | --- | --- |
 | `@tanstack/search-core` | Filter validation, query planning, facet shaping, memory reference adapter |
-| `@tanstack/search-client` | Typed injected transport; optional JSON POST transport |
-| `@tanstack/search-headless` | Subscribable query state, debounce, cancellation, pagination |
+| `@tanstack/search-headless` | Subscribable query state, debounce, cancellation, pagination, plus the typed injected transport and optional JSON POST transport (`createSearchClient`, `createFetchTransport`) |
 | `@tanstack/search-ui-react` | Unstyled accessible components and `useSearchState` |
 | `@tanstack/search-cms` | Server-only CMS schema/storage adapter |
 | `@tanstack/cms-core` (`resolveFlags`) | Server-side policies and resolved booleans |
@@ -159,8 +158,11 @@ across concurrent writes.
 ## Client and framework adapters
 
 ```ts
-import { createSearchClient, createFetchTransport } from '@tanstack/search-client'
-import { createSearchStore } from '@tanstack/search-headless'
+import {
+  createSearchClient,
+  createFetchTransport,
+  createSearchStore,
+} from '@tanstack/search-headless'
 
 const client = createSearchClient<{ id: string }>({
   transport: createFetchTransport({ endpoint: '/api/search' }),
