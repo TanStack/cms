@@ -201,6 +201,15 @@ export const MARKERS: ReadonlyArray<Marker> = [
         0,
       ),
   },
+  {
+    id: 'camelAgentToolNames',
+    label:
+      "camelCase agent tool-name strings (`name: 'listSkills'`; now agentToolName snake_case)",
+    // The quoted tool-name string in an op/tool definition — not the JS
+    // identifier exports, nor backtick doc-comment references to the function.
+    // Retired: all agent tool names derive from agentToolName (snake_case) — D9.
+    pattern: /['"](?:listSkills|proposeSkillInstall)['"]/g,
+  },
 ]
 
 export interface Counts {

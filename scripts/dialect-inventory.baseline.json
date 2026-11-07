@@ -6,15 +6,15 @@
       "test": 9
     },
     "publicRead": {
-      "nonTest": 27,
-      "test": 7
+      "nonTest": 21,
+      "test": 5
     },
     "queryDocuments": {
-      "nonTest": 78,
+      "nonTest": 77,
       "test": 20
     },
     "readDocument": {
-      "nonTest": 18,
+      "nonTest": 15,
       "test": 10
     },
     "readDocumentBySlug": {
@@ -30,27 +30,27 @@
       "test": 8
     },
     "listPublishedDocuments": {
-      "nonTest": 0,
+      "nonTest": 4,
       "test": 0
     },
     "collectionsRecord": {
-      "nonTest": 0,
+      "nonTest": 2,
       "test": 5
     },
     "uiReactToolsImport": {
-      "nonTest": 0,
+      "nonTest": 6,
       "test": 0
     },
     "cmsVirtualRoutes": {
-      "nonTest": 0,
-      "test": 0
+      "nonTest": 7,
+      "test": 1
     },
     "staged": {
-      "nonTest": 25,
+      "nonTest": 28,
       "test": 34
     },
     "pendingId": {
-      "nonTest": 70,
+      "nonTest": 68,
       "test": 72
     },
     "hookBeforeValidate": {
@@ -58,7 +58,7 @@
       "test": 0
     },
     "hookBeforeChange": {
-      "nonTest": 3,
+      "nonTest": 15,
       "test": 0
     },
     "hookBeforeDelete": {
@@ -86,14 +86,18 @@
       "test": 2
     },
     "removedWriteOps": {
-      "nonTest": 0,
+      "nonTest": 1,
       "test": 0
     },
     "removedAgentTools": {
-      "nonTest": 0,
+      "nonTest": 1,
       "test": 2
     },
     "seoCascadeFields": {
+      "nonTest": 0,
+      "test": 0
+    },
+    "camelAgentToolNames": {
       "nonTest": 0,
       "test": 0
     }
