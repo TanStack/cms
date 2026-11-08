@@ -248,6 +248,35 @@ const blockTypes = [
   }),
 ]
 
+/**
+ * Site navigation, kept here as plain userland config so the order is easy to
+ * adjust without touching the renderer. The reference WordPress build has two
+ * separate menus: the desktop primary menu (hand-ordered, Home-first) and the
+ * mobile off-canvas menu (Astra's alphabetical page-list fallback). We match
+ * both exactly. Reorder these arrays to match whatever a given WordPress site
+ * has; the shell in cms.renderers.tsx renders them as-is.
+ */
+export const siteNav = {
+  // Desktop header menu — WordPress primary menu order.
+  primary: [
+    { label: 'Home', href: '/' },
+    { label: 'Services', href: '/services' },
+    { label: 'About', href: '/about' },
+    { label: 'Reviews', href: '/reviews' },
+    { label: 'Blog', href: '/blog' },
+    { label: 'Contact', href: '/contact' },
+  ],
+  // Mobile hamburger / off-canvas menu — WordPress renders this alphabetically.
+  mobile: [
+    { label: 'About', href: '/about' },
+    { label: 'Blog', href: '/blog' },
+    { label: 'Contact', href: '/contact' },
+    { label: 'Home', href: '/' },
+    { label: 'Reviews', href: '/reviews' },
+    { label: 'Services', href: '/services' },
+  ],
+}
+
 // Local dev defaults the caller to a staff admin so the admin surface (/cms)
 // is reachable for the editing-experience comparison. The public marketing
 // routes render the same regardless of who's looking.

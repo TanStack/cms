@@ -11,6 +11,7 @@ import { getTheme } from '@tanstack/cms-core'
 import { defineRenderers } from '@tanstack/cms-ui-react'
 import { Markdown } from '@tanstack/cms-ui-react'
 import type { BlockRendererProps } from '@tanstack/cms-ui-react'
+import { siteNav } from './cms.config'
 
 /* ----------------------------- helpers ----------------------------- */
 
@@ -45,16 +46,9 @@ function Container({
 
 /* ------------------------------ shell ------------------------------- */
 
-// Order matches the WordPress primary menu (Home-first).
-const NAV = [
-  { label: 'Home', href: '/' },
-  { label: 'Services', href: '/services' },
-  { label: 'About', href: '/about' },
-  { label: 'Reviews', href: '/reviews' },
-  { label: 'Blog', href: '/blog' },
-  { label: 'Contact', href: '/contact' },
-]
-
+// Nav order lives in cms.config.ts (siteNav) so it is easy to adjust to match
+// a given WordPress site. The desktop header uses the primary order; the mobile
+// hamburger uses the (separate) mobile order, mirroring WordPress's two menus.
 export function SummitShell({ children }: { children: React.ReactNode }) {
   const { name, footer } = getTheme()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -80,7 +74,7 @@ export function SummitShell({ children }: { children: React.ReactNode }) {
             {name}
           </a>
           <nav className="ml-auto hidden shrink-0 items-center gap-7 min-[921px]:flex">
-            {NAV.map((n) => (
+            {siteNav.primary.map((n) => (
               <a
                 key={n.href}
                 href={n.href}
@@ -126,7 +120,7 @@ export function SummitShell({ children }: { children: React.ReactNode }) {
         {menuOpen && (
           <div className="border-t border-[var(--cms-border)] bg-white min-[921px]:hidden">
             <nav className="mx-auto flex max-w-[1240px] flex-col px-6 py-2">
-              {NAV.map((n) => (
+              {siteNav.mobile.map((n) => (
                 <a
                   key={n.href}
                   href={n.href}

@@ -98,9 +98,11 @@ Small, known differences that remain:
   styled `<div>`s. They look identical; the difference is semantic.
 - **"Contact Details" heading level.** `<h3>` on WordPress, `<h2>` on TanStack,
   a minor size difference on one page.
-- **Mobile menu order.** Below 921px both collapse to a toggle; WordPress's
-  off-canvas menu falls back to an alphabetical page list, while the TanStack
-  mobile menu keeps the Home-first order. The desktop nav order matches exactly.
+
+The nav order is driven by `siteNav` in `src/cms.config.ts`, which carries two
+separate menus to mirror WordPress exactly: a Home-first desktop menu and an
+alphabetical mobile/off-canvas menu (Astra's page-list fallback). Adjust those
+arrays to match a different site; the shell renders them as-is.
 
 None required touching the CMS core; closing them would be more userland tuning.
 
