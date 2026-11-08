@@ -19,10 +19,10 @@ const str = (b: Record<string, unknown>, k: string, d = '') =>
 const items = (b: Record<string, unknown>, k = 'items') =>
   (Array.isArray(b[k]) ? b[k] : []) as Array<Record<string, unknown>>
 
-const NAVY = 'var(--cms-heading)' // #0b2a4a — navy backgrounds (hero, CTA, footer)
-const HEADING = '#1e293b' // Astra's heading text color (dark slate), for all titles
+const NAVY = 'var(--cms-heading)' // #1e3a8a — brand-blue backgrounds (hero, CTA, footer)
+const HEADING = '#0f172a' // heading text color (slate-900), matching the WP reference
 const ACCENT = 'var(--cms-accent)'
-const SOFT = '#f4f7fa'
+const SOFT = '#f1f5f9'
 // WordPress/Astra's default link blue — the color its hero/CTA "Call" buttons
 // fall back to. Replicated so the buttons match the WP build exactly.
 const WPBLUE = '#046bd2'
@@ -45,14 +45,14 @@ function Container({
 
 /* ------------------------------ shell ------------------------------- */
 
-// Order matches the WordPress/Astra menu exactly (the seeded menu is alphabetical).
+// Order matches the WordPress primary menu (Home-first).
 const NAV = [
+  { label: 'Home', href: '/' },
+  { label: 'Services', href: '/services' },
   { label: 'About', href: '/about' },
+  { label: 'Reviews', href: '/reviews' },
   { label: 'Blog', href: '/blog' },
   { label: 'Contact', href: '/contact' },
-  { label: 'Home', href: '/' },
-  { label: 'Reviews', href: '/reviews' },
-  { label: 'Services', href: '/services' },
 ]
 
 export function SummitShell({ children }: { children: React.ReactNode }) {
@@ -68,7 +68,14 @@ export function SummitShell({ children }: { children: React.ReactNode }) {
           <a
             href="/"
             className="shrink-0 whitespace-nowrap"
-            style={{ color: HEADING, fontSize: '26px', fontWeight: 600 }}
+            style={{
+              // WP's Astra site-title renders #1e293b (slightly lighter than the
+              // #0f172a body headings); match it exactly.
+              color: '#1e293b',
+              fontSize: '26px',
+              fontWeight: 600,
+              fontFamily: 'var(--cms-font-heading)',
+            }}
           >
             {name}
           </a>
@@ -203,7 +210,7 @@ function Hero({ block }: BlockRendererProps) {
           <p
             className="mt-5"
             style={{
-              color: light ? 'var(--cms-muted)' : '#cdd9e5',
+              color: light ? 'var(--cms-muted)' : '#c7d2fe',
               fontSize: '20px',
               lineHeight: 1.65,
             }}
@@ -250,11 +257,16 @@ function StatBar({ block }: BlockRendererProps) {
             <div key={i}>
               <div
                 className="font-extrabold"
-                style={{ color: ACCENT, fontSize: '40px', lineHeight: 1.1 }}
+                style={{
+                  color: ACCENT,
+                  fontSize: '40px',
+                  lineHeight: 1.1,
+                  fontFamily: 'var(--cms-font-heading)',
+                }}
               >
                 {str(it, 'emphasis')}
               </div>
-              <div className="mt-1 text-[#cdd9e5]">{str(it, 'label')}</div>
+              <div className="mt-1 text-[#c7d2fe]">{str(it, 'label')}</div>
             </div>
           ))}
         </Container>

@@ -268,22 +268,27 @@ export const cms = defineCms(definition, {
     tagline: 'Heating, Cooling & Plumbing',
     variant: 'default',
     footer: 'Copyright © 2026 Summit Home Services · Powered by TanStack CMS',
+    // Load the same Google web fonts the frozen WordPress reference uses
+    // (Poppins headings + Inter body). Rendered as <link> by the root route.
+    fontLinks: [
+      'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap',
+    ],
     tokens: {
       bg: '#ffffff',
       surface: '#ffffff',
-      fg: '#334155',
-      heading: '#0b2a4a',
-      muted: '#5a6b7b',
-      border: '#e3e8ee',
-      accent: '#e8662a',
+      // Match the frozen WordPress/Astra reference: Inter body @ #475569,
+      // Poppins headings @ #0f172a, deep-blue #1e3a8a brand, orange #f97316 accent.
+      fg: '#475569',
+      heading: '#1e3a8a',
+      muted: '#475569',
+      border: '#e2e8f0',
+      accent: '#f97316',
       'accent-fg': '#ffffff',
-      'accent-soft': '#fdece3',
+      'accent-soft': '#ffedd5',
       'header-bg': '#ffffff',
       radius: '0.75rem',
-      // Match the WordPress/Astra baseline exactly: the system font stack and a
-      // 1240px content width, so the page bodies render pixel-for-pixel alike.
-      'font-body':
-        '-apple-system, "system-ui", "Segoe UI", Roboto, Oxygen-Sans, Ubuntu, Cantarell, "Helvetica Neue", sans-serif',
+      'font-body': "'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif",
+      'font-heading': "'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif",
       'page-width': '1240px',
       'content-width': '46rem',
     },

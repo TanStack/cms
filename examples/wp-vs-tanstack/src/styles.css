@@ -17,19 +17,17 @@
 :root {
   --cms-bg: #ffffff;
   --cms-surface: #ffffff;
-  --cms-fg: #334155;
-  --cms-muted: #5a6b7b;
-  --cms-border: #e3e8ee;
-  --cms-heading: #0b2a4a;
-  --cms-accent: #e8662a;
+  --cms-fg: #475569;
+  --cms-muted: #475569;
+  --cms-border: #e2e8f0;
+  --cms-heading: #1e3a8a;
+  --cms-accent: #f97316;
   --cms-accent-fg: #ffffff;
-  --cms-accent-soft: #fdece3;
+  --cms-accent-soft: #ffedd5;
   --cms-header-bg: #ffffff;
   --cms-sidebar-bg: #ffffff;
-  --cms-font-body:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
-    Arial, sans-serif;
-  --cms-font-heading: var(--cms-font-body);
+  --cms-font-body: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --cms-font-heading: 'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif;
   --cms-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --cms-radius: 0.75rem;
   --cms-content-width: 46rem;
@@ -88,4 +86,15 @@ body {
   /* Match the WordPress/Astra baseline: 1.65 body line-height. All inheriting
      paragraph text picks this up so the vertical rhythm matches the WP build. */
   line-height: 1.65;
+}
+
+/* Headings use the brand display font (Poppins), matching the WP reference.
+   Renderer headings set size/weight/color inline; this supplies the family. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--cms-font-heading);
 }
