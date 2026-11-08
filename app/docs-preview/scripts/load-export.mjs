@@ -55,3 +55,9 @@ console.log(
 if (r.integrity?.length) {
   console.log(`  integrity notes: ${r.integrity.length}`)
 }
+
+// The load is done once the summary is printed. PGlite can leave a handle open
+// (an idle connection/worker), so the process won't always exit on its own —
+// and `preview.mjs` runs this with a blocking `spawnSync`, so a lingering
+// process would stall the whole launcher before it ever serves. Exit explicitly.
+process.exit(0)

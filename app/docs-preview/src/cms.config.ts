@@ -66,16 +66,35 @@ export const cms = defineCms(definition, {
     name: corpusTitle,
     tagline: 'Previewing a docs corpus in TanStack CMS.',
     variant: 'docs',
+    // The tanstack.com look. Colours are the site's warm-neutral light palette;
+    // the accent is the TanStack brand terracotta (tanstack.com themes links
+    // per library — this picks one brand-consistent accent for any corpus).
+    // Fonts match the site: Inter body, Bricolage Grotesque headings, IBM Plex
+    // Mono code — loaded by `fontLinks` below and skinned in app.css.
     tokens: {
-      fg: '#353841',
-      heading: '#1c2024',
-      muted: '#6b7280',
-      border: '#e6e8eb',
-      accent: '#3b5bff',
-      'accent-soft': '#eef2ff',
+      bg: '#ffffff',
+      surface: '#ffffff',
+      fg: '#3e3529',
+      heading: '#111111',
+      muted: '#5a5042',
+      border: '#eae5d7',
+      accent: '#d3481b',
+      'accent-fg': '#ffffff',
+      'accent-soft': '#f5f2e9',
+      'header-bg': '#ffffff',
+      'sidebar-bg': '#ffffff',
+      'font-body': "'Inter', ui-sans-serif, system-ui, sans-serif",
+      'font-heading':
+        "'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif",
+      'font-mono':
+        "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+      radius: '0.5rem',
       'page-width': '82rem',
       'content-width': '46rem',
     },
+    fontLinks: [
+      'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300;12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap',
+    ],
   },
 })
 

@@ -9,9 +9,10 @@
  */
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
-import { Markdown, useCmsAi } from '@tanstack/cms-ui-react'
+import { useCmsAi } from '@tanstack/cms-ui-react'
 import { agentChat } from '@tanstack/cms-api/start'
 import { Page } from '../components/shell'
+import { DocsMarkdown } from '../components/docs-markdown'
 
 export const Route = createFileRoute('/ask')({
   component: AskPage,
@@ -127,8 +128,8 @@ function AskPage() {
             </div>
           ) : (
             <div key={i} className="max-w-[46rem]">
-              <article className="prose prose-slate prose-sm max-w-none">
-                <Markdown>{t.content}</Markdown>
+              <article className="prose prose-sm styled-markdown max-w-none">
+                <DocsMarkdown>{t.content}</DocsMarkdown>
               </article>
               {t.sources && t.sources.length ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">

@@ -7,9 +7,9 @@
 import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
 import { cmsHead } from '@tanstack/cms-core'
 import { get, resolveRedirect } from '@tanstack/cms-api/start'
-import { Markdown } from '@tanstack/cms-ui-react'
 import type { Doc } from '@tanstack/cms-core'
 import { DevNav } from '../components/shell'
+import { DocsMarkdown } from '../components/docs-markdown'
 import { DocsSidebar, flattenNav } from '../components/docs-sidebar'
 import { getNav } from '../ingest.api'
 import { docHref, rewriteLinks } from '../lib/links'
@@ -83,11 +83,11 @@ function DocsReader() {
       <DocsSidebar nav={nav} currentSlug={slug} />
       <main className="min-w-0 flex-1 py-8">
         <article
-          className="prose prose-slate max-w-[46rem]"
+          className="prose styled-markdown max-w-none"
           style={{ maxWidth: 'var(--cms-content-width, 46rem)' }}
         >
           <h1>{String(doc.title ?? '')}</h1>
-          <Markdown>{markdown}</Markdown>
+          <DocsMarkdown>{markdown}</DocsMarkdown>
         </article>
         <nav className="mt-12 flex max-w-[46rem] justify-between border-t border-[var(--cms-border,#e6e8eb)] pt-6 text-sm">
           {prev ? (

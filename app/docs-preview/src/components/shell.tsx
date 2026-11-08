@@ -5,6 +5,9 @@
  */
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+// Every previewer route imports from this module, so this side-effect import is
+// the single place the tanstack.com skin (fonts, prose, code) is pulled in.
+import '../app.css'
 
 const NAV: Array<{ to: string; label: string }> = [
   { to: '/', label: 'Home' },
