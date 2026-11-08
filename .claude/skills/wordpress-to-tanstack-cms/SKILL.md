@@ -239,14 +239,24 @@ tables you used, the HTML/Gutenberg coverage, how the content was loaded, and a
 Report honestly: if something was dropped or stubbed, say so here rather than
 letting "migrated" imply completeness.
 
-## 8. Visual parity: Gutenberg vs Tailwind breakpoints
+## 8. Visual parity: reproducing the theme in userland
 
-Migrating content reproduces the markup. Reproducing the *look* is separate work
-in the app's renderers and theme, and one difference is worth calling out because
-it hides at desktop width and only shows up when the two sites sit side by side
-at a tablet width. The worked reference for this is
+Migrating content reproduces the markup. Reproducing the *look* is separate work,
+and it follows one firm rule that comes straight from the goal of a faithful
+port: **reproduce the WordPress design in the TanStack app's userland (theme
+tokens, block renderers, seed, a little config), and never edit WordPress to make
+matching easier.** When the source has a quirk the renderers cannot express, add
+a knob to the userland (a theme token, a block field, a config array) and set it
+to match. Treat WordPress as a fixed reference. The worked example is
 [`examples/wp-vs-tanstack`](../../../examples/wp-vs-tanstack), which rebuilds one
-WordPress/Astra site natively on TanStack CMS.
+WordPress/Astra site on TanStack CMS with zero changes to the WordPress install
+or the CMS core.
+
+Most of these differences hide at desktop width and only appear when the two
+sites sit side by side at a tablet or phone width, so measure, do not eyeball
+(see the end of this section).
+
+### Responsive layout
 
 **Gutenberg columns stack at a single breakpoint; Tailwind grid columns do
 not.** A core `wp-block-columns` is binary: every column sits in one row at
@@ -266,19 +276,66 @@ Match Gutenberg with a single arbitrary breakpoint instead of `sm`/`lg`:
 + grid-cols-1 min-[782px]:grid-cols-4         // matches Gutenberg's stack point
 ```
 
-Other breakpoints and type rules worth copying from the source theme:
+The header and nav collapse to the mobile toggle at Astra's "below header
+breakpoint", default **921px** (`min-[921px]:`), not Tailwind's 768px.
 
-- **Header/nav collapse.** Astra switches to the mobile toggle at its "below
-  header breakpoint", default **921px** (`min-[921px]:`), not Tailwind's 768px.
+### Typography
+
+- **Fonts come from the theme, in two places.** Match the source's web fonts by
+  loading the same families through `theme.fontLinks` (rendered as `<link>` tags
+  by the root route) and pointing the body token at them. Headings often use a
+  second family: add a `font-heading` theme token and a one-line
+  `h1,h2,h3,h4,h5,h6 { font-family: var(--cms-font-heading) }` rule so headings
+  pick it up, since the core theme only wires a single body font.
 - **Headings use fixed px, not fluid sizes.** Gutenberg writes an inline
   `font-size` (for example a 54px hero `<h1>`), and Astra does not scale inline
   sizes down, so the heading stays 54px at every width. A fluid
   `clamp(…, 7vw, 54px)` on the ported side renders *smaller* at tablet widths;
-  use the same fixed px to match.
-- **Card titles inherit the theme heading weight (about 600).** A card
-  `<h3>`/`<h4>` with no explicit weight in the Gutenberg body computes to ~600,
-  so `font-bold` (700) on ported card titles is too heavy. Use `font-semibold`.
+  use the same fixed px.
+- **Card titles inherit the theme heading weight (about 600); section headings
+  are explicit (often 800).** A card `<h3>`/`<h4>` with no explicit weight in the
+  Gutenberg body computes to ~600, so `font-bold` (700) on ported card titles is
+  too heavy; use `font-semibold`. Headings that set an explicit `fontWeight` in
+  the block markup (hero, section titles) keep it.
+- **Title sizes vary per section, so make size a block field, not a constant.**
+  The same visual block often carries different heading sizes on different pages
+  (for example 22px, 20px, and 19px cards). Add a `titleSize` field to the block
+  definition and read it in the renderer instead of hardcoding one size. That is
+  the general move: when one renderer must reproduce several WordPress instances
+  that differ, lift the difference into a field.
+- **WordPress curls punctuation (`wptexturize`).** The live site renders straight
+  apostrophes and quotes as their curly forms, a double hyphen as a long dash, and
+  three dots as an ellipsis character. The exported HTML and the migrated Markdown
+  keep the straight characters, so ported text looks subtly off beside a live
+  site. When matching a live site, curl the seed text (word-internal apostrophes
+  and paired quotes) to match.
 
-Measure, do not eyeball: load both sites in one window at the *same* width and
-diff `getComputedStyle` on matching elements. A window-width mismatch is the most
-common false "they don't match", so equalize width first.
+### Page chrome
+
+- **The page title sits flush under the header.** Astra prints the entry title
+  with no space above it (0px), a small gap below (about 24px), at the heading
+  color. A roomier title bar reads as wrong next to it.
+- **Do not add rules WordPress does not have.** Trust rows, stat bands, and
+  section boundaries in a plain Gutenberg build usually have no `border` or `<hr>`
+  between them. A stray `border-b` on a ported section shows up as an extra
+  divider. Add one only where the source has an actual separator block.
+
+### Navigation
+
+WordPress can serve **two different menus**: the desktop primary menu
+(hand-ordered under Appearance > Menus) and a mobile/off-canvas menu. If the
+mobile menu location was never assigned, Astra falls back to an alphabetical page
+list, so the two orders differ. Reproduce this as **adjustable userland config**,
+not a hardcoded array: a small `siteNav` object with a `primary` list and a
+`mobile` list, each set to match the corresponding WordPress menu. Do not "fix"
+the WordPress fallback to reconcile the two; match what the source actually
+renders, and keep the arrays editable for the next site.
+
+### Measure, do not eyeball
+
+Load both sites in one window at the *same* width and diff `getComputedStyle` on
+matching elements (font-family, size, weight, line-height, color, padding, and
+`grid-template-columns`). A window-width mismatch is the most common false "they
+don't match", so equalize width first. Browser-automation windows are often
+clamped to a minimum width, so width-dependent (mobile) layouts may need a hand
+check.
