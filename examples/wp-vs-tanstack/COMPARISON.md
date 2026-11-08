@@ -4,7 +4,7 @@ The same local-service-business site built twice. **Pass 1** (below) asks a
 focused question about the customer-facing UI. **Pass 2** (editing experience)
 is outlined at the end and not yet run.
 
-- WordPress: real WordPress 6.7 + Astra + Contact Form 7, Docker, `localhost:8080`
+- WordPress: real WordPress 7.1.4 + Astra + Contact Form 7, Docker, `localhost:8080`
 - TanStack CMS: a TanStack Start app, `localhost:3020`
 
 ---

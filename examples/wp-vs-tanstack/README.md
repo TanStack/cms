@@ -3,7 +3,7 @@
 A side-by-side build of the **same** small/medium business website — a local
 HVAC + plumbing company, "Summit Home Services" — on two stacks:
 
-- [`./wordpress`](./wordpress) — a real **WordPress 6.7** install (Astra theme +
+- [`./wordpress`](./wordpress) — a real **WordPress 7.1.4** install (Astra theme +
   Contact Form 7) in Docker. This is the **fixed reference design**: a realistic
   SMB site (Poppins/Inter web fonts, a deep-blue `#1e3a8a` / orange `#f97316`
   theme palette). Once settled it is committed and **frozen** — never re-tuned to
@@ -54,7 +54,7 @@ pnpm --filter wp-vs-tanstack dev           # http://localhost:3020
 ```
 
 - Public site: <http://localhost:3020>
-- Admin: <http://localhost:3020/cms>
+- Admin: <http://localhost:3020/cms/content>
 
 The content model is in [`src/cms.definition.ts`](./src/cms.definition.ts); the
 block palette, theme, and seed in [`src/cms.config.ts`](./src/cms.config.ts);
