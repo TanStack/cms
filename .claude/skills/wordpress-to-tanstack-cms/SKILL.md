@@ -238,3 +238,47 @@ tables you used, the HTML/Gutenberg coverage, how the content was loaded, and a
 
 Report honestly: if something was dropped or stubbed, say so here rather than
 letting "migrated" imply completeness.
+
+## 8. Visual parity: Gutenberg vs Tailwind breakpoints
+
+Migrating content reproduces the markup. Reproducing the *look* is separate work
+in the app's renderers and theme, and one difference is worth calling out because
+it hides at desktop width and only shows up when the two sites sit side by side
+at a tablet width. The worked reference for this is
+[`examples/wp-vs-tanstack`](../../../examples/wp-vs-tanstack), which rebuilds one
+WordPress/Astra site natively on TanStack CMS.
+
+**Gutenberg columns stack at a single breakpoint; Tailwind grid columns do
+not.** A core `wp-block-columns` is binary: every column sits in one row at
+**>=782px** and each becomes full width (one column) at **<=781px**. There is no
+2-up middle state. (Exceptions: the `is-not-stacked-on-mobile` class keeps them
+in a row all the way down; a second rule at 544px only adjusts column margins.) A
+Tailwind grid written the usual way, `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`
+(breakpoints 640 and 1024), instead shows 2-up across the whole 768-1023px band,
+and 2-up again at 640-781px where WordPress has already collapsed to one column.
+So at 900px the WordPress page shows four across while the ported page shows a
+2x2 grid.
+
+Match Gutenberg with a single arbitrary breakpoint instead of `sm`/`lg`:
+
+```
+- grid-cols-1 sm:grid-cols-2 lg:grid-cols-4   // Tailwind default, diverges 640-1023px
++ grid-cols-1 min-[782px]:grid-cols-4         // matches Gutenberg's stack point
+```
+
+Other breakpoints and type rules worth copying from the source theme:
+
+- **Header/nav collapse.** Astra switches to the mobile toggle at its "below
+  header breakpoint", default **921px** (`min-[921px]:`), not Tailwind's 768px.
+- **Headings use fixed px, not fluid sizes.** Gutenberg writes an inline
+  `font-size` (for example a 54px hero `<h1>`), and Astra does not scale inline
+  sizes down, so the heading stays 54px at every width. A fluid
+  `clamp(…, 7vw, 54px)` on the ported side renders *smaller* at tablet widths;
+  use the same fixed px to match.
+- **Card titles inherit the theme heading weight (about 600).** A card
+  `<h3>`/`<h4>` with no explicit weight in the Gutenberg body computes to ~600,
+  so `font-bold` (700) on ported card titles is too heavy. Use `font-semibold`.
+
+Measure, do not eyeball: load both sites in one window at the *same* width and
+diff `getComputedStyle` on matching elements. A window-width mismatch is the most
+common false "they don't match", so equalize width first.

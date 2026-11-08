@@ -152,6 +152,7 @@ const blockTypes = [
         defaultValue: 'plain',
       },
       { name: 'card', label: 'Show as cards', type: 'boolean', defaultValue: true },
+      { name: 'titleSize', label: 'Card Title Size (px)', type: 'number', defaultValue: 22 },
       {
         name: 'items',
         label: 'Items',

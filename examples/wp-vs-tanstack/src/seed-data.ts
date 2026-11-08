@@ -68,6 +68,7 @@ export const seedDocuments: SeedStore['documents'] = {
           columns: '4',
           surface: 'soft',
           card: false,
+          titleSize: 19,
           items: [
             {
               title: 'Upfront pricing',
@@ -311,6 +312,7 @@ export const seedDocuments: SeedStore['documents'] = {
           columns: '4',
           surface: 'plain',
           card: true,
+          titleSize: 20,
           items: [
             {
               icon: '✅',

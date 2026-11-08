@@ -200,7 +200,9 @@ function Hero({ block }: BlockRendererProps) {
           className="font-extrabold"
           style={{
             color: light ? HEADING : '#fff',
-            fontSize: `clamp(32px, 7vw, ${headingSize}px)`,
+            // WordPress sets this as a fixed inline px size (no fluid clamp), so
+            // Astra never scales it down — hold the same fixed size for parity.
+            fontSize: `${headingSize}px`,
             lineHeight: 1.4,
           }}
         >
@@ -252,7 +254,10 @@ function StatBar({ block }: BlockRendererProps) {
   if (str(b, 'variant') === 'panel') {
     return (
       <section style={{ background: NAVY }}>
-        <Container className="grid gap-8 py-11 text-center sm:grid-cols-2 lg:grid-cols-4">
+        {/* WordPress/Gutenberg columns are binary: N-across at >=782px, a single
+            column below. Mirror that exact breakpoint instead of Tailwind's
+            sm/lg (640/1024), which would show 2-up in the 782-1023 band. */}
+        <Container className="grid grid-cols-1 gap-8 py-11 text-center min-[782px]:grid-cols-4">
           {list.map((it, i) => (
             <div key={i}>
               <div
@@ -276,9 +281,9 @@ function StatBar({ block }: BlockRendererProps) {
   // default "bar" = a white row of inline trust stats (Home page).
   return (
     <section className="border-b border-[var(--cms-border)] bg-white">
-      <Container className="grid grid-cols-2 gap-5 py-8 text-center md:grid-cols-4">
+      <Container className="grid grid-cols-1 gap-5 py-8 text-center min-[782px]:grid-cols-4">
         {list.map((it, i) => (
-          <p key={i} className="text-[16px] leading-[1.65] text-[var(--cms-fg)]">
+          <p key={i} className="text-[17px] leading-[1.65] text-[var(--cms-fg)]">
             {str(it, 'icon') && <span className="mr-1">{str(it, 'icon')}</span>}
             <strong style={{ color: HEADING }}>{str(it, 'emphasis')}</strong>{' '}
             {str(it, 'label')}
@@ -346,7 +351,7 @@ function ServiceSection({ block }: BlockRendererProps) {
         {str(b, 'intro') && (
           <p className="mt-2 max-w-3xl text-[var(--cms-muted)]">{str(b, 'intro')}</p>
         )}
-        <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-6 min-[782px]:grid-cols-3">
           {cards.map((c, i) => {
             const bullets = (Array.isArray(c.bullets) ? c.bullets : []) as Array<
               Record<string, unknown>
@@ -357,15 +362,17 @@ function ServiceSection({ block }: BlockRendererProps) {
                 className="rounded-xl border border-[var(--cms-border)] bg-white p-7"
               >
                 {bigTitles ? (
+                  // WordPress renders these top-level cards as h3/22px at the
+                  // default heading weight (600), not a heavier 26px.
                   <h3
-                    className="font-bold"
-                    style={{ color: HEADING, fontSize: '26px', lineHeight: 1.3 }}
+                    className="font-semibold"
+                    style={{ color: HEADING, fontSize: '22px', lineHeight: 1.3 }}
                   >
                     {str(c, 'title')}
                   </h3>
                 ) : (
                   <h4
-                    className="font-bold"
+                    className="font-semibold"
                     style={{ color: HEADING, fontSize: '18px', lineHeight: 1.3 }}
                   >
                     {str(c, 'title')}
@@ -395,11 +402,14 @@ function FeatureGrid({ block }: BlockRendererProps) {
   const list = items(b)
   const soft = str(b, 'surface') === 'soft'
   const card = b.card !== false
+  // Match Gutenberg's single 782px stacking breakpoint (see StatBar) rather
+  // than Tailwind's sm/lg, so column counts track the WordPress reference.
   const cols =
     str(b, 'columns') === '4'
-      ? 'sm:grid-cols-2 lg:grid-cols-4'
-      : 'sm:grid-cols-2 lg:grid-cols-3'
+      ? 'grid-cols-1 min-[782px]:grid-cols-4'
+      : 'grid-cols-1 min-[782px]:grid-cols-3'
   const ctaLabel = str(b, 'ctaLabel')
+  const titleSize = typeof b.titleSize === 'number' ? (b.titleSize as number) : 22
   return (
     <section style={{ background: soft ? SOFT : '#fff' }}>
       <Container className="py-12">
@@ -435,8 +445,8 @@ function FeatureGrid({ block }: BlockRendererProps) {
               }
             >
               <h3
-                className="flex items-center gap-2 font-bold"
-                style={{ color: HEADING, fontSize: '22px', lineHeight: 1.3 }}
+                className="flex items-center gap-2 font-semibold"
+                style={{ color: HEADING, fontSize: `${titleSize}px`, lineHeight: 1.3 }}
               >
                 {str(it, 'icon') && <span>{str(it, 'icon')}</span>}
                 {str(it, 'title')}
@@ -480,7 +490,7 @@ function Testimonials({ block }: BlockRendererProps) {
             {str(b, 'subheading')}
           </p>
         )}
-        <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-10 grid grid-cols-1 gap-6 min-[782px]:grid-cols-3">
           {list.map((it, i) => (
             <figure
               key={i}
@@ -581,7 +591,7 @@ function ContactSplit({ block }: BlockRendererProps) {
   const [sent, setSent] = useState(false)
   return (
     <section className="bg-white">
-      <Container className="grid gap-10 py-16 lg:grid-cols-2">
+      <Container className="grid grid-cols-1 gap-10 py-16 min-[782px]:grid-cols-2">
         <div>
           <h2 className="text-2xl font-extrabold" style={{ color: HEADING }}>
             {str(b, 'heading', 'Contact Details')}

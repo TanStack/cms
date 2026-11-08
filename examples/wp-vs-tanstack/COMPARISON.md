@@ -57,19 +57,50 @@ How the userland did it, with no core changes:
 - **Layout/spacing** — the custom block renderers (`Hero`, `StatBar`,
   `FeatureGrid`, …) own the markup, so matching Astra's cover, trust bar, card
   grid, and CTA band was a matter of their own classes and inline styles.
+- **Responsive breakpoints** — the grids use a single `min-[782px]:` breakpoint
+  instead of Tailwind's `sm`/`lg` (640/1024), because WordPress/Gutenberg columns
+  are binary: all columns in one row at ≥782px, a single column below. The hero
+  heading uses a fixed px size (not a fluid `clamp`) because Gutenberg writes an
+  inline `font-size` that Astra never scales down. See the "Responsive" note
+  below.
+
+### Responsive behavior (the part that only shows side by side)
+
+The two stacks have different responsive systems, so matching one width is not
+enough; the column counts have to switch at the same widths too. WordPress and
+Tailwind disagree by default:
+
+| Width | Gutenberg columns | Tailwind `sm:`/`lg:` grid |
+| --- | --- | --- |
+| ≥1024px | all in one row | all in one row |
+| 782–1023px | **all in one row** | **2-up** |
+| 640–781px | **one column** | **2-up** |
+| <640px | one column | one column |
+
+A `wp-block-columns` stacks at a single breakpoint (`≤781px` → one column,
+`≥782px` → N across); there is no 2-up middle state. The renderers mirror that
+with `grid-cols-1 min-[782px]:grid-cols-{3,4}`. The header/nav collapses to the
+mobile toggle at **921px** (`min-[921px]:`), matching Astra's default. With those
+aligned, the two sites show the same layout at every width, not just at desktop.
 
 ### Honest residuals
 
 Small, known differences that remain:
 
-- **Responsive type below ~921px.** Astra scales its theme font sizes down on
-  narrow viewports; the TanStack build keeps fixed sizes. The two are identical
-  at desktop width and differ by a few percent on small screens.
+- **`alignwide` content width.** WordPress's wide columns sit in a slightly
+  narrower container than the TanStack `Container` (about 12px per card at some
+  widths), so a long value title ("Craftsmanship") wraps to two lines on
+  WordPress but just fits on one in the TanStack build. Same font, same size.
+- **Trust-bar emphasis color.** The bold number in the home trust bar (⭐ 4.9/5 …)
+  renders in the heading color on TanStack and in the body color on WordPress.
 - **Stat numbers are `<div>`, not `<h2>`.** On the About page WordPress marks the
   big stat numbers (20+, 1,200+, …) as headings; the TanStack renderer uses
   styled `<div>`s. They look identical; the difference is semantic.
-- **"Contact Details" heading level.** `<h3>` on WordPress, `<h2>` on TanStack —
+- **"Contact Details" heading level.** `<h3>` on WordPress, `<h2>` on TanStack,
   a minor size difference on one page.
+- **Mobile menu order.** Below 921px both collapse to a toggle; WordPress's
+  off-canvas menu falls back to an alphabetical page list, while the TanStack
+  mobile menu keeps the Home-first order. The desktop nav order matches exactly.
 
 None required touching the CMS core; closing them would be more userland tuning.
 
