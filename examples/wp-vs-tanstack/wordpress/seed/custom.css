@@ -1,0 +1,36 @@
+/*
+ * Summit Home Services — site design, applied through the WordPress Customizer's
+ * "Additional CSS" (loaded by seed.sh via wp_update_custom_css_post).
+ *
+ * This is the theme-level design layer: it loads the brand web fonts and sets
+ * the base typography/colors. Per-section background colors (hero, CTA band,
+ * soft panels) live on the Gutenberg blocks themselves. Brand palette:
+ *   deep blue  #1e3a8a   warm orange #f97316
+ *   heading    #0f172a   body text   #475569
+ */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap');
+
+body,
+button,
+input,
+textarea,
+select {
+  font-family: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: #475569;
+}
+
+h1, h2, h3, h4, h5, h6,
+.wp-block-heading,
+.ast-site-title,
+.site-title,
+.site-title a {
+  font-family: 'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif;
+  color: #0f172a;
+}
+
+/* Hero / CTA headings sit on colored covers and carry their own inline color —
+   let that win so they stay legible on the dark/accent backgrounds. */
+.wp-block-cover .wp-block-heading,
+.wp-block-cover p {
+  color: inherit;
+}

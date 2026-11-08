@@ -48,10 +48,23 @@ wp rewrite flush --hard >/dev/null
 say "Installing + activating Astra theme"
 wp theme install astra --activate
 
-# Brand-ish Astra customizer settings (navy + orange).
-wp option patch update astra-settings 'theme-color' '#0b2a4a' 2>/dev/null || true
-wp option patch update astra-settings 'link-color' '#e8662a' 2>/dev/null || true
-wp option patch update astra-settings 'header-main-rt-section' 'button' 2>/dev/null || true
+# Fixed brand design (Astra Customizer): deep-blue primary + warm-orange accent,
+# Poppins headings + Inter body. The site's look is driven from the theme here,
+# not reverse-engineered per block.
+wp option patch update astra-settings 'theme-color' '#1e3a8a' 2>/dev/null || true
+wp option patch update astra-settings 'link-color' '#1e3a8a' 2>/dev/null || true
+wp option patch update astra-settings 'text-color' '#475569' 2>/dev/null || true
+wp option patch update astra-settings 'body-font-family' 'Inter' 2>/dev/null || true
+wp option patch update astra-settings 'body-font-weight' 'normal' 2>/dev/null || true
+wp option patch update astra-settings 'headings-font-family' 'Poppins' 2>/dev/null || true
+wp option patch update astra-settings 'headings-font-weight' '700' 2>/dev/null || true
+
+# Additional CSS (Customizer) — loads the Google fonts and sets base typography
+# colors. Guarantees the fonts render regardless of Astra's font-enqueue path.
+if [ -f /seed/custom.css ]; then
+  say "Applying Additional CSS (fonts + base colors)"
+  wp eval 'wp_update_custom_css_post(file_get_contents("/seed/custom.css"));' 2>/dev/null || true
+fi
 
 # ---------------------------------------------------------------------------
 # 3. Plugins — Contact Form 7 for the lead/quote form
@@ -82,7 +95,7 @@ else
   <label style="display:grid;gap:4px;font-weight:600">Email<input type="email" name="email" required style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"></label>
   <label style="display:grid;gap:4px;font-weight:600">Phone<input type="tel" name="phone" style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"></label>
   <label style="display:grid;gap:4px;font-weight:600">How can we help?<textarea name="message" rows="5" required style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"></textarea></label>
-  <button type="submit" style="padding:12px 18px;background:#e8662a;color:#fff;font-weight:700;border:0;border-radius:8px;cursor:pointer">Request a Free Quote</button>
+  <button type="submit" style="padding:12px 18px;background:#1e3a8a;color:#fff;font-weight:700;border:0;border-radius:8px;cursor:pointer">Request a Free Quote</button>
 </form>
 <!-- /wp:html -->'
 fi
@@ -169,11 +182,10 @@ wp menu item add-post primary "$REVIEWS_ID" >/dev/null
 wp menu item add-post primary "$BLOG_ID" >/dev/null
 wp menu item add-post primary "$CONTACT_ID" >/dev/null
 
-# Assign to whatever primary location the active theme exposes.
-PRIMARY_LOCATION=$(wp menu location list --field=location 2>/dev/null | head -1 || true)
-if [ -n "${PRIMARY_LOCATION:-}" ]; then
-  wp menu location assign primary "$PRIMARY_LOCATION" >/dev/null 2>&1 || true
-fi
+# Assign the Primary menu to Astra's `primary` header location so the header
+# renders our Home-first menu order. (Without this, Astra auto-lists the pages
+# alphabetically — About, Blog, Contact, Home… — which is not what we want.)
+wp menu location assign primary primary || true
 
 wp rewrite flush --hard >/dev/null
 
