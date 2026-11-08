@@ -160,8 +160,10 @@ export function SummitShell({ children }: { children: React.ReactNode }) {
 export function PageTitleBar({ title }: { title: string }) {
   return (
     <div className="bg-white">
-      <Container className="pt-9 pb-5">
-        <h1 style={{ fontSize: '32px', fontWeight: 600, lineHeight: 1.2, color: '#1e293b' }}>
+      {/* WP/Astra prints the page title flush under the header (0px above) with
+          24px below before the content starts; match that, not a roomier bar. */}
+      <Container className="pt-0 pb-6">
+        <h1 style={{ fontSize: '32px', fontWeight: 600, lineHeight: 1.2, color: '#0f172a' }}>
           {title}
         </h1>
       </Container>
@@ -279,8 +281,9 @@ function StatBar({ block }: BlockRendererProps) {
     )
   }
   // default "bar" = a white row of inline trust stats (Home page).
+  // No bottom divider: the WordPress trust row has no rule under it either.
   return (
-    <section className="border-b border-[var(--cms-border)] bg-white">
+    <section className="bg-white">
       <Container className="grid grid-cols-1 gap-5 py-8 text-center min-[782px]:grid-cols-4">
         {list.map((it, i) => (
           <p key={i} className="text-[17px] leading-[1.65] text-[var(--cms-fg)]">
