@@ -354,6 +354,27 @@
       ]
     },
     {
+      "label": "Connectors",
+      "tab": "guides",
+      "children": [
+        {
+          "label": "Bluesky (AT Protocol)",
+          "to": "connectors/bluesky",
+          "addedAt": "2026-11-07"
+        },
+        {
+          "label": "Syndicate to Bluesky",
+          "to": "connectors/bluesky-publish",
+          "addedAt": "2026-11-07"
+        },
+        {
+          "label": "Mirror a Bluesky Account",
+          "to": "connectors/bluesky-ingest",
+          "addedAt": "2026-11-07"
+        }
+      ]
+    },
+    {
       "label": "API",
       "tab": "api",
       "children": [

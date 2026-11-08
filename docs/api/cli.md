@@ -143,6 +143,39 @@ Writes a restorable snapshot: `content.json` (a full export with revisions) when
 | --- | --- |
 | `-o`, `--out <dir>` | Backup directory. Default: `backups/<ISO timestamp>`. |
 
+### `atproto`
+
+```bash
+tanstack-cms atproto connect
+tanstack-cms atproto pull (--handle <h> | --did <did>) [--collection <name>] [--mode repo|feed] [--max <n>] [--out <dir>]
+tanstack-cms atproto publish <collection> <id>
+tanstack-cms atproto sync (--handle <h> | --did <did>) [--since <iso>] [--max <n>] [--out <dir>]
+```
+
+Drives the [Bluesky (AT Protocol) connector](../connectors/bluesky) from the command line. Needs `@tanstack/cms-connect-atproto` and `@atproto/api` installed. Reading public data works anonymously; publishing needs `ATP_IDENTIFIER` and `ATP_APP_PASSWORD`.
+
+| Subcommand | What it does |
+| --- | --- |
+| `connect` | Verifies credentials and prints the connected handle, or reports anonymous read-only. |
+| `pull` | Backfills an actor's posts, writes `atp-ir.jsonl` and `atp-documents.json`, and prints the `import` command to load them. |
+| `publish <collection> <id>` | Posts one published document to Bluesky now (threading on, link base from `ATP_LINK_BASE`) and prints the `at://` URI. |
+| `sync` | Runs one incremental pull since `--since`, writing the same files as `pull`. |
+
+| Option | Description |
+| --- | --- |
+| `--handle <h>` | Actor handle, for example `alice.bsky.social`. |
+| `--did <did>` | Actor DID (wins over `--handle`). |
+| `--collection <name>` | Target collection name for the written documents. Default: `atproto_posts`. |
+| `--mode repo\|feed` | `pull` source: the actor's own records (`repo`, default) or their profile feed (`feed`). |
+| `--since <iso>` | `sync` lower bound, an ISO timestamp. |
+| `--max <n>` | Cap the number of records fetched. |
+| `-o`, `--out <dir>` | Directory for the written files. Default: the working directory. |
+
+```bash
+tanstack-cms atproto pull --handle alice.bsky.social --collection atproto_posts
+tanstack-cms import atp-documents.json
+```
+
 ---
 
 ## Config discovery
