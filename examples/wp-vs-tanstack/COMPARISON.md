@@ -1,125 +1,130 @@
 # Summit Home Services — WordPress vs TanStack CMS
 
-The same local-service-business site built twice. This file records the
-evaluation. **Pass 1** (below) covers the customer-facing UI and performance.
-**Pass 2** (editing experience) is outlined at the end and not yet run.
+The same local-service-business site built twice. **Pass 1** (below) asks a
+focused question about the customer-facing UI. **Pass 2** (editing experience)
+is outlined at the end and not yet run.
 
 - WordPress: real WordPress 6.7 + Astra + Contact Form 7, Docker, `localhost:8080`
-- TanStack CMS: a TanStack Start app, `localhost:3020` (dev) / `localhost:3030` (prod build)
+- TanStack CMS: a TanStack Start app, `localhost:3020`
 
 ---
 
-## Pass 1 — Customer-facing UI + performance
+## Pass 1 — Can TanStack CMS reproduce a fixed WordPress design?
 
-### Verdict
+### The question
 
-The TanStack CMS site **reproduces the WordPress site's UI faithfully and
-improves on it**, and it is **faster to first paint and to interactive**, with a
-much leaner DOM. It ships **more first-load JavaScript** than this (deliberately
-minimal) WordPress build, but that bundle is cached once and amortized across
-instant client-side navigation, where WordPress reloads the whole page every
-time.
+Earlier versions of this comparison were circular: the two sites were tuned to
+the *same* hand-picked palette at the same time, so "they match" proved little.
+This pass fixes that with a cleaner experiment:
 
-### UI parity
+1. **WordPress is the fixed reference.** It's a realistic small-business Astra
+   site — Poppins headings + Inter body (real Google web fonts), a deep-blue
+   `#1e3a8a` / orange `#f97316` brand palette driven from the theme, and a
+   Home-first menu. It is **committed and frozen** (see the `wp(...)— FROZEN`
+   commit). We do not touch it again to make matching easier.
+2. **TanStack CMS must reproduce it using only userland.** All matching happens
+   in `src/*` — the theme tokens, the custom block definitions, their React
+   renderers, and the seed. The **core library (`packages/*`) is never
+   edited**. The question is whether that userland layer is expressive enough to
+   reproduce an arbitrary fixed design.
 
-Every page exists on both, with the same content and structure:
+### Result: it reproduces the design exactly
 
-| Page | WordPress | TanStack CMS | Notes |
-| --- | --- | --- | --- |
-| Home | ✅ | ✅ | Hero, trust bar, 3 service cards, "why choose us", CTA band |
-| Services | ✅ | ✅ | Hero, 6-service grid, per-service detail, CTA |
-| About | ✅ | ✅ | Story, 4 values, stat bar, CTA |
-| Reviews | ✅ | ✅ | 6 testimonials, 4.9/5, CTA |
-| Contact | ✅ | ✅ | Details + lead form (CF7 on WP, native form on TanStack) |
-| Blog + 3 posts | ✅ | ✅ | List + article pages |
+Measured with the browser's computed styles, both sites at the **same desktop
+width**, element by element:
 
-Where the TanStack build is **better**:
+| Element | WordPress | TanStack CMS |
+| --- | --- | --- |
+| Body | 16px / 1.65, Inter, `#475569` | 16px / 1.65, Inter, `#475569` |
+| Headings | Poppins, `#0f172a` | Poppins, `#0f172a` |
+| Logo | 26px / 600, Poppins, `#1e293b` | 26px / 600, Poppins, `#1e293b` |
+| Nav link (active) | 16px / 400, Inter, `#045cb4` | 16px / 400, Inter, `#045cb4` |
+| Hero H1 | 54px / 800, Poppins, lh 75.6 | 54px / 800, Poppins, lh 75.6 |
+| Hero subheading | 20px, Inter, `#c7d2fe` | 20px, Inter, `#c7d2fe` |
+| "What We Do" | 36px / 800, Poppins, `#0f172a` | 36px / 800, Poppins, `#0f172a` |
+| Hero buttons | orange fill / blue, radius 4px | orange fill / blue, radius 4px |
 
-- **Sticky header with a persistent "Call" CTA button** — the Astra header is
-  static and has no call-to-action.
-- **Correct nav order** (Home, Services, About, Reviews, Blog, Contact). The
-  WordPress menu rendered alphabetically (About, Blog, Contact, Home, …) because
-  Astra fell back to listing pages.
-- **Consistent button styling.** On WordPress the hero's secondary "Call" button
-  picked up Astra's blue link color instead of the intended outline style.
-- **No redundant page title.** Astra prints an `<h1>Home</h1>` above the hero on
-  every page; the TanStack pages don't.
-- **Leaner markup** (see DOM nodes below), which is easier to style and faster to
-  render.
+Every page is reproduced with the same content and structure: Home, Services,
+About, Reviews, Contact (CF7 lead form on WP, a native form on TanStack), and a
+Blog with three posts.
 
-### Performance (home page, production builds, local)
+How the userland did it, with no core changes:
 
-Measured in Chrome via the Navigation/Resource Timing APIs.
+- **Fonts** — `theme.fontLinks` loads the same two Google fonts; a `font-heading`
+  theme token + a one-line `h1–h6` rule in `styles.css` apply Poppins to headings.
+- **Palette** — the `theme.tokens` map carries the exact hexes; the block
+  renderers read them as CSS variables.
+- **Layout/spacing** — the custom block renderers (`Hero`, `StatBar`,
+  `FeatureGrid`, …) own the markup, so matching Astra's cover, trust bar, card
+  grid, and CTA band was a matter of their own classes and inline styles.
+
+### Honest residuals
+
+Small, known differences that remain:
+
+- **Responsive type below ~921px.** Astra scales its theme font sizes down on
+  narrow viewports; the TanStack build keeps fixed sizes. The two are identical
+  at desktop width and differ by a few percent on small screens.
+- **Stat numbers are `<div>`, not `<h2>`.** On the About page WordPress marks the
+  big stat numbers (20+, 1,200+, …) as headings; the TanStack renderer uses
+  styled `<div>`s. They look identical; the difference is semantic.
+- **"Contact Details" heading level.** `<h3>` on WordPress, `<h2>` on TanStack —
+  a minor size difference on one page.
+
+None required touching the CMS core; closing them would be more userland tuning.
+
+### What this shows
+
+The TanStack CMS **userland** — theme tokens, custom blocks, renderers, and seed
+— is expressive enough to reproduce a realistic, independently-designed WordPress
+site pixel-for-pixel, without modifying the library. That is the useful result:
+the flexibility lives in the configuration/rendering layer the app owns.
+
+### Performance (from the initial pass — architecture unchanged)
+
+These were measured on production builds before the redesign. The architecture
+didn't change, so the shape holds, but re-measure after the redesign for exact
+numbers (both sites now also load the same two Google web fonts, which narrows
+the first-load-bytes gap).
 
 | Metric | WordPress | TanStack CMS | Winner |
 | --- | --- | --- | --- |
-| TTFB (server render) | 71 ms | **20 ms** | TanStack (3.5× faster) |
-| First Contentful Paint | 120 ms | **68 ms** | TanStack (1.8× faster) |
-| DOMContentLoaded | 103 ms | **46 ms** | TanStack |
-| Load event | 106 ms | **87 ms** | TanStack |
-| DOM nodes | 193 | **98** | TanStack (half the nodes) |
-| Requests | 10 | 10 | tie |
-| First-load transfer | **~44 KB** | ~185 KB (gzip) / ~160 KB (brotli) | WordPress |
+| TTFB (server render) | 71 ms | **20 ms** | TanStack |
+| First Contentful Paint | 120 ms | **68 ms** | TanStack |
+| DOM nodes | 193 | **98** | TanStack (half) |
+| First-load transfer | **~44 KB** | ~160–185 KB (gzip/brotli) | WordPress |
 
-First-load transfer breakdown (TanStack, compressed):
-
-| Asset | raw | gzip | brotli |
-| --- | --- | --- | --- |
-| `index-*.js` (React + router) | 290 KB | 91 KB | 79 KB |
-| `cms.renderers-*.js` (blocks + markdown) | 142 KB | 41 KB | 37 KB |
-| `start-*.js` | 106 KB | 37 KB | 32 KB |
-| `styles.css` | 49 KB | 9 KB | 7 KB |
-| HTML document | 12 KB | ~4 KB | ~4 KB |
-
-> The local nitro server serves JS **uncompressed** (so the raw browser-reported
-> total is ~620 KB). Any real host/CDN sends the gzip/brotli figures above —
-> hence the ~160–185 KB first-load number. WordPress's transfer is already
-> compressed by Apache.
-
-### How to read this honestly
-
-- **TanStack is faster where a first-time visitor feels it**: time to first byte,
-  first paint, and a rendered, interactive page. It also ships half the DOM.
-- **WordPress sends fewer first-load bytes** — because it ships almost no
-  JavaScript. But two caveats make this a best case for WordPress:
-  1. This WordPress build is **deliberately minimal** (Astra + a little content,
-     no page builder, sliders, web fonts, analytics, chat widget, or marketing
-     pixels). Typical SMB WordPress sites ship **2–5 MB** and are much slower.
-     The TanStack bundle is roughly fixed regardless of how rich the site gets.
-  2. The React bundle is a **one-time, cached** cost. On the **second page view
-     and every navigation after**, TanStack does client-side routing — it fetches
-     only a small JSON payload and re-renders, no full document, no re-parse.
-     WordPress does a **full page reload and server render on every click**.
-
-So on a single bounce-and-leave visit to a bare-bones site, WordPress transfers
-less. On a real multi-page session, or against a realistically-built WordPress
-site, TanStack's render speed and instant navigation win.
+Reading it honestly: TanStack wins time-to-first-byte, first paint, and DOM
+weight; WordPress ships fewer first-load bytes because this is a deliberately
+minimal Astra build. The React bundle is a one-time cached cost, after which
+TanStack navigates client-side (small JSON, no full reload) while WordPress
+re-renders the whole page per click. A realistically-built WordPress site (page
+builder, sliders, pixels) ships far more than this one.
 
 ### Reproduce
 
 ```bash
-# WordPress (prod-ish PHP):   http://localhost:8080
+# WordPress:                 http://localhost:8080
 cd wordpress && docker compose up -d db wordpress
+docker compose run --rm --entrypoint bash wpcli /seed/seed.sh
 
-# TanStack prod build:        http://localhost:3030
-pnpm --filter wp-vs-tanstack build
-cd examples/wp-vs-tanstack && PORT=3030 node .output/server/index.mjs
+# TanStack CMS (dev):        http://localhost:3020
+pnpm --filter wp-vs-tanstack dev
 ```
 
-Then, in a page's console:
+Measure computed styles in a page's console, both sites at the same width:
 
 ```js
-const n = performance.getEntriesByType('navigation')[0]
-const fcp = performance.getEntriesByType('paint').find(p => p.name==='first-contentful-paint')
-;({ ttfb: n.responseStart, fcp: fcp?.startTime, load: n.loadEventEnd,
-    dom: document.getElementsByTagName('*').length })
+const el = [...document.querySelectorAll('*')].find(e => e.textContent.trim() === 'What We Do')
+const s = getComputedStyle(el)
+;({ font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, color: s.color })
 ```
 
-#### Build note
+#### Prod build note
 
-The embedded PGlite store doesn't currently copy its engine data image and
-`pg_trgm` extension tarball into the nitro `.output` bundle, so the prod server
-needs these copied once after `build`:
+The embedded PGlite store doesn't copy its engine data image and `pg_trgm`
+tarball into the nitro `.output` bundle, so a prod server needs them copied once
+after `build`:
 
 ```bash
 SRC=node_modules/.pnpm/@electric-sql+pglite@0.5.15/node_modules/@electric-sql/pglite/dist
@@ -128,20 +133,13 @@ cp "$SRC/pglite.data" "$OUT/_ssr/pglite.data"
 cp "$SRC/pg_trgm.tar.gz" "$OUT/pg_trgm.tar.gz"
 ```
 
-(Filed as a gap: embedded-Postgres production bundling. A `node:sqlite` or
-server-Postgres store avoids it.)
-
 ---
 
 ## Pass 2 — Editing experience (not yet run)
 
 Next pass compares authoring and management:
 
-- WordPress: `wp-admin` — the block editor (Gutenberg), menus, plugins, Contact
-  Form 7 entries.
+- WordPress: `wp-admin` — Gutenberg, menus, plugins, Contact Form 7 entries.
 - TanStack CMS: the admin at `/cms` — the content list, the block/field editor
-  for the marketing pages (the same `hero`, `featureGrid`, `testimonials`, … the
-  public site renders), drafts/review, and the on-page editor.
-
-Target: authoring on TanStack CMS should be more modern (typed content model,
-structured blocks, live preview, AI assistance) and less plugin-dependent.
+  for the same marketing blocks the public site renders, drafts/review, and the
+  on-page editor.

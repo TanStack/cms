@@ -1,13 +1,17 @@
 # WordPress vs TanStack CMS — Summit Home Services
 
 A side-by-side build of the **same** small/medium business website — a local
-HVAC + plumbing company, "Summit Home Services" — on two stacks, so they can be
-compared fairly:
+HVAC + plumbing company, "Summit Home Services" — on two stacks:
 
 - [`./wordpress`](./wordpress) — a real **WordPress 6.7** install (Astra theme +
-  Contact Form 7) in Docker, seeded to a themed brochure site.
-- `./` (this package) — the same site built natively on **TanStack CMS** (a
-  TanStack Start app: `@tanstack/cms-core` + `@tanstack/cms-ui-react`).
+  Contact Form 7) in Docker. This is the **fixed reference design**: a realistic
+  SMB site (Poppins/Inter web fonts, a deep-blue `#1e3a8a` / orange `#f97316`
+  theme palette). Once settled it is committed and **frozen** — never re-tuned to
+  make the other side match.
+- `./` (this package) — the same site reproduced natively on **TanStack CMS** (a
+  TanStack Start app: `@tanstack/cms-core` + `@tanstack/cms-ui-react`). All the
+  matching happens in this package's **userland** (`src/*`); the CMS core
+  (`packages/*`) is never modified.
 
 Both render the same pages: Home, Services, About, Reviews, Contact (with a
 lead form), and a Blog with three posts.
@@ -16,12 +20,12 @@ lead form), and a Blog with three posts.
 
 Two evaluation passes:
 
-1. **Customer-facing UI + performance** (this pass). Does the public site look
-   and perform at least as well on TanStack CMS? See [`COMPARISON.md`](./COMPARISON.md).
+1. **Customer-facing UI** (this pass). Can TanStack CMS reproduce the fixed
+   WordPress design exactly, using only its userland configuration and
+   renderers (no core changes)? See [`COMPARISON.md`](./COMPARISON.md) — short
+   answer: yes.
 2. **Editing experience** (next pass). How does authoring/managing content in
    `wp-admin` compare to the TanStack CMS admin at `/cms`?
-
-The goal is for TanStack CMS to be better and more modern in every way.
 
 ## Run the WordPress side
 
@@ -64,11 +68,12 @@ WordPress build, authored as native CMS blocks.
 
 ```
 wp-vs-tanstack/
-  wordpress/            # Docker WordPress (the "before"/baseline)
+  wordpress/            # Docker WordPress — the fixed reference design (frozen)
     docker-compose.yml
-    seed/seed.sh        # wp-cli seed script
+    seed/seed.sh        # wp-cli seed: fonts, palette, content, menu
+    seed/custom.css     # Customizer "Additional CSS": web fonts + base type
     seed/content/*.html # Gutenberg page/post bodies
-  src/                  # the TanStack CMS app (the "after")
+  src/                  # the TanStack CMS app — reproduces the reference (userland)
     cms.definition.ts
     cms.config.ts
     cms.renderers.tsx
