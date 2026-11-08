@@ -1,0 +1,14 @@
+node_modules
+.output
+.nitro
+.tanstack
+.vinxi
+dist
+.data
+*.log
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example

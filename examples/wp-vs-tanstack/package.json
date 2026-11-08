@@ -1,0 +1,37 @@
+{
+  "name": "wp-vs-tanstack",
+  "private": true,
+  "type": "module",
+  "description": "Summit Home Services — the same local-service-business site built on TanStack CMS, for a side-by-side UI/performance/editing comparison against the WordPress build in ./wordpress.",
+  "scripts": {
+    "dev": "vite dev --port 3020",
+    "build": "vite build",
+    "serve": "vite preview",
+    "start": "node .output/server/index.mjs",
+    "test:types": "tsc --noEmit",
+    "test:lib": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "@tanstack/react-router": "^1.170.46",
+    "@tanstack/react-start": "^1.169.4",
+    "nitro": "3.0.260610-beta",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/router-plugin": "^1.168.48",
+    "@tanstack/virtual-file-routes": "^1.162.0",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.1.18",
+    "typescript": "5.9.3",
+    "vite": "^8.2.1",
+    "vitest": "4.1.11"
+  }
+}

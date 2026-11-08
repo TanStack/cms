@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+
+/*
+ * Scan this app's own sources for class names, plus the CMS package's shipped
+ * sources (admin shell, editors, preview) which live under node_modules —
+ * Tailwind v4 skips node_modules by default, so name the path explicitly.
+ */
+@source '.';
+@source '../node_modules/@tanstack/cms-ui-react/src';
+
+/*
+ * Fallback design tokens. The app's `theme.tokens` (in cms.config.ts) override
+ * these via a :root rule injected in __root.tsx. The public shell and block
+ * renderers style themselves from these vars (`bg-[var(--cms-bg)]`), so the
+ * whole look is a token swap.
+ */
+:root {
+  --cms-bg: #ffffff;
+  --cms-surface: #ffffff;
+  --cms-fg: #334155;
+  --cms-muted: #5a6b7b;
+  --cms-border: #e3e8ee;
+  --cms-heading: #0b2a4a;
+  --cms-accent: #e8662a;
+  --cms-accent-fg: #ffffff;
+  --cms-accent-soft: #fdece3;
+  --cms-header-bg: #ffffff;
+  --cms-sidebar-bg: #ffffff;
+  --cms-font-body:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif;
+  --cms-font-heading: var(--cms-font-body);
+  --cms-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --cms-radius: 0.75rem;
+  --cms-content-width: 46rem;
+  --cms-page-width: 72rem;
+}
+
+/* Readable typography for Markdown-rendered prose (.cms-md from the CMS
+   Markdown component) inside About, blog posts, and contact details. */
+.summit-prose .cms-md,
+.summit-prose {
+  color: var(--cms-fg);
+  line-height: 1.7;
+}
+.summit-prose h2 {
+  color: var(--cms-heading);
+  font-size: 1.6rem;
+  font-weight: 800;
+  margin: 1.8rem 0 0.8rem;
+}
+.summit-prose h3 {
+  color: var(--cms-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin: 1.5rem 0 0.6rem;
+}
+.summit-prose p {
+  margin: 0.9rem 0;
+}
+.summit-prose ul,
+.summit-prose ol {
+  margin: 0.9rem 0;
+  padding-left: 1.3rem;
+  list-style: disc;
+}
+.summit-prose ol {
+  list-style: decimal;
+}
+.summit-prose li {
+  margin: 0.4rem 0;
+}
+.summit-prose a {
+  color: var(--cms-accent);
+  text-decoration: underline;
+}
+.summit-prose strong {
+  color: var(--cms-heading);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+body {
+  background: var(--cms-bg);
+  color: var(--cms-fg);
+  font-family: var(--cms-font-body);
+  /* Match the WordPress/Astra baseline: 1.65 body line-height. All inheriting
+     paragraph text picks this up so the vertical rhythm matches the WP build. */
+  line-height: 1.65;
+}
