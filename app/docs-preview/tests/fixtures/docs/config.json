@@ -1,0 +1,11 @@
+{
+  "sections": [
+    {
+      "label": "Start",
+      "children": [
+        { "label": "Overview", "to": "overview" },
+        { "label": "Intro", "to": "guide/intro" }
+      ]
+    }
+  ]
+}

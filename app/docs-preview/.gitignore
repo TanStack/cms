@@ -1,0 +1,7 @@
+# Generated per-corpus artifacts and data — never committed.
+.ingest/
+.ingest-*/
+.data/
+.data-*/
+.output/
+node_modules/

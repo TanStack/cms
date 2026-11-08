@@ -1,0 +1,48 @@
+{
+  "name": "docs-preview",
+  "private": true,
+  "type": "module",
+  "description": "Point it at any docs directory and preview the corpus in TanStack CMS: a rendered docs site, faceted + full-text search, and a read-only cited AI chat over the docs. Read-only — the source tree is never written. A dev tool for TanStack maintainers.",
+  "scripts": {
+    "dev": "vite dev --port 3017",
+    "build": "vite build",
+    "serve": "vite preview",
+    "start": "node .output/server/index.mjs",
+    "cms": "tanstack-cms",
+    "ingest": "node scripts/ingest-docs.mjs",
+    "preview": "node scripts/preview.mjs",
+    "test:types": "tsc --noEmit",
+    "test:lib": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/ai": "^0.71.0",
+    "@tanstack/ai-anthropic": "^0.23.0",
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "@tanstack/react-router": "^1.170.46",
+    "@tanstack/react-start": "^1.169.4",
+    "@tanstack/search-cms": "workspace:*",
+    "@tanstack/virtual-file-routes": "^1.162.0",
+    "nitro": "3.0.260610-beta",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/cms-cli": "workspace:*",
+    "@tanstack/router-plugin": "^1.168.48",
+    "@types/node": "^24.10.1",
+    "jiti": "^2.7.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.2.0",
+    "tailwindcss": "^4.1.18",
+    "typescript": "5.9.3",
+    "vite": "^8.2.1",
+    "vitest": "4.1.11"
+  }
+}
