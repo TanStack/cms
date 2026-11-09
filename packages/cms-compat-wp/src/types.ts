@@ -1,4 +1,4 @@
-/** Configuration for {@link createCompatWpPlugin}. */
+/** Configuration for {@link createCompatWpDefinition} / {@link createCompatWpPlugin}. */
 export interface CompatWpPluginConfig {
   /** Plugin name (default `compat-wp`). */
   name?: string
@@ -6,6 +6,12 @@ export interface CompatWpPluginConfig {
   importLabel?: string
   /** Route path under the admin base for the wizard (default `/wp-import`). */
   importRoute?: string
+  /** Add the public-comments collection (moderated via the content list). */
+  comments?: boolean
+  /** Add the form-submissions (lead capture) collection. */
+  forms?: boolean
+  /** Add the taxonomy-terms (categories/tags) collection. */
+  taxonomy?: boolean
 }
 
 /** One inferred collection in an import preview. */

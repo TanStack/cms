@@ -1,41 +1,45 @@
 /**
- * The one-call factory: `createCompatWpPlugin(config)` returns a core
- * `CmsPlugin` that adds WordPress-compatibility features for teams migrating
- * off WordPress. It composes the existing `@tanstack/cms-migrate-wp` engine
- * rather than reimplementing it — no core changes.
+ * The one-call factory: `createCompatWpPlugin(definition)` wraps a WP-compat
+ * **definition** into the full runtime `CmsPlugin`, attaching the server ops
+ * that match the enabled features. It composes the existing
+ * `@tanstack/cms-migrate-wp` engine and core store rather than reimplementing
+ * them — no core changes.
  *
- * It bundles the import-wizard **definition** (admin nav + route, from
- * `./definition`) with the server-side **runtime** (the preview op). Later
- * features (forms + entries inbox, public comments, taxonomy manager) hang off
- * the same seams.
+ * `defineCms` requires the runtime plugin to carry the *same* definition object
+ * registered in `defineCmsDefinition({ plugins })`, so pass that object in.
  */
 import { definePlugin } from '@tanstack/cms-core'
-import { wpImportPreviewOp } from './ops'
-import type { CmsPlugin, CmsPluginDefinition } from '@tanstack/cms-core'
+import { wpImportPreviewOp } from './ops.ts'
+import { commentOps } from './features/comment-ops.ts'
+import { DEFAULT_COMMENTS_COLLECTION } from './features/comments.ts'
+import { formOps } from './features/form-ops.ts'
+import { DEFAULT_FORMS_COLLECTION } from './features/forms.ts'
+import { redirectOps } from './features/redirect-ops.ts'
+import type { CmsOpDefinition, CmsPlugin, CmsPluginDefinition } from '@tanstack/cms-core'
 
-export { createCompatWpDefinition, DEFAULT_IMPORT_ROUTE } from './definition'
+export { createCompatWpDefinition, DEFAULT_IMPORT_ROUTE } from './definition.ts'
 
 /**
- * Wrap a WordPress-compat **definition** into the full runtime `CmsPlugin`,
- * attaching the server-side preview op. `defineCms` requires the runtime
- * plugin to carry the *same* definition object registered in
- * `defineCmsDefinition({ plugins })`, so pass that object in:
+ * Wrap a WP-compat definition into the full runtime plugin:
  *
  * ```ts
  * // cms.definition.ts
- * export const wp = createCompatWpDefinition()
+ * export const wp = createCompatWpDefinition({ comments: true, forms: true })
  * export const definition = defineCmsDefinition({ …, plugins: [wp] })
  * // cms.config.ts
  * export const cms = defineCms(definition, { plugins: [createCompatWpPlugin(wp)] })
  * ```
  *
- * For a single-config app, `defineCms(createCompatWpPlugin(createCompatWpDefinition()))`.
+ * The import-preview and apply-redirects ops are always attached; the comment
+ * and form ops are attached only when their collections are in the definition
+ * (so a submit op never targets a collection the app didn't add).
  */
 export function createCompatWpPlugin(
   definition: CmsPluginDefinition,
 ): CmsPlugin {
-  return definePlugin({
-    definition,
-    runtime: { ops: [wpImportPreviewOp] },
-  })
+  const names = new Set((definition.collections ?? []).map((c) => c.name))
+  const ops: Array<CmsOpDefinition> = [wpImportPreviewOp, ...redirectOps]
+  if (names.has(DEFAULT_COMMENTS_COLLECTION)) ops.push(...commentOps)
+  if (names.has(DEFAULT_FORMS_COLLECTION)) ops.push(...formOps)
+  return definePlugin({ definition, runtime: { ops } })
 }

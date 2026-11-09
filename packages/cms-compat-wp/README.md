@@ -23,7 +23,12 @@ the `/definition` subpath so it stays load-safe in the Vite config:
 import { defineCmsDefinition } from '@tanstack/cms-core'
 import { createCompatWpDefinition } from '@tanstack/cms-compat-wp/definition'
 
-export const wp = createCompatWpDefinition()
+// Enable the WP-shaped collections you want alongside the import wizard.
+export const wp = createCompatWpDefinition({
+  comments: true,
+  forms: true,
+  taxonomy: true,
+})
 
 export const definition = defineCmsDefinition({
   collections: [/* … */],
@@ -47,12 +52,21 @@ export const cms = defineCms(definition, { plugins: [createCompatWpPlugin(wp)] }
   live WordPress site URL, and preview what the import would produce — the
   inferred collections, the document count per collection, the redirects
   generated from old permalinks, and the WordPress plugins detected on the
-  source. The preview is a dry run over the migration engine; it writes nothing.
+  source. A dry run over the migration engine; it writes nothing. Gated on
+  `settings.manage`.
+- **Public comments** (`comments: true`): a `wp_comments` collection and two
+  ops — `compatWpSubmitComment` (public; a visitor comment lands `pending`) and
+  `compatWpModerateComment` (`settings.manage`; approve / unapprove / spam /
+  trash). Moderate from the content list or the op.
+- **Form submissions** (`forms: true`): a `wp_form_submissions` collection (the
+  Contact Form 7 + Flamingo pattern) and `compatWpSubmitForm` (public). The
+  entries inbox is the content list, filtered to the collection.
+- **Taxonomy terms** (`taxonomy: true`): a hierarchical `wp_terms` collection
+  (categories/tags with a usage `count`).
+- **Apply redirects**: `compatWpApplyRedirects` (`settings.manage`) compiles a
+  source's old-permalink redirects and writes them into the redirects
+  collection (pairs with core's `redirectsCollection()`).
 
-The wizard and its op are gated on `settings.manage`.
-
-## Roadmap
-
-Built on the same seams (`collections`, `adminNav`, `adminRoutes`, `ops`,
-`eventHandlers`), still to come: a forms + entries inbox, public comments with
-moderation, and a taxonomy manager.
+Each feature is off by default; enable the ones you need. Every submit/moderate
+op writes through the core store, so entries are normal documents with a
+`status` field — moderation needs no special screen.

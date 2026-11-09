@@ -1,5 +1,5 @@
 import type { EvacuateWpResult } from '@tanstack/cms-migrate-wp'
-import type { WpCollectionSummary, WpImportSummary } from './types'
+import type { WpCollectionSummary, WpImportSummary } from './types.ts'
 
 /**
  * Reduce a full {@link EvacuateWpResult} to the counts and per-collection

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineOp } from '@tanstack/cms-core'
-import { summarizeEvacuation } from './summarize'
+import { summarizeEvacuation } from './summarize.ts'
 
 /** Op name for the import preview; the wizard calls it through `callOp`. */
 export const WP_IMPORT_PREVIEW_OP = 'compatWpImportPreview'

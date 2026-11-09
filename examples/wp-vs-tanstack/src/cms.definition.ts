@@ -12,10 +12,15 @@ import {
 } from '@tanstack/cms-core/definition'
 import { createCompatWpDefinition } from '@tanstack/cms-compat-wp/definition'
 
-// WordPress-compatibility: adds the "WP Import" wizard under /cms. Fitting,
-// since this app is the WordPress-vs-TanStack comparison. The runtime op is
-// attached in cms.config.ts from this same object (defineCms requires it).
-export const wpDefinition = createCompatWpDefinition()
+// WordPress-compatibility: the "WP Import" wizard plus WP-shaped collections
+// (public comments with moderation, a form-submissions inbox, and taxonomy
+// terms). Fitting, since this app is the WordPress-vs-TanStack comparison. The
+// runtime ops are attached in cms.config.ts from this same object.
+export const wpDefinition = createCompatWpDefinition({
+  comments: true,
+  forms: true,
+  taxonomy: true,
+})
 
 export const definition = defineCmsDefinition({
   // Admin surface lives under /cms so it never collides with the public

@@ -11,8 +11,11 @@
 // where Vite bundles subpath workspace imports but externalizes root ones.
 import { definePluginDefinition } from '@tanstack/cms-core/definition'
 import { route } from '@tanstack/virtual-file-routes'
-import type { CmsPluginDefinition } from '@tanstack/cms-core/definition'
-import type { CompatWpPluginConfig } from './types'
+import { commentsCollection } from './features/comments.ts'
+import { formSubmissionsCollection } from './features/forms.ts'
+import { taxonomyCollection } from './features/taxonomy.ts'
+import type { Collection, CmsPluginDefinition } from '@tanstack/cms-core/definition'
+import type { CompatWpPluginConfig } from './types.ts'
 
 /** Default admin route (under the admin base) for the import wizard. */
 export const DEFAULT_IMPORT_ROUTE = '/wp-import'
@@ -32,8 +35,16 @@ export function createCompatWpDefinition(
   const wizardFile = decodeURIComponent(
     new URL('./admin/wp-import.tsx', import.meta.url).pathname,
   )
+  // WP-shaped collections, added on demand. Their inboxes and moderation run
+  // through the standard content list (each has a `status` field).
+  const collections: Array<Collection> = []
+  if (config.comments) collections.push(commentsCollection())
+  if (config.forms) collections.push(formSubmissionsCollection())
+  if (config.taxonomy) collections.push(taxonomyCollection())
+
   return definePluginDefinition({
     name: config.name ?? 'compat-wp',
+    ...(collections.length ? { collections } : {}),
     adminNav: [
       {
         label: config.importLabel ?? 'WP Import',
