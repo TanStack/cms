@@ -61,6 +61,7 @@ export const defaultAdminMessages = {
   'nav.review': 'Review queue',
   'nav.settings': 'Settings',
   'nav.dashboard': 'Dashboard',
+  'nav.media': 'Media',
 
   'dashboard.greeting': 'Welcome back, {name}',
   'dashboard.greetingAnon': 'Welcome to your CMS',
@@ -288,6 +289,11 @@ export const defaultAdminMessages = {
   'media.filterDoc': 'Documents',
   'media.loadMore': 'Load more',
   'media.showingCount': 'Showing {shown} of {total}',
+  'media.details': 'Details',
+  'media.save': 'Save',
+  'media.close': 'Close',
+  'media.inUseCount': 'In use by {count} document(s)',
+  'media.deleteConfirm': 'Delete this file? This cannot be undone.',
 
   'markdown.label': 'Markdown',
   'markdown.placeholder': 'Write Markdown here…',

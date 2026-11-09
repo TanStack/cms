@@ -132,6 +132,7 @@ const ROUTES: Record<
   agent: { path: '/agent', file: 'agent.tsx' },
   review: { path: '/review', file: 'review.tsx' },
   settings: { path: '/settings', file: 'settings.tsx' },
+  media: { path: '/media', file: 'media.tsx' },
   // The admin index: a `null` path mounts it at the admin base itself (`/cms`).
   dashboard: { path: null, file: 'dashboard.tsx' },
   apiWebMcp: { path: '/api/cms', file: 'api.cms.ts' },

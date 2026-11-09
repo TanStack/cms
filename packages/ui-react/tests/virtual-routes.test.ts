@@ -76,6 +76,7 @@ const ALL = [
   '/agent',
   '/review',
   '/settings',
+  '/media',
   '/api/cms',
   '/api/cms/v1/$',
   '/api/mcp',
@@ -228,6 +229,12 @@ describe('createRoutes', () => {
     // index (`dashboard`), which lands on the base itself.
     const root = createRoutes(definition({ admin: { basePath: '/cms' } }))
     expect(paths(root.children)).toHaveLength(keys.length)
+  })
+
+  it('mounts the media library under the admin base', () => {
+    const root = createRoutes(definition({ admin: { basePath: '/cms' } }))
+    expect(paths(root.children)).toContain('/cms/media')
+    expect(fileOf(root.children, '/cms/media')).toMatch(/media/)
   })
 
   it('mounts the dashboard as the admin index at the base', () => {

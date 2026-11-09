@@ -170,6 +170,7 @@ export function AdminShell({
               <NavLink to={adminPath('/content')}>
                 {adminT('nav.content')}
               </NavLink>
+              <NavLink to={adminPath('/media')}>{adminT('nav.media')}</NavLink>
               {ai?.text && canUseAgent && (
                 <NavLink to={adminPath('/agent')}>
                   {adminT('nav.agent')}
