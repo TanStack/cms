@@ -224,7 +224,26 @@ describe('createRoutes', () => {
       ...CMS_ROUTE_KEYS.admin,
       ...CMS_ROUTE_KEYS.api,
     ]
-    expect(paths(createRoutes(definition()).children)).toHaveLength(keys.length)
+    // With an admin base, every key mounts exactly once — including the admin
+    // index (`dashboard`), which lands on the base itself.
+    const root = createRoutes(definition({ admin: { basePath: '/cms' } }))
+    expect(paths(root.children)).toHaveLength(keys.length)
+  })
+
+  it('mounts the dashboard as the admin index at the base', () => {
+    const root = createRoutes(definition({ admin: { basePath: '/cms' } }))
+    expect(paths(root.children)).toContain('/cms')
+    expect(fileOf(root.children, '/cms')).toMatch(/dashboard/)
+  })
+
+  it('omits the admin index when there is no admin base', () => {
+    const root = createRoutes(definition())
+    const dash = (root.children ?? []).find(
+      (c) => c.type === 'route' && 'file' in c && /dashboard/.test(c.file ?? ''),
+    )
+    expect(dash).toBeUndefined()
+    // Only the public index remains at root; no second index is introduced.
+    expect(paths(root.children).filter((x) => x === '/')).toHaveLength(1)
   })
 
   it('rejects a key from another surface, an unknown key, and a bad value', () => {

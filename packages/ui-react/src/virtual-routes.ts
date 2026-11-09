@@ -132,6 +132,8 @@ const ROUTES: Record<
   agent: { path: '/agent', file: 'agent.tsx' },
   review: { path: '/review', file: 'review.tsx' },
   settings: { path: '/settings', file: 'settings.tsx' },
+  // The admin index: a `null` path mounts it at the admin base itself (`/cms`).
+  dashboard: { path: null, file: 'dashboard.tsx' },
   apiWebMcp: { path: '/api/cms', file: 'api.cms.ts' },
   apiV1: { path: '/api/cms/v1/$', file: 'api.cms.v1.$.ts' },
   apiMcp: { path: '/api/mcp', file: 'api.mcp.ts' },
@@ -423,11 +425,18 @@ function cmsRouteMounts(
   for (const surface of SURFACES) {
     for (const [key, value] of resolveSurface(surface, spec[surface])) {
       const def = ROUTES[key]
+      // An admin route with a null path is the admin index (the dashboard): it
+      // mounts at the admin base itself (e.g. `/cms`). Without a base there is
+      // no separate admin index to land on — the app's own root serves — so it
+      // is omitted.
+      const isAdminIndex = surface === 'admin' && def.path === null
+      if (isAdminIndex && !adminBase) continue
       mounts.push({
         key,
         surface,
-        path:
-          surface === 'admin' && def.path
+        path: isAdminIndex
+          ? adminBase
+          : surface === 'admin' && def.path
             ? `${adminBase}${def.path}`
             : def.path,
         source:

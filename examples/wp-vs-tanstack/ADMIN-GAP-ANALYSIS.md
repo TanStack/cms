@@ -91,8 +91,11 @@ and automation.
 1. **Dashboard / landing.** `/cms` should greet you, not 404.
 2. **Media Library browser.** The `asset` collection and media adapters exist;
    there's no grid-style browse/manage screen with upload and bulk actions.
-3. **Bulk operations UI.** `bulkDocuments` exists in `ops.ts`; the list has row
-   checkboxes but no bulk-action bar wired to them.
+3. **Bulk operations UI.** ✅ Already shipped. `BulkBar` in the content list
+   (`content-list.tsx`) wires row selection to `bulkDocuments`
+   (publish / unpublish / delete / restore / purge, permission-gated, with
+   confirm dialogs and per-id results). Listed here originally as a gap; a closer
+   code read confirms it is present in core. Not part of the build.
 4. **Site-settings screen.** A place to edit site title/tagline/timezone-style
    config instead of code (optional — many teams are happy leaving this in code).
 
@@ -137,7 +140,7 @@ exists; a WP-compat library gets the WordPress-shaped features.**
 | --- | --- | --- | --- |
 | 1 | Dashboard / landing | **CORE** | Universal; add an index route in `cms-ui-react` over existing counts/events. |
 | 2 | Media Library browser | **CORE** | `asset` collection already backs it (`assets.ts`); needs a gallery screen. |
-| 3 | Bulk-ops UI | **CORE** | `bulkDocuments` exists; wire a selection action bar in the content list. |
+| 3 | Bulk-ops UI | **CORE — ✅ already shipped** | `BulkBar` already wires row selection to `bulkDocuments` (publish/unpublish/delete/restore/purge) in the content list. |
 | 4 | Site-settings screen | **CORE (optional)** | A `siteSettings` singleton helper + screen; low priority. |
 | 5 | Menus / navigation | **CORE helper + lib UI** | Ship a `navigationCollection()` authoring helper (like `redirectsCollection`); WP menu-location mapping lives in the lib. |
 | 6 | Public comments + moderation | **LIBRARY** | Not universal (headless/marketing sites skip it). Plugin: comments collection + moderation `adminRoutes` + spam hook. |

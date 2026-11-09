@@ -29,7 +29,7 @@ import type { CmsAdminConfig, CmsPluginDefinition } from '../config'
  */
 export const CMS_ROUTE_KEYS = {
   public: ['index', 'page', 'post', 'preview', 'sitemap', 'robots', 'notFound'],
-  admin: ['content', 'edit', 'agent', 'review', 'settings'],
+  admin: ['content', 'edit', 'agent', 'review', 'settings', 'dashboard'],
   api: ['apiWebMcp', 'apiV1', 'apiMcp', 'apiMedia', 'apiMediaFile'],
 } as const
 

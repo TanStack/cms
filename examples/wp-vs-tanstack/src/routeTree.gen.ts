@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as DotIndexRouteImport } from './routes/index'
 import { Route as DotPagesDotcatchallRouteImport } from './routes/pages.catchall'
 import { Route as DotBlogRouteImport } from './routes/blog'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/dashboard'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRouteImport } from './../../../packages/ui-react/src/routes/robots.txt'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRouteImport } from './../../../packages/ui-react/src/routes/sitemap.xml'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRouteImport } from './../../../packages/ui-react/src/routes/api.cms'
@@ -42,6 +43,14 @@ const DotBlogRoute = DotBlogRouteImport.update({
   path: '/blog',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRouteImport.update(
+    {
+      id: '/cms',
+      path: '/cms',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
 const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute =
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRouteImport.update(
     {
@@ -152,6 +161,7 @@ export interface FileRoutesByFullPath {
   '/': typeof DotIndexRoute
   '/$': typeof DotPagesDotcatchallRoute
   '/blog': typeof DotBlogRoute
+  '/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   '/sitemap.xml': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
   '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
@@ -171,6 +181,7 @@ export interface FileRoutesByTo {
   '/': typeof DotIndexRoute
   '/$': typeof DotPagesDotcatchallRoute
   '/blog': typeof DotBlogRoute
+  '/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   '/sitemap.xml': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
   '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
@@ -191,6 +202,7 @@ export interface FileRoutesById {
   '/': typeof DotIndexRoute
   '/$': typeof DotPagesDotcatchallRoute
   '/blog': typeof DotBlogRoute
+  '/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   '/sitemap.xml': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
   '/api/cms': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
@@ -212,6 +224,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/blog'
+    | '/cms'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/api/cms'
@@ -231,6 +244,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/blog'
+    | '/cms'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/api/cms'
@@ -250,6 +264,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/blog'
+    | '/cms'
     | '/robots.txt'
     | '/sitemap.xml'
     | '/api/cms'
@@ -270,6 +285,7 @@ export interface RootRouteChildren {
   DotIndexRoute: typeof DotIndexRoute
   DotPagesDotcatchallRoute: typeof DotPagesDotcatchallRoute
   DotBlogRoute: typeof DotBlogRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsRoute
@@ -307,6 +323,13 @@ declare module '@tanstack/react-router' {
       path: '/blog'
       fullPath: '/blog'
       preLoaderRoute: typeof DotBlogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cms': {
+      id: '/cms'
+      path: '/cms'
+      fullPath: '/cms'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/robots.txt': {
@@ -414,6 +437,8 @@ const rootRouteChildren: RootRouteChildren = {
   DotIndexRoute: DotIndexRoute,
   DotPagesDotcatchallRoute: DotPagesDotcatchallRoute,
   DotBlogRoute: DotBlogRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eDashboardRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesSitemapDotxmlRoute:

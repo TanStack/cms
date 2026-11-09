@@ -10,6 +10,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import {
+  adminBasePath,
   adminPath,
   getTheme,
   hasPermission,
@@ -23,11 +24,21 @@ import type { PaletteDocSearch } from './command-palette'
 import type { AdminMessageId } from '../lib/i18n'
 import type { AdminThemePreference } from '../lib/admin-theme'
 
-function NavLink({ to, children }: { to: string; children: React.ReactNode }) {
+function NavLink({
+  to,
+  children,
+  exact,
+}: {
+  to: string
+  children: React.ReactNode
+  /** Match only this exact path (the dashboard at the admin base, a prefix of
+   * every admin route, needs this so it is not active everywhere). */
+  exact?: boolean
+}) {
   return (
     <Link
       to={to}
-      activeOptions={{ exact: to === adminPath('/content') }}
+      activeOptions={{ exact: exact ?? to === adminPath('/content') }}
       className="rounded-md px-3 py-1.5 text-sm font-medium text-[var(--cms-admin-muted)] hover:bg-[var(--cms-admin-hover)] focus-visible:outline-2 focus-visible:outline-[var(--cms-admin-ring)] data-[status=active]:bg-[var(--cms-admin-active-bg)] data-[status=active]:text-[var(--cms-admin-active-fg)]"
     >
       {children}
@@ -101,6 +112,9 @@ export function AdminShell({
   const pluginNav = pluginAdminNav().filter((item) =>
     hasPermission(auth, item.permission ?? 'content.read'),
   )
+  // The dashboard is the admin index; it only exists when the admin mounts
+  // under a base path (bare `/cms`), not when it shares the site root.
+  const hasAdminBase = adminBasePath() !== ''
 
   // Global ⌘K / Ctrl+K shortcut to open the palette (ignored while typing in a
   // field, so editor shortcuts keep working). Only when the session can read.
@@ -148,6 +162,11 @@ export function AdminShell({
               aria-label={adminT('shell.mainNav')}
               className="flex items-center gap-1"
             >
+              {hasAdminBase && (
+                <NavLink to={adminPath('')} exact>
+                  {adminT('nav.dashboard')}
+                </NavLink>
+              )}
               <NavLink to={adminPath('/content')}>
                 {adminT('nav.content')}
               </NavLink>
