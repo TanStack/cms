@@ -189,6 +189,9 @@ export function AdminShell({
                   {adminT('nav.settings')}
                 </NavLink>
               )}
+              <NavLink to={adminPath('/profile')}>
+                {adminT('nav.profile')}
+              </NavLink>
             </nav>
           )}
           <div className="ml-auto flex items-center gap-3">

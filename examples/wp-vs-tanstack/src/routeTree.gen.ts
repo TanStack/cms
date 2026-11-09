@@ -22,6 +22,7 @@ import { Route as DotBlogDotslugRouteImport } from './routes/blog.slug'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eAgentRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/agent'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/content'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/media'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/profile'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/review'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/settings'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRouteImport } from './../../../packages/ui-react/src/routes/api.media.$name'
@@ -117,6 +118,14 @@ const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute 
       getParentRoute: () => rootRouteImport,
     } as any,
   )
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRouteImport.update(
+    {
+      id: '/cms/profile',
+      path: '/cms/profile',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
 const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute =
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRouteImport.update(
     {
@@ -180,6 +189,7 @@ export interface FileRoutesByFullPath {
   '/cms/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eAgentRoute
   '/cms/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRoute
   '/cms/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute
+  '/cms/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   '/cms/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   '/cms/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
@@ -201,6 +211,7 @@ export interface FileRoutesByTo {
   '/cms/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eAgentRoute
   '/cms/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRoute
   '/cms/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute
+  '/cms/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   '/cms/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   '/cms/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
@@ -223,6 +234,7 @@ export interface FileRoutesById {
   '/cms/agent': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eAgentRoute
   '/cms/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRoute
   '/cms/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute
+  '/cms/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   '/cms/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   '/cms/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
@@ -246,6 +258,7 @@ export interface FileRouteTypes {
     | '/cms/agent'
     | '/cms/content'
     | '/cms/media'
+    | '/cms/profile'
     | '/cms/review'
     | '/cms/settings'
     | '/api/media/$name'
@@ -267,6 +280,7 @@ export interface FileRouteTypes {
     | '/cms/agent'
     | '/cms/content'
     | '/cms/media'
+    | '/cms/profile'
     | '/cms/review'
     | '/cms/settings'
     | '/api/media/$name'
@@ -288,6 +302,7 @@ export interface FileRouteTypes {
     | '/cms/agent'
     | '/cms/content'
     | '/cms/media'
+    | '/cms/profile'
     | '/cms/review'
     | '/cms/settings'
     | '/api/media/$name'
@@ -310,6 +325,7 @@ export interface RootRouteChildren {
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eAgentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eAgentRoute
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRoute
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
@@ -411,6 +427,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cms/profile': {
+      id: '/cms/profile'
+      path: '/cms/profile'
+      fullPath: '/cms/profile'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cms/review': {
       id: '/cms/review'
       path: '/cms/review'
@@ -479,6 +502,8 @@ const rootRouteChildren: RootRouteChildren = {
     DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eContentRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eMediaRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute:

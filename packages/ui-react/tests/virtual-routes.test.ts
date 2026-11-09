@@ -77,6 +77,7 @@ const ALL = [
   '/review',
   '/settings',
   '/media',
+  '/profile',
   '/api/cms',
   '/api/cms/v1/$',
   '/api/mcp',
@@ -235,6 +236,12 @@ describe('createRoutes', () => {
     const root = createRoutes(definition({ admin: { basePath: '/cms' } }))
     expect(paths(root.children)).toContain('/cms/media')
     expect(fileOf(root.children, '/cms/media')).toMatch(/media/)
+  })
+
+  it('mounts the profile screen under the admin base', () => {
+    const root = createRoutes(definition({ admin: { basePath: '/cms' } }))
+    expect(paths(root.children)).toContain('/cms/profile')
+    expect(fileOf(root.children, '/cms/profile')).toMatch(/profile/)
   })
 
   it('mounts the dashboard as the admin index at the base', () => {
