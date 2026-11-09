@@ -10,11 +10,18 @@ import {
   redirectsCollection,
   seoField,
 } from '@tanstack/cms-core/definition'
+import { createCompatWpDefinition } from '@tanstack/cms-compat-wp/definition'
+
+// WordPress-compatibility: adds the "WP Import" wizard under /cms. Fitting,
+// since this app is the WordPress-vs-TanStack comparison. The runtime op is
+// attached in cms.config.ts from this same object (defineCms requires it).
+export const wpDefinition = createCompatWpDefinition()
 
 export const definition = defineCmsDefinition({
   // Admin surface lives under /cms so it never collides with the public
   // clean-URL pages served by the `page` catch-all at the site root.
   admin: { basePath: '/cms' },
+  plugins: [wpDefinition],
   collections: [
     // Marketing / brochure pages. `blocks` holds the section stack (hero,
     // feature grids, testimonials, CTA bands). The home page lives at `/`;

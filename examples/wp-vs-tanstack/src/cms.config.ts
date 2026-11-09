@@ -6,7 +6,8 @@
  */
 import { defineBlock, defineCms } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
-import { definition } from './cms.definition'
+import { createCompatWpPlugin } from '@tanstack/cms-compat-wp'
+import { definition, wpDefinition } from './cms.definition'
 import { seedDocuments } from './seed-data'
 
 const blockTypes = [
@@ -290,6 +291,10 @@ const auth: NonNullable<CmsConfig['auth']> = {
 
 export const cms = defineCms(definition, {
   blockTypes,
+  // WordPress-compatibility plugin: the server-side preview op behind the
+  // "WP Import" wizard (its admin route is registered via the definition). Pass
+  // the same `wpDefinition` object that's in the definition's plugins.
+  plugins: [createCompatWpPlugin(wpDefinition)],
   auth,
   seed: { documents: seedDocuments },
   seo: { siteUrl: 'http://localhost:3020' },

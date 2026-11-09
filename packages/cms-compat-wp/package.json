@@ -1,0 +1,83 @@
+{
+  "name": "@tanstack/cms-compat-wp",
+  "version": "0.1.0",
+  "description": "WordPress-compatibility plugin for TanStack CMS — an in-admin import wizard (and WP-shaped admin features) for teams migrating off WordPress, built on @tanstack/cms-migrate-wp.",
+  "author": "Tanner Linsley",
+  "license": "MIT",
+  "homepage": "https://tanstack.com/cms",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanStack/cms.git",
+    "directory": "packages/cms-compat-wp"
+  },
+  "bugs": {
+    "url": "https://github.com/TanStack/cms/issues"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/tannerlinsley"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definition": "./src/definition.ts",
+    "./package.json": "./package.json"
+  },
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./definition": {
+        "types": "./dist/definition.d.ts",
+        "import": "./dist/definition.js"
+      },
+      "./package.json": "./package.json"
+    },
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text-summary --coverage.reporter=json-summary",
+    "test:lib": "vitest run",
+    "test:types": "tsc --noEmit",
+    "test:oxlint": "oxlint src --type-aware",
+    "build": "tsdown",
+    "test:build": "publint --strict --pack pnpm",
+    "clean": "premove ./dist ./coverage"
+  },
+  "dependencies": {
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-migrate-wp": "workspace:*",
+    "@tanstack/virtual-file-routes": "^1.162.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "@tanstack/react-router": "^1.158.4",
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-ui-react": "workspace:*",
+    "@tanstack/react-router": "^1.170.46",
+    "@types/node": "^24.10.1",
+    "@types/react": "^19.2.7",
+    "react": "^19.2.3",
+    "typescript": "5.9.3"
+  }
+}

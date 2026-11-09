@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/**/*.ts", "vitest.config.ts"],
+  // The admin route uses `createFileRoute('/wp-import')`, whose path types come
+  // from the route tree generated in the *consuming* app. In isolation that
+  // augmentation is absent, so the route is excluded here (same as cms-ui-react).
+  "exclude": ["src/admin"]
+}

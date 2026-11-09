@@ -25,6 +25,7 @@ import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/profile'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/review'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/settings'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRouteImport } from './../../../packages/ui-react/.generated/14f0ff04913e/plugins/compat-wp/wp-import'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRouteImport } from './../../../packages/ui-react/src/routes/api.media.$name'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRouteImport } from './../../../packages/ui-react/src/routes/preview.$collection.$id'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRouteImport } from './../../../packages/ui-react/src/routes/api.cms.v1.$'
@@ -142,6 +143,14 @@ const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRou
       getParentRoute: () => rootRouteImport,
     } as any,
   )
+const DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRouteImport.update(
+    {
+      id: '/cms/wp-import',
+      path: '/cms/wp-import',
+      getParentRoute: () => rootRouteImport,
+    } as any,
+  )
 const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute =
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRouteImport.update(
     {
@@ -192,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/cms/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   '/cms/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   '/cms/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
+  '/cms/wp-import': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
@@ -214,6 +224,7 @@ export interface FileRoutesByTo {
   '/cms/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   '/cms/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   '/cms/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
+  '/cms/wp-import': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
@@ -237,6 +248,7 @@ export interface FileRoutesById {
   '/cms/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   '/cms/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   '/cms/settings': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
+  '/cms/wp-import': typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute
   '/api/media/$name': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   '/preview/$collection/$id': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   '/api/cms/v1/$': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
@@ -261,6 +273,7 @@ export interface FileRouteTypes {
     | '/cms/profile'
     | '/cms/review'
     | '/cms/settings'
+    | '/cms/wp-import'
     | '/api/media/$name'
     | '/preview/$collection/$id'
     | '/api/cms/v1/$'
@@ -283,6 +296,7 @@ export interface FileRouteTypes {
     | '/cms/profile'
     | '/cms/review'
     | '/cms/settings'
+    | '/cms/wp-import'
     | '/api/media/$name'
     | '/preview/$collection/$id'
     | '/api/cms/v1/$'
@@ -305,6 +319,7 @@ export interface FileRouteTypes {
     | '/cms/profile'
     | '/cms/review'
     | '/cms/settings'
+    | '/cms/wp-import'
     | '/api/media/$name'
     | '/preview/$collection/$id'
     | '/api/cms/v1/$'
@@ -328,6 +343,7 @@ export interface RootRouteChildren {
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eProfileRoute
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotcmsDotv1DotsplatRoute
@@ -448,6 +464,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cms/wp-import': {
+      id: '/cms/wp-import'
+      path: '/cms/wp-import'
+      fullPath: '/cms/wp-import'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/media/$name': {
       id: '/api/media/$name'
       path: '/api/media/$name'
@@ -508,6 +531,8 @@ const rootRouteChildren: RootRouteChildren = {
     DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eReviewRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913eSettingsRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactDotgenerated14f0ff04913ePluginsCompatWpWpImportRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesApiDotmediaDotnameRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesPreviewDotcollectionDotidRoute:

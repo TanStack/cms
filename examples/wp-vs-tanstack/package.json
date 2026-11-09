@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@tanstack/cms-api": "workspace:*",
+    "@tanstack/cms-compat-wp": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/react-router": "^1.170.46",
