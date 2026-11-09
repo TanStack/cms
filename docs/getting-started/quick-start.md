@@ -221,6 +221,10 @@ On first run the store creates an embedded Postgres (PGlite) database under `.da
 - `/api/cms/v1` - HTTP API catalog (`/api/cms/v1/openapi.json` for the OpenAPI document)
 - `/api/mcp` - Streamable HTTP MCP server for external agents
 
+Open `/content` and you get the content list for every collection, generated from your schema:
+
+![The admin content list with search, status filters, and per-collection create](../images/admin-content.png)
+
 ## 7. Log in
 
 In development there is nothing to log in to. With no `auth` in `defineCms()`, every request is treated as a local admin while `NODE_ENV` is `development` (as under `vite dev`). Open `/content` and start editing.

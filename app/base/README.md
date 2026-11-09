@@ -30,6 +30,15 @@ The default Compose configuration binds only to host loopback.
 
 ## Explore the demo
 
+Base builds on the shared TanStack CMS admin from `@tanstack/cms-ui-react`. The
+dashboard, content list, block editor, and review queue below come straight from
+the libraries; Base adds its coffee-shop collections, onboarding, and reports on
+top.
+
+![The shared CMS admin dashboard: per-collection counts, the review queue, and recent activity](../../docs/images/admin-dashboard.png)
+
+![The review queue where every agent write waits for human approval, above the audit trail](../../docs/images/admin-review.png)
+
 - **Collections (admin):** create collections, add fields, and review schema
   changes before publishing. Definitions are stored in the database.
 - **Shop:** collection viewers backed by TanStack DB live queries. Use **Content**

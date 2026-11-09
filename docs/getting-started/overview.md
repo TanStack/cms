@@ -18,6 +18,8 @@ keywords:
 
 TanStack CMS is an agent-native CMS for TanStack Start apps. Developers, editors, and AI agents work on the same schema-driven content model, with role-based access control, drafts and revisions, and one human review queue that every agent write passes through.
 
+![The TanStack CMS dashboard showing per-collection counts, the review queue, and recent activity](../images/admin-dashboard.png)
+
 It's built on two TanStack libraries. [TanStack Start](https://tanstack.com/start) is the runtime: the admin, public pages, and API are Start routes mounted from a package, and every operation is a Start server function. [TanStack DB](https://tanstack.com/db) is the data layer for your app's UI: any CMS collection can be a live, writable TanStack DB collection, queried and joined with your other data. See [Data Layer with TanStack DB](../architecture/data-layer).
 
 Build a blog and page CMS from one config file in [Build a Blog & Page CMS](../tutorials/blog-cms).
@@ -27,6 +29,22 @@ Edit blocks in place with `Ctrl` / `Option` + click and generate images with an 
 Connect Claude Desktop over HTTP MCP or an in-browser agent over WebMCP in [Connect MCP & WebMCP Agents](../tutorials/mcp-and-webmcp).
 
 Port an existing Payload, Astro Starlight, EmDash, or WordPress project with a migration skill in [Migration Overview](../migration/overview).
+
+## The admin UI
+
+The admin mounts into your Start app from `@tanstack/cms-ui-react` and is generated from your schema. Nothing below is bespoke to one app: the same screens appear for any `defineCms` config.
+
+The content list spans every collection with search, status filters, and per-collection create. The block editor keeps the editorial workflow in the sidebar: revisions and restore, scheduled publish and unpublish, assignment, inline comments, and SEO.
+
+| Content | Block editor |
+| --- | --- |
+| [![Content list across every collection](../images/admin-content.png)](../images/admin-content.png) | [![The block editor with workflow sidebar](../images/admin-editor.png)](../images/admin-editor.png) |
+
+Every agent write, and every save by a user without publish rights, stages into the review queue with a field-by-field diff above a full audit trail. The media library and profile screen round out the shell.
+
+| Review queue | Media library | Profile |
+| --- | --- | --- |
+| [![The review queue and audit trail](../images/admin-review.png)](../images/admin-review.png) | [![The media library](../images/admin-media.png)](../images/admin-media.png) | [![The profile screen with role and permissions](../images/admin-profile.png)](../images/admin-profile.png) |
 
 ## Key Features
 

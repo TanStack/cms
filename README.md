@@ -19,6 +19,27 @@ pnpm exec tanstack-cms init
 Read the docs at [tanstack.com/cms](https://tanstack.com/cms), starting with the
 [quick start](./docs/getting-started/quick-start.md).
 
+## The admin UI
+
+The admin ships in `@tanstack/cms-ui-react` and mounts into your app with
+`createRoutes(definition)`. It is driven entirely by your schema: a dashboard,
+a content list across every collection, the block editor, a media library, the
+review queue, and a profile screen.
+
+![The CMS dashboard: per-collection counts, the review queue, and recent activity](./docs/images/admin-dashboard.png)
+
+<table>
+  <tr>
+    <td width="50%"><img src="./docs/images/admin-content.png" alt="Content list across every collection with search, status filters, and per-collection create"><br><sub><b>Content</b> — every collection, with search, status filters, and bulk actions.</sub></td>
+    <td width="50%"><img src="./docs/images/admin-review.png" alt="Review queue listing pending agent changes above a chronological audit trail"><br><sub><b>Review queue</b> — every agent and unprivileged write waits here, above a full audit trail.</sub></td>
+  </tr>
+</table>
+
+The block editor keeps the editorial workflow in the sidebar: revisions and
+restore, scheduled publish and unpublish, assignment, inline comments, and SEO.
+
+![The block editor with the revisions, scheduling, assignment, comments, and SEO panels in the sidebar](./docs/images/admin-editor.png)
+
 ## TanStack Base
 
 [Base](./app/base/README.md) is the Dockerized application distribution: a seeded
