@@ -168,11 +168,18 @@ cp "$SRC/pg_trgm.tar.gz" "$OUT/pg_trgm.tar.gz"
 
 ---
 
-## Pass 2 — Editing experience (not yet run)
+## Pass 2 — Editing experience
 
-Next pass compares authoring and management:
+A live, read-only walkthrough of both admins — WordPress `wp-admin` (Gutenberg,
+menus, plugins, Contact Form 7) and the TanStack admin at `/cms/content` (content
+list, field/block editor, review queue, settings) — comparing what each lets an
+author do, and recommending which missing features belong in the CMS **core**
+versus a **WordPress-compatibility library**.
 
-- WordPress: `wp-admin` — Gutenberg, menus, plugins, Contact Form 7 entries.
-- TanStack CMS: the admin at `/cms` — the content list, the block/field editor
-  for the same marketing blocks the public site renders, drafts/review, and the
-  on-page editor.
+See [`ADMIN-GAP-ANALYSIS.md`](./ADMIN-GAP-ANALYSIS.md) for the full feature matrix
+and the core-vs-library recommendation. Short answer: the TanStack admin is ahead
+on governance (review queue, revisions, field-level roles, scheduling, AI/MCP), and
+the wp-admin features it lacks are either a few *universal* screens whose engines
+already exist (dashboard, media library, bulk-ops — core) or *WordPress-shaped*
+features (menus, public comments, CF7 entries, importer) that fit a companion
+plugin without touching `packages/*`.
