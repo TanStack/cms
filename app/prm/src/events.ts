@@ -10,7 +10,6 @@
  *    days ago.
  */
 import { defineEventHandler } from '@tanstack/cms-core'
-import { systemContext } from '@tanstack/cms-core/server'
 
 const HUMAN_ACTORS = new Set(['human', 'admin', 'editor', 'author'])
 
@@ -46,7 +45,11 @@ export const personCreatedEnrichHandler = defineEventHandler({
         : {}
     const name = String(payload.name ?? personId)
     const headline = String(payload.headline ?? '')
+    // Server-only modules are imported lazily: this file is reachable from the
+    // client bundle (router.tsx -> cms.config.ts), and a static import of
+    // @tanstack/cms-core/server pulls node:async_hooks into the browser.
     const { runAgent } = await import('@tanstack/cms-api')
+    const { systemContext } = await import('@tanstack/cms-core/server')
     await runAgent(
       'enrich',
       [
@@ -75,7 +78,11 @@ export const monthlyStaleRefreshHandler = defineEventHandler({
     })
     if (stale.length === 0) return
     if (!process.env.ANTHROPIC_API_KEY && !process.env.CRM_AUTO_ENRICH) return
+    // Server-only modules are imported lazily: this file is reachable from the
+    // client bundle (router.tsx -> cms.config.ts), and a static import of
+    // @tanstack/cms-core/server pulls node:async_hooks into the browser.
     const { runAgent } = await import('@tanstack/cms-api')
+    const { systemContext } = await import('@tanstack/cms-core/server')
     for (const doc of stale.slice(0, 5)) {
       const id = String(doc.id ?? '')
       await runAgent(
