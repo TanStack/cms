@@ -35,7 +35,10 @@ export default defineConfig({
         }),
       },
     }),
-    nitro(),
+    // Keep PGlite (the default embedded store) intact so Nitro traces its
+    // adjacent WASM / data / extension assets into .output. Bundling it
+    // drops pglite.data and pg_trgm.tar.gz and the store never opens.
+    nitro({ traceDeps: ['@electric-sql/pglite*'] }),
     viteReact(),
   ],
   // Externalize @tanstack/react-store so its CJS use-sync-external-store shim
@@ -43,7 +46,7 @@ export default defineConfig({
   // into the app chunk (which pulls in a second React and crashes production
   // SSR with "Invalid hook call"). Nitro's lib bundler shares the single
   // bundled React like every other dep.
-  ssr: { external: ['@tanstack/react-store'] },
+  ssr: { external: ['@electric-sql/pglite', '@tanstack/react-store'] },
   optimizeDeps: {
     include: [
       'react',
