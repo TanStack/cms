@@ -27,11 +27,42 @@ function stripExtension(p: string): string {
   return p.replace(`${extname(p)}`, '')
 }
 
+// Links to binary assets (images, downloads) point at literal files that ship
+// as-is — not Markdown pages routed to clean URLs — so they must be resolved
+// verbatim rather than run through the `.md` routing logic below.
+const ASSET_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.svg',
+  '.webp',
+  '.avif',
+  '.ico',
+  '.pdf',
+])
+
 function relativeLinkExists(link: string, file: string): boolean {
   // Remove hash if present
   const linkWithoutHash = link.split('#')[0]
   // If the link is empty after removing hash, it's not a file
   if (!linkWithoutHash) return false
+
+  // Asset links resolve to a literal file next to the doc; don't apply the
+  // Markdown `.md` routing (which would turn `foo.png` into `foo.md`).
+  if (ASSET_EXTENSIONS.has(extname(linkWithoutHash).toLowerCase())) {
+    const assetPath = resolve(file, '..', linkWithoutHash)
+    const assetExists = existsSync(assetPath)
+    if (!assetExists) {
+      errors.push({
+        link,
+        file,
+        resolvedPath: assetPath,
+        reason: 'Not found',
+      })
+    }
+    return assetExists
+  }
 
   // Strip the file/link extensions
   const filePath = stripExtension(file)
