@@ -76,6 +76,16 @@
       ],
       "ignore": ["design/**"],
       "ignoreDependencies": ["@tanstack/router-plugin"]
+    },
+    "app/docs-preview": {
+      "entry": [
+        "src/cms.config.ts",
+        "src/routes/**/*.{ts,tsx}",
+        "src/*.{api,server}.ts",
+        "scripts/*.mjs",
+        "*.config.ts"
+      ],
+      "ignoreDependencies": ["@tanstack/router-plugin"]
     }
   }
 }
