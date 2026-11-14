@@ -13,6 +13,7 @@ import {
 } from '@tanstack/cms-core'
 import {
   CmsError,
+  ensureDefaultAdapter,
   getStorage,
   resolveStorageAdapter,
   shareCmsEventScope,
@@ -77,6 +78,10 @@ async function registryFrom(tx: StorageOps): Promise<SchemaRegistry> {
 export async function readRegistry(): Promise<SchemaRegistry> {
   // Open the registry before getStorage can run scheduled publishing, so
   // scheduled documents use the persisted schema even on a cold process.
+  // `resolveStorageAdapter()` is synchronous, so the embedded default engine
+  // (when an app configures no `storage`) must be constructed first — otherwise
+  // it throws "Default storage is not initialized yet" on a cold process.
+  await ensureDefaultAdapter()
   const adapter = resolveStorageAdapter()
   await adapter.init()
   if (await adapter.getMeta(SCHEMA_META_KEY)) {

@@ -15,6 +15,7 @@ export {
   isCmsError,
   toCmsError,
   statusForCode,
+  ensureDefaultAdapter,
   getStorage,
   resolveStorageAdapter,
   isScalarField,
