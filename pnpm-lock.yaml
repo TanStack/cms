@@ -537,6 +537,9 @@ importers:
 
   examples/blog:
     dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.5.15
+        version: 0.5.15
       '@mcp-b/transports':
         specifier: ^5.1.0
         version: 5.1.0
@@ -558,6 +561,9 @@ importers:
       '@tanstack/cms-core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@tanstack/cms-store-postgres':
+        specifier: workspace:*
+        version: link:../../packages/store-postgres
       '@tanstack/cms-ui-react':
         specifier: workspace:*
         version: link:../../packages/ui-react
