@@ -305,7 +305,7 @@ function MediaDetail({
   const [alt, setAlt] = useState(item.alt ?? '')
   const [caption, setCaption] = useState(item.caption ?? '')
   const [credit, setCredit] = useState(item.credit ?? '')
-  const [filename, setFilename] = useState(item.filename)
+  const [filename] = useState(item.filename)
   const [tags, setTags] = useState((item.tags ?? []).join(', '))
   const [usage, setUsage] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
