@@ -69,6 +69,19 @@ export interface DocumentIndex {
   /** ISO datetime the document was soft-deleted (in trash); `null` when live. */
   deletedAt: string | null
   /**
+   * Released publishing (`defineCms({ publishing: releasedPublishing() })`): a
+   * publish waiting for the next `goLive` names the revision it will make live
+   * here; `null` when nothing is pending. `undefined` (pre-migration rows) reads
+   * as `null`. Never set together with `pendingReleaseUnpublish`.
+   */
+  pendingReleaseRevision?: number | null
+  /**
+   * Released publishing: `true` when an unpublish is waiting for the next
+   * `goLive`. `undefined`/absent reads as `false`. Never set together with
+   * `pendingReleaseRevision`.
+   */
+  pendingReleaseUnpublish?: boolean
+  /**
    * The document's locators, at most one per locale; none while it is in
    * the trash. Adapters with `findDocumentsByLocator` store them uniquely per
    * collection, locale and locator, replacing the document's previous ones;
@@ -190,6 +203,38 @@ export interface RevisionRecord {
   actor: string
   summary?: string
   createdAt: string
+}
+
+/**
+ * One document's change within a Release (released publishing). Captures both
+ * the change applied and the live state before it, so a release is a complete,
+ * reversible record.
+ */
+export interface ReleaseManifestEntry {
+  collection: string
+  id: string
+  action: 'publish' | 'unpublish'
+  /** The revision made live (publish), or `null` (unpublish). */
+  revision: number | null
+  /** The live revision before this release, `null` if the document had none. */
+  previousRevision: number | null
+  /** Whether the document was published before this release. */
+  previousPublished: boolean
+}
+
+/**
+ * An immutable Release: the atomic bundle `goLive` applied, kept for audit and
+ * rollback. `manifest` is sorted by `(collection, id)`; `checksum` is the
+ * sha256 hex of `JSON.stringify(manifest)` after sorting.
+ */
+export interface ReleaseRecord {
+  id: string
+  status: 'live' | 'replaced' | 'rolled-back' | 'failed'
+  manifest: Array<ReleaseManifestEntry>
+  checksum: string
+  createdBy: string
+  createdAt: string
+  liveAt: string | null
 }
 
 /** Broad media class, used for library filtering. */
@@ -495,6 +540,47 @@ export interface AuthUserOps {
   putAuthUser?: (record: AuthUserRecord) => Promise<void>
 }
 
+/**
+ * Released publishing (`defineCms({ publishing: releasedPublishing() })`): the
+ * pending-release flags on documents and the immutable Release records. Never
+ * touched in live mode. Required (the single engine adapter implements them);
+ * see §4 of the publishing spec.
+ */
+export interface ReleaseOps {
+  /**
+   * Set or clear the pending-release state of one document. `{ revision }`
+   * marks a pending publish, `{ unpublish: true }` a pending unpublish, `null`
+   * clears both. The two flags are mutually exclusive.
+   */
+  setPendingRelease: (
+    collection: string,
+    id: string,
+    pending: { revision: number } | { unpublish: true } | null,
+  ) => Promise<void>
+  /** Every document across all collections with a pending-release change. */
+  listPendingReleaseChanges: () => Promise<
+    Array<{
+      collection: string
+      id: string
+      pendingReleaseRevision: number | null
+      pendingReleaseUnpublish: boolean
+    }>
+  >
+  createRelease: (record: ReleaseRecord) => Promise<void>
+  /** Releases, newest first. */
+  listReleases: (limit: number) => Promise<Array<ReleaseRecord>>
+  getRelease: (id: string) => Promise<ReleaseRecord | null>
+  /**
+   * The currently-`live` release (at most one), or `null`. Not in the §4.3
+   * list: `goLive` needs it to mark the prior live release `replaced`.
+   */
+  getLiveRelease: () => Promise<ReleaseRecord | null>
+  updateReleaseStatus: (
+    id: string,
+    status: ReleaseRecord['status'],
+  ) => Promise<void>
+}
+
 /** A scalar equality filter. Array-valued fields match when they contain `value`. */
 export interface WhereEq {
   field: string
@@ -570,7 +656,8 @@ export interface StorageOps
     MediaMetadataOps,
     ApiKeyOps,
     UserRoleOps,
-    AuthUserOps {
+    AuthUserOps,
+    ReleaseOps {
   /**
    * Claim a collection-wide invariant until the transaction ends (singletons).
    * Multi-writer adapters implement this; serialized-writer adapters already

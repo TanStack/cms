@@ -124,6 +124,24 @@ export const list = createServerFn({ method: 'GET' })
   .validator(ops.list.input)
   .handler(async ({ data }) => invokeOp('list', data, await req()))
 
+export const releasesPending = createServerFn({ method: 'GET' })
+  .validator(ops.releasesPending.input)
+  .handler(async ({ data }) => invokeOp('releasesPending', data, await req()))
+
+export const releasesList = createServerFn({ method: 'GET' })
+  .validator(ops.releasesList.input)
+  .handler(async ({ data }) => invokeOp('releasesList', data, await req()))
+
+export const releasesGoLive = createServerFn({ method: 'POST' })
+  .validator(ops.releasesGoLive.input)
+  .handler(async ({ data }) => invokeOp('releasesGoLive', data, await req()))
+
+export const releasesRollback = createServerFn({ method: 'POST' })
+  .validator(ops.releasesRollback.input)
+  .handler(async ({ data }) =>
+    invokeOp('releasesRollback', data, await req()),
+  )
+
 export const save = createServerFn({ method: 'POST' })
   .validator(ops.save.input)
   .handler(async ({ data }) => invokeOp('save', data, await req()))

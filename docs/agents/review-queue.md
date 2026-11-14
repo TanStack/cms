@@ -163,6 +163,44 @@ A decision can return a `state` as well as effects. Core stores it on the change
 
 To write your own flow, such as a legal and an editorial sign-off in parallel, see [Custom Document State Strategies](./custom-strategies).
 
+## Publishing strategy
+
+The document state strategy decides *how* a change reaches its live document; the **publishing strategy** decides *when* a publish becomes public. It is set once for the whole app (there is no per-collection override — a release is site-atomic):
+
+```ts
+import { defineCms, releasedPublishing, reviewStrategy } from '@tanstack/cms-core'
+
+defineCms({
+  documentState: reviewStrategy(),
+  publishing: releasedPublishing(),
+  collections: [ /* … */ ],
+})
+```
+
+Two presets are built in:
+
+- **`livePublishing()`** — a publish goes live immediately, per document. This is the default and today's behaviour; leaving `publishing` unset changes nothing.
+- **`releasedPublishing()`** — a publish marks the document *pending release* instead of going live. A single **go-live** then applies every pending change across all collections in one transaction and records an immutable **Release**.
+
+### Released flow: publish → pending → go-live → live
+
+Under `releasedPublishing()`, a `publish` effect still commits the revision, but it does not flip `published`; it records `pendingReleaseRevision` on the document instead. An `unpublish` records `pendingReleaseUnpublish`. The live document — what the reader path serves — is untouched until go-live, so publishing an edit to a live document keeps the old revision public while the new one waits. The `published` flag remains the single source of truth for what is live; there is no snapshot or deploy step in this phase.
+
+Four operations drive releases (empty/ no-op in live mode):
+
+- `releasesPending` — the documents awaiting the next release.
+- `releasesList` — past and current releases, newest first.
+- `releasesGoLive` — apply every pending change as one atomic Release, then emit `release.live`. A read-only **preflight** runs first: every pending revision must still exist, and every relation target of a published document must be either already live or itself pending-publish in the same release. Any issue aborts with `RELEASE_PREFLIGHT_FAILED` and nothing is applied. Go-live and rollback require the same `content.publish` permission as a direct publish.
+- `releasesRollback` — undo a release. Rollback is **latest-only**: only the currently-live release can be rolled back, and it re-applies each entry's pre-release state in reverse, emitting `release.rolledBack`. Because a restore creates a new revision, a release can only be rolled back once — a second attempt fails with `RELEASE_NOT_LATEST` by construction.
+
+### Scheduling under released publishing
+
+A scheduled publish or unpublish that fires goes through the same effect executor, so in released mode it too becomes *pending release* rather than going live — the scheduler never starts a release on its own. Run `releasesGoLive` (manually or from your own automation) to ship what the scheduler queued.
+
+### Not yet (future phases)
+
+Phase 1 is pinned/in-app only. Still to come: snapshot/pull materialization and deploy adapters, verified-live health checks, a release queue with priorities and concurrency, rich-text link-integrity preflight, full-site snapshot rollback, an admin Go Live panel, per-collection publishing overrides, and custom publishing strategies.
+
 ## Optimistic Concurrency
 
 Saves can carry the `_revision` the editor loaded as `expectedRevision`. If the stored document has moved on (someone else saved in the meantime), the save fails with `CONFLICT` and `details: { expectedRevision, actualRevision }` instead of overwriting their work. The admin editor sends it automatically and asks you to reload. HTTP clients pass it the same way:

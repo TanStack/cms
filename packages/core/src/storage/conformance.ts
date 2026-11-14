@@ -1245,5 +1245,113 @@ export function runStorageConformance(
         )
         expect(await s.getMeta('n')).toBe('10')
       }))
+
+    // Released publishing (ReleaseOps). ---------------------------------
+    it('sets and clears pending-release state across collections', () =>
+      withStorage(async (s) => {
+        await seedPosts(s)
+        await s.putDocument(
+          { collection: 'page', id: 'p', doc: { title: 'Pg' } as never, updatedAt: now },
+          index('Pg'),
+        )
+        expect(await s.listPendingReleaseChanges()).toEqual([])
+
+        await s.setPendingRelease('post', 'a', { revision: 4 })
+        await s.setPendingRelease('post', 'b', { unpublish: true })
+        await s.setPendingRelease('page', 'p', { revision: 1 })
+
+        const sortKey = (c: { collection: string; id: string }) =>
+          `${c.collection}/${c.id}`
+        const changes = (await s.listPendingReleaseChanges()).sort((a, b) =>
+          sortKey(a) < sortKey(b) ? -1 : sortKey(a) > sortKey(b) ? 1 : 0,
+        )
+        expect(changes).toEqual([
+          {
+            collection: 'page',
+            id: 'p',
+            pendingReleaseRevision: 1,
+            pendingReleaseUnpublish: false,
+          },
+          {
+            collection: 'post',
+            id: 'a',
+            pendingReleaseRevision: 4,
+            pendingReleaseUnpublish: false,
+          },
+          {
+            collection: 'post',
+            id: 'b',
+            pendingReleaseRevision: null,
+            pendingReleaseUnpublish: true,
+          },
+        ])
+
+        // The pending flags surface on the document record itself.
+        const a = await s.getDocument('post', 'a')
+        expect(a?.pendingReleaseRevision).toBe(4)
+        expect(a?.pendingReleaseUnpublish).toBe(false)
+
+        // A content write must not clobber pending state.
+        await s.putDocument(
+          { collection: 'post', id: 'a', doc: { title: 'A2' } as never, updatedAt: now },
+          index('A2', { published: true }),
+        )
+        expect((await s.getDocument('post', 'a'))?.pendingReleaseRevision).toBe(4)
+
+        await s.setPendingRelease('post', 'a', null)
+        const after = await s.listPendingReleaseChanges()
+        expect(after.some((c) => c.id === 'a')).toBe(false)
+        expect(after).toHaveLength(2)
+      }))
+
+    it('creates, lists, reads, and transitions releases', () =>
+      withStorage(async (s) => {
+        const mkManifest = () => [
+          {
+            collection: 'post',
+            id: 'a',
+            action: 'publish' as const,
+            revision: 4,
+            previousRevision: 3,
+            previousPublished: true,
+          },
+        ]
+        const r1 = {
+          id: 'rel-1',
+          status: 'live' as const,
+          manifest: mkManifest(),
+          checksum: 'c1',
+          createdBy: 'user:ada',
+          createdAt: '2026-01-02T00:00:00.000Z',
+          liveAt: '2026-01-02T00:00:00.000Z',
+        }
+        const r2 = {
+          ...r1,
+          id: 'rel-2',
+          checksum: 'c2',
+          createdAt: '2026-01-03T00:00:00.000Z',
+          liveAt: '2026-01-03T00:00:00.000Z',
+        }
+        await s.createRelease(r1)
+        expect(await s.getRelease('rel-1')).toEqual(r1)
+        expect(await s.getRelease('missing')).toBeNull()
+        expect(await s.getLiveRelease()).toEqual(r1)
+
+        await s.createRelease(r2)
+        // Newest first.
+        expect((await s.listReleases(20)).map((r) => r.id)).toEqual([
+          'rel-2',
+          'rel-1',
+        ])
+        expect((await s.listReleases(1)).map((r) => r.id)).toEqual(['rel-2'])
+
+        // Two live releases until the first is marked replaced.
+        await s.updateReleaseStatus('rel-1', 'replaced')
+        expect((await s.getRelease('rel-1'))?.status).toBe('replaced')
+        expect((await s.getLiveRelease())?.id).toBe('rel-2')
+
+        await s.updateReleaseStatus('rel-2', 'rolled-back')
+        expect(await s.getLiveRelease()).toBeNull()
+      }))
   })
 }

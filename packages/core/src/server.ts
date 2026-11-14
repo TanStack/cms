@@ -206,6 +206,17 @@ export {
   currentCausation,
   changedFields,
 } from './server/outbox'
+export {
+  goLive,
+  isReleasedMode,
+  listReleaseRecords,
+  pendingReleaseChanges,
+  rollbackRelease,
+} from './server/releases'
+export type {
+  PendingChange,
+  ReleasePreflightIssue,
+} from './server/releases'
 export { parseCron, cronMatches, nextCronRun } from './lib/cron'
 export type { CronExpr } from './lib/cron'
 export type {

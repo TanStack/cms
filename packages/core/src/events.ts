@@ -42,6 +42,9 @@ export type CmsEventType =
   | 'cron'
   | 'handler.failed'
   | 'handler.disabled'
+  /** Released publishing: a `goLive` applied, or a rollback undid one. */
+  | 'release.live'
+  | 'release.rolledBack'
 
 /**
  * Accepts the known event types for autocompletion while still allowing an

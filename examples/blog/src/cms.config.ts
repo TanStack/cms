@@ -7,7 +7,7 @@
  * function reads the config, so the engine always sees the blog's collections
  * and block palette.
  */
-import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { defineBlock, defineCms, livePublishing } from '@tanstack/cms-core'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -180,6 +180,9 @@ export const cms = defineCms(definition, {
       { code: 'es', label: 'Español' },
     ],
   },
+  // The default; set explicitly to show the option. `releasedPublishing()`
+  // would batch publishes into an atomic Release instead of going live now.
+  publishing: livePublishing(),
   auth: createMockAuth(),
 })
 

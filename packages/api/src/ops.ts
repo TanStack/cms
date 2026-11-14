@@ -100,6 +100,10 @@ import {
   recordAdminAudit,
   resolveSession,
   restoreRevision,
+  goLive,
+  listReleaseRecords,
+  pendingReleaseChanges,
+  rollbackRelease,
 } from '@tanstack/cms-core/server'
 import { aiCapabilities, requireTextAdapter } from './ai'
 import { mediaOps } from './media-ops'
@@ -208,6 +212,46 @@ export type CmsOperation<TInput = unknown, TOutput = unknown> = Omit<
 }
 
 const noInput = z.object({}).default({})
+
+// Released publishing (`releases.*`) schemas. --------------------------------
+const pendingChangeShape = z.object({
+  collection: z.string(),
+  id: z.string(),
+  action: z.enum(['publish', 'unpublish']),
+  revision: z.number().nullable(),
+  previousLiveRevision: z.number().nullable(),
+})
+const releaseManifestEntryShape = z.object({
+  collection: z.string(),
+  id: z.string(),
+  action: z.enum(['publish', 'unpublish']),
+  revision: z.number().nullable(),
+  previousRevision: z.number().nullable(),
+  previousPublished: z.boolean(),
+})
+const releaseRecordShape = z.object({
+  id: z.string(),
+  status: z.enum(['live', 'replaced', 'rolled-back', 'failed']),
+  manifest: z.array(releaseManifestEntryShape),
+  checksum: z.string(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+  liveAt: z.string().nullable(),
+})
+const releasesPendingOutput = z.object({ changes: z.array(pendingChangeShape) })
+const releasesListOutput = z.object({ releases: z.array(releaseRecordShape) })
+const releaseOutput = z.object({ release: releaseRecordShape })
+const releasesListInput = z
+  .object({ limit: z.number().int().positive().max(100).optional() })
+  .default({})
+const rollbackInput = z.object({ releaseId: z.string().min(1) })
+
+/** The release's actor: the human (or agent) behind the call, for audit. */
+function releaseActor(ctx: CmsOpContext): string {
+  return (
+    ctx.session.user?.name ?? ctx.session.user?.id ?? ctx.actor ?? 'human'
+  )
+}
 const docRef = z.object({ collection: z.string(), id: z.string() })
 const restoreDocRevisionInput = docRef.extend({ revisionId: z.string() })
 const listDocumentSummariesInput = z.object({
@@ -501,6 +545,56 @@ const _ops = {
     input: noInput,
     run: async (_input: z.infer<typeof noInput>, ctx: CmsOpContext) =>
       resolveAuthSession(ctx.request),
+  },
+
+  // Released publishing (`defineCms({ publishing: releasedPublishing() })`).
+  // All four return live-mode-safe results: the reads are empty and the
+  // mutations throw PUBLISHING_LIVE_MODE when publishing is in live mode.
+  releasesPending: {
+    method: 'GET',
+    access: 'content.read',
+    description:
+      'Documents awaiting the next release (released publishing); empty in live mode.',
+    input: noInput,
+    output: releasesPendingOutput,
+    run: async (_input: z.infer<typeof noInput>, _ctx: CmsOpContext) => ({
+      changes: await pendingReleaseChanges(),
+    }),
+  },
+
+  releasesList: {
+    method: 'GET',
+    access: 'content.read',
+    description:
+      'Releases, newest first (released publishing); empty in live mode.',
+    input: releasesListInput,
+    output: releasesListOutput,
+    run: async (
+      input: z.infer<typeof releasesListInput>,
+      _ctx: CmsOpContext,
+    ) => ({ releases: await listReleaseRecords(input.limit ?? 20) }),
+  },
+
+  releasesGoLive: {
+    method: 'POST',
+    access: 'content.publish',
+    description:
+      'Apply every pending change as one atomic Release (released publishing).',
+    input: noInput,
+    output: releaseOutput,
+    run: async (_input: z.infer<typeof noInput>, ctx: CmsOpContext) =>
+      goLive({ actor: releaseActor(ctx) }),
+  },
+
+  releasesRollback: {
+    method: 'POST',
+    access: 'content.publish',
+    description:
+      'Roll back the current live release (released publishing).',
+    input: rollbackInput,
+    output: releaseOutput,
+    run: async (input: z.infer<typeof rollbackInput>, ctx: CmsOpContext) =>
+      rollbackRelease({ actor: releaseActor(ctx), releaseId: input.releaseId }),
   },
 
   listDocumentSummaries: {

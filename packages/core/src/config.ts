@@ -54,6 +54,7 @@ import type {
 } from './ops'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 import type { AnyDocumentStateStrategy } from './document-state'
+import type { PublishingStrategy } from './publishing'
 
 /** The seed store an app ships so a fresh install isn't empty. */
 export interface SeedStore {
@@ -306,6 +307,13 @@ export interface CmsConfig {
    * document. Defaults to `reviewStrategy({ autoApprove: review.autoApprove })`.
    */
   documentState?: AnyDocumentStateStrategy
+  /**
+   * How a publish reaches the public, app-wide (no per-collection override; a
+   * release is site-atomic). `livePublishing()` (the default) makes a publish
+   * live immediately; `releasedPublishing()` marks it pending until a single
+   * `goLive` applies every pending change across all collections at once.
+   */
+  publishing?: PublishingStrategy
   /**
    * Persistence backend. Defaults to the embedded Postgres engine (PGlite) at
    * `<dataDir>/pglite` via `@tanstack/cms-store-postgres/pglite`; use

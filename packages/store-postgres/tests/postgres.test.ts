@@ -819,7 +819,8 @@ describe.skipIf(!url)('Postgres migrations', () => {
     await put('c', { slug: null })
     await put('f', { slug: 'hello', locale: 'fr' })
     await s.setMeta('seeded', '1')
-    expect(await s.migrate()).toEqual([locatorVersion])
+    // Applies the locator migration and any added after it (e.g. releases).
+    expect(await s.migrate()).toEqual(versions.filter((v) => v > before))
     const located = async (locator: string, locale?: string) =>
       (await s.findDocumentsByLocator!('post', locator, locale))
         .map((m) => `${m.id}@${m.locale}`)
@@ -866,7 +867,10 @@ describe.skipIf(!url)('Postgres migrations', () => {
       await deleteDocument('post', 'a', { purge: true })
       expect(await located('hello')).toEqual(['f@fr'])
     })
-    expect(await s.migrateTo(before)).toEqual([locatorVersion])
+    // Rolls back, newest first, everything applied above `before`.
+    expect(await s.migrateTo(before)).toEqual(
+      versions.filter((v) => v > before).reverse(),
+    )
   })
 
   it('times out on a held migration lock and recovers after release', async () => {

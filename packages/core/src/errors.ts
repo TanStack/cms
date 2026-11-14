@@ -20,6 +20,12 @@ export type CmsErrorCode =
   | 'NOT_CONFIGURED'
   | 'STORAGE_CAPABILITY_MISSING'
   | 'INTERNAL'
+  // Released publishing (`defineCms({ publishing: releasedPublishing() })`).
+  | 'RELEASE_EMPTY'
+  | 'RELEASE_PREFLIGHT_FAILED'
+  | 'RELEASE_NOT_FOUND'
+  | 'RELEASE_NOT_LATEST'
+  | 'PUBLISHING_LIVE_MODE'
 
 const STATUS_BY_CODE: Record<CmsErrorCode, number> = {
   BAD_REQUEST: 400,
@@ -35,6 +41,15 @@ const STATUS_BY_CODE: Record<CmsErrorCode, number> = {
   NOT_CONFIGURED: 501,
   STORAGE_CAPABILITY_MISSING: 501,
   INTERNAL: 500,
+  // No pending changes to release.
+  RELEASE_EMPTY: 409,
+  // One or more preflight checks failed; `details` carries the issue list.
+  RELEASE_PREFLIGHT_FAILED: 422,
+  RELEASE_NOT_FOUND: 404,
+  // Rollback target is not the currently-live release (latest-only).
+  RELEASE_NOT_LATEST: 409,
+  // A release op was called while `publishing` is in live mode.
+  PUBLISHING_LIVE_MODE: 409,
 }
 
 /** Every error code, for docs and schema generation. */

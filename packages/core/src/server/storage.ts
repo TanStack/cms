@@ -350,6 +350,31 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
       forCollection(collection).maxRevision(collection, docId),
     insertRevision: (record) =>
       forCollection(record.collection).insertRevision(record),
+    // Released publishing: pending-release state is per-document (routed by
+    // collection); the Release records are global, on the base adapter.
+    setPendingRelease: (collection, id, pending) =>
+      forCollection(collection).setPendingRelease(collection, id, pending),
+    async listPendingReleaseChanges() {
+      const out: Array<{
+        collection: string
+        id: string
+        pendingReleaseRevision: number | null
+        pendingReleaseUnpublish: boolean
+      }> = []
+      for (const a of writableAdapters()) {
+        out.push(...(await a.listPendingReleaseChanges()))
+      }
+      return out
+    },
+    createRelease: (record) => getBase().createRelease(record),
+    listReleases: async (limit) =>
+      !needsBaseAdapter && !baseAdapter ? [] : getBase().listReleases(limit),
+    getRelease: async (id) =>
+      !needsBaseAdapter && !baseAdapter ? null : getBase().getRelease(id),
+    getLiveRelease: async () =>
+      !needsBaseAdapter && !baseAdapter ? null : getBase().getLiveRelease(),
+    updateReleaseStatus: (id, status) =>
+      getBase().updateReleaseStatus(id, status),
     async listAudit(page) {
       const adapters = writableAdapters()
       const [first] = adapters
@@ -639,6 +664,26 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
           listRevisions: (col, docId) => txFor(col).listRevisions(col, docId),
           maxRevision: (col, docId) => txFor(col).maxRevision(col, docId),
           insertRevision: (rec) => txFor(rec.collection).insertRevision(rec),
+          setPendingRelease: (col, id, pending) =>
+            txFor(col).setPendingRelease(col, id, pending),
+          async listPendingReleaseChanges() {
+            const out: Array<{
+              collection: string
+              id: string
+              pendingReleaseRevision: number | null
+              pendingReleaseUnpublish: boolean
+            }> = []
+            for (const a of txWritable()) {
+              out.push(...(await a.listPendingReleaseChanges()))
+            }
+            return out
+          },
+          createRelease: (rec) => baseTx.createRelease(rec),
+          listReleases: (limit) => baseTx.listReleases(limit),
+          getRelease: (id) => baseTx.getRelease(id),
+          getLiveRelease: () => baseTx.getLiveRelease(),
+          updateReleaseStatus: (id, status) =>
+            baseTx.updateReleaseStatus(id, status),
           async listAudit(page) {
             const adapters = txWritable()
             const [first] = adapters

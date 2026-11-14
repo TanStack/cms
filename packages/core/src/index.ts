@@ -319,6 +319,11 @@ export type {
   StateGraph,
   StrategyActor,
 } from './document-state'
+// Publishing strategies: when a publish reaches the public, chosen once for
+// the whole app (`defineCms({ publishing })`). Client-safe descriptors; the
+// interception that reads `kind` lives server-side.
+export { livePublishing, releasedPublishing } from './publishing'
+export type { PublishingKind, PublishingStrategy } from './publishing'
 export type {
   AccessActor,
   AccessContext,

@@ -396,10 +396,15 @@ function checkDecision(
         reason: `Unknown effect "${String(effect.type)}".`,
       }
     }
-    if (effect.type === 'emit' && effect.event.startsWith('document.')) {
+    if (
+      effect.type === 'emit' &&
+      (effect.event.startsWith('document.') ||
+        effect.event.startsWith('release.'))
+    ) {
+      const ns = effect.event.startsWith('release.') ? 'release' : 'document'
       return {
         rule: 'core-event',
-        reason: `Strategies can't emit "${effect.event}": document.* events are core's.`,
+        reason: `Strategies can't emit "${effect.event}": ${ns}.* events are core's.`,
       }
     }
   }
@@ -945,6 +950,16 @@ export async function executeStrategyWrite(
   const change = write.incoming?.type ?? null
 
   const has = (type: EffectType) => effects.some((e) => e.type === type)
+  // Released publishing (D6): a publish/unpublish does not go live now — it
+  // commits the revision (publish) and records the pending-release flag, which
+  // a later `goLive` applies. The served `documents` row and `published` flag
+  // are left untouched, so public reads keep serving the last released state.
+  const releasedMode =
+    (getCmsConfig().publishing?.kind ?? 'live') === 'released'
+  const pendingPublish = releasedMode && has('publish')
+  const pendingUnpublish =
+    releasedMode && has('unpublish') && !has('publish')
+  const pendingRelease = pendingPublish || pendingUnpublish
   const stagesFirst =
     has('stage') &&
     effects.findIndex((e) => e.type === 'stage') <
@@ -1112,6 +1127,7 @@ export async function executeStrategyWrite(
     if (write.expectedRevision !== undefined)
       assertExpectedRevision(live?.doc ?? null, write.expectedRevision)
     let changeSet: Pending | null = loaded.pending
+    let releaseHandled = false
     for (const effect of effects) {
       switch (effect.type) {
         case 'stage': {
@@ -1180,6 +1196,10 @@ export async function executeStrategyWrite(
             )
             break
           }
+          // Released mode: a commit that accompanies a publish/unpublish does
+          // not write the content live; `applyPendingRelease` (run from the
+          // publish/unpublish case) records it as a pending-release revision.
+          if (pendingRelease) break
           committed = await writeLive(tx, live, content, {
             fromChangeSet: !write.incoming || stagesFirst,
             consumed: changeSet,
@@ -1189,6 +1209,13 @@ export async function executeStrategyWrite(
         case 'unpublish':
         case 'schedule':
           if (onChangeSet) break
+          if (pendingRelease) {
+            if (!releaseHandled) {
+              releaseHandled = true
+              await applyPendingRelease(tx, live, content, changeSet)
+            }
+            break
+          }
           if (!has('commit') && !committed)
             committed = await writeLive(tx, live, content, {
               fromChangeSet: false,
@@ -1313,6 +1340,58 @@ export async function executeStrategyWrite(
     if (incoming?.prepared === 'commit' && incoming.before !== undefined)
       return incoming.before
     return live?.doc ?? null
+  }
+
+  /**
+   * Released publishing (D6). A publish commits the revision but does not make
+   * it live: the served `documents` row is untouched for an existing document
+   * (public reads keep serving the last released revision) and only created,
+   * still unpublished, for a brand-new document (so the revision has a parent
+   * row). An unpublish only records the flag. `goLive` applies both later.
+   */
+  async function applyPendingRelease(
+    tx: StorageOps,
+    live: IndexedDocumentRecord | null,
+    doc: Doc | null,
+    consumed: Pending | null,
+  ): Promise<void> {
+    if (pendingUnpublish) {
+      await tx.setPendingRelease(write.collection, write.docId, {
+        unpublish: true,
+      })
+      return
+    }
+    if (!doc) throw new CmsError('There is no change to publish.', 'CONFLICT')
+    await assertSingletonSlot(tx, collection, write.docId)
+    await checkFieldRules(tx, collection, write.docId, doc, {
+      validators: false,
+    })
+    const revision = (await tx.maxRevision(write.collection, write.docId)) + 1
+    // Keep the live visibility as-is; `goLive` flips `published`, not this.
+    const final: Doc = {
+      ...doc,
+      published: Boolean(live?.published),
+      _revision: revision,
+      _updatedAt: now,
+    }
+    if (!live) await writeDocument(tx, write.collection, write.docId, final, now)
+    // Consume the staged change set exactly as a commit would.
+    if (consumed && (!write.incoming || stagesFirst)) {
+      await tx.deletePending(consumed.id)
+    } else if (has('commit')) {
+      const draft = await tx.getPendingFor(write.collection, write.docId)
+      if (draft?.source === 'draft') await tx.deletePending(draft.id)
+    }
+    await recordRevision(tx, {
+      collection: write.collection,
+      docId: write.docId,
+      revision,
+      doc: final,
+      actor: author,
+      summary: summary ?? 'Published (pending release)',
+      at: now,
+    })
+    await tx.setPendingRelease(write.collection, write.docId, { revision })
   }
 
   async function writeLive(

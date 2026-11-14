@@ -410,6 +410,39 @@ export const POSTGRES_MIGRATIONS: ReadonlyArray<PostgresMigration> = [
       await client.query(`DROP TABLE ${t('locators')}`)
     },
   },
+  {
+    version: 10,
+    name: 'released publishing: pending-release columns and releases table',
+    async up({ client, table: t }) {
+      // Pending-release state is written only by `setPendingRelease` (never by
+      // `putDocument`), so a content write cannot clobber it. Real columns, not
+      // generated from index_data, and kept out of index_data on read.
+      await client.query(`
+        ALTER TABLE ${t('documents')}
+          ADD COLUMN pending_release_revision INTEGER,
+          ADD COLUMN pending_release_unpublish BOOLEAN NOT NULL DEFAULT FALSE;
+        CREATE INDEX ${t('idx_pending_release')} ON ${t('documents')}(collection, id)
+          WHERE pending_release_revision IS NOT NULL OR pending_release_unpublish = TRUE;
+        CREATE TABLE ${t('releases')} (
+          id TEXT PRIMARY KEY,
+          record JSONB NOT NULL,
+          status TEXT GENERATED ALWAYS AS (record->>'status') STORED NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL,
+          sequence BIGINT GENERATED ALWAYS AS IDENTITY UNIQUE
+        );
+        CREATE INDEX ${t('idx_releases_status')} ON ${t('releases')}(status);
+      `)
+    },
+    async down({ client, table: t }) {
+      await client.query(`
+        DROP TABLE ${t('releases')};
+        DROP INDEX ${t('idx_pending_release')};
+        ALTER TABLE ${t('documents')}
+          DROP COLUMN pending_release_revision,
+          DROP COLUMN pending_release_unpublish;
+      `)
+    },
+  },
 ]
 
 export const LATEST_POSTGRES_SCHEMA_VERSION =

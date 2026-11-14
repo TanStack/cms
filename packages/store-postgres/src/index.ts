@@ -17,6 +17,7 @@ import type {
   MediaListFilter,
   MediaRecord,
   PendingRecord,
+  ReleaseRecord,
   RevisionRecord,
   ScheduleRecord,
   UserRoleMappingRecord,
@@ -72,6 +73,8 @@ interface DocumentRow extends QueryResultRow {
   doc: IndexedDocumentRecord['doc']
   index_data: DocumentIndex
   updated_at: Date | string
+  pending_release_revision: number | null
+  pending_release_unpublish: boolean
 }
 
 interface RecordRow<T> extends QueryResultRow {
@@ -88,6 +91,10 @@ function toDocument(row: DocumentRow): IndexedDocumentRecord {
         ? row.updated_at.toISOString()
         : row.updated_at,
     ...row.index_data,
+    // Pending-release state is owned by its own columns, not index_data, so a
+    // content write cannot clobber it; surface it here after the spread.
+    pendingReleaseRevision: row.pending_release_revision,
+    pendingReleaseUnpublish: row.pending_release_unpublish,
   }
 }
 
@@ -507,7 +514,14 @@ export function createPostgresStorage(
             record.collection,
             record.id,
             JSON.stringify(record.doc),
-            JSON.stringify({ ...index, locators: undefined }),
+            // Pending-release state lives in its own columns (`setPendingRelease`),
+            // never in index_data — strip it so a content write cannot clobber it.
+            JSON.stringify({
+              ...index,
+              locators: undefined,
+              pendingReleaseRevision: undefined,
+              pendingReleaseUnpublish: undefined,
+            }),
             record.updatedAt,
             index.publishAt,
             index.unpublishAt,
@@ -658,6 +672,64 @@ export function createPostgresStorage(
             JSON.stringify(record),
             record.createdAt,
           ],
+        )
+      },
+      // Released publishing (ReleaseOps). ---------------------------------
+      async setPendingRelease(collection, id, pending) {
+        await lock('document', JSON.stringify([collection, id]), explicit)
+        const revision =
+          pending && 'revision' in pending ? pending.revision : null
+        const unpublish = pending !== null && 'unpublish' in pending
+        await q(
+          `UPDATE ${t('documents')} SET pending_release_revision = $3, pending_release_unpublish = $4 WHERE collection = $1 AND id = $2`,
+          [collection, id, revision, unpublish],
+        )
+      },
+      async listPendingReleaseChanges() {
+        const rows = await q<{
+          collection: string
+          id: string
+          pending_release_revision: number | null
+          pending_release_unpublish: boolean
+        }>(
+          `SELECT collection, id, pending_release_revision, pending_release_unpublish
+           FROM ${t('documents')}
+           WHERE pending_release_revision IS NOT NULL OR pending_release_unpublish = TRUE
+           ORDER BY collection, id`,
+        )
+        return rows.map((r) => ({
+          collection: r.collection,
+          id: r.id,
+          pendingReleaseRevision: r.pending_release_revision,
+          pendingReleaseUnpublish: r.pending_release_unpublish,
+        }))
+      },
+      async createRelease(record) {
+        await q(
+          `INSERT INTO ${t('releases')}(id, record, created_at) VALUES ($1, $2::jsonb, $3)`,
+          [record.id, JSON.stringify(record), record.createdAt],
+        )
+      },
+      async listReleases(limit) {
+        return records<ReleaseRecord>(
+          `SELECT record FROM ${t('releases')} ORDER BY sequence DESC LIMIT $1`,
+          [limit],
+        )
+      },
+      async getRelease(id) {
+        return one<ReleaseRecord>('releases', id)
+      },
+      async getLiveRelease() {
+        return (
+          await records<ReleaseRecord>(
+            `SELECT record FROM ${t('releases')} WHERE status = 'live' ORDER BY sequence DESC LIMIT 1`,
+          )
+        )[0] ?? null
+      },
+      async updateReleaseStatus(id, status) {
+        await q(
+          `UPDATE ${t('releases')} SET record = jsonb_set(record, '{status}', to_jsonb($2::text)) WHERE id = $1`,
+          [id, status],
         )
       },
       async listAudit(page) {
