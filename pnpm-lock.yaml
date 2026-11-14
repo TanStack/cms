@@ -1644,6 +1644,9 @@ importers:
         specifier: workspace:*
         version: link:../search-core
     devDependencies:
+      '@tanstack/cms-store-postgres':
+        specifier: workspace:*
+        version: link:../store-postgres
       typescript:
         specifier: 5.9.3
         version: 5.9.3

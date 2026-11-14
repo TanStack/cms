@@ -53,6 +53,7 @@
     "types": "./dist/index.d.ts"
   },
   "devDependencies": {
+    "@tanstack/cms-store-postgres": "workspace:*",
     "typescript": "5.9.3"
   },
   "dependencies": {

@@ -10,7 +10,7 @@ import {
   getStorage,
   publicContext,
 } from '@tanstack/cms-core/server'
-import { sqliteStorage } from '@tanstack/cms-core/storage'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { Collection } from '@tanstack/cms-core'
 import type { AccessContext } from '@tanstack/cms-core/server'
 import { createCmsSearch, cmsSearchFields } from '../src/index'
@@ -76,7 +76,7 @@ const documents = {
 function configure(override: Partial<Collection> = {}) {
   const current = { ...collection, ...override }
   defineCms({
-    storage: sqliteStorage({ path: ':memory:' }),
+    storage: createPgliteStorage(),
     collections: [current],
     blockTypes: [],
     seed: { documents: { picks: documents } },
@@ -90,7 +90,7 @@ const viewer = () =>
     user: { id: 'viewer', role: 'viewer' },
   })
 afterEach(closeStore)
-it('runs full search and refined facets on SQLite, excluding drafts for anonymous readers', async () => {
+it('runs full search and refined facets against the store, excluding drafts for anonymous readers', async () => {
   const search = createCmsSearch({ collection: configure() })
   const result = await search.search({
     text: 'warm strumming',
