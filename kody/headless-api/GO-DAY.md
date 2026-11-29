@@ -35,6 +35,7 @@ remains is only what requires the external blockers to clear.
 `x-cms-role` write succeeds and is attributed; MCP tool list answers; a second
 package importing `@tanstack/cms-client` reads the same document.
 
-> Note: the §8 "seeded document readable with **no auth**" check needs a seed +
-> public read access — not yet added here (the smoke uses authenticated writes).
-> Add a small `seed` and confirm anonymous read on go-day.
+> Note: the §8 "seeded document readable with **no auth**" check — the `seed` is
+> now in place (`src/seed.ts`, validated by the smoke). What remains is granting
+> **public (anonymous) read access** on `contentItem` so the seeded doc is
+> readable over REST with no `x-cms-role` header; confirm on go-day.
