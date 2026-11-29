@@ -207,8 +207,9 @@ jobs:
         run: pnpm run test:pack
   preview:
     name: Preview
-    # Disabled while the publishing flow is turned off.
-    if: false
+    # Only run on the canonical private repo, never on forks (pkg-pr-new needs
+    # the GitHub App installed on the repo it publishes from).
+    if: github.repository == 'TanStack/cms'
     runs-on: ubuntu-latest
     permissions:
       contents: read
