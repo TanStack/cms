@@ -1,0 +1,40 @@
+{
+  "name": "@tanstack/cms-starter-headless-api",
+  "type": "module",
+  "description": "TanStack CMS headless backend (REST + typed client + MCP over one schema) as a hosted Kody app.",
+  "exports": {
+    ".": "./src/entry.ts"
+  },
+  "scripts": {
+    "smoke": "tsx scripts/local-smoke.mts"
+  },
+  "dependencies": {
+    "@tanstack/cms-api": "https://pkg.pr.new/@tanstack/cms-api@REF",
+    "@tanstack/cms-client": "https://pkg.pr.new/@tanstack/cms-client@REF",
+    "@tanstack/cms-core": "https://pkg.pr.new/@tanstack/cms-core@REF",
+    "@tanstack/cms-store-postgres": "https://pkg.pr.new/@tanstack/cms-store-postgres@REF",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.23.12",
+    "typescript": "5.9.3"
+  },
+  "kody": {
+    "description": "A TanStack CMS headless backend — REST, typed client, and MCP over one schema, on Postgres.",
+    "category": "apps",
+    "app": {
+      "entry": "./src/entry.ts"
+    },
+    "jobs": {
+      "cms-outbox-drain": {
+        "entry": "./src/jobs.ts#outboxDrain",
+        "schedule": "*/5 * * * *"
+      },
+      "cms-scheduler-tick": {
+        "entry": "./src/jobs.ts#schedulerTick",
+        "schedule": "*/5 * * * *"
+      }
+    }
+  }
+}
