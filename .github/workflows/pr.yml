@@ -222,6 +222,11 @@ jobs:
       - name: Setup Tools
         uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
       - name: Build Packages
-        run: pnpm run build:all
+        # Build only the publishable packages (the same set pkg-pr-new ships
+        # below), not the whole repo via build:all. A broken app build — e.g.
+        # an app under app/ — must never block package previews. All projects
+        # under packages/* are named @tanstack/cms-* or @tanstack/search-*;
+        # keep this selector in sync with the publish glob.
+        run: pnpm exec nx run-many --targets=build --projects='@tanstack/cms-*,@tanstack/search-*'
       - name: Publish Previews
         run: pnpx pkg-pr-new publish --pnpm './packages/*'
