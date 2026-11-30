@@ -45,11 +45,16 @@ write; `GET` reads it back after approval; `POST /api/mcp` lists tools.
   `viewer` is denied (403). API-key/token issuance (`createApiKey`) is a
   separate path.
 - **Writes stage into governance** — they are invisible until `approve()`.
-- **`kody.jobs` field schema is best-effort** (`entry` + cron `schedule`).
-  Confirm exact field names with `repoRunChecks` / the jobs guide on go-day;
-  the handlers themselves are verified.
-- **`pg` over workerd TCP is unproven (U2).** If egress fails on Kody, swap the
-  pool for a Neon serverless driver — config-side only, because the store types
-  `PgPoolLike` as a structural interface (no package change).
+- **`kody.jobs` schema is confirmed** (validated by `kody dev`): `entry:
+  "./src/jobs.ts#<fn>"`, `schedule: { "type": "interval", "every": "5m" }` (or
+  `{ "type": "cron", "expression": "<5-field>" }`). Bare cron strings and
+  `type: "once"` are rejected.
+- **`pg` does NOT load under Kody workerd (U2, confirmed via `kody dev`):**
+  a DB request fails with `No such module "pg"`. Swap the pool for Neon's
+  serverless driver behind the store's `PgPoolLike` interface — config-side
+  only, no store-postgres change. Everything else bundles + runs under workerd.
+- **Run `kody dev` from a standalone checkout, not nested in the monorepo** —
+  nesting fails the snapshot with a misleading `bundle target(s) missing` error.
+  See GO-DAY.md.
 - `node_modules/` here is local symlink scaffolding for the smoke only; the real
   deps resolve from the pkg-pr-new URLs in `package.json` on Kody.
