@@ -83,6 +83,9 @@ importers:
 
   app/base:
     dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.5.15
+        version: 0.5.15
       '@jitl/quickjs-wasmfile-debug-asyncify':
         specifier: ^0.32.0
         version: 0.32.0
