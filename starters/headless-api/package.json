@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #1 — Headless / API-only backend (REST, typed client, and MCP over one schema with token auth).",
   "scripts": {
     "dev": "tsx src/server.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

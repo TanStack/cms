@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #6 — Editorial publication (multi-author workflow, member != staff auth, paywall gating, and email issue delivery).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

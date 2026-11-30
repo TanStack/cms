@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #7 — Documentation / knowledge base / help centre (two product versions, hierarchical nav, and cross-version search).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

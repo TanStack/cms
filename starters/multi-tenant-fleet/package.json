@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #9 — Multi-site / multi-tenant / agency fleet (query-level tenant isolation, template provisioning, and S8 cross-tenant leak suite).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

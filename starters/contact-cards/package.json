@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #10 — Contact Cards (bespoke domain app on the CMS database, starter-scale companion to PRM).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

@@ -7,8 +7,6 @@ import { defineOnboarding, formStep } from '@tanstack/onboarding-core'
  */
 export const prmAccountSetup = defineOnboarding({
   id: 'prm-account-setup',
-  kind: 'account',
-  persistence: 'none',
   steps: [
     formStep({
       id: 'owner',

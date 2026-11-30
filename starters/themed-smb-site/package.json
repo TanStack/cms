@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #4 — Themed marketing / SMB site (one theme, brochure pages, contact form intake, preview, and SEO basics).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

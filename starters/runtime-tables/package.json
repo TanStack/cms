@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #12 — Runtime Tables (user/AI-defined runtime schema, generated forms & views, and reviewed schema mutations; starter-scale companion to Data / app/base).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

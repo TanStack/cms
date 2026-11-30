@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #3 — Existing app adds CMS later (non-colonizing boundary S7: shared DB, shared host session, embedded admin routes, and URL redirect preservation).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

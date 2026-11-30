@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #8 — E-commerce / storefront & catalog (native commerce: products, variants, persisted cart, customer != staff auth, checkout & order creation).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

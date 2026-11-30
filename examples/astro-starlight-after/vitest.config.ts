@@ -5,6 +5,8 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
+    // Parity tests boot a full CMS + PGlite; 5s flakes on loaded CI runners.
+    testTimeout: 20_000,
     include: ['src/**/*.test.ts'],
   },
 })

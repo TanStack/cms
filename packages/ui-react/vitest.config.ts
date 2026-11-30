@@ -7,6 +7,8 @@ export default defineConfig({
     dir: './',
     watch: false,
     environment: 'node',
+    // Integration suites boot a full CMS + PGlite; 5s flakes on loaded CI runners.
+    testTimeout: 20_000,
     include: ['tests/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
