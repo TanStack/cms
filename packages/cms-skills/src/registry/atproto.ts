@@ -1,4 +1,4 @@
-import { defineSkill } from '../engine/engine'
+import { defineSkill } from '../engine/define'
 
 export const atprotoConnectorSkill = defineSkill({
   id: '@tanstack/skill-connect-atproto',

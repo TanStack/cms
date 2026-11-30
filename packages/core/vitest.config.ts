@@ -8,6 +8,10 @@ export default defineConfig({
     watch: false,
     globals: true,
     environment: 'node',
+    // Many tests spin up the embedded PGlite engine (WASM init) and some bulk-
+    // import thousands of documents; the 5s default flakes out on loaded CI
+    // runners (e.g. the minimum-Node job). Give DB-backed tests headroom.
+    testTimeout: 20_000,
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     coverage: {
       provider: 'v8',

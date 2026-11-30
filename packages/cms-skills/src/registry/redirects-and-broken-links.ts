@@ -1,4 +1,4 @@
-import { defineSkill } from '../engine/engine'
+import { defineSkill } from '../engine/define'
 
 export const redirectsAndBrokenLinksSkill = defineSkill({
   id: '@tanstack/skill-redirects-and-broken-links',

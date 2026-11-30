@@ -1,4 +1,4 @@
-import { defineSkill } from '../engine/engine'
+import { defineSkill } from '../engine/define'
 import type { DataField } from '@tanstack/cms-core'
 
 export const seoMixinField: DataField = {

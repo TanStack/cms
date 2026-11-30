@@ -38,6 +38,8 @@ describe('starter-admin-only — Mode #2 (Seam S1, S2, S3) acceptance suite', ()
         '/agent',
         '/review',
         '/settings',
+        '/media',
+        '/profile',
         '/api/cms',
         '/api/cms/v1/$',
         '/api/mcp',

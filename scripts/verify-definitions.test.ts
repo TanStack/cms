@@ -28,7 +28,7 @@ describe('verifyDefinition', { timeout: 30_000 }, () => {
       adminBasePath: '"/admin"',
       collections: '1 collection(s)',
       pluginRoutes: '0 route(s), 1 admin route(s)',
-      routeKeys: '17 key(s)',
+      routeKeys: '20 key(s)',
     })
   })
 

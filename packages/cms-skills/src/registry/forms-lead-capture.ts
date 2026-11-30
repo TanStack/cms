@@ -1,4 +1,4 @@
-import { defineSkill } from '../engine/engine'
+import { defineSkill } from '../engine/define'
 
 export const formsLeadCaptureSkill = defineSkill({
   id: '@tanstack/skill-forms-lead-capture',

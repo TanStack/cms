@@ -441,15 +441,10 @@ export const ${colName}Collection = ${JSON.stringify(
   }
 }
 
-/**
- * Identity helper for authoring a {@link CmsSkillManifest}. Preserves literal
- * type inference (via the `const` type parameter) the way other seams in the
- * repo do with `defineCollection`/`defineBlock`/etc, while still statically
- * checking the object against the manifest contract.
- */
-export function defineSkill<const T extends CmsSkillManifest>(skill: T): T {
-  return skill
-}
+// `defineSkill` moved to ./define (a leaf module) to break the engine ↔ registry
+// import cycle; re-exported here so existing `@tanstack/cms-skills` consumers and
+// the package barrel keep importing it from the engine.
+export { defineSkill } from './define'
 
 /**
  * Creates a fresh, isolated {@link SkillEngine} instance pre-registered with

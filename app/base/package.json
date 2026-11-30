@@ -18,6 +18,7 @@
     "test:review": "node scripts/review-e2e.mjs"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.5.15",
     "@jitl/quickjs-wasmfile-debug-asyncify": "^0.32.0",
     "@jitl/quickjs-wasmfile-debug-sync": "^0.32.0",
     "@jitl/quickjs-wasmfile-release-asyncify": "^0.32.0",

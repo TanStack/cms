@@ -7,6 +7,9 @@ export default defineConfig({
     dir: './',
     watch: false,
     environment: 'node',
+    // DB-backed tests (embedded PGlite) flake at the 5s default on the loaded
+    // minimum-Node runner; match cms-cli's headroom.
+    testTimeout: 30_000,
     include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',

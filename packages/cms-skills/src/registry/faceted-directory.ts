@@ -1,4 +1,4 @@
-import { defineSkill } from '../engine/engine'
+import { defineSkill } from '../engine/define'
 
 export const facetedDirectorySkill = defineSkill({
   id: '@tanstack/skill-faceted-directory',
