@@ -83,6 +83,10 @@ interface RecordRow<T> extends QueryResultRow {
 
 function toDocument(row: DocumentRow): IndexedDocumentRecord {
   return {
+    // index_data should hold only DocumentIndex columns, but spread it FIRST so
+    // a stray record field (doc/collection/id/updatedAt) that an older write
+    // persisted into it can never shadow the authoritative columns below.
+    ...row.index_data,
     collection: row.collection,
     id: row.id,
     doc: row.doc,
@@ -90,7 +94,6 @@ function toDocument(row: DocumentRow): IndexedDocumentRecord {
       row.updated_at instanceof Date
         ? row.updated_at.toISOString()
         : row.updated_at,
-    ...row.index_data,
     // Pending-release state is owned by its own columns, not index_data, so a
     // content write cannot clobber it; surface it here after the spread.
     pendingReleaseRevision: row.pending_release_revision,
@@ -521,6 +524,13 @@ export function createPostgresStorage(
               locators: undefined,
               pendingReleaseRevision: undefined,
               pendingReleaseUnpublish: undefined,
+              // Defend against a caller handing a full IndexedDocumentRecord as
+              // the index: record fields must never land in index_data, or a
+              // stale `doc` here would read back over the real `doc` column.
+              doc: undefined,
+              collection: undefined,
+              id: undefined,
+              updatedAt: undefined,
             }),
             record.updatedAt,
             index.publishAt,

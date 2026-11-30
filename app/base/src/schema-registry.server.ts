@@ -408,7 +408,21 @@ export async function publishSchemaDraft(
         }
         await tx.putDocument(
           { collection: entry.name, id: row.id, doc, updatedAt: row.updatedAt },
-          row,
+          // A DocumentIndex only — NOT the whole `row`. `row` is an
+          // IndexedDocumentRecord carrying the stale `doc`, which an adapter
+          // would persist into its index columns and read back over the
+          // migrated doc. Adding a defaulted field never changes these index
+          // values, so the old row's are correct; locators are omitted so the
+          // adapter leaves the stored ones untouched.
+          {
+            published: row.published,
+            locale: row.locale,
+            slug: row.slug,
+            title: row.title,
+            publishAt: row.publishAt,
+            unpublishAt: row.unpublishAt,
+            deletedAt: row.deletedAt,
+          },
         )
       }
       if (page.items.length < 200) break

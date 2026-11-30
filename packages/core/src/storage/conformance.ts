@@ -136,6 +136,27 @@ export function runStorageConformance(
         expect(await s.getDocument('post', 'x')).toBeNull()
       }))
 
+    it('keeps the stored doc when the index carries record fields', () =>
+      withStorage(async (s) => {
+        // The index arg is typed DocumentIndex, but IndexedDocumentRecord
+        // extends it, so a caller can hand over a whole row — carrying a stale
+        // `doc`/`collection`/`id`/`updatedAt` — and it type-checks. Those record
+        // fields must never leak into the index and read back over the document.
+        await s.putDocument(
+          { collection: 'post', id: 'x', doc: { title: 'Fresh' }, updatedAt: now },
+          {
+            ...index('Fresh'),
+            doc: { title: 'Stale' },
+            collection: 'post',
+            id: 'x',
+            updatedAt: '2000-01-01T00:00:00.000Z',
+          } as never,
+        )
+        const row = await s.getDocument('post', 'x')
+        expect(row?.doc).toEqual({ title: 'Fresh' })
+        expect(row?.updatedAt).toBe(now)
+      }))
+
     it('batch-reads documents in the requested order', () =>
       withStorage(async (s) => {
         await seedPosts(s)
