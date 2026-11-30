@@ -225,7 +225,7 @@ import type { RegisteredDoc } from '@tanstack/cms-core'
 
 const client = createCmsClient({ baseUrl: 'http://localhost' })
 export async function typed(): Promise<string | undefined> {
-  const res = await client.collection('post').published({ limit: 1 })
+  const res = await client.list({ collection: 'post', limit: 1 })
   const post: RegisteredDoc<'post'> | undefined = res.items[0]?.doc
   return post?.title
 }
