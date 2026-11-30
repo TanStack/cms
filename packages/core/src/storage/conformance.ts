@@ -143,7 +143,12 @@ export function runStorageConformance(
         // `doc`/`collection`/`id`/`updatedAt` — and it type-checks. Those record
         // fields must never leak into the index and read back over the document.
         await s.putDocument(
-          { collection: 'post', id: 'x', doc: { title: 'Fresh' }, updatedAt: now },
+          {
+            collection: 'post',
+            id: 'x',
+            doc: { title: 'Fresh' },
+            updatedAt: now,
+          },
           {
             ...index('Fresh'),
             doc: { title: 'Stale' },
