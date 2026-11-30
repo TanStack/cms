@@ -5,7 +5,7 @@
   "description": "Example TanStack CMS app — a blog with voting. Thin consumer of @tanstack/cms-core.",
   "scripts": {
     "dev": "vite dev --port 3004",
-    "build": "vite build",
+    "build": "vite build && node ../../scripts/copy-pglite-assets.mjs",
     "test:build": "node ../../scripts/smoke-ssr.mjs",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",
@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.5.15",
     "@mcp-b/transports": "^5.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tanstack/ai": "^0.71.0",
@@ -21,6 +22,7 @@
     "@tanstack/ai-gemini": "^0.38.2",
     "@tanstack/ai-mcp": "^0.9.2",
     "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.169.4",
