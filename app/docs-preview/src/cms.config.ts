@@ -8,6 +8,7 @@
  * tree never collides with the first.
  */
 import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { createServerOnlyFn } from '@tanstack/react-start'
 import { definition } from './cms.definition'
 import { askAgentConfig } from './agents/ask'
 
@@ -33,13 +34,15 @@ const corpusTitle =
 
 /**
  * AI: Claude for the read-only `/ask` chat, enabled by a key from either the
- * environment or the `/ai-settings` page (see byok.server.ts). Loaded with
- * `import()` on the server only, so the provider SDK stays out of the browser
- * bundle, and returns `null` when no key resolves (AI surfaces hide, search
- * keeps working).
+ * environment or the `/ai-settings` page (see byok.server.ts). The factory is
+ * wrapped in `createServerOnlyFn` so its body — and the `./byok.server` import
+ * it pulls in — is stripped from the browser bundle; a bare `import()` is not
+ * enough (TanStack Start's import-protection plugin statically denies any
+ * client-reachable module that references a `*.server.*` file). Returns `null`
+ * when no key resolves (AI surfaces hide, search keeps working).
  */
 const ai = {
-  textAdapter: async () => {
+  textAdapter: createServerOnlyFn(async () => {
     const { resolveAnthropicKey, resolveModel } = await import('./byok.server')
     const key = resolveAnthropicKey()
     if (!key) return null
@@ -47,7 +50,7 @@ const ai = {
     // createAnthropicChat takes an explicit credential (reads nothing from
     // env), so the same path serves both the env key and the pasted key.
     return createAnthropicChat(resolveModel() as 'claude-sonnet-4-6', key)
-  },
+  }),
   agents: {
     ask: askAgentConfig,
   },

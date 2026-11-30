@@ -15,6 +15,8 @@ import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesAgentRouteImpo
 import { Route as DotAiSettingsRouteImport } from './routes/ai-settings'
 import { Route as DotAskRouteImport } from './routes/ask'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRouteImport } from './../../../packages/ui-react/src/routes/content'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRouteImport } from './../../../packages/ui-react/src/routes/media'
+import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRouteImport } from './../../../packages/ui-react/src/routes/profile'
 import { Route as DotReportRouteImport } from './routes/report'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRouteImport } from './../../../packages/ui-react/src/routes/review'
 import { Route as DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRouteImport } from './../../../packages/ui-react/src/routes/robots.txt'
@@ -63,6 +65,18 @@ const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute =
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRouteImport.update({
     id: '/content',
     path: '/content',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRouteImport.update({
+    id: '/media',
+    path: '/media',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute =
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRouteImport.update({
+    id: '/profile',
+    path: '/profile',
     getParentRoute: () => rootRouteImport,
   } as any)
 const DotReportRoute = DotReportRouteImport.update({
@@ -180,6 +194,8 @@ export interface FileRoutesByFullPath {
   '/ai-settings': typeof DotAiSettingsRoute
   '/ask': typeof DotAskRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  '/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute
+  '/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute
   '/report': typeof DotReportRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
@@ -204,6 +220,8 @@ export interface FileRoutesByTo {
   '/ai-settings': typeof DotAiSettingsRoute
   '/ask': typeof DotAskRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  '/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute
+  '/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute
   '/report': typeof DotReportRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
@@ -229,6 +247,8 @@ export interface FileRoutesById {
   '/ai-settings': typeof DotAiSettingsRoute
   '/ask': typeof DotAskRoute
   '/content': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  '/media': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute
+  '/profile': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute
   '/report': typeof DotReportRoute
   '/review': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   '/robots.txt': typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
@@ -255,6 +275,8 @@ export interface FileRouteTypes {
     | '/ai-settings'
     | '/ask'
     | '/content'
+    | '/media'
+    | '/profile'
     | '/report'
     | '/review'
     | '/robots.txt'
@@ -279,6 +301,8 @@ export interface FileRouteTypes {
     | '/ai-settings'
     | '/ask'
     | '/content'
+    | '/media'
+    | '/profile'
     | '/report'
     | '/review'
     | '/robots.txt'
@@ -303,6 +327,8 @@ export interface FileRouteTypes {
     | '/ai-settings'
     | '/ask'
     | '/content'
+    | '/media'
+    | '/profile'
     | '/report'
     | '/review'
     | '/robots.txt'
@@ -328,6 +354,8 @@ export interface RootRouteChildren {
   DotAiSettingsRoute: typeof DotAiSettingsRoute
   DotAskRoute: typeof DotAskRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute
   DotReportRoute: typeof DotReportRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesRobotsDottxtRoute
@@ -388,6 +416,20 @@ declare module '@tanstack/react-router' {
       path: '/content'
       fullPath: '/content'
       preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/media': {
+      id: '/media'
+      path: '/media'
+      fullPath: '/media'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/report': {
@@ -515,6 +557,10 @@ const rootRouteChildren: RootRouteChildren = {
   DotAskRoute: DotAskRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesContentRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesMediaRoute,
+  DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute:
+    DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesProfileRoute,
   DotReportRoute: DotReportRoute,
   DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute:
     DotDotDotDotDotDotDotDotPackagesUiReactSrcRoutesReviewRoute,
