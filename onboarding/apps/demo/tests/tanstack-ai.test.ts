@@ -253,9 +253,20 @@ describe('TanStack AI onboarding binding (demo reference example)', () => {
     ])
 
     const second = seen[1]!.messages
-    expect(second.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'tool'])
-    expect(second[1]!.toolCalls?.map((c) => c.id)).toEqual(['toolu_a', 'toolu_b'])
-    expect(second.slice(2).map((m) => m.toolCallId)).toEqual(['toolu_a', 'toolu_b'])
+    expect(second.map((m) => m.role)).toEqual([
+      'user',
+      'assistant',
+      'tool',
+      'tool',
+    ])
+    expect(second[1]!.toolCalls?.map((c) => c.id)).toEqual([
+      'toolu_a',
+      'toolu_b',
+    ])
+    expect(second.slice(2).map((m) => m.toolCallId)).toEqual([
+      'toolu_a',
+      'toolu_b',
+    ])
     expect(JSON.stringify(seen[1]!.systemPrompts)).toContain('basketball')
   })
 
@@ -294,7 +305,11 @@ describe('TanStack AI onboarding binding (demo reference example)', () => {
     const chunks = [
       { type: 'TEXT_MESSAGE_CONTENT', delta: 'Saving.' },
       { type: 'TOOL_CALL_START', toolCallId: 'a', toolName: 'set_field' },
-      { type: 'TOOL_CALL_ARGS', toolCallId: 'a', delta: '{"path":"interests",' },
+      {
+        type: 'TOOL_CALL_ARGS',
+        toolCallId: 'a',
+        delta: '{"path":"interests",',
+      },
       { type: 'TOOL_CALL_ARGS', toolCallId: 'a', delta: '"value":["hiking"]}' },
       { type: 'TOOL_CALL_END', toolCallId: 'a' },
       { type: 'TOOL_CALL_START', toolCallId: 'b', toolCallName: 'validate' },
@@ -308,7 +323,10 @@ describe('TanStack AI onboarding binding (demo reference example)', () => {
     const ai = {
       maxIterations: (n: number) => ({ max: n }),
       toolDefinition: (config: { name: string; description: string }) => ({
-        server: (execute: (input: unknown) => unknown) => ({ ...config, execute }),
+        server: (execute: (input: unknown) => unknown) => ({
+          ...config,
+          execute,
+        }),
       }),
       chat: () =>
         (async function* () {
@@ -392,6 +410,8 @@ describe('TanStack AI onboarding binding (demo reference example)', () => {
 
     expect(turn.message).toContain('hiking')
     expect(machine.state.values.interests).toEqual(['hiking'])
-    expect(turn.toolResults.some((r) => r.name === 'set_field' && r.ok)).toBe(true)
+    expect(turn.toolResults.some((r) => r.name === 'set_field' && r.ok)).toBe(
+      true,
+    )
   })
 })

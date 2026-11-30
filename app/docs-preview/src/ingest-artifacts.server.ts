@@ -48,7 +48,9 @@ export interface NavData {
 }
 
 export function ingestDir(): string {
-  return process.env.DOCS_PREVIEW_INGEST_DIR || path.join(process.cwd(), '.ingest')
+  return (
+    process.env.DOCS_PREVIEW_INGEST_DIR || path.join(process.cwd(), '.ingest')
+  )
 }
 
 function readJson<T>(name: string): T | null {

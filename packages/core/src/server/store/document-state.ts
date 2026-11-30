@@ -957,8 +957,7 @@ export async function executeStrategyWrite(
   const releasedMode =
     (getCmsConfig().publishing?.kind ?? 'live') === 'released'
   const pendingPublish = releasedMode && has('publish')
-  const pendingUnpublish =
-    releasedMode && has('unpublish') && !has('publish')
+  const pendingUnpublish = releasedMode && has('unpublish') && !has('publish')
   const pendingRelease = pendingPublish || pendingUnpublish
   const stagesFirst =
     has('stage') &&
@@ -1374,7 +1373,8 @@ export async function executeStrategyWrite(
       _revision: revision,
       _updatedAt: now,
     }
-    if (!live) await writeDocument(tx, write.collection, write.docId, final, now)
+    if (!live)
+      await writeDocument(tx, write.collection, write.docId, final, now)
     // Consume the staged change set exactly as a commit would.
     if (consumed && (!write.incoming || stagesFirst)) {
       await tx.deletePending(consumed.id)

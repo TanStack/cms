@@ -51,7 +51,11 @@ export {
   taxonomyCollection,
   DEFAULT_TAXONOMY_COLLECTION,
 } from './features/taxonomy.ts'
-export { applyRedirectsOp, redirectOps, APPLY_REDIRECTS_OP } from './features/redirect-ops.ts'
+export {
+  applyRedirectsOp,
+  redirectOps,
+  APPLY_REDIRECTS_OP,
+} from './features/redirect-ops.ts'
 
 export type {
   CompatWpPluginConfig,

@@ -721,10 +721,12 @@ export function createPostgresStorage(
       },
       async getLiveRelease() {
         return (
-          await records<ReleaseRecord>(
-            `SELECT record FROM ${t('releases')} WHERE status = 'live' ORDER BY sequence DESC LIMIT 1`,
-          )
-        )[0] ?? null
+          (
+            await records<ReleaseRecord>(
+              `SELECT record FROM ${t('releases')} WHERE status = 'live' ORDER BY sequence DESC LIMIT 1`,
+            )
+          )[0] ?? null
+        )
       },
       async updateReleaseStatus(id, status) {
         await q(

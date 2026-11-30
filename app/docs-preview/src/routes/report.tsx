@@ -36,7 +36,9 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
 
 function ReportPage() {
   const report = Route.useLoaderData()
-  const [sev, setSev] = useState<'all' | 'error' | 'warning' | 'info'>('warning')
+  const [sev, setSev] = useState<'all' | 'error' | 'warning' | 'info'>(
+    'warning',
+  )
 
   if (!report) {
     return (
@@ -70,7 +72,9 @@ function ReportPage() {
         <Stat label="Assets" value={summary.assetsReferenced} />
         <Stat
           label="Warnings"
-          value={summary.issuesBySeverity.warning + summary.issuesBySeverity.error}
+          value={
+            summary.issuesBySeverity.warning + summary.issuesBySeverity.error
+          }
         />
         <Stat label="Notes" value={summary.issuesBySeverity.info} />
       </div>

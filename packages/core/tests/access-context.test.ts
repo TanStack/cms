@@ -320,10 +320,10 @@ describe('derivation', () => {
     expect(viewerRelations.items[0]?.relations?.author).toMatchObject({
       title: 'Published memo',
     })
-    const bySlug = await cmsAs(
-      cms,
-      siteReadContext(as('viewer')),
-    ).get({ collection: 'post', locator: 'live' })
+    const bySlug = await cmsAs(cms, siteReadContext(as('viewer'))).get({
+      collection: 'post',
+      locator: 'live',
+    })
     expect(bySlug?.relations?.author).toMatchObject({ title: 'Published memo' })
     const ruled = await cmsAs(
       cms,

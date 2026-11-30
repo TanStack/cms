@@ -50,7 +50,10 @@ export function getStoredKey(): string | undefined {
 export function setStoredKey(key: string): void {
   const dir = resolveDataDir()
   mkdirSync(dir, { recursive: true })
-  writeFileSync(byokFile(), `${JSON.stringify({ anthropicKey: key.trim() }, null, 2)}\n`)
+  writeFileSync(
+    byokFile(),
+    `${JSON.stringify({ anthropicKey: key.trim() }, null, 2)}\n`,
+  )
 }
 
 export function clearStoredKey(): void {

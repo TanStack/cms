@@ -106,12 +106,7 @@ export function OnboardingChatStep({
         const id = typeof ref === 'string' ? ref : ref.control
         const path = typeof ref === 'string' ? undefined : ref.path
         return (
-          <OnboardingControl
-            key={id}
-            id={id}
-            path={path}
-            machine={machine}
-          />
+          <OnboardingControl key={id} id={id} path={path} machine={machine} />
         )
       })}
       <div className="onboarding-chat-composer">

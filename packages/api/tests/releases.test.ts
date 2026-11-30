@@ -79,7 +79,12 @@ function base(extra: Partial<CmsConfig> = {}): Partial<CmsConfig> {
         fields: [
           { name: 'title', label: 'Title', type: 'text' },
           { name: 'slug', label: 'Slug', type: 'text' },
-          { name: 'author', label: 'Author', type: 'relation', collection: 'author' },
+          {
+            name: 'author',
+            label: 'Author',
+            type: 'relation',
+            collection: 'author',
+          },
         ],
       },
       {
@@ -117,18 +122,26 @@ describe('released publishing', () => {
     setupCms({ publishing: livePublishing(), ...base() })
     const saved = await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Hello', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Hello', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     expect(saved.status).toBe(200)
-    expect(await live('post', 'p1')).toEqual({ published: true, title: 'Hello' })
+    expect(await live('post', 'p1')).toEqual({
+      published: true,
+      title: 'Hello',
+    })
 
     expect((await call('releasesList', {}, { role: 'admin' })).result).toEqual({
       releases: [],
     })
-    expect((await call('releasesPending', {}, { role: 'admin' })).result).toEqual(
-      { changes: [] },
-    )
+    expect(
+      (await call('releasesPending', {}, { role: 'admin' })).result,
+    ).toEqual({ changes: [] })
     expect((await call('releasesGoLive', {}, { role: 'admin' })).code).toBe(
       'PUBLISHING_LIVE_MODE',
     )
@@ -143,7 +156,12 @@ describe('released publishing', () => {
     setupReleased()
     const saved = await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Hello', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Hello', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     expect(saved.status).toBe(200)
@@ -152,7 +170,8 @@ describe('released publishing', () => {
     const flags = await pendingFlags('post', 'p1')
     expect(flags.revision).not.toBeNull()
     expect(flags.unpublish).toBe(false)
-    const pending = (await call('releasesPending', {}, { role: 'admin' })).result
+    const pending = (await call('releasesPending', {}, { role: 'admin' }))
+      .result
     expect(pending.changes).toEqual([
       {
         collection: 'post',
@@ -170,7 +189,12 @@ describe('released publishing', () => {
     // Make p1 genuinely live through a first release.
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Old', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Old', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     await call('releasesGoLive', {}, { role: 'admin' })
@@ -178,12 +202,18 @@ describe('released publishing', () => {
 
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'New', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'New', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     // Public read still serves the old revision.
     expect(await live('post', 'p1')).toEqual({ published: true, title: 'Old' })
-    const pending = (await call('releasesPending', {}, { role: 'admin' })).result
+    const pending = (await call('releasesPending', {}, { role: 'admin' }))
+      .result
     expect(pending.changes[0]).toMatchObject({
       collection: 'post',
       id: 'p1',
@@ -196,7 +226,12 @@ describe('released publishing', () => {
     setupReleased()
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Live', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Live', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     await call('releasesGoLive', {}, { role: 'admin' })
@@ -204,12 +239,18 @@ describe('released publishing', () => {
     // An unpublish is a save that clears `published`.
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Live', published: false }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Live', published: false },
+        publish: true,
+      },
       { role: 'admin' },
     )
     expect((await live('post', 'p1'))?.published).toBe(true)
     expect((await pendingFlags('post', 'p1')).unpublish).toBe(true)
-    const pending = (await call('releasesPending', {}, { role: 'admin' })).result
+    const pending = (await call('releasesPending', {}, { role: 'admin' }))
+      .result
     expect(pending.changes[0]).toMatchObject({ id: 'p1', action: 'unpublish' })
   })
 
@@ -218,12 +259,22 @@ describe('released publishing', () => {
     setupReleased()
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Post one', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Post one', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     await call(
       'save',
-      { collection: 'author', id: 'a1', doc: { name: 'Ada', published: true }, publish: true },
+      {
+        collection: 'author',
+        id: 'a1',
+        doc: { name: 'Ada', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
 
@@ -236,13 +287,16 @@ describe('released publishing', () => {
     expect((await live('post', 'p1'))?.published).toBe(true)
     expect((await live('author', 'a1'))?.published).toBe(true)
     // Pending cleared.
-    expect((await call('releasesPending', {}, { role: 'admin' })).result.changes)
-      .toEqual([])
+    expect(
+      (await call('releasesPending', {}, { role: 'admin' })).result.changes,
+    ).toEqual([])
 
     // AC5: the stored checksum equals a recomputed sha256 of the sorted manifest.
     const { createHash } = await import('node:crypto')
     expect(release.checksum).toBe(
-      createHash('sha256').update(JSON.stringify(release.manifest)).digest('hex'),
+      createHash('sha256')
+        .update(JSON.stringify(release.manifest))
+        .digest('hex'),
     )
 
     // AC12: exactly one release.live event, attributed via audit to the caller.
@@ -250,13 +304,19 @@ describe('released publishing', () => {
     expect(released).toHaveLength(1)
     expect(released[0]).toMatchObject({ releaseId: release.id, changeCount: 2 })
     const audit = await (await getStorage()).listAudit()
-    expect(audit.some((a) => a.action === 'release.publish' && a.actor === 'admin'))
-      .toBe(true)
+    expect(
+      audit.some((a) => a.action === 'release.publish' && a.actor === 'admin'),
+    ).toBe(true)
 
     // AC6: a second release marks the first replaced.
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Post two', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Post two', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     const second = await call('releasesGoLive', {}, { role: 'admin' })
@@ -274,8 +334,9 @@ describe('released publishing', () => {
     setupReleased()
     const res = await call('releasesGoLive', {}, { role: 'admin' })
     expect(res.code).toBe('RELEASE_EMPTY')
-    expect((await call('releasesList', {}, { role: 'admin' })).result.releases)
-      .toEqual([])
+    expect(
+      (await call('releasesList', {}, { role: 'admin' })).result.releases,
+    ).toEqual([])
   })
 
   // AC8 — relation-integrity preflight. --------------------------------------
@@ -285,7 +346,12 @@ describe('released publishing', () => {
     await commitDocument('author', 'a1', { name: 'Ada', published: false })
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Post', author: 'a1', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Post', author: 'a1', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     const bad = await call('releasesGoLive', {}, { role: 'admin' })
@@ -298,7 +364,12 @@ describe('released publishing', () => {
     // Add the author to the same release → goLive succeeds.
     await call(
       'save',
-      { collection: 'author', id: 'a1', doc: { name: 'Ada', published: true }, publish: true },
+      {
+        collection: 'author',
+        id: 'a1',
+        doc: { name: 'Ada', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     const ok = await call('releasesGoLive', {}, { role: 'admin' })
@@ -313,19 +384,34 @@ describe('released publishing', () => {
     // p2 is genuinely live (pre-release content) through an earlier release.
     await call(
       'save',
-      { collection: 'post', id: 'p2', doc: { title: 'P2 old', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p2',
+        doc: { title: 'P2 old', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     await call('releasesGoLive', {}, { role: 'admin' })
     // p1 first published by this release; p2 updated by it.
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'P1 new', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'P1 new', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     await call(
       'save',
-      { collection: 'post', id: 'p2', doc: { title: 'P2 new', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p2',
+        doc: { title: 'P2 new', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     const release = (await call('releasesGoLive', {}, { role: 'admin' })).result
@@ -336,7 +422,12 @@ describe('released publishing', () => {
     // A pending change not in the release.
     await call(
       'save',
-      { collection: 'post', id: 'p3', doc: { title: 'P3', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p3',
+        doc: { title: 'P3', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
 
@@ -363,30 +454,40 @@ describe('released publishing', () => {
     setupReleased()
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'One', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'One', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     const first = (await call('releasesGoLive', {}, { role: 'admin' })).result
       .release
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'Two', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'Two', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     await call('releasesGoLive', {}, { role: 'admin' })
 
     expect(
-      (await call('releasesRollback', { releaseId: first.id }, { role: 'admin' }))
-        .code,
-    ).toBe('RELEASE_NOT_LATEST')
-    expect(
       (
         await call(
           'releasesRollback',
-          { releaseId: 'nope' },
+          { releaseId: first.id },
           { role: 'admin' },
         )
       ).code,
+    ).toBe('RELEASE_NOT_LATEST')
+    expect(
+      (await call('releasesRollback', { releaseId: 'nope' }, { role: 'admin' }))
+        .code,
     ).toBe('RELEASE_NOT_FOUND')
   })
 
@@ -395,13 +496,20 @@ describe('released publishing', () => {
     setupReleased()
     await call(
       'save',
-      { collection: 'post', id: 'p1', doc: { title: 'One', published: true }, publish: true },
+      {
+        collection: 'post',
+        id: 'p1',
+        doc: { title: 'One', published: true },
+        publish: true,
+      },
       { role: 'admin' },
     )
     const viewer = await call('releasesGoLive', {}, { role: 'viewer' })
     expect(viewer.status).toBeGreaterThanOrEqual(401)
     expect(viewer.status).toBeLessThan(404)
     // A publisher can.
-    expect((await call('releasesGoLive', {}, { role: 'admin' })).status).toBe(200)
+    expect((await call('releasesGoLive', {}, { role: 'admin' })).status).toBe(
+      200,
+    )
   })
 })

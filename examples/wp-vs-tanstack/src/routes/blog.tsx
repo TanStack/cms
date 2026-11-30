@@ -3,7 +3,8 @@ import { list } from '@tanstack/cms-api/start'
 import type { Doc } from '@tanstack/cms-core'
 import { SummitShell } from '../cms.renderers'
 
-const str = (d: Doc, k: string) => (typeof d[k] === 'string' ? (d[k] as string) : '')
+const str = (d: Doc, k: string) =>
+  typeof d[k] === 'string' ? (d[k] as string) : ''
 
 export const Route = createFileRoute('/blog')({
   loader: async (): Promise<{ posts: Array<{ id: string; doc: Doc }> }> => {
@@ -35,7 +36,8 @@ function Blog() {
             From the Summit blog
           </h1>
           <p className="mt-4 text-lg text-[#cdd9e5]">
-            Practical heating, cooling, and plumbing advice from our technicians.
+            Practical heating, cooling, and plumbing advice from our
+            technicians.
           </p>
         </div>
       </section>
@@ -47,13 +49,19 @@ function Blog() {
               href={`/blog/${str(doc, 'slug') || id}`}
               className="flex flex-col rounded-xl border border-[var(--cms-border)] bg-white p-7 transition hover:shadow-md"
             >
-              <h2 className="text-xl font-bold" style={{ color: 'var(--cms-heading)' }}>
+              <h2
+                className="text-xl font-bold"
+                style={{ color: 'var(--cms-heading)' }}
+              >
                 {str(doc, 'title')}
               </h2>
               <p className="mt-3 flex-1 text-[var(--cms-muted)]">
                 {str(doc, 'excerpt')}
               </p>
-              <span className="mt-4 font-semibold" style={{ color: 'var(--cms-accent)' }}>
+              <span
+                className="mt-4 font-semibold"
+                style={{ color: 'var(--cms-accent)' }}
+              >
                 Read more →
               </span>
             </a>

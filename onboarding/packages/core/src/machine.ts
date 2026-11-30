@@ -316,7 +316,10 @@ export function createOnboardingMachine<
   // the step id and the missing registration — the guaranteed floor where
   // TypeScript can't express it.
   const submitNames = options.submits ?? {}
-  const knownToolNames = new Set<string>([...SYSTEM_TOOL_NAMES, ...tools.keys()])
+  const knownToolNames = new Set<string>([
+    ...SYSTEM_TOOL_NAMES,
+    ...tools.keys(),
+  ])
   for (const step of flow.steps) {
     if (step.type === 'form' && step.submit && !(step.submit in submitNames)) {
       throw new Error(
@@ -600,9 +603,7 @@ export function createOnboardingMachine<
       return { ok: true, issues: [] }
     } catch (error) {
       const message =
-        error instanceof Error
-          ? error.message
-          : 'Could not complete onboarding'
+        error instanceof Error ? error.message : 'Could not complete onboarding'
       publish({ status: 'error', error: message })
       return { ok: false, issues: [{ path: '', message }] }
     }
@@ -666,7 +667,9 @@ export function createOnboardingMachine<
       if (!submit.ok) {
         return {
           ok: false,
-          issues: [{ path: step.id, message: submit.message ?? 'Submit failed' }],
+          issues: [
+            { path: step.id, message: submit.message ?? 'Submit failed' },
+          ],
         }
       }
       const target = nextVisibleStep(step.id, activeSteps())

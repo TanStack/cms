@@ -35,7 +35,11 @@ export type OnboardingLabels = {
   completeBody: string
   restart: string
   /** Progress line; receives 1-based current step, total, and the step's display title. */
-  stepStatus: (current: number, total: number, title: string | undefined) => string
+  stepStatus: (
+    current: number,
+    total: number,
+    title: string | undefined,
+  ) => string
   /** Shown when a conversation step has no injected renderer. */
   missingConversationRenderer: ReactNode
 }
@@ -84,7 +88,9 @@ type StepViewProps<TValues extends OnboardingValues = OnboardingValues> = {
 }
 
 function labelsWith(partial?: Partial<OnboardingLabels>): OnboardingLabels {
-  return partial ? { ...defaultOnboardingLabels, ...partial } : defaultOnboardingLabels
+  return partial
+    ? { ...defaultOnboardingLabels, ...partial }
+    : defaultOnboardingLabels
 }
 
 /**
@@ -152,9 +158,7 @@ export function OnboardingStepView<
         fieldComponents={fieldComponents}
         labels={l}
         className={className}
-        onSubmit={
-          onFormSubmit ? () => onFormSubmit(step, machine) : undefined
-        }
+        onSubmit={onFormSubmit ? () => onFormSubmit(step, machine) : undefined}
       />
     )
   }
@@ -171,7 +175,11 @@ export function OnboardingStepView<
       >
         {step.title ? <h2>{step.title}</h2> : null}
         {step.description ? <p>{step.description}</p> : null}
-        <OnboardingControl id={step.control} path={step.path} machine={machine} />
+        <OnboardingControl
+          id={step.control}
+          path={step.path}
+          machine={machine}
+        />
         <button
           type="button"
           disabled={state.status === 'submitting'}
@@ -188,7 +196,13 @@ export function OnboardingStepView<
   }
 
   if (step?.type === 'conversation') {
-    return <>{conversation ? conversation(step, machine) : l.missingConversationRenderer}</>
+    return (
+      <>
+        {conversation
+          ? conversation(step, machine)
+          : l.missingConversationRenderer}
+      </>
+    )
   }
 
   return null
@@ -309,7 +323,9 @@ function OnboardingWizardInner<
   return (
     <OnboardingProvider controls={controls}>
       <div
-        className={className ? `onboarding-wizard ${className}` : 'onboarding-wizard'}
+        className={
+          className ? `onboarding-wizard ${className}` : 'onboarding-wizard'
+        }
         data-onboarding-flow={flow.id}
         data-onboarding-step={step?.id}
         data-onboarding-step-type={step?.type}
@@ -335,7 +351,9 @@ function OnboardingWizardInner<
                   <li
                     key={index}
                     className="onboarding-progress-step"
-                    aria-current={index === state.stepIndex ? 'step' : undefined}
+                    aria-current={
+                      index === state.stepIndex ? 'step' : undefined
+                    }
                   />
                 ))}
               </ol>
@@ -372,12 +390,17 @@ function OnboardingWizardInner<
             {step?.type !== 'form' && state.issues.length ? (
               <ul className="onboarding-issues" aria-live="polite">
                 {state.issues.map((issue) => (
-                  <li key={`${issue.path}-${issue.message}`}>{issue.message}</li>
+                  <li key={`${issue.path}-${issue.message}`}>
+                    {issue.message}
+                  </li>
                 ))}
               </ul>
             ) : null}
             {state.error ? (
-              <p role="alert" className="onboarding-error onboarding-error-flow">
+              <p
+                role="alert"
+                className="onboarding-error onboarding-error-flow"
+              >
                 {state.error}
               </p>
             ) : null}

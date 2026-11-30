@@ -6,10 +6,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 
-export const byokStatus = createServerFn({ method: 'GET' }).handler(async () => {
-  const m = await import('./byok.server')
-  return { source: m.keySource(), model: m.resolveModel() }
-})
+export const byokStatus = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const m = await import('./byok.server')
+    return { source: m.keySource(), model: m.resolveModel() }
+  },
+)
 
 export const byokSet = createServerFn({ method: 'POST' })
   .validator(z.object({ key: z.string().min(1).max(500) }))
@@ -19,8 +21,10 @@ export const byokSet = createServerFn({ method: 'POST' })
     return { source: m.keySource(), model: m.resolveModel() }
   })
 
-export const byokClear = createServerFn({ method: 'POST' }).handler(async () => {
-  const m = await import('./byok.server')
-  m.clearStoredKey()
-  return { source: m.keySource(), model: m.resolveModel() }
-})
+export const byokClear = createServerFn({ method: 'POST' }).handler(
+  async () => {
+    const m = await import('./byok.server')
+    m.clearStoredKey()
+    return { source: m.keySource(), model: m.resolveModel() }
+  },
+)

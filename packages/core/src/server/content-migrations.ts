@@ -13,7 +13,11 @@ import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { collections, isCollectionReadOnly, schemaFor } from '../schema'
 import { denormalize } from './indexing'
-import { ensureDefaultAdapter, getStorage, resolveStorageAdapter } from './storage'
+import {
+  ensureDefaultAdapter,
+  getStorage,
+  resolveStorageAdapter,
+} from './storage'
 import type { Collection, ContentMigration, Doc } from '../schema'
 import type { PendingRecord, StorageOps } from '../storage/types'
 import type { WhereClause } from '../storage/where'

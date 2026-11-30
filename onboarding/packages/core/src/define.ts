@@ -187,9 +187,7 @@ export function writableFieldPaths(flow: OnboardingFlowDef): Set<string> {
       }
       // Conversation-embedded controls contribute their value path (F6.6).
       for (const ref of step.controls ?? []) {
-        paths.add(
-          typeof ref === 'string' ? ref : (ref.path ?? ref.control),
-        )
+        paths.add(typeof ref === 'string' ? ref : (ref.path ?? ref.control))
       }
     }
   }

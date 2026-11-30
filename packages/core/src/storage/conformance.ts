@@ -1251,7 +1251,12 @@ export function runStorageConformance(
       withStorage(async (s) => {
         await seedPosts(s)
         await s.putDocument(
-          { collection: 'page', id: 'p', doc: { title: 'Pg' } as never, updatedAt: now },
+          {
+            collection: 'page',
+            id: 'p',
+            doc: { title: 'Pg' } as never,
+            updatedAt: now,
+          },
           index('Pg'),
         )
         expect(await s.listPendingReleaseChanges()).toEqual([])
@@ -1293,10 +1298,17 @@ export function runStorageConformance(
 
         // A content write must not clobber pending state.
         await s.putDocument(
-          { collection: 'post', id: 'a', doc: { title: 'A2' } as never, updatedAt: now },
+          {
+            collection: 'post',
+            id: 'a',
+            doc: { title: 'A2' } as never,
+            updatedAt: now,
+          },
           index('A2', { published: true }),
         )
-        expect((await s.getDocument('post', 'a'))?.pendingReleaseRevision).toBe(4)
+        expect((await s.getDocument('post', 'a'))?.pendingReleaseRevision).toBe(
+          4,
+        )
 
         await s.setPendingRelease('post', 'a', null)
         const after = await s.listPendingReleaseChanges()

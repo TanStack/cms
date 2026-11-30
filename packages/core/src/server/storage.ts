@@ -126,9 +126,8 @@ async function getDefaultAdapter(): Promise<StorageAdapter> {
   if (!adapter) {
     let createPgliteStorage
     try {
-      ;({ createPgliteStorage } = await import(
-        '@tanstack/cms-store-postgres/pglite'
-      ))
+      ;({ createPgliteStorage } =
+        await import('@tanstack/cms-store-postgres/pglite'))
     } catch {
       throw new Error(
         'No `storage` configured and the embedded engine is unavailable. ' +

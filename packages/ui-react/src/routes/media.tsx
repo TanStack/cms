@@ -353,7 +353,11 @@ function MediaDetail({
     const message = inUse
       ? adminT('media.inUseCount', { count: usage ?? 0 })
       : adminT('media.deleteConfirm')
-    if (!window.confirm(inUse ? adminT('media.confirmForceDelete', { message }) : message)) {
+    if (
+      !window.confirm(
+        inUse ? adminT('media.confirmForceDelete', { message }) : message,
+      )
+    ) {
       return
     }
     setBusy(true)
@@ -407,7 +411,11 @@ function MediaDetail({
               />
             ) : (
               <div className="flex h-40 items-center justify-center text-4xl text-neutral-400">
-                {item.kind === 'video' ? '▶' : item.kind === 'audio' ? '♪' : '📄'}
+                {item.kind === 'video'
+                  ? '▶'
+                  : item.kind === 'audio'
+                    ? '♪'
+                    : '📄'}
               </div>
             )}
           </div>

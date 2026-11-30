@@ -68,16 +68,16 @@ flagged in the report, not mapped to blocks.
 
 ## Configuration
 
-| Env var | Default | Purpose |
-| --- | --- | --- |
-| `DOCS_DIR` | — | The docs directory to ingest (or pass as the CLI arg). |
-| `ANTHROPIC_API_KEY` | — | Enables `/ask`. Else set a key at `/ai-settings`. |
-| `DOCS_PREVIEW_MODEL` | `claude-sonnet-4-6` | The Claude model for `/ask`. |
-| `DOCS_PREVIEW_TITLE` | source dir name | The site title. |
-| `DOCS_PREVIEW_DATA_DIR` | `.data-<corpus>` | Where the PGlite store lives. |
-| `DOCS_PREVIEW_INGEST_DIR` | `.ingest-<corpus>` | Where ingest artifacts live. |
+| Env var                   | Default             | Purpose                                                |
+| ------------------------- | ------------------- | ------------------------------------------------------ |
+| `DOCS_DIR`                | —                   | The docs directory to ingest (or pass as the CLI arg). |
+| `ANTHROPIC_API_KEY`       | —                   | Enables `/ask`. Else set a key at `/ai-settings`.      |
+| `DOCS_PREVIEW_MODEL`      | `claude-sonnet-4-6` | The Claude model for `/ask`.                           |
+| `DOCS_PREVIEW_TITLE`      | source dir name     | The site title.                                        |
+| `DOCS_PREVIEW_DATA_DIR`   | `.data-<corpus>`    | Where the PGlite store lives.                          |
+| `DOCS_PREVIEW_INGEST_DIR` | `.ingest-<corpus>`  | Where ingest artifacts live.                           |
 
-**BYOK.** The AI chat takes a key from `ANTHROPIC_API_KEY` *or* one pasted at
+**BYOK.** The AI chat takes a key from `ANTHROPIC_API_KEY` _or_ one pasted at
 `/ai-settings` (stored in the data dir, local use only). With no key, `/ask` is
 disabled and says so — search and preview still work.
 

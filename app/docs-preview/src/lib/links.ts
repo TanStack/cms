@@ -9,8 +9,7 @@ const PREFIX = '/docs'
 
 /** Resolve a relative link target against a page's slug into a doc slug. */
 export function resolveDocSlug(fromSlug: string, target: string): string {
-  const fromDir =
-    fromSlug === '/' ? [] : fromSlug.split('/').slice(0, -1)
+  const fromDir = fromSlug === '/' ? [] : fromSlug.split('/').slice(0, -1)
   const clean = target.replace(/\.mdx?$/i, '').replace(/\/index$/i, '')
   const stack = [...fromDir]
   for (const part of clean.split('/')) {

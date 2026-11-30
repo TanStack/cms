@@ -60,8 +60,9 @@ describe('createCompatWpDefinition feature collections', () => {
 describe('createCompatWpPlugin op attachment', () => {
   it('always attaches import-preview and apply-redirects, not submit ops', () => {
     const names =
-      createCompatWpPlugin(createCompatWpDefinition()).ops?.map((o) => o.name) ??
-      []
+      createCompatWpPlugin(createCompatWpDefinition()).ops?.map(
+        (o) => o.name,
+      ) ?? []
     expect(names).toContain(APPLY_REDIRECTS_OP)
     expect(names).not.toContain(SUBMIT_COMMENT_OP)
     expect(names).not.toContain(SUBMIT_FORM_OP)

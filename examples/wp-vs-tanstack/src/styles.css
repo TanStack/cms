@@ -26,8 +26,10 @@
   --cms-accent-soft: #ffedd5;
   --cms-header-bg: #ffffff;
   --cms-sidebar-bg: #ffffff;
-  --cms-font-body: 'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
-  --cms-font-heading: 'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif;
+  --cms-font-body:
+    'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --cms-font-heading:
+    'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif;
   --cms-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --cms-radius: 0.75rem;
   --cms-content-width: 46rem;

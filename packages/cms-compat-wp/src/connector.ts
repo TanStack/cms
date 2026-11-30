@@ -15,7 +15,11 @@ import { DEFAULT_COMMENTS_COLLECTION } from './features/comments.ts'
 import { formOps } from './features/form-ops.ts'
 import { DEFAULT_FORMS_COLLECTION } from './features/forms.ts'
 import { redirectOps } from './features/redirect-ops.ts'
-import type { CmsOpDefinition, CmsPlugin, CmsPluginDefinition } from '@tanstack/cms-core'
+import type {
+  CmsOpDefinition,
+  CmsPlugin,
+  CmsPluginDefinition,
+} from '@tanstack/cms-core'
 
 export { createCompatWpDefinition, DEFAULT_IMPORT_ROUTE } from './definition.ts'
 

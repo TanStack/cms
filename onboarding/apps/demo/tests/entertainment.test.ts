@@ -112,7 +112,6 @@ function createEntertainmentMachine(
 ) {
   const search = options.search ?? createMockSearch()
   return createOnboardingMachine(entertainmentDemo, {
-    
     controls: [genrePickerControl, titlePickerControl],
     tools: [
       createSearchTitlesTool(search),

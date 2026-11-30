@@ -197,7 +197,9 @@ function DashboardPage() {
                   >
                     <span className="flex items-center gap-1.5">
                       <span className="font-medium text-neutral-600">
-                        {adminT(DECISION_LABELS[a.decision] ?? TYPE_LABELS.update)}
+                        {adminT(
+                          DECISION_LABELS[a.decision] ?? TYPE_LABELS.update,
+                        )}
                       </span>
                       <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-neutral-600">
                         {adminT(TYPE_LABELS[a.type] ?? TYPE_LABELS.update)}

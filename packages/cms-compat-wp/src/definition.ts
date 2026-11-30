@@ -14,7 +14,10 @@ import { route } from '@tanstack/virtual-file-routes'
 import { commentsCollection } from './features/comments.ts'
 import { formSubmissionsCollection } from './features/forms.ts'
 import { taxonomyCollection } from './features/taxonomy.ts'
-import type { Collection, CmsPluginDefinition } from '@tanstack/cms-core/definition'
+import type {
+  Collection,
+  CmsPluginDefinition,
+} from '@tanstack/cms-core/definition'
 import type { CompatWpPluginConfig } from './types.ts'
 
 /** Default admin route (under the admin base) for the import wizard. */

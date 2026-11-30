@@ -44,8 +44,12 @@ function runIngest() {
     encoding: 'utf8',
   })
   expect(res.status, res.stderr).toBe(0)
-  const report = JSON.parse(readFileSync(path.join(out, 'ingest-report.json'), 'utf8'))
-  const cmsExport = JSON.parse(readFileSync(path.join(out, 'cms-export.json'), 'utf8'))
+  const report = JSON.parse(
+    readFileSync(path.join(out, 'ingest-report.json'), 'utf8'),
+  )
+  const cmsExport = JSON.parse(
+    readFileSync(path.join(out, 'cms-export.json'), 'utf8'),
+  )
   const nav = JSON.parse(readFileSync(path.join(out, 'nav.json'), 'utf8'))
   return { report, cmsExport, nav }
 }
@@ -76,7 +80,9 @@ describe('preview-mode contract', () => {
 
   it('builds the sidebar from config.json order', () => {
     const { nav } = runIngest()
-    const start = nav.sections.find((s: { label: string }) => s.label === 'Start')
+    const start = nav.sections.find(
+      (s: { label: string }) => s.label === 'Start',
+    )
     expect(start).toBeTruthy()
     expect(start.pages.map((p: { slug: string }) => p.slug)).toEqual([
       'overview',

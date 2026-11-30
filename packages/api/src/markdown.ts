@@ -29,10 +29,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  parseFrontmatter,
-  parseMarkdownFile,
-} from '@tanstack/cms-core/storage'
+import { parseFrontmatter, parseMarkdownFile } from '@tanstack/cms-core/storage'
 import type { MarkdownDoc } from '@tanstack/cms-core/storage'
 import type { z } from 'zod'
 

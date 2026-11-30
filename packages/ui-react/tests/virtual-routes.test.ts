@@ -253,7 +253,8 @@ describe('createRoutes', () => {
   it('omits the admin index when there is no admin base', () => {
     const root = createRoutes(definition())
     const dash = (root.children ?? []).find(
-      (c) => c.type === 'route' && 'file' in c && /dashboard/.test(c.file ?? ''),
+      (c) =>
+        c.type === 'route' && 'file' in c && /dashboard/.test(c.file ?? ''),
     )
     expect(dash).toBeUndefined()
     // Only the public index remains at root; no second index is introduced.

@@ -4,7 +4,12 @@
  * `nav.json` (config-first order) and the body renders read-only, with its
  * relative Markdown links rewritten to `/docs/<slug>` so cross-links work.
  */
-import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  redirect,
+} from '@tanstack/react-router'
 import { cmsHead } from '@tanstack/cms-core'
 import { get, resolveRedirect } from '@tanstack/cms-api/start'
 import type { Doc } from '@tanstack/cms-core'
@@ -38,7 +43,12 @@ export const Route = createFileRoute('/docs/$')({
       if (match) throw redirect({ href: match.to, statusCode: match.status })
       throw notFound()
     }
-    return { id: found.id, doc: found.doc, slug: String(found.doc.slug ?? locator), nav }
+    return {
+      id: found.id,
+      doc: found.doc,
+      slug: String(found.doc.slug ?? locator),
+      nav,
+    }
   },
   head: ({ loaderData }) => {
     const data = loaderData as DocsPage | undefined
@@ -91,14 +101,20 @@ function DocsReader() {
         </article>
         <nav className="mt-12 flex max-w-[46rem] justify-between border-t border-[var(--cms-border,#e6e8eb)] pt-6 text-sm">
           {prev ? (
-            <Link to={docHref(prev.slug)} className="text-[var(--cms-accent,#3b5bff)]">
+            <Link
+              to={docHref(prev.slug)}
+              className="text-[var(--cms-accent,#3b5bff)]"
+            >
               ← {prev.title}
             </Link>
           ) : (
             <span />
           )}
           {next ? (
-            <Link to={docHref(next.slug)} className="text-right text-[var(--cms-accent,#3b5bff)]">
+            <Link
+              to={docHref(next.slug)}
+              className="text-right text-[var(--cms-accent,#3b5bff)]"
+            >
               {next.title} →
             </Link>
           ) : (

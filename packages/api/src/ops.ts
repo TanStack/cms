@@ -248,9 +248,7 @@ const rollbackInput = z.object({ releaseId: z.string().min(1) })
 
 /** The release's actor: the human (or agent) behind the call, for audit. */
 function releaseActor(ctx: CmsOpContext): string {
-  return (
-    ctx.session.user?.name ?? ctx.session.user?.id ?? ctx.actor ?? 'human'
-  )
+  return ctx.session.user?.name ?? ctx.session.user?.id ?? ctx.actor ?? 'human'
 }
 const docRef = z.object({ collection: z.string(), id: z.string() })
 const restoreDocRevisionInput = docRef.extend({ revisionId: z.string() })
@@ -589,8 +587,7 @@ const _ops = {
   releasesRollback: {
     method: 'POST',
     access: 'content.publish',
-    description:
-      'Roll back the current live release (released publishing).',
+    description: 'Roll back the current live release (released publishing).',
     input: rollbackInput,
     output: releaseOutput,
     run: async (input: z.infer<typeof rollbackInput>, ctx: CmsOpContext) =>

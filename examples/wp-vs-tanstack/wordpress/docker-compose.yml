@@ -12,7 +12,7 @@ services:
     volumes:
       - db_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -24,7 +24,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${WP_PORT:-8080}:80"
+      - '${WP_PORT:-8080}:80'
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_NAME: ${WP_DB_NAME:-wordpress}
@@ -56,10 +56,10 @@ services:
       - wp_data:/var/www/html
       - ./seed:/seed
     # `wpcli` must share the same uid as the apache image writes with.
-    user: "33:33"
-    entrypoint: ["wp"]
-    command: ["--info"]
-    profiles: ["tools"]
+    user: '33:33'
+    entrypoint: ['wp']
+    command: ['--info']
+    profiles: ['tools']
 
 volumes:
   db_data:

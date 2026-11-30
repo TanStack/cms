@@ -26,7 +26,9 @@ export const cms = defineCms(definition, {
   plugins: [
     createAtprotoConnector({
       // Outbound: syndicate the `post` collection.
-      publish: { post: { enabled: true, linkBase: 'https://your-site.com/blog' } },
+      publish: {
+        post: { enabled: true, linkBase: 'https://your-site.com/blog' },
+      },
       // Inbound: mirror an account into `atproto_posts` every 15 minutes.
       sync: [{ actor: 'alice.bsky.social', collection: 'atproto_posts' }],
     }),
@@ -38,12 +40,12 @@ Publishing needs a Bluesky app password (Settings, App Passwords). Set `ATP_IDEN
 
 ## Credentials
 
-| Variable | Used for | Default |
-| --- | --- | --- |
-| `ATP_IDENTIFIER` | Login handle or email (publishing) | none (anonymous) |
-| `ATP_APP_PASSWORD` | Bluesky app password (publishing) | none (anonymous) |
-| `ATP_SERVICE` | PDS or entryway URL | `https://bsky.social` |
-| `ATP_LINK_BASE` | Canonical URL base for the link back | none |
+| Variable           | Used for                             | Default               |
+| ------------------ | ------------------------------------ | --------------------- |
+| `ATP_IDENTIFIER`   | Login handle or email (publishing)   | none (anonymous)      |
+| `ATP_APP_PASSWORD` | Bluesky app password (publishing)    | none (anonymous)      |
+| `ATP_SERVICE`      | PDS or entryway URL                  | `https://bsky.social` |
+| `ATP_LINK_BASE`    | Canonical URL base for the link back | none                  |
 
 ## CLI
 

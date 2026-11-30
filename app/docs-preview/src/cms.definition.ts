@@ -28,7 +28,10 @@
  * to the source tree. There is no editing surface: this app ingests, renders,
  * searches, and answers questions about a corpus; it does not change it.
  */
-import { defineCmsDefinition, defineCollection } from '@tanstack/cms-core/definition'
+import {
+  defineCmsDefinition,
+  defineCollection,
+} from '@tanstack/cms-core/definition'
 
 /** The framework variants TanStack docs template with `{$framework}`. */
 export const FRAMEWORKS = [
@@ -60,7 +63,8 @@ const collections = [
         type: 'slug',
         nested: true,
         required: true,
-        description: 'Docs path, e.g. /guide/data-loading ("/" is the docs home)',
+        description:
+          'Docs path, e.g. /guide/data-loading ("/" is the docs home)',
       },
       { name: 'sidebarLabel', label: 'Sidebar label', type: 'text' },
       { name: 'sidebarOrder', label: 'Sidebar order', type: 'number' },
@@ -81,7 +85,8 @@ const collections = [
         name: 'sourcePath',
         label: 'Source path',
         type: 'text',
-        description: 'Original file, relative to the docs dir (read-only provenance)',
+        description:
+          'Original file, relative to the docs dir (read-only provenance)',
       },
       {
         name: 'navSource',
@@ -91,7 +96,12 @@ const collections = [
         description: 'Where this page’s nav placement came from',
       },
       { name: 'blocks', label: 'Content', type: 'blocks' },
-      { name: 'published', label: 'Published', type: 'boolean', defaultValue: true },
+      {
+        name: 'published',
+        label: 'Published',
+        type: 'boolean',
+        defaultValue: true,
+      },
     ],
   }),
 ]

@@ -26,7 +26,9 @@ export interface PgliteStorageOptions {
  * serializes queries internally; this serializes transaction boundaries so two
  * `BEGIN`s never overlap on the single connection.
  */
-export function createPglitePool(options: { dataDir?: string } = {}): PgPoolLike {
+export function createPglitePool(
+  options: { dataDir?: string } = {},
+): PgPoolLike {
   let db: PGlite | undefined
   let tail: Promise<void> = Promise.resolve()
 

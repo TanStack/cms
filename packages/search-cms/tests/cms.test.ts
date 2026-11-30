@@ -295,10 +295,7 @@ it('characterizes cmsSearchFields for each field type × searchable/facet', () =
         ...collection,
         titleField: 'name',
         search: { fields: searchFields },
-        fields: [
-          { name: 'name', label: 'Name', type: 'text' },
-          f as never,
-        ],
+        fields: [{ name: 'name', label: 'Name', type: 'text' }, f as never],
       })
       return Object.hasOwn(reg, 'f') ? reg.f : 'skip'
     } catch {
@@ -340,16 +337,23 @@ it('characterizes cmsSearchFields for each field type × searchable/facet', () =
   // non-searchable facet; a plain one (no facet, not searchable) is skipped.
   expect(
     run(
-      { name: 'f', label: 'F', type: 'relation', collection: 'x', many: true, facet: true },
+      {
+        name: 'f',
+        label: 'F',
+        type: 'relation',
+        collection: 'x',
+        many: true,
+        facet: true,
+      },
       ['name'],
     ),
   ).toEqual({ type: 'string', facet: true, scalar: false, searchable: false })
   expect(
     run({ name: 'f', label: 'F', type: 'multiselect', facet: true }, ['name']),
   ).toEqual({ type: 'string', facet: true, scalar: false, searchable: false })
-  expect(
-    run({ name: 'f', label: 'F', type: 'multiselect' }, ['name']),
-  ).toBe('skip')
+  expect(run({ name: 'f', label: 'F', type: 'multiselect' }, ['name'])).toBe(
+    'skip',
+  )
   // A multiselect/relation-many as a searchable field is rejected.
   expect(
     run({ name: 'f', label: 'F', type: 'multiselect', facet: true }, [
