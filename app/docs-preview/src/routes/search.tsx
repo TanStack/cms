@@ -41,7 +41,9 @@ export const Route = createFileRoute('/search')({
       slug: String(i.values?.slug ?? i.id),
       section: String(i.values?.section ?? 'Docs'),
       description:
-        typeof i.values?.description === 'string' ? i.values.description : undefined,
+        typeof i.values?.description === 'string'
+          ? i.values.description
+          : undefined,
       framework: Array.isArray(i.values?.framework)
         ? (i.values!.framework as Array<string>)
         : [],
@@ -55,7 +57,9 @@ function countBy(hits: Array<Hit>, pick: (h: Hit) => Array<string>) {
   const counts = new Map<string, number>()
   for (const h of hits)
     for (const v of pick(h)) counts.set(v, (counts.get(v) ?? 0) + 1)
-  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  return [...counts.entries()].sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  )
 }
 
 function FacetGroup({
@@ -120,14 +124,21 @@ function SearchPage() {
     [hits],
   )
 
-  function toggle(set: Set<string>, setter: (s: Set<string>) => void, v: string) {
+  function toggle(
+    set: Set<string>,
+    setter: (s: Set<string>) => void,
+    v: string,
+  ) {
     const next = new Set(set)
     next.has(v) ? next.delete(v) : next.add(v)
     setter(next)
   }
 
   return (
-    <Page title="Search" intro="Faceted + full-text search over the ingested corpus.">
+    <Page
+      title="Search"
+      intro="Faceted + full-text search over the ingested corpus."
+    >
       <form
         onSubmit={(e) => {
           e.preventDefault()

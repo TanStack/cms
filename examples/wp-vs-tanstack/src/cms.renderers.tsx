@@ -157,7 +157,14 @@ export function PageTitleBar({ title }: { title: string }) {
       {/* WP/Astra prints the page title flush under the header (0px above) with
           24px below before the content starts; match that, not a roomier bar. */}
       <Container className="pt-0 pb-6">
-        <h1 style={{ fontSize: '32px', fontWeight: 600, lineHeight: 1.2, color: '#0f172a' }}>
+        <h1
+          style={{
+            fontSize: '32px',
+            fontWeight: 600,
+            lineHeight: 1.2,
+            color: '#0f172a',
+          }}
+        >
           {title}
         </h1>
       </Container>
@@ -175,7 +182,8 @@ function Hero({ block }: BlockRendererProps) {
   const secondaryLabel = str(b, 'secondaryLabel')
   // Match the WordPress/Astra cover: a fixed min-height with the content
   // vertically centered, 48px padding, and a fixed heading size per page.
-  const minHeight = typeof b.minHeight === 'number' ? (b.minHeight as number) : 320
+  const minHeight =
+    typeof b.minHeight === 'number' ? (b.minHeight as number) : 320
   const headingSize =
     typeof b.headingSize === 'number' ? (b.headingSize as number) : 48
   return (
@@ -280,9 +288,14 @@ function StatBar({ block }: BlockRendererProps) {
     <section className="bg-white">
       <Container className="grid grid-cols-1 gap-5 py-8 text-center min-[782px]:grid-cols-4">
         {list.map((it, i) => (
-          <p key={i} className="text-[17px] leading-[1.65] text-[var(--cms-fg)]">
+          <p
+            key={i}
+            className="text-[17px] leading-[1.65] text-[var(--cms-fg)]"
+          >
             {str(it, 'icon') && <span className="mr-1">{str(it, 'icon')}</span>}
-            <strong style={{ color: HEADING }}>{str(it, 'emphasis')}</strong>{' '}
+            <strong style={{ color: HEADING }}>
+              {str(it, 'emphasis')}
+            </strong>{' '}
             {str(it, 'label')}
           </p>
         ))}
@@ -296,7 +309,10 @@ function SectionIntro({ block }: BlockRendererProps) {
   const left = str(b, 'align') === 'left'
   const soft = str(b, 'surface') === 'soft'
   return (
-    <section style={soft ? { background: SOFT } : undefined} className={soft ? '' : 'bg-white'}>
+    <section
+      style={soft ? { background: SOFT } : undefined}
+      className={soft ? '' : 'bg-white'}
+    >
       <Container className={`py-6 ${left ? '' : 'text-center'}`}>
         {str(b, 'eyebrow') && (
           <p
@@ -315,7 +331,9 @@ function SectionIntro({ block }: BlockRendererProps) {
           </h2>
         )}
         {str(b, 'subheading') && (
-          <p className={`mt-3 text-[var(--cms-muted)] ${left ? '' : 'mx-auto max-w-2xl'}`}>
+          <p
+            className={`mt-3 text-[var(--cms-muted)] ${left ? '' : 'mx-auto max-w-2xl'}`}
+          >
             {str(b, 'subheading')}
           </p>
         )}
@@ -335,7 +353,10 @@ function ServiceSection({ block }: BlockRendererProps) {
   // rather than the h4/18px used for sub-service cards.
   const bigTitles = b.bigTitles === true
   return (
-    <section style={soft ? { background: SOFT } : undefined} className={soft ? '' : 'bg-white'}>
+    <section
+      style={soft ? { background: SOFT } : undefined}
+      className={soft ? '' : 'bg-white'}
+    >
       <Container className="py-8">
         {str(b, 'heading') && (
           <h3
@@ -346,13 +367,15 @@ function ServiceSection({ block }: BlockRendererProps) {
           </h3>
         )}
         {str(b, 'intro') && (
-          <p className="mt-2 max-w-3xl text-[var(--cms-muted)]">{str(b, 'intro')}</p>
+          <p className="mt-2 max-w-3xl text-[var(--cms-muted)]">
+            {str(b, 'intro')}
+          </p>
         )}
         <div className="mt-6 grid grid-cols-1 gap-6 min-[782px]:grid-cols-3">
           {cards.map((c, i) => {
-            const bullets = (Array.isArray(c.bullets) ? c.bullets : []) as Array<
-              Record<string, unknown>
-            >
+            const bullets = (
+              Array.isArray(c.bullets) ? c.bullets : []
+            ) as Array<Record<string, unknown>>
             return (
               <div
                 key={i}
@@ -363,20 +386,30 @@ function ServiceSection({ block }: BlockRendererProps) {
                   // default heading weight (600), not a heavier 26px.
                   <h3
                     className="font-semibold"
-                    style={{ color: HEADING, fontSize: '22px', lineHeight: 1.3 }}
+                    style={{
+                      color: HEADING,
+                      fontSize: '22px',
+                      lineHeight: 1.3,
+                    }}
                   >
                     {str(c, 'title')}
                   </h3>
                 ) : (
                   <h4
                     className="font-semibold"
-                    style={{ color: HEADING, fontSize: '18px', lineHeight: 1.3 }}
+                    style={{
+                      color: HEADING,
+                      fontSize: '18px',
+                      lineHeight: 1.3,
+                    }}
                   >
                     {str(c, 'title')}
                   </h4>
                 )}
                 {str(c, 'body') && (
-                  <p className="mt-2 text-[var(--cms-muted)]">{str(c, 'body')}</p>
+                  <p className="mt-2 text-[var(--cms-muted)]">
+                    {str(c, 'body')}
+                  </p>
                 )}
                 {bullets.length > 0 && (
                   <ul className="mt-3 list-disc space-y-1 pl-5 text-[var(--cms-muted)]">
@@ -406,7 +439,8 @@ function FeatureGrid({ block }: BlockRendererProps) {
       ? 'grid-cols-1 min-[782px]:grid-cols-4'
       : 'grid-cols-1 min-[782px]:grid-cols-3'
   const ctaLabel = str(b, 'ctaLabel')
-  const titleSize = typeof b.titleSize === 'number' ? (b.titleSize as number) : 22
+  const titleSize =
+    typeof b.titleSize === 'number' ? (b.titleSize as number) : 22
   return (
     <section style={{ background: soft ? SOFT : '#fff' }}>
       <Container className="py-12">
@@ -443,7 +477,11 @@ function FeatureGrid({ block }: BlockRendererProps) {
             >
               <h3
                 className="flex items-center gap-2 font-semibold"
-                style={{ color: HEADING, fontSize: `${titleSize}px`, lineHeight: 1.3 }}
+                style={{
+                  color: HEADING,
+                  fontSize: `${titleSize}px`,
+                  lineHeight: 1.3,
+                }}
               >
                 {str(it, 'icon') && <span>{str(it, 'icon')}</span>}
                 {str(it, 'title')}
@@ -499,7 +537,10 @@ function Testimonials({ block }: BlockRendererProps) {
               <blockquote className="mt-3 text-[var(--cms-fg)]">
                 “{str(it, 'quote')}”
               </blockquote>
-              <figcaption className="mt-4 text-sm font-semibold" style={{ color: HEADING }}>
+              <figcaption
+                className="mt-4 text-sm font-semibold"
+                style={{ color: HEADING }}
+              >
                 {str(it, 'name')}
                 {str(it, 'city') && (
                   <span className="font-normal text-[var(--cms-muted)]">
@@ -523,7 +564,10 @@ function CtaBand({ block }: BlockRendererProps) {
   const label2 = str(b, 'button2Label')
   const btnBg = navy ? ACCENT : NAVY
   return (
-    <section style={{ background: navy ? NAVY : ACCENT }} className="text-white">
+    <section
+      style={{ background: navy ? NAVY : ACCENT }}
+      className="text-white"
+    >
       <div className="mx-auto max-w-4xl px-6 py-12 text-center">
         <h2
           className="font-extrabold text-white"
@@ -568,10 +612,18 @@ function Prose({ block }: BlockRendererProps) {
   const soft = str(b, 'surface') === 'soft'
   const center = str(b, 'align') === 'center'
   return (
-    <section style={soft ? { background: SOFT } : undefined} className={soft ? '' : 'bg-white'}>
-      <div className={`mx-auto max-w-3xl px-6 py-14 ${center ? 'text-center' : ''}`}>
+    <section
+      style={soft ? { background: SOFT } : undefined}
+      className={soft ? '' : 'bg-white'}
+    >
+      <div
+        className={`mx-auto max-w-3xl px-6 py-14 ${center ? 'text-center' : ''}`}
+      >
         {str(b, 'heading') && (
-          <h2 className="mb-6 text-3xl font-extrabold" style={{ color: HEADING }}>
+          <h2
+            className="mb-6 text-3xl font-extrabold"
+            style={{ color: HEADING }}
+          >
             {str(b, 'heading')}
           </h2>
         )}
@@ -602,10 +654,15 @@ function ContactSplit({ block }: BlockRendererProps) {
             {str(b, 'formTitle', 'Send Us a Message')}
           </h3>
           {str(b, 'formIntro') && (
-            <p className="mt-2 text-[var(--cms-muted)]">{str(b, 'formIntro')}</p>
+            <p className="mt-2 text-[var(--cms-muted)]">
+              {str(b, 'formIntro')}
+            </p>
           )}
           {sent ? (
-            <p className="mt-6 rounded-lg bg-[var(--cms-accent-soft)] p-4 font-medium" style={{ color: HEADING }}>
+            <p
+              className="mt-6 rounded-lg bg-[var(--cms-accent-soft)] p-4 font-medium"
+              style={{ color: HEADING }}
+            >
               Thanks! A real local person will get right back to you.
             </p>
           ) : (
@@ -616,7 +673,10 @@ function ContactSplit({ block }: BlockRendererProps) {
                 setSent(true)
               }}
             >
-              <label className="grid gap-1 text-sm font-semibold" style={{ color: HEADING }}>
+              <label
+                className="grid gap-1 text-sm font-semibold"
+                style={{ color: HEADING }}
+              >
                 Name
                 <input
                   required
@@ -624,7 +684,10 @@ function ContactSplit({ block }: BlockRendererProps) {
                   className="rounded-lg border border-[var(--cms-border)] px-3 py-2 font-normal"
                 />
               </label>
-              <label className="grid gap-1 text-sm font-semibold" style={{ color: HEADING }}>
+              <label
+                className="grid gap-1 text-sm font-semibold"
+                style={{ color: HEADING }}
+              >
                 Email
                 <input
                   required
@@ -633,14 +696,20 @@ function ContactSplit({ block }: BlockRendererProps) {
                   className="rounded-lg border border-[var(--cms-border)] px-3 py-2 font-normal"
                 />
               </label>
-              <label className="grid gap-1 text-sm font-semibold" style={{ color: HEADING }}>
+              <label
+                className="grid gap-1 text-sm font-semibold"
+                style={{ color: HEADING }}
+              >
                 Phone
                 <input
                   name="phone"
                   className="rounded-lg border border-[var(--cms-border)] px-3 py-2 font-normal"
                 />
               </label>
-              <label className="grid gap-1 text-sm font-semibold" style={{ color: HEADING }}>
+              <label
+                className="grid gap-1 text-sm font-semibold"
+                style={{ color: HEADING }}
+              >
                 How can we help?
                 <textarea
                   required

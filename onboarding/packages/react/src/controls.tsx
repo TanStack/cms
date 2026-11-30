@@ -152,8 +152,9 @@ export function OnboardingControl<TValue = unknown>({
   const valuePath = path ?? id
   const value = useStore(machine.store, (s) => s.values[valuePath]) as TValue
   const status = useStore(machine.store, (s) => s.status)
-  const Component = (component ??
-    registry[id]) as ControlComponent<TValue> | undefined
+  const Component = (component ?? registry[id]) as
+    | ControlComponent<TValue>
+    | undefined
   if (!Component) {
     return (
       fallback ?? (

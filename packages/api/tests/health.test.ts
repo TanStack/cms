@@ -145,30 +145,34 @@ describe('per-process state warning', () => {
 
   // Three setups each spin up an embedded PGlite instance (WASM); give the
   // three inits headroom under full-suite load (D12).
-  it('stays quiet with a shared rate-limit store, without opt-ins, or outside production', { timeout: 20000 }, async () => {
-    vi.stubEnv('NODE_ENV', 'production')
-    const shared = logger()
-    setupCms({
-      logger: shared,
-      security: {
-        rateLimits: { ai: { limit: 5, windowMs: 1000 } },
-        rateLimitStore: { hit: () => 1 },
-      },
-    })
-    await handler(req('/api/cms/v1/health'))
-    const plain = logger()
-    setupCms({ logger: plain })
-    await handler(req('/api/cms/v1/health'))
-    vi.stubEnv('NODE_ENV', 'test')
-    const dev = logger()
-    setupCms({ logger: dev, webhooks: [{ url: 'https://hooks.test/cms' }] })
-    await handler(req('/api/cms/v1/health'))
-    for (const log of [shared, plain, dev]) {
-      expect(
-        log.warn.mock.calls.filter(([m]) => perProcess.test(m)),
-      ).toHaveLength(0)
-    }
-  })
+  it(
+    'stays quiet with a shared rate-limit store, without opt-ins, or outside production',
+    { timeout: 20000 },
+    async () => {
+      vi.stubEnv('NODE_ENV', 'production')
+      const shared = logger()
+      setupCms({
+        logger: shared,
+        security: {
+          rateLimits: { ai: { limit: 5, windowMs: 1000 } },
+          rateLimitStore: { hit: () => 1 },
+        },
+      })
+      await handler(req('/api/cms/v1/health'))
+      const plain = logger()
+      setupCms({ logger: plain })
+      await handler(req('/api/cms/v1/health'))
+      vi.stubEnv('NODE_ENV', 'test')
+      const dev = logger()
+      setupCms({ logger: dev, webhooks: [{ url: 'https://hooks.test/cms' }] })
+      await handler(req('/api/cms/v1/health'))
+      for (const log of [shared, plain, dev]) {
+        expect(
+          log.warn.mock.calls.filter(([m]) => perProcess.test(m)),
+        ).toHaveLength(0)
+      }
+    },
+  )
 })
 
 describe('logger', () => {

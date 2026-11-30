@@ -51,7 +51,9 @@ export function DocsSidebar({
 }
 
 /** Flatten the nav into reading order, for prev/next. */
-export function flattenNav(nav: NavData | null): Array<{ slug: string; title: string }> {
+export function flattenNav(
+  nav: NavData | null,
+): Array<{ slug: string; title: string }> {
   if (!nav) return []
   return nav.sections.flatMap((s) =>
     s.pages.map((p) => ({ slug: p.slug, title: p.label || p.title })),

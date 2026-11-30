@@ -273,7 +273,10 @@ export async function executeSystemTool(
               ok: false,
               result: {
                 error: `set_field: value for "${path}" is invalid — not written.`,
-                issues: issues.map((i) => ({ path: i.path, message: i.message })),
+                issues: issues.map((i) => ({
+                  path: i.path,
+                  message: i.message,
+                })),
               },
             }
           }

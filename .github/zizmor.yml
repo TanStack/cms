@@ -1,0 +1,15 @@
+# zizmor configuration — https://docs.zizmor.sh/configuration/
+#
+# `ref-version-mismatch` fires on every `TanStack/config/.github/*@<sha> # main`
+# use: the action is SHA-pinned (the secure practice) but its `# main` comment
+# names a branch that has since advanced past the pinned commit, which zizmor
+# reports as a "mismatched version comment". We pin TanStack's shared config at a
+# reviewed main commit on purpose and bump it deliberately, so this comment-hygiene
+# audit does not apply. All other audits stay on.
+rules:
+  ref-version-mismatch:
+    ignore:
+      - pr.yml
+      - coverage.yml
+      - autofix.yml
+      - release.yml

@@ -1553,7 +1553,6 @@ export function getCmsConfig(): ResolvedCmsConfig {
 export function isDemoMode(): boolean {
   const config = getCmsConfig()
   if (config.dev !== undefined) return config.dev
-  const env =
-    typeof process !== 'undefined' ? process.env.NODE_ENV : undefined
+  const env = typeof process !== 'undefined' ? process.env.NODE_ENV : undefined
   return env === 'development' || env === 'test'
 }

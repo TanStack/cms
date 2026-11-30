@@ -50,7 +50,6 @@ describe('OnboardingWizard', () => {
       <OnboardingWizard
         flow={flow}
         options={{
-          
           submits: { 'app.createAccount': async () => {} },
           onComplete: async () => {},
         }}
@@ -69,7 +68,6 @@ describe('OnboardingWizard', () => {
       <OnboardingWizard
         flow={flow}
         options={{
-          
           submits: {
             'app.createAccount': async (values) => {
               created.current = values
@@ -121,7 +119,6 @@ describe('OnboardingWizard', () => {
         flow={controlFlow}
         controls={{ 'demo.colorPicker': ColorPicker }}
         options={{
-          
           controls: [{ id: 'demo.colorPicker', schema: z.string().min(1) }],
           onComplete: async () => {},
         }}
@@ -167,7 +164,9 @@ describe('OnboardingWizard', () => {
           options={{ controls: [{ id: 'demo.colorPicker' }] }}
         />,
       ),
-    ).toThrow(/no control component provided for control "demo.colorPicker".*step "color"/)
+    ).toThrow(
+      /no control component provided for control "demo.colorPicker".*step "color"/,
+    )
   })
 
   it('renders conversation steps through the injected conversation renderer', async () => {
@@ -187,7 +186,7 @@ describe('OnboardingWizard', () => {
     render(
       <OnboardingWizard
         flow={chatFlow}
-        options={{ }}
+        options={{}}
         conversation={(step, machine) => (
           <OnboardingChatStep
             step={step}
@@ -208,7 +207,6 @@ describe('OnboardingWizard', () => {
 
   it('renders an externally created machine via the machine prop (controlled mode)', async () => {
     const machine = createOnboardingMachine(flow, {
-      
       submits: { 'app.createAccount': async () => {} },
       onComplete: async () => {},
     })
@@ -265,9 +263,7 @@ describe('OnboardingWizard', () => {
       ],
     })
 
-    render(
-      <OnboardingWizard flow={twoStepFlow} options={{ }} />,
-    )
+    render(<OnboardingWizard flow={twoStepFlow} options={{}} />)
 
     // Step 1: fill and advance.
     expect(screen.getByText(/Step 1 of 2: Profile/)).toBeTruthy()
@@ -292,7 +288,7 @@ describe('OnboardingWizard', () => {
       id: 'chat-missing',
       steps: [conversationStep({ id: 'interests' })],
     })
-    render(<OnboardingWizard flow={chatFlow} options={{ }} />)
+    render(<OnboardingWizard flow={chatFlow} options={{}} />)
     expect(screen.getByRole('alert').textContent).toContain(
       '@tanstack/react-onboarding/chat',
     )

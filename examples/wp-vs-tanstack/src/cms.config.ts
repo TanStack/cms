@@ -18,8 +18,18 @@ const blockTypes = [
       { name: 'badge', label: 'Eyebrow / Badge', type: 'text' },
       { name: 'heading', label: 'Heading', type: 'text', required: true },
       { name: 'subheading', label: 'Subheading', type: 'textarea' },
-      { name: 'minHeight', label: 'Min Height (px)', type: 'number', defaultValue: 320 },
-      { name: 'headingSize', label: 'Heading Size (px)', type: 'number', defaultValue: 48 },
+      {
+        name: 'minHeight',
+        label: 'Min Height (px)',
+        type: 'number',
+        defaultValue: 320,
+      },
+      {
+        name: 'headingSize',
+        label: 'Heading Size (px)',
+        type: 'number',
+        defaultValue: 48,
+      },
       { name: 'primaryLabel', label: 'Primary Button Label', type: 'text' },
       { name: 'primaryHref', label: 'Primary Button Link', type: 'text' },
       { name: 'secondaryLabel', label: 'Secondary Button Label', type: 'text' },
@@ -97,7 +107,12 @@ const blockTypes = [
     fields: [
       { name: 'heading', label: 'Heading', type: 'text' },
       { name: 'intro', label: 'Intro', type: 'textarea' },
-      { name: 'bigTitles', label: 'Large card titles (h3)', type: 'boolean', defaultValue: false },
+      {
+        name: 'bigTitles',
+        label: 'Large card titles (h3)',
+        type: 'boolean',
+        defaultValue: false,
+      },
       {
         name: 'surface',
         label: 'Background',
@@ -152,8 +167,18 @@ const blockTypes = [
         ],
         defaultValue: 'plain',
       },
-      { name: 'card', label: 'Show as cards', type: 'boolean', defaultValue: true },
-      { name: 'titleSize', label: 'Card Title Size (px)', type: 'number', defaultValue: 22 },
+      {
+        name: 'card',
+        label: 'Show as cards',
+        type: 'boolean',
+        defaultValue: true,
+      },
+      {
+        name: 'titleSize',
+        label: 'Card Title Size (px)',
+        type: 'number',
+        defaultValue: 22,
+      },
       {
         name: 'items',
         label: 'Items',
@@ -322,8 +347,10 @@ export const cms = defineCms(definition, {
       'accent-soft': '#ffedd5',
       'header-bg': '#ffffff',
       radius: '0.75rem',
-      'font-body': "'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif",
-      'font-heading': "'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif",
+      'font-body':
+        "'Inter', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif",
+      'font-heading':
+        "'Poppins', -apple-system, system-ui, 'Segoe UI', sans-serif",
       'page-width': '1240px',
       'content-width': '46rem',
     },

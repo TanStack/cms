@@ -15,7 +15,9 @@ export const Route = createFileRoute('/$')({
   loader: async ({ params, location }): Promise<{ doc: Doc }> => {
     const slug = params._splat ?? ''
     const found =
-      (await get({ data: { collection: 'page', locator: slug, populate: false } })) ??
+      (await get({
+        data: { collection: 'page', locator: slug, populate: false },
+      })) ??
       (await get({ data: { collection: 'page', id: slug, populate: false } }))
     if (!found) {
       const match = await resolveRedirect({ data: { path: location.pathname } })
@@ -39,11 +41,18 @@ export const Route = createFileRoute('/$')({
   notFoundComponent: () => (
     <SummitShell>
       <div className="mx-auto max-w-3xl px-6 py-24 text-center">
-        <h1 className="text-3xl font-extrabold" style={{ color: 'var(--cms-heading)' }}>
+        <h1
+          className="text-3xl font-extrabold"
+          style={{ color: 'var(--cms-heading)' }}
+        >
           Page not found
         </h1>
         <p className="mt-3 text-[var(--cms-muted)]">
-          Try the <a href="/" className="underline">home page</a>.
+          Try the{' '}
+          <a href="/" className="underline">
+            home page
+          </a>
+          .
         </p>
       </div>
     </SummitShell>

@@ -133,7 +133,9 @@ function AskPage() {
               </article>
               {t.sources && t.sources.length ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-[var(--cms-muted,#6b7280)]">Sources:</span>
+                  <span className="text-[var(--cms-muted,#6b7280)]">
+                    Sources:
+                  </span>
                   {t.sources.map((slug) => (
                     <Link
                       key={slug}
@@ -151,7 +153,9 @@ function AskPage() {
         )}
 
         {busy ? (
-          <div className="text-sm text-[var(--cms-muted,#6b7280)]">Thinking…</div>
+          <div className="text-sm text-[var(--cms-muted,#6b7280)]">
+            Thinking…
+          </div>
         ) : null}
         {error ? (
           <div className="max-w-[46rem] rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

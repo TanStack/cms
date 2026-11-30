@@ -15,7 +15,7 @@ npm install @tanstack/cms-compat-wp @tanstack/cms-migrate-wp
 
 The plugin contributes an admin route (which belongs in the definition) and a
 server op (which belongs in the runtime). Build the definition once, register it,
-then wrap that *same object* into the runtime plugin. Import the definition from
+then wrap that _same object_ into the runtime plugin. Import the definition from
 the `/definition` subpath so it stays load-safe in the Vite config:
 
 ```ts
@@ -43,7 +43,9 @@ import { defineCms } from '@tanstack/cms-core'
 import { createCompatWpPlugin } from '@tanstack/cms-compat-wp'
 import { definition, wp } from './cms.definition'
 
-export const cms = defineCms(definition, { plugins: [createCompatWpPlugin(wp)] })
+export const cms = defineCms(definition, {
+  plugins: [createCompatWpPlugin(wp)],
+})
 ```
 
 ## What you get

@@ -45,9 +45,7 @@ function ProfilePage() {
               <dt className="text-neutral-500">{adminT('profile.email')}</dt>
               <dd className="text-neutral-900">{user.email ?? '—'}</dd>
               <dt className="text-neutral-500">{adminT('profile.userId')}</dt>
-              <dd className="font-mono text-xs text-neutral-700">
-                {user.id}
-              </dd>
+              <dd className="font-mono text-xs text-neutral-700">{user.id}</dd>
             </dl>
           ) : (
             <p className="text-sm text-neutral-500">{adminT('profile.anon')}</p>

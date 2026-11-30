@@ -16,7 +16,9 @@ import path from 'node:path'
 
 const docsDir = path.resolve(process.argv[2] || process.env.DOCS_DIR || '')
 if (!process.argv[2] && !process.env.DOCS_DIR) {
-  console.error('Usage: pnpm preview <docs-dir>   (or DOCS_DIR=<docs-dir> pnpm preview)')
+  console.error(
+    'Usage: pnpm preview <docs-dir>   (or DOCS_DIR=<docs-dir> pnpm preview)',
+  )
   process.exit(1)
 }
 if (!existsSync(docsDir) || !statSync(docsDir).isDirectory()) {
@@ -43,7 +45,10 @@ const env = {
 
 function run(step, file, args) {
   console.log(`\n▸ ${step}`)
-  const r = spawnSync(process.execPath, [file, ...args], { stdio: 'inherit', env })
+  const r = spawnSync(process.execPath, [file, ...args], {
+    stdio: 'inherit',
+    env,
+  })
   if (r.status !== 0) {
     console.error(`\n✗ ${step} failed.`)
     process.exit(r.status ?? 1)
@@ -63,9 +68,10 @@ run('Load into the CMS', 'scripts/load-export.mjs', [
 
 console.log(`\n▸ Serving — http://localhost:3017  (Ctrl-C to stop)`)
 if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
-  console.log('  (no ANTHROPIC_API_KEY — /ask is off; set one or use /ai-settings)')
+  console.log(
+    '  (no ANTHROPIC_API_KEY — /ask is off; set one or use /ai-settings)',
+  )
 }
 const serve = spawn('pnpm', ['dev'], { stdio: 'inherit', env })
 serve.on('exit', (code) => process.exit(code ?? 0))
-for (const sig of ['SIGINT', 'SIGTERM'])
-  process.on(sig, () => serve.kill(sig))
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => serve.kill(sig))

@@ -10,7 +10,12 @@
 import { defineCollection } from '@tanstack/cms-core/definition'
 
 /** The moderation states a comment moves through. */
-export const COMMENT_STATUSES = ['pending', 'approved', 'spam', 'trash'] as const
+export const COMMENT_STATUSES = [
+  'pending',
+  'approved',
+  'spam',
+  'trash',
+] as const
 export type CommentStatus = (typeof COMMENT_STATUSES)[number]
 
 /** Default collection name for public comments. */
@@ -30,7 +35,9 @@ export function moderatedStatus(action: string): CommentStatus | null {
 }
 
 /** Build the public-comments collection (status field drives moderation). */
-export function commentsCollection(config: { name?: string; label?: string } = {}) {
+export function commentsCollection(
+  config: { name?: string; label?: string } = {},
+) {
   return defineCollection({
     name: config.name ?? DEFAULT_COMMENTS_COLLECTION,
     label: config.label ?? 'Comments',
@@ -46,7 +53,12 @@ export function commentsCollection(config: { name?: string; label?: string } = {
         type: 'text',
         defaultValue: '',
       },
-      { name: 'targetId', label: 'On Document', type: 'text', defaultValue: '' },
+      {
+        name: 'targetId',
+        label: 'On Document',
+        type: 'text',
+        defaultValue: '',
+      },
       { name: 'targetPath', label: 'On Path', type: 'text', defaultValue: '' },
       {
         name: 'status',

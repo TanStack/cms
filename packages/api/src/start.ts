@@ -138,9 +138,7 @@ export const releasesGoLive = createServerFn({ method: 'POST' })
 
 export const releasesRollback = createServerFn({ method: 'POST' })
   .validator(ops.releasesRollback.input)
-  .handler(async ({ data }) =>
-    invokeOp('releasesRollback', data, await req()),
-  )
+  .handler(async ({ data }) => invokeOp('releasesRollback', data, await req()))
 
 export const save = createServerFn({ method: 'POST' })
   .validator(ops.save.input)

@@ -59,12 +59,17 @@ describe('summarizeEvacuation', () => {
     expect(s.detectedPlugins).toEqual(['contact-form-7', 'wordpress-seo'])
     expect(s.reportMarkdown).toBe('# Review report')
 
-    expect(s.collections.find((c) => c.collectionName === 'post')).toMatchObject(
-      { label: 'Posts', postType: 'post', fieldCount: 3, documentCount: 2 },
-    )
-    expect(s.collections.find((c) => c.collectionName === 'page')).toMatchObject(
-      { fieldCount: 1, documentCount: 1 },
-    )
+    expect(
+      s.collections.find((c) => c.collectionName === 'post'),
+    ).toMatchObject({
+      label: 'Posts',
+      postType: 'post',
+      fieldCount: 3,
+      documentCount: 2,
+    })
+    expect(
+      s.collections.find((c) => c.collectionName === 'page'),
+    ).toMatchObject({ fieldCount: 1, documentCount: 1 })
   })
 
   it('reports zero documents for an inferred collection with none', () => {

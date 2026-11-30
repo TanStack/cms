@@ -19,7 +19,9 @@ import {
 const ops = 'http://localhost/api/cms/v1/ops'
 let failures = 0
 function check(label: string, ok: boolean, detail?: unknown) {
-  console.log(`${ok ? '✅' : '❌'} ${label}${detail !== undefined && !ok ? ` — ${JSON.stringify(detail)}` : ''}`)
+  console.log(
+    `${ok ? '✅' : '❌'} ${label}${detail !== undefined && !ok ? ` — ${JSON.stringify(detail)}` : ''}`,
+  )
   if (!ok) failures++
 }
 
@@ -53,26 +55,38 @@ check('viewer write denied (403)', viewerRes.status === 403, viewerRes.status)
 
 // 3. Governance: the editor write is staged, invisible before approval.
 const pending = await listPending()
-check('write is staged in governance (>=1 pending)', pending.length >= 1, pending.length)
+check(
+  'write is staged in governance (>=1 pending)',
+  pending.length >= 1,
+  pending.length,
+)
 const beforeApprove =
-  (await getAs(systemContext('smoke'), {
-    collection: 'contentItem',
-    id: 'item-smoke',
-    staged: false,
-    populate: false,
-  }))?.doc ?? null
+  (
+    await getAs(systemContext('smoke'), {
+      collection: 'contentItem',
+      id: 'item-smoke',
+      staged: false,
+      populate: false,
+    })
+  )?.doc ?? null
 check('staged doc invisible before approval', beforeApprove === null)
 
 // 4. Approve, then the doc is readable from Postgres.
 for (const p of pending) await approve(p.id)
 const committed =
-  (await getAs(systemContext('smoke'), {
-    collection: 'contentItem',
-    id: 'item-smoke',
-    staged: false,
-    populate: false,
-  }))?.doc ?? null
-check('doc readable after approval', committed?.title === 'Smoke Item', committed)
+  (
+    await getAs(systemContext('smoke'), {
+      collection: 'contentItem',
+      id: 'item-smoke',
+      staged: false,
+      populate: false,
+    })
+  )?.doc ?? null
+check(
+  'doc readable after approval',
+  committed?.title === 'Smoke Item',
+  committed,
+)
 
 // 5. The two Kody jobs run without throwing (they resolve storage internally).
 try {

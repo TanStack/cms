@@ -289,7 +289,9 @@ describe('tanstack-cms init', () => {
     // Locator era: publicPrefix, no hand-written `path:` arrow (D13).
     expect(DEFINITION_TEMPLATE).toContain('publicPrefix')
     expect(DEFINITION_TEMPLATE).not.toMatch(/\bpath:\s*\(/)
-    expect(DEFINITION_TEMPLATE).toContain("from '@tanstack/cms-core/definition'")
+    expect(DEFINITION_TEMPLATE).toContain(
+      "from '@tanstack/cms-core/definition'",
+    )
     // No retired dialect markers leak back into the scaffold.
     for (const retired of ['cmsVirtualRoutes', 'createRoutes(', 'publicRead'])
       expect(`${DEFINITION_TEMPLATE}${CONFIG_TEMPLATE}`).not.toContain(retired)

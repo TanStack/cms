@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createOnboardingMachine, listNamespaces } from '@tanstack/onboarding-core'
+import {
+  createOnboardingMachine,
+  listNamespaces,
+} from '@tanstack/onboarding-core'
 import {
   ONBOARDING_SYSTEM_TOOLS,
   buildOnboardingSystemPrompt,
@@ -20,7 +23,6 @@ describe('onboarding-demo flows', () => {
 
   it('supports namespaced validate on a merged flow', async () => {
     const machine = createOnboardingMachine(mergedDemo, {
-      
       controls: [teamPickerControl],
       tools: [setInterestsTool],
       submits: { 'demo.createAccount': async () => {} },
@@ -42,7 +44,6 @@ describe('onboarding-demo flows', () => {
     expect(prompt).toContain('sports interests')
 
     const machine = createOnboardingMachine(productSetup, {
-      
       onComplete: async () => {},
       controls: [teamPickerControl],
       tools: [setInterestsTool],

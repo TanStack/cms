@@ -69,9 +69,7 @@ describe('1.0 workflow invariants', () => {
 
   it('keeps per-collection writable adapters inside their own transaction', async () => {
     await setup({
-      collections: [
-        { ...post, storage: createPgliteStorage() },
-      ],
+      collections: [{ ...post, storage: createPgliteStorage() }],
     })
     const proposals = await Promise.all(
       ['First', 'Second'].map((title) =>

@@ -419,10 +419,7 @@ const AGENT_SLUG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
  * self-asserted request header (D3: review-queue attribution must be
  * trustworthy by construction).
  */
-function bindCredentialAgent(
-  session: CmsSession,
-  label?: string,
-): CmsSession {
+function bindCredentialAgent(session: CmsSession, label?: string): CmsSession {
   return label && AGENT_SLUG_RE.test(label)
     ? { ...session, agent: label }
     : session
@@ -477,7 +474,8 @@ export async function verifyMcpAccess(
         await rateLimit('auth', request)
         return {
           allowed: false,
-          reason: 'Unauthorized: the presented MCP credential is not recognized.',
+          reason:
+            'Unauthorized: the presented MCP credential is not recognized.',
         }
       }
       const role = matched.role
@@ -499,7 +497,10 @@ export async function verifyMcpAccess(
       }
       // Agent identity is bound to the credential (the key's label), never to a
       // self-asserted request header.
-      return { allowed: true, session: bindCredentialAgent(session, matched.label) }
+      return {
+        allowed: true,
+        session: bindCredentialAgent(session, matched.label),
+      }
     }
   }
   const session = await resolveSession(request)

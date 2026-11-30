@@ -152,7 +152,9 @@ button {
 }
 
 .mode.on,
-button:not(.secondary):not(.onboarding-secondary):not(.team):not(.mode):not(.chip):not(.poster-card) {
+button:not(.secondary):not(.onboarding-secondary):not(.team):not(.mode):not(
+    .chip
+  ):not(.poster-card) {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-ink);

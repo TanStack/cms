@@ -43,7 +43,12 @@ export const definition = defineCmsDefinition({
         { name: 'title', label: 'Page Title', type: 'text', required: true },
         { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
         { name: 'blocks', label: 'Sections', type: 'blocks' },
-        { name: 'published', label: 'Published', type: 'boolean', defaultValue: true },
+        {
+          name: 'published',
+          label: 'Published',
+          type: 'boolean',
+          defaultValue: true,
+        },
         seoField(),
       ],
     }),
@@ -63,7 +68,12 @@ export const definition = defineCmsDefinition({
         { name: 'title', label: 'Title', type: 'text', required: true },
         { name: 'slug', label: 'Slug', type: 'slug', from: 'title' },
         { name: 'excerpt', label: 'Excerpt', type: 'textarea' },
-        { name: 'author', label: 'Author', type: 'text', defaultValue: 'Summit Home Services' },
+        {
+          name: 'author',
+          label: 'Author',
+          type: 'text',
+          defaultValue: 'Summit Home Services',
+        },
         { name: 'body', label: 'Body', type: 'markdown' },
         {
           name: 'category',
@@ -76,7 +86,12 @@ export const definition = defineCmsDefinition({
           ],
         },
         { name: 'publishedAt', label: 'Published Date', type: 'date' },
-        { name: 'published', label: 'Published', type: 'boolean', defaultValue: true },
+        {
+          name: 'published',
+          label: 'Published',
+          type: 'boolean',
+          defaultValue: true,
+        },
       ],
     }),
 

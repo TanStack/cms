@@ -14,7 +14,7 @@ is outlined at the end and not yet run.
 ### The question
 
 Earlier versions of this comparison were circular: the two sites were tuned to
-the *same* hand-picked palette at the same time, so "they match" proved little.
+the _same_ hand-picked palette at the same time, so "they match" proved little.
 This pass fixes that with a cleaner experiment:
 
 1. **WordPress is the fixed reference.** It's a realistic small-business Astra
@@ -33,16 +33,16 @@ This pass fixes that with a cleaner experiment:
 Measured with the browser's computed styles, both sites at the **same desktop
 width**, element by element:
 
-| Element | WordPress | TanStack CMS |
-| --- | --- | --- |
-| Body | 16px / 1.65, Inter, `#475569` | 16px / 1.65, Inter, `#475569` |
-| Headings | Poppins, `#0f172a` | Poppins, `#0f172a` |
-| Logo | 26px / 600, Poppins, `#1e293b` | 26px / 600, Poppins, `#1e293b` |
-| Nav link (active) | 16px / 400, Inter, `#045cb4` | 16px / 400, Inter, `#045cb4` |
-| Hero H1 | 54px / 800, Poppins, lh 75.6 | 54px / 800, Poppins, lh 75.6 |
-| Hero subheading | 20px, Inter, `#c7d2fe` | 20px, Inter, `#c7d2fe` |
-| "What We Do" | 36px / 800, Poppins, `#0f172a` | 36px / 800, Poppins, `#0f172a` |
-| Hero buttons | orange fill / blue, radius 4px | orange fill / blue, radius 4px |
+| Element           | WordPress                      | TanStack CMS                   |
+| ----------------- | ------------------------------ | ------------------------------ |
+| Body              | 16px / 1.65, Inter, `#475569`  | 16px / 1.65, Inter, `#475569`  |
+| Headings          | Poppins, `#0f172a`             | Poppins, `#0f172a`             |
+| Logo              | 26px / 600, Poppins, `#1e293b` | 26px / 600, Poppins, `#1e293b` |
+| Nav link (active) | 16px / 400, Inter, `#045cb4`   | 16px / 400, Inter, `#045cb4`   |
+| Hero H1           | 54px / 800, Poppins, lh 75.6   | 54px / 800, Poppins, lh 75.6   |
+| Hero subheading   | 20px, Inter, `#c7d2fe`         | 20px, Inter, `#c7d2fe`         |
+| "What We Do"      | 36px / 800, Poppins, `#0f172a` | 36px / 800, Poppins, `#0f172a` |
+| Hero buttons      | orange fill / blue, radius 4px | orange fill / blue, radius 4px |
 
 Every page is reproduced with the same content and structure: Home, Services,
 About, Reviews, Contact (CF7 lead form on WP, a native form on TanStack), and a
@@ -70,12 +70,12 @@ The two stacks have different responsive systems, so matching one width is not
 enough; the column counts have to switch at the same widths too. WordPress and
 Tailwind disagree by default:
 
-| Width | Gutenberg columns | Tailwind `sm:`/`lg:` grid |
-| --- | --- | --- |
-| ≥1024px | all in one row | all in one row |
-| 782–1023px | **all in one row** | **2-up** |
-| 640–781px | **one column** | **2-up** |
-| <640px | one column | one column |
+| Width      | Gutenberg columns  | Tailwind `sm:`/`lg:` grid |
+| ---------- | ------------------ | ------------------------- |
+| ≥1024px    | all in one row     | all in one row            |
+| 782–1023px | **all in one row** | **2-up**                  |
+| 640–781px  | **one column**     | **2-up**                  |
+| <640px     | one column         | one column                |
 
 A `wp-block-columns` stacks at a single breakpoint (`≤781px` → one column,
 `≥782px` → N across); there is no 2-up middle state. The renderers mirror that
@@ -120,12 +120,12 @@ didn't change, so the shape holds, but re-measure after the redesign for exact
 numbers (both sites now also load the same two Google web fonts, which narrows
 the first-load-bytes gap).
 
-| Metric | WordPress | TanStack CMS | Winner |
-| --- | --- | --- | --- |
-| TTFB (server render) | 71 ms | **20 ms** | TanStack |
-| First Contentful Paint | 120 ms | **68 ms** | TanStack |
-| DOM nodes | 193 | **98** | TanStack (half) |
-| First-load transfer | **~44 KB** | ~160–185 KB (gzip/brotli) | WordPress |
+| Metric                 | WordPress  | TanStack CMS              | Winner          |
+| ---------------------- | ---------- | ------------------------- | --------------- |
+| TTFB (server render)   | 71 ms      | **20 ms**                 | TanStack        |
+| First Contentful Paint | 120 ms     | **68 ms**                 | TanStack        |
+| DOM nodes              | 193        | **98**                    | TanStack (half) |
+| First-load transfer    | **~44 KB** | ~160–185 KB (gzip/brotli) | WordPress       |
 
 Reading it honestly: TanStack wins time-to-first-byte, first paint, and DOM
 weight; WordPress ships fewer first-load bytes because this is a deliberately
@@ -148,9 +148,16 @@ pnpm --filter wp-vs-tanstack dev
 Measure computed styles in a page's console, both sites at the same width:
 
 ```js
-const el = [...document.querySelectorAll('*')].find(e => e.textContent.trim() === 'What We Do')
+const el = [...document.querySelectorAll('*')].find(
+  (e) => e.textContent.trim() === 'What We Do',
+)
 const s = getComputedStyle(el)
-;({ font: s.fontFamily, size: s.fontSize, weight: s.fontWeight, color: s.color })
+;({
+  font: s.fontFamily,
+  size: s.fontSize,
+  weight: s.fontWeight,
+  color: s.color,
+})
 ```
 
 #### Prod build note
@@ -179,7 +186,7 @@ versus a **WordPress-compatibility library**.
 See [`ADMIN-GAP-ANALYSIS.md`](./ADMIN-GAP-ANALYSIS.md) for the full feature matrix
 and the core-vs-library recommendation. Short answer: the TanStack admin is ahead
 on governance (review queue, revisions, field-level roles, scheduling, AI/MCP), and
-the wp-admin features it lacks are either a few *universal* screens whose engines
-already exist (dashboard, media library, bulk-ops — core) or *WordPress-shaped*
+the wp-admin features it lacks are either a few _universal_ screens whose engines
+already exist (dashboard, media library, bulk-ops — core) or _WordPress-shaped_
 features (menus, public comments, CF7 entries, importer) that fit a companion
 plugin without touching `packages/*`.

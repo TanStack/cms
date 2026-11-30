@@ -3,7 +3,11 @@ import {
   assembleOnboardingMessages,
   assembleOnboardingSystemPrompt,
 } from './assembly'
-import { executeToolCall, resolveAllowedTools, resolveToolApproval } from './tools'
+import {
+  executeToolCall,
+  resolveAllowedTools,
+  resolveToolApproval,
+} from './tools'
 import type { ToolApprovalRequest, ToolCall, ToolResult } from './tools'
 
 export type ChatMessage = {

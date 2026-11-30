@@ -42,7 +42,7 @@
         "types": "./dist/pglite.d.ts",
         "import": "./dist/pglite.js"
       },
-    "./package.json": "./package.json"
+      "./package.json": "./package.json"
     },
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts"

@@ -58,7 +58,6 @@ describe('onboarding-ai', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      
       onComplete: async () => {},
       tools: [
         {
@@ -119,7 +118,6 @@ describe('onboarding-ai', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      
       tools: [
         {
           name: 'set_interests',
@@ -179,7 +177,6 @@ describe('onboarding-ai', () => {
       ],
     })
     const machine = createOnboardingMachine(flow, {
-      
       controls: [{ id: 'sports.teamPicker' }],
     })
 
@@ -306,7 +303,9 @@ describe('onboarding-ai', () => {
         }),
       ],
     })
-    const machine = createOnboardingMachine(flow, { onComplete: async () => {} })
+    const machine = createOnboardingMachine(flow, {
+      onComplete: async () => {},
+    })
 
     const approvals: Array<string> = []
     // Provider asks to complete the flow; complete_flow is gated this turn.

@@ -39,7 +39,9 @@ const CMS_EXPORT_VERSION = 1
 // ---------------------------------------------------------------------------
 const docsDir = path.resolve(process.argv[2] || process.env.DOCS_DIR || '')
 const outDir = path.resolve(
-  process.argv[3] || process.env.DOCS_PREVIEW_OUT || path.join(process.cwd(), '.ingest'),
+  process.argv[3] ||
+    process.env.DOCS_PREVIEW_OUT ||
+    path.join(process.cwd(), '.ingest'),
 )
 if (!process.argv[2] && !process.env.DOCS_DIR) {
   console.error('ingest-docs: pass a docs directory (argv or DOCS_DIR).')
@@ -53,7 +55,13 @@ if (!existsSync(docsDir) || !statSync(docsDir).isDirectory()) {
 // ---------------------------------------------------------------------------
 // fs helpers
 // ---------------------------------------------------------------------------
-const SKIP_DIRS = new Set(['node_modules', '.git', '.vitepress', 'dist', 'build'])
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  '.vitepress',
+  'dist',
+  'build',
+])
 
 /** Every file under `dir`, recursively, as absolute paths. */
 function walk(dir, acc = []) {
@@ -88,7 +96,10 @@ function toSlug(relPath) {
 /** A stable document id from a slug. */
 function toId(slug) {
   if (slug === '/') return 'index'
-  return slug.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  return slug
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .toLowerCase()
 }
 
 /**
@@ -149,7 +160,8 @@ function readConfigNav() {
   const sections = [] // ordered [{ label, slugs: [slug...] }]
   const targets = [] // every `to` the config references
   const configFile = path.join(docsDir, 'config.json')
-  if (!existsSync(configFile)) return { bySlug, sections, targets, present: false }
+  if (!existsSync(configFile))
+    return { bySlug, sections, targets, present: false }
   let config
   try {
     config = JSON.parse(readFileSync(configFile, 'utf8'))
@@ -162,7 +174,10 @@ function readConfigNav() {
     const slugs = []
     const addChild = (child) => {
       if (child.to != null) {
-        const slug = `/${String(child.to).replace(/^\/+/, '')}`.replace(/^\/\//, '/')
+        const slug = `/${String(child.to).replace(/^\/+/, '')}`.replace(
+          /^\/\//,
+          '/',
+        )
         const norm = slug === '/' ? '/' : slug.replace(/^\//, '')
         targets.push(norm)
         if (!bySlug.has(norm)) {
@@ -298,7 +313,8 @@ for (const abs of mdFiles) {
     id: toId(slug),
     slug,
     title,
-    description: typeof data.description === 'string' ? data.description : undefined,
+    description:
+      typeof data.description === 'string' ? data.description : undefined,
     section,
     sidebarLabel,
     sidebarOrder,
@@ -493,19 +509,32 @@ if (configNav.present) {
       const pg = pageBySlug.get(slug)
       if (!pg) continue
       placed.add(slug)
-      navPages.push({ slug, title: pg.title, label: pg.sidebarLabel, framework: pg.framework })
+      navPages.push({
+        slug,
+        title: pg.title,
+        label: pg.sidebarLabel,
+        framework: pg.framework,
+      })
     }
     if (navPages.length) navSections.push({ label: sec.label, pages: navPages })
   }
 }
 const leftover = pages.filter((p) => !placed.has(p.slug))
 const bySection = new Map()
-for (const p of leftover.sort((a, b) => a.sidebarOrder - b.sidebarOrder || a.slug.localeCompare(b.slug))) {
+for (const p of leftover.sort(
+  (a, b) => a.sidebarOrder - b.sidebarOrder || a.slug.localeCompare(b.slug),
+)) {
   const list = bySection.get(p.section) ?? []
-  list.push({ slug: p.slug, title: p.title, label: p.sidebarLabel, framework: p.framework })
+  list.push({
+    slug: p.slug,
+    title: p.title,
+    label: p.sidebarLabel,
+    framework: p.framework,
+  })
   bySection.set(p.section, list)
 }
-for (const [label, navPages] of bySection) navSections.push({ label, pages: navPages })
+for (const [label, navPages] of bySection)
+  navSections.push({ label, pages: navPages })
 
 writeFileSync(
   path.join(outDir, 'nav.json'),
@@ -518,7 +547,8 @@ for (const i of issues) issuesByKind[i.kind] = (issuesByKind[i.kind] ?? 0) + 1
 const issuesBySeverity = { error: 0, warning: 0, info: 0 }
 for (const i of issues) issuesBySeverity[i.severity] += 1
 const navSourceCounts = {}
-for (const p of pages) navSourceCounts[p.navSource] = (navSourceCounts[p.navSource] ?? 0) + 1
+for (const p of pages)
+  navSourceCounts[p.navSource] = (navSourceCounts[p.navSource] ?? 0) + 1
 
 const report = {
   generatedAt: exportedAt,
@@ -548,7 +578,9 @@ writeFileSync(
 // ---------------------------------------------------------------------------
 console.log(`ingest-docs: ${docsDir}`)
 console.log(`  pages:        ${pages.length} (from ${mdFiles.length} files)`)
-console.log(`  sections:     ${navSections.length}${configNav.present ? ' (config.json)' : ' (derived)'}`)
+console.log(
+  `  sections:     ${navSections.length}${configNav.present ? ' (config.json)' : ' (derived)'}`,
+)
 console.log(`  links:        ${linksChecked} checked`)
 console.log(`  assets:       ${assetsReferenced} referenced`)
 console.log(`  nav source:   ${JSON.stringify(navSourceCounts)}`)
@@ -556,4 +588,6 @@ console.log(
   `  issues:       ${issues.length} — ${issuesBySeverity.error} error, ${issuesBySeverity.warning} warning, ${issuesBySeverity.info} info`,
 )
 console.log(`                ${JSON.stringify(issuesByKind)}`)
-console.log(`  → ${path.relative(process.cwd(), outDir)}/{cms-export,nav,ingest-report}.json`)
+console.log(
+  `  → ${path.relative(process.cwd(), outDir)}/{cms-export,nav,ingest-report}.json`,
+)

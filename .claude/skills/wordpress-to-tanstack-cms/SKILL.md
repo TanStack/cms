@@ -241,7 +241,7 @@ letting "migrated" imply completeness.
 
 ## 8. Visual parity: reproducing the theme in userland
 
-Migrating content reproduces the markup. Reproducing the *look* is separate work,
+Migrating content reproduces the markup. Reproducing the _look_ is separate work,
 and it follows one firm rule that comes straight from the goal of a faithful
 port: **reproduce the WordPress design in the TanStack app's userland (theme
 tokens, block renderers, seed, a little config), and never edit WordPress to make
@@ -290,7 +290,7 @@ breakpoint", default **921px** (`min-[921px]:`), not Tailwind's 768px.
 - **Headings use fixed px, not fluid sizes.** Gutenberg writes an inline
   `font-size` (for example a 54px hero `<h1>`), and Astra does not scale inline
   sizes down, so the heading stays 54px at every width. A fluid
-  `clamp(…, 7vw, 54px)` on the ported side renders *smaller* at tablet widths;
+  `clamp(…, 7vw, 54px)` on the ported side renders _smaller_ at tablet widths;
   use the same fixed px.
 - **Card titles inherit the theme heading weight (about 600); section headings
   are explicit (often 800).** A card `<h3>`/`<h4>` with no explicit weight in the
@@ -333,7 +333,7 @@ renders, and keep the arrays editable for the next site.
 
 ### Measure, do not eyeball
 
-Load both sites in one window at the *same* width and diff `getComputedStyle` on
+Load both sites in one window at the _same_ width and diff `getComputedStyle` on
 matching elements (font-family, size, weight, line-height, color, padding, and
 `grid-template-columns`). A window-width mismatch is the most common false "they
 don't match", so equalize width first. Browser-automation windows are often

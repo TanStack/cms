@@ -239,30 +239,36 @@ describe('export / import', () => {
     ).toBeNull()
   })
 
-  it('replace deletes every missing document past the first page', { timeout: 20000 }, async () => {
-    setup()
-    const many = parseCmsExport({
-      format: 'tanstack-cms-export',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      documents: Array.from({ length: 1201 }, (_, i) => ({
-        collection: 'post',
-        id: `p${String(i).padStart(4, '0')}`,
-        doc: { title: `P${i}` },
-      })),
-    })
-    await importContent(many)
-    const keepOne = parseCmsExport({
-      format: 'tanstack-cms-export',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      documents: [{ collection: 'post', id: 'p0600', doc: { title: 'Kept' } }],
-    })
-    const result = await importContent(keepOne, { mode: 'replace' })
-    expect(result).toMatchObject({ updated: 1, deleted: 1200 })
-    const left = await exportContent()
-    expect(left.documents.map((d) => d.id)).toEqual(['p0600'])
-  })
+  it(
+    'replace deletes every missing document past the first page',
+    { timeout: 20000 },
+    async () => {
+      setup()
+      const many = parseCmsExport({
+        format: 'tanstack-cms-export',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        documents: Array.from({ length: 1201 }, (_, i) => ({
+          collection: 'post',
+          id: `p${String(i).padStart(4, '0')}`,
+          doc: { title: `P${i}` },
+        })),
+      })
+      await importContent(many)
+      const keepOne = parseCmsExport({
+        format: 'tanstack-cms-export',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        documents: [
+          { collection: 'post', id: 'p0600', doc: { title: 'Kept' } },
+        ],
+      })
+      const result = await importContent(keepOne, { mode: 'replace' })
+      expect(result).toMatchObject({ updated: 1, deleted: 1200 })
+      const left = await exportContent()
+      expect(left.documents.map((d) => d.id)).toEqual(['p0600'])
+    },
+  )
 
   it('rejects files that are not CMS exports or name unknown collections', async () => {
     setup()

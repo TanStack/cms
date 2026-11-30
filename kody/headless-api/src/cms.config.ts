@@ -24,7 +24,9 @@ export function registerHeadlessCms() {
     auth,
     // `connectionString` accepts a resolver, so the secret stays out of the
     // build and is read at connect time (store-postgres types.ts:85).
-    storage: createPostgresStorage({ connectionString: () => getDatabaseUrl() }),
+    storage: createPostgresStorage({
+      connectionString: () => getDatabaseUrl(),
+    }),
   })
 }
 
