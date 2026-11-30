@@ -18,6 +18,15 @@ export interface PgliteStorageOptions {
   dataDir?: string
   /** Table/function name prefix, to share one database across CMS instances. */
   prefix?: string
+  /**
+   * How long a client checkout may wait before failing. Defaults to 30s for the
+   * embedded engine (vs the server default of 5s): PGlite is a single in-process
+   * connection served FIFO, so a cold WASM/initdb start or a concurrent holder
+   * (SSE stream, scheduled snapshot worker, a request transaction) can legitimately
+   * make the next waiter wait several seconds — a 5s cap turns that contention into
+   * spurious "acquisition timed out" failures under load.
+   */
+  acquisitionTimeoutMs?: number
 }
 
 /**
@@ -116,6 +125,7 @@ export function createPgliteStorage(
   return createPostgresStorage({
     pool,
     migrationPool: pool,
+    acquisitionTimeoutMs: options.acquisitionTimeoutMs ?? 30_000,
     ...(options.prefix ? { prefix: options.prefix } : {}),
   })
 }
