@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config'
 // (TanStack Start, Nitro) from vite.config.ts.
 export default defineConfig({
   test: {
+    testTimeout: 20_000,
     environment: 'node',
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
   },

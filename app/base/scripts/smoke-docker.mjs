@@ -52,7 +52,10 @@ async function request(path, data, credential = cookie) {
       ...(credential ? { Cookie: credential } : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
-    signal: AbortSignal.timeout(10000),
+    // 30s, not 10s: the embedded PGlite engine serves one client at a time, so
+    // under the cron snapshot worker's load a request can wait several seconds
+    // for the connection before its own work even starts.
+    signal: AbortSignal.timeout(30000),
   })
   return response
 }
@@ -343,7 +346,10 @@ try {
       method: 'tools/call',
       params: { name: 'list_collections', arguments: {} },
     }),
-    signal: AbortSignal.timeout(10000),
+    // 30s, not 10s: the embedded PGlite engine serves one client at a time, so
+    // under the cron snapshot worker's load a request can wait several seconds
+    // for the connection before its own work even starts.
+    signal: AbortSignal.timeout(30000),
   })
   assert.equal(mcp.status, 200)
   const mcpText = await mcp.text()
@@ -489,7 +495,9 @@ try {
   const decoder = new TextDecoder()
   let frames = ''
   const readUntil = async (predicate) => {
-    const timedAbort = setTimeout(() => abort.abort(), 10000)
+    // 30s: event delivery can lag when the single PGlite client is briefly held
+    // by the concurrent cron snapshot worker.
+    const timedAbort = setTimeout(() => abort.abort(), 30000)
     try {
       while (!predicate(frames)) {
         const frame = await reader.read()

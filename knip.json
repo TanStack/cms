@@ -3,13 +3,18 @@
   "rules": {
     "duplicates": "off"
   },
-  "ignoreDependencies": ["sharp", "@tanstack/router-core"],
+  "ignoreDependencies": [
+    "sharp",
+    "@tanstack/router-core",
+    "@electric-sql/pglite"
+  ],
   "ignoreWorkspaces": ["examples/**", "starters/**"],
   "ignore": [
     "kiira.config.ts",
     ".claude/skills/**",
     "scripts/codemods/__fixtures__/**",
-    "scripts/__fixtures__/**"
+    "scripts/__fixtures__/**",
+    "kody/**"
   ],
   "ignoreExportsUsedInFile": true,
   "workspaces": {

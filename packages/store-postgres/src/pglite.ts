@@ -82,11 +82,13 @@ export function createPglitePool(
           // "cannot insert multiple commands into a prepared statement".
           if (!values || values.length === 0) {
             const results = await instance.exec(sql)
+            // oxlint-disable-next-line eslint-js/no-restricted-syntax -- PGlite's exec() returns its own Results[] shape with no structural overlap with R; narrow to the engine's row type.
             const last = results[results.length - 1] as unknown as
               | { rows?: Array<R>; command?: string }
               | undefined
             return { rows: last?.rows ?? [], command: last?.command }
           }
+          // oxlint-disable-next-line eslint-js/no-restricted-syntax -- PGlite's query() result type doesn't structurally overlap with R; narrow to the engine's row type.
           const result = (await instance.query<R>(
             sql,
             values as Array<unknown>,
