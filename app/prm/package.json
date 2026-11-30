@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev --port 3024",
-    "build": "vite build",
+    "build": "vite build && node ../../scripts/copy-pglite-assets.mjs",
     "serve": "vite preview",
     "start": "node .output/server/index.mjs",
     "prm": "tsx bin/prm.ts",
