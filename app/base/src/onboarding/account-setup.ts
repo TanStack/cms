@@ -7,8 +7,6 @@ import { defineOnboarding, formStep } from '@tanstack/onboarding-core'
  */
 export const baseAccountSetup = defineOnboarding({
   id: 'base-account-setup',
-  kind: 'account',
-  persistence: 'none',
   steps: [
     formStep({
       id: 'owner',

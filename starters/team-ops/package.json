@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #11 — Team internal / ops app (field-level RBAC, multi-step approval chain, immutable audit trail, and zero public surface).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

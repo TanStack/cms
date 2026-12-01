@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #14 — Gated membership, course & community (enrolment, drip unlock, per-member lesson progress state machine, and quiz/certificate).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

@@ -18,6 +18,15 @@ export interface PgliteStorageOptions {
   dataDir?: string
   /** Table/function name prefix, to share one database across CMS instances. */
   prefix?: string
+  /**
+   * How long a client checkout may wait before failing. Defaults to 30s for the
+   * embedded engine (vs the server default of 5s): PGlite is a single in-process
+   * connection served FIFO, so a cold WASM/initdb start or a concurrent holder
+   * (SSE stream, scheduled snapshot worker, a request transaction) can legitimately
+   * make the next waiter wait several seconds — a 5s cap turns that contention into
+   * spurious "acquisition timed out" failures under load.
+   */
+  acquisitionTimeoutMs?: number
 }
 
 /**
@@ -73,11 +82,13 @@ export function createPglitePool(
           // "cannot insert multiple commands into a prepared statement".
           if (!values || values.length === 0) {
             const results = await instance.exec(sql)
+            // oxlint-disable-next-line eslint-js/no-restricted-syntax -- PGlite's exec() returns its own Results[] shape with no structural overlap with R; narrow to the engine's row type.
             const last = results[results.length - 1] as unknown as
               | { rows?: Array<R>; command?: string }
               | undefined
             return { rows: last?.rows ?? [], command: last?.command }
           }
+          // oxlint-disable-next-line eslint-js/no-restricted-syntax -- PGlite's query() result type doesn't structurally overlap with R; narrow to the engine's row type.
           const result = (await instance.query<R>(
             sql,
             values as Array<unknown>,
@@ -116,6 +127,7 @@ export function createPgliteStorage(
   return createPostgresStorage({
     pool,
     migrationPool: pool,
+    acquisitionTimeoutMs: options.acquisitionTimeoutMs ?? 30_000,
     ...(options.prefix ? { prefix: options.prefix } : {}),
   })
 }

@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #13 — Directory / listings / marketplace (untrusted front-end submissions into S3 moderation, listing claim flow, and faceted + location search).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

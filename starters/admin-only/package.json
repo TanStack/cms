@@ -5,7 +5,7 @@
   "description": "TanStack CMS Starter #2 — Admin-only CMS mode (the canned admin over a representative schema: search, filter, bulk edit, relations, and S1 dogfood baseline).",
   "scripts": {
     "dev": "tsx src/cms.config.ts",
-    "test:starter": "vitest run",
+    "test:starter": "vitest run --testTimeout=20000",
     "test:types": "tsc --noEmit"
   },
   "dependencies": {

@@ -2058,7 +2058,9 @@ export async function runAgent(
   }
   const session = options?.access?.session ?? options?.session
   const access =
-    options?.access ?? accessContext({ session: session!, mode: 'edit' })
+    options?.access ??
+    // oxlint-disable-next-line typescript/no-non-null-assertion -- this branch runs only when options.access is absent, and the guard above then guarantees options.session (so `session`) is present.
+    accessContext({ session: session!, mode: 'edit' })
   const actor =
     (name ? getCmsConfig().ai?.agents?.[name]?.actor : undefined) ??
     name ??
