@@ -22,6 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./definition": "./src/definition.ts",
+    "./read": "./src/read.ts",
     "./server": "./src/server.ts",
     "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
@@ -48,6 +49,10 @@
       "./definition": {
         "types": "./dist/definition.d.ts",
         "import": "./dist/definition.js"
+      },
+      "./read": {
+        "types": "./dist/read.d.ts",
+        "import": "./dist/read.js"
       },
       "./server": {
         "types": "./dist/server.d.ts",
