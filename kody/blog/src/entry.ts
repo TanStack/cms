@@ -34,7 +34,9 @@ export default {
       if (!(await isOwner())) return new Response('owner only', { status: 403 })
       const body = (await request.text()).trim()
       if (!/^postgres(ql)?:\/\//.test(body)) {
-        return new Response('expected a postgres:// connection string', { status: 400 })
+        return new Response('expected a postgres:// connection string', {
+          status: 400,
+        })
       }
       await setConnectionString(body)
       return Response.json({ ok: true, saved: true })
@@ -54,8 +56,12 @@ export default {
       const postMatch = /\/post\/([^/]+)$/.exec(path)
       if (postMatch) {
         const id = decodeURIComponent(postMatch[1])
-        const doc = await getDocument(store, 'post', id, { publishedOnly: true })
-        return doc ? page(renderPost(base, doc)) : page(renderNotFound(base), 404)
+        const doc = await getDocument(store, 'post', id, {
+          publishedOnly: true,
+        })
+        return doc
+          ? page(renderPost(base, doc))
+          : page(renderNotFound(base), 404)
       }
 
       if (path === '/' || path === '') {

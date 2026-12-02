@@ -27,7 +27,9 @@ export function renderHome(
     .map(
       ({ id, doc }) =>
         `<li><a href="${base}/post/${encodeURIComponent(id)}">${escapeHtml(doc.title)}</a>${
-          str(doc.excerpt) ? `<span class="excerpt"> — ${escapeHtml(doc.excerpt)}</span>` : ''
+          str(doc.excerpt)
+            ? `<span class="excerpt"> — ${escapeHtml(doc.excerpt)}</span>`
+            : ''
         }</li>`,
     )
     .join('')}</ul></section>`
@@ -35,7 +37,10 @@ export function renderHome(
 }
 
 export function renderPost(base: string, doc: Doc): string {
-  const meta = [str(doc.author) ? `by ${escapeHtml(doc.author)}` : '', escapeHtml(doc.publishedDate)]
+  const meta = [
+    str(doc.author) ? `by ${escapeHtml(doc.author)}` : '',
+    escapeHtml(doc.publishedDate),
+  ]
     .filter(Boolean)
     .join(' · ')
   const body = `<article><h1>${escapeHtml(doc.title)}</h1>${
@@ -45,7 +50,11 @@ export function renderPost(base: string, doc: Doc): string {
 }
 
 export function renderNotFound(base: string): string {
-  return layout(base, 'Not found', `<h1>Not found</h1><p><a href="${base}/">← home</a></p>`)
+  return layout(
+    base,
+    'Not found',
+    `<h1>Not found</h1><p><a href="${base}/">← home</a></p>`,
+  )
 }
 
 const CSS = `

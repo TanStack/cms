@@ -73,17 +73,23 @@ export type BlockRenderer = (block: Block, ctx: RenderContext) => string
 export const defaultBlockRenderers: Record<string, BlockRenderer> = {
   hero: (b, c) =>
     `<section class="cms-hero"><h1>${c.escapeHtml(b.heading)}</h1>${
-      asString(b.subheading) ? `<p class="cms-lede">${c.escapeHtml(b.subheading)}</p>` : ''
+      asString(b.subheading)
+        ? `<p class="cms-lede">${c.escapeHtml(b.subheading)}</p>`
+        : ''
     }</section>`,
   richText: (b, c) => c.renderMarkdown(asString(b.markdown)),
   quote: (b, c) =>
     `<blockquote><p>${c.escapeHtml(b.text)}</p>${
-      asString(b.attribution) ? `<cite>${c.escapeHtml(b.attribution)}</cite>` : ''
+      asString(b.attribution)
+        ? `<cite>${c.escapeHtml(b.attribution)}</cite>`
+        : ''
     }</blockquote>`,
   image: (b, c) =>
     asString(b.image)
       ? `<figure><img src="${c.escapeHtml(b.image)}" alt="${c.escapeHtml(b.caption)}"/>${
-          asString(b.caption) ? `<figcaption>${c.escapeHtml(b.caption)}</figcaption>` : ''
+          asString(b.caption)
+            ? `<figcaption>${c.escapeHtml(b.caption)}</figcaption>`
+            : ''
         }</figure>`
       : '',
   cta: (b, c) =>
