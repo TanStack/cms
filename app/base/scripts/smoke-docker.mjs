@@ -507,7 +507,10 @@ try {
       create: true,
     })
     await readUntil((text) => text.includes('"id":"temporary-live-recipe"'))
-    await op('deleteDoc', { collection: 'recipes', id: 'temporary-live-recipe' })
+    await op('deleteDoc', {
+      collection: 'recipes',
+      id: 'temporary-live-recipe',
+    })
     await readUntil((text) => text.includes('"event":"delete"'))
     abort.abort()
     await reader.cancel().catch(() => {})
