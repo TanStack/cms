@@ -3,6 +3,7 @@ import type { CmsConfig } from '@tanstack/cms-core'
 import { createPostgresStorage } from '@tanstack/cms-store-postgres'
 import { definition } from './cms.definition'
 import { getDatabaseUrl } from './secrets'
+import { seed } from './seed'
 
 // Kody variant of starters/headless-api. Differences from the monorepo starter
 // (spec §3.1): no `dataDir`/embedded storage — external Postgres via the
@@ -22,6 +23,7 @@ export function registerHeadlessCms() {
   return defineCms(definition, {
     blockTypes: [],
     auth,
+    seed,
     // `connectionString` accepts a resolver, so the secret stays out of the
     // build and is read at connect time (store-postgres types.ts:85).
     storage: createPostgresStorage({

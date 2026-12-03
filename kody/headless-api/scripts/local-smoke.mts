@@ -35,6 +35,23 @@ async function post(op: string, role: string, body: unknown) {
   )
 }
 
+// 0. Seed: a fresh store is seeded on first registration (spec §8).
+await entry.fetch(new Request(`${ops}/noop`, { method: 'GET' })).catch(() => {})
+const seeded =
+  (
+    await getAs(systemContext('smoke'), {
+      collection: 'contentItem',
+      id: 'welcome',
+      staged: false,
+      populate: false,
+    })
+  )?.doc ?? null
+check(
+  'seed document present on fresh store',
+  seeded?.title === 'Welcome',
+  seeded,
+)
+
 // 1. Editor stages a write over REST (header-role auth) through the fetch entry.
 const writeRes = await post('save_document', 'editor', {
   collection: 'contentItem',
