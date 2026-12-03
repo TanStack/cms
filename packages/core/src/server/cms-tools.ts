@@ -72,8 +72,10 @@ export async function cmsTools(actor: string, options?: CmsToolsOptions) {
       'NOT_CONFIGURED',
     )
   }
-  const toolDefinition =
-    runtime.toolDefinition as typeof import('@tanstack/ai').toolDefinition
+  // A type-only `import()` keeps the precise `@tanstack/ai` type without a
+  // value import (which would pull it into core's bundle).
+  // oxlint-disable-next-line typescript/consistent-type-imports
+  const toolDefinition = runtime.toolDefinition as typeof import('@tanstack/ai').toolDefinition
   const buildSession = options?.access?.session
   const observe = (
     result: Omit<CmsToolResult, 'result'> & { result: unknown },

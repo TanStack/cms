@@ -28,8 +28,7 @@ import {
   systemContext,
   updateMediaItem,
 } from '@tanstack/cms-core/server'
-import { loadTanstackAi } from './ai'
-import { requireImageAdapter } from './ai'
+import { loadTanstackAi, requireImageAdapter } from './ai'
 import {
   maybeMediaItemOutput,
   mediaItemOutput,

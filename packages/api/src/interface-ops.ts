@@ -25,8 +25,7 @@ import {
   refreshInterfaceSnapshot,
   interfaceCollectionName,
 } from '@tanstack/cms-core/server'
-import { loadTanstackAi } from './ai'
-import { requireTextAdapter } from './ai'
+import { loadTanstackAi, requireTextAdapter } from './ai'
 
 const ref = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,99}$/) })
 const readInput = ref.extend({

@@ -104,8 +104,7 @@ import {
   pendingReleaseChanges,
   rollbackRelease,
 } from '@tanstack/cms-core/server'
-import { loadTanstackAi } from './ai'
-import { aiCapabilities, requireTextAdapter } from './ai'
+import { aiCapabilities, loadTanstackAi, requireTextAdapter } from './ai'
 import { mediaOps } from './media-ops'
 import { interfaceOps } from './interface-ops'
 import {
