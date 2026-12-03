@@ -3,9 +3,11 @@ export default defineConfig({
   test: {
     name: 'base',
     environment: 'node',
-    // Core ships no storage default; restore the embedded PGlite engine
-    // for tests that don't inject their own `storage`.
-    setupFiles: ['@tanstack/cms-store-postgres/testing'],
+    // Core ships no storage default; restore the embedded PGlite engine for
+    // tests that don't inject their own `storage`. Base uses the on-disk
+    // variant: the recover-owner test spawns a subprocess that reads the
+    // database file, so it needs real persistence, not the shared in-memory VM.
+    setupFiles: ['@tanstack/cms-store-postgres/testing-disk'],
     include: ['tests/**/*.test.ts'],
     fileParallelism: false,
     // Tests drive the embedded PGlite engine (WASM init) and multi-step

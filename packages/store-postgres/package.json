@@ -23,6 +23,7 @@
     ".": "./src/index.ts",
     "./pglite": "./src/pglite.ts",
     "./testing": "./src/testing.ts",
+    "./testing-disk": "./src/testing-disk.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -46,6 +47,10 @@
       "./testing": {
         "types": "./dist/testing.d.ts",
         "import": "./dist/testing.js"
+      },
+      "./testing-disk": {
+        "types": "./dist/testing-disk.d.ts",
+        "import": "./dist/testing-disk.js"
       },
       "./package.json": "./package.json"
     },
