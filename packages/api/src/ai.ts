@@ -6,8 +6,26 @@
  * Server-only.
  */
 import { cmsLogger, getCmsConfig } from '@tanstack/cms-core'
-import { CmsError } from '@tanstack/cms-core/server'
+import { CmsError, isMissingModule, missingPeer } from '@tanstack/cms-core/server'
 import type { AnyImageAdapter, AnyTextAdapter } from '@tanstack/ai'
+import type * as TanstackAi from '@tanstack/ai'
+
+/**
+ * Load `@tanstack/ai` (chat, image generation, tool helpers), or throw
+ * `NOT_CONFIGURED` naming the package to install. Lives here, not in core, so
+ * the engine never reaches for `@tanstack/ai`; `@tanstack/cms-api` is the AI
+ * integration surface.
+ */
+export async function loadTanstackAi(): Promise<typeof TanstackAi> {
+  try {
+    return await import('@tanstack/ai')
+  } catch (e) {
+    if (isMissingModule(e, '@tanstack/ai')) {
+      throw missingPeer('@tanstack/ai', 'AI features')
+    }
+    throw e
+  }
+}
 
 export interface CmsAiCapabilityFlags {
   text: boolean

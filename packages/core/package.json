@@ -24,6 +24,7 @@
     "./definition": "./src/definition.ts",
     "./read": "./src/read.ts",
     "./server": "./src/server.ts",
+    "./ai": "./src/ai.ts",
     "./interfaces-quickjs": "./src/interfaces-quickjs.ts",
     "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
@@ -58,6 +59,10 @@
       "./server": {
         "types": "./dist/server.d.ts",
         "import": "./dist/server.js"
+      },
+      "./ai": {
+        "types": "./dist/ai.d.ts",
+        "import": "./dist/ai.js"
       },
       "./interfaces-quickjs": {
         "types": "./dist/interfaces-quickjs.d.ts",

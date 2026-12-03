@@ -6,6 +6,7 @@ export default defineConfig({
     'src/definition.ts',
     'src/read.ts',
     'src/server.ts',
+    'src/ai.ts',
     'src/interfaces-quickjs.ts',
     'src/flags.ts',
     'src/storage.ts',

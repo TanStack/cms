@@ -49,7 +49,7 @@ Rules (§2, §4, §5, §8):
 export async function createEnrichmentWebTools(
   depth: EnrichmentDepth = 'deep',
 ) {
-  const { loadTanstackAi } = await import('@tanstack/cms-core/server')
+  const { loadTanstackAi } = await import('@tanstack/cms-api')
   const { toolDefinition } = await loadTanstackAi()
   const budget = createBudgetTracker(depth)
   const provider = getSearchProvider()

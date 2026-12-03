@@ -27,7 +27,7 @@ Non-negotiable rules (§6.1):
 4. CROSS-PERSON BRIEFINGS: When asked for a briefing (e.g. "Brief me on everyone I'm seeing at the Summit" or "Who do I know working on durable state for agents?"), group results in priority tier order (\`tier-1\`, \`tier-2\`, \`tier-3\`, \`unranked\`), include each person's headline, talk title + hook, and whether we have already interacted with them.`
 
 export async function createAskExtraTools() {
-  const { loadTanstackAi } = await import('@tanstack/cms-core/server')
+  const { loadTanstackAi } = await import('@tanstack/cms-api')
   const { toolDefinition } = await loadTanstackAi()
   const offerNextStep = toolDefinition({
     name: 'offer_next_step',

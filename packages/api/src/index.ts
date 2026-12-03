@@ -20,7 +20,12 @@ export {
   resolveAuthSession,
   runAgent,
 } from './ops'
-export { aiCapabilities, resolveImageAdapter, resolveTextAdapter } from './ai'
+export {
+  aiCapabilities,
+  loadTanstackAi,
+  resolveImageAdapter,
+  resolveTextAdapter,
+} from './ai'
 export type { CmsAiCapabilityFlags } from './ai'
 export type {
   ChangeSetReview,

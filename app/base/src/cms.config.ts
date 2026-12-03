@@ -1,5 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, interfaceScheduleHandlers } from '@tanstack/cms-core'
+import { aiRuntime } from '@tanstack/cms-core/ai'
 import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seed } from './seed'
@@ -39,6 +40,7 @@ export const cms = defineCms(definition, {
   events: { dispatch: 'manual' },
   security: { trustForwardedHost: true },
   ai: {
+    runtime: aiRuntime(),
     textAdapter: createServerOnlyFn(async () =>
       (await import('./ai.server')).textAdapter(),
     ),

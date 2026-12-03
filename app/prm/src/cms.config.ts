@@ -15,6 +15,7 @@
  */
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, PERMISSIONS } from '@tanstack/cms-core'
+import { aiRuntime } from '@tanstack/cms-core/ai'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seed } from './seed'
 import { importPeopleOp } from './ops/import-people'
@@ -111,6 +112,7 @@ export const cms = defineCms(definition, {
     ],
   },
   ai: {
+    runtime: aiRuntime(),
     textAdapter: async () => {
       if (!process.env.ANTHROPIC_API_KEY) return null
       const { anthropicText } = await import('@tanstack/ai-anthropic')

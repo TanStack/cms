@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chat } from '@tanstack/ai'
 import { defineCms } from '@tanstack/cms-core'
+import { aiRuntime } from '@tanstack/cms-core/ai'
 import {
   closeStore,
   listPending,
@@ -66,6 +67,7 @@ beforeEach(() => {
       }),
     },
     ai: {
+      runtime: aiRuntime(),
       textAdapter: () => ({ name: 'fake' }),
       agentInstructions: instructions,
     },

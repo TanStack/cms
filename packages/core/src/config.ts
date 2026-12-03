@@ -136,7 +136,25 @@ export interface CmsAgentConfig {
   tools?: (ctx: CmsOpContext) => Array<unknown> | Promise<Array<unknown>>
 }
 
+/**
+ * The `@tanstack/ai` bits the engine needs to expose CMS ops as agent tools.
+ * Injected via `defineCms({ ai: { runtime } })` so core never imports
+ * `@tanstack/ai` itself — use `aiRuntime()` from `@tanstack/cms-core/ai`.
+ * `toolDefinition` is typed opaquely here (keeping core config free of
+ * `@tanstack/ai` types); the server-only agent-tools builder narrows it.
+ */
+export interface CmsAiRuntime {
+  /** `@tanstack/ai`'s `toolDefinition`. */
+  toolDefinition: unknown
+}
+
 export interface CmsAiConfig {
+  /**
+   * The `@tanstack/ai` runtime used to build agent tools (required for agent
+   * tools / MCP / the content agent). Supply with `aiRuntime()` from
+   * `@tanstack/cms-core/ai`. Text/image generation live in `@tanstack/cms-api`.
+   */
+  runtime?: CmsAiRuntime
   /** A `@tanstack/ai` text adapter (OpenAI, Anthropic, Gemini, Ollama, …). */
   textAdapter?: () => unknown
   /** A `@tanstack/ai` image adapter; it must accept an input image to support edits. */

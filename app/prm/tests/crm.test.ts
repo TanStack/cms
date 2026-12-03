@@ -29,6 +29,7 @@ import {
   PERMISSIONS,
 } from '@tanstack/cms-core'
 import type { AnyDocumentStateStrategy, Field } from '@tanstack/cms-core'
+import { aiRuntime } from '@tanstack/cms-core/ai'
 import {
   accessContext,
   actOnDocument,
@@ -105,6 +106,7 @@ function setupCrmTest(extra?: {
       ],
     },
     ai: {
+      runtime: aiRuntime(),
       ...(extra?.textAdapter ? { textAdapter: extra.textAdapter } : {}),
       agents: {
         enrich: enrichAgentConfig,

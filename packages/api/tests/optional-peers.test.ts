@@ -7,6 +7,13 @@ vi.mock('@tanstack/ai', () => {
 vi.mock('@tanstack/ai-mcp/server', () => {
   throw new Error("Cannot find package '@tanstack/ai-mcp' imported from test")
 })
+// `@tanstack/cms-core/ai`'s real `aiRuntime()` statically imports `@tanstack/ai`
+// (mocked absent above). The test harness injects a runtime, so stub the entry
+// with a trivial one — the assertions below exercise the actual AI op / MCP
+// paths, which still resolve `@tanstack/ai` / `@tanstack/ai-mcp` at call time.
+vi.mock('@tanstack/cms-core/ai', () => ({
+  aiRuntime: () => ({ toolDefinition: (_def: unknown) => ({ server: () => ({}) }) }),
+}))
 
 afterEach(cleanup)
 

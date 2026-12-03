@@ -1,11 +1,13 @@
 /**
- * Loaders for optional peer dependencies, so the engine only needs them when
- * a feature that uses them runs.
+ * Helpers for optional peer dependencies: detect "not installed" and build the
+ * actionable error. Core never loads an optional peer itself — capabilities are
+ * injected via `defineCms` (storage / ai.runtime / interfaces.runtime). These
+ * helpers remain for consumers that load their own peers (e.g. `@tanstack/cms-api`
+ * loading `@tanstack/ai` or `@tanstack/ai-mcp`).
  *
  * Server-only.
  */
 import { CmsError } from '../errors'
-import type * as TanstackAi from '@tanstack/ai'
 
 /**
  * Whether `error` (or an error it wraps as `cause`) is a failure to resolve
@@ -35,16 +37,4 @@ export function missingPeer(specifier: string, feature: string): CmsError {
     `${feature} needs the optional peer dependency "${specifier}". Install it: npm install ${specifier}`,
     'NOT_CONFIGURED',
   )
-}
-
-/** Load `@tanstack/ai`, or throw `NOT_CONFIGURED` naming the package to install. */
-export async function loadTanstackAi(): Promise<typeof TanstackAi> {
-  try {
-    return await import('@tanstack/ai')
-  } catch (e) {
-    if (isMissingModule(e, '@tanstack/ai')) {
-      throw missingPeer('@tanstack/ai', 'AI features')
-    }
-    throw e
-  }
 }
