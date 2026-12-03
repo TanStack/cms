@@ -380,7 +380,16 @@ import tailwindcss from '@tailwindcss/vite'
 import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { tanstackCms } from '@tanstack/cms-ui-react/vite'
 import { definition } from './src/cms.definition'
-export default defineConfig({ plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }), nitro(), react()] })
+export default defineConfig({
+  // Keep the embedded PGlite store external so Nitro traces its adjacent WASM /
+  // data / extension assets (pglite.data, pg_trgm.tar.gz) into .output. Bundling
+  // it drops those runtime binaries and the store can't open — the server boots
+  // then throws "Extension bundle not found" / ENOENT on first request. This is
+  // the documented production pattern for a TanStack Start app using the
+  // embedded engine (see app/prm/vite.config.ts).
+  ssr: { external: ['@electric-sql/pglite'] },
+  plugins: [tanstackCms(), tailwindcss(), tanstackStart({ router: { virtualRouteConfig: createRoutes(definition) } }), nitro({ traceDeps: ['@electric-sql/pglite*'] }), react()],
+})
 `,
 )
 run('pnpm', ['exec', 'vite', 'build'], app, {
@@ -411,13 +420,19 @@ const server = spawn(process.execPath, ['.output/server/index.mjs'], {
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 const origin = `http://127.0.0.1:${port}`
+// Every request is bounded: a server that boots but can't serve (e.g. a store
+// that accepts the connection but never responds) would otherwise hang `fetch`
+// forever — Node's fetch has no default timeout — turning a broken build into a
+// silent wedge instead of a prompt failure.
+const fetchT = (url, init = {}) =>
+  fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(10_000) })
 try {
   let ready = false
   for (let attempt = 0; attempt < 100; attempt++) {
     if (server.exitCode !== null)
       throw new Error('Packed production server exited before readiness')
     try {
-      if ((await fetch(origin)).ok) {
+      if ((await fetchT(origin, { signal: AbortSignal.timeout(3_000) })).ok) {
         ready = true
         break
       }
@@ -425,7 +440,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
   assert.ok(ready, 'Packed production Start app did not become ready')
-  assert.equal((await fetch(`${origin}/api/cms/v1/health`)).status, 200)
+  assert.equal((await fetchT(`${origin}/api/cms/v1/health`)).status, 200)
   const input = {
     collection: 'post',
     id: 'production',
@@ -433,7 +448,7 @@ try {
     create: true,
   }
   const write = (cookie) =>
-    fetch(`${origin}/api/cms/v1/ops/save`, {
+    fetchT(`${origin}/api/cms/v1/ops/save`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -445,7 +460,7 @@ try {
   assert.equal((await write('cms_consumer=admin')).status, 200)
   let automated = false
   for (let attempt = 0; attempt < 50; attempt++) {
-    const response = await fetch(
+    const response = await fetchT(
       `${origin}/api/cms/v1/ops/list?collection=post`,
     )
     assert.equal(response.status, 200)
@@ -464,7 +479,7 @@ try {
     automated,
     'Automatic event dispatch must survive the packed production build',
   )
-  const page = await fetch(`${origin}/post/production`)
+  const page = await fetchT(`${origin}/post/production`)
   assert.equal(page.status, 200)
   assert.ok((await page.text()).includes('Packed production'))
   console.log(
