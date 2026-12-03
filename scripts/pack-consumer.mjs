@@ -175,9 +175,11 @@ export const definition = defineCmsDefinition({
 writeFileSync(
   join(app, 'src/cms.config.ts'),
   `import { defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { definition } from './cms.definition'
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   dataDir: typeof process === 'undefined' ? undefined : process.env.CMS_DATA_DIR,
   blockTypes: [],
   eventHandlers: [{
@@ -298,6 +300,7 @@ assert.equal(
 const dataDir = mkdtempSync(join(tmpdir(), 'cms-consumer-data-'))
 defineCms({
   dataDir,
+  storage: createPgliteStorage({ dataDir: join(dataDir, 'pglite') }),
   collections: [
     {
       name: 'post',
