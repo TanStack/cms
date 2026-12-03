@@ -29,11 +29,17 @@
     "jobs": {
       "cms-outbox-drain": {
         "entry": "./src/jobs.ts#outboxDrain",
-        "schedule": { "type": "interval", "every": "5m" }
+        "schedule": {
+          "type": "interval",
+          "every": "5m"
+        }
       },
       "cms-scheduler-tick": {
         "entry": "./src/jobs.ts#schedulerTick",
-        "schedule": { "type": "interval", "every": "5m" }
+        "schedule": {
+          "type": "interval",
+          "every": "5m"
+        }
       }
     }
   }
