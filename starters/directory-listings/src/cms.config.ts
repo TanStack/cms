@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { CmsError, defineCms, defineOp } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   publicContext,
   queryDocumentSummariesAs,
@@ -29,6 +30,7 @@ export function registerDirectoryListingsCms(
   }
 
   return defineCms(definition, {
+    storage: createPgliteStorage,
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     ops: [
       defineOp({

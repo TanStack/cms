@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
 export { HOST_EMBEDDED_CMS_ROUTES } from './cms.definition'
@@ -37,6 +38,7 @@ export function registerExistingAppCms(options: { dataDir: string }) {
   }
 
   return defineCms(definition, {
+    storage: createPgliteStorage,
     dataDir: options.dataDir,
     blockTypes: [],
     auth,

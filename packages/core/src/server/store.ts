@@ -12,9 +12,9 @@
 export { CmsError, isCmsError, toCmsError, statusForCode } from '../errors'
 export type { CmsErrorCode, CmsErrorJson } from '../errors'
 export {
-  ensureDefaultAdapter,
   getStorage,
   resolveStorageAdapter,
+  setDefaultStorageFactory,
 } from './storage'
 export type {
   WriteType,

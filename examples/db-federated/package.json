@@ -15,6 +15,7 @@
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-client": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/db": "0.15.2",
     "@tanstack/query-core": "^5.105.0",

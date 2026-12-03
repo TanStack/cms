@@ -13,7 +13,6 @@ import {
 } from '@tanstack/cms-core'
 import {
   CmsError,
-  ensureDefaultAdapter,
   getStorage,
   resolveStorageAdapter,
   shareCmsEventScope,
@@ -78,10 +77,8 @@ async function registryFrom(tx: StorageOps): Promise<SchemaRegistry> {
 export async function readRegistry(): Promise<SchemaRegistry> {
   // Open the registry before getStorage can run scheduled publishing, so
   // scheduled documents use the persisted schema even on a cold process.
-  // `resolveStorageAdapter()` is synchronous, so the embedded default engine
-  // (when an app configures no `storage`) must be constructed first — otherwise
-  // it throws "Default storage is not initialized yet" on a cold process.
-  await ensureDefaultAdapter()
+  // `resolveStorageAdapter()` constructs the configured adapter synchronously
+  // (a `StorageFactory` is resolved on first access), so no priming step.
   const adapter = resolveStorageAdapter()
   await adapter.init()
   if (await adapter.getMeta(SCHEMA_META_KEY)) {
@@ -606,7 +603,11 @@ export async function publishCollectionBlueprints(
         .map((e) => [e.name, runtimeCollection(e)]),
     )
     if (cfg.storage) {
-      cfg.storage = snapshotStorage(cfg.storage, updatedRegistry.revision)
+      // `cfg.storage` may be a `StorageFactory`; snapshot the resolved adapter.
+      cfg.storage = snapshotStorage(
+        resolveStorageAdapter(),
+        updatedRegistry.revision,
+      )
     }
     const storeCtx = registryContext.getStore()
     if (storeCtx) {

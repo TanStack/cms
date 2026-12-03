@@ -3,6 +3,9 @@ export default defineConfig({
   test: {
     name: 'base',
     environment: 'node',
+    // Core ships no storage default; restore the embedded PGlite engine
+    // for tests that don't inject their own `storage`.
+    setupFiles: ['@tanstack/cms-store-postgres/testing'],
     include: ['tests/**/*.test.ts'],
     fileParallelism: false,
     // Tests drive the embedded PGlite engine (WASM init) and multi-step

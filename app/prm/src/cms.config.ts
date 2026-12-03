@@ -15,6 +15,7 @@
  */
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, PERMISSIONS } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seed } from './seed'
 import { importPeopleOp } from './ops/import-people'
 import { enrichAgentConfig, ENRICHMENT_SKILL_PROMPT } from './agents/enrich'
@@ -39,6 +40,7 @@ if (typeof process !== 'undefined' && process.versions?.node) {
 }
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   ...(initialDataDir ? { dataDir: initialDataDir } : {}),
   blockTypes: [],
   ops: [importPeopleOp],

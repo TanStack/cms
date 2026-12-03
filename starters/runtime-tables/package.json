@@ -11,6 +11,7 @@
   "dependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "react": "^19.2.3",
     "react-dom": "^19.2.3"

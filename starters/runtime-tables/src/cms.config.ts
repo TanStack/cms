@@ -1,4 +1,5 @@
 import { defineCms, defineCollection } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   approve,
   stageWrite,
@@ -71,6 +72,7 @@ export function registerRuntimeTablesCms(
 ) {
   if (options.dataDir) activeDataDir = options.dataDir
   return defineCms({
+    storage: createPgliteStorage,
     ...(activeDataDir ? { dataDir: activeDataDir } : {}),
     collections: [
       schemaDefinitionCollection,

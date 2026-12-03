@@ -42,7 +42,7 @@ import type {
   StandardSchemaV1,
 } from './schema'
 import type { CmsAuthConfig, CmsSession } from './lib/auth'
-import type { StorageAdapter } from './storage/types'
+import type { StorageAdapter, StorageFactory } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { MediaKind } from './media/sniff'
 import type { CollectionAccess, Permission } from './lib/access'
@@ -315,11 +315,14 @@ export interface CmsConfig {
    */
   publishing?: PublishingStrategy
   /**
-   * Persistence backend. Defaults to the embedded Postgres engine (PGlite) at
-   * `<dataDir>/pglite` via `@tanstack/cms-store-postgres/pglite`; use
-   * `createPostgresStorage()` against a server for production (D12).
+   * Persistence backend — required (the engine has no built-in default, so core
+   * never imports a storage package). For the embedded Postgres engine (PGlite):
+   * `import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'`
+   * then `storage: createPgliteStorage` (a {@link StorageFactory} the engine
+   * hands the resolved `<dataDir>/pglite`). Use `createPostgresStorage({...})`
+   * against a server for production (D12). May also be a ready `StorageAdapter`.
    */
-  storage?: StorageAdapter
+  storage?: StorageAdapter | StorageFactory
   /**
    * Media byte store. Defaults to `createLocalMedia()` at `<dataDir>/uploads`. See
    * `@tanstack/cms-core/media` and `@tanstack/cms-media-s3`.

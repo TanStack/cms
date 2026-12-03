@@ -22,6 +22,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./pglite": "./src/pglite.ts",
+    "./testing": "./src/testing.ts",
     "./package.json": "./package.json"
   },
   "main": "./src/index.ts",
@@ -41,6 +42,10 @@
       "./pglite": {
         "types": "./dist/pglite.d.ts",
         "import": "./dist/pglite.js"
+      },
+      "./testing": {
+        "types": "./dist/testing.d.ts",
+        "import": "./dist/testing.js"
       },
       "./package.json": "./package.json"
     },

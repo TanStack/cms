@@ -1,11 +1,13 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, interfaceScheduleHandlers } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seed } from './seed'
 import { baseOps } from './operations'
 import { definition } from './cms.definition'
 import { collectionRuntimes } from './collection-runtime'
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   collections: collectionRuntimes,
   blockTypes: [],
   seed,
