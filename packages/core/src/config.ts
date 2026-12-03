@@ -52,6 +52,7 @@ import type {
   OpInputOf,
   OpOutputOf,
 } from './ops'
+import type { InterfaceRuntime } from './interfaces'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 import type { AnyDocumentStateStrategy } from './document-state'
 import type { PublishingStrategy } from './publishing'
@@ -292,6 +293,13 @@ export interface CmsConfig {
   /** Opt in to persisted code-mode pages/reports using a CMS content collection. */
   interfaces?: {
     collection: string
+    /**
+     * The sandbox runtime that runs interface code. Required when `interfaces`
+     * is set, so core never imports the isolate/code-mode packages itself:
+     * `import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'`
+     * then `runtime: quickjsInterfaceRuntime()`.
+     */
+    runtime: InterfaceRuntime
     /** Resolve the schedule owner's CURRENT access; null suspends execution. Server-only. */
     scheduleSession?: (
       userId: string,

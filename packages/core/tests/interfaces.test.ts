@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { quickjsInterfaceRuntime } from '../src/interfaces-quickjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -112,7 +113,7 @@ beforeEach(async () => {
     ],
     blockTypes: [],
     dataDir: dir,
-    interfaces: { collection: 'interfaces' },
+    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
     events: { dispatch: 'manual' },
   })
   await commitDocument('recipes', 'eggs', {

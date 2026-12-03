@@ -10,7 +10,9 @@ import {
 import type {
   InterfaceDefinition,
   InterfaceResult,
+  InterfaceRuntime,
   InterfaceState,
+  IsolateDriver,
 } from '../interfaces'
 import type { CmsOpContext } from '../ops'
 import type { Doc, JsonValue } from '../schema'
@@ -114,10 +116,22 @@ export function createInterfaceQuery(
     return { items, total: result.total }
   }
 }
-export async function interfaceDriver() {
-  const { createQuickJSIsolateDriver } =
-    await import('@tanstack/ai-isolate-quickjs')
-  return createQuickJSIsolateDriver()
+/** The injected interface runtime, or a `NOT_CONFIGURED` error naming the fix. */
+function interfaceRuntime(): InterfaceRuntime {
+  const runtime = getCmsConfig().interfaces?.runtime
+  if (!runtime) {
+    throw new CmsError(
+      'Code-mode interfaces need a runtime. Add: ' +
+        "import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'" +
+        ' then `defineCms({ interfaces: { collection, runtime: quickjsInterfaceRuntime() } })`.',
+      'NOT_CONFIGURED',
+    )
+  }
+  return runtime
+}
+
+export async function interfaceDriver(): Promise<IsolateDriver> {
+  return interfaceRuntime().createDriver()
 }
 const jsonResult = z.record(z.string(), z.json())
 /** Every run uses fresh isolates; persistence is the stored code, not a shared VM. */
@@ -171,9 +185,10 @@ export async function executeInterface(
   return { result, evidence }
 }
 async function validateHandlerSyntax(code: string) {
-  const { stripTypeScript } = await import('@tanstack/ai-code-mode')
+  const runtime = interfaceRuntime()
+  const { stripTypeScript } = runtime
   const sandbox = await (
-    await interfaceDriver()
+    await runtime.createDriver()
   ).createContext({ bindings: {}, timeout: 2000, memoryLimit: 32 })
   try {
     const js = await stripTypeScript(`async function action() { ${code}\n }`)
@@ -195,8 +210,9 @@ async function executeCode(
   event?: JsonValue,
   stageWrites = true,
 ) {
-  const { stripTypeScript } = await import('@tanstack/ai-code-mode')
-  const driver = await interfaceDriver()
+  const runtime = interfaceRuntime()
+  const { stripTypeScript } = runtime
+  const driver = await runtime.createDriver()
   let bindingError: unknown
   let writes = 0
   const sandbox = await driver.createContext({

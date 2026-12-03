@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { defineCms } from '@tanstack/cms-core'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import type { InterfaceResult } from '@tanstack/cms-core'
 import { InterfaceView } from '../src/components/interface-renderer'
 
@@ -47,7 +48,7 @@ it('keeps invalidations from an interrupted partial refresh when another collect
   defineCms({
     collections: [],
     blockTypes: [],
-    interfaces: { collection: 'interfaces' },
+    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
   })
   vi.stubGlobal('EventSource', Stream)
   const view = {
