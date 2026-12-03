@@ -14,10 +14,10 @@ export default defineConfig({
     // Many tests spin up the embedded PGlite engine (WASM init) and some bulk-
     // import thousands of documents; the 5s default flakes out on loaded CI
     // runners (e.g. the minimum-Node job). Give DB-backed tests headroom.
-    testTimeout: 20_000,
+    testTimeout: 60_000,
     // Hooks boot PGlite/seed; match testTimeout so coverage
     // instrumentation on slow CI runners doesn't trip the 10s default.
-    hookTimeout: 20_000,
+    hookTimeout: 60_000,
     include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     coverage: {
       provider: 'v8',
