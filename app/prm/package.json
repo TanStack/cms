@@ -53,7 +53,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.15",
     "@playwright/test": "^1.64.1",
-    "@tailwindcss/vite": "^4.1.18",
+    "@tailwindcss/vite": "^4.3.5",
     "@tanstack/cms-cli": "workspace:*",
     "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/router-plugin": "^1.168.48",
@@ -63,7 +63,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "4.1.11",
-    "tailwindcss": "^4.1.18",
+    "tailwindcss": "^4.3.5",
     "typescript": "5.9.3",
     "vite": "^8.2.1",
     "vitest": "4.1.11"
