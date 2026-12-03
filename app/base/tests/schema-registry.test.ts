@@ -88,7 +88,10 @@ beforeEach(() => {
     blockTypes: [],
     seed,
     ops: baseOps,
-    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     dataDir: dir,
     events: { dispatch: 'manual' },
     auth: {

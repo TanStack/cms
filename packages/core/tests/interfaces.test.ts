@@ -113,7 +113,10 @@ beforeEach(async () => {
     ],
     blockTypes: [],
     dataDir: dir,
-    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     events: { dispatch: 'manual' },
   })
   await commitDocument('recipes', 'eggs', {

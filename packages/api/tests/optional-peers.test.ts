@@ -13,7 +13,9 @@ vi.mock('@tanstack/ai-mcp/server', () => {
 // with a trivial one — the assertions below exercise the actual AI op / MCP
 // paths, which still resolve `@tanstack/ai` / `@tanstack/ai-mcp` at call time.
 vi.mock('@tanstack/cms-core/ai', () => ({
-  aiRuntime: () => ({ toolDefinition: (_def: unknown) => ({ server: () => ({}) }) }),
+  aiRuntime: () => ({
+    toolDefinition: (_def: unknown) => ({ server: () => ({}) }),
+  }),
 }))
 
 afterEach(cleanup)

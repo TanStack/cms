@@ -37,7 +37,10 @@ async function call(name: string, input: unknown, role = 'admin') {
 }
 beforeEach(async () => {
   setupCms({
-    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     collections: [
       defineInterfaceCollection(),
       {

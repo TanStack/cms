@@ -13,11 +13,7 @@ import { isCollectionReadOnly } from '../schema'
 import { requireStorageCapability } from '../storage/capabilities'
 import { denormalize } from './indexing'
 import { resolveMediaAdapter } from './media'
-import {
-  getStorage,
-  resolveStorageAdapter,
-  uniqueFieldSpecs,
-} from './storage'
+import { getStorage, resolveStorageAdapter, uniqueFieldSpecs } from './storage'
 import { enqueueEvent } from './outbox'
 import { systemContext } from './access-context'
 import {

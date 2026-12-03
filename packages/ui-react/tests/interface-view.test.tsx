@@ -48,7 +48,10 @@ it('keeps invalidations from an interrupted partial refresh when another collect
   defineCms({
     collections: [],
     blockTypes: [],
-    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
   })
   vi.stubGlobal('EventSource', Stream)
   const view = {

@@ -87,7 +87,10 @@ beforeEach(() => {
     blockTypes: [],
     seed,
     ops: baseOps,
-    interfaces: { collection: 'interfaces', runtime: quickjsInterfaceRuntime() },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     dataDir: dir,
     auth: {
       getUser: ({ request }) => dbUser(request),

@@ -859,9 +859,7 @@ export function isCollectionReadOnly(
     // read a flag. Factories are the writable embedded/server engines, so treat
     // them as not read-only (a ready read-only adapter still reports via object).
     globalReadOnly =
-      typeof cfg.storage === 'function'
-        ? false
-        : Boolean(cfg.storage?.readOnly)
+      typeof cfg.storage === 'function' ? false : Boolean(cfg.storage?.readOnly)
   } catch {
     // config not registered
   }

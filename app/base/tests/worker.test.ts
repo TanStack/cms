@@ -53,7 +53,11 @@ describe('Base background interface worker', () => {
       seed,
       blockTypes: [],
       dataDir: dir,
-      interfaces: { collection: 'interfaces', scheduleSession, runtime: quickjsInterfaceRuntime() },
+      interfaces: {
+        collection: 'interfaces',
+        scheduleSession,
+        runtime: quickjsInterfaceRuntime(),
+      },
       events: { dispatch: 'manual' },
       eventHandlers: interfaceScheduleHandlers(
         'interfaces',

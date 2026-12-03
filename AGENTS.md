@@ -39,13 +39,13 @@ they only enter a bundle when the app imports the opt-in entry. This is enforced
 at **bundle time** (not just runtime) by `packages/core/tests/bundle-seams.test.ts`
 — a dynamic `import()` is not enough, because a single-file bundler inlines it.
 
-| Capability | Inject into `defineCms` | Opt-in entry | Heavy dep |
-|---|---|---|---|
-| Storage | `storage: createPgliteStorage` (a `StorageFactory`) | `@tanstack/cms-store-postgres/pglite` | PGlite (WASM) |
-| AI agent tools | `ai: { runtime: aiRuntime() }` | `@tanstack/cms-core/ai` | `@tanstack/ai` |
+| Capability           | Inject into `defineCms`                                          | Opt-in entry                            | Heavy dep                          |
+| -------------------- | ---------------------------------------------------------------- | --------------------------------------- | ---------------------------------- |
+| Storage              | `storage: createPgliteStorage` (a `StorageFactory`)              | `@tanstack/cms-store-postgres/pglite`   | PGlite (WASM)                      |
+| AI agent tools       | `ai: { runtime: aiRuntime() }`                                   | `@tanstack/cms-core/ai`                 | `@tanstack/ai`                     |
 | Code-mode interfaces | `interfaces: { collection, runtime: quickjsInterfaceRuntime() }` | `@tanstack/cms-core/interfaces-quickjs` | QuickJS + `@tanstack/ai-code-mode` |
-| WebMCP (browser) | import `startWebMcpServer` | `@tanstack/cms-core/webmcp` | MCP SDK + MCP-B |
-| HTTP MCP (server) | `createCmsApiHandler({ mcp: cmsMcp })` | `@tanstack/cms-api/mcp` | `@tanstack/ai-mcp` |
+| WebMCP (browser)     | import `startWebMcpServer`                                       | `@tanstack/cms-core/webmcp`             | MCP SDK + MCP-B                    |
+| HTTP MCP (server)    | `createCmsApiHandler({ mcp: cmsMcp })`                           | `@tanstack/cms-api/mcp`                 | `@tanstack/ai-mcp`                 |
 
 Rules for new work:
 

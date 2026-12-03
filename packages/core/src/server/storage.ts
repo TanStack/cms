@@ -114,7 +114,7 @@ export function notifyStorageCommit(): void {
 const MISSING_STORAGE =
   'No `storage` configured. The engine has no built-in default. For the ' +
   'embedded Postgres engine (dev): install @tanstack/cms-store-postgres and ' +
-  "@electric-sql/pglite, then `import { createPgliteStorage } from " +
+  '@electric-sql/pglite, then `import { createPgliteStorage } from ' +
   "'@tanstack/cms-store-postgres/pglite'` and pass " +
   '`defineCms({ storage: createPgliteStorage })`. For production, pass ' +
   '`createPostgresStorage({ ... })` against a Postgres server.'
@@ -857,7 +857,8 @@ export async function closeAllStorage(): Promise<void> {
   try {
     const cfg = getCmsConfig()
     // A factory's adapter is already in `factoryAdapters`; add only a ready one.
-    if (cfg.storage && typeof cfg.storage !== 'function') adapters.add(cfg.storage)
+    if (cfg.storage && typeof cfg.storage !== 'function')
+      adapters.add(cfg.storage)
     for (const col of Object.values(cfg.collections)) {
       if (col.storage) adapters.add(col.storage)
     }

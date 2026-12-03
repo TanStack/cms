@@ -629,7 +629,9 @@ describe('1.0 request invariants', () => {
       body,
       duplex: 'half',
     } as RequestInit)
-    expect((await createCmsApiHandler({ mcp: cmsMcp })(request)).status).toBe(413)
+    expect((await createCmsApiHandler({ mcp: cmsMcp })(request)).status).toBe(
+      413,
+    )
     expect(chunks).toBeLessThan(10)
     expect(cancelled).toBe(true)
   })
