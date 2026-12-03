@@ -11,6 +11,9 @@
  *
  * Server-only.
  */
+/* oxlint-disable typescript/consistent-type-imports -- the `@tanstack/ai` tool
+   type is only reachable via a type-only `import()`; a top-level value import
+   would pull `@tanstack/ai` into core's bundle (see the bundle-seams test). */
 import { getCmsConfig } from '../config'
 import type { CmsOpDefinition, CmsToolResult } from '../ops'
 import {
@@ -76,7 +79,6 @@ export async function cmsTools(actor: string, options?: CmsToolsOptions) {
   const runtime = typeof provided === 'function' ? await provided() : provided
   // A type-only `import()` keeps the precise `@tanstack/ai` type without a
   // value import (which would pull it into core's bundle).
-  // oxlint-disable-next-line typescript/consistent-type-imports
   const toolDefinition =
     runtime.toolDefinition as typeof import('@tanstack/ai').toolDefinition
   const buildSession = options?.access?.session
