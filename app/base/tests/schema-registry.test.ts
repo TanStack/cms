@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, describe, it, expect } from 'vitest'
 import { defineCms, getCmsConfig, normalizeSession } from '@tanstack/cms-core'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import type { CmsOpContext, Doc } from '@tanstack/cms-core'
 import {
   accessContext,
@@ -87,7 +88,10 @@ beforeEach(() => {
     blockTypes: [],
     seed,
     ops: baseOps,
-    interfaces: { collection: 'interfaces' },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     dataDir: dir,
     events: { dispatch: 'manual' },
     auth: {

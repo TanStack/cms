@@ -13,6 +13,7 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CmsError } from '../errors'
 import { cmsLogger, getCmsConfig, runWithCmsConfig } from '../config'
 import { isCollectionReadOnly } from '../schema'
 import { evaluateStorageQuery } from '../storage/evaluate'
@@ -29,10 +30,12 @@ import type {
   OutboxOps,
   PendingRecord,
   StorageAdapter,
+  StorageFactory,
   StorageOps,
 } from '../storage/types'
 
-const defaultAdapters = new Map<string, StorageAdapter>()
+/** Adapters built from a `StorageFactory`, resolved once per config. */
+const factoryAdapters = new Map<ResolvedCmsConfig, StorageAdapter>()
 const compositeAdapters = new WeakMap<ResolvedCmsConfig, StorageAdapter>()
 const ready = new WeakMap<StorageAdapter, Promise<void>>()
 const lastScheduledRun = new WeakMap<StorageAdapter, number>()
@@ -108,61 +111,47 @@ export function notifyStorageCommit(): void {
   dispatchLoading.set(config, loading)
 }
 
-/** The embedded default engine's data directory for the active config. */
-function defaultPglitePath(): string {
-  return `${resolveDataDir()}/pglite`
+const MISSING_STORAGE =
+  'No `storage` configured. The engine has no built-in default. For the ' +
+  'embedded Postgres engine (dev): install @tanstack/cms-store-postgres and ' +
+  '@electric-sql/pglite, then `import { createPgliteStorage } from ' +
+  "'@tanstack/cms-store-postgres/pglite'` and pass " +
+  '`defineCms({ storage: createPgliteStorage })`. For production, pass ' +
+  '`createPostgresStorage({ ... })` against a Postgres server.'
+
+let defaultStorageFactory: StorageFactory | null = null
+
+/**
+ * Opt-in process-wide fallback `StorageFactory`, used only when a config omits
+ * `storage`. Off by default — core ships no storage, so a production app that
+ * forgets `storage` still gets the `MISSING_STORAGE` error and no storage
+ * package is ever imported or bundled. This exists for test harnesses and
+ * single-config dev servers that want the embedded engine without repeating it
+ * in every `defineCms` (e.g. `@tanstack/cms-store-postgres/testing` wires it to
+ * `createPgliteStorage`). Pass `null` to clear.
+ */
+export function setDefaultStorageFactory(factory: StorageFactory | null): void {
+  defaultStorageFactory = factory
 }
 
 /**
- * Load and cache the default store when an app configures none: embedded
- * Postgres (PGlite), the dev engine (D12), keyed by its data directory so each
- * config/test gets its own. A dynamic `import()` keeps core free of a static
- * dependency on `@tanstack/cms-store-postgres` (which depends on core); the
- * `init` scaffold installs it + `@electric-sql/pglite`.
+ * The app-configured base adapter: a ready `StorageAdapter`, or a
+ * `StorageFactory` the engine resolves once (handing it the data directory it
+ * should persist in). Throws a `NOT_CONFIGURED` `CmsError` naming the exact
+ * import to add when `storage` is absent — core never falls back to a storage
+ * package of its own. Synchronous: factories must construct without awaiting
+ * (both `createPgliteStorage` and `createPostgresStorage` do).
  */
-async function getDefaultAdapter(): Promise<StorageAdapter> {
-  const path = defaultPglitePath()
-  let adapter = defaultAdapters.get(path)
+function baseAdapterFor(cfg: ResolvedCmsConfig): StorageAdapter {
+  const storage = cfg.storage ?? defaultStorageFactory
+  if (!storage) throw new CmsError(MISSING_STORAGE, 'NOT_CONFIGURED')
+  if (typeof storage !== 'function') return storage
+  let adapter = factoryAdapters.get(cfg)
   if (!adapter) {
-    let createPgliteStorage
-    try {
-      ;({ createPgliteStorage } =
-        await import('@tanstack/cms-store-postgres/pglite'))
-    } catch {
-      throw new Error(
-        'No `storage` configured and the embedded engine is unavailable. ' +
-          'Install @tanstack/cms-store-postgres and @electric-sql/pglite, or ' +
-          'pass defineCms({ storage }).',
-      )
-    }
-    adapter = createPgliteStorage({ dataDir: path })
-    defaultAdapters.set(path, adapter)
+    adapter = storage({ dataDir: `${resolveDataDir()}/pglite` })
+    factoryAdapters.set(cfg, adapter)
   }
   return adapter
-}
-
-/** The cached default adapter for the sync resolvers; `getStorage` loads it first. */
-function requireDefaultAdapter(): StorageAdapter {
-  const adapter = defaultAdapters.get(defaultPglitePath())
-  if (!adapter) {
-    throw new Error(
-      'Default storage is not initialized yet; call getStorage() first.',
-    )
-  }
-  return adapter
-}
-
-/**
- * Construct (not initialize) the default engine so the synchronous resolvers
- * can return it. Callers that read the adapter without going through
- * `getStorage` (status/migrate/backup) must await this first.
- */
-export async function ensureDefaultAdapter(): Promise<void> {
-  const cfg = getCmsConfig()
-  const allColsHaveStorage =
-    Object.keys(cfg.collections).length > 0 &&
-    Object.values(cfg.collections).every((c) => Boolean(c.storage))
-  if (!cfg.storage && !allColsHaveStorage) await getDefaultAdapter()
 }
 
 function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
@@ -177,11 +166,14 @@ function createCompositeStorage(cfg: ResolvedCmsConfig): StorageAdapter {
     Boolean(a.readOnly),
   )
   const needsBaseAdapter = Boolean(cfg.storage) || !allColsHaveStorage
-  let baseAdapter: StorageAdapter | null = cfg.storage ?? null
+  // A `StorageFactory` resolves lazily (like the old embedded default), so a
+  // read-only, all-collections-have-storage config never constructs it.
+  let baseAdapter: StorageAdapter | null =
+    typeof cfg.storage === 'function' ? null : (cfg.storage ?? null)
 
   function getBase(): StorageAdapter {
     if (!baseAdapter) {
-      baseAdapter = requireDefaultAdapter()
+      baseAdapter = baseAdapterFor(cfg)
     }
     return baseAdapter
   }
@@ -754,8 +746,7 @@ export function resolveStorageAdapter(): StorageAdapter {
     }
     return composite
   }
-  if (cfg.storage) return cfg.storage
-  return requireDefaultAdapter()
+  return baseAdapterFor(cfg)
 }
 
 function indexedFields(): Array<string> {
@@ -823,7 +814,6 @@ export async function getStorage(options?: {
   /** Dispatcher internals must not kick themselves while acquiring storage. */
   dispatch?: boolean
 }): Promise<StorageAdapter> {
-  await ensureDefaultAdapter()
   const adapter = resolveStorageAdapter()
   let init = ready.get(adapter)
   if (!init) {
@@ -863,10 +853,12 @@ export async function getStorage(options?: {
 export async function closeAllStorage(): Promise<void> {
   await Promise.all(dispatchLoading.values())
   await dispatchStop?.()
-  const adapters = new Set<StorageAdapter>(defaultAdapters.values())
+  const adapters = new Set<StorageAdapter>(factoryAdapters.values())
   try {
     const cfg = getCmsConfig()
-    if (cfg.storage) adapters.add(cfg.storage)
+    // A factory's adapter is already in `factoryAdapters`; add only a ready one.
+    if (cfg.storage && typeof cfg.storage !== 'function')
+      adapters.add(cfg.storage)
     for (const col of Object.values(cfg.collections)) {
       if (col.storage) adapters.add(col.storage)
     }
@@ -888,7 +880,7 @@ export async function closeAllStorage(): Promise<void> {
       // already closed
     }
   }
-  defaultAdapters.clear()
+  factoryAdapters.clear()
 }
 
 interface LegacyStore {

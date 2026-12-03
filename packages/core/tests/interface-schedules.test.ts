@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { quickjsInterfaceRuntime } from '../src/interfaces-quickjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -85,6 +86,7 @@ beforeEach(async () => {
     ],
     interfaces: {
       collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
       scheduleSession: () => (enabled ? ctx().session : null),
     },
     events: { dispatch: 'manual' },

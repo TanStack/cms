@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineCms, defineOp } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { queryDocumentSummariesAs } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
@@ -71,6 +72,7 @@ export function registerContactCardsCms(options: { dataDir?: string } = {}) {
   }
 
   return defineCms(definition, {
+    storage: createPgliteStorage,
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     roles: {
       'agent-actor': ['content.read', 'content.write', 'agent.use'],

@@ -1,10 +1,12 @@
 import { createServer } from 'node:http'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { cmsMcp } from '@tanstack/cms-api/mcp'
 import { registerHeadlessCms } from './cms.config'
 
 export function createHeadlessHandler(options: { dataDir?: string } = {}) {
   registerHeadlessCms(options)
-  return createCmsApiHandler()
+  // Headless API: serve the Streamable HTTP MCP server at /api/mcp.
+  return createCmsApiHandler({ mcp: cmsMcp })
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

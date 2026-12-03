@@ -8,6 +8,7 @@
  * tree never collides with the first.
  */
 import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { definition } from './cms.definition'
 import { askAgentConfig } from './agents/ask'
@@ -57,6 +58,7 @@ const ai = {
 }
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   ...(initialDataDir ? { dataDir: initialDataDir } : {}),
   blockTypes,
   ai,

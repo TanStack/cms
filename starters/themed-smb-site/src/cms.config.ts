@@ -1,4 +1,5 @@
 import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
 
@@ -12,6 +13,7 @@ export function registerThemedSmbCms(options: { dataDir?: string } = {}) {
   }
 
   return defineCms(definition, {
+    storage: createPgliteStorage,
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     seo: {
       siteUrl: 'https://oakridge-plumbing.example.com',

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { defineCms } from '@tanstack/cms-core'
+import { aiRuntime } from '@tanstack/cms-core/ai'
 import { closeStore, getStorage } from '@tanstack/cms-core/server'
 import type { CmsConfig } from '@tanstack/cms-core'
 
@@ -20,6 +21,7 @@ export const cookieAuth: NonNullable<CmsConfig['auth']> = {
 export function setupCms(extra: Partial<CmsConfig> = {}): string {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-api-'))
   dirs.push(dataDir)
+  const { ai, ...rest } = extra
   defineCms({
     dataDir,
     collections: [
@@ -35,7 +37,10 @@ export function setupCms(extra: Partial<CmsConfig> = {}): string {
     ],
     blockTypes: [],
     auth: cookieAuth,
-    ...extra,
+    ...rest,
+    // Agent tools need an injected AI runtime; always provide it and let a
+    // test's own `ai` (textAdapter / agents) merge on top.
+    ai: { runtime: aiRuntime(), ...ai },
   })
   return dataDir
 }

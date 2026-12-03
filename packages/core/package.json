@@ -22,7 +22,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./definition": "./src/definition.ts",
+    "./read": "./src/read.ts",
     "./server": "./src/server.ts",
+    "./ai": "./src/ai.ts",
+    "./webmcp": "./src/webmcp.ts",
+    "./interfaces-quickjs": "./src/interfaces-quickjs.ts",
     "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
     "./storage/conformance": "./src/storage/conformance.ts",
@@ -49,9 +53,25 @@
         "types": "./dist/definition.d.ts",
         "import": "./dist/definition.js"
       },
+      "./read": {
+        "types": "./dist/read.d.ts",
+        "import": "./dist/read.js"
+      },
       "./server": {
         "types": "./dist/server.d.ts",
         "import": "./dist/server.js"
+      },
+      "./ai": {
+        "types": "./dist/ai.d.ts",
+        "import": "./dist/ai.js"
+      },
+      "./webmcp": {
+        "types": "./dist/webmcp.d.ts",
+        "import": "./dist/webmcp.js"
+      },
+      "./interfaces-quickjs": {
+        "types": "./dist/interfaces-quickjs.d.ts",
+        "import": "./dist/interfaces-quickjs.js"
       },
       "./flags": {
         "types": "./dist/flags.d.ts",
@@ -147,6 +167,7 @@
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",
     "@tanstack/cms-store-postgres": "workspace:*",
+    "esbuild": "^0.25.0",
     "sharp": "^0.35.5",
     "typescript": "5.9.3",
     "xstate": "^5.33.3"

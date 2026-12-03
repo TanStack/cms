@@ -803,3 +803,21 @@ export interface StorageAdapter extends StorageOps {
    */
   backup?: (path: string) => Promise<void>
 }
+
+/** What a {@link StorageFactory} receives when the engine resolves it. */
+export interface StorageFactoryContext {
+  /**
+   * The resolved data directory the embedded engine should persist in:
+   * `<defineCms({ dataDir })>/pglite`, else `<$CMS_DATA_DIR>/pglite`, else
+   * `<cwd>/.data/pglite`. A factory is free to ignore it (e.g. a server pool).
+   */
+  dataDir: string
+}
+
+/**
+ * A lazy `StorageAdapter`: `defineCms({ storage })` accepts this so the engine
+ * injects the resolved {@link StorageFactoryContext} (notably `dataDir`) at
+ * registration. `createPgliteStorage` has this exact shape, so the common dev
+ * config is `defineCms({ storage: createPgliteStorage })`. Resolved once.
+ */
+export type StorageFactory = (ctx: StorageFactoryContext) => StorageAdapter

@@ -855,7 +855,11 @@ export function isCollectionReadOnly(
     if (typeof collection === 'string') {
       col = cfg.collections[collection]
     }
-    globalReadOnly = Boolean(cfg.storage?.readOnly)
+    // A `StorageFactory` is resolved lazily; don't construct it here just to
+    // read a flag. Factories are the writable embedded/server engines, so treat
+    // them as not read-only (a ready read-only adapter still reports via object).
+    globalReadOnly =
+      typeof cfg.storage === 'function' ? false : Boolean(cfg.storage?.readOnly)
   } catch {
     // config not registered
   }

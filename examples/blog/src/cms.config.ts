@@ -8,6 +8,7 @@
  * and block palette.
  */
 import { defineBlock, defineCms, livePublishing } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -171,6 +172,7 @@ const ai = {
 }
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   blockTypes,
   ai,
   seed,

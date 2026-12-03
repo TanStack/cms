@@ -29,6 +29,7 @@ import {
   PERMISSIONS,
 } from '@tanstack/cms-core'
 import type { AnyDocumentStateStrategy, Field } from '@tanstack/cms-core'
+import { aiRuntime } from '@tanstack/cms-core/ai'
 import {
   accessContext,
   actOnDocument,
@@ -44,6 +45,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createCmsApiHandler, invokeAnyOp } from '@tanstack/cms-api'
+import { cmsMcp } from '@tanstack/cms-api/mcp'
 import { createCmsSearch } from '@tanstack/search-cms'
 import { createSearchStore } from '@tanstack/search-headless'
 import { crmCollections, person } from '../src/collections'
@@ -105,6 +107,7 @@ function setupCrmTest(extra?: {
       ],
     },
     ai: {
+      runtime: aiRuntime(),
       ...(extra?.textAdapter ? { textAdapter: extra.textAdapter } : {}),
       agents: {
         enrich: enrichAgentConfig,
@@ -613,7 +616,7 @@ describe('CRM acceptance criteria (§11)', () => {
   it('§11.12 & §13: /api/mcp refuses unauthenticated calls, scopes read-only key to read tools, and attributes writes to mcp:<agent>', async () => {
     setupCrmTest()
     await seedContent()
-    const handler = createCmsApiHandler()
+    const handler = createCmsApiHandler({ mcp: cmsMcp })
 
     // 1. Unauthenticated call -> 401
     const unauth = await handler(

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { aiRuntime } from '../src/ai'
 import {
   PERMISSIONS,
   UNAUTHENTICATED_SESSION,
@@ -87,7 +88,12 @@ const memo = defineCollection({
 function config(marker: string): CmsConfig {
   const dataDir = mkdtempSync(join(tmpdir(), `tanstack-cms-ctx-${marker}-`))
   dirs.push(dataDir)
-  return { dataDir, collections: [post, memo], blockTypes: [] }
+  return {
+    dataDir,
+    collections: [post, memo],
+    blockTypes: [],
+    ai: { runtime: aiRuntime() },
+  }
 }
 
 async function seeded(): Promise<Cms> {

@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { cmsMcp } from '../src/mcp'
 import { createCmsApiHandler } from '../src/http'
 import { PNG, cleanup, req, setupCms } from './helpers'
 
 afterEach(cleanup)
 
-const handler = createCmsApiHandler()
+const handler = createCmsApiHandler({ mcp: cmsMcp })
 
 function save(headers: Record<string, string>, role = 'admin') {
   return handler(

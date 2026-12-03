@@ -125,6 +125,44 @@ export interface InterfaceResult {
   /** Component ID -> collections actually read during this execution. */
   subscriptions?: Record<string, Array<string>>
 }
+
+/** A host-exposed function the sandboxed code may call (an isolate binding). */
+export interface IsolateBinding {
+  name: string
+  description: string
+  inputSchema: unknown
+  execute: (args: any) => Promise<unknown> | unknown
+}
+
+/** One throwaway sandbox execution context (see `@tanstack/ai-isolate-quickjs`). */
+export interface IsolateContext {
+  execute: (code: string) => Promise<{
+    success: boolean
+    value?: unknown
+    error?: { message?: string }
+  }>
+  dispose: () => Promise<void>
+}
+
+/** Creates isolated contexts to run untrusted interface code (QuickJS, …). */
+export interface IsolateDriver {
+  createContext: (options: {
+    bindings: Record<string, IsolateBinding>
+    timeout?: number
+    memoryLimit?: number
+  }) => Promise<IsolateContext> | IsolateContext
+}
+
+/**
+ * The sandbox + TypeScript-stripping runtime that executes code-mode
+ * interfaces. Injected via `defineCms({ interfaces: { collection, runtime } })`
+ * so core never imports the (heavy, WASM) isolate/code-mode packages itself —
+ * use `quickjsInterfaceRuntime()` from `@tanstack/cms-core/interfaces-quickjs`.
+ */
+export interface InterfaceRuntime {
+  createDriver: () => Promise<IsolateDriver> | IsolateDriver
+  stripTypeScript: (code: string) => Promise<string>
+}
 export const interfaceInputSchema = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9-]{0,99}$/),

@@ -13,11 +13,7 @@ import { getCmsConfig } from '../config'
 import { CmsError } from '../errors'
 import { collections, isCollectionReadOnly, schemaFor } from '../schema'
 import { denormalize } from './indexing'
-import {
-  ensureDefaultAdapter,
-  getStorage,
-  resolveStorageAdapter,
-} from './storage'
+import { getStorage, resolveStorageAdapter } from './storage'
 import type { Collection, ContentMigration, Doc } from '../schema'
 import type { PendingRecord, StorageOps } from '../storage/types'
 import type { WhereClause } from '../storage/where'
@@ -156,7 +152,6 @@ export async function contentMigrationStatus(): Promise<
   )
   if (!migrating.length) return []
   // Opening the store applies schema migrations; a status check mustn't.
-  await ensureDefaultAdapter()
   const schema = await resolveStorageAdapter().schemaStatus?.()
   const storage =
     schema?.current !== undefined && schema.current < (schema.latest ?? 0)

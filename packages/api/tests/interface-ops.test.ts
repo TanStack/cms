@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chat } from '@tanstack/ai'
 import { defineInterfaceCollection, getCmsConfig } from '@tanstack/cms-core'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import { commitDocument, listPending } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '../src/http'
 import { cleanup, req, setupCms } from './helpers'
@@ -36,7 +37,10 @@ async function call(name: string, input: unknown, role = 'admin') {
 }
 beforeEach(async () => {
   setupCms({
-    interfaces: { collection: 'interfaces' },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     collections: [
       defineInterfaceCollection(),
       {

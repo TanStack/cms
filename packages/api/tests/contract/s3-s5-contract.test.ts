@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { cmsMcp } from '../../src/mcp'
 import {
   CMS_EXPORT_FORMAT,
   CMS_EXPORT_VERSION,
@@ -15,7 +16,7 @@ import { cleanup, cookieAuth, req, setupCms } from '../helpers'
 
 afterEach(cleanup)
 
-const handler = createCmsApiHandler()
+const handler = createCmsApiHandler({ mcp: cmsMcp })
 
 function setupContractCms() {
   return setupCms({

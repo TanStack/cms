@@ -4,6 +4,7 @@
  * is in ./cms.definition.ts.
  */
 import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seedDocuments } from './seed-data'
 import { definition } from './cms.definition'
 
@@ -37,6 +38,7 @@ const ai = {
 }
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   blockTypes,
   ai,
   seed: { documents: seedDocuments },

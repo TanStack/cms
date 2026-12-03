@@ -19,7 +19,6 @@ import {
   getAs,
   getMediaItem,
   listMediaItems,
-  loadTanstackAi,
   rateLimit,
   readMedia,
   readDocumentWithPendingAs,
@@ -29,7 +28,7 @@ import {
   systemContext,
   updateMediaItem,
 } from '@tanstack/cms-core/server'
-import { requireImageAdapter } from './ai'
+import { loadTanstackAi, requireImageAdapter } from './ai'
 import {
   maybeMediaItemOutput,
   mediaItemOutput,

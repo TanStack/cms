@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -52,7 +53,11 @@ describe('Base background interface worker', () => {
       seed,
       blockTypes: [],
       dataDir: dir,
-      interfaces: { collection: 'interfaces', scheduleSession },
+      interfaces: {
+        collection: 'interfaces',
+        scheduleSession,
+        runtime: quickjsInterfaceRuntime(),
+      },
       events: { dispatch: 'manual' },
       eventHandlers: interfaceScheduleHandlers(
         'interfaces',

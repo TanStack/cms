@@ -6,8 +6,12 @@
  */
 import { createFileRoute } from '@tanstack/react-router'
 import { handleMcpApi } from '@tanstack/cms-api'
+import { cmsMcp } from '@tanstack/cms-api/mcp'
 
-const handle = ({ request }: { request: Request }) => handleMcpApi(request)
+// Including this route IS the opt-in to the HTTP MCP server: it imports `cmsMcp`
+// (which pulls `@tanstack/ai-mcp`); apps that don't want MCP omit the route.
+const handle = ({ request }: { request: Request }) =>
+  handleMcpApi(request, cmsMcp)
 
 export const Route = createFileRoute('/api/mcp')({
   server: {

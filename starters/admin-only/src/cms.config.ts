@@ -1,4 +1,5 @@
 import { defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { CmsConfig } from '@tanstack/cms-core'
 import type { CreateRoutesSpec } from '@tanstack/cms-ui-react/virtual-routes'
 import { definition } from './cms.definition'
@@ -20,6 +21,7 @@ export function registerAdminOnlyCms(options: { dataDir?: string } = {}) {
   }
 
   return defineCms(definition, {
+    storage: createPgliteStorage,
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     blockTypes: [],
     auth,

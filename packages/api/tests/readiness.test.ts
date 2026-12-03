@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { cmsMcp } from '../src/mcp'
 import { defineCms, getCmsConfig, runWithCmsConfig } from '@tanstack/cms-core'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
@@ -206,7 +207,7 @@ describe('1.0 request invariants', () => {
         deletedAt: null,
       },
     )
-    const response = await createCmsApiHandler()(
+    const response = await createCmsApiHandler({ mcp: cmsMcp })(
       req('/api/cms/v1/ops/save', {
         method: 'POST',
         role: 'author',
@@ -585,7 +586,7 @@ describe('1.0 request invariants', () => {
       doc: { title: '🎉'.repeat(20) },
     })
     expect(body.length).toBeLessThan(100)
-    const response = await createCmsApiHandler()(
+    const response = await createCmsApiHandler({ mcp: cmsMcp })(
       req('/api/cms/v1/ops/save', {
         method: 'POST',
         role: 'editor',
@@ -598,7 +599,7 @@ describe('1.0 request invariants', () => {
 
   it('applies the JSON byte limit to authenticated MCP requests', async () => {
     setupCms({ security: { maxJsonBytes: 100 } })
-    const response = await createCmsApiHandler()(
+    const response = await createCmsApiHandler({ mcp: cmsMcp })(
       req('/api/mcp', {
         method: 'POST',
         role: 'editor',
@@ -628,7 +629,9 @@ describe('1.0 request invariants', () => {
       body,
       duplex: 'half',
     } as RequestInit)
-    expect((await createCmsApiHandler()(request)).status).toBe(413)
+    expect((await createCmsApiHandler({ mcp: cmsMcp })(request)).status).toBe(
+      413,
+    )
     expect(chunks).toBeLessThan(10)
     expect(cancelled).toBe(true)
   })

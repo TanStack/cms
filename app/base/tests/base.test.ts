@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineCms, normalizeSession } from '@tanstack/cms-core'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import {
   accessContext,
   approve,
@@ -86,7 +87,10 @@ beforeEach(() => {
     blockTypes: [],
     seed,
     ops: baseOps,
-    interfaces: { collection: 'interfaces' },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+    },
     dataDir: dir,
     auth: {
       getUser: ({ request }) => dbUser(request),

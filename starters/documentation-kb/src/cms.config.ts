@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { defineCms, defineOp } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   listAs,
   publicContext,
@@ -14,6 +15,7 @@ export function registerDocumentationKbCms(options: { dataDir?: string } = {}) {
   }
 
   return defineCms(definition, {
+    storage: createPgliteStorage,
     ...(options.dataDir ? { dataDir: options.dataDir } : {}),
     theme: {
       name: 'Acme SDK Docs',

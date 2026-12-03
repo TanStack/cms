@@ -42,7 +42,7 @@ import type {
   StandardSchemaV1,
 } from './schema'
 import type { CmsAuthConfig, CmsSession } from './lib/auth'
-import type { StorageAdapter } from './storage/types'
+import type { StorageAdapter, StorageFactory } from './storage/types'
 import type { MediaAdapter } from './media/types'
 import type { MediaKind } from './media/sniff'
 import type { CollectionAccess, Permission } from './lib/access'
@@ -52,6 +52,7 @@ import type {
   OpInputOf,
   OpOutputOf,
 } from './ops'
+import type { InterfaceRuntime } from './interfaces'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 import type { AnyDocumentStateStrategy } from './document-state'
 import type { PublishingStrategy } from './publishing'
@@ -135,7 +136,25 @@ export interface CmsAgentConfig {
   tools?: (ctx: CmsOpContext) => Array<unknown> | Promise<Array<unknown>>
 }
 
+/**
+ * The `@tanstack/ai` bits the engine needs to expose CMS ops as agent tools.
+ * Injected via `defineCms({ ai: { runtime } })` so core never imports
+ * `@tanstack/ai` itself — use `aiRuntime()` from `@tanstack/cms-core/ai`.
+ * `toolDefinition` is typed opaquely here (keeping core config free of
+ * `@tanstack/ai` types); the server-only agent-tools builder narrows it.
+ */
+export interface CmsAiRuntime {
+  /** `@tanstack/ai`'s `toolDefinition`. */
+  toolDefinition: unknown
+}
+
 export interface CmsAiConfig {
+  /**
+   * The `@tanstack/ai` runtime used to build agent tools (required for agent
+   * tools / MCP / the content agent). Supply with `aiRuntime()` from
+   * `@tanstack/cms-core/ai`. Text/image generation live in `@tanstack/cms-api`.
+   */
+  runtime?: CmsAiRuntime
   /** A `@tanstack/ai` text adapter (OpenAI, Anthropic, Gemini, Ollama, …). */
   textAdapter?: () => unknown
   /** A `@tanstack/ai` image adapter; it must accept an input image to support edits. */
@@ -292,6 +311,13 @@ export interface CmsConfig {
   /** Opt in to persisted code-mode pages/reports using a CMS content collection. */
   interfaces?: {
     collection: string
+    /**
+     * The sandbox runtime that runs interface code. Required when `interfaces`
+     * is set, so core never imports the isolate/code-mode packages itself:
+     * `import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'`
+     * then `runtime: quickjsInterfaceRuntime()`.
+     */
+    runtime: InterfaceRuntime
     /** Resolve the schedule owner's CURRENT access; null suspends execution. Server-only. */
     scheduleSession?: (
       userId: string,
@@ -315,11 +341,14 @@ export interface CmsConfig {
    */
   publishing?: PublishingStrategy
   /**
-   * Persistence backend. Defaults to the embedded Postgres engine (PGlite) at
-   * `<dataDir>/pglite` via `@tanstack/cms-store-postgres/pglite`; use
-   * `createPostgresStorage()` against a server for production (D12).
+   * Persistence backend — required (the engine has no built-in default, so core
+   * never imports a storage package). For the embedded Postgres engine (PGlite):
+   * `import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'`
+   * then `storage: createPgliteStorage` (a {@link StorageFactory} the engine
+   * hands the resolved `<dataDir>/pglite`). Use `createPostgresStorage({...})`
+   * against a server for production (D12). May also be a ready `StorageAdapter`.
    */
-  storage?: StorageAdapter
+  storage?: StorageAdapter | StorageFactory
   /**
    * Media byte store. Defaults to `createLocalMedia()` at `<dataDir>/uploads`. See
    * `@tanstack/cms-core/media` and `@tanstack/cms-media-s3`.

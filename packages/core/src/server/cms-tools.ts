@@ -6,10 +6,12 @@
  * writes to the surface that proposed them and every read is scoped to the
  * agent.
  *
- * `@tanstack/ai` is an optional peer, loaded on first call.
+ * The `@tanstack/ai` runtime is injected via `defineCms({ ai: { runtime } })`
+ * (`aiRuntime()` from `@tanstack/cms-core/ai`), so core never imports it.
  *
  * Server-only.
  */
+import { getCmsConfig } from '../config'
 import type { CmsOpDefinition, CmsToolResult } from '../ops'
 import {
   agentOps,
@@ -18,7 +20,6 @@ import {
   runOp,
 } from './cms-ops'
 import type { CoreSkillSummary } from './cms-ops'
-import { loadTanstackAi } from './optional'
 import { isAccessContext } from './access-context'
 import type { AccessContext } from './access-context'
 import { hasPermission } from '../lib/access'
@@ -62,7 +63,19 @@ function callAccess(toolCtx: unknown): AccessContext | undefined {
 }
 
 export async function cmsTools(actor: string, options?: CmsToolsOptions) {
-  const { toolDefinition } = await loadTanstackAi()
+  const runtime = getCmsConfig().ai?.runtime
+  if (!runtime) {
+    throw new CmsError(
+      'Agent tools need an AI runtime. Add: ' +
+        "import { aiRuntime } from '@tanstack/cms-core/ai'" +
+        ' then `defineCms({ ai: { runtime: aiRuntime(), ... } })`.',
+      'NOT_CONFIGURED',
+    )
+  }
+  // A type-only `import()` keeps the precise `@tanstack/ai` type without a
+  // value import (which would pull it into core's bundle).
+  // oxlint-disable-next-line typescript/consistent-type-imports
+  const toolDefinition = runtime.toolDefinition as typeof import('@tanstack/ai').toolDefinition
   const buildSession = options?.access?.session
   const observe = (
     result: Omit<CmsToolResult, 'result'> & { result: unknown },

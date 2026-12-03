@@ -4,7 +4,11 @@ export default defineConfig({
   entry: [
     'src/index.ts',
     'src/definition.ts',
+    'src/read.ts',
     'src/server.ts',
+    'src/ai.ts',
+    'src/webmcp.ts',
+    'src/interfaces-quickjs.ts',
     'src/flags.ts',
     'src/storage.ts',
     'src/storage/conformance.ts',

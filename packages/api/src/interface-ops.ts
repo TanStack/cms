@@ -23,10 +23,9 @@ import {
   getInterfaceScheduleStatus,
   setInterfaceSchedulePaused,
   refreshInterfaceSnapshot,
-  loadTanstackAi,
   interfaceCollectionName,
 } from '@tanstack/cms-core/server'
-import { requireTextAdapter } from './ai'
+import { loadTanstackAi, requireTextAdapter } from './ai'
 
 const ref = z.object({ id: z.string().regex(/^[a-z][a-z0-9-]{0,99}$/) })
 const readInput = ref.extend({
@@ -213,7 +212,11 @@ export const interfaceOps = {
         return { valid: true, components: preview.result.nodes.length }
       })
       const codeMode = createCodeMode({
-        driver: await interfaceDriver(),
+        // Core types the driver structurally (it never imports the isolate
+        // package); narrow to code-mode's own driver type at the boundary.
+        driver: (await interfaceDriver()) as Parameters<
+          typeof createCodeMode
+        >[0]['driver'],
         tools: [queryTool, setTool],
         timeout: 15000,
         memoryLimit: 64,

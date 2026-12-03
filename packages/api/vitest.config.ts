@@ -7,6 +7,9 @@ export default defineConfig({
     dir: './',
     watch: false,
     environment: 'node',
+    // Core ships no storage default; restore the embedded PGlite engine
+    // for tests that don't inject their own `storage`.
+    setupFiles: ['@tanstack/cms-store-postgres/testing'],
     // DB-backed tests (embedded PGlite) flake at the 5s default on the loaded
     // minimum-Node runner; match cms-cli's headroom.
     testTimeout: 30_000,

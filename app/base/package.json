@@ -33,6 +33,7 @@
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/cms-migrate-wp": "workspace:*",
     "@tanstack/cms-skills": "workspace:*",
+    "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/db": "0.15.2",
     "@tanstack/onboarding-core": "workspace:*",

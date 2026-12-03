@@ -8,6 +8,9 @@ export default defineConfig({
     watch: false,
     globals: true,
     environment: 'node',
+    // Core no longer ships a storage default; this restores the embedded PGlite
+    // engine for tests that don't inject their own `storage`.
+    setupFiles: ['@tanstack/cms-store-postgres/testing'],
     // Many tests spin up the embedded PGlite engine (WASM init) and some bulk-
     // import thousands of documents; the 5s default flakes out on loaded CI
     // runners (e.g. the minimum-Node job). Give DB-backed tests headroom.

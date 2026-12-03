@@ -5,6 +5,7 @@
  * ./cms.renderers.tsx.
  */
 import { defineBlock, defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import type { CmsConfig } from '@tanstack/cms-core'
 import { createCompatWpPlugin } from '@tanstack/cms-compat-wp'
 import { definition, wpDefinition } from './cms.definition'
@@ -315,6 +316,7 @@ const auth: NonNullable<CmsConfig['auth']> = {
 }
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   blockTypes,
   // WordPress-compatibility plugin: the server-side preview op behind the
   // "WP Import" wizard (its admin route is registered via the definition). Pass

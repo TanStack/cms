@@ -11,7 +11,8 @@
   "dependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-client": "workspace:*",
-    "@tanstack/cms-core": "workspace:*"
+    "@tanstack/cms-core": "workspace:*",
+    "@tanstack/cms-store-postgres": "workspace:*"
   },
   "devDependencies": {
     "@tanstack/ai": "^0.71.0",

@@ -78,7 +78,12 @@ function serverFor(
   return server
 }
 
-export const cmsMcp = {
+/** Serves Streamable HTTP MCP requests; pass to the CMS API handler's `mcp`. */
+export interface CmsMcpHandler {
+  fetch: (request: Request, access: AccessContext) => Promise<Response>
+}
+
+export const cmsMcp: CmsMcpHandler = {
   /**
    * Serve one MCP request. Tools are listed for, and every call reads and
    * writes as, `access` (e.g. `accessContext({ session, agent: 'mcp',

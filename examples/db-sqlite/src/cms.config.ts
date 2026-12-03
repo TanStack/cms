@@ -5,6 +5,7 @@
  * admin UI. Same collection, two editors.
  */
 import { defineCms } from '@tanstack/cms-core'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { createMockAuth } from '@tanstack/cms-ui-react'
 import type { SeedStore } from '@tanstack/cms-core'
 import { definition } from './cms.definition'
@@ -35,6 +36,7 @@ const seed: SeedStore = {
 }
 
 export const cms = defineCms(definition, {
+  storage: createPgliteStorage,
   blockTypes: [],
   seed,
   auth: createMockAuth(),

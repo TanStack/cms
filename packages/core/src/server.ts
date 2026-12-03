@@ -15,9 +15,9 @@ export {
   isCmsError,
   toCmsError,
   statusForCode,
-  ensureDefaultAdapter,
   getStorage,
   resolveStorageAdapter,
+  setDefaultStorageFactory,
   isScalarField,
   closeStore,
   listCollectionsMeta,
@@ -312,7 +312,7 @@ export {
   CMS_ACCESS_KEY,
 } from './server/cms-tools'
 export type { CoreSkillSummary, CmsToolsOptions } from './server/cms-tools'
-export { isMissingModule, loadTanstackAi, missingPeer } from './server/optional'
+export { isMissingModule, missingPeer } from './server/optional'
 export {
   resolveSession,
   requirePermission,
