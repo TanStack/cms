@@ -52,7 +52,7 @@ import type {
   OpInputOf,
   OpOutputOf,
 } from './ops'
-import type { InterfaceRuntime } from './interfaces'
+import type { InterfaceRuntimeInput } from './interfaces'
 import type { CmsEventsConfig, EventHandlerDefinition } from './events'
 import type { AnyDocumentStateStrategy } from './document-state'
 import type { PublishingStrategy } from './publishing'
@@ -148,13 +148,25 @@ export interface CmsAiRuntime {
   toolDefinition: unknown
 }
 
+/**
+ * A `CmsAiRuntime`, or a (server-only) provider that returns one. Use the
+ * provider form in an app whose config is imported on the client (e.g. a
+ * TanStack Start admin) so `@tanstack/ai` stays out of the client bundle:
+ * `runtime: createServerOnlyFn(async () => (await import('@tanstack/cms-core/ai')).aiRuntime())`.
+ * A headless/server-only config can pass `aiRuntime()` directly.
+ */
+export type CmsAiRuntimeInput =
+  | CmsAiRuntime
+  | (() => CmsAiRuntime | Promise<CmsAiRuntime>)
+
 export interface CmsAiConfig {
   /**
    * The `@tanstack/ai` runtime used to build agent tools (required for agent
    * tools / MCP / the content agent). Supply with `aiRuntime()` from
-   * `@tanstack/cms-core/ai`. Text/image generation live in `@tanstack/cms-api`.
+   * `@tanstack/cms-core/ai` — directly in a server-only config, or behind a
+   * server-only provider when the config is also imported on the client.
    */
-  runtime?: CmsAiRuntime
+  runtime?: CmsAiRuntimeInput
   /** A `@tanstack/ai` text adapter (OpenAI, Anthropic, Gemini, Ollama, …). */
   textAdapter?: () => unknown
   /** A `@tanstack/ai` image adapter; it must accept an input image to support edits. */
@@ -317,7 +329,7 @@ export interface CmsConfig {
      * `import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'`
      * then `runtime: quickjsInterfaceRuntime()`.
      */
-    runtime: InterfaceRuntime
+    runtime: InterfaceRuntimeInput
     /** Resolve the schedule owner's CURRENT access; null suspends execution. Server-only. */
     scheduleSession?: (
       userId: string,

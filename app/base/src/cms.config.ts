@@ -1,7 +1,5 @@
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, interfaceScheduleHandlers } from '@tanstack/cms-core'
-import { aiRuntime } from '@tanstack/cms-core/ai'
-import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seed } from './seed'
 import { baseOps } from './operations'
@@ -16,7 +14,14 @@ export const cms = defineCms(definition, {
   ops: baseOps,
   interfaces: {
     collection: 'interfaces',
-    runtime: quickjsInterfaceRuntime(),
+    // Server-only: a dynamic import keeps the QuickJS/code-mode (and its
+    // transitive @tanstack/ai) packages out of the client bundle.
+    runtime: createServerOnlyFn(
+      async () =>
+        (
+          await import('@tanstack/cms-core/interfaces-quickjs')
+        ).quickjsInterfaceRuntime(),
+    ),
     scheduleSession: createServerOnlyFn(async (userId: string) =>
       (await import('./auth.server')).scheduleSession(userId),
     ),
@@ -40,7 +45,11 @@ export const cms = defineCms(definition, {
   events: { dispatch: 'manual' },
   security: { trustForwardedHost: true },
   ai: {
-    runtime: aiRuntime(),
+    // Server-only: a dynamic import keeps `@tanstack/ai` out of the client
+    // bundle this isomorphic config is also pulled into.
+    runtime: createServerOnlyFn(
+      async () => (await import('@tanstack/cms-core/ai')).aiRuntime(),
+    ),
     textAdapter: createServerOnlyFn(async () =>
       (await import('./ai.server')).textAdapter(),
     ),

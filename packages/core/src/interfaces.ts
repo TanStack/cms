@@ -163,6 +163,16 @@ export interface InterfaceRuntime {
   createDriver: () => Promise<IsolateDriver> | IsolateDriver
   stripTypeScript: (code: string) => Promise<string>
 }
+
+/**
+ * An `InterfaceRuntime`, or a (server-only) provider that returns one. Use the
+ * provider form when the config is also imported on the client (e.g. a TanStack
+ * Start admin) so the QuickJS/code-mode packages stay out of the client bundle:
+ * `runtime: createServerOnlyFn(async () => (await import('@tanstack/cms-core/interfaces-quickjs')).quickjsInterfaceRuntime())`.
+ */
+export type InterfaceRuntimeInput =
+  | InterfaceRuntime
+  | (() => InterfaceRuntime | Promise<InterfaceRuntime>)
 export const interfaceInputSchema = z
   .object({
     id: z.string().regex(/^[a-z][a-z0-9-]{0,99}$/),

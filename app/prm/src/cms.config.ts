@@ -15,7 +15,6 @@
  */
 import { createServerOnlyFn } from '@tanstack/react-start'
 import { defineCms, PERMISSIONS } from '@tanstack/cms-core'
-import { aiRuntime } from '@tanstack/cms-core/ai'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { seed } from './seed'
 import { importPeopleOp } from './ops/import-people'
@@ -112,7 +111,9 @@ export const cms = defineCms(definition, {
     ],
   },
   ai: {
-    runtime: aiRuntime(),
+    // Server-only: dynamic import keeps @tanstack/ai out of the client bundle
+    // this isomorphic config is pulled into (see textAdapter below).
+    runtime: async () => (await import('@tanstack/cms-core/ai')).aiRuntime(),
     textAdapter: async () => {
       if (!process.env.ANTHROPIC_API_KEY) return null
       const { anthropicText } = await import('@tanstack/ai-anthropic')

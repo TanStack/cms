@@ -117,9 +117,9 @@ export function createInterfaceQuery(
   }
 }
 /** The injected interface runtime, or a `NOT_CONFIGURED` error naming the fix. */
-function interfaceRuntime(): InterfaceRuntime {
-  const runtime = getCmsConfig().interfaces?.runtime
-  if (!runtime) {
+async function interfaceRuntime(): Promise<InterfaceRuntime> {
+  const provided = getCmsConfig().interfaces?.runtime
+  if (!provided) {
     throw new CmsError(
       'Code-mode interfaces need a runtime. Add: ' +
         "import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'" +
@@ -127,11 +127,13 @@ function interfaceRuntime(): InterfaceRuntime {
       'NOT_CONFIGURED',
     )
   }
-  return runtime
+  // The provider form (server-only) keeps the QuickJS/code-mode packages out of
+  // a client bundle the isomorphic config is also pulled into.
+  return typeof provided === 'function' ? await provided() : provided
 }
 
 export async function interfaceDriver(): Promise<IsolateDriver> {
-  return interfaceRuntime().createDriver()
+  return (await interfaceRuntime()).createDriver()
 }
 const jsonResult = z.record(z.string(), z.json())
 /** Every run uses fresh isolates; persistence is the stored code, not a shared VM. */
@@ -185,7 +187,7 @@ export async function executeInterface(
   return { result, evidence }
 }
 async function validateHandlerSyntax(code: string) {
-  const runtime = interfaceRuntime()
+  const runtime = await interfaceRuntime()
   const { stripTypeScript } = runtime
   const sandbox = await (
     await runtime.createDriver()
@@ -210,7 +212,7 @@ async function executeCode(
   event?: JsonValue,
   stageWrites = true,
 ) {
-  const runtime = interfaceRuntime()
+  const runtime = await interfaceRuntime()
   const { stripTypeScript } = runtime
   const driver = await runtime.createDriver()
   let bindingError: unknown

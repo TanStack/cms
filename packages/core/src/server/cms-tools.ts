@@ -63,8 +63,8 @@ function callAccess(toolCtx: unknown): AccessContext | undefined {
 }
 
 export async function cmsTools(actor: string, options?: CmsToolsOptions) {
-  const runtime = getCmsConfig().ai?.runtime
-  if (!runtime) {
+  const provided = getCmsConfig().ai?.runtime
+  if (!provided) {
     throw new CmsError(
       'Agent tools need an AI runtime. Add: ' +
         "import { aiRuntime } from '@tanstack/cms-core/ai'" +
@@ -72,6 +72,8 @@ export async function cmsTools(actor: string, options?: CmsToolsOptions) {
       'NOT_CONFIGURED',
     )
   }
+  // The provider form (server-only) keeps `@tanstack/ai` out of a client bundle.
+  const runtime = typeof provided === 'function' ? await provided() : provided
   // A type-only `import()` keeps the precise `@tanstack/ai` type without a
   // value import (which would pull it into core's bundle).
   // oxlint-disable-next-line typescript/consistent-type-imports
