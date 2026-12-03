@@ -13,6 +13,9 @@ export default defineConfig({
     // Tests drive the embedded PGlite engine (WASM init) and multi-step
     // governance flows; the 5s default flakes out on loaded CI runners.
     testTimeout: 20_000,
+    // Hooks boot PGlite/seed; match testTimeout so coverage
+    // instrumentation on slow CI runners doesn't trip the 10s default.
+    hookTimeout: 20_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

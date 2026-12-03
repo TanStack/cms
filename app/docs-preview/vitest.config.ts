@@ -5,6 +5,9 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     testTimeout: 20_000,
+    // Hooks boot PGlite/seed; match testTimeout so coverage
+    // instrumentation on slow CI runners doesn't trip the 10s default.
+    hookTimeout: 20_000,
     environment: 'node',
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
   },

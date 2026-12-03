@@ -13,6 +13,9 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     // The first command cold-loads the fixture app's config through the TS loader.
     testTimeout: 30_000,
+    // Hooks boot PGlite/seed; match testTimeout so coverage
+    // instrumentation on slow CI runners doesn't trip the 10s default.
+    hookTimeout: 30_000,
     coverage: {
       provider: 'v8',
       thresholds: {
