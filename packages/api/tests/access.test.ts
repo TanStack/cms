@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { cmsMcp } from '../src/mcp'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PERMISSIONS } from '@tanstack/cms-core'
@@ -10,7 +11,7 @@ import type { CmsConfig } from '@tanstack/cms-core'
 
 afterEach(cleanup)
 
-const handler = createCmsApiHandler()
+const handler = createCmsApiHandler({ mcp: cmsMcp })
 
 async function call(
   name: string,

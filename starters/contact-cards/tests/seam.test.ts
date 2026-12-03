@@ -15,6 +15,7 @@ import {
 } from '@tanstack/cms-core/server'
 import { invokeAnyOp } from '@tanstack/cms-api'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { cmsMcp } from '@tanstack/cms-api/mcp'
 import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import {
   REVIEW_ONLY_ROUTES_CONFIG,
@@ -65,7 +66,7 @@ describe('starter-contact-cards — Class #10 (Seam S1, S3, S5, S6) acceptance s
     const dataDir = mkdtempSync(join(tmpdir(), 'starter-contact-cards-'))
     dirs.push(dataDir)
     registerContactCardsCms({ dataDir })
-    const handler = createCmsApiHandler()
+    const handler = createCmsApiHandler({ mcp: cmsMcp })
 
     for (const seed of SEED_PEOPLE) {
       await commitDocument('person', seed.id, seed.doc)

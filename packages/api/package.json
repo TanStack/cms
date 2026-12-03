@@ -23,6 +23,7 @@
     ".": "./src/index.ts",
     "./start": "./src/start.ts",
     "./http": "./src/http.ts",
+    "./mcp": "./src/mcp.ts",
     "./markdown": "./src/markdown.ts",
     "./package.json": "./package.json"
   },
@@ -47,6 +48,10 @@
       "./http": {
         "types": "./dist/http.d.ts",
         "import": "./dist/http.js"
+      },
+      "./mcp": {
+        "types": "./dist/mcp.d.ts",
+        "import": "./dist/mcp.js"
       },
       "./markdown": {
         "types": "./dist/markdown.d.ts",

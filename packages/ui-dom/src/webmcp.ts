@@ -7,13 +7,14 @@
  * The framework-agnostic `startWebMcpServer` is provided by `@tanstack/cms-core`
  * and re-exported here for backwards compatibility.
  */
-import { startWebMcpServer } from '@tanstack/cms-core'
-import type { CmsAuthStore, WebMcpServerHandle } from '@tanstack/cms-core'
+import { startWebMcpServer } from '@tanstack/cms-core/webmcp'
+import type { WebMcpServerHandle } from '@tanstack/cms-core/webmcp'
+import type { CmsAuthStore } from '@tanstack/cms-core'
 import { getCmsAuthContext } from './auth'
 
 // Re-export so `packages/ui-dom/src/index.ts` exports are unchanged.
-export { startWebMcpServer } from '@tanstack/cms-core'
-export type { WebMcpServerHandle } from '@tanstack/cms-core'
+export { startWebMcpServer } from '@tanstack/cms-core/webmcp'
+export type { WebMcpServerHandle } from '@tanstack/cms-core/webmcp'
 
 export interface WebMcpBadgeOptions {
   store?: CmsAuthStore

@@ -10,6 +10,7 @@ import {
   listPending,
 } from '@tanstack/cms-core/server'
 import { createCmsApiHandler } from '@tanstack/cms-api/http'
+import { cmsMcp } from '@tanstack/cms-api/mcp'
 import { createRoutes } from '@tanstack/cms-ui-react/virtual-routes'
 import { TEAM_OPS_ROUTES_CONFIG, registerTeamOpsCms } from '../src/cms.config'
 import { definition } from '../src/cms.definition'
@@ -26,7 +27,7 @@ describe('starter-team-ops — Class #11 (Seam S1, S3, S4, S6) acceptance suite'
     const dataDir = mkdtempSync(join(tmpdir(), 'starter-team-ops-'))
     dirs.push(dataDir)
     registerTeamOpsCms({ dataDir })
-    const handler = createCmsApiHandler()
+    const handler = createCmsApiHandler({ mcp: cmsMcp })
 
     const mounted = createRoutes(definition, TEAM_OPS_ROUTES_CONFIG).children
     expect(mounted?.map((r) => (r.type === 'route' ? r.path : r.type))).toEqual(

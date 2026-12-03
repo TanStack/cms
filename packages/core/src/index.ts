@@ -364,9 +364,8 @@ export type {
   CreateMockAuthOptions,
 } from './lib/mock-auth'
 
-// In-page WebMCP server (framework-agnostic, optional MCP peer deps).
-export { startWebMcpServer } from './lib/webmcp'
-export type { WebMcpServerHandle } from './lib/webmcp'
+// The in-page WebMCP server moved to its own entry (`@tanstack/cms-core/webmcp`)
+// so the main surface never references the MCP SDK.
 
 // Roles & permissions (client-safe so UIs can hide what a user can't do).
 export {

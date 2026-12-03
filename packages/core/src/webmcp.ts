@@ -1,14 +1,15 @@
 /**
- * Framework-agnostic WebMCP server startup for `@tanstack/cms-core`.
- *
- * Exposes CMS tools to an in-browser AI agent (e.g. Claude in Chrome) via an
- * in-page MCP server bridged over postMessage (MCP-B). The transport only
- * accepts messages from this page's own origin. MCP libs are dynamically
- * imported so they never load during SSR.
+ * In-browser WebMCP server for `@tanstack/cms-core` — its own entry
+ * (`@tanstack/cms-core/webmcp`) so the engine's main surface never references
+ * the MCP SDK. Import it only to expose CMS tools to an in-page AI agent (e.g.
+ * Claude in Chrome) via an MCP server bridged over postMessage (MCP-B). The
+ * transport only accepts messages from this page's own origin. The MCP libs are
+ * still dynamically imported here so merely importing this entry stays
+ * SSR-safe; they load when `startWebMcpServer()` actually runs in the browser.
  *
  * Re-exported by `@tanstack/cms-ui-react` and `@tanstack/cms-ui-dom`.
  */
-import { agentOpSchemas } from '../ops'
+import { agentOpSchemas } from './ops'
 import type { z } from 'zod'
 
 async function callCms(op: string, input: unknown, endpoint = '/api/cms') {

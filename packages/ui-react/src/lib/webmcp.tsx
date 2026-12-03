@@ -12,7 +12,7 @@
  * they never load during SSR.
  */
 import { useEffect, useState } from 'react'
-import { startWebMcpServer } from '@tanstack/cms-core'
+import { startWebMcpServer } from '@tanstack/cms-core/webmcp'
 import { useCan } from './auth'
 
 export function WebMcpBadge() {

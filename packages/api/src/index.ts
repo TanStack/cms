@@ -38,7 +38,10 @@ export type {
   OpOutput,
   ResolvedOp,
 } from './ops'
-export { cmsMcp } from './mcp'
+// `cmsMcp` (and the MCP server, which pulls `@tanstack/ai-mcp`) lives at the
+// `@tanstack/cms-api/mcp` subpath so the main entry stays MCP-free. Mount it via
+// `createCmsApiHandler({ mcp: cmsMcp })` or `handleMcpApi(request, cmsMcp)`.
+export type { CmsMcpHandler } from './mcp'
 export type { MediaItem, MediaKind } from '@tanstack/cms-core/server'
 export {
   createCmsApiHandler,

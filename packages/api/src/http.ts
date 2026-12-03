@@ -81,7 +81,7 @@ import type {
   ImageTransform,
   CmsEvent,
 } from '@tanstack/cms-core/server'
-import { cmsMcp } from './mcp'
+import type { CmsMcpHandler } from './mcp'
 import { agentActorName, allOps, findOp, invokeAnyOp } from './ops'
 import { CMS_API_BASE, CMS_API_VERSION, buildOpenApiDocument } from './openapi'
 import type { ResolvedOp } from './ops'
@@ -276,8 +276,16 @@ async function dispatchCmsApi(request: Request): Promise<Response> {
   }
 }
 
-/** MCP endpoint: `GET|POST|DELETE /api/mcp` (Streamable HTTP). */
-export async function handleMcpApi(request: Request): Promise<Response> {
+/**
+ * MCP endpoint: `GET|POST|DELETE /api/mcp` (Streamable HTTP). MCP is opt-in —
+ * pass the server from `@tanstack/cms-api/mcp`:
+ * `handleMcpApi(request, cmsMcp)`. Keeping it a parameter means an API that
+ * doesn't serve MCP never imports `@tanstack/ai-mcp` into its bundle.
+ */
+export async function handleMcpApi(
+  request: Request,
+  mcp: CmsMcpHandler,
+): Promise<Response> {
   let access: Awaited<ReturnType<typeof verifyMcpAccess>>
   try {
     assertTrustedOrigin(request)
@@ -316,7 +324,7 @@ export async function handleMcpApi(request: Request): Promise<Response> {
       mode: 'edit',
       agent: agentActorName('mcp', session),
     })
-    return await cmsMcp.fetch(boundedRequest, agent)
+    return await mcp.fetch(boundedRequest, agent)
   } catch (e) {
     return opError(e, request)
   }
@@ -513,6 +521,12 @@ export interface CmsApiHandlerOptions {
    * instances in the same server process.
    */
   config?: CmsConfig | ResolvedCmsConfig
+  /**
+   * Opt in to the Streamable HTTP MCP server at `/api/mcp` by passing `cmsMcp`
+   * from `@tanstack/cms-api/mcp`. Omit it and `/api/mcp` answers
+   * `NOT_CONFIGURED` — and `@tanstack/ai-mcp` never enters the bundle.
+   */
+  mcp?: CmsMcpHandler
 }
 
 const openStreams = new WeakMap<
@@ -801,7 +815,14 @@ export function createCmsApiHandler(
       return handleCmsApi(request)
     }
     if (path === '/api/mcp') {
-      return handleMcpApi(request)
+      if (!options.mcp) {
+        return errorJson(
+          'NOT_CONFIGURED',
+          "MCP is not enabled. Mount it: import { cmsMcp } from '@tanstack/cms-api/mcp' " +
+            'and pass `createCmsApiHandler({ mcp: cmsMcp })`.',
+        )
+      }
+      return handleMcpApi(request, options.mcp)
     }
     if (path === '/api/media' && request.method === 'POST') {
       return handleMediaUploadApi(request)

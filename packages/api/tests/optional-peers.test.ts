@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cmsMcp } from '../src/mcp'
 import { cleanup, req, setupCms } from './helpers'
 
 vi.mock('@tanstack/ai', () => {
@@ -21,7 +22,7 @@ describe('without the optional AI peers', () => {
   it('loads the API and serves non-AI operations', async () => {
     const { createCmsApiHandler } = await import('../src/index')
     setupCms()
-    const handler = createCmsApiHandler()
+    const handler = createCmsApiHandler({ mcp: cmsMcp })
     const res = await handler(
       req(
         '/api/cms/v1/ops/list?input=' +
@@ -34,7 +35,7 @@ describe('without the optional AI peers', () => {
   it('reports AI operations as NOT_CONFIGURED, naming the package', async () => {
     const { createCmsApiHandler } = await import('../src/index')
     setupCms({ ai: { textAdapter: () => ({}) as never } })
-    const res = await createCmsApiHandler()(
+    const res = await createCmsApiHandler({ mcp: cmsMcp })(
       req('/api/cms/v1/ops/editFieldWithAi', {
         method: 'POST',
         role: 'admin',
@@ -58,7 +59,7 @@ describe('without the optional AI peers', () => {
   it('answers /api/mcp with NOT_CONFIGURED instead of crashing', async () => {
     const { createCmsApiHandler } = await import('../src/index')
     setupCms()
-    const res = await createCmsApiHandler()(
+    const res = await createCmsApiHandler({ mcp: cmsMcp })(
       req('/api/mcp', {
         method: 'POST',
         role: 'admin',

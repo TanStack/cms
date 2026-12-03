@@ -25,6 +25,7 @@
     "./read": "./src/read.ts",
     "./server": "./src/server.ts",
     "./ai": "./src/ai.ts",
+    "./webmcp": "./src/webmcp.ts",
     "./interfaces-quickjs": "./src/interfaces-quickjs.ts",
     "./flags": "./src/flags.ts",
     "./storage": "./src/storage.ts",
@@ -63,6 +64,10 @@
       "./ai": {
         "types": "./dist/ai.d.ts",
         "import": "./dist/ai.js"
+      },
+      "./webmcp": {
+        "types": "./dist/webmcp.d.ts",
+        "import": "./dist/webmcp.js"
       },
       "./interfaces-quickjs": {
         "types": "./dist/interfaces-quickjs.d.ts",

@@ -7,6 +7,7 @@ export default defineConfig({
     'src/read.ts',
     'src/server.ts',
     'src/ai.ts',
+    'src/webmcp.ts',
     'src/interfaces-quickjs.ts',
     'src/flags.ts',
     'src/storage.ts',
