@@ -72,7 +72,7 @@
     "eslint-plugin-unused-imports": "^4.4.1",
     "kiira": "0.7.1",
     "knip": "^6.50.0",
-    "markdown-link-extractor": "^4.0.3",
+    "markdown-link-extractor": "^4.0.4",
     "nx": "23.3.3",
     "oxfmt": "^0.75.0",
     "oxlint": "^1.90.0",
