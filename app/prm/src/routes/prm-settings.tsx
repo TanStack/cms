@@ -129,12 +129,12 @@ function PrmSettingsPage() {
 
   return (
     <AppShell active="settings">
-      <PageHeader
-        eyebrow="Instance & Household"
-        title="Settings."
-        lede="Manage your PRM instance, approval workflow, theme preference, and family or team members."
-      />
       <PageMain className="gap-6">
+        <PageHeader
+          eyebrow="Instance & Household"
+          title="Settings."
+          lede="Manage your PRM instance, approval workflow, theme preference, and family or team members."
+        />
         <Card className="flex flex-col gap-4 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
