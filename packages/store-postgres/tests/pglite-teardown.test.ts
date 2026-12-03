@@ -20,7 +20,9 @@ import { describe, expect, it } from 'vitest'
 describe('createPgliteStorage process teardown', () => {
   it('lets a one-shot process exit after close()', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pglite-teardown-'))
-    const pgliteSrc = fileURLToPath(new URL('../src/pglite.ts', import.meta.url))
+    const pgliteSrc = fileURLToPath(
+      new URL('../src/pglite.ts', import.meta.url),
+    )
     const script = join(dir, 'exit.mts')
     // Two open→write→close cycles on the same dataDir — the shape a real app
     // (and the packed-consumer smoke's runtime.mjs) exercises. One un-closed
