@@ -310,10 +310,14 @@ pnpm add @tanstack/ai@^0.64.1 @tanstack/ai-code-mode@0.4.20 @tanstack/ai-isolate
 
 ```ts validate=type
 import { defineCms, defineInterfaceCollection } from '@tanstack/cms-core'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 
 export const cms = defineCms({
   collections: [defineInterfaceCollection()],
-  interfaces: { collection: 'interfaces' },
+  interfaces: {
+    collection: 'interfaces',
+    runtime: quickjsInterfaceRuntime(),
+  },
   blockTypes: [],
 })
 ```
@@ -429,13 +433,18 @@ Applications opt in to a current-access resolver and the shared handlers:
 ```ts validate=type
 import { defineCms, defineInterfaceCollection, interfaceScheduleHandlers } from '@tanstack/cms-core'
 import type { CmsSession } from '@tanstack/cms-core'
+import { quickjsInterfaceRuntime } from '@tanstack/cms-core/interfaces-quickjs'
 import { handleInterfaceScheduleEvent } from '@tanstack/cms-core/server'
 
 export function scheduledCms(resolveCurrentAdmin: (userId: string) => Promise<CmsSession | null>) {
   return defineCms({
     collections: [defineInterfaceCollection()],
     blockTypes: [],
-    interfaces: { collection: 'interfaces', scheduleSession: resolveCurrentAdmin },
+    interfaces: {
+      collection: 'interfaces',
+      runtime: quickjsInterfaceRuntime(),
+      scheduleSession: resolveCurrentAdmin,
+    },
     eventHandlers: interfaceScheduleHandlers('interfaces', handleInterfaceScheduleEvent),
   })
 }

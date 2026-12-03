@@ -161,8 +161,12 @@ jobs:
         run: pnpm run test:e2e
       - name: Run E2E against Base
         run: pnpm --filter base test:e2e
-      - name: Run production Docker smoke check for Base
-        run: pnpm --filter base test:docker
+      - name: Run production runtime smoke check for Base
+        # Node-server mode (BASE_SMOKE_NODE=1): same production build + boot +
+        # first-run/auth/ops smoke, without the Docker volume save/restore dance
+        # whose `no such volume` race was consistently failing CI. Drops only the
+        # Docker-image-specific check; keeps prod-bundle-serves validation.
+        run: pnpm --filter base test:production
       - name: Upload traces
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

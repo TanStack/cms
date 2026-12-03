@@ -9,6 +9,10 @@
  * no `eval`, and no server engine. The write/admin/migrate engine
  * (`@tanstack/cms-core/server`) is a separate, heavier world; this is the half
  * a blog, docs site, or marketing site needs to render.
+ *
+ * The self-containment is enforced at build time by
+ * `tests/bundle-seams.test.ts`, which bundles this entry and asserts none of
+ * the optional capability packages are pulled in.
  */
 
 // --- Document shape -------------------------------------------------------
