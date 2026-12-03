@@ -124,10 +124,24 @@ export function createPgliteStorage(
   const pool = createPglitePool(
     options.dataDir ? { dataDir: options.dataDir } : {},
   )
-  return createPostgresStorage({
+  const storage = createPostgresStorage({
     pool,
     migrationPool: pool,
     acquisitionTimeoutMs: options.acquisitionTimeoutMs ?? 30_000,
     ...(options.prefix ? { prefix: options.prefix } : {}),
   })
+  // `createPostgresStorage` deliberately leaves a *caller-supplied* pool open on
+  // `close()` — a server app (and the shared-pool test harness) owns its own
+  // `pg.Pool` lifecycle. Here the pool is ours: created just above and passed as
+  // both the main and migration pool, so we own its teardown and must end it.
+  // Without this the embedded PGlite instance is never closed, and the Emscripten
+  // `setitimer` timers its WASM arms for Postgres transaction timeouts stay
+  // ref'd on the Node event loop — so a one-shot process (the CLI, a seed/export
+  // script, the packed-consumer smoke) runs to completion but then never exits.
+  const closeStorage = storage.close
+  storage.close = async () => {
+    await closeStorage()
+    await pool.end()
+  }
+  return storage
 }
