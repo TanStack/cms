@@ -546,18 +546,16 @@ async function main() {
           published: true,
         }
         privateSeed.documents.organisation![orgId] = orgDoc
-        if (
-          !(
-            (
-              await getAs(systemContext('prm script: local maintenance'), {
-                collection: 'organisation',
-                id: orgId,
-                staged: false,
-                populate: false,
-              })
-            )?.doc ?? null
-          )
-        ) {
+        if (!(
+          (
+            await getAs(systemContext('prm script: local maintenance'), {
+              collection: 'organisation',
+              id: orgId,
+              staged: false,
+              populate: false,
+            })
+          )?.doc ?? null
+        )) {
           await commitDocument('organisation', orgId, orgDoc, {
             actor: 'enrichment-agent',
             summary: `Mined organisation ${mined.orgName} via Exa`,
