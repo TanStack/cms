@@ -41,7 +41,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Tools
-        uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
+        uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       - name: Get base and head commits for `nx affected`
         uses: nrwl/nx-set-shas@3e9ad7370203c1e93d109be57f3b72eb0eb511b1 # v4.4.0
         with:
@@ -75,7 +75,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Setup Tools
-        uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
+        uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       - name: Get base and head commits for `nx affected`
         uses: nrwl/nx-set-shas@3e9ad7370203c1e93d109be57f3b72eb0eb511b1 # v4.4.0
         with:
@@ -157,7 +157,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Tools
-        uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
+        uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       - name: Install Chromium
         run: pnpm --filter blog exec playwright install --with-deps --only-shell chromium
       - name: Run E2E against the blog example
@@ -189,13 +189,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Tools
-        uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
+        uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       # Build on the repo's Node, then run the package test suites on the oldest
       # supported Node to gate that @tanstack/cms-core, -api, and -cli work there.
       - name: Build
         run: pnpm exec nx run-many --targets=build --projects=@tanstack/cms-core,@tanstack/cms-api,@tanstack/cms-client --outputStyle=static
       - name: Switch to Node 22.13
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.13.0
       - name: Test core, API, and CLI
@@ -217,7 +217,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Tools
-        uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
+        uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       - name: Install the packed tarballs into a fresh app
         run: pnpm run test:pack
   preview:
@@ -236,7 +236,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Tools
-        uses: TanStack/config/.github/setup@0e4c94811ee024520b2ea330855f2d38549a7d92 # main
+        uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       - name: Build Packages
         # Build only the publishable packages (the same set pkg-pr-new ships
         # below), not the whole repo via build:all. A broken app build — e.g.

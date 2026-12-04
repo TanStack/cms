@@ -89,8 +89,8 @@
   "dependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
-    "@tanstack/react-form": "^1.33.5",
-    "@tanstack/react-store": "^0.11.2",
+    "@tanstack/react-form": "^1.33.6",
+    "@tanstack/react-store": "^0.11.4",
     "@tanstack/virtual-file-routes": "^1.162.0"
   },
   "peerDependencies": {
@@ -114,7 +114,7 @@
     "@tanstack/ai-mcp": "^0.9.2",
     "@tanstack/cms-store-postgres": "workspace:*",
     "@tanstack/react-router": "^1.170.46",
-    "@tanstack/react-start": "^1.169.4",
+    "@tanstack/react-start": "^1.170.0",
     "@tanstack/router-core": "^1.171.39",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.10.1",

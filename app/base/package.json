@@ -18,7 +18,7 @@
     "test:review": "node scripts/review-e2e.mjs"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.5.15",
+    "@electric-sql/pglite": "^0.6.1",
     "@jitl/quickjs-wasmfile-debug-asyncify": "^0.32.0",
     "@jitl/quickjs-wasmfile-debug-sync": "^0.32.0",
     "@jitl/quickjs-wasmfile-release-asyncify": "^0.32.0",
@@ -37,13 +37,13 @@
     "@tanstack/cms-ui-react": "workspace:*",
     "@tanstack/db": "0.15.2",
     "@tanstack/onboarding-core": "workspace:*",
-    "@tanstack/query-core": "^5.105.0",
+    "@tanstack/query-core": "^5.108.4",
     "@tanstack/query-db-collection": "1.4.8",
     "@tanstack/react-db": "0.5.12",
     "@tanstack/react-onboarding": "workspace:*",
     "@tanstack/react-router": "^1.170.46",
-    "@tanstack/react-start": "^1.169.4",
-    "@tanstack/react-store": "^0.11.2",
+    "@tanstack/react-start": "^1.170.0",
+    "@tanstack/react-store": "^0.11.4",
     "@tanstack/search-cms": "workspace:*",
     "nitro": "3.0.260610-beta",
     "quickjs-emscripten": "^0.32.0",
@@ -55,7 +55,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/virtual-file-routes": "^1.162.0",
     "@types/node": "^24.10.1",
