@@ -130,31 +130,28 @@ const splitKey = (key: string): [string, string] => {
   return [key.slice(0, i), key.slice(i + 1)]
 }
 
-const DOCUMENT_INDEX_KEYS: ReadonlyArray<keyof DocumentIndex> = [
-  'published',
-  'locale',
-  'slug',
-  'title',
-  'publishAt',
-  'unpublishAt',
-  'deletedAt',
-  'pendingReleaseRevision',
-  'pendingReleaseUnpublish',
-  'locators',
-]
-
 /**
  * The `index` arg is typed `DocumentIndex`, but `IndexedDocumentRecord` extends
  * it, so callers can (and the conformance suite does) hand over a whole row
  * carrying a stale `doc`/`collection`/`id`/`updatedAt`. Pick only the index
- * columns so those record fields never leak over the fresh document.
+ * columns — by name, so those record fields never leak over the fresh document.
  */
 function pickIndex(index: DocumentIndex): DocumentIndex {
-  const out = {} as Record<string, unknown>
-  for (const key of DOCUMENT_INDEX_KEYS) {
-    if (key in index && index[key] !== undefined) out[key] = index[key]
+  const out: DocumentIndex = {
+    published: index.published,
+    locale: index.locale,
+    slug: index.slug,
+    title: index.title,
+    publishAt: index.publishAt,
+    unpublishAt: index.unpublishAt,
+    deletedAt: index.deletedAt,
   }
-  return out as unknown as DocumentIndex
+  if (index.pendingReleaseRevision !== undefined)
+    out.pendingReleaseRevision = index.pendingReleaseRevision
+  if (index.pendingReleaseUnpublish !== undefined)
+    out.pendingReleaseUnpublish = index.pendingReleaseUnpublish
+  if (index.locators !== undefined) out.locators = index.locators
+  return out
 }
 
 /** Normalize a locator: drop leading/trailing/doubled slashes. */
@@ -338,19 +335,20 @@ function makeOps(store: Store): StorageOps {
       })
       // Preserve facet value types (incl. null for missing) and first-seen order.
       const groups: Array<StorageGroup> = []
-      const indexByValue = new Map<string, number>()
+      const groupByValue = new Map<string, StorageGroup>()
       const keyFor = (v: unknown): string =>
         v === null || v === undefined ? ' null' : `${typeof v}:${String(v)}`
       for (const item of items) {
         const raw = recordFieldValue(item, field)
         const value = raw === undefined ? null : raw
         const k = keyFor(value)
-        const existing = indexByValue.get(k)
+        const existing = groupByValue.get(k)
         if (existing === undefined) {
-          indexByValue.set(k, groups.length)
-          groups.push({ value, count: 1 })
+          const group = { value, count: 1 }
+          groupByValue.set(k, group)
+          groups.push(group)
         } else {
-          groups[existing]!.count += 1
+          existing.count += 1
         }
       }
       return groups
@@ -364,7 +362,7 @@ function makeOps(store: Store): StorageOps {
           r.publishAt != null &&
           r.publishAt <= nowIso,
       )
-      out.sort((a, b) => (a.publishAt! < b.publishAt! ? -1 : 1))
+      out.sort((a, b) => ((a.publishAt ?? '') < (b.publishAt ?? '') ? -1 : 1))
       return out
     },
 
@@ -376,7 +374,7 @@ function makeOps(store: Store): StorageOps {
           r.unpublishAt != null &&
           r.unpublishAt <= nowIso,
       )
-      out.sort((a, b) => (a.unpublishAt! < b.unpublishAt! ? -1 : 1))
+      out.sort((a, b) => ((a.unpublishAt ?? '') < (b.unpublishAt ?? '') ? -1 : 1))
       return out
     },
 
@@ -474,7 +472,7 @@ function makeOps(store: Store): StorageOps {
       const out = Array.from(store.pending.values()).filter(
         (rec) => rec.publishAt !== undefined && rec.publishAt <= nowIso,
       )
-      out.sort((a, b) => (a.publishAt! < b.publishAt! ? -1 : 1))
+      out.sort((a, b) => ((a.publishAt ?? '') < (b.publishAt ?? '') ? -1 : 1))
       return out.map(clone)
     },
 
