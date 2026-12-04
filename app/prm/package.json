@@ -33,7 +33,7 @@
     "@tanstack/db": "0.15.2",
     "@tanstack/onboarding-core": "workspace:*",
     "@tanstack/query-core": "^5.108.4",
-    "@tanstack/query-db-collection": "1.5.4",
+    "@tanstack/query-db-collection": "1.4.8",
     "@tanstack/react-db": "0.5.12",
     "@tanstack/react-onboarding": "workspace:*",
     "@tanstack/react-router": "^1.170.46",
