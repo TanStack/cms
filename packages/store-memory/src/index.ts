@@ -374,7 +374,9 @@ function makeOps(store: Store): StorageOps {
           r.unpublishAt != null &&
           r.unpublishAt <= nowIso,
       )
-      out.sort((a, b) => ((a.unpublishAt ?? '') < (b.unpublishAt ?? '') ? -1 : 1))
+      out.sort((a, b) =>
+        (a.unpublishAt ?? '') < (b.unpublishAt ?? '') ? -1 : 1,
+      )
       return out
     },
 
