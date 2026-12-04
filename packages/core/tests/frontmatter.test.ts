@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  parseFrontmatter,
-  parseMarkdownFile,
-} from '../src/storage/frontmatter'
+import { parseFrontmatter, parseMarkdownFile } from '../src/storage/frontmatter'
 
 describe('parseFrontmatter', () => {
   it('returns the whole text as body when there is no frontmatter', () => {
@@ -14,9 +11,19 @@ describe('parseFrontmatter', () => {
 
   it('parses scalar types: null, booleans, numbers, and plain strings', () => {
     const { data } = parseFrontmatter(
-      ['---', 'a:', 'b: ~', 'c: null', 'd: true', 'e: false', 'n: 42', 'f: 3.14', 's: hello world', '---', ''].join(
-        '\n',
-      ),
+      [
+        '---',
+        'a:',
+        'b: ~',
+        'c: null',
+        'd: true',
+        'e: false',
+        'n: 42',
+        'f: 3.14',
+        's: hello world',
+        '---',
+        '',
+      ].join('\n'),
     )
     expect(data).toEqual({
       a: null,

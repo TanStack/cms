@@ -122,8 +122,7 @@ function clone<T>(v: T): T {
 // Composite key `collection<SEP>id`, split on the first separator. Keys are
 // only ever produced and consumed here, so the exact separator is immaterial.
 const SEP = '\u0000'
-const docKey = (collection: string, id: string): string =>
-  collection + SEP + id
+const docKey = (collection: string, id: string): string => collection + SEP + id
 const revKey = (collection: string, docId: string): string =>
   collection + SEP + docId
 const splitKey = (key: string): [string, string] => {
