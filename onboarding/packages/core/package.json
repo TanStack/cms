@@ -56,7 +56,7 @@
     "types": "./dist/index.d.ts"
   },
   "dependencies": {
-    "@tanstack/store": "^0.11.2"
+    "@tanstack/store": "^0.11.3"
   },
   "devDependencies": {
     "typescript": "5.9.3",

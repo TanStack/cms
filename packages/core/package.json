@@ -128,7 +128,7 @@
     "zod"
   ],
   "dependencies": {
-    "@tanstack/store": "^0.11.2",
+    "@tanstack/store": "^0.11.3",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -160,17 +160,17 @@
     }
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.15",
+    "@electric-sql/pglite": "^0.6.1",
     "@mcp-b/transports": "^5.1.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@tanstack/ai": "^0.71.0",
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",
     "@tanstack/cms-store-postgres": "workspace:*",
-    "esbuild": "^0.25.0",
-    "sharp": "^0.35.5",
+    "esbuild": "^0.28.2",
+    "sharp": "^0.35.6",
     "typescript": "5.9.3",
-    "xstate": "^5.33.3"
+    "xstate": "^5.33.4"
   },
   "nx": {
     "targets": {

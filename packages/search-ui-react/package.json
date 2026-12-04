@@ -62,7 +62,7 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@tanstack/react-store": "^0.11.2",
+    "@tanstack/react-store": "^0.11.4",
     "@tanstack/search-core": "workspace:*",
     "@tanstack/search-headless": "workspace:*"
   },

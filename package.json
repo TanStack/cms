@@ -5,10 +5,10 @@
     "type": "git",
     "url": "git+https://github.com/TanStack/cms.git"
   },
-  "packageManager": "pnpm@11.28.10",
+  "packageManager": "pnpm@11.29.0",
   "type": "module",
   "engines": {
-    "pnpm": ">=11.28.10"
+    "pnpm": ">=11.29.0"
   },
   "scripts": {
     "clean": "pnpm --filter \"./packages/**\" --filter \"./onboarding/packages/**\" run clean",
@@ -70,20 +70,20 @@
     "@types/node": "^24.10.1",
     "@vitest/coverage-v8": "4.1.12",
     "eslint-plugin-unused-imports": "^4.4.1",
-    "kiira": "0.7.1",
+    "kiira": "0.8.0",
     "knip": "^6.50.0",
     "markdown-link-extractor": "^4.0.4",
     "nx": "23.3.3",
-    "oxfmt": "^0.75.0",
-    "oxlint": "^1.90.0",
-    "oxlint-plugin-eslint": "^1.90.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-plugin-eslint": "^1.96.0",
     "oxlint-tsgolint": "^0.25.0",
     "premove": "^4.0.0",
     "publint": "^0.3.25",
     "sherif": "^1.13.0",
     "tinyglobby": "^0.2.17",
     "ts-morph": "^28.0.0",
-    "tsdown": "^0.23.4",
+    "tsdown": "^0.23.8",
     "tsx": "^4.23.15",
     "typescript": "5.9.3",
     "vite": "^8.4.1",
