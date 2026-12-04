@@ -166,6 +166,7 @@
     "@tanstack/ai": "^0.71.0",
     "@tanstack/ai-code-mode": "0.5.5",
     "@tanstack/ai-isolate-quickjs": "0.3.2",
+    "@tanstack/cms-store-memory": "workspace:*",
     "@tanstack/cms-store-postgres": "workspace:*",
     "esbuild": "^0.28.2",
     "sharp": "^0.35.6",

@@ -22,6 +22,7 @@ import {
   strategyKey,
 } from '../src/index'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+import { freshSharedPglite } from './helpers/shared-pglite'
 import {
   actOnDocument,
   availableDocumentActions,
@@ -83,7 +84,7 @@ async function setup(
       { ...post, name: 'note', label: 'Notes' },
     ],
     blockTypes: [],
-    storage: createPgliteStorage(),
+    storage: freshSharedPglite(),
     events: { dispatch: 'manual' },
     eventHandlers: [
       'custom.flagged',

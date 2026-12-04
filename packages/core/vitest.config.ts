@@ -1,24 +1,38 @@
 import { defineConfig } from 'vitest/config'
 import packageJson from './package.json' with { type: 'json' }
 
+// Tests split across two storage backends. The vast majority only exercise the
+// storage *contract*, so they run against the Map-backed in-memory adapter
+// (`@tanstack/cms-store-memory`) — no PGlite WASM boot or per-op round-trips,
+// which roughly halves total test-work and makes coverage runs far cheaper.
+// The files below genuinely need Postgres-only capabilities the in-memory
+// adapter deliberately omits (transactional outbox / cron schedules, editorial
+// comments, API keys, DB-auth users, user→role mappings, unique-index
+// enforcement), so they stay on the embedded PGlite engine.
+const pgliteOnly = [
+  'tests/collaboration.test.ts', // CommentOps
+  'tests/db-auth.test.ts', // AuthUserOps
+  'tests/events.test.ts', // OutboxOps
+  'tests/interface-schedules.test.ts', // OutboxOps cron schedules
+  'tests/seo.test.ts', // unique-index enforcement
+  'tests/transfer.test.ts', // ApiKeyOps
+  'tests/user-roles.test.ts', // UserRoleOps
+  'tests/webhooks-outbox.test.ts', // OutboxOps
+]
+
+const shared = {
+  dir: './',
+  watch: false,
+  globals: true,
+  environment: 'node' as const,
+  // DB-backed tests (embedded PGlite) boot WASM and some bulk-import thousands
+  // of documents; the 5s default flakes on loaded CI runners. Give headroom.
+  testTimeout: 60_000,
+  hookTimeout: 60_000,
+}
+
 export default defineConfig({
   test: {
-    name: packageJson.name,
-    dir: './',
-    watch: false,
-    globals: true,
-    environment: 'node',
-    // Core no longer ships a storage default; this restores the embedded PGlite
-    // engine for tests that don't inject their own `storage`.
-    setupFiles: ['@tanstack/cms-store-postgres/testing'],
-    // Many tests spin up the embedded PGlite engine (WASM init) and some bulk-
-    // import thousands of documents; the 5s default flakes out on loaded CI
-    // runners (e.g. the minimum-Node job). Give DB-backed tests headroom.
-    testTimeout: 60_000,
-    // Hooks boot PGlite/seed; match testTimeout so coverage
-    // instrumentation on slow CI runners doesn't trip the 10s default.
-    hookTimeout: 60_000,
-    include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html', 'lcov'],
@@ -27,6 +41,12 @@ export default defineConfig({
         'dist/',
         'tests/',
         'src/routes/',
+        // The storage conformance suite is test code that ships in src/ so
+        // adapter authors can import it (`@tanstack/cms-core/storage/
+        // conformance`). It only runs against the store packages, never core's
+        // own tests, so counting its ~123 test functions as uncovered
+        // production code understates core's real coverage by ~6 points.
+        'src/storage/conformance.ts',
         '**/*.test.ts',
         '**/*.config.ts',
       ],
@@ -38,5 +58,24 @@ export default defineConfig({
         lines: 80,
       },
     },
+    projects: [
+      {
+        test: {
+          ...shared,
+          name: `${packageJson.name} (memory)`,
+          setupFiles: ['@tanstack/cms-store-memory/testing'],
+          include: ['tests/**/*.test.ts', 'src/**/*.test.ts'],
+          exclude: pgliteOnly,
+        },
+      },
+      {
+        test: {
+          ...shared,
+          name: `${packageJson.name} (pglite)`,
+          setupFiles: ['@tanstack/cms-store-postgres/testing'],
+          include: pgliteOnly,
+        },
+      },
+    ],
   },
 })

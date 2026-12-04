@@ -1,17 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterAll } from 'vitest'
-import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+import { freshSharedPglite } from '../helpers/shared-pglite'
 import { runWorkflowCharacterization } from './workflow-suite'
 
-const dirs: Array<string> = []
-afterAll(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
-})
-
-runWorkflowCharacterization('sqlite (built-in)', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cms-characterization-'))
-  dirs.push(dir)
-  return createPgliteStorage({ dataDir: join(dir, 'pglite') })
-})
+// Full PGlite semantics (incl. the durable outbox this suite asserts on) on one
+// shared in-memory VM — a fresh isolated schema per test instead of 37 separate
+// WASM boots.
+runWorkflowCharacterization('pglite (shared VM)', () => freshSharedPglite())
