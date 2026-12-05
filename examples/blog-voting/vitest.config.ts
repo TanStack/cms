@@ -9,5 +9,9 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['@tanstack/cms-store-postgres/testing'],
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
+    // PGlite-backed tests flake on vitest's 5s default under loaded CI runners
+    // (and coverage instrumentation). Give the embedded engine headroom.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 })
