@@ -1,0 +1,15 @@
+# Nx Cloud distributed task execution (DTE) — agent allocation by changeset size.
+#
+# Consumed by `npx nx-cloud start-ci-run --distribute-on=".nx/workflows/dynamic-changesets.yaml"`
+# in .github/workflows/pr.yml. Inert until the repo is connected to Nx Cloud
+# (an `nxCloudId` in nx.json + the `NX_CLOUD_ACCESS_TOKEN` secret). See
+# .nx/workflows/README.md for the one-commit activation steps.
+#
+# A core-touching PR fans out to the whole affected graph (PGlite/QuickJS-heavy),
+# so the large bucket gets the most agents. Mirrors the pattern TanStack/form,
+# query, table and store use. `linux-medium-js` is Nx Cloud's standard JS launch
+# template; bump the per-bucket counts if wall-clock is still runner-bound.
+distribute-on:
+  small-changeset: 3 linux-medium-js
+  medium-changeset: 6 linux-medium-js
+  large-changeset: 10 linux-medium-js
