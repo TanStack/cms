@@ -241,7 +241,9 @@ describe('export / import', () => {
 
   it(
     'replace deletes every missing document past the first page',
-    { timeout: 20000 },
+    // Bulk multi-page import on embedded PGlite; the 20s override tripped under
+    // coverage instrumentation on loaded CI runners. Match the 60s suite default.
+    { timeout: 60000 },
     async () => {
       setup()
       const many = parseCmsExport({

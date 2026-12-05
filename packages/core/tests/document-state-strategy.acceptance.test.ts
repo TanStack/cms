@@ -1,28 +1,19 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runDocumentStateAcceptance } from '../src/document-state/acceptance'
-import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
+import { sharedPglitePersistent } from './helpers/shared-pglite'
 import {
   legalReview,
   legalReviewV2,
   legalReviewV2WithoutMigrate,
 } from './document-state/legal-review.xstate'
 
-const dirs: Array<string> = []
-afterAll(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
-})
-
+// Full PGlite on one shared in-memory VM; `sharedPglitePersistent` gives each
+// test its own schema that survives re-open (the acceptance suite reopens the
+// same database to exercise strategy migration), without a WASM boot per test.
 runDocumentStateAcceptance(
-  'sqlite (built-in)',
+  'pglite (shared VM)',
   {
-    database: () => {
-      const dir = mkdtempSync(join(tmpdir(), 'cms-acceptance-'))
-      dirs.push(dir)
-      return () => createPgliteStorage({ dataDir: join(dir, 'pglite') })
-    },
+    database: () => sharedPglitePersistent(),
     strategies: { legalReview, legalReviewV2, legalReviewV2WithoutMigrate },
   },
   { describe, it, expect, beforeEach, afterEach },

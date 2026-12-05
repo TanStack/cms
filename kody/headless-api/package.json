@@ -9,15 +9,17 @@
     "smoke": "tsx scripts/local-smoke.mts"
   },
   "dependencies": {
-    "@tanstack/cms-api": "https://pkg.pr.new/@tanstack/cms-api@REF",
-    "@tanstack/cms-client": "https://pkg.pr.new/@tanstack/cms-client@REF",
-    "@tanstack/cms-core": "https://pkg.pr.new/@tanstack/cms-core@REF",
-    "@tanstack/cms-store-postgres": "https://pkg.pr.new/@tanstack/cms-store-postgres@REF",
-    "pg": "^8.23.1"
+    "@neondatabase/serverless": "^0.10.4",
+    "@tanstack/cms-api": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-api@bce7574",
+    "@tanstack/cms-client": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-client@bce7574",
+    "@tanstack/cms-core": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-core@bce7574",
+    "@tanstack/cms-store-postgres": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-store-postgres@bce7574",
+    "pg": "^8.13.0"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",
-    "tsx": "^4.23.15",
+    "@types/pg": "^8.11.0",
+    "tsx": "^4.23.12",
     "typescript": "5.9.3"
   },
   "kody": {
