@@ -118,5 +118,6 @@
         "{workspaceRoot}/onboarding/packages/*/dist/**/*.d.ts"
       ]
     }
-  }
+  },
+  "nxCloudId": "6b142c43d67102b7542d57a5"
 }
