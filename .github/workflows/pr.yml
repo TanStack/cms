@@ -40,6 +40,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Distribute the affected task graph across Nx Cloud agents (the dominant,
+      # PGlite-heavy job). Agent allocation is in .nx/workflows/dynamic-changesets.yaml.
+      - name: Start Nx Cloud CI run
+        run: npx nx-cloud start-ci-run --distribute-on=".nx/workflows/dynamic-changesets.yaml"
       - name: Setup Tools
         uses: TanStack/config/.github/setup@e3cc8e6ec57318842dd54ffba909c99357530f67 # main
       - name: Get base and head commits for `nx affected`
@@ -48,6 +52,9 @@ jobs:
           main-branch-name: main
       - name: Run Checks
         run: pnpm run test:pr
+      - name: Stop Nx Cloud agents
+        if: ${{ always() }}
+        run: npx nx-cloud stop-all-agents
   coverage:
     name: Coverage
     runs-on: ubuntu-latest

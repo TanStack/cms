@@ -1,68 +1,48 @@
-# Activating Nx Cloud (remote cache + distributed execution)
+# Nx Cloud (remote cache + distributed execution)
 
-This repo is **wired for** Nx Cloud but **not yet connected**. Both
-`.github/workflows/pr.yml` and `coverage.yml` already pass
-`NX_CLOUD_ACCESS_TOKEN`, every `test*`/`build` target is `cache: true` with its
-outputs declared (see `nx.json`), and `coverage.yml` runs a **Warm Coverage
-Cache** job on `main`. What's missing is the connection itself.
+**Status: connected.** `nx.json` carries `nxCloudId`, the
+`NX_CLOUD_ACCESS_TOKEN` secret is set, and `coverage.yml`'s **Warm Coverage
+Cache** job on `main` populates the remote cache. So:
 
-## Why it matters
+- **Remote cache is live** — unchanged projects restore from the remote cache
+  instead of re-running. This is what makes the Coverage job's merge-base re-run
+  near-free (its task hashes are populated by the Warm Coverage Cache job on
+  `main`).
+- **Distribution is on for the `Test` job** — `pr.yml` wraps `test:pr` in
+  `nx-cloud start-ci-run --distribute-on` + `stop-all-agents`, fanning the
+  PGlite-heavy affected graph across the agents allocated in
+  `dynamic-changesets.yaml` (3/6/10 by changeset size).
+
+## Why it mattered
 
 The PR **Coverage** job runs the affected suite **twice** — once on the PR head
 and once on the merge base (`scripts/coverage-check.mjs` diffs them as a
-regression gate). The base run is *designed* to be near-free Nx Cloud cache
-restores (its task hashes were populated by the Warm Coverage Cache job on
-`main`). **Without a connected workspace there is no remote cache, so the base
-run fully re-executes** — doubling the Coverage job and, because it runs
-`main`'s code, letting a flake on `main` fail an unrelated PR. Connecting fixes
-both; distribution then fans the PGlite-heavy suite across agents (helps the
-`Test` job too).
+regression gate). Before connecting there was no remote cache, so the base run
+fully re-executed — doubling the Coverage job and, because it runs `main`'s
+code, letting a flake on `main` fail an unrelated PR. The remote cache turns
+that base run into cache restores.
 
-## One-time connect (needs an Nx Cloud account — maintainer action)
+## Follow-up: distribute the `Coverage` job too
+
+Not yet done. The Coverage head run is a clean `nx run-many`, but the merge-base
+step does a mid-job `git checkout --detach $NX_BASE` + re-run, which doesn't
+compose with a single `start-ci-run` the way the `Test` job's straight
+`nx affected` does. The remote cache already covers that base run, so
+distributing Coverage is a smaller, separate win — wire it only after
+confirming the base step still restores from cache under distribution.
+
+## How it was connected (maintainer reference)
 
 ```shell
-# From the repo root, on a clean branch:
 npx nx-cloud onboard connect-workspace --org=<tanstack-nx-cloud-org-id> --write-config
 ```
 
-This creates the workspace and writes `nxCloudId` into `nx.json` (the id is
-**public** — safe to commit). It also prints a **CI access token** (secret).
+Writes the **public** `nxCloudId` into `nx.json` and prints a CI access token,
+which is stored as the `NX_CLOUD_ACCESS_TOKEN` GitHub Actions secret (never in
+chat or a committed file).
 
-Set the token as a GitHub Actions secret — **never paste it into chat or a
-file**:
+## Gotcha
 
-```shell
-gh secret set NX_CLOUD_ACCESS_TOKEN --repo TanStack/cms --body '<token>'
-# or an org-level secret scoped to this repo
-```
-
-## One-commit activation (safe to apply the moment the two above exist)
-
-1. `nx.json` gains `"nxCloudId": "<id>"` (done automatically by `--write-config`).
-2. In `.github/workflows/pr.yml`, add distribution to the **Test** and
-   **Coverage** jobs, right after `Setup Tools`:
-
-   ```yaml
-   - name: Start CI run
-     run: npx nx-cloud start-ci-run --distribute-on=".nx/workflows/dynamic-changesets.yaml" --stop-agents-after="test:pr"
-   ```
-
-   and, as the last step of each job:
-
-   ```yaml
-   - name: Stop agents
-     if: ${{ always() }}
-     run: npx nx-cloud stop-all-agents
-   ```
-
-   (Model: `TanStack/form/.github/workflows/pr.yml`.)
-3. Optionally simplify the Coverage job: once the base run restores from cache,
-   the explicit "Coverage for the merge base" re-execution collapses to restores
-   — keep `coverage-check.mjs`, it just gets its base numbers from cache.
-
-## Do NOT add `start-ci-run` before connecting
-
-`nx-cloud start-ci-run` requires a connected workspace + valid token; adding it
-while the token is empty errors on **every** PR. The
-`dynamic-changesets.yaml` file alongside this README is inert until that line is
-added, so it is safe to land now.
+`nx-cloud start-ci-run` requires the connected workspace + a valid token; it
+errors if the token is ever unset. Keep the secret in place for as long as the
+`start-ci-run` step is in `pr.yml`.
