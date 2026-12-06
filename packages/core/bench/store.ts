@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import { defineCms } from '../src/index'
 import {
   CMS_EXPORT_FORMAT,
@@ -100,6 +101,9 @@ async function run(size: number): Promise<Array<Row>> {
   const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-bench-'))
   defineCms({
     dataDir,
+    // Core ships no storage default (capability seams); the benchmark measures
+    // the real embedded Postgres engine, so inject it explicitly.
+    storage: createPgliteStorage({ dataDir: join(dataDir, 'pglite') }),
     collections: [
       {
         name: 'post',
