@@ -145,7 +145,8 @@ function PersonDetailPage() {
   const {
     data: people,
     isLoading,
-    isError,
+    isLoadingError,
+    isSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
@@ -260,7 +261,7 @@ function PersonDetailPage() {
   const [birthdayDraft, setBirthdayDraft] = useState('')
   const [addressDraft, setAddressDraft] = useState('')
 
-  if (isError) {
+  if (isLoadingError || isSyncError) {
     return (
       <AppShell active="people">
         <PageMain>

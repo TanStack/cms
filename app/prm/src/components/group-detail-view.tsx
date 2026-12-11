@@ -81,7 +81,8 @@ export function GroupOrEventDetailView({ id }: { id: string }) {
   const {
     data: groups,
     isLoading: groupsLoading,
-    isError: groupsError,
+    isLoadingError: groupsLoadingError,
+    isSyncError: groupsSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ g: groupsCollection }),
   })
@@ -91,7 +92,8 @@ export function GroupOrEventDetailView({ id }: { id: string }) {
   const {
     data: people,
     isLoading: peopleLoading,
-    isError: peopleError,
+    isLoadingError: peopleLoadingError,
+    isSyncError: peopleSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
@@ -303,7 +305,12 @@ export function GroupOrEventDetailView({ id }: { id: string }) {
     }
   }
 
-  if (groupsError || peopleError) {
+  if (
+    groupsLoadingError ||
+    groupsSyncError ||
+    peopleLoadingError ||
+    peopleSyncError
+  ) {
     return (
       <AppShell active="groups">
         <PageMain>

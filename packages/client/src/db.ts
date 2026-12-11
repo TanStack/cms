@@ -346,6 +346,10 @@ function _createCmsCollectionOptions<
         const pendingId = stagedFor(result)
         if (pendingId) opts.onStaged?.({ id, pendingId })
       }
+      await queryClient.refetchQueries(
+        { queryKey, exact: true },
+        { throwOnError: true },
+      )
     },
     onUpdate: async ({ transaction }) => {
       for (const m of transaction.mutations) {
@@ -364,11 +368,19 @@ function _createCmsCollectionOptions<
         const pendingId = stagedFor(result)
         if (pendingId) opts.onStaged?.({ id: String(m.key), pendingId })
       }
+      await queryClient.refetchQueries(
+        { queryKey, exact: true },
+        { throwOnError: true },
+      )
     },
     onDelete: async ({ transaction }) => {
       for (const m of transaction.mutations) {
         await cms.op('deleteDoc', { collection, id: String(m.key) })
       }
+      await queryClient.refetchQueries(
+        { queryKey, exact: true },
+        { throwOnError: true },
+      )
     },
   })
 

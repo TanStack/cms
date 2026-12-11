@@ -39,7 +39,8 @@ function GroupsPage() {
   const {
     data: groups,
     isLoading: groupsLoading,
-    isError: groupsError,
+    isLoadingError: groupsLoadingError,
+    isSyncError: groupsSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ g: groupsCollection }),
   })
@@ -190,7 +191,7 @@ function GroupsPage() {
     }
   }
 
-  if (groupsError) {
+  if (groupsLoadingError || groupsSyncError) {
     return (
       <AppShell active="groups">
         <PageMain>

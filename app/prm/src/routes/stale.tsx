@@ -58,7 +58,8 @@ function StalePage() {
   const {
     data: people,
     isLoading,
-    isError,
+    isLoadingError,
+    isSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
@@ -148,7 +149,7 @@ function StalePage() {
           </AgentBanner>
         ) : null}
 
-        {isError ? (
+        {isLoadingError || isSyncError ? (
           <ErrorState
             title="Couldn't load people."
             message="The CMS didn't respond."

@@ -140,8 +140,9 @@ describe('createCmsCollectionOptions options', () => {
     await collection.toArrayWhenReady()
     expect(collection.has('s0')).toBe(true)
 
-    await collection.insert({ slug: 'new' } as { slug: string; id: string })
-      .isPersisted.promise
+    await collection
+      .insert({ slug: 'new' } as { slug: string; id: string })
+      .when('settled')
     const create = calls.find((c) => c.name === 'save')
     expect(create?.input).toMatchObject({
       collection: 'post',
@@ -172,8 +173,8 @@ describe('createCmsCollectionOptions options', () => {
       ),
     )
     await collection.toArrayWhenReady()
-    await collection.insert({ id: 'a', title: 'A' }).isPersisted.promise
-    await collection.insert({ id: 'b', title: 'B' }).isPersisted.promise
+    await collection.insert({ id: 'a', title: 'A' }).when('settled')
+    await collection.insert({ id: 'b', title: 'B' }).when('settled')
     expect(onStaged.mock.calls).toEqual([[{ id: 'a', pendingId: 'cs-review' }]])
   })
 
@@ -239,20 +240,26 @@ describe('createCmsCollectionOptions', () => {
         handler(new Request(input as string, init as RequestInit)),
     })
 
-    await collection.update('a', (d) => {
-      d.title = 'A2'
-    }).isPersisted.promise
+    await collection
+      .update('a', (d) => {
+        d.title = 'A2'
+      })
+      .when('settled')
     const live = await cms.get({ collection: 'post', id: 'a' })
     expect(live?.doc).toMatchObject({ title: 'A2' })
+    expect(collection.get('a')).toMatchObject({ title: 'A2' })
 
-    await collection.insert({ id: 'c', title: 'C', published: true })
-      .isPersisted.promise
+    await collection
+      .insert({ id: 'c', title: 'C', published: true })
+      .when('settled')
     expect((await cms.get({ collection: 'post', id: 'c' }))?.doc).toMatchObject(
       { title: 'C' },
     )
+    expect(collection.get('c')).toMatchObject({ title: 'C' })
 
-    await collection.delete('c').isPersisted.promise
+    await collection.delete('c').when('settled')
     expect(await cms.get({ collection: 'post', id: 'c' })).toBeNull()
+    expect(collection.get('c')).toBeUndefined()
   })
 
   it('rejects a stale optimistic update rather than overwriting another editor', async () => {
@@ -264,9 +271,11 @@ describe('createCmsCollectionOptions', () => {
       published: true,
     })
     await expect(
-      collection.update('a', (doc) => {
-        doc.title = 'Stale edit'
-      }).isPersisted.promise,
+      collection
+        .update('a', (doc) => {
+          doc.title = 'Stale edit'
+        })
+        .when('settled'),
     ).rejects.toMatchObject({ code: 'CONFLICT' })
     expect(
       (

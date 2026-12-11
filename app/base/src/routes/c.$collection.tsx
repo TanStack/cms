@@ -43,7 +43,7 @@ function CollectionPage() {
   )
 }
 function Rows({ name, lowStock }: { name: string; lowStock: boolean }) {
-  const { data, isLoading, isError } = useLiveQuery((q) => {
+  const { data, isLoading, isLoadingError, isSyncError } = useLiveQuery((q) => {
     const query = q.from({ row: liveCollection(name) })
     return name === 'inventory' && lowStock
       ? query.where(({ row }) =>
@@ -54,7 +54,7 @@ function Rows({ name, lowStock }: { name: string; lowStock: boolean }) {
   const fields = getCmsConfig().collections[name].fields.filter(
     (f) => f.name !== 'published',
   )
-  if (isError)
+  if (isLoadingError || isSyncError)
     return (
       <p role="alert">
         Unable to load records. Check your access or try signing in again.
