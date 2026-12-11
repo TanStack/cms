@@ -67,9 +67,9 @@
   "peerDependencies": {
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
-    "@tanstack/db": "0.15.2",
+    "@tanstack/db": "1.0.0-rc.1.8",
     "@tanstack/query-core": "^5.105.0",
-    "@tanstack/query-db-collection": "1.4.8"
+    "@tanstack/query-db-collection": "1.5.4"
   },
   "peerDependenciesMeta": {
     "@tanstack/db": {
@@ -86,9 +86,9 @@
     "@tanstack/cms-api": "workspace:*",
     "@tanstack/cms-core": "workspace:*",
     "@tanstack/cms-store-postgres": "workspace:*",
-    "@tanstack/db": "0.15.2",
+    "@tanstack/db": "1.0.0-rc.1.8",
     "@tanstack/query-core": "^5.108.4",
-    "@tanstack/query-db-collection": "1.4.8",
+    "@tanstack/query-db-collection": "1.5.4",
     "typescript": "5.9.3"
   }
 }

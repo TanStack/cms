@@ -43,22 +43,37 @@ function CollectionPage() {
   )
 }
 function Rows({ name, lowStock }: { name: string; lowStock: boolean }) {
-  const { data, isLoading, isError } = useLiveQuery((q) => {
-    const query = q.from({ row: liveCollection(name) })
-    return name === 'inventory' && lowStock
-      ? query.where(({ row }) =>
-          lte(row.quantity as number, row.reorderThreshold as number),
-        )
-      : query
-  })
+  const { data, collection, isLoading, isLoadingError, isSyncError } =
+    useLiveQuery((q) => {
+      const query = q.from({ row: liveCollection(name) })
+      return name === 'inventory' && lowStock
+        ? query.where(({ row }) =>
+            lte(row.quantity as number, row.reorderThreshold as number),
+          )
+        : query
+    })
   const fields = getCmsConfig().collections[name].fields.filter(
     (f) => f.name !== 'published',
   )
-  if (isError)
+  if (isLoadingError || isSyncError)
     return (
-      <p role="alert">
-        Unable to load records. Check your access or try signing in again.
-      </p>
+      <div role="alert">
+        <p>
+          Unable to load records. Check your access or try signing in again.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            void (
+              isLoadingError
+                ? collection.reload()
+                : liveCollection(name).utils.refetch()
+            ).catch(() => {})
+          }}
+        >
+          Retry
+        </button>
+      </div>
     )
   if (isLoading) return <p>Loading records…</p>
   return (

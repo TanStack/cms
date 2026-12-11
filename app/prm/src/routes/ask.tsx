@@ -221,7 +221,12 @@ function toSummary(p: PersonRow) {
 
 function AskCrmPage() {
   const ai = useCmsAi()
-  const { data: people, isError } = useLiveQuery({
+  const {
+    data: people,
+    collection: peopleQuery,
+    isLoadingError,
+    isSyncError,
+  } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
   const { data: talks } = useLiveQuery({
@@ -458,11 +463,17 @@ function AskCrmPage() {
           </AiOffBanner>
         ) : null}
 
-        {isError ? (
+        {isLoadingError || isSyncError ? (
           <ErrorState
             title="Couldn't load the PRM."
             message="Answers may be incomplete until people load."
-            onRetry={() => void peopleCollection.utils.refetch()}
+            onRetry={() => {
+              void (
+                isLoadingError
+                  ? peopleQuery.reload()
+                  : peopleCollection.utils.refetch()
+              ).catch(() => {})
+            }}
           />
         ) : null}
 

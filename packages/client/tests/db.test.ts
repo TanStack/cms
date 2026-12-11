@@ -11,7 +11,7 @@ import {
   vi,
 } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
-import { createCollection } from '@tanstack/db'
+import { createCollection, createLiveQueryCollection } from '@tanstack/db'
 import type { CollectionConfig } from '@tanstack/db'
 import { defineCms } from '@tanstack/cms-core'
 import {
@@ -98,6 +98,82 @@ function fakeCms(total: number) {
 }
 
 describe('createCmsCollectionOptions options', () => {
+  it('recovers a failed initial live query by reloading it', async () => {
+    let fail = true
+    const cms = {
+      op: async () => {
+        if (fail) throw new Error('temporarily unavailable')
+        return { items: [{ id: 'a', doc: { title: 'Recovered' } }], total: 1 }
+      },
+    } as unknown as CmsClient
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const source = createCollection(
+      createCmsCollectionOptions<{ title: string }>(cms, queryClient, 'post'),
+    )
+    const query = createLiveQueryCollection((q) => q.from({ post: source }))
+    try {
+      await expect(query.preload()).rejects.toThrow()
+      expect(query.status).toBe('error')
+      fail = false
+      await source.utils.refetch({ throwOnError: true })
+      expect(query.status).toBe('error')
+      expect(source.status).toBe('error')
+      await query.reload()
+      expect(query.status).toBe('ready')
+      expect(query.toArray).toEqual([
+        expect.objectContaining({ id: 'a', title: 'Recovered' }),
+      ])
+    } finally {
+      await query.cleanup()
+      await source.cleanup()
+      queryClient.clear()
+    }
+  })
+
+  it('reports a successful write even if the following refresh fails, and recovers on retry', async () => {
+    let failRead = false
+    let saves = 0
+    const cms = {
+      op: async (name: string) => {
+        if (name === 'save') {
+          saves++
+          failRead = true
+          return { state: { changeSet: null } }
+        }
+        if (failRead) throw new Error('read unavailable')
+        return {
+          items: saves ? [{ id: 'a', doc: { title: 'Saved' } }] : [],
+          total: saves,
+        }
+      },
+    } as unknown as CmsClient
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const collection = createCollection(
+      createCmsCollectionOptions<{ title: string }>(cms, queryClient, 'post'),
+    )
+    await collection.toArrayWhenReady()
+
+    await expect(
+      collection.insert({ id: 'a', title: 'Saved' }).when('settled'),
+    ).resolves.toBeDefined()
+    expect(saves).toBe(1)
+    expect(queryClient.getQueryCache().getAll()[0]?.state.error).toBeInstanceOf(
+      Error,
+    )
+    expect(collection.health.hasErrors).toBe(true)
+
+    failRead = false
+    await collection.utils.refetch({ throwOnError: true })
+    expect(collection.get('a')).toMatchObject({ title: 'Saved' })
+    expect(collection.health.hasErrors).toBe(false)
+    expect(saves).toBe(1)
+    await collection.cleanup()
+  })
+
   it('isolates same-named collections from different clients in one QueryClient', async () => {
     const first = fakeCms(1)
     const second = fakeCms(2)
@@ -140,8 +216,9 @@ describe('createCmsCollectionOptions options', () => {
     await collection.toArrayWhenReady()
     expect(collection.has('s0')).toBe(true)
 
-    await collection.insert({ slug: 'new' } as { slug: string; id: string })
-      .isPersisted.promise
+    await collection
+      .insert({ slug: 'new' } as { slug: string; id: string })
+      .when('settled')
     const create = calls.find((c) => c.name === 'save')
     expect(create?.input).toMatchObject({
       collection: 'post',
@@ -172,8 +249,8 @@ describe('createCmsCollectionOptions options', () => {
       ),
     )
     await collection.toArrayWhenReady()
-    await collection.insert({ id: 'a', title: 'A' }).isPersisted.promise
-    await collection.insert({ id: 'b', title: 'B' }).isPersisted.promise
+    await collection.insert({ id: 'a', title: 'A' }).when('settled')
+    await collection.insert({ id: 'b', title: 'B' }).when('settled')
     expect(onStaged.mock.calls).toEqual([[{ id: 'a', pendingId: 'cs-review' }]])
   })
 
@@ -239,20 +316,26 @@ describe('createCmsCollectionOptions', () => {
         handler(new Request(input as string, init as RequestInit)),
     })
 
-    await collection.update('a', (d) => {
-      d.title = 'A2'
-    }).isPersisted.promise
+    await collection
+      .update('a', (d) => {
+        d.title = 'A2'
+      })
+      .when('settled')
     const live = await cms.get({ collection: 'post', id: 'a' })
     expect(live?.doc).toMatchObject({ title: 'A2' })
+    expect(collection.get('a')).toMatchObject({ title: 'A2' })
 
-    await collection.insert({ id: 'c', title: 'C', published: true })
-      .isPersisted.promise
+    await collection
+      .insert({ id: 'c', title: 'C', published: true })
+      .when('settled')
     expect((await cms.get({ collection: 'post', id: 'c' }))?.doc).toMatchObject(
       { title: 'C' },
     )
+    expect(collection.get('c')).toMatchObject({ title: 'C' })
 
-    await collection.delete('c').isPersisted.promise
+    await collection.delete('c').when('settled')
     expect(await cms.get({ collection: 'post', id: 'c' })).toBeNull()
+    expect(collection.get('c')).toBeUndefined()
   })
 
   it('rejects a stale optimistic update rather than overwriting another editor', async () => {
@@ -264,9 +347,11 @@ describe('createCmsCollectionOptions', () => {
       published: true,
     })
     await expect(
-      collection.update('a', (doc) => {
-        doc.title = 'Stale edit'
-      }).isPersisted.promise,
+      collection
+        .update('a', (doc) => {
+          doc.title = 'Stale edit'
+        })
+        .when('settled'),
     ).rejects.toMatchObject({ code: 'CONFLICT' })
     expect(
       (
