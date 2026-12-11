@@ -98,6 +98,48 @@ function fakeCms(total: number) {
 }
 
 describe('createCmsCollectionOptions options', () => {
+  it('reports a successful write even if the following refresh fails, and recovers on retry', async () => {
+    let failRead = false
+    let saves = 0
+    const cms = {
+      op: async (name: string) => {
+        if (name === 'save') {
+          saves++
+          failRead = true
+          return { state: { changeSet: null } }
+        }
+        if (failRead) throw new Error('read unavailable')
+        return {
+          items: saves ? [{ id: 'a', doc: { title: 'Saved' } }] : [],
+          total: saves,
+        }
+      },
+    } as unknown as CmsClient
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const collection = createCollection(
+      createCmsCollectionOptions<{ title: string }>(cms, queryClient, 'post'),
+    )
+    await collection.toArrayWhenReady()
+
+    await expect(
+      collection.insert({ id: 'a', title: 'Saved' }).when('settled'),
+    ).resolves.toBeDefined()
+    expect(saves).toBe(1)
+    expect(queryClient.getQueryCache().getAll()[0]?.state.error).toBeInstanceOf(
+      Error,
+    )
+    expect(collection.health.hasErrors).toBe(true)
+
+    failRead = false
+    await collection.utils.refetch({ throwOnError: true })
+    expect(collection.get('a')).toMatchObject({ title: 'Saved' })
+    expect(collection.health.hasErrors).toBe(false)
+    expect(saves).toBe(1)
+    await collection.cleanup()
+  })
+
   it('isolates same-named collections from different clients in one QueryClient', async () => {
     const first = fakeCms(1)
     const second = fakeCms(2)
