@@ -21,6 +21,7 @@ import { createServerFn, createServerOnlyFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
 import { invokeAnyOp, invokeOp, ops, requestAccessContext } from './ops'
+import type { OpOutput } from './ops'
 import type {
   JsonValue,
   RegisteredOpInput,
@@ -130,15 +131,21 @@ export const releasesPending = createServerFn({ method: 'GET' })
 
 export const releasesList = createServerFn({ method: 'GET' })
   .validator(ops.releasesList.input)
-  .handler(async ({ data }) => invokeOp('releasesList', data, await req()))
+  .handler(async ({ data }): Promise<OpOutput<'releasesList'>> =>
+    invokeOp('releasesList', data, await req()),
+  )
 
 export const releasesGoLive = createServerFn({ method: 'POST' })
   .validator(ops.releasesGoLive.input)
-  .handler(async ({ data }) => invokeOp('releasesGoLive', data, await req()))
+  .handler(async ({ data }): Promise<OpOutput<'releasesGoLive'>> =>
+    invokeOp('releasesGoLive', data, await req()),
+  )
 
 export const releasesRollback = createServerFn({ method: 'POST' })
   .validator(ops.releasesRollback.input)
-  .handler(async ({ data }) => invokeOp('releasesRollback', data, await req()))
+  .handler(async ({ data }): Promise<OpOutput<'releasesRollback'>> =>
+    invokeOp('releasesRollback', data, await req()),
+  )
 
 export const save = createServerFn({ method: 'POST' })
   .validator(ops.save.input)
@@ -264,13 +271,15 @@ export const getPreviewDocument = createServerFn({ method: 'GET' })
 
 export const listUserRoleMappings = createServerFn({ method: 'GET' })
   .validator(ops.listUserRoleMappings.input)
-  .handler(async ({ data }) =>
+  .handler(async ({ data }): Promise<OpOutput<'listUserRoleMappings'>> =>
     invokeOp('listUserRoleMappings', data, await req()),
   )
 
 export const setUserRole = createServerFn({ method: 'POST' })
   .validator(ops.setUserRole.input)
-  .handler(async ({ data }) => invokeOp('setUserRole', data, await req()))
+  .handler(async ({ data }): Promise<OpOutput<'setUserRole'>> =>
+    invokeOp('setUserRole', data, await req()),
+  )
 
 export const removeUserRole = createServerFn({ method: 'POST' })
   .validator(ops.removeUserRole.input)
