@@ -57,6 +57,7 @@ function StalePage() {
   const ai = useCmsAi()
   const {
     data: people,
+    collection: peopleQuery,
     isLoading,
     isLoadingError,
     isSyncError,
@@ -153,7 +154,13 @@ function StalePage() {
           <ErrorState
             title="Couldn't load people."
             message="The CMS didn't respond."
-            onRetry={() => void peopleCollection.utils.refetch()}
+            onRetry={() => {
+              void (
+                isLoadingError
+                  ? peopleQuery.reload()
+                  : peopleCollection.utils.refetch()
+              ).catch(() => {})
+            }}
           />
         ) : null}
 

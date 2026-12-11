@@ -38,6 +38,7 @@ export const Route = createFileRoute('/groups')({
 function GroupsPage() {
   const {
     data: groups,
+    collection: groupsQuery,
     isLoading: groupsLoading,
     isLoadingError: groupsLoadingError,
     isSyncError: groupsSyncError,
@@ -199,7 +200,11 @@ function GroupsPage() {
             title="Couldn't load groups & events."
             message="The PRM server didn't respond."
             onRetry={() => {
-              void groupsCollection.utils.refetch()
+              void (
+                groupsLoadingError
+                  ? groupsQuery.reload()
+                  : groupsCollection.utils.refetch()
+              ).catch(() => {})
             }}
           />
         </PageMain>

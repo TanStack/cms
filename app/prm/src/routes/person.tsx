@@ -144,6 +144,7 @@ function PersonDetailPage() {
 
   const {
     data: people,
+    collection: peopleQuery,
     isLoading,
     isLoadingError,
     isSyncError,
@@ -268,7 +269,13 @@ function PersonDetailPage() {
           <ErrorState
             title="Couldn't load this card."
             message="The CMS didn't respond."
-            onRetry={() => void peopleCollection.utils.refetch()}
+            onRetry={() => {
+              void (
+                isLoadingError
+                  ? peopleQuery.reload()
+                  : peopleCollection.utils.refetch()
+              ).catch(() => {})
+            }}
           />
         </PageMain>
       </AppShell>

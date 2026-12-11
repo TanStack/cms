@@ -11,7 +11,7 @@ import {
   vi,
 } from 'vitest'
 import { QueryClient } from '@tanstack/query-core'
-import { createCollection } from '@tanstack/db'
+import { createCollection, createLiveQueryCollection } from '@tanstack/db'
 import type { CollectionConfig } from '@tanstack/db'
 import { defineCms } from '@tanstack/cms-core'
 import {
@@ -98,6 +98,40 @@ function fakeCms(total: number) {
 }
 
 describe('createCmsCollectionOptions options', () => {
+  it('recovers a failed initial live query by reloading it', async () => {
+    let fail = true
+    const cms = {
+      op: async () => {
+        if (fail) throw new Error('temporarily unavailable')
+        return { items: [{ id: 'a', doc: { title: 'Recovered' } }], total: 1 }
+      },
+    } as unknown as CmsClient
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const source = createCollection(
+      createCmsCollectionOptions<{ title: string }>(cms, queryClient, 'post'),
+    )
+    const query = createLiveQueryCollection((q) => q.from({ post: source }))
+    try {
+      await expect(query.preload()).rejects.toThrow()
+      expect(query.status).toBe('error')
+      fail = false
+      await source.utils.refetch({ throwOnError: true })
+      expect(query.status).toBe('error')
+      expect(source.status).toBe('error')
+      await query.reload()
+      expect(query.status).toBe('ready')
+      expect(query.toArray).toEqual([
+        expect.objectContaining({ id: 'a', title: 'Recovered' }),
+      ])
+    } finally {
+      await query.cleanup()
+      await source.cleanup()
+      queryClient.clear()
+    }
+  })
+
   it('reports a successful write even if the following refresh fails, and recovers on retry', async () => {
     let failRead = false
     let saves = 0

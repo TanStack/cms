@@ -80,6 +80,7 @@ export function GroupOrEventDetailView({ id }: { id: string }) {
 
   const {
     data: groups,
+    collection: groupsQuery,
     isLoading: groupsLoading,
     isLoadingError: groupsLoadingError,
     isSyncError: groupsSyncError,
@@ -91,6 +92,7 @@ export function GroupOrEventDetailView({ id }: { id: string }) {
   })
   const {
     data: people,
+    collection: peopleQuery,
     isLoading: peopleLoading,
     isLoadingError: peopleLoadingError,
     isSyncError: peopleSyncError,
@@ -318,9 +320,17 @@ export function GroupOrEventDetailView({ id }: { id: string }) {
             title="Couldn't load the group or event."
             message="The CMS didn't respond."
             onRetry={() => {
-              void groupsCollection.utils.refetch()
+              void (
+                groupsLoadingError
+                  ? groupsQuery.reload()
+                  : groupsCollection.utils.refetch()
+              ).catch(() => {})
               void eventsCollection.utils.refetch()
-              void peopleCollection.utils.refetch()
+              void (
+                peopleLoadingError
+                  ? peopleQuery.reload()
+                  : peopleCollection.utils.refetch()
+              ).catch(() => {})
             }}
           />
         </PageMain>
