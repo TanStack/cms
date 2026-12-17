@@ -221,15 +221,15 @@ function ColumnPicker({
         }
       }}
     >
-      <summary className="cursor-pointer list-none rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50">
+      <summary className="cursor-pointer list-none rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--cms-admin-fg)] ring-1 ring-[var(--cms-admin-border-strong)] hover:bg-[var(--cms-admin-hover)]">
         {adminT('content.columns')}
       </summary>
-      <fieldset className="absolute right-0 z-20 mt-1 w-56 space-y-1 rounded-md border border-neutral-200 bg-white p-2 shadow-lg">
+      <fieldset className="absolute right-0 z-20 mt-1 w-56 space-y-1 rounded-md border border-[var(--cms-admin-border)] bg-[var(--cms-admin-surface)] p-2 text-[var(--cms-admin-fg)] shadow-lg">
         <legend className="sr-only">{adminT('content.columns')}</legend>
         {fields.map((f) => (
           <label
             key={f.name}
-            className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-neutral-50"
+            className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-[var(--cms-admin-hover)]"
           >
             <input
               type="checkbox"
@@ -316,8 +316,8 @@ function StatusBadge({ item }: { item: DocSummary }) {
         <span
           className={
             item.published
-              ? 'text-xs font-medium text-emerald-700'
-              : 'text-xs text-neutral-500'
+              ? 'rounded bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700'
+              : 'text-xs text-[var(--cms-admin-muted)]'
           }
         >
           {item.published
@@ -578,7 +578,7 @@ export function CollectionSection({
             <Link
               to={adminPath('/edit/$collection/$id')}
               params={{ collection: collection.name, id: singletonId }}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+              className="rounded-md bg-[var(--cms-admin-active-bg)] px-3 py-1.5 text-xs font-medium text-[var(--cms-admin-active-fg)] hover:opacity-90"
             >
               {adminT('content.editSingleton', { label: collection.label })}
             </Link>
@@ -587,7 +587,7 @@ export function CollectionSection({
               type="button"
               onClick={() => setCreating((v) => !v)}
               aria-expanded={creating}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+              className="rounded-md bg-[var(--cms-admin-active-bg)] px-3 py-1.5 text-xs font-medium text-[var(--cms-admin-active-fg)] hover:opacity-90"
             >
               {creating
                 ? adminT('content.cancel')
