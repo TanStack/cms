@@ -901,7 +901,7 @@ function CreateForm({
             placeholder={adminT('content.create.titlePlaceholder', {
               label: collection.label.toLowerCase(),
             })}
-            className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
+            className="w-full rounded-md border border-neutral-300 bg-[var(--cms-admin-surface)] px-2.5 py-1.5 text-sm text-[var(--cms-admin-fg)] outline-none focus:border-indigo-500"
           />
         </label>
         <label className="block text-xs">
@@ -916,7 +916,7 @@ function CreateForm({
               setId(slugify(e.target.value))
             }}
             placeholder={adminT('content.create.idPlaceholder')}
-            className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 font-mono text-sm outline-none focus:border-indigo-500"
+            className="w-full rounded-md border border-neutral-300 bg-[var(--cms-admin-surface)] px-2.5 py-1.5 font-mono text-sm text-[var(--cms-admin-fg)] outline-none focus:border-indigo-500"
           />
         </label>
       </div>

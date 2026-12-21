@@ -138,6 +138,18 @@ describe('CollectionSection', () => {
     )
   })
 
+  it('uses admin theme tokens for create form inputs', async () => {
+    await list()
+    fireEvent.click(screen.getByRole('button', { name: '+ New Posts' }))
+
+    for (const label of ['Title', 'Document ID / Slug']) {
+      const input = screen.getByRole('textbox', { name: label })
+      expect(input.className).toContain('bg-[var(--cms-admin-surface)]')
+      expect(input.className).toContain('text-[var(--cms-admin-fg)]')
+      expect(input.className).not.toContain('bg-white')
+    }
+  })
+
   it('renders configured columns and status', async () => {
     await list()
     const table = screen.getByRole('table')
