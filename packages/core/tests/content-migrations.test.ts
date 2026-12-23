@@ -15,6 +15,9 @@ import {
   systemContext,
   listRevisionsAs,
   getAs,
+  runScheduledPublishing,
+  deleteDocument,
+  scheduleDocument,
 } from '../src/server'
 import { getStorage } from '../src/server/storage'
 import type { Collection, ContentMigration } from '../src/index'
@@ -155,6 +158,63 @@ describe('content migrations', () => {
       title: 'Old client',
       _contentVersion: 1,
     })
+  })
+
+  it('passes current-schema before and after values to hooks for scheduled writes', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
+    dirs.push(dataDir)
+    defineCms({ dataDir, collections: [v0], blockTypes: [] })
+    await commitDocument('note', 'scheduled', {
+      headline: 'Legacy note',
+      published: false,
+    })
+    await scheduleDocument('note', 'scheduled', '2099-01-01T00:00:00.000Z')
+    await closeStore()
+
+    const observed: Array<{ before: unknown; after: unknown }> = []
+    defineCms({
+      dataDir,
+      collections: [
+        {
+          ...v1([renameHeadline]),
+          hooks: {
+            beforeCommit: ({ before, after }) => {
+              observed.push({ before, after })
+            },
+          },
+        },
+      ],
+      blockTypes: [],
+    })
+    const storage = await getStorage()
+    expect(
+      await storage.findDueScheduled('2099-01-02T00:00:00.000Z'),
+    ).toContainEqual(expect.objectContaining({ id: 'scheduled' }))
+    const published = await runScheduledPublishing('2099-01-02T00:00:00.000Z')
+
+    expect(published).toContainEqual(
+      expect.objectContaining({ id: 'scheduled' }),
+    )
+    expect(observed).toHaveLength(1)
+    expect(observed[0]?.before).toMatchObject({ title: 'Legacy note' })
+    expect(observed[0]?.after).toMatchObject({ title: 'Legacy note' })
+    expect(observed[0]?.before).not.toHaveProperty('headline')
+    expect(observed[0]?.after).not.toHaveProperty('headline')
+  })
+
+  it('purges a legacy document without invoking migrations when no guard is configured', async () => {
+    const brokenMigration: ContentMigration = {
+      version: 1,
+      up: () => {
+        throw new Error('This legacy shape cannot be upgraded.')
+      },
+    }
+    await seedThenUpgrade(v1([brokenMigration]), ['legacy'])
+
+    await expect(
+      deleteDocument('note', 'legacy', { purge: true }),
+    ).resolves.toBe(true)
+    expect(await rawDoc('legacy')).toBeUndefined()
   })
 
   it('upgrades an old revision when it is restored', async () => {

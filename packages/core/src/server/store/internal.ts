@@ -21,7 +21,11 @@ import { stampContentVersion, upgradeStoredDoc } from '../content-migrations'
 import { denormalize } from '../indexing'
 import { commitEvents, emitCmsEvent } from '../events'
 import { locatorIssues } from '../locators'
-import { publishedUrlBefore, redirectWritesForMove } from '../locator-redirects'
+import {
+  publishedUrlBefore,
+  redirectWritesForMove,
+  redirectsCollectionFor,
+} from '../locator-redirects'
 import { collectRelations } from './relations'
 import type {
   BeforeCommitHookArgs,
@@ -39,6 +43,7 @@ import type {
   AuditRecord,
   PendingRecord,
   RevisionRecord,
+  StorageAdapter,
   StorageOps,
 } from '../../storage/types'
 
@@ -115,6 +120,51 @@ export async function runBeforeCommit(
   const hook = collection.hooks?.beforeCommit
   if (!hook) return
   await runHook(collection.name, 'beforeCommit', () => hook(args))
+}
+
+/** Collections whose transaction-scoped guards can run for this write. */
+export function beforeCommitCollectionNamesForWrite(
+  collectionName: string,
+): Array<string> {
+  const config = getCmsConfig()
+  const names = new Set<string>()
+  if (config.collections[collectionName]?.hooks?.beforeCommit)
+    names.add(collectionName)
+  const redirects = redirectsCollectionFor(collectionName)
+  if (redirects && config.collections[redirects]?.hooks?.beforeCommit)
+    names.add(redirects)
+  return [...names].sort()
+}
+
+/** Fail before any writes when a batch adapter cannot roll back a veto. */
+export function assertBeforeCommitAtomic(
+  storage: Pick<StorageAdapter, 'transactionMode'>,
+  collectionsToWrite: Iterable<string>,
+): void {
+  const guarded = [
+    ...new Set(
+      [...collectionsToWrite].flatMap(beforeCommitCollectionNamesForWrite),
+    ),
+  ].sort()
+  if (guarded.length > 0 && storage.transactionMode === 'batch') {
+    throw new CmsError(
+      `beforeCommit hooks require atomic storage; batch transactions are unsupported for ${guarded.join(', ')}.`,
+      'NOT_CONFIGURED',
+    )
+  }
+}
+
+/** Take collection locks before acquiring document locks for guarded writes. */
+export async function lockBeforeCommitCollections(
+  tx: StorageOps,
+  collectionsToWrite: Iterable<string>,
+): Promise<void> {
+  const guarded = [
+    ...new Set(
+      [...collectionsToWrite].flatMap(beforeCommitCollectionNamesForWrite),
+    ),
+  ].sort()
+  for (const collection of guarded) await tx.lockCollection?.(collection)
 }
 
 export async function applyPostRead(
@@ -412,19 +462,30 @@ export async function writeDocument(
 ): Promise<void> {
   const stamped = stampContentVersion(collection, doc)
   const movedFrom = await publishedUrlBefore(tx, collection, id)
+  const redirects =
+    movedFrom === null
+      ? []
+      : await redirectWritesForMove(tx, collection, id, movedFrom, stamped, now)
+  for (const redirect of redirects) {
+    const definition = requireWritableCollection(redirect.collection)
+    if (!definition.hooks?.beforeCommit) continue
+    const current = await tx.getDocument(redirect.collection, redirect.id)
+    const before = current
+      ? await upgradeStoredDoc(redirect.collection, redirect.id, current.doc)
+      : null
+    await runBeforeCommit(definition, {
+      before,
+      after: redirect.doc,
+      id: redirect.id,
+      actor: 'system:redirects',
+      tx,
+    })
+  }
   await tx.putDocument(
     { collection, id, doc: stamped, updatedAt: now },
     denormalize(collection, id, stamped),
   )
-  if (movedFrom === null) return
-  for (const redirect of await redirectWritesForMove(
-    tx,
-    collection,
-    id,
-    movedFrom,
-    stamped,
-    now,
-  )) {
+  for (const redirect of redirects) {
     const revision =
       (await tx.maxRevision(redirect.collection, redirect.id)) + 1
     const final: Doc = { ...redirect.doc, _revision: revision, _updatedAt: now }

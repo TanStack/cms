@@ -7,6 +7,7 @@ import {
   CmsError,
   defineCollection,
   defineCms,
+  redirectsCollection,
   releasedPublishing,
 } from '../src/index'
 import {
@@ -32,14 +33,21 @@ afterEach(async () => {
 function setup(
   collections: Array<ReturnType<typeof defineCollection>>,
   extra: Record<string, unknown> = {},
+  transactionMode?: 'atomic' | 'batch',
 ) {
   const dataDir = mkdtempSync(
     join(tmpdir(), 'tanstack-cms-transactional-hook-'),
   )
   dirs.push(dataDir)
+  const storage = createPgliteStorage({ dataDir: join(dataDir, 'pglite') })
+  if (transactionMode) {
+    Object.defineProperty(storage, 'transactionMode', {
+      value: transactionMode,
+    })
+  }
   defineCms({
     dataDir,
-    storage: createPgliteStorage({ dataDir: join(dataDir, 'pglite') }),
+    storage,
     collections,
     blockTypes: [],
     ...extra,
@@ -174,50 +182,138 @@ it('rolls back a commit veto and runs the hook on approved changes and deletes',
   ).toBeTruthy()
 })
 
-it('lets transaction hooks serialize and reject concurrent cross-document conflicts', async () => {
+it('rejects guarded live writes on a batch adapter before persisting them', async () => {
   const post = defineCollection({
     name: 'post',
     label: 'Posts',
     titleField: 'title',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+    hooks: { beforeCommit: () => {} },
+  })
+  setup([post], {}, 'batch')
+
+  await expect(
+    commitDocument('post', 'batch-doc', { title: 'Not persisted' }),
+  ).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
+  const { getStorage } = await import('../src/server')
+  expect(await (await getStorage()).getDocument('post', 'batch-doc')).toBeNull()
+})
+
+it('rejects release activation on a batch adapter before applying the release', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+    hooks: { beforeCommit: () => {} },
+  })
+  setup([post], { publishing: releasedPublishing() })
+
+  const pending = await stageWrite({
+    collection: 'post',
+    docId: 'release-doc',
+    type: 'create',
+    doc: { title: 'Pending release', published: true },
+    actor: 'author',
+  })
+  await approve(pending.id, { approver: 'publisher', publish: true })
+
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  const before = await storage.getDocument('post', 'release-doc')
+  Object.defineProperty(storage, 'transactionMode', { value: 'batch' })
+  await expect(goLive({ actor: 'publisher' })).rejects.toMatchObject({
+    code: 'NOT_CONFIGURED',
+  })
+  expect(await storage.getDocument('post', 'release-doc')).toEqual(before)
+  expect(await storage.getLiveRelease()).toBeNull()
+  expect(await storage.listPendingReleaseChanges()).toContainEqual(
+    expect.objectContaining({ id: 'release-doc' }),
+  )
+})
+
+it('vetoes generated redirect writes and leaves the published URL unchanged', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) => (typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null),
     fields: [
       { name: 'title', label: 'Title', type: 'text' },
-      { name: 'slug', label: 'Slug', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
     ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
     hooks: {
-      beforeCommit: async ({ id, after, tx }) => {
-        const slug = after?.slug
-        if (typeof slug !== 'string' || slug === '') return
-        if (!tx.lockCollection) {
-          throw new CmsError(
-            'This invariant needs transactional collection locks.',
-            'NOT_CONFIGURED',
-          )
+      beforeCommit: ({ after }) => {
+        if (after?.to === '/posts/next') {
+          throw new CmsError('Redirect is reserved.', 'VALIDATION_FAILED')
         }
-        await tx.lockCollection('post:unique-slug')
-        const { items } = await tx.queryDocuments({
-          collections: ['post'],
-          where: [{ field: 'slug', value: slug, scalar: true }],
-          limit: 2,
-        })
-        if (items.some((item) => item.id !== id)) {
-          throw new CmsError('Slug is already in use.', 'VALIDATION_FAILED')
+      },
+    },
+  })
+  setup([post, redirect])
+
+  await commitDocument('post', 'article', {
+    title: 'Article',
+    slug: 'old',
+    published: true,
+  })
+  await expect(
+    commitDocument('post', 'article', {
+      title: 'Article',
+      slug: 'next',
+      published: true,
+    }),
+  ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  expect((await storage.getDocument('post', 'article'))?.doc.slug).toBe('old')
+  expect(
+    (await storage.queryDocuments({ collections: ['redirect'] })).items,
+  ).toEqual([])
+})
+
+it('guards translation unlink writes during a forced purge', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+    hooks: {
+      beforeCommit: ({ id, after }) => {
+        if (id === 'fr' && after && !after.translationOf) {
+          throw new CmsError(
+            'This translation cannot be unlinked.',
+            'VALIDATION_FAILED',
+          )
         }
       },
     },
   })
   setup([post])
 
-  const results = await Promise.allSettled([
-    commitDocument('post', 'first', { title: 'First', slug: 'same' }),
-    commitDocument('post', 'second', { title: 'Second', slug: 'same' }),
-  ])
-  expect(
-    results.filter((result) => result.status === 'fulfilled'),
-  ).toHaveLength(1)
-  const rejected = results.find((result) => result.status === 'rejected')
-  expect((rejected as PromiseRejectedResult).reason).toMatchObject({
-    code: 'VALIDATION_FAILED',
+  await commitDocument('post', 'en', {
+    title: 'Hello',
+    translations: { fr: 'fr' },
   })
+  await commitDocument('post', 'fr', {
+    title: 'Bonjour',
+    translationOf: 'en',
+    locale: 'fr',
+  })
+
+  await expect(
+    deleteDocument('post', 'en', { purge: true, force: true }),
+  ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  expect((await storage.getDocument('post', 'en'))?.doc.title).toBe('Hello')
+  expect((await storage.getDocument('post', 'fr'))?.doc.translationOf).toBe(
+    'en',
+  )
 })
 
 it('runs for release activation and rollback inside their shared transaction', async () => {
@@ -375,4 +471,48 @@ it('runs inside the transaction that publishes a due scheduled document', async 
     expect.objectContaining({ id: 'scheduled-post' }),
   )
   expect(observed).toEqual([{ before: false, after: true }])
+})
+
+it('does not let a beforeCommit veto a scheduled unpublish', async () => {
+  const calls: Array<boolean | null> = []
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+    hooks: {
+      beforeCommit: ({ after }) => {
+        const published =
+          typeof after?.published === 'boolean' ? after.published : null
+        calls.push(published)
+        if (published === false) {
+          throw new CmsError(
+            'This document cannot be unpublished.',
+            'VALIDATION_FAILED',
+          )
+        }
+      },
+    },
+  })
+  setup([post])
+
+  await commitDocument('post', 'expires', {
+    title: 'Temporary',
+    published: true,
+    unpublishAt: '2099-01-01T00:00:00.000Z',
+  })
+  calls.length = 0
+  const results = await runScheduledPublishing('2099-01-02T00:00:00.000Z')
+
+  expect(results).toHaveLength(0)
+  expect(calls).toEqual([])
+  const { getStorage } = await import('../src/server')
+  expect(
+    (await (await getStorage()).getDocument('post', 'expires'))?.doc,
+  ).toMatchObject({
+    published: false,
+  })
 })

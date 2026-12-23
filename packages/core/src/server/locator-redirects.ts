@@ -20,6 +20,19 @@ function redirectsCollectionName(): string | null {
   return config.collections[name] ? name : null
 }
 
+/** The configured redirect collection affected by writes to this collection. */
+export function redirectsCollectionFor(collectionName: string): string | null {
+  const collection = getCmsConfig().collections[collectionName]
+  const redirects = redirectsCollectionName()
+  if (
+    !collection ||
+    !hasDocumentPath(collection) ||
+    redirects === collectionName
+  )
+    return null
+  return redirects
+}
+
 function urlOf(collection: Collection, doc: Doc, id: string): string | null {
   try {
     const url = documentPath(collection, doc, id)
@@ -40,7 +53,7 @@ export async function publishedUrlBefore(
 ): Promise<string | null> {
   const collection = getCmsConfig().collections[collectionName]
   if (!collection || !hasDocumentPath(collection)) return null
-  const redirects = redirectsCollectionName()
+  const redirects = redirectsCollectionFor(collectionName)
   if (!redirects || redirects === collectionName) return null
   const row = await tx.getDocument(collectionName, id)
   if (!row || row.deletedAt || !row.published) return null
@@ -69,7 +82,7 @@ export async function redirectWritesForMove(
   now: string,
 ): Promise<Array<RedirectWrite>> {
   const collection = getCmsConfig().collections[collectionName]
-  const redirects = redirectsCollectionName()
+  const redirects = redirectsCollectionFor(collectionName)
   if (!collection || !redirects) return []
   if (!doc.published || (typeof doc.deletedAt === 'string' && doc.deletedAt))
     return []

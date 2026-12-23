@@ -12,12 +12,14 @@ import { upgradeIncomingDoc, upgradeStoredDoc } from '../content-migrations'
 import { suffixGeneratedSlug } from '../locators'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
+  assertBeforeCommitAtomic,
   assertExpectedRevision,
   assertSingletonSlot,
   checkFieldRules,
   recordAudit,
   recordRevision,
   requireWritableCollection,
+  lockBeforeCommitCollections,
   runAfterDelete,
   runBeforeCommit,
   runPreValidate,
@@ -70,6 +72,7 @@ export async function commitDocument(
 ): Promise<Doc> {
   const collection = requireWritableCollection(collectionName)
   const storage = await getStorage()
+  assertBeforeCommitAtomic(storage, [collectionName])
   const existingRow = await storage.getDocument(collectionName, id)
   const existing = existingRow
     ? await upgradeStoredDoc(collectionName, id, existingRow.doc)
@@ -198,6 +201,7 @@ export async function deleteDocument(
   const now = new Date().toISOString()
   await runPreDelete(collection, id, actor)
   const deleted = await storage.transaction(async (tx) => {
+    await lockBeforeCommitCollections(tx, [collectionName])
     return commitDeletion(
       tx,
       collectionName,
@@ -300,17 +304,21 @@ export async function commitDeletion(
   },
   now: string,
 ): Promise<Doc | null> {
+  assertBeforeCommitAtomic(await getStorage(), [collectionName])
+  await lockBeforeCommitCollections(tx, [collectionName])
+  const collection = requireWritableCollection(collectionName)
   const existingRow = await tx.getDocument(collectionName, id)
   const pendingRow = await tx.getPendingFor(collectionName, id)
-  const existingDoc = existingRow
-    ? await upgradeStoredDoc(collectionName, id, existingRow.doc)
-    : null
+  const existingDoc =
+    existingRow && (!options.purge || collection.hooks?.beforeCommit)
+      ? await upgradeStoredDoc(collectionName, id, existingRow.doc)
+      : null
   if (options.session)
     assertCollectionAccess(
       options.session,
       collectionName,
       'delete',
-      existingDoc ?? pendingRow?.after ?? null,
+      existingRow?.doc ?? pendingRow?.after ?? null,
     )
   if (existingRow && !options.force) {
     const refs = await findReferencesAs(WRITE_READ, collectionName, id, tx)
@@ -338,7 +346,7 @@ export async function commitDeletion(
     }
   }
   if (existingDoc) {
-    await runBeforeCommit(requireWritableCollection(collectionName), {
+    await runBeforeCommit(collection, {
       before: existingDoc,
       after: null,
       id,
@@ -398,8 +406,15 @@ export async function commitDeletion(
     unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
   )
   for (const [i, u] of unlinked.entries()) {
+    await runBeforeCommit(collection, {
+      before: u.before,
+      after: u.after,
+      id: u.id,
+      actor,
+      tx,
+    })
     const rev = (unlinkedRevisions[i] ?? 0) + 1
-    const doc: Doc = { ...u.doc, _revision: rev, _updatedAt: now }
+    const doc: Doc = { ...u.after, _revision: rev, _updatedAt: now }
     await writeDocument(tx, collectionName, u.id, doc, now)
     await recordRevision(tx, {
       collection: collectionName,
@@ -467,8 +482,8 @@ async function unlinkTranslations(
   tx: StorageOps,
   collectionName: string,
   id: string,
-): Promise<Array<{ id: string; doc: Doc }>> {
-  const out: Array<{ id: string; doc: Doc }> = []
+): Promise<Array<{ id: string; before: Doc; after: Doc }>> {
+  const out: Array<{ id: string; before: Doc; after: Doc }> = []
   const self = await tx.getDocument(collectionName, id)
   const canonicalId = self?.doc.translationOf
   if (typeof canonicalId === 'string' && canonicalId && canonicalId !== id) {
@@ -478,10 +493,11 @@ async function unlinkTranslations(
       const entries = Object.entries(map as Record<string, string>)
       const kept = entries.filter(([, v]) => v !== id)
       if (kept.length !== entries.length) {
-        const doc = await upgradeStoredDoc(collectionName, row.id, row.doc)
+        const before = await upgradeStoredDoc(collectionName, row.id, row.doc)
         out.push({
           id: row.id,
-          doc: { ...doc, translations: Object.fromEntries(kept) },
+          before,
+          after: { ...before, translations: Object.fromEntries(kept) },
         })
       }
     }
@@ -493,12 +509,9 @@ async function unlinkTranslations(
   })
   for (const row of linked.items) {
     if (row.id === id) continue
-    const { translationOf: _gone, ...doc } = await upgradeStoredDoc(
-      collectionName,
-      row.id,
-      row.doc,
-    )
-    out.push({ id: row.id, doc: doc as Doc })
+    const before = await upgradeStoredDoc(collectionName, row.id, row.doc)
+    const { translationOf: _gone, ...after } = before
+    out.push({ id: row.id, before, after: after as Doc })
   }
   return out
 }

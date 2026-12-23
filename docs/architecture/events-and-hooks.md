@@ -50,7 +50,9 @@ export const post = defineCollection({
       if (!tx.lockCollection) {
         throw new CmsError('This check requires transaction locks.', 'NOT_CONFIGURED')
       }
-      await tx.lockCollection('article:related-invariant')
+      // Use a configured collection name so composite storage routes the lock
+      // to the same adapter that serves the invariant reads.
+      await tx.lockCollection('article')
       // Read related records through tx so the check sees this transaction.
     },
     // Before a delete transaction: throw to veto.
@@ -66,11 +68,13 @@ export const post = defineCollection({
 |---|---|---|---|
 | `preValidate` | before Zod | yes — raw input | throw → request fails, nothing persisted |
 | `postValidate` | after Zod, before the transaction | yes — re-validated after | throw → request fails, nothing persisted |
-| `beforeCommit` | inside the transaction before live changes commit | no | throw → transaction rolls back |
+| `beforeCommit` | inside the transaction before live changes commit | no | throw → atomic transaction rolls back; hook-bearing writes on batch adapters fail before writes |
 | `preDelete` | before the delete transaction | — | throw → request fails, nothing persisted |
 | `postRead` | after a read, before the response | yes — response only, never stored | — |
 
-`beforeCommit` receives `{ before, after, id, actor, tx }`. `before` is `null` for a create, and `after` is `null` for a delete. It runs on direct commits, approvals, scheduled publication, release activation and rollback, and deletes. It does not run for a staged-only change. For release activation and rollback, the hook runs after every changed document has its proposed value in the transaction. Related-document invariants should acquire any required transaction locks before reading through `tx`. `lockCollection` is optional for adapters that serialize writes; a multi-writer adapter needs to implement it when a hook relies on collection locks. Hooks may veto by throwing but must not mutate document values or perform network calls or external side effects. Raw imports, seeding, migrations, and direct adapter writes bypass lifecycle hooks.
+`beforeCommit` receives `{ before, after, id, actor, tx }`. `before` is `null` for a create, and `after` is `null` for a delete. It runs on direct commits, approvals, scheduled publication, release activation and rollback, and deletes. Scheduled unpublishes bypass it so a `beforeCommit` hook cannot veto a timed withdrawal. Other pre-write validation hooks still run on scheduled unpublishes and can fail; the scheduler reports those failures and retries them on a later sweep. `beforeCommit` does not run for a staged-only change. Generated live writes are included: this covers translation unlinking during purge and redirect changes caused by a published URL move. For release activation and rollback, the hook runs after every changed document has its proposed value in the transaction. The engine acquires locks for hook-enabled collections before its first document lock; a hook that reads related documents should acquire its invariant lock before those reads. Pass a configured collection name to `lockCollection` so composite storage routes the lock to the same adapter as the reads. `lockCollection` is optional for adapters that serialize writes; a multi-writer adapter needs to implement it when a hook relies on collection locks. Hooks may veto by throwing but must not mutate document values or perform network calls or external side effects. Raw imports, seeding, migrations, and direct adapter writes bypass lifecycle hooks.
+
+The engine rejects a live write that would invoke a `beforeCommit` hook when the effective adapter has `transactionMode: 'batch'`. Batch reads can flush queued writes, so a later veto cannot meet the hook's rollback contract. Atomic adapters roll back a vetoed transaction. Composite adapters still cannot promise atomic commits across independent databases if a database commit itself fails; do not treat a hook as a cross-database transaction coordinator.
 
 `postRead` runs on reads rather than writes, so it is not part of commit validation. It transforms the response only.
 
