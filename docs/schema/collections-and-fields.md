@@ -483,18 +483,21 @@ To change how a field type looks, pass `fieldRenderers`, keyed by field type, fo
 
 ## Hooks
 
-A hook is the engine asking, just before a commit, "anything you want to make us aware of before we go in?" Hooks may rewrite the document or veto the write by throwing. Anything that reacts to the result after the commit is an [event handler](../architecture/events-and-hooks) instead. Every hook may be async; the engine awaits it. Keep each one under about 50ms: outside production the engine warns once per hook that runs longer.
+A hook is the engine asking, just before or after a document operation, whether it should transform or reject the data. `beforeCommit` runs inside the storage transaction for checks that must observe and guard related documents atomically. The other pre-write hooks run before the transaction. Anything that reacts to the result after the commit is an [event handler](../architecture/events-and-hooks) instead. Every hook may be async; the engine awaits it. Keep each one under about 50ms: outside production the engine warns once per hook that runs longer.
 
 | Hook | Arguments | Runs |
 | --- | --- | --- |
 | `preValidate` | `{ doc, id, operation, actor }` | Before validation, on saves and when a change is staged. May return a transformed doc (merged over the input). |
-| `postValidate` | `{ doc, id, operation, actor }` | After validation, right before a commit (direct save or approval). May return a transformed doc, which is re-validated. |
-| `preDelete` | `{ id, actor }` | Before a delete commits. Throw to veto. |
+| `postValidate` | `{ doc, id, operation, actor }` | After validation and before the write transaction. May return a transformed doc, which is re-validated. |
+| `beforeCommit` | `{ before, after, id, actor, tx }` | Inside the same transaction before live changes commit. Throw to veto. `before` is `null` on create and `after` is `null` on delete. Release hooks see all proposed release values through `tx`. |
+| `preDelete` | `{ id, actor }` | Before the delete transaction. Throw to veto. |
 | `postRead` | `{ doc, id, access }` | On every read. May return a transformed doc (the response only; never stored). `access` is the reader's [access context](../api/cms-core-server#access-contexts). |
 | `afterChange` | `{ doc, id, operation, actor }` | **Deprecated.** After a commit, with the committed document. Use a `document.created` / `document.updated` event handler. |
 | `afterDelete` | `{ id, actor }` | **Deprecated.** After a delete commits. Use a `document.deleted` event handler. |
 
 `operation` is `'create'` or `'update'`. `actor` identifies who made the change (`human`, an agent name such as `content-agent`, `mcp`, or `webmcp`).
+
+`beforeCommit` runs for direct commits, approvals, scheduled publication, release activation and rollback, and deletes. Staging alone does not run it. The `tx` object is the current transaction. Acquire every lock before reading related documents whose state participates in the invariant. The hook may veto by throwing but must not mutate documents or perform external work. Raw imports, seed writes, content migrations, and direct adapter writes bypass lifecycle hooks.
 
 ```ts validate=type
 import { defineCollection, defineEventHandler } from '@tanstack/cms-core'

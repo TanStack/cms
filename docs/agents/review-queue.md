@@ -68,7 +68,8 @@ stageWrite({ collection, docId, type, doc, actor, instruction })
 Reviewer opens /review
   ├─ Approve & publish / Approve as draft / Approve & delete → approve()
   │    checks the live revision still matches the staged one (else CONFLICT),
-  │    commits the document (or deletes it), records a revision and an audit entry
+  │    runs beforeCommit inside the write transaction, commits the document
+  │    (or deletes it), records a revision and an audit entry
   └─ Reject → reject()
        drops the pending change and records an audit entry
 ```

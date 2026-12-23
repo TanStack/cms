@@ -43,6 +43,7 @@ export type {
   Block,
   BlockType,
   BuiltInFieldType,
+  BeforeCommitHookArgs,
   ChangeHookArgs,
   Collection,
   CollectionAdmin,

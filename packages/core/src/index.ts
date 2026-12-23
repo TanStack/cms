@@ -162,6 +162,7 @@ export type {
   CollectionAdmin,
   CollectionRoles,
   CollectionHooks,
+  BeforeCommitHookArgs,
   ChangeHookArgs,
   DeleteHookArgs,
   ReadHookArgs,
