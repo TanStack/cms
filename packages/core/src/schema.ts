@@ -22,7 +22,7 @@ import type { CollectionAccess, FieldAccess } from './lib/access'
 import type { AccessContext } from './lib/access-context'
 import type { CmsSession } from './lib/auth'
 import type { LocatorStrategy } from './locator'
-import type { StorageAdapter } from './storage/types'
+import type { StorageAdapter, StorageOps } from './storage/types'
 import type { AnyDocumentStateStrategy } from './document-state'
 import { isBuiltInFieldType } from './lib/authoring'
 
@@ -377,19 +377,45 @@ export interface ReadHookArgs<TDoc = Doc> {
   access: AccessContext
 }
 
+/** What a transaction-scoped hook receives before live changes commit. */
+export interface BeforeCommitHookArgs<TDoc = Doc> {
+  /** The live document before the write, or `null` when this is a create. */
+  before: Readonly<TDoc> | null
+  /** The live document after the write, or `null` when this is a delete. */
+  after: Readonly<TDoc> | null
+  id: string
+  /** The actor attributed to the commit. */
+  actor: string
+  /** The transaction that will write the document. Use it for consistent reads and locks. */
+  tx: StorageOps
+}
+
 /**
- * Collection lifecycle hooks: the pre-commit consultation. A hook is the
- * engine asking "we're about to go into the game: anything you want to make us
- * aware of before we do?" It runs inside the request (and, pre-commit, inside
- * the transaction), may rewrite the document, and vetoes the write by
- * throwing. The post-commit announcement ("we won the game!") is an event:
- * side effects that can be slow, call the network, or fail belong in a durable
- * event handler (`defineEventHandler`).
+ * Collection lifecycle hooks. `preValidate` and `postValidate` run before the
+ * write transaction. `beforeCommit` runs inside the transaction before its
+ * live changes commit and can veto them. The post-commit announcement
+ * ("we won the game!") is an event: side effects that can be slow, call the
+ * network, or fail belong in a durable event handler (`defineEventHandler`).
  *
  * Every hook may be async; the engine awaits it. Keep each one under about
  * 50ms: outside production the engine warns once per hook that takes longer.
  */
 export interface CollectionHooks<TDoc = Doc> {
+  /**
+   * Before live document changes commit, inside the same storage transaction. The
+   * hook receives the previously live document and proposed live document
+   * (`after` is `null` for a delete). It may read or lock through `tx` and
+   * veto by throwing. It must not mutate documents or perform external side
+   * effects.
+   *
+   * This runs for direct commits, approvals, scheduled publication, release
+   * activation and rollback, and deletes. Release hooks run after all documents
+   * in that release have their proposed live values in the transaction. Staging
+   * a change does not run it.
+   * Raw imports, seeding, migrations and direct adapter writes bypass lifecycle
+   * hooks, as they do the existing validation hooks.
+   */
+  beforeCommit?: (args: BeforeCommitHookArgs<TDoc>) => MaybePromise<void>
   /**
    * Before Zod validation; may normalize raw input, fill defaults, slugify.
    * Return a (partial) doc to merge, or mutate in place.

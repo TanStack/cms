@@ -19,6 +19,7 @@ import {
   recordRevision,
   requireWritableCollection,
   runAfterDelete,
+  runBeforeCommit,
   runPreValidate,
   runPostValidate,
   runPreDelete,
@@ -301,12 +302,15 @@ export async function commitDeletion(
 ): Promise<Doc | null> {
   const existingRow = await tx.getDocument(collectionName, id)
   const pendingRow = await tx.getPendingFor(collectionName, id)
+  const existingDoc = existingRow
+    ? await upgradeStoredDoc(collectionName, id, existingRow.doc)
+    : null
   if (options.session)
     assertCollectionAccess(
       options.session,
       collectionName,
       'delete',
-      existingRow?.doc ?? pendingRow?.after ?? null,
+      existingDoc ?? pendingRow?.after ?? null,
     )
   if (existingRow && !options.force) {
     const refs = await findReferencesAs(WRITE_READ, collectionName, id, tx)
@@ -333,6 +337,15 @@ export async function commitDeletion(
       )
     }
   }
+  if (existingDoc) {
+    await runBeforeCommit(requireWritableCollection(collectionName), {
+      before: existingDoc,
+      after: null,
+      id,
+      actor: options.actor,
+      tx,
+    })
+  }
   const actor = options.actor
   const revision = (await tx.maxRevision(collectionName, id)) + 1
 
@@ -341,7 +354,7 @@ export async function commitDeletion(
   // rows) but is retained and restorable. Translations stay linked so a
   // restore brings the document back intact.
   if (!options.purge && existingRow) {
-    const stored = await upgradeStoredDoc(collectionName, id, existingRow.doc)
+    const stored = existingDoc ?? existingRow.doc
     const trashed: Doc = {
       ...stored,
       deletedAt: now,

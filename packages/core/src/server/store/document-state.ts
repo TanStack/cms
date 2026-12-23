@@ -54,6 +54,7 @@ import {
   runAfterDelete,
   runPreValidate,
   runPostValidate,
+  runBeforeCommit,
   runPreDelete,
   validate,
   writeDocument,
@@ -1404,6 +1405,13 @@ export async function executeStrategyWrite(
     await assertSingletonSlot(tx, collection, write.docId)
     await checkFieldRules(tx, collection, write.docId, doc, {
       validators: false,
+    })
+    await runBeforeCommit(collection, {
+      before: live?.doc ?? null,
+      after: doc,
+      id: write.docId,
+      actor: author,
+      tx,
     })
     const revision = (await tx.maxRevision(write.collection, write.docId)) + 1
     const final: Doc = { ...doc, _revision: revision, _updatedAt: now }

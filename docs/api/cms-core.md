@@ -803,8 +803,9 @@ function isFieldVisible(field: Field, siblings: Record<string, JsonValue | undef
 | `StandardSchemaV1Like` | The subset of the Standard Schema v1 interface the engine calls (`'~standard'.validate`). |
 | `Collection` | A collection definition (`name`, `label`, `titleField`, `fields`, `path?`, `publicPrefix?`, `locatorStrategy?`, `isSingleton?`, `readOnly?`, `storage?`, `migrations?`, `access?`, `hooks?`, `admin?`, and field-role overrides). See [Collection options](../schema/collections-and-fields#collection-options). |
 | `CollectionAdmin` | `{ columns?: Array<string>; defaultSort?: { field: string; dir?: 'asc' \| 'desc' } }`. |
-| `CollectionHooks` | Pre-commit lifecycle hooks: `preValidate`, `postValidate`, `preDelete`, plus the `postRead` response transform. `afterChange` / `afterDelete` are deprecated in favour of `defineEventHandler`. See [Events & Hooks](../architecture/events-and-hooks). |
-| `ChangeHookArgs` | `{ doc, id, operation, actor }` — what a pre-commit mutating hook receives. |
+| `CollectionHooks` | Lifecycle hooks: `preValidate`, `postValidate`, transaction-scoped `beforeCommit`, `preDelete`, and the `postRead` response transform. `afterChange` / `afterDelete` are deprecated in favour of `defineEventHandler`. See [Events & Hooks](../architecture/events-and-hooks). |
+| `ChangeHookArgs` | `{ doc, id, operation, actor }` — what a pre-commit document-transform hook receives. |
+| `BeforeCommitHookArgs` | `{ before, after, id, actor, tx }` — what a transaction-scoped live-write guard receives. |
 | `BlockType` | `{ type, label, fields }`. Data only: renderers are bound with `defineRenderers` from `@tanstack/cms-ui-react`, and a block type with a `component` throws. |
 | `Block` | `{ _type: string } & { [key: string]: JsonValue }`. |
 | `Doc` | `{ [key: string]: JsonValue }`. |

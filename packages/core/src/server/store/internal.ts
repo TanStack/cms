@@ -24,6 +24,7 @@ import { locatorIssues } from '../locators'
 import { publishedUrlBefore, redirectWritesForMove } from '../locator-redirects'
 import { collectRelations } from './relations'
 import type {
+  BeforeCommitHookArgs,
   ChangeHookArgs,
   Collection,
   CollectionHooks,
@@ -104,6 +105,16 @@ export async function runHook<T>(
       )
     }
   }
+}
+
+/** Run the transaction-scoped guard before live document changes commit. */
+export async function runBeforeCommit(
+  collection: Collection,
+  args: BeforeCommitHookArgs,
+): Promise<void> {
+  const hook = collection.hooks?.beforeCommit
+  if (!hook) return
+  await runHook(collection.name, 'beforeCommit', () => hook(args))
 }
 
 export async function applyPostRead(
