@@ -125,12 +125,15 @@ export async function runBeforeCommit(
 /** Collections whose transaction-scoped guards can run for this write. */
 export function beforeCommitCollectionNamesForWrite(
   collectionName: string,
+  includeRedirects = true,
 ): Array<string> {
   const config = getCmsConfig()
   const names = new Set<string>()
   if (config.collections[collectionName]?.hooks?.beforeCommit)
     names.add(collectionName)
-  const redirects = redirectsCollectionFor(collectionName)
+  const redirects = includeRedirects
+    ? redirectsCollectionFor(collectionName)
+    : null
   if (redirects && config.collections[redirects]?.hooks?.beforeCommit)
     names.add(redirects)
   return [...names].sort()
@@ -144,9 +147,12 @@ export function beforeCommitCollectionNamesForWrite(
  */
 function beforeCommitLockNamesForWrite(
   collectionsToWrite: Iterable<string>,
+  includeRedirects: boolean,
 ): Array<string> {
   const guarded = new Set(
-    [...collectionsToWrite].flatMap(beforeCommitCollectionNamesForWrite),
+    [...collectionsToWrite].flatMap((name) =>
+      beforeCommitCollectionNamesForWrite(name, includeRedirects),
+    ),
   )
   if (guarded.size === 0) return []
   for (const collection of Object.values(getCmsConfig().collections)) {
@@ -159,10 +165,13 @@ function beforeCommitLockNamesForWrite(
 export function assertBeforeCommitAtomic(
   storage: Pick<StorageAdapter, 'transactionMode'>,
   collectionsToWrite: Iterable<string>,
+  includeRedirects = true,
 ): void {
   const guarded = [
     ...new Set(
-      [...collectionsToWrite].flatMap(beforeCommitCollectionNamesForWrite),
+      [...collectionsToWrite].flatMap((name) =>
+        beforeCommitCollectionNamesForWrite(name, includeRedirects),
+      ),
     ),
   ].sort()
   if (guarded.length > 0 && storage.transactionMode === 'batch') {
@@ -177,8 +186,12 @@ export function assertBeforeCommitAtomic(
 export async function lockBeforeCommitCollections(
   tx: StorageOps,
   collectionsToWrite: Iterable<string>,
+  includeRedirects = true,
 ): Promise<void> {
-  for (const collection of beforeCommitLockNamesForWrite(collectionsToWrite)) {
+  for (const collection of beforeCommitLockNamesForWrite(
+    collectionsToWrite,
+    includeRedirects,
+  )) {
     await tx.lockCollection?.(collection)
   }
 }

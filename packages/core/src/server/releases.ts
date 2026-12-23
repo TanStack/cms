@@ -139,12 +139,14 @@ async function applyLive(
   now: string,
   summary: string,
   actor: string,
-  deferredGeneratedGuards: Array<DeferredBeforeCommitChange>,
+  deferredGuards: Array<DeferredBeforeCommitChange>,
 ): Promise<void> {
   const revision = (await tx.maxRevision(collection, id)) + 1
   const final: Doc = { ...doc, _revision: revision, _updatedAt: now }
+  // Record each transition in write order, including generated redirects.
+  deferredGuards.push({ collection, id, before, after: final, actor })
   await writeDocument(tx, collection, id, final, now, {
-    deferGeneratedGuards: deferredGeneratedGuards,
+    deferGeneratedGuards: deferredGuards,
   })
   await recordRevision(tx, {
     collection,
@@ -179,12 +181,18 @@ async function validateReleaseCommitHooks(
 ): Promise<void> {
   for (const change of changes) {
     const definition = getCmsConfig().collections[change.collection]
-    if (!definition) continue
+    if (!definition?.hooks?.beforeCommit) continue
+    const final = await tx.getDocument(change.collection, change.id)
+    if (!final)
+      throw new CmsError(
+        'A release document vanished before its guard ran.',
+        'CONFLICT',
+      )
     await runBeforeCommit(definition, {
       before: change.before
         ? await upgradeStoredDoc(change.collection, change.id, change.before)
         : null,
-      after: await upgradeStoredDoc(change.collection, change.id, change.after),
+      after: await upgradeStoredDoc(change.collection, change.id, final.doc),
       id: change.id,
       actor: change.actor ?? actor,
       tx,
@@ -192,8 +200,8 @@ async function validateReleaseCommitHooks(
   }
 }
 
-/** Keep the first live value and final proposed value for generated rows. */
-function coalesceGeneratedGuards(
+/** Keep the initial live value and last actor for each release document. */
+function coalesceReleaseGuards(
   changes: ReadonlyArray<DeferredBeforeCommitChange>,
 ): Array<DeferredBeforeCommitChange> {
   const byDocument = new Map<string, DeferredBeforeCommitChange>()
@@ -334,13 +342,7 @@ export async function goLive(opts: {
           tx,
           manifest.map((entry) => entry.collection),
         )
-        const changedDocs: Array<{
-          collection: string
-          id: string
-          before: Doc | null
-          after: Doc
-        }> = []
-        const generatedGuards: Array<DeferredBeforeCommitChange> = []
+        const deferredGuards: Array<DeferredBeforeCommitChange> = []
         for (const entry of manifest) {
           const live = await tx.getDocument(entry.collection, entry.id)
           const before = live?.doc ?? null
@@ -360,14 +362,8 @@ export async function goLive(opts: {
                 now,
                 'Unpublished (release)',
                 opts.actor,
-                generatedGuards,
+                deferredGuards,
               )
-              changedDocs.push({
-                collection: entry.collection,
-                id: entry.id,
-                before,
-                after,
-              })
             }
           } else {
             const source = (
@@ -392,14 +388,8 @@ export async function goLive(opts: {
               now,
               `Published revision ${entry.revision} (release)`,
               opts.actor,
-              generatedGuards,
+              deferredGuards,
             )
-            changedDocs.push({
-              collection: entry.collection,
-              id: entry.id,
-              before,
-              after,
-            })
           }
           await tx.setPendingRelease(entry.collection, entry.id, null)
           await tx.insertAudit({
@@ -415,7 +405,7 @@ export async function goLive(opts: {
         }
         await validateReleaseCommitHooks(
           tx,
-          [...changedDocs, ...coalesceGeneratedGuards(generatedGuards)],
+          coalesceReleaseGuards(deferredGuards),
           opts.actor,
         )
         const prevLive = await tx.getLiveRelease()
@@ -496,13 +486,7 @@ export async function rollbackRelease(opts: {
       tx,
       release.manifest.map((entry) => entry.collection),
     )
-    const changedDocs: Array<{
-      collection: string
-      id: string
-      before: Doc | null
-      after: Doc
-    }> = []
-    const generatedGuards: Array<DeferredBeforeCommitChange> = []
+    const deferredGuards: Array<DeferredBeforeCommitChange> = []
     for (const entry of [...release.manifest].reverse()) {
       const live = await tx.getDocument(entry.collection, entry.id)
       const before = live?.doc ?? null
@@ -529,14 +513,8 @@ export async function rollbackRelease(opts: {
           now,
           `Rolled back to revision ${entry.previousRevision}`,
           opts.actor,
-          generatedGuards,
+          deferredGuards,
         )
-        changedDocs.push({
-          collection: entry.collection,
-          id: entry.id,
-          before,
-          after,
-        })
       } else if (live) {
         const after = sealVisibility(live.doc, [{ type: 'unpublish' }], live)
         await applyLive(
@@ -548,14 +526,8 @@ export async function rollbackRelease(opts: {
           now,
           'Rolled back (unpublished)',
           opts.actor,
-          generatedGuards,
+          deferredGuards,
         )
-        changedDocs.push({
-          collection: entry.collection,
-          id: entry.id,
-          before,
-          after,
-        })
       }
       await tx.insertAudit({
         id: randomUUID(),
@@ -570,7 +542,7 @@ export async function rollbackRelease(opts: {
     }
     await validateReleaseCommitHooks(
       tx,
-      [...changedDocs, ...coalesceGeneratedGuards(generatedGuards)],
+      coalesceReleaseGuards(deferredGuards),
       opts.actor,
     )
     await tx.updateReleaseStatus(release.id, 'rolled-back')

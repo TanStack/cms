@@ -802,3 +802,93 @@ it('does not call getStorage from inside a memory deletion transaction', async (
     (await (await getStorage()).getDocument('post', 'due'))?.doc,
   ).toMatchObject({ published: true })
 }, 6000)
+
+it('guards a redirect once with the initial and final values of a release', async () => {
+  const observed: Array<{ before: unknown; after: unknown }> = []
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) => (typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null),
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
+    ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
+    hooks: {
+      beforeCommit: ({ id, before, after }) => {
+        if (id === 'redirect-old') {
+          observed.push({ before: before?.to, after: after?.to })
+        }
+      },
+    },
+  })
+  setup([post, redirect], { publishing: releasedPublishing() })
+  await commitDocument('post', 'article', {
+    title: 'Article',
+    slug: 'old',
+    published: true,
+  })
+  await commitDocument('redirect', 'redirect-old', {
+    from: '/posts/old',
+    to: '/manual-before',
+    published: true,
+  })
+  await goLive({ actor: 'publisher' })
+  observed.length = 0
+  await commitDocument('post', 'article', {
+    title: 'Article',
+    slug: 'new',
+    published: true,
+  })
+  await commitDocument('redirect', 'redirect-old', {
+    from: '/posts/old',
+    to: '/manual-final',
+    published: true,
+  })
+  const release = await goLive({ actor: 'publisher' })
+  expect(observed).toEqual([
+    { before: '/manual-before', after: '/manual-final' },
+  ])
+  observed.length = 0
+  await rollbackRelease({ actor: 'publisher', releaseId: release.release.id })
+  expect(observed).toEqual([
+    { before: '/manual-final', after: '/manual-before' },
+  ])
+})
+
+it('allows soft deletion on batch storage when only the redirect collection is guarded', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) => (typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null),
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
+    ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
+    hooks: {
+      beforeCommit: () => {
+        throw new Error('Unexpected redirect write')
+      },
+    },
+  })
+  setup([post, redirect])
+  await commitDocument('post', 'article', {
+    title: 'Article',
+    slug: 'old',
+    published: true,
+  })
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  Object.defineProperty(storage, 'transactionMode', { value: 'batch' })
+  await expect(deleteDocument('post', 'article')).resolves.toBe(true)
+  expect(
+    (await storage.getDocument('post', 'article'))?.doc.deletedAt,
+  ).toBeTruthy()
+})
