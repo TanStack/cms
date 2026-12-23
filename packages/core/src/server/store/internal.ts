@@ -136,6 +136,25 @@ export function beforeCommitCollectionNamesForWrite(
   return [...names].sort()
 }
 
+/**
+ * Locks every hook-enabled collection before a guarded write takes document
+ * locks. Hooks can lock another hook-enabled collection; taking the complete
+ * set in one order prevents two such hooks from acquiring those locks in
+ * opposite orders.
+ */
+function beforeCommitLockNamesForWrite(
+  collectionsToWrite: Iterable<string>,
+): Array<string> {
+  const guarded = new Set(
+    [...collectionsToWrite].flatMap(beforeCommitCollectionNamesForWrite),
+  )
+  if (guarded.size === 0) return []
+  for (const collection of Object.values(getCmsConfig().collections)) {
+    if (collection.hooks?.beforeCommit) guarded.add(collection.name)
+  }
+  return [...guarded].sort()
+}
+
 /** Fail before any writes when a batch adapter cannot roll back a veto. */
 export function assertBeforeCommitAtomic(
   storage: Pick<StorageAdapter, 'transactionMode'>,
@@ -159,12 +178,17 @@ export async function lockBeforeCommitCollections(
   tx: StorageOps,
   collectionsToWrite: Iterable<string>,
 ): Promise<void> {
-  const guarded = [
-    ...new Set(
-      [...collectionsToWrite].flatMap(beforeCommitCollectionNamesForWrite),
-    ),
-  ].sort()
-  for (const collection of guarded) await tx.lockCollection?.(collection)
+  for (const collection of beforeCommitLockNamesForWrite(collectionsToWrite)) {
+    await tx.lockCollection?.(collection)
+  }
+}
+
+export interface DeferredBeforeCommitChange {
+  collection: string
+  id: string
+  before: Doc | null
+  after: Doc
+  actor: string
 }
 
 export async function applyPostRead(
@@ -459,6 +483,7 @@ export async function writeDocument(
   id: string,
   doc: Doc,
   now: string,
+  options?: { deferGeneratedGuards?: Array<DeferredBeforeCommitChange> },
 ): Promise<void> {
   const stamped = stampContentVersion(collection, doc)
   const movedFrom = await publishedUrlBefore(tx, collection, id)
@@ -473,22 +498,34 @@ export async function writeDocument(
     const before = current
       ? await upgradeStoredDoc(redirect.collection, redirect.id, current.doc)
       : null
-    await runBeforeCommit(definition, {
-      before,
-      after: redirect.doc,
-      id: redirect.id,
-      actor: 'system:redirects',
-      tx,
-    })
+    const after = stampContentVersion(redirect.collection, redirect.doc)
+    if (options?.deferGeneratedGuards) {
+      options.deferGeneratedGuards.push({
+        collection: redirect.collection,
+        id: redirect.id,
+        before,
+        after,
+        actor: 'system:redirects',
+      })
+    } else {
+      await runBeforeCommit(definition, {
+        before,
+        after,
+        id: redirect.id,
+        actor: 'system:redirects',
+        tx,
+      })
+    }
   }
   await tx.putDocument(
     { collection, id, doc: stamped, updatedAt: now },
     denormalize(collection, id, stamped),
   )
   for (const redirect of redirects) {
+    const redirectDoc = stampContentVersion(redirect.collection, redirect.doc)
     const revision =
       (await tx.maxRevision(redirect.collection, redirect.id)) + 1
-    const final: Doc = { ...redirect.doc, _revision: revision, _updatedAt: now }
+    const final: Doc = { ...redirectDoc, _revision: revision, _updatedAt: now }
     await tx.putDocument(
       {
         collection: redirect.collection,

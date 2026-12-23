@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { isSafeRedirectTarget } from '../lib/seo'
 import { documentPath, hasDocumentPath } from '../locator'
+import { upgradeStoredDoc } from './content-migrations'
 import type { Collection, Doc } from '../schema'
 import type { StorageOps } from '../storage/types'
 
@@ -101,16 +102,23 @@ export async function redirectWritesForMove(
     writes.set(rowId, { collection: redirects, id: rowId, doc: next })
 
   for (const row of await find('to', from)) {
-    if (row.doc.from === to) put(row.id, { ...row.doc, deletedAt: now })
-    else put(row.id, { ...row.doc, to })
+    const current = await upgradeStoredDoc(redirects, row.id, row.doc)
+    if (current.from === to) put(row.id, { ...current, deletedAt: now })
+    else put(row.id, { ...current, to })
   }
   for (const row of await find('from', to)) {
-    if (!writes.has(row.id)) put(row.id, { ...row.doc, deletedAt: now })
+    if (!writes.has(row.id)) {
+      const current = await upgradeStoredDoc(redirects, row.id, row.doc)
+      put(row.id, { ...current, deletedAt: now })
+    }
   }
   const [existing] = await find('from', from)
   if (existing) {
+    const current =
+      writes.get(existing.id)?.doc ??
+      (await upgradeStoredDoc(redirects, existing.id, existing.doc))
     put(existing.id, {
-      ...(writes.get(existing.id)?.doc ?? existing.doc),
+      ...current,
       to,
       permanent: true,
     })

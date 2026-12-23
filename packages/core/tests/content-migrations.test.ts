@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineCms } from '../src/index'
+import {
+  CmsError,
+  defineCms,
+  defineCollection,
+  redirectsCollection,
+} from '../src/index'
 import {
   approve,
   closeStore,
@@ -215,6 +220,101 @@ describe('content migrations', () => {
       deleteDocument('note', 'legacy', { purge: true }),
     ).resolves.toBe(true)
     expect(await rawDoc('legacy')).toBeUndefined()
+  })
+
+  it('passes upgraded redirect candidates to beforeCommit during a URL move', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
+    dirs.push(dataDir)
+    const post = defineCollection({
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      path: (doc) =>
+        typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null,
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'slug', label: 'Slug', type: 'slug' },
+      ],
+    })
+    const baseRedirects = redirectsCollection()
+    defineCms({
+      dataDir,
+      collections: [
+        post,
+        {
+          ...baseRedirects,
+          fields: [
+            ...baseRedirects.fields,
+            { name: 'oldLabel', label: 'Old label', type: 'text' },
+          ],
+        },
+      ],
+      blockTypes: [],
+    })
+    await commitDocument('post', 'article', {
+      title: 'Article',
+      slug: 'old',
+      published: true,
+    })
+    await commitDocument('redirect', 'prior-route', {
+      from: '/prior-route',
+      to: '/posts/old',
+      oldLabel: 'Preserved label',
+    })
+    await closeStore()
+
+    const observed: Array<{ before: unknown; after: unknown }> = []
+    defineCms({
+      dataDir,
+      collections: [
+        post,
+        {
+          ...baseRedirects,
+          fields: [
+            ...baseRedirects.fields,
+            { name: 'label', label: 'Label', type: 'text' },
+          ],
+          migrations: [
+            {
+              version: 1,
+              up: ({ oldLabel, ...doc }) => ({ ...doc, label: oldLabel }),
+            },
+          ],
+          hooks: {
+            beforeCommit: ({ id, before, after }) => {
+              if (id !== 'prior-route') return
+              observed.push({ before: before?.label, after: after?.label })
+              if (
+                before?.label !== 'Preserved label' ||
+                after?.label !== 'Preserved label'
+              ) {
+                throw new CmsError(
+                  'The redirect label changed unexpectedly.',
+                  'VALIDATION_FAILED',
+                )
+              }
+            },
+          },
+        },
+      ],
+      blockTypes: [],
+    })
+
+    await expect(
+      commitDocument('post', 'article', {
+        title: 'Article',
+        slug: 'new',
+        published: true,
+      }),
+    ).resolves.toMatchObject({ slug: 'new' })
+    expect(observed).toEqual([
+      { before: 'Preserved label', after: 'Preserved label' },
+    ])
+    expect(
+      await (await getStorage()).getDocument('redirect', 'prior-route'),
+    ).toMatchObject({
+      doc: { to: '/posts/new', label: 'Preserved label' },
+    })
   })
 
   it('upgrades an old revision when it is restored', async () => {

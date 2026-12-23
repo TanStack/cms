@@ -72,7 +72,6 @@ export async function commitDocument(
 ): Promise<Doc> {
   const collection = requireWritableCollection(collectionName)
   const storage = await getStorage()
-  assertBeforeCommitAtomic(storage, [collectionName])
   const existingRow = await storage.getDocument(collectionName, id)
   const existing = existingRow
     ? await upgradeStoredDoc(collectionName, id, existingRow.doc)
@@ -197,6 +196,7 @@ export async function deleteDocument(
   const existingRow = await storage.getDocument(collectionName, id)
   const pendingRow = await storage.getPendingFor(collectionName, id)
   if (!existingRow && !pendingRow) return false
+  assertBeforeCommitAtomic(storage, [collectionName])
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
   await runPreDelete(collection, id, actor)
@@ -304,8 +304,6 @@ export async function commitDeletion(
   },
   now: string,
 ): Promise<Doc | null> {
-  assertBeforeCommitAtomic(await getStorage(), [collectionName])
-  await lockBeforeCommitCollections(tx, [collectionName])
   const collection = requireWritableCollection(collectionName)
   const existingRow = await tx.getDocument(collectionName, id)
   const pendingRow = await tx.getPendingFor(collectionName, id)

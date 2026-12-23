@@ -2,7 +2,7 @@
 title: Events & Hooks
 id: events-and-hooks
 order: 5
-description: "The two halves of reacting to content changes in TanStack CMS: collection hooks, a pre-commit consultation that may mutate or veto a write, and durable asynchronous event handlers, a post-commit announcement delivered with at-least-once retries, loop prevention, and cron schedules."
+description: "The two halves of reacting to content changes in TanStack CMS: collection hooks, pre-commit checks that may veto a write, and durable asynchronous event handlers, post-commit announcements delivered with at-least-once retries, loop prevention, and cron schedules."
 keywords:
   - tanstack cms
   - events
@@ -17,7 +17,7 @@ keywords:
 
 TanStack CMS reacts to content changes on two sides of one bright line: **the commit**. Think of a write as a game.
 
-- **Hooks ask "we're about to go into the game: anything you want to make us aware of before we do?"** They are a pre-commit consultation. Collection hooks run inside the write request (and, for the pre-commit stages, inside the database transaction). They may rewrite the document, and they may veto the write by throwing. Use them for work that must be fast, deterministic, and part of the write itself: normalizing input, deriving fields, enforcing an invariant.
+- **Hooks ask "we're about to go into the game: anything you want to make us aware of before we do?"** They are a pre-commit consultation. Collection hooks run inside the write request (and, for the pre-commit stages, inside the database transaction). `preValidate` and `postValidate` may rewrite the document; `beforeCommit` may veto the write by throwing but cannot mutate it. Use hooks for work that must be fast, deterministic, and part of the write itself: normalizing input, deriving fields, enforcing an invariant.
 - **Events announce "we won the game!"** They are a post-commit announcement. Event handlers run asynchronously, off the write path, and receive an immutable record of what already happened. They can cause *new* writes but can never alter or undo the change that fired them. Use them for anything slow, networked, or allowed to fail: sending mail, calling an API, recomputing a derived collection.
 
 The commit is a firewall between the two. Nothing a hook does survives a vetoed write, and nothing an event handler does can reach back across the commit.
@@ -50,9 +50,9 @@ export const post = defineCollection({
       if (!tx.lockCollection) {
         throw new CmsError('This check requires transaction locks.', 'NOT_CONFIGURED')
       }
-      // Use a configured collection name so composite storage routes the lock
-      // to the same adapter that serves the invariant reads.
-      await tx.lockCollection('article')
+      // Lock the configured collection whose documents participate in this
+      // invariant. Every writer that can change it must take the same lock.
+      await tx.lockCollection('post')
       // Read related records through tx so the check sees this transaction.
     },
     // Before a delete transaction: throw to veto.
@@ -72,7 +72,7 @@ export const post = defineCollection({
 | `preDelete` | before the delete transaction | — | throw → request fails, nothing persisted |
 | `postRead` | after a read, before the response | yes — response only, never stored | — |
 
-`beforeCommit` receives `{ before, after, id, actor, tx }`. `before` is `null` for a create, and `after` is `null` for a delete. It runs on direct commits, approvals, scheduled publication, release activation and rollback, and deletes. Scheduled unpublishes bypass it so a `beforeCommit` hook cannot veto a timed withdrawal. Other pre-write validation hooks still run on scheduled unpublishes and can fail; the scheduler reports those failures and retries them on a later sweep. `beforeCommit` does not run for a staged-only change. Generated live writes are included: this covers translation unlinking during purge and redirect changes caused by a published URL move. For release activation and rollback, the hook runs after every changed document has its proposed value in the transaction. The engine acquires locks for hook-enabled collections before its first document lock; a hook that reads related documents should acquire its invariant lock before those reads. Pass a configured collection name to `lockCollection` so composite storage routes the lock to the same adapter as the reads. `lockCollection` is optional for adapters that serialize writes; a multi-writer adapter needs to implement it when a hook relies on collection locks. Hooks may veto by throwing but must not mutate document values or perform network calls or external side effects. Raw imports, seeding, migrations, and direct adapter writes bypass lifecycle hooks.
+`beforeCommit` receives `{ before, after, id, actor, tx }`. `before` is `null` for a create, and `after` is `null` for a delete. It runs on direct commits, approvals, scheduled publication, release activation and rollback, and deletes. A plain scheduled unpublish bypasses it so a hook cannot veto a timed withdrawal. If a custom strategy also commits content during scheduled unpublish, the guard runs for that content write. Other pre-write validation hooks still run on scheduled unpublishes and can fail; the scheduler reports those failures and retries them on a later sweep. `beforeCommit` does not run for a staged-only change. Generated live writes are included: this covers translation unlinking during purge and redirect changes caused by a published URL move. For release activation and rollback, the hook runs after every changed document has its proposed value in the transaction. Before a guarded write takes any document lock, the engine locks all collections with `beforeCommit` hooks in sorted order; this prevents hooks that lock one another's collections from taking those locks in opposite orders. The collection lock is held until the transaction ends, so this serializes writes guarded by these hooks. A hook that reads related documents should lock the configured collection whose records participate in the invariant before those reads. Every writer that can change those records must take the same lock. Pass a configured collection name to `lockCollection` so composite storage routes the lock to the same adapter as the reads. `lockCollection` is optional for adapters that serialize writes; a multi-writer adapter needs to implement it when a hook relies on collection locks. Hooks may veto by throwing but must not mutate document values or perform network calls or external side effects. Raw imports, seeding, migrations, and direct adapter writes bypass lifecycle hooks.
 
 The engine rejects a live write that would invoke a `beforeCommit` hook when the effective adapter has `transactionMode: 'batch'`. Batch reads can flush queued writes, so a later veto cannot meet the hook's rollback contract. Atomic adapters roll back a vetoed transaction. Composite adapters still cannot promise atomic commits across independent databases if a database commit itself fails; do not treat a hook as a cross-database transaction coordinator.
 

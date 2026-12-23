@@ -145,4 +145,80 @@ describe.skipIf(!url)('PostgreSQL transactional beforeCommit hooks', () => {
       expect(collectionLocks).toHaveLength(2)
     }
   })
+
+  it('prelocks hook collections in one order before cross-collection reads', async () => {
+    const alpha = defineCollection({
+      name: 'alpha',
+      label: 'Alpha',
+      titleField: 'title',
+      fields: [{ name: 'title', label: 'Title', type: 'text' }],
+      hooks: {
+        beforeCommit: async ({ tx }) => {
+          await tx.lockCollection?.('beta')
+          await tx.getDocument('beta', 'b')
+        },
+      },
+    })
+    const beta = defineCollection({
+      name: 'beta',
+      label: 'Beta',
+      titleField: 'title',
+      fields: [{ name: 'title', label: 'Title', type: 'text' }],
+      hooks: {
+        beforeCommit: async ({ tx }) => {
+          await tx.lockCollection?.('alpha')
+          await tx.getDocument('alpha', 'a')
+        },
+      },
+    })
+    const prefix = newPrefix()
+    const first = createStorage(prefix)
+    const second = createStorage(prefix)
+    const pairConfig = (storage: ReturnType<typeof createStorage>) =>
+      defineCms({
+        collections: [alpha, beta],
+        blockTypes: [],
+        storage,
+        events: { dispatch: 'manual' },
+      })
+    const firstConfig = pairConfig(first)
+    const secondConfig = pairConfig(second)
+    await runWithCmsConfig(firstConfig, getStorage)
+    await runWithCmsConfig(secondConfig, getStorage)
+    await runWithCmsConfig(firstConfig, () =>
+      commitDocument('alpha', 'a', { title: 'Before alpha' }),
+    )
+    await runWithCmsConfig(firstConfig, () =>
+      commitDocument('beta', 'b', { title: 'Before beta' }),
+    )
+
+    let transactions = 0
+    let release!: () => void
+    const bothTransactionsStarted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    for (const storage of [first, second]) {
+      const transaction = storage.transaction.bind(storage)
+      storage.transaction = (fn) =>
+        transaction(async (tx) => {
+          transactions += 1
+          if (transactions === 2) release()
+          await bothTransactionsStarted
+          return fn(tx)
+        })
+    }
+
+    const results = await Promise.allSettled([
+      runWithCmsConfig(firstConfig, () =>
+        commitDocument('alpha', 'a', { title: 'After alpha' }),
+      ),
+      runWithCmsConfig(secondConfig, () =>
+        commitDocument('beta', 'b', { title: 'After beta' }),
+      ),
+    ])
+
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(2)
+  })
 })

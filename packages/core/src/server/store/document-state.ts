@@ -978,7 +978,10 @@ export async function executeStrategyWrite(
     has('unpublish') ||
     (has('schedule') && !onChangeSet)
   const scheduledUnpublish =
-    write.by === 'scheduler' && has('unpublish') && !has('publish')
+    write.by === 'scheduler' &&
+    has('unpublish') &&
+    !has('publish') &&
+    !has('commit')
   const guardedWriteCollections =
     writesLive && !scheduledUnpublish ? [write.collection] : []
   assertBeforeCommitAtomic(storage, guardedWriteCollections)

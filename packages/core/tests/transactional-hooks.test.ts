@@ -2,13 +2,19 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
+import { createMemoryStorage } from '@tanstack/cms-store-memory'
 import { createPgliteStorage } from '@tanstack/cms-store-postgres/pglite'
 import {
   CmsError,
+  commit,
+  defineDocumentStateStrategy,
   defineCollection,
   defineCms,
+  publish,
   redirectsCollection,
   releasedPublishing,
+  stage,
+  unpublish,
 } from '../src/index'
 import {
   approve,
@@ -199,6 +205,36 @@ it('rejects guarded live writes on a batch adapter before persisting them', asyn
   expect(await (await getStorage()).getDocument('post', 'batch-doc')).toBeNull()
 })
 
+it('allows a staged-only strategy on a batch adapter with a commit guard', async () => {
+  let hookCalls = 0
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [{ name: 'title', label: 'Title', type: 'text' }],
+    documentState: defineDocumentStateStrategy({
+      id: 'stage-only',
+      version: 1,
+      decide: () => ({ effects: [stage()] }),
+      availableActions: () => [],
+      label: () => 'Pending',
+    }),
+    hooks: { beforeCommit: () => void (hookCalls += 1) },
+  })
+  setup([post], {}, 'batch')
+
+  await expect(
+    commitDocument('post', 'staged-only', { title: 'Pending review' }),
+  ).resolves.toMatchObject({ title: 'Pending review' })
+  expect(hookCalls).toBe(0)
+  const { getStorage } = await import('../src/server')
+  expect(
+    await (await getStorage()).getPendingFor('post', 'staged-only'),
+  ).toMatchObject({
+    after: { title: 'Pending review' },
+  })
+})
+
 it('rejects release activation on a batch adapter before applying the release', async () => {
   const post = defineCollection({
     name: 'post',
@@ -270,6 +306,45 @@ it('vetoes generated redirect writes and leaves the published URL unchanged', as
 
   const { getStorage } = await import('../src/server')
   const storage = await getStorage()
+  expect((await storage.getDocument('post', 'article'))?.doc.slug).toBe('old')
+  expect(
+    (await storage.queryDocuments({ collections: ['redirect'] })).items,
+  ).toEqual([])
+})
+
+it('requires atomic storage for a generated redirect guard', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) => (typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null),
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
+    ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
+    hooks: { beforeCommit: () => {} },
+  })
+  setup([post, redirect])
+
+  await commitDocument('post', 'article', {
+    title: 'Article',
+    slug: 'old',
+    published: true,
+  })
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  Object.defineProperty(storage, 'transactionMode', { value: 'batch' })
+
+  await expect(
+    commitDocument('post', 'article', {
+      title: 'Article',
+      slug: 'next',
+      published: true,
+    }),
+  ).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
   expect((await storage.getDocument('post', 'article'))?.doc.slug).toBe('old')
   expect(
     (await storage.queryDocuments({ collections: ['redirect'] })).items,
@@ -352,6 +427,95 @@ it('runs for release activation and rollback inside their shared transaction', a
   expect(observed).toEqual([
     { before: false, after: true },
     { before: true, after: false },
+  ])
+})
+
+it('runs generated redirect guards after the complete release and rollback state is visible', async () => {
+  const observed: Array<{ redirect: string; relatedTitle: unknown }> = []
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) => (typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null),
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
+    hooks: {
+      beforeCommit: async ({ after, tx }) => {
+        if (after?.from === '/posts/a-old' && after.to === '/posts/a-new') {
+          const related = await tx.getDocument('post', 'z-related')
+          if (related?.doc.title !== 'Z v2') {
+            throw new CmsError(
+              'Activation ran before the complete release state was available.',
+              'VALIDATION_FAILED',
+            )
+          }
+          observed.push({
+            redirect: 'activation',
+            relatedTitle: related.doc.title,
+          })
+        }
+        if (after?.from === '/posts/z-new' && after.to === '/posts/z-old') {
+          const related = await tx.getDocument('post', 'a-related')
+          if (related?.doc.title !== 'A v1') {
+            throw new CmsError(
+              'Rollback ran before the complete restored state was available.',
+              'VALIDATION_FAILED',
+            )
+          }
+          observed.push({
+            redirect: 'rollback',
+            relatedTitle: related.doc.title,
+          })
+        }
+      },
+    },
+  })
+  setup([post, redirect], { publishing: releasedPublishing() })
+
+  for (const [id, title, slug] of [
+    ['a-url', 'A URL', 'a-old'],
+    ['z-url', 'Z URL', 'z-old'],
+    ['a-related', 'A v1', 'a-related'],
+    ['z-related', 'Z v1', 'z-related'],
+  ]) {
+    await commitDocument('post', id, { title, slug, published: true })
+  }
+  await goLive({ actor: 'publisher' })
+
+  await commitDocument('post', 'a-url', {
+    title: 'A URL',
+    slug: 'a-new',
+    published: true,
+  })
+  await commitDocument('post', 'z-related', {
+    title: 'Z v2',
+    slug: 'z-related',
+    published: true,
+  })
+  await goLive({ actor: 'publisher' })
+
+  await commitDocument('post', 'z-url', {
+    title: 'Z URL',
+    slug: 'z-new',
+    published: true,
+  })
+  await commitDocument('post', 'a-related', {
+    title: 'A v2',
+    slug: 'a-related',
+    published: true,
+  })
+  const latest = await goLive({ actor: 'publisher' })
+  await rollbackRelease({ actor: 'publisher', releaseId: latest.release.id })
+
+  expect(observed).toEqual([
+    { redirect: 'activation', relatedTitle: 'Z v2' },
+    { redirect: 'rollback', relatedTitle: 'A v1' },
   ])
 })
 
@@ -516,3 +680,125 @@ it('does not let a beforeCommit veto a scheduled unpublish', async () => {
     published: false,
   })
 })
+
+it('guards a scheduler decision that commits content while unpublishing', async () => {
+  const calls: Array<boolean | null> = []
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+    documentState: defineDocumentStateStrategy({
+      id: 'scheduler-commit-unpublish',
+      version: 1,
+      decide: (_ctx, _doc, action) => ({
+        effects:
+          action.type === 'unpublish'
+            ? [commit(), unpublish()]
+            : action.type === 'submit'
+              ? [stage()]
+              : [commit(), publish()],
+      }),
+      availableActions: () => [],
+      label: () => 'Custom',
+    }),
+    hooks: {
+      beforeCommit: ({ after }) => {
+        const published =
+          typeof after?.published === 'boolean' ? after.published : null
+        calls.push(published)
+        if (published === false) {
+          throw new CmsError(
+            'This document cannot be unpublished with a content commit.',
+            'VALIDATION_FAILED',
+          )
+        }
+      },
+    },
+  })
+  setup([post])
+
+  await commitDocument('post', 'scheduled-edit', {
+    title: 'Live',
+    published: true,
+    unpublishAt: '2099-01-01T00:00:00.000Z',
+  })
+  await stageWrite({
+    collection: 'post',
+    docId: 'scheduled-edit',
+    type: 'update',
+    doc: {
+      title: 'Pending content',
+      published: true,
+      unpublishAt: '2099-01-01T00:00:00.000Z',
+    },
+    actor: 'author',
+  })
+  calls.length = 0
+
+  const results = await runScheduledPublishing('2099-01-02T00:00:00.000Z')
+
+  expect(results).toHaveLength(0)
+  expect(calls).toEqual([false])
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  expect(
+    (await storage.getDocument('post', 'scheduled-edit'))?.doc,
+  ).toMatchObject({ title: 'Live', published: true })
+  expect(await storage.getPendingFor('post', 'scheduled-edit')).toMatchObject({
+    after: { title: 'Pending content' },
+  })
+
+  calls.length = 0
+  Object.defineProperty(storage, 'transactionMode', { value: 'batch' })
+  await runScheduledPublishing('2099-01-02T00:00:00.000Z')
+  expect(calls).toEqual([])
+  expect(
+    (await storage.getDocument('post', 'scheduled-edit'))?.doc,
+  ).toMatchObject({ title: 'Live', published: true })
+})
+
+it('does not call getStorage from inside a memory deletion transaction', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'published', label: 'Published', type: 'boolean' },
+    ],
+    hooks: {
+      preDelete: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1100))
+      },
+    },
+  })
+  const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-hook-delete-'))
+  dirs.push(dataDir)
+  defineCms({
+    dataDir,
+    collections: [post],
+    blockTypes: [],
+    storage: createMemoryStorage(),
+  })
+
+  const publishAt = new Date(Date.now() + 1800).toISOString()
+  await commitDocument('post', 'due', {
+    title: 'Scheduled',
+    published: false,
+    publishAt,
+  })
+  await commitDocument('post', 'delete-me', { title: 'Delete me' })
+  await new Promise((resolve) => setTimeout(resolve, 1100))
+  const { getStorage } = await import('../src/server')
+  await getStorage()
+
+  await expect(deleteDocument('post', 'delete-me')).resolves.toBe(true)
+  await runScheduledPublishing('2100-01-01T00:00:00.000Z')
+  expect(
+    (await (await getStorage()).getDocument('post', 'due'))?.doc,
+  ).toMatchObject({ published: true })
+}, 6000)

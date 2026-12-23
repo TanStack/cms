@@ -25,6 +25,7 @@ import {
   runBeforeCommit,
   writeDocument,
 } from './store/internal'
+import type { DeferredBeforeCommitChange } from './store/internal'
 import { enqueueDocumentChange, enqueueEvent } from './outbox'
 import type { Doc } from '../schema'
 import type {
@@ -138,10 +139,13 @@ async function applyLive(
   now: string,
   summary: string,
   actor: string,
+  deferredGeneratedGuards: Array<DeferredBeforeCommitChange>,
 ): Promise<void> {
   const revision = (await tx.maxRevision(collection, id)) + 1
   const final: Doc = { ...doc, _revision: revision, _updatedAt: now }
-  await writeDocument(tx, collection, id, final, now)
+  await writeDocument(tx, collection, id, final, now, {
+    deferGeneratedGuards: deferredGeneratedGuards,
+  })
   await recordRevision(tx, {
     collection,
     docId: id,
@@ -169,6 +173,7 @@ async function validateReleaseCommitHooks(
     id: string
     before: Doc | null
     after: Doc
+    actor?: string
   }>,
   actor: string,
 ): Promise<void> {
@@ -181,10 +186,26 @@ async function validateReleaseCommitHooks(
         : null,
       after: await upgradeStoredDoc(change.collection, change.id, change.after),
       id: change.id,
-      actor,
+      actor: change.actor ?? actor,
       tx,
     })
   }
+}
+
+/** Keep the first live value and final proposed value for generated rows. */
+function coalesceGeneratedGuards(
+  changes: ReadonlyArray<DeferredBeforeCommitChange>,
+): Array<DeferredBeforeCommitChange> {
+  const byDocument = new Map<string, DeferredBeforeCommitChange>()
+  for (const change of changes) {
+    const key = `${change.collection}\0${change.id}`
+    const previous = byDocument.get(key)
+    byDocument.set(key, {
+      ...change,
+      before: previous ? previous.before : change.before,
+    })
+  }
+  return [...byDocument.values()]
 }
 
 /** Relation targets that are neither live nor pending-publish in this release. */
@@ -319,6 +340,7 @@ export async function goLive(opts: {
           before: Doc | null
           after: Doc
         }> = []
+        const generatedGuards: Array<DeferredBeforeCommitChange> = []
         for (const entry of manifest) {
           const live = await tx.getDocument(entry.collection, entry.id)
           const before = live?.doc ?? null
@@ -338,6 +360,7 @@ export async function goLive(opts: {
                 now,
                 'Unpublished (release)',
                 opts.actor,
+                generatedGuards,
               )
               changedDocs.push({
                 collection: entry.collection,
@@ -369,6 +392,7 @@ export async function goLive(opts: {
               now,
               `Published revision ${entry.revision} (release)`,
               opts.actor,
+              generatedGuards,
             )
             changedDocs.push({
               collection: entry.collection,
@@ -389,7 +413,11 @@ export async function goLive(opts: {
             target: releaseId,
           })
         }
-        await validateReleaseCommitHooks(tx, changedDocs, opts.actor)
+        await validateReleaseCommitHooks(
+          tx,
+          [...changedDocs, ...coalesceGeneratedGuards(generatedGuards)],
+          opts.actor,
+        )
         const prevLive = await tx.getLiveRelease()
         if (prevLive) await tx.updateReleaseStatus(prevLive.id, 'replaced')
         const record: ReleaseRecord = {
@@ -474,6 +502,7 @@ export async function rollbackRelease(opts: {
       before: Doc | null
       after: Doc
     }> = []
+    const generatedGuards: Array<DeferredBeforeCommitChange> = []
     for (const entry of [...release.manifest].reverse()) {
       const live = await tx.getDocument(entry.collection, entry.id)
       const before = live?.doc ?? null
@@ -500,6 +529,7 @@ export async function rollbackRelease(opts: {
           now,
           `Rolled back to revision ${entry.previousRevision}`,
           opts.actor,
+          generatedGuards,
         )
         changedDocs.push({
           collection: entry.collection,
@@ -518,6 +548,7 @@ export async function rollbackRelease(opts: {
           now,
           'Rolled back (unpublished)',
           opts.actor,
+          generatedGuards,
         )
         changedDocs.push({
           collection: entry.collection,
@@ -537,7 +568,11 @@ export async function rollbackRelease(opts: {
         target: release.id,
       })
     }
-    await validateReleaseCommitHooks(tx, changedDocs, opts.actor)
+    await validateReleaseCommitHooks(
+      tx,
+      [...changedDocs, ...coalesceGeneratedGuards(generatedGuards)],
+      opts.actor,
+    )
     await tx.updateReleaseStatus(release.id, 'rolled-back')
     await enqueueEvent(tx, {
       type: 'release.rolledBack',
