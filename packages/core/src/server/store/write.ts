@@ -196,13 +196,17 @@ export async function deleteDocument(
   const existingRow = await storage.getDocument(collectionName, id)
   const pendingRow = await storage.getPendingFor(collectionName, id)
   if (!existingRow && !pendingRow) return false
-  // Deletion never generates URL-move redirects.
-  assertBeforeCommitAtomic(storage, [collectionName], false)
+  // A purge may unlink translations and generate URL-move redirects.
+  assertBeforeCommitAtomic(storage, [collectionName], options?.purge === true)
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
   await runPreDelete(collection, id, actor)
   const deleted = await storage.transaction(async (tx) => {
-    await lockBeforeCommitCollections(tx, [collectionName], false)
+    await lockBeforeCommitCollections(
+      tx,
+      [collectionName],
+      options?.purge === true,
+    )
     return commitDeletion(
       tx,
       collectionName,

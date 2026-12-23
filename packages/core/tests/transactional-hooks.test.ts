@@ -892,3 +892,59 @@ it('allows soft deletion on batch storage when only the redirect collection is g
     (await storage.getDocument('post', 'article'))?.doc.deletedAt,
   ).toBeTruthy()
 })
+
+it('guards redirects generated while purging a translation source', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) =>
+      typeof doc.translationOf === 'string'
+        ? `/translated/${doc.translationOf}`
+        : typeof doc.slug === 'string'
+          ? `/posts/${doc.slug}`
+          : null,
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
+    ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
+    hooks: {
+      beforeCommit: () => {
+        throw new CmsError('Redirect refused.', 'VALIDATION_FAILED')
+      },
+    },
+  })
+  setup([post, redirect])
+  await commitDocument('post', 'en', {
+    title: 'Hello',
+    slug: 'hello',
+    published: true,
+    translations: { fr: 'fr' },
+  })
+  await commitDocument('post', 'fr', {
+    title: 'Bonjour',
+    slug: 'bonjour',
+    published: true,
+    translationOf: 'en',
+    locale: 'fr',
+  })
+  await expect(
+    deleteDocument('post', 'en', { purge: true, force: true }),
+  ).rejects.toMatchObject({
+    code: 'VALIDATION_FAILED',
+  })
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  expect((await storage.getDocument('post', 'fr'))?.doc.translationOf).toBe(
+    'en',
+  )
+  Object.defineProperty(storage, 'transactionMode', { value: 'batch' })
+  await expect(
+    deleteDocument('post', 'en', { purge: true, force: true }),
+  ).rejects.toMatchObject({
+    code: 'NOT_CONFIGURED',
+  })
+})
