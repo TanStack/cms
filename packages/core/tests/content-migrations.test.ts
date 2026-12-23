@@ -86,6 +86,57 @@ async function rawDoc(id: string) {
 }
 
 describe('content migrations', () => {
+  it('preserves migrated translation keys while purging a translation', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
+    dirs.push(dataDir)
+    defineCms({ dataDir, collections: [v0], blockTypes: [] })
+    await commitDocument('note', 'en', {
+      headline: 'English',
+      published: true,
+      translations: { fr: 'fr', de: 'de' },
+    })
+    await commitDocument('note', 'fr', {
+      headline: 'French',
+      published: true,
+      translationOf: 'en',
+    })
+    await commitDocument('note', 'de', {
+      headline: 'German',
+      published: true,
+      translationOf: 'en',
+    })
+    await closeStore()
+    const observed: Array<unknown> = []
+    const next: Collection = {
+      ...v0,
+      migrations: [
+        {
+          version: 1,
+          up: (doc) => {
+            const translations = doc.translations
+            if (
+              !translations ||
+              typeof translations !== 'object' ||
+              Array.isArray(translations)
+            )
+              return doc
+            const { fr, de } = translations as Record<string, string>
+            return { ...doc, translations: { 'fr-FR': fr, 'de-DE': de } }
+          },
+        },
+      ],
+      hooks: {
+        beforeCommit: ({ id, after }) => {
+          if (id === 'en') observed.push(after?.translations)
+        },
+      },
+    }
+    defineCms({ dataDir, collections: [next], blockTypes: [] })
+    await deleteDocument('note', 'fr', { purge: true, force: true })
+    expect((await rawDoc('en'))?.translations).toEqual({ 'de-DE': 'de' })
+    expect(observed).toEqual([{ 'de-DE': 'de' }])
+  })
+
   it('upgrades older documents on read without writing', async () => {
     await seedThenUpgrade(v1([addTags, renameHeadline]))
     const doc =

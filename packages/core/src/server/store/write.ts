@@ -13,6 +13,7 @@ import { suffixGeneratedSlug } from '../locators'
 import { getStorage, notifyStorageCommit } from '../storage'
 import {
   assertBeforeCommitAtomic,
+  beforeCommitCollectionNamesForWrite,
   assertExpectedRevision,
   assertSingletonSlot,
   checkFieldRules,
@@ -20,6 +21,7 @@ import {
   recordRevision,
   requireWritableCollection,
   lockBeforeCommitCollections,
+  planDocumentRedirects,
   runAfterDelete,
   runBeforeCommit,
   runPreValidate,
@@ -197,7 +199,7 @@ export async function deleteDocument(
   const pendingRow = await storage.getPendingFor(collectionName, id)
   if (!existingRow && !pendingRow) return false
   // A purge may unlink translations and generate URL-move redirects.
-  assertBeforeCommitAtomic(storage, [collectionName], options?.purge === true)
+  assertBeforeCommitAtomic(storage, [collectionName], false)
   const actor = options?.actor ?? 'human'
   const now = new Date().toISOString()
   await runPreDelete(collection, id, actor)
@@ -205,7 +207,7 @@ export async function deleteDocument(
     await lockBeforeCommitCollections(
       tx,
       [collectionName],
-      options?.purge === true,
+      options?.purge === true && storage.transactionMode !== 'batch',
     )
     return commitDeletion(
       tx,
@@ -218,6 +220,7 @@ export async function deleteDocument(
           (options?.purge ? 'Purged document' : 'Deleted document'),
         force: options?.force,
         purge: options?.purge,
+        transactionMode: storage.transactionMode,
         session: options?.session,
       },
       now,
@@ -295,6 +298,7 @@ export async function commitDeletion(
     force?: boolean
     /** Hard delete (remove the row) instead of a reversible soft delete. */
     purge?: boolean
+    transactionMode?: 'atomic' | 'batch' | 'composite'
     auditId?: string
     auditActor?: string
     /** The strategy action audited with the deletion. */
@@ -408,6 +412,37 @@ export async function commitDeletion(
   const unlinkedRevisions = await Promise.all(
     unlinked.map((u) => tx.maxRevision(collectionName, u.id)),
   )
+  // Batch adapters cannot roll back a redirect guard's veto. Plan every
+  // generated redirect before writing any unlinked document, and reuse the
+  // plans so the guarded write set cannot change during the batch.
+  const guardedRedirects = beforeCommitCollectionNamesForWrite(
+    collectionName,
+  ).filter((name) => name !== collectionName)
+  const redirectPlans =
+    options.transactionMode === 'batch' && guardedRedirects.length
+      ? await Promise.all(
+          unlinked.map((u, i) =>
+            planDocumentRedirects(
+              tx,
+              collectionName,
+              u.id,
+              {
+                ...u.after,
+                _revision: (unlinkedRevisions[i] ?? 0) + 1,
+                _updatedAt: now,
+              },
+              now,
+            ),
+          ),
+        )
+      : undefined
+  if (redirectPlans) {
+    assertBeforeCommitAtomic(
+      { transactionMode: 'batch' },
+      redirectPlans.flatMap((plan) => plan.redirects.map((r) => r.collection)),
+      false,
+    )
+  }
   for (const [i, u] of unlinked.entries()) {
     await runBeforeCommit(collection, {
       before: u.before,
@@ -418,7 +453,14 @@ export async function commitDeletion(
     })
     const rev = (unlinkedRevisions[i] ?? 0) + 1
     const doc: Doc = { ...u.after, _revision: rev, _updatedAt: now }
-    await writeDocument(tx, collectionName, u.id, doc, now)
+    await writeDocument(
+      tx,
+      collectionName,
+      u.id,
+      doc,
+      now,
+      redirectPlans ? { redirectPlan: redirectPlans[i] } : undefined,
+    )
     await recordRevision(tx, {
       collection: collectionName,
       docId: u.id,
@@ -491,17 +533,19 @@ async function unlinkTranslations(
   const canonicalId = self?.doc.translationOf
   if (typeof canonicalId === 'string' && canonicalId && canonicalId !== id) {
     const row = await tx.getDocument(collectionName, canonicalId)
-    const map = row?.doc.translations
-    if (row && map && typeof map === 'object' && !Array.isArray(map)) {
-      const entries = Object.entries(map as Record<string, string>)
-      const kept = entries.filter(([, v]) => v !== id)
-      if (kept.length !== entries.length) {
-        const before = await upgradeStoredDoc(collectionName, row.id, row.doc)
-        out.push({
-          id: row.id,
-          before,
-          after: { ...before, translations: Object.fromEntries(kept) },
-        })
+    if (row) {
+      const before = await upgradeStoredDoc(collectionName, row.id, row.doc)
+      const map = before.translations
+      if (map && typeof map === 'object' && !Array.isArray(map)) {
+        const entries = Object.entries(map as Record<string, string>)
+        const kept = entries.filter(([, v]) => v !== id)
+        if (kept.length !== entries.length) {
+          out.push({
+            id: row.id,
+            before,
+            after: { ...before, translations: Object.fromEntries(kept) },
+          })
+        }
       }
     }
   }

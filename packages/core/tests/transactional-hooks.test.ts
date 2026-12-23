@@ -948,3 +948,58 @@ it('guards redirects generated while purging a translation source', async () => 
     code: 'NOT_CONFIGURED',
   })
 })
+
+it('allows batch purges when translation unlinking generates no redirects', async () => {
+  const post = defineCollection({
+    name: 'post',
+    label: 'Posts',
+    titleField: 'title',
+    path: (doc) => (typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null),
+    fields: [
+      { name: 'title', label: 'Title', type: 'text' },
+      { name: 'slug', label: 'Slug', type: 'slug' },
+    ],
+  })
+  const redirect = defineCollection({
+    ...redirectsCollection(),
+    hooks: {
+      beforeCommit: () => {
+        throw new Error('Unexpected redirect write')
+      },
+    },
+  })
+  setup([post, redirect])
+  await commitDocument('post', 'standalone', {
+    title: 'Standalone',
+    slug: 'standalone',
+    published: true,
+  })
+  await commitDocument('post', 'en', {
+    title: 'Hello',
+    slug: 'hello',
+    published: true,
+    translations: { fr: 'fr' },
+  })
+  await commitDocument('post', 'fr', {
+    title: 'Bonjour',
+    slug: 'bonjour',
+    published: true,
+    translationOf: 'en',
+    locale: 'fr',
+  })
+  const { getStorage } = await import('../src/server')
+  const storage = await getStorage()
+  Object.defineProperty(storage, 'transactionMode', { value: 'batch' })
+  await expect(
+    deleteDocument('post', 'standalone', { purge: true }),
+  ).resolves.toBe(true)
+  await expect(
+    deleteDocument('post', 'en', { purge: true, force: true }),
+  ).resolves.toBe(true)
+  expect(
+    (await storage.getDocument('post', 'fr'))?.doc.translationOf,
+  ).toBeUndefined()
+  expect(
+    (await storage.queryDocuments({ collections: ['redirect'] })).items,
+  ).toHaveLength(0)
+})
