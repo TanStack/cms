@@ -43,14 +43,20 @@ values:
 | Organization or user | `TanStack` |
 | Repository | `cms` |
 | Workflow filename | `release.yml` |
-| Environment | Empty because the release job does not use a GitHub environment |
+| Environment | `npm-publish` |
 | Permission | Allow `npm publish` |
 
 The trusted publisher is configured separately on each npm package. Before
-enabling the workflow, review `pnpm changeset status` and configure every
-package in that release plan. Do not enable publishing while only some of the
-planned packages are configured because a release can publish packages one at
-a time.
+enabling a branch, create the GitHub Actions environment named `npm-publish`
+and configure required reviewers. Enable **Prevent self-review** so the person
+who starts the run cannot approve it. Restrict the environment's deployment
+branches to `main`, `alpha`, `beta`, and `rc`. Configure the environment before
+referencing it in a release run because the workflow waits for its protection
+rules before starting the release job.
+
+Then review `pnpm changeset status` and configure every package in that release
+plan. Do not enable publishing while only some of the planned packages are
+configured because a release can publish packages one at a time.
 
 Once the required package settings are in place, enable only the branch whose
 release plan you reviewed. Set its repository Actions variable to lower-case
@@ -66,7 +72,11 @@ release plan you reviewed. Set its repository Actions variable to lower-case
 GitHub Actions compares these values case-insensitively, so any casing of
 `true` enables that branch's release job. An absent value or any other value
 keeps that branch disabled. Separate variables prevent approval of one branch's
-Changesets plan from also admitting a release from another branch.
+Changesets plan from also admitting a release from another branch. The
+`npm-publish` environment requires a fresh reviewer approval for every release
+run, including later commits pushed to an enabled branch. Review the run's ref,
+commit, and Changesets plan before approving it. The release job's build and
+version commands run only after this approval.
 
 To pause publishing for a branch, set its variable to `false` and cancel
 queued or active Release workflow runs for that branch. Changing the variable
@@ -85,9 +95,10 @@ merged, the next workflow run publishes the prepared versions.
 The workflow grants `id-token: write` only to the release job. npm trusted
 publishing exchanges that GitHub Actions identity for a short-lived publish
 credential. The workflow is restricted to the `TanStack` repository owner and
-each release job is gated by the variable matching its branch. Release runs
-are serialized per ref, and a newer push does not cancel an active run,
-allowing a multi-package publish to finish.
+each release job is gated by the variable matching its branch and by the
+`npm-publish` environment's required reviewers. Release runs are serialized
+per ref, and a newer push does not cancel an active run, allowing a multi-package
+publish to finish.
 
 ## Prerelease versions
 

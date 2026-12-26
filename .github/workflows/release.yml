@@ -44,6 +44,7 @@ jobs:
         (github.ref == 'refs/heads/beta' && vars.NPM_PUBLISHING_ENABLED_BETA == 'true') ||
         (github.ref == 'refs/heads/rc' && vars.NPM_PUBLISHING_ENABLED_RC == 'true')
       )
+    environment: npm-publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
