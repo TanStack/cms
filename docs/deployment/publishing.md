@@ -1,0 +1,82 @@
+---
+title: Publishing from GitHub Actions
+id: publishing
+order: 3
+description: "Prepare npm packages for Changesets releases from GitHub Actions using npm trusted publishing."
+keywords:
+  - npm
+  - trusted publishing
+  - release
+  - changesets
+---
+
+The release workflow uses Changesets to prepare package versions and publish
+them from GitHub Actions. Publishing uses npm trusted publishing through the
+OIDC token supplied to the workflow. No long-lived npm token belongs in GitHub
+secrets.
+
+## Prepare first publications
+
+npm trusted-publisher settings are attached to an existing npm package. A
+package that has never been published first needs an initial publication from
+an authorized package maintainer. npm cannot use trusted publishing for that
+first publication because the package settings do not exist yet. This
+limitation is tracked in the
+[npm CLI issue for first-version OIDC publishing](https://github.com/npm/cli/issues/8544).
+Keep any one-time maintainer credential out of GitHub Actions and repository
+secrets. The initial package publications are maintainer-controlled steps and
+are not performed by this workflow.
+
+After the initial version exists, configure its trusted publisher. npm requires
+the first successful trusted publish within two days of creating the
+configuration, so coordinate the setup and release run accordingly.
+
+## Configure npm trusted publishers
+
+Configure a trusted publisher on npm for each existing package that can be
+included in the next release. The npm publisher settings must match these
+values:
+
+| npm setting | Value |
+| --- | --- |
+| Provider | GitHub Actions |
+| Organization or user | `TanStack` |
+| Repository | `cms` |
+| Workflow filename | `release.yml` |
+| Environment | Empty because the release job does not use a GitHub environment |
+| Permission | Allow `npm publish` |
+
+The trusted publisher is configured separately on each npm package. Before
+enabling the workflow, review `pnpm changeset status` and configure every
+package in that release plan. Do not enable publishing while only some of the
+planned packages are configured because a release can publish packages one at
+a time.
+
+Once the required package settings are in place, set the repository Actions
+variable `NPM_PUBLISHING_ENABLED` to `true`. The release job stays disabled
+while the variable is absent or has any other value. Remove or change the
+variable to pause publishing.
+
+## Release flow
+
+The release workflow runs on pushes to `main`, `alpha`, `beta`, and `rc`. It
+first runs the full test suite and packed-consumer install test. The release
+job then builds packages and runs Changesets. Changesets opens or updates the
+version pull request when pending changesets exist. After that pull request is
+merged, the next workflow run publishes the prepared versions.
+
+The workflow grants `id-token: write` only to the release job. npm trusted
+publishing exchanges that GitHub Actions identity for a short-lived publish
+credential. The workflow is restricted to the `TanStack` repository owner and
+is gated by `NPM_PUBLISHING_ENABLED`.
+
+## Prerelease versions
+
+When `.changeset/pre.json` is present in prerelease mode, Changesets prepares
+prerelease versions. A package with no regular release can be published under
+`latest` while it only has prerelease versions. npm also assigns `latest` on a
+package's first publication, even when the publish command requests a
+prerelease dist-tag. Review the generated versions and actual registry
+dist-tags before enabling a release that is expected to provide stable package
+versions. A prerelease does not satisfy a downstream peer dependency that
+requires an exact stable version.

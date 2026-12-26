@@ -2,13 +2,16 @@
 
 ## Status: pre-publication — restructure freely
 
-This library is **pre-publication**. None of the `@tanstack/cms-*` / `@tanstack/search-*`
-packages are on npm, and **nothing outside this repo depends on them**. That means:
+This library is **pre-publication**. None of the `@tanstack/cms-*` or
+`@tanstack/search-*` packages are on npm yet. TanCommerce currently declares
+`@tanstack/cms-core@0.1.0` as a peer and uses source-prepared CMS packages. That
+means:
 
 - **Break public APIs at will.** Rename, move, split, merge, or delete modules,
   exports, entry points, and types whenever it makes the design better. No
-  backward-compatibility burden, no deprecation cycles, no changesets required
-  for consumer-facing breaks.
+  published-package compatibility burden or deprecation cycle applies yet.
+  Coordinate package-name, export, and peer-range changes with TanCommerce so
+  its source-prepared integration stays buildable.
 - **Reshape package boundaries freely** — new entry points (e.g. a tree-shakeable
   `/read` surface), new packages, re-layering of `core` internals, etc.
 - The only bar is **internal consistency**: the monorepo must still build and its

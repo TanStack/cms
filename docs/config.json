@@ -308,6 +308,11 @@
           "label": "Upgrading & Versioning",
           "to": "deployment/upgrading",
           "addedAt": "2026-10-08"
+        },
+        {
+          "label": "Publishing from GitHub Actions",
+          "to": "deployment/publishing",
+          "addedAt": "2026-12-26"
         }
       ]
     },

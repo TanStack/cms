@@ -35,8 +35,9 @@ jobs:
   release:
     name: Release
     needs: test
-    # Disabled while the publishing flow is turned off.
-    if: false
+    # Enable after every package in the pending release has an npm trusted
+    # publisher configured for this repository and workflow.
+    if: github.repository_owner == 'TanStack' && vars.NPM_PUBLISHING_ENABLED == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
