@@ -47,6 +47,7 @@
     "codemod": "tsx scripts/codemods/run.ts",
     "copy:readme": "node scripts/copy-readme.js",
     "changeset": "changeset",
+    "check:unpublished-packages": "node scripts/list-unpublished-packages.mjs",
     "changeset:publish": "changeset publish",
     "changeset:version": "changeset version && pnpm install --no-frozen-lockfile && pnpm format"
   },

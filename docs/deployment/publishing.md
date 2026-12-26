@@ -50,13 +50,18 @@ The trusted publisher is configured separately on each npm package. Before
 enabling a branch, create the GitHub Actions environment named `npm-publish`
 and configure required reviewers. Enable **Prevent self-review** so the person
 who starts the run cannot approve it. Restrict the environment's deployment
-branches to `main`, `alpha`, `beta`, and `rc`. Configure the environment before
+branches to `main`, `alpha`, `beta`, and `rc`. Disable administrator bypass so
+administrators also need reviewer approval. Configure the environment before
 referencing it in a release run because the workflow waits for its protection
 rules before starting the release job.
 
-Then review `pnpm changeset status` and configure every package in that release
-plan. Do not enable publishing while only some of the planned packages are
-configured because a release can publish packages one at a time.
+Review `pnpm changeset status` for the prepared version plan. Then run
+`pnpm run check:unpublished-packages` to compare each non-private workspace
+package's exact local version with npm. The command lists every version absent
+from npm that `changeset publish` may select, including packages outside the
+current Changesets plan. Configure trusted publishing for every listed package
+before enabling the branch because a release can publish packages one at a
+time. This command only reports package versions and does not publish them.
 
 Once the required package settings are in place, enable only the branch whose
 release plan you reviewed. Set its repository Actions variable to lower-case
