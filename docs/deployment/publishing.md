@@ -53,9 +53,15 @@ planned packages are configured because a release can publish packages one at
 a time.
 
 Once the required package settings are in place, set the repository Actions
-variable `NPM_PUBLISHING_ENABLED` to `true`. The release job stays disabled
-while the variable is absent or has any other value. Remove or change the
-variable to pause publishing.
+variable `NPM_PUBLISHING_ENABLED` to lower-case `true` to enable publishing.
+GitHub Actions compares this value case-insensitively, so any casing of
+`true` enables the release job. An absent value or any other value keeps the
+job disabled.
+
+To pause publishing, set the variable to `false` and cancel queued or active
+Release workflow runs. Changing the variable does not stop a run that is
+already active. A cancelled run may already have published some packages, so
+inspect npm versions and dist-tags before retrying the release.
 
 ## Release flow
 
