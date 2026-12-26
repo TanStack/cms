@@ -6,7 +6,7 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
@@ -35,8 +35,16 @@ jobs:
   release:
     name: Release
     needs: test
-    # Disabled while the publishing flow is turned off.
-    if: false
+    # Enable after every package in the pending release has an npm trusted
+    # publisher configured for this repository and workflow.
+    if: >-
+      github.repository_owner == 'TanStack' && (
+        (github.ref == 'refs/heads/main' && vars.NPM_PUBLISHING_ENABLED_MAIN == 'true') ||
+        (github.ref == 'refs/heads/alpha' && vars.NPM_PUBLISHING_ENABLED_ALPHA == 'true') ||
+        (github.ref == 'refs/heads/beta' && vars.NPM_PUBLISHING_ENABLED_BETA == 'true') ||
+        (github.ref == 'refs/heads/rc' && vars.NPM_PUBLISHING_ENABLED_RC == 'true')
+      )
+    environment: npm-publish
     runs-on: ubuntu-latest
     permissions:
       contents: write
