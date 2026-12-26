@@ -68,7 +68,9 @@ merged, the next workflow run publishes the prepared versions.
 The workflow grants `id-token: write` only to the release job. npm trusted
 publishing exchanges that GitHub Actions identity for a short-lived publish
 credential. The workflow is restricted to the `TanStack` repository owner and
-is gated by `NPM_PUBLISHING_ENABLED`.
+is gated by `NPM_PUBLISHING_ENABLED`. Release runs are serialized per ref, and
+a newer push does not cancel an active run, allowing a multi-package publish
+to finish.
 
 ## Prerelease versions
 
