@@ -52,16 +52,27 @@ package in that release plan. Do not enable publishing while only some of the
 planned packages are configured because a release can publish packages one at
 a time.
 
-Once the required package settings are in place, set the repository Actions
-variable `NPM_PUBLISHING_ENABLED` to lower-case `true` to enable publishing.
-GitHub Actions compares this value case-insensitively, so any casing of
-`true` enables the release job. An absent value or any other value keeps the
-job disabled.
+Once the required package settings are in place, enable only the branch whose
+release plan you reviewed. Set its repository Actions variable to lower-case
+`true` using the matching name below.
 
-To pause publishing, set the variable to `false` and cancel queued or active
-Release workflow runs. Changing the variable does not stop a run that is
-already active. A cancelled run may already have published some packages, so
-inspect npm versions and dist-tags before retrying the release.
+| Release branch | Actions variable |
+| --- | --- |
+| `main` | `NPM_PUBLISHING_ENABLED_MAIN` |
+| `alpha` | `NPM_PUBLISHING_ENABLED_ALPHA` |
+| `beta` | `NPM_PUBLISHING_ENABLED_BETA` |
+| `rc` | `NPM_PUBLISHING_ENABLED_RC` |
+
+GitHub Actions compares these values case-insensitively, so any casing of
+`true` enables that branch's release job. An absent value or any other value
+keeps that branch disabled. Separate variables prevent approval of one branch's
+Changesets plan from also admitting a release from another branch.
+
+To pause publishing for a branch, set its variable to `false` and cancel
+queued or active Release workflow runs for that branch. Changing the variable
+does not stop a run that is already active. A cancelled run may already have
+published some packages, so inspect npm versions and dist-tags before retrying
+the release.
 
 ## Release flow
 
@@ -74,9 +85,9 @@ merged, the next workflow run publishes the prepared versions.
 The workflow grants `id-token: write` only to the release job. npm trusted
 publishing exchanges that GitHub Actions identity for a short-lived publish
 credential. The workflow is restricted to the `TanStack` repository owner and
-is gated by `NPM_PUBLISHING_ENABLED`. Release runs are serialized per ref, and
-a newer push does not cancel an active run, allowing a multi-package publish
-to finish.
+each release job is gated by the variable matching its branch. Release runs
+are serialized per ref, and a newer push does not cancel an active run,
+allowing a multi-package publish to finish.
 
 ## Prerelease versions
 
