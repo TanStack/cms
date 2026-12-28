@@ -144,7 +144,7 @@ sequenceDiagram
   else caller can publish
     Op->>Core: commitDocument()
     Core->>Core: preValidate hooks, schema validation, field rules, postValidate hooks
-    Core->>Core: transaction: re-check access and expectedRevision, write document, record revision, enqueue events and webhooks
+    Core->>Core: transaction: re-check access and expectedRevision, beforeCommit hook, write document, record revision, enqueue events and webhooks
     Core->>Core: emit change / publish
     Core-->>Op: committed document
     Op-->>DB: state.changeSet null

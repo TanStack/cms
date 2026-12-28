@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineCms } from '../src/index'
+import {
+  CmsError,
+  defineCms,
+  defineCollection,
+  redirectsCollection,
+} from '../src/index'
 import {
   approve,
   closeStore,
@@ -15,6 +20,9 @@ import {
   systemContext,
   listRevisionsAs,
   getAs,
+  runScheduledPublishing,
+  deleteDocument,
+  scheduleDocument,
 } from '../src/server'
 import { getStorage } from '../src/server/storage'
 import type { Collection, ContentMigration } from '../src/index'
@@ -78,6 +86,57 @@ async function rawDoc(id: string) {
 }
 
 describe('content migrations', () => {
+  it('preserves migrated translation keys while purging a translation', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
+    dirs.push(dataDir)
+    defineCms({ dataDir, collections: [v0], blockTypes: [] })
+    await commitDocument('note', 'en', {
+      headline: 'English',
+      published: true,
+      translations: { fr: 'fr', de: 'de' },
+    })
+    await commitDocument('note', 'fr', {
+      headline: 'French',
+      published: true,
+      translationOf: 'en',
+    })
+    await commitDocument('note', 'de', {
+      headline: 'German',
+      published: true,
+      translationOf: 'en',
+    })
+    await closeStore()
+    const observed: Array<unknown> = []
+    const next: Collection = {
+      ...v0,
+      migrations: [
+        {
+          version: 1,
+          up: (doc) => {
+            const translations = doc.translations
+            if (
+              !translations ||
+              typeof translations !== 'object' ||
+              Array.isArray(translations)
+            )
+              return doc
+            const { fr, de } = translations as Record<string, string>
+            return { ...doc, translations: { 'fr-FR': fr, 'de-DE': de } }
+          },
+        },
+      ],
+      hooks: {
+        beforeCommit: ({ id, after }) => {
+          if (id === 'en') observed.push(after?.translations)
+        },
+      },
+    }
+    defineCms({ dataDir, collections: [next], blockTypes: [] })
+    await deleteDocument('note', 'fr', { purge: true, force: true })
+    expect((await rawDoc('en'))?.translations).toEqual({ 'de-DE': 'de' })
+    expect(observed).toEqual([{ 'de-DE': 'de' }])
+  })
+
   it('upgrades older documents on read without writing', async () => {
     await seedThenUpgrade(v1([addTags, renameHeadline]))
     const doc =
@@ -154,6 +213,158 @@ describe('content migrations', () => {
     expect(await rawDoc('n4')).toMatchObject({
       title: 'Old client',
       _contentVersion: 1,
+    })
+  })
+
+  it('passes current-schema before and after values to hooks for scheduled writes', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
+    dirs.push(dataDir)
+    defineCms({ dataDir, collections: [v0], blockTypes: [] })
+    await commitDocument('note', 'scheduled', {
+      headline: 'Legacy note',
+      published: false,
+    })
+    await scheduleDocument('note', 'scheduled', '2099-01-01T00:00:00.000Z')
+    await closeStore()
+
+    const observed: Array<{ before: unknown; after: unknown }> = []
+    defineCms({
+      dataDir,
+      collections: [
+        {
+          ...v1([renameHeadline]),
+          hooks: {
+            beforeCommit: ({ before, after }) => {
+              observed.push({ before, after })
+            },
+          },
+        },
+      ],
+      blockTypes: [],
+    })
+    const storage = await getStorage()
+    expect(
+      await storage.findDueScheduled('2099-01-02T00:00:00.000Z'),
+    ).toContainEqual(expect.objectContaining({ id: 'scheduled' }))
+    const published = await runScheduledPublishing('2099-01-02T00:00:00.000Z')
+
+    expect(published).toContainEqual(
+      expect.objectContaining({ id: 'scheduled' }),
+    )
+    expect(observed).toHaveLength(1)
+    expect(observed[0]?.before).toMatchObject({ title: 'Legacy note' })
+    expect(observed[0]?.after).toMatchObject({ title: 'Legacy note' })
+    expect(observed[0]?.before).not.toHaveProperty('headline')
+    expect(observed[0]?.after).not.toHaveProperty('headline')
+  })
+
+  it('purges a legacy document without invoking migrations when no guard is configured', async () => {
+    const brokenMigration: ContentMigration = {
+      version: 1,
+      up: () => {
+        throw new Error('This legacy shape cannot be upgraded.')
+      },
+    }
+    await seedThenUpgrade(v1([brokenMigration]), ['legacy'])
+
+    await expect(
+      deleteDocument('note', 'legacy', { purge: true }),
+    ).resolves.toBe(true)
+    expect(await rawDoc('legacy')).toBeUndefined()
+  })
+
+  it('passes upgraded redirect candidates to beforeCommit during a URL move', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'tanstack-cms-content-mig-'))
+    dirs.push(dataDir)
+    const post = defineCollection({
+      name: 'post',
+      label: 'Posts',
+      titleField: 'title',
+      path: (doc) =>
+        typeof doc.slug === 'string' ? `/posts/${doc.slug}` : null,
+      fields: [
+        { name: 'title', label: 'Title', type: 'text' },
+        { name: 'slug', label: 'Slug', type: 'slug' },
+      ],
+    })
+    const baseRedirects = redirectsCollection()
+    defineCms({
+      dataDir,
+      collections: [
+        post,
+        {
+          ...baseRedirects,
+          fields: [
+            ...baseRedirects.fields,
+            { name: 'oldLabel', label: 'Old label', type: 'text' },
+          ],
+        },
+      ],
+      blockTypes: [],
+    })
+    await commitDocument('post', 'article', {
+      title: 'Article',
+      slug: 'old',
+      published: true,
+    })
+    await commitDocument('redirect', 'prior-route', {
+      from: '/prior-route',
+      to: '/posts/old',
+      oldLabel: 'Preserved label',
+    })
+    await closeStore()
+
+    const observed: Array<{ before: unknown; after: unknown }> = []
+    defineCms({
+      dataDir,
+      collections: [
+        post,
+        {
+          ...baseRedirects,
+          fields: [
+            ...baseRedirects.fields,
+            { name: 'label', label: 'Label', type: 'text' },
+          ],
+          migrations: [
+            {
+              version: 1,
+              up: ({ oldLabel, ...doc }) => ({ ...doc, label: oldLabel }),
+            },
+          ],
+          hooks: {
+            beforeCommit: ({ id, before, after }) => {
+              if (id !== 'prior-route') return
+              observed.push({ before: before?.label, after: after?.label })
+              if (
+                before?.label !== 'Preserved label' ||
+                after?.label !== 'Preserved label'
+              ) {
+                throw new CmsError(
+                  'The redirect label changed unexpectedly.',
+                  'VALIDATION_FAILED',
+                )
+              }
+            },
+          },
+        },
+      ],
+      blockTypes: [],
+    })
+
+    await expect(
+      commitDocument('post', 'article', {
+        title: 'Article',
+        slug: 'new',
+        published: true,
+      }),
+    ).resolves.toMatchObject({ slug: 'new' })
+    expect(observed).toEqual([
+      { before: 'Preserved label', after: 'Preserved label' },
+    ])
+    expect(
+      await (await getStorage()).getDocument('redirect', 'prior-route'),
+    ).toMatchObject({
+      doc: { to: '/posts/new', label: 'Preserved label' },
     })
   })
 

@@ -16,6 +16,7 @@ const pgliteOnly = [
   'tests/interface-schedules.test.ts', // OutboxOps cron schedules
   'tests/seo.test.ts', // unique-index enforcement
   'tests/transfer.test.ts', // ApiKeyOps
+  'tests/transactional-hooks.test.ts', // Transaction-scoped lifecycle checks
   'tests/user-roles.test.ts', // UserRoleOps
   'tests/webhooks-outbox.test.ts', // OutboxOps
 ]

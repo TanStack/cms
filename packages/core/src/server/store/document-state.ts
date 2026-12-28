@@ -44,6 +44,7 @@ import { getStorage, notifyStorageCommit } from '../storage'
 import {
   applyPostRead,
   assertExpectedRevision,
+  assertBeforeCommitAtomic,
   assertSingletonSlot,
   checkFieldRules,
   emitCommit,
@@ -54,6 +55,8 @@ import {
   runAfterDelete,
   runPreValidate,
   runPostValidate,
+  runBeforeCommit,
+  lockBeforeCommitCollections,
   runPreDelete,
   validate,
   writeDocument,
@@ -756,7 +759,11 @@ async function prepareCommit(
     return sealVisibility(source.doc, effects, live)
   }
   if (source.from === 'live') {
-    let next = sealVisibility(source.doc, effects, live)
+    let next = sealVisibility(
+      await upgradeStoredDoc(write.collection, id, source.doc),
+      effects,
+      live,
+    )
     next = validate(
       collection,
       await runPreValidate(collection, next, id, operation, actor),
@@ -970,6 +977,14 @@ export async function executeStrategyWrite(
     has('publish') ||
     has('unpublish') ||
     (has('schedule') && !onChangeSet)
+  const scheduledUnpublish =
+    write.by === 'scheduler' &&
+    has('unpublish') &&
+    !has('publish') &&
+    !has('commit')
+  const guardedWriteCollections =
+    writesLive && !scheduledUnpublish ? [write.collection] : []
+  assertBeforeCommitAtomic(storage, guardedWriteCollections)
   const stagedSource =
     has('stage') && write.incoming ? (write.source ?? stageSource(write)) : null
   if (stagedSource) assertSameSource(loaded.pending, stagedSource)
@@ -1104,6 +1119,7 @@ export async function executeStrategyWrite(
   let invalidated: Pending | null = null
   let notifySubmitted = false
   const outcome = await storage.transaction(async (tx) => {
+    await lockBeforeCommitCollections(tx, guardedWriteCollections)
     let liveRead: Promise<IndexedDocumentRecord | null> | undefined
     const readLive = () =>
       (liveRead ??= tx.getDocument(write.collection, write.docId))
@@ -1405,6 +1421,18 @@ export async function executeStrategyWrite(
     await checkFieldRules(tx, collection, write.docId, doc, {
       validators: false,
     })
+    if (!scheduledUnpublish) {
+      const before = live
+        ? await upgradeStoredDoc(write.collection, write.docId, live.doc)
+        : null
+      await runBeforeCommit(collection, {
+        before,
+        after: doc,
+        id: write.docId,
+        actor: author,
+        tx,
+      })
+    }
     const revision = (await tx.maxRevision(write.collection, write.docId)) + 1
     const final: Doc = { ...doc, _revision: revision, _updatedAt: now }
     await writeDocument(tx, write.collection, write.docId, final, now)

@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto'
 import { getCmsConfig } from '../config'
 import { isSafeRedirectTarget } from '../lib/seo'
 import { documentPath, hasDocumentPath } from '../locator'
+import { upgradeStoredDoc } from './content-migrations'
 import type { Collection, Doc } from '../schema'
 import type { StorageOps } from '../storage/types'
 
@@ -18,6 +19,19 @@ function redirectsCollectionName(): string | null {
   const config = getCmsConfig()
   const name = config.seo?.redirectsCollection ?? 'redirect'
   return config.collections[name] ? name : null
+}
+
+/** The configured redirect collection affected by writes to this collection. */
+export function redirectsCollectionFor(collectionName: string): string | null {
+  const collection = getCmsConfig().collections[collectionName]
+  const redirects = redirectsCollectionName()
+  if (
+    !collection ||
+    !hasDocumentPath(collection) ||
+    redirects === collectionName
+  )
+    return null
+  return redirects
 }
 
 function urlOf(collection: Collection, doc: Doc, id: string): string | null {
@@ -40,7 +54,7 @@ export async function publishedUrlBefore(
 ): Promise<string | null> {
   const collection = getCmsConfig().collections[collectionName]
   if (!collection || !hasDocumentPath(collection)) return null
-  const redirects = redirectsCollectionName()
+  const redirects = redirectsCollectionFor(collectionName)
   if (!redirects || redirects === collectionName) return null
   const row = await tx.getDocument(collectionName, id)
   if (!row || row.deletedAt || !row.published) return null
@@ -69,7 +83,7 @@ export async function redirectWritesForMove(
   now: string,
 ): Promise<Array<RedirectWrite>> {
   const collection = getCmsConfig().collections[collectionName]
-  const redirects = redirectsCollectionName()
+  const redirects = redirectsCollectionFor(collectionName)
   if (!collection || !redirects) return []
   if (!doc.published || (typeof doc.deletedAt === 'string' && doc.deletedAt))
     return []
@@ -88,16 +102,23 @@ export async function redirectWritesForMove(
     writes.set(rowId, { collection: redirects, id: rowId, doc: next })
 
   for (const row of await find('to', from)) {
-    if (row.doc.from === to) put(row.id, { ...row.doc, deletedAt: now })
-    else put(row.id, { ...row.doc, to })
+    const current = await upgradeStoredDoc(redirects, row.id, row.doc)
+    if (current.from === to) put(row.id, { ...current, deletedAt: now })
+    else put(row.id, { ...current, to })
   }
   for (const row of await find('from', to)) {
-    if (!writes.has(row.id)) put(row.id, { ...row.doc, deletedAt: now })
+    if (!writes.has(row.id)) {
+      const current = await upgradeStoredDoc(redirects, row.id, row.doc)
+      put(row.id, { ...current, deletedAt: now })
+    }
   }
   const [existing] = await find('from', from)
   if (existing) {
+    const current =
+      writes.get(existing.id)?.doc ??
+      (await upgradeStoredDoc(redirects, existing.id, existing.doc))
     put(existing.id, {
-      ...(writes.get(existing.id)?.doc ?? existing.doc),
+      ...current,
       to,
       permanent: true,
     })

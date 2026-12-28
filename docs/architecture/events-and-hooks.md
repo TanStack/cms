@@ -2,7 +2,7 @@
 title: Events & Hooks
 id: events-and-hooks
 order: 5
-description: "The two halves of reacting to content changes in TanStack CMS: collection hooks, a pre-commit consultation that may mutate or veto a write, and durable asynchronous event handlers, a post-commit announcement delivered with at-least-once retries, loop prevention, and cron schedules."
+description: "The two halves of reacting to content changes in TanStack CMS: collection hooks, pre-commit checks that may veto a write, and durable asynchronous event handlers, post-commit announcements delivered with at-least-once retries, loop prevention, and cron schedules."
 keywords:
   - tanstack cms
   - events
@@ -17,19 +17,19 @@ keywords:
 
 TanStack CMS reacts to content changes on two sides of one bright line: **the commit**. Think of a write as a game.
 
-- **Hooks ask "we're about to go into the game: anything you want to make us aware of before we do?"** They are a pre-commit consultation. Collection hooks run inside the write request (and, for the pre-commit stages, inside the database transaction). They may rewrite the document, and they may veto the write by throwing. Use them for work that must be fast, deterministic, and part of the write itself: normalizing input, deriving fields, enforcing an invariant.
+- **Hooks ask "we're about to go into the game: anything you want to make us aware of before we do?"** They are a pre-commit consultation. Collection hooks run inside the write request (and, for the pre-commit stages, inside the database transaction). `preValidate` and `postValidate` may rewrite the document; `beforeCommit` may veto the write by throwing but cannot mutate it. Use hooks for work that must be fast, deterministic, and part of the write itself: normalizing input, deriving fields, enforcing an invariant.
 - **Events announce "we won the game!"** They are a post-commit announcement. Event handlers run asynchronously, off the write path, and receive an immutable record of what already happened. They can cause *new* writes but can never alter or undo the change that fired them. Use them for anything slow, networked, or allowed to fail: sending mail, calling an API, recomputing a derived collection.
 
 The commit is a firewall between the two. Nothing a hook does survives a vetoed write, and nothing an event handler does can reach back across the commit.
 
 The rule of thumb: *if it can be slow or fail, it is an event, not a hook.*
 
-## Hooks: before the game
+## Collection hooks
 
-Hooks live on a collection. Every hook may be async; the engine awaits it. Throwing from a pre-commit hook aborts the write and rolls back the transaction: no document, no revision, no events.
+Hooks live on a collection. Every hook may be async; the engine awaits it. A `beforeCommit` hook throws to veto the write inside its transaction. Other pre-write hooks run before the transaction.
 
 ```ts
-import { defineCollection, slugify } from '@tanstack/cms-core'
+import { CmsError, defineCollection, slugify } from '@tanstack/cms-core'
 
 export const post = defineCollection({
   name: 'post',
@@ -42,9 +42,19 @@ export const post = defineCollection({
   hooks: {
     // Before Zod validation: normalize raw input, fill defaults, slugify.
     preValidate: ({ doc }) => ({ slug: slugify(String(doc.title)) }),
-    // After Zod, before the write transaction: derive fields. The returned
+    // After Zod and before the write transaction: derive fields. The returned
     // doc is re-validated with Zod before it is written.
     postValidate: ({ doc }) => ({ /* ...derived fields... */ }),
+    // Inside the write transaction: inspect related documents and throw to veto.
+    beforeCommit: async ({ before, after, tx }) => {
+      if (!tx.lockCollection) {
+        throw new CmsError('This check requires transaction locks.', 'NOT_CONFIGURED')
+      }
+      // Lock the configured collection whose documents participate in this
+      // invariant. Every writer that can change it must take the same lock.
+      await tx.lockCollection('post')
+      // Read related records through tx so the check sees this transaction.
+    },
     // Before a delete transaction: throw to veto.
     preDelete: ({ id }) => { /* ...guard... */ },
     // After a read, before the response: transform the response only.
@@ -57,11 +67,16 @@ export const post = defineCollection({
 | Stage | When | May mutate? | May veto? |
 |---|---|---|---|
 | `preValidate` | before Zod | yes — raw input | throw → request fails, nothing persisted |
-| `postValidate` | after Zod, before the transaction | yes — re-validated after | throw → rollback, no events |
-| `preDelete` | before the delete transaction | — | throw → rollback |
+| `postValidate` | after Zod, before the transaction | yes — re-validated after | throw → request fails, nothing persisted |
+| `beforeCommit` | inside the transaction before live changes commit | no | throw → atomic transaction rolls back; hook-bearing writes on batch adapters fail before writes |
+| `preDelete` | before the delete transaction | — | throw → request fails, nothing persisted |
 | `postRead` | after a read, before the response | yes — response only, never stored | — |
 
-`postRead` runs on reads rather than writes, so it is not part of the consultation before a commit. It is a response transform that shares the hook shape.
+`beforeCommit` receives `{ before, after, id, actor, tx }`. `before` is `null` for a create, and `after` is `null` for a delete. It runs on direct commits, approvals, scheduled publication, release activation and rollback, and deletes. A plain scheduled unpublish bypasses it so a hook cannot veto a timed withdrawal. If a custom strategy also commits content during scheduled unpublish, the guard runs for that content write. Other pre-write validation hooks still run on scheduled unpublishes and can fail; the scheduler reports those failures and retries them on a later sweep. `beforeCommit` does not run for a staged-only change. Generated live writes are included: this covers translation unlinking during purge and redirect changes caused by a published URL move. For release activation and rollback, the hook runs after every changed document has its proposed value in the transaction. Before a guarded write takes any document lock, the engine locks all collections with `beforeCommit` hooks in sorted order; this prevents hooks that lock one another's collections from taking those locks in opposite orders. The collection lock is held until the transaction ends, so this serializes writes guarded by these hooks. A hook that reads related documents should lock the configured collection whose records participate in the invariant before those reads. Every writer that can change those records must take the same lock. Pass a configured collection name to `lockCollection` so composite storage routes the lock to the same adapter as the reads. `lockCollection` is optional for adapters that serialize writes; a multi-writer adapter needs to implement it when a hook relies on collection locks. Hooks may veto by throwing but must not mutate document values or perform network calls or external side effects. Raw imports, seeding, migrations, and direct adapter writes bypass lifecycle hooks.
+
+The engine rejects a live write that would invoke a `beforeCommit` hook when the effective adapter has `transactionMode: 'batch'`. Batch reads can flush queued writes, so a later veto cannot meet the hook's rollback contract. Atomic adapters roll back a vetoed transaction. Composite adapters still cannot promise atomic commits across independent databases if a database commit itself fails; do not treat a hook as a cross-database transaction coordinator.
+
+`postRead` runs on reads rather than writes, so it is not part of commit validation. It transforms the response only.
 
 > **The 50ms guideline.** Hooks must be fast and deterministic. Network calls, LLM calls, or any unbounded work in a hook blocks the request and risks the transaction, so move it to an event handler. Outside production (`NODE_ENV !== 'production'`), the engine times every hook and logs one warning per hook (per collection and stage, per process) that takes longer than 50ms.
 
@@ -92,7 +107,7 @@ eventHandlers: [
 
 The legacy alias names `beforeValidate`, `beforeChange`, `beforeDelete`, and `afterRead` were removed. Rename them to `preValidate`, `postValidate`, `preDelete`, and `postRead`.
 
-## Events: after the game
+## Events: post-commit work
 
 `defineEventHandler` registers a handler, and `defineCms({ eventHandlers })` installs it. Handlers are delivered **at-least-once** from a durable outbox, so they must be idempotent (check-then-write is the blessed pattern). `run` receives `{ event, cms, access }`. `access` is a system [access context](../api/cms-core-server#access-contexts) naming the handler (actor `scheduler` for `cron` handlers), and `cms` reads as it (`cms.access`).
 
