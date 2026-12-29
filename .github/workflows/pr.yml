@@ -229,9 +229,9 @@ jobs:
         run: pnpm run test:pack
   preview:
     name: Preview
-    # Only run on the canonical private repo, never on forks (pkg-pr-new needs
-    # the GitHub App installed on the repo it publishes from).
-    if: github.repository == 'TanStack/cms'
+    # On pull_request, github.repository is the base repo even for fork PRs.
+    # Compare the head repo so fork-controlled code skips this preview job.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
