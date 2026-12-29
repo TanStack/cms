@@ -116,6 +116,57 @@ describe('reading', () => {
     expect(editor.result.items[0].values.secret).toBeUndefined()
   })
 
+  it('lists summaries with more than 20 scalar columns', async () => {
+    const columns = Array.from(
+      { length: 21 },
+      (_, index) => `field${index + 1}`,
+    )
+    setupCms({
+      collections: [
+        {
+          name: 'wide',
+          label: 'Wide',
+          titleField: 'title',
+          fields: [
+            { name: 'title', label: 'Title', type: 'text' },
+            ...columns.map((name) => ({
+              name,
+              label: name,
+              type: 'text' as const,
+            })),
+          ],
+        },
+      ],
+    })
+    const values = Object.fromEntries(columns.map((name) => [name, name]))
+    await commitDocument('wide', 'x', {
+      title: 'Wide row',
+      ...values,
+      published: true,
+    })
+
+    const result = await call(
+      'listDocumentSummaries',
+      {
+        collection: 'wide',
+        columns,
+      },
+      'admin',
+    )
+    expect(result.status).toBe(200)
+    expect(result.result.items[0].values).toEqual(values)
+
+    const oversized = await call(
+      'listDocumentSummaries',
+      {
+        collection: 'wide',
+        columns: Array.from({ length: 101 }, (_, index) => `field${index + 1}`),
+      },
+      'admin',
+    )
+    expect(oversized.status).toBe(400)
+  })
+
   it('reads one document for editing', async () => {
     await seed()
     const res = await call(
