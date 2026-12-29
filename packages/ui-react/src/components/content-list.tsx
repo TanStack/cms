@@ -221,15 +221,15 @@ function ColumnPicker({
         }
       }}
     >
-      <summary className="cursor-pointer list-none rounded-md px-2.5 py-1.5 text-xs font-medium text-neutral-600 ring-1 ring-neutral-300 hover:bg-neutral-50">
+      <summary className="cursor-pointer list-none rounded-md px-2.5 py-1.5 text-xs font-medium text-[var(--cms-admin-fg)] ring-1 ring-[var(--cms-admin-border-strong)] hover:bg-[var(--cms-admin-hover)]">
         {adminT('content.columns')}
       </summary>
-      <fieldset className="absolute right-0 z-20 mt-1 w-56 space-y-1 rounded-md border border-neutral-200 bg-white p-2 shadow-lg">
+      <fieldset className="absolute right-0 z-20 mt-1 w-56 space-y-1 rounded-md border border-[var(--cms-admin-border)] bg-[var(--cms-admin-surface)] p-2 text-[var(--cms-admin-fg)] shadow-lg">
         <legend className="sr-only">{adminT('content.columns')}</legend>
         {fields.map((f) => (
           <label
             key={f.name}
-            className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-neutral-50"
+            className="flex items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-[var(--cms-admin-hover)]"
           >
             <input
               type="checkbox"
@@ -272,14 +272,14 @@ function SortHeader({
       aria-sort={
         active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
       }
-      className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-neutral-500"
+      className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--cms-admin-muted)]"
     >
       {sortable ? (
         <button
           type="button"
           onClick={() => onSort(field)}
           aria-label={adminT('content.sortBy', { column: label })}
-          className="inline-flex items-center gap-1 uppercase hover:text-neutral-900"
+          className="inline-flex items-center gap-1 uppercase hover:text-[var(--cms-admin-fg-strong)]"
         >
           {label}
           <span aria-hidden="true" className="text-neutral-500">
@@ -316,8 +316,8 @@ function StatusBadge({ item }: { item: DocSummary }) {
         <span
           className={
             item.published
-              ? 'text-xs font-medium text-emerald-700'
-              : 'text-xs text-neutral-500'
+              ? 'rounded bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700'
+              : 'text-xs text-[var(--cms-admin-muted)]'
           }
         >
           {item.published
@@ -578,7 +578,7 @@ export function CollectionSection({
             <Link
               to={adminPath('/edit/$collection/$id')}
               params={{ collection: collection.name, id: singletonId }}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+              className="rounded-md bg-[var(--cms-admin-active-bg)] px-3 py-1.5 text-xs font-medium text-[var(--cms-admin-active-fg)] hover:opacity-90"
             >
               {adminT('content.editSingleton', { label: collection.label })}
             </Link>
@@ -587,7 +587,7 @@ export function CollectionSection({
               type="button"
               onClick={() => setCreating((v) => !v)}
               aria-expanded={creating}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-neutral-800"
+              className="rounded-md bg-[var(--cms-admin-active-bg)] px-3 py-1.5 text-xs font-medium text-[var(--cms-admin-active-fg)] hover:opacity-90"
             >
               {creating
                 ? adminT('content.cancel')
@@ -621,10 +621,10 @@ export function CollectionSection({
         {bulkMessage}
       </p>
 
-      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+      <div className="overflow-x-auto rounded-lg border border-[var(--cms-admin-border)] bg-[var(--cms-admin-surface)] text-[var(--cms-admin-fg)]">
         <table className="w-full text-sm">
           <caption className="sr-only">{collection.label}</caption>
-          <thead className="border-b border-neutral-200 bg-neutral-50">
+          <thead className="border-b border-[var(--cms-admin-border)] bg-[var(--cms-admin-surface-2)]">
             <tr>
               {selectable && (
                 <th scope="col" className="w-8 px-3 py-2">
@@ -655,7 +655,7 @@ export function CollectionSection({
               ))}
               <th
                 scope="col"
-                className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-neutral-500"
+                className="px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-[var(--cms-admin-muted)]"
               >
                 {adminT('content.column.status')}
               </th>
@@ -668,14 +668,16 @@ export function CollectionSection({
               />
             </tr>
           </thead>
-          <tbody className="divide-y divide-neutral-200">
+          <tbody className="divide-y divide-[var(--cms-admin-border)]">
             {items.map((item) => {
               const checked = selected.includes(item.id)
               return (
                 <tr
                   key={item.id}
                   className={
-                    checked ? 'bg-indigo-50/50' : 'hover:bg-neutral-50'
+                    checked
+                      ? 'bg-[var(--cms-admin-accent-soft)]'
+                      : 'hover:bg-[var(--cms-admin-hover)]'
                   }
                 >
                   {selectable && (
@@ -720,7 +722,7 @@ export function CollectionSection({
                   {columns.map((name) => (
                     <td
                       key={name}
-                      className="max-w-[16rem] truncate px-3 py-2.5 text-neutral-700"
+                      className="max-w-[16rem] truncate px-3 py-2.5 text-[var(--cms-admin-fg)]"
                     >
                       <ColumnCell
                         field={fieldsByName.get(name)}
@@ -732,7 +734,7 @@ export function CollectionSection({
                   <td className="px-3 py-2.5">
                     <StatusBadge item={item} />
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2.5 text-xs text-neutral-500">
+                  <td className="whitespace-nowrap px-3 py-2.5 text-xs text-[var(--cms-admin-muted)]">
                     {formatUpdated(item.updatedAt)}
                   </td>
                 </tr>
@@ -742,7 +744,7 @@ export function CollectionSection({
               <tr>
                 <td
                   colSpan={columns.length + (selectable ? 4 : 3)}
-                  className="px-4 py-3 text-sm text-neutral-500"
+                  className="px-4 py-3 text-sm text-[var(--cms-admin-muted)]"
                 >
                   {adminT('content.empty')}
                 </td>
@@ -899,7 +901,7 @@ function CreateForm({
             placeholder={adminT('content.create.titlePlaceholder', {
               label: collection.label.toLowerCase(),
             })}
-            className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-indigo-500"
+            className="w-full rounded-md border border-neutral-300 bg-[var(--cms-admin-surface)] px-2.5 py-1.5 text-sm text-[var(--cms-admin-fg)] outline-none focus:border-indigo-500"
           />
         </label>
         <label className="block text-xs">
@@ -914,7 +916,7 @@ function CreateForm({
               setId(slugify(e.target.value))
             }}
             placeholder={adminT('content.create.idPlaceholder')}
-            className="w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 font-mono text-sm outline-none focus:border-indigo-500"
+            className="w-full rounded-md border border-neutral-300 bg-[var(--cms-admin-surface)] px-2.5 py-1.5 font-mono text-sm text-[var(--cms-admin-fg)] outline-none focus:border-indigo-500"
           />
         </label>
       </div>

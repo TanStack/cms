@@ -121,6 +121,35 @@ describe('AdminShell', () => {
 })
 
 describe('CollectionSection', () => {
+  it('uses admin theme tokens for table surfaces and selected rows', async () => {
+    await list()
+    const table = screen.getByRole('table')
+    expect(table.parentElement?.className).toContain(
+      'bg-[var(--cms-admin-surface)]',
+    )
+    expect(table.querySelector('thead')?.className).toContain(
+      'bg-[var(--cms-admin-surface-2)]',
+    )
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Select all on this page' }),
+    )
+    expect(within(table).getByText('Ada').closest('tr')?.className).toContain(
+      'bg-[var(--cms-admin-accent-soft)]',
+    )
+  })
+
+  it('uses admin theme tokens for create form inputs', async () => {
+    await list()
+    fireEvent.click(screen.getByRole('button', { name: '+ New Posts' }))
+
+    for (const label of ['Title', 'Document ID / Slug']) {
+      const input = screen.getByRole('textbox', { name: label })
+      expect(input.className).toContain('bg-[var(--cms-admin-surface)]')
+      expect(input.className).toContain('text-[var(--cms-admin-fg)]')
+      expect(input.className).not.toContain('bg-white')
+    }
+  })
+
   it('renders configured columns and status', async () => {
     await list()
     const table = screen.getByRole('table')

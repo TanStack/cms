@@ -159,7 +159,7 @@ function Content() {
           ))}
         </nav>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--cms-admin-border)] bg-[var(--cms-admin-surface)] p-3">
           <label className="relative min-w-[14rem] flex-1">
             <span className="sr-only">{adminT('content.search')}</span>
             <input
@@ -167,13 +167,13 @@ function Content() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={adminT('content.searchPlaceholder')}
-              className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-md border border-[var(--cms-admin-border-strong)] bg-[var(--cms-admin-surface)] px-3 py-1.5 text-sm text-[var(--cms-admin-fg)] outline-none focus:border-[var(--cms-admin-ring)]"
             />
           </label>
           <div
             role="radiogroup"
             aria-label={adminT('content.statusFilter')}
-            className="flex items-center gap-1 rounded-md bg-neutral-100 p-1"
+            className="flex items-center gap-1 rounded-md bg-[var(--cms-admin-surface-2)] p-1"
           >
             {STATUSES.map((s) => {
               const active = (search.status ?? 'all') === s
@@ -194,8 +194,8 @@ function Content() {
                   }
                   className={
                     active
-                      ? 'rounded bg-white px-2.5 py-1 text-xs font-medium capitalize text-neutral-900 shadow-2xs'
-                      : 'rounded px-2.5 py-1 text-xs font-medium capitalize text-neutral-600 hover:text-neutral-900'
+                      ? 'rounded bg-[var(--cms-admin-surface)] px-2.5 py-1 text-xs font-medium capitalize text-[var(--cms-admin-fg-strong)] shadow-2xs'
+                      : 'rounded px-2.5 py-1 text-xs font-medium capitalize text-[var(--cms-admin-muted)] hover:text-[var(--cms-admin-fg-strong)]'
                   }
                 >
                   {adminT(`content.status.${s}`)}
@@ -204,7 +204,7 @@ function Content() {
             })}
           </div>
           {i18n && (
-            <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+            <label className="flex items-center gap-1.5 text-xs text-[var(--cms-admin-muted)]">
               <span>{adminT('content.localeFilter')}</span>
               <select
                 value={search.locale ?? ''}
@@ -217,7 +217,7 @@ function Content() {
                     }),
                   })
                 }
-                className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-xs"
+                className="rounded-md border border-[var(--cms-admin-border-strong)] bg-[var(--cms-admin-surface)] px-2 py-1 text-xs text-[var(--cms-admin-fg)]"
               >
                 <option value="">{adminT('content.allLocales')}</option>
                 {i18n.locales.map((l) => (
@@ -229,7 +229,7 @@ function Content() {
             </label>
           )}
           {session.user && (
-            <label className="flex items-center gap-1.5 text-xs text-neutral-600">
+            <label className="flex items-center gap-1.5 text-xs text-[var(--cms-admin-muted)]">
               <input
                 type="checkbox"
                 checked={Boolean(search.assignedToMe)}
@@ -271,6 +271,6 @@ function Content() {
 
 function tabClass(active: boolean): string {
   return active
-    ? 'rounded-md bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white'
-    : 'rounded-md px-3 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100'
+    ? 'rounded-md bg-[var(--cms-admin-active-bg)] px-3 py-1.5 text-xs font-medium text-[var(--cms-admin-active-fg)]'
+    : 'rounded-md px-3 py-1.5 text-xs font-medium text-[var(--cms-admin-muted)] hover:bg-[var(--cms-admin-hover)]'
 }
