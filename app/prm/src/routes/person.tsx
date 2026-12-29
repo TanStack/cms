@@ -144,8 +144,10 @@ function PersonDetailPage() {
 
   const {
     data: people,
+    collection: peopleQuery,
     isLoading,
-    isError,
+    isLoadingError,
+    isSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
@@ -260,14 +262,20 @@ function PersonDetailPage() {
   const [birthdayDraft, setBirthdayDraft] = useState('')
   const [addressDraft, setAddressDraft] = useState('')
 
-  if (isError) {
+  if (isLoadingError || isSyncError) {
     return (
       <AppShell active="people">
         <PageMain>
           <ErrorState
             title="Couldn't load this card."
             message="The CMS didn't respond."
-            onRetry={() => void peopleCollection.utils.refetch()}
+            onRetry={() => {
+              void (
+                isLoadingError
+                  ? peopleQuery.reload()
+                  : peopleCollection.utils.refetch()
+              ).catch(() => {})
+            }}
           />
         </PageMain>
       </AppShell>

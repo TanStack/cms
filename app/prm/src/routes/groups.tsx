@@ -38,8 +38,10 @@ export const Route = createFileRoute('/groups')({
 function GroupsPage() {
   const {
     data: groups,
+    collection: groupsQuery,
     isLoading: groupsLoading,
-    isError: groupsError,
+    isLoadingError: groupsLoadingError,
+    isSyncError: groupsSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ g: groupsCollection }),
   })
@@ -190,7 +192,7 @@ function GroupsPage() {
     }
   }
 
-  if (groupsError) {
+  if (groupsLoadingError || groupsSyncError) {
     return (
       <AppShell active="groups">
         <PageMain>
@@ -198,7 +200,11 @@ function GroupsPage() {
             title="Couldn't load groups & events."
             message="The PRM server didn't respond."
             onRetry={() => {
-              void groupsCollection.utils.refetch()
+              void (
+                groupsLoadingError
+                  ? groupsQuery.reload()
+                  : groupsCollection.utils.refetch()
+              ).catch(() => {})
             }}
           />
         </PageMain>

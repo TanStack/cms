@@ -57,8 +57,10 @@ function StalePage() {
   const ai = useCmsAi()
   const {
     data: people,
+    collection: peopleQuery,
     isLoading,
-    isError,
+    isLoadingError,
+    isSyncError,
   } = useLiveQuery({
     query: (q) => q.from({ p: peopleCollection }),
   })
@@ -148,11 +150,17 @@ function StalePage() {
           </AgentBanner>
         ) : null}
 
-        {isError ? (
+        {isLoadingError || isSyncError ? (
           <ErrorState
             title="Couldn't load people."
             message="The CMS didn't respond."
-            onRetry={() => void peopleCollection.utils.refetch()}
+            onRetry={() => {
+              void (
+                isLoadingError
+                  ? peopleQuery.reload()
+                  : peopleCollection.utils.refetch()
+              ).catch(() => {})
+            }}
           />
         ) : null}
 

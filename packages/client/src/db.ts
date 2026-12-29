@@ -346,6 +346,9 @@ function _createCmsCollectionOptions<
         const pendingId = stagedFor(result)
         if (pendingId) opts.onStaged?.({ id, pendingId })
       }
+      // A failed read-back must not turn an already persisted write into a
+      // failed transaction. Query sync reports the error and can be retried.
+      await queryClient.refetchQueries({ queryKey, exact: true })
     },
     onUpdate: async ({ transaction }) => {
       for (const m of transaction.mutations) {
@@ -364,11 +367,17 @@ function _createCmsCollectionOptions<
         const pendingId = stagedFor(result)
         if (pendingId) opts.onStaged?.({ id: String(m.key), pendingId })
       }
+      // A failed read-back must not turn an already persisted write into a
+      // failed transaction. Query sync reports the error and can be retried.
+      await queryClient.refetchQueries({ queryKey, exact: true })
     },
     onDelete: async ({ transaction }) => {
       for (const m of transaction.mutations) {
         await cms.op('deleteDoc', { collection, id: String(m.key) })
       }
+      // A failed read-back must not turn an already persisted write into a
+      // failed transaction. Query sync reports the error and can be retried.
+      await queryClient.refetchQueries({ queryKey, exact: true })
     },
   })
 
