@@ -5,10 +5,10 @@
     "type": "git",
     "url": "git+https://github.com/TanStack/cms.git"
   },
-  "packageManager": "pnpm@11.29.0",
+  "packageManager": "pnpm@11.29.2",
   "type": "module",
   "engines": {
-    "pnpm": ">=11.29.0"
+    "pnpm": ">=11.29.2"
   },
   "scripts": {
     "clean": "pnpm --filter \"./packages/**\" --filter \"./onboarding/packages/**\" run clean",
@@ -74,16 +74,16 @@
     "knip": "^6.50.0",
     "markdown-link-extractor": "^4.0.4",
     "nx": "23.3.3",
-    "oxfmt": "^0.81.0",
-    "oxlint": "^1.96.0",
-    "oxlint-plugin-eslint": "^1.96.0",
+    "oxfmt": "^0.85.0",
+    "oxlint": "^1.100.0",
+    "oxlint-plugin-eslint": "^1.100.0",
     "oxlint-tsgolint": "^0.25.0",
     "premove": "^4.0.0",
     "publint": "^0.3.25",
     "sherif": "^1.13.0",
     "tinyglobby": "^0.2.17",
     "ts-morph": "^28.0.0",
-    "tsdown": "^0.23.8",
+    "tsdown": "^0.23.13",
     "tsx": "^4.23.16",
     "typescript": "5.9.3",
     "vite": "^8.4.6",
