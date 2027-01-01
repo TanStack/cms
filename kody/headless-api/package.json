@@ -14,7 +14,7 @@
     "@tanstack/cms-client": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-client@bce7574",
     "@tanstack/cms-core": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-core@bce7574",
     "@tanstack/cms-store-postgres": "https://pkg.pr.new/TanStack/cms/@tanstack/cms-store-postgres@bce7574",
-    "pg": "^8.13.0"
+    "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^24.10.1",

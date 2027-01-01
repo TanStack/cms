@@ -88,7 +88,7 @@
   },
   "devDependencies": {
     "@mcp-b/transports": "^5.1.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@types/node": "^24.10.1",
     "happy-dom": "^20.14.6",
     "typescript": "5.9.3",
